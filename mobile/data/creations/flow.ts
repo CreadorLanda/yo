@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
+import { getBaseUrl } from '@/data/api/client';
+import { getTesting } from '@/data/api/testing';
 import { ageDoor } from '@/data/creations/age';
 import { declaredAge } from '@/data/creations/age-store';
 import { askedAge, askedFirst, type Consent } from '@/data/creations/asking';
@@ -7,7 +9,7 @@ import { Stopped } from '@/data/creations/files';
 import { loadCreation } from '@/data/creations/gallery';
 import { CannotInstall, examine, install, type Cannot } from '@/data/creations/install';
 import { installed, type Installed } from '@/data/creations/installed';
-import type { Age, Creation } from '@/data/creations/model';
+import { readCreation, type Age, type Creation } from '@/data/creations/model';
 import type { Channel } from '@/data/creations/seal';
 import { appAlert } from '@/data/dialog-store';
 import { t } from '@/i18n';
@@ -35,8 +37,11 @@ export function stopBringing(id: string): void {
   if (it) it.signal.aborted = true;
 }
 
+/** Why something is off, as the team wrote it. A test that its creator took back has a word of its own on the list. */
+export const offWords = (reason: string | undefined): string | undefined => (reason === 'withdrawn' ? t('creations.off_withdrawn') : reason || undefined);
+
 export function sayCannot(name: string, why: Cannot, reason?: string): void {
-  appAlert(t(`creations.cannot_${why}_title`, { name }), [t(`creations.cannot_${why}`, { name }), reason].filter(Boolean).join('\n\n'));
+  appAlert(t(`creations.cannot_${why}_title`, { name }), [t(`creations.cannot_${why}`, { name }), offWords(reason)].filter(Boolean).join('\n\n'));
 }
 
 /** Whether something for this age may be opened. Somebody who never said theirs is asked now. */
@@ -99,6 +104,18 @@ export function bringCreation(c: Creation, channels: readonly Channel[] = ['publ
   const mine = begin(c, channels).finally(() => going.delete(c.id));
   going.set(c.id, mine);
   return mine;
+}
+
+/** The version that this person tests: the one that is here, or the last one there is. It takes the place of the one from the gallery. */
+export async function haveTest(id: string, name: string): Promise<Installed | null> {
+  const here = installed(id);
+  if (here?.channel === 'beta') return here;
+  const c = await getTesting(id).then((raw) => readCreation(raw, getBaseUrl())).catch(() => null);
+  if (!c) {
+    sayCannot(name, 'away');
+    return null;
+  }
+  return bringCreation(c, ['beta']);
 }
 
 /** The one from the gallery, by its id: what is already here, or what the person says yes to now. */

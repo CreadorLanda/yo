@@ -14,7 +14,7 @@ import { getLocale, t } from '@/i18n';
 
 /** Where a version is, in words. */
 export function stateOf(v: MyVersion): string {
-  if (v.channel !== 'public' && (v.state === 'public' || v.state === 'approved')) return t('developer.state_beta', { day: dayOf(v.ends, getLocale()) });
+  if (v.state === 'testing') return t('developer.state_testing', { day: dayOf(v.ends, getLocale()) });
   return t(`developer.state_${v.state}`);
 }
 
@@ -22,9 +22,9 @@ export function stateOf(v: MyVersion): string {
 export function MadeCard({ it }: { it: Mine }) {
   const c = useTable();
   const { last } = it;
-  const state = last ? stateOf(last) : t('developer.state_none');
+  const state = it.off ? t('developer.state_off') : last ? stateOf(last) : t('developer.state_none');
   // What asks for something of the person is in full ink.
-  const theirs = last?.state === 'approved' || last?.state === 'refused' || last?.state === 'off';
+  const theirs = !!it.off || last?.state === 'approved' || last?.state === 'refused' || last?.state === 'off';
   return (
     <Pressable
       onPress={() => router.push({ pathname: '/developer/made/[id]', params: { id: it.id } } as Href)}
@@ -33,7 +33,7 @@ export function MadeCard({ it }: { it: Mine }) {
       accessibilityLabel={`${it.name}. ${last ? t('gallery.release', { release: last.release }) : ''}. ${state}`}
     >
       <View style={styles.head}>
-        <CreationIcon uri={it.icon} name={it.name} size={50} />
+        <CreationIcon uri={it.item?.icon} name={it.name} size={50} />
         <View style={styles.names}>
           <Text style={[Typography.h3, { color: c.text }]} numberOfLines={1}>{it.name}</Text>
           <Text style={[Typography.caption, theirs && styles.strong, { color: theirs ? c.text : c.soft }]} numberOfLines={2}>{last ? `${last.release} · ${state}` : state}</Text>

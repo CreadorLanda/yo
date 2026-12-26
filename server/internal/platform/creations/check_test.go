@@ -357,6 +357,7 @@ var spoils = []spoiled{
 	{"a way of mixing nobody knows", Filter, in("filter.json", `"blend": "over"`, `"blend": "burn"`), "error filter.shape filter.json:7"},
 	{"a control that begins outside", Filter, in("filter.json", `"start": 0.8`, `"start": 8`), "error filter.shape filter.json:9"},
 	{"a shader of another language", Filter, put("grain.sksl", "#version 300 es\nvoid main() {}"), "error filter.shader grain.sksl:1"},
+	{"a module that is still experimental", Mod, in(ModManifest, `"version": "1.0.0" }]`, `"version": "0.3.0" }]`), "warning module.experimental zwo-mod.json:10"},
 	{"a filter that is said to be a theme", Filter, in(ModManifest, `"kind": "filter"`, `"kind": "theme"`), "error manifest.filter zwo-mod.json:7"},
 }
 
@@ -457,6 +458,35 @@ func TestTeamIDs(t *testing.T) {
 	in(ModManifest, `ao.exemplo.abanar`, `com.zwosocial.abanar`)(f)
 	if r, _ := Check("", f.files(), Options{Team: true}); len(r.Findings) > 0 || r.Manifest.ID != "com.zwosocial.abanar" {
 		t.Error(rules(r.Findings))
+	}
+}
+
+// What is experimental goes to testers, who said yes to that, and not to everybody.
+func TestExperimentalModules(t *testing.T) {
+	f := good(Mod)
+	in(ModManifest, `{ "module": "@zwosocial/mod/chat", "version": "1.0.0" }`, `{ "module": "@zwosocial/mod/chat", "version": "1.0.0" },
+    { "module": "@zwosocial/mod/canvas", "version": "0.3.0" }`)(f)
+	for _, c := range []struct {
+		o    Options
+		want string
+	}{{Options{}, "warning module.experimental zwo-mod.json:11"}, {Options{Public: true}, "error module.experimental zwo-mod.json:11"}} {
+		r, err := Check("", f.files(), c.o)
+		if got := rules(r.Findings); err != nil || got != c.want || len(r.Manifest.Dependencies) != 2 {
+			t.Fatalf("%+v: want %q, got %q, %v", c.o, c.want, got, err)
+		}
+		for _, s := range []string{r.Findings[0].Message.PT, r.Findings[0].Message.EN} {
+			if !strings.Contains(s, "@zwosocial/mod/canvas") || !strings.Contains(s, "0.3.0") {
+				t.Errorf("it does not say which one: %s", s)
+			}
+		}
+	}
+	// From its first version on it is like any other, and 0.0.1 is before it as much as 0.9999.0 is.
+	for version, n := range map[string]int{"1.0.0": 0, "2.3.4": 0, "0.0.1": 1, "0.9999.9999": 1, "0.0.0": 1} {
+		f := good(Mod)
+		in(ModManifest, `"version": "1.0.0" }]`, `"version": "`+version+`" }]`)(f)
+		if r, _ := Check("", f.files(), Options{Public: true}); len(r.Findings) != n {
+			t.Errorf("%s: %s", version, rules(r.Findings))
+		}
 	}
 }
 

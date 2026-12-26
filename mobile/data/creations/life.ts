@@ -9,6 +9,7 @@ import { allInstalled, loadInstalled, resetInstalled } from '@/data/creations/in
 import { loadNotes, readNote, wipeNotes, writeNote } from '@/data/creations/notes';
 import { refreshOffList, restoreOffList } from '@/data/creations/off-list';
 import { onRunning, stopped } from '@/data/creations/running';
+import { watchRuns } from '@/data/creations/runs';
 import { sweepShelves } from '@/data/creations/shelf';
 import { watchThemes } from '@/data/creations/themes';
 import { lookForUpdates } from '@/data/creations/updates';
@@ -67,7 +68,7 @@ export function startCreations(): () => void {
     forgetDevMode();
     await Promise.all([loadInstalled(), restoreOffList()]);
     if (!on) return;
-    offs.push(watchStops(), watchThemes(), watchWork());
+    offs.push(watchStops(), watchThemes(), watchWork(), watchRuns());
     const used = new Map<string, string[]>();
     const use = (id: string, hash: string) => used.set(id, [...(used.get(id) ?? []), hash]);
     for (const it of allInstalled()) [it.hash, ...(it.next ? [it.next.hash] : [])].forEach((hash) => use(it.id, hash));

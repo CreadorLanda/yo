@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { activityIcon, activityLabelKey, activityRoute, isImpersonal } from '@/data/activity-route';
+import { activityIcon, activityLabelKey, activityRoute, isImpersonal, creationPushRoute } from '@/data/activity-route';
 import en from '@/i18n/locales/en';
 import pt from '@/i18n/locales/pt';
 
@@ -61,6 +61,15 @@ const PUSHED = [
   { kind: 'chat_no_contact', chat_id: 'c1', route: '/chat/c1' },
   { kind: 'anon_invite', conversation_id: 'a1', route: '/anon/join?id=a1' },
   { kind: 'story_collab_expiring', collab_id: 's1', route: '/story-collabs?collab=s1' },
+  { kind: 'creation_approved', detail: 'ao.exemplo.corrida', route: '/developer/made/ao.exemplo.corrida' },
+  { kind: 'creation_refused', detail: 'ao.exemplo.corrida', route: '/developer/made/ao.exemplo.corrida' },
+  { kind: 'creation_off', detail: 'ao.exemplo.corrida', route: '/developer/made/ao.exemplo.corrida' },
+  { kind: 'creation_feedback', detail: 'ao.exemplo.corrida', route: '/developer/made/ao.exemplo.corrida/comments' },
+  { kind: 'creation_error', detail: 'ao.exemplo.corrida', route: '/developer/made/ao.exemplo.corrida/errors' },
+  { kind: 'creation_test_invite', detail: 'ao.exemplo.corrida', route: '/testing/ao.exemplo.corrida' },
+  { kind: 'creator_strike', route: '/developer' },
+  { kind: 'creator_closed', route: '/developer' },
+  { kind: 'creator_opened', route: '/developer' },
   { kind: 'new_login', route: '/sessions' },
   ...['pin_set', 'pin_changed', 'pin_removed', 'pin_reset', 'email_verified', 'email_removed', 'phone_changed',
     'session_revoked', 'sessions_revoked', 'new_login_rejected'].map((detail) => ({
@@ -82,6 +91,15 @@ describe('everything that is pushed is in the tab', () => {
       expect(words(key, en)).toBeTruthy();
       expect(words(key, pt)).toBeTruthy();
     }
+  });
+
+  test('a push about what people make goes where its entry goes', () => {
+    expect(creationPushRoute('creation.waiting', 'ao.exemplo.corrida')).toBe('/developer/made/ao.exemplo.corrida');
+    expect(creationPushRoute('creation.feedback', 'ao.exemplo.corrida')).toBe('/developer/made/ao.exemplo.corrida/comments');
+    expect(creationPushRoute('testing.invite', 'ao.exemplo.corrida')).toBe('/testing/ao.exemplo.corrida');
+    expect(creationPushRoute('creator.strike', undefined)).toBe('/developer');
+    expect(creationPushRoute('creation.new_thing', 'x')).toBeNull();
+    for (const other of ['message.new', 'creation', undefined]) expect(creationPushRoute(other, 'x')).toBeNull();
   });
 
   test('a group is named, and a change this version does not know still says something', () => {

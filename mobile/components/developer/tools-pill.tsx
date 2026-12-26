@@ -6,7 +6,7 @@ import { Movable } from '@/components/ui/movable';
 import { Text } from '@/components/ui/text';
 import { PlayColors, Radii, Shadows, Spacing, Typography } from '@/constants/theme';
 import { healthOf, HOLDS, type Health } from '@/data/creations/frames';
-import type { Tools } from '@/hooks/use-tools';
+import type { Tools } from '@/data/creations/tools';
 import { t } from '@/i18n';
 
 const BARS = 10;
@@ -19,8 +19,8 @@ const GROUND: Record<Health, string> = { fine: PlayColors.scrim, low: PlayColors
  * finger puts it. When it passes what is asked of everything on Zwo it turns,
  * and says so in words. A touch opens the tools.
  */
-export function ToolsPill({ tools, onOpen }: { tools: Tools; onOpen: () => void }) {
-  const { seconds, errors, health } = tools;
+export function ToolsPill({ tools, health, onOpen }: { tools: Tools; health: Health; onOpen: () => void }) {
+  const { seconds, errors } = tools;
   const last = seconds[seconds.length - 1];
   const ink = INK[health];
   const says = last ? t('developer.per_second', { count: Math.round(last.fps) }) : t('developer.tools');
@@ -43,7 +43,7 @@ export function ToolsPill({ tools, onOpen }: { tools: Tools; onOpen: () => void 
           ) : (
             <Ionicons name="construct" size={16} color={ink} />
           )}
-          <Text style={[Typography.label, styles.number, { color: ink }]} maxFontSizeMultiplier={1.3}>{last ? Math.round(last.fps) : ''}</Text>
+          {last ? <Text style={[Typography.label, styles.number, { color: ink }]} maxFontSizeMultiplier={1.3}>{Math.round(last.fps)}</Text> : null}
           {errors ? (
             <View style={[styles.errors, health === 'bad' && { backgroundColor: PlayColors.scrim }]}>
               <Text style={[Typography.micro, { color: PlayColors.paper }]} maxFontSizeMultiplier={1.3}>{errors > 99 ? '99+' : errors}</Text>

@@ -12,6 +12,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { Text } from '@/components/ui/text';
 import { TextField } from '@/components/ui/text-field';
 import { Spacing, Typography } from '@/constants/theme';
+import { ApiError } from '@/data/api/client';
 import { changeCreator } from '@/data/api/creators';
 import { uploadMedia } from '@/data/api/media';
 import { readSite, type Me } from '@/data/creations/studio-model';
@@ -48,8 +49,8 @@ function Form({ me, onSaved }: { me: Me; onSaved: () => void }) {
       await changeCreator({ name: name.trim(), about: about.trim(), site: readSite(site) ?? '' });
       onSaved();
       showToast(t('developer.saved'), 'success');
-    } catch {
-      showToast(t('gallery.failed'), 'error');
+    } catch (e) {
+      showToast(t(e instanceof ApiError && e.code === 'invalid_request' ? 'developer.name_no' : 'gallery.failed'), 'error');
     } finally {
       setBusy(false);
     }

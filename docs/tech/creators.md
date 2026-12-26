@@ -92,7 +92,8 @@ file, by hash, so a second version only sends what changed.
   Optional: without it the app draws its own.
 - `players.max`: up to 8. With `rooms` it is how many sit; others watch.
 - `leaderboards`: up to 8, with ids of `a-z0-9-` up to 32 characters. `order` is
-  `asc` (less is better) or `desc`.
+  `asc` (less is better) or `desc`. `min` and `max` say what is possible, and are both
+  needed: a phone can say anything.
 
 ### 1.4 `zwo-mod.json`
 
@@ -121,6 +122,10 @@ file, by hash, so a second version only sends what changed.
 - `dependencies`: the modules it uses and the version of each it was made for.
   The CLI writes them. An app that does not have a module at that major version
   does not install the mod, and says that the app has to be updated.
+- A module at major 0 is experimental: it may change from one version of the app to
+  the next. A mod that uses one can go to testers and to one's own phone, with the
+  warning `module.experimental`, and not to the gallery, where it is an error.
+- What is at 1 stays for at least two versions of the app after we say that it goes.
 - `bot`: the username of a bot of the same person that the mod works with. The
   server refuses one that is somebody else's.
 - A mod has a script. A theme and a filter have none.
@@ -155,10 +160,23 @@ Each finding is `{ "rule", "level", "path", "line", "message": {"pt","en"}, "fix
 when it is about the whole file. At most 3 of one rule for each file, and 200 in all.
 
 In the compiled package (`server/cmd/creations-wasm`), `zwoCheck(kind | null, files,
-{ team? })` answers the JSON of `{ kind, manifest, hash, size, files, findings }`,
+{ team?, public? })` answers the JSON of `{ kind, manifest, hash, size, files, findings }`,
 `zwoFormats()` the constants of this section, and `zwoPage(path, html | null, { dir,
 apps, network, probe, more })` the headers and the page as the server hands them out
 (5.1). Each file is `{ path, size, sha256?, read() }`.
+
+### 1.8 What it is held to while it runs
+
+Nothing is refused for being slow, but whoever makes it, whoever tests it and whoever
+reviews it are told the same, by the same numbers (`mobile/data/creations/frames.ts`):
+
+| | Can be felt | Hard to use |
+|---|---|---|
+| Frames a second of a game, three seconds in a row | below 50 | below 30 |
+| Until the first picture | over 5 s | over 12 s |
+| Memory of a page, where the browser tells it | over 256 MB | over 512 MB |
+| Memory of a mod, of its 32 MB | over 22 MB | over 28 MB |
+| Time a mod works, of all the time there is | over 35% | over 70% |
 
 ---
 
@@ -260,7 +278,7 @@ games go on.
 | P | `GET /api/creators/me` | `{ "creator": Creator \| null, "open": bool, "terms": 1 }`. `open` is false while only invited people may become creators |
 | P | `POST /api/creators/me` | `{ handle, name, about?, site?, terms: 1 }` → 201. `handle`: 3 to 30 of `a-z0-9-` |
 | P | `PATCH /api/creators/me` | `{ name?, about?, site?, avatar_media_id? }` |
-| P | `GET /api/creators/by/:handle` | `{ creator, items: Item[], blocked }`, with what is published |
+| P | `GET /api/creators/by/:handle` | `{ creator, items: Item[] }`, with what is published |
 | P | `PUT`, `DELETE /api/creators/by/:handle/block` | hides everything of theirs |
 
 `Creator` is `{ handle, name, about, site, avatar, verified, created_at }`, and for whoever
@@ -354,7 +372,7 @@ who have it said yes to.
 | P | `POST /api/creations/:id/installs` | 204. Told once, when the person says yes. It adds one to a number, and nothing is kept about who |
 | P | `PUT`, `DELETE /api/creations/:id/favorite`; `GET /api/creations/favorites` | |
 | P | `PUT`, `DELETE /api/creations/:id/block`; `GET /api/creations/blocked` | |
-| P | `POST /api/creations/:id/reports` | `{ reason: "privacy" \| "unsafe" \| "sexual" \| "hate" \| "spam" \| "copy" \| "broken" \| "other", note? }`. Telling it again changes what was said |
+| P | `POST /api/creations/:id/reports` | `{ reason: "privacy" \| "unsafe" \| "sexual" \| "hate" \| "spam" \| "copy" \| "broken" \| "other", note? }`. Telling it again changes what was said. From somebody who tests it, it is about the version they have, also when it was never in the gallery |
 | P | `POST /api/creations/:id/errors` | `{ build, device, errors }` as in 4.7: only when the person touches "Send to whoever made it", and it says nothing of who |
 | – | `GET /api/creations/revoked`, `GET /api/creations/keys` | section 3 |
 | – | `GET /m/:id/:hash/*path` | a file of a mod, theme or filter: cached for ever |
@@ -398,11 +416,11 @@ id_taken` here too.
 
 | | | |
 |---|---|---|
-| P | `GET /api/testing` | `{ items: [{ creation: Item, version, expires_at, state: "invited" \| "in" }] }` |
-| P | `GET /api/testing/invites/:code` | `{ creation: Item, sees: ["name", "version", "runs", "errors"], in, expires_at }`: what it is, whose, and what its creator will see |
+| P | `GET /api/testing` | `{ items: [{ creation: Item, version, build, expires_at, state: "invited" \| "in", notes? }] }`. `notes` is what its creator asks of whoever tries it: the notes of the upload |
+| P | `GET /api/testing/invites/:code` | `{ creation: Item, sees: ["name", "version", "runs", "errors"], in, expires_at, notes? }`: what it is, whose, and what its creator will see |
 | P | `POST /api/testing/invites/:code`, `POST /api/testing/:id/accept` | → 204 |
 | P | `DELETE /api/testing/:id` | leaves |
-| P | `GET /api/testing/:id` | like `GET /api/creations/:id`, with the seal of the test version, `build`, `state` and `expires_at`. Without seal and `url` before a yes |
+| P | `GET /api/testing/:id` | like `GET /api/creations/:id`, with the seal of the test version, `build`, `state`, `expires_at` and `notes?`. Without seal and `url` before a yes |
 | P | `POST /api/testing/:id/feedback` | multipart: `text` up to 1,000, `picture?` up to 2 MB, `build`, `device` |
 | P | `POST /api/testing/:id/reports` | `{ build, device: { model, os, app }, opened, seconds, fps?, errors: [{ message, stack, count }] }` |
 
@@ -428,13 +446,13 @@ Under `/api/admin`, for staff (`RequireStaff`). Moderators read; admins decide.
 
 | | |
 |---|---|
-| `GET /admin/creations/queue?state=review\|sample` | `{ items: [{ creation: Item, version: Version, why: "first" \| "more" \| "strikes" \| "sample" }], next }`, what is waiting, the oldest first |
-| `GET /admin/creations/versions/:build` | `{ creation: Creation, version: Version, manifest, was: Version \| null, changes: { files: { added, changed, removed }, permissions: { added, removed }, hosts: { added, removed } } }`: what it says, its findings, the seal to run it, and what changed since the last public one. The files are `[{ path, size }]`, up to 200 of each |
-| `POST /admin/creations/versions/:build/decision` | `{ approve, reason, checklist: { opens, asks, age, honest, safe, own } }`, each `true` or `false`. Approving needs all of them, and refusing a reason, which the creator reads |
+| `GET /admin/creations/queue?state=review\|sample` | what is waiting, the oldest first: `{ items, total, next }`, where each is a `Version` with `item: Item`, `creator`, `first` and `why` (`first`, `more`, `strikes` or `sample`) |
+| `GET /admin/creations/versions/:build` | `{ version: Version, manifest, findings, creator, seal, signature, key, url, url_closed?, previous: Version \| null, changes: { files, permissions, network: { added, changed, removed }, fields: [{ field, before, after }] }, reports }`: the seal is for a test and good for a day, `previous` is the last one that was in the gallery, and `fields` is what people read |
+| `POST /admin/creations/versions/:build/decision` | `{ approve, reason, checklist: { … } }`. Refusing needs a reason, which the creator reads |
 | `POST /admin/creations/:id/off` | `{ build?, reason }`: goes on the list of section 3 |
 | `POST /admin/creations/:id/featured` | `{ featured }` |
-| `GET /admin/creations/reports` | `{ items: [{ id, creation: Item, reason, note?, release, at, others }], next }`, the open ones. `others`: how many more there are about the same creation |
-| `POST /admin/creations/reports/:report/close` | `{ outcome: "nothing" \| "off" \| "strike", note }` |
+| `GET /admin/creations/reports?state=open\|closed` | `{ items: [{ id, creation, kind, name, build, release, off, item: Item \| null, creator, others, reporter, reason, note, outcome, answer, created_at, closed_at }], total, next }`. `others`: how many more open ones there are about the same thing |
+| `POST /admin/creations/reports/:report/close` | `{ outcome: "nothing" \| "off" \| "strike", note }`. Switching it off answers the other open ones too |
 | `POST /admin/creators/:id/strike`, `…/close`, `…/open` | the third strike closes the account and switches off what it made |
 | `POST /admin/creations/:id/on` | `{ build? }`: takes it off that list. What was off by itself stays off |
 | `GET /admin/creators?q=` | the accounts, with their strikes |
@@ -442,6 +460,9 @@ Under `/api/admin`, for staff (`RequireStaff`). Moderators read; admins decide.
 
 A refused `sample` was in the gallery already, so it goes on the list of section 3. Nobody
 decides about what is their own, but an owner. Every change is in the record of the panel.
+The lists go on from `next`, as `before`, or by `limit` and `offset`. `creator` here also has
+`id`, `strikes`, `closed_at` and `closed_reason?`. `checklist` is up to 40 names, each `true` or
+`false`, and is kept with the decision.
 
 ---
 

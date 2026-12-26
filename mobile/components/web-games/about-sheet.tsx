@@ -1,15 +1,17 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { router, type Href } from 'expo-router';
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { router, type Href } from 'expo-router';
-
 import { NeverSees, PermissionRow, Points } from '@/components/creations/permission-row';
+import { TestMark } from '@/components/creations/test-mark';
 import { PlaySheet, TableButton } from '@/components/play/bits';
 import { useTable } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { shownTo } from '@/data/creations/grants';
 import { useInstalled, type Installed } from '@/data/creations/installed';
+import { takeShot } from '@/data/creations/shot';
 import type { WebGame } from '@/data/web-games/model';
 import { getLocale, t } from '@/i18n';
 
@@ -28,6 +30,14 @@ export function AboutGame({ game, from, visible, onClose }: {
 }) {
   const c = useTable();
   const it = useInstalled(game.id);
+  const tests = it?.channel === 'beta';
+  const [comments, setComments] = useState(false);
+  // The picture is of the game, and not of this sheet over it.
+  const gone = () => {
+    if (!comments) return;
+    setComments(false);
+    void takeShot(game.id).then(() => router.push({ pathname: '/testing/comment/[id]', params: { id: game.id } } as Href));
+  };
   const told: Row[] = [
     { icon: 'person-outline', text: t('webgames.told_name') },
     ...(from ? [{ icon: 'mail-open-outline', text: t('webgames.told_from', { name: from }) } as const] : []),
@@ -41,8 +51,9 @@ export function AboutGame({ game, from, visible, onClose }: {
     { icon: 'globe-outline', text: t('webgames.closed_net') },
   ];
   return (
-    <PlaySheet visible={visible} onClose={onClose} title={game.name}>
+    <PlaySheet visible={visible} onClose={onClose} onGone={gone} title={game.name}>
       <View style={styles.body}>
+        {tests ? <View style={styles.tested}><TestMark /></View> : null}
         <Text style={[Typography.callout, { color: c.soft }]}>
           {[game.about[getLocale() === 'pt' ? 'pt' : 'en'], game.by ? t('gallery.by', { name: game.by }) : t('webgames.made_by'), t('webgames.release', { release: game.release }), game.ageRating].filter(Boolean).join(' · ')}
         </Text>
@@ -52,6 +63,7 @@ export function AboutGame({ game, from, visible, onClose }: {
             <List title={t('webgames.closed')} rows={closed} off />
           </>
         )}
+        {tests ? <TableButton icon="chatbubble-ellipses-outline" label={t('testing.comment_to', { name: it.by.name })} onPress={() => { setComments(true); onClose(); }} /> : null}
         <TableButton label={t('webgames.keep_playing')} tone="main" onPress={onClose} />
       </View>
     </PlaySheet>
@@ -101,6 +113,7 @@ function List({ title, rows, off }: { title?: string; rows: Row[]; off?: boolean
 
 const styles = StyleSheet.create({
   body: { gap: Spacing.xl },
+  tested: { flexDirection: 'row' },
   list: { gap: Spacing.md },
   ways: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },

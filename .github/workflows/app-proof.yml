@@ -40,6 +40,8 @@ env:
   EXCLUDE_DEV_CLIENT: '1'
   EXPO_NO_TELEMETRY: '1'
   MAESTRO_CLI_NO_ANALYTICS: '1'
+  # The first one on a Mac builds what drives the simulator.
+  MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000'
 
 jobs:
   android-build:
@@ -131,6 +133,7 @@ jobs:
           api-level: 33
           target: default
           arch: x86_64
+          profile: pixel_6
           cores: 4
           ram-size: 6144M
           disk-size: 8G

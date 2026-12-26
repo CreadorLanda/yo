@@ -4,9 +4,11 @@ import { ApiError, getBaseUrl } from '@/data/api/client';
 import { getSession } from '@/data/api/creators';
 import type { Cannot } from '@/data/creations/install';
 import { isRaw } from '@/data/creations/model';
+import { endTools, hearProbe, putTools } from '@/data/creations/tools';
 import { closeWork, openWork, readWork, type OpenWork, type Work } from '@/data/creations/work';
 import { keepRealtime } from '@/data/realtime-socket';
 import { useStableCallback } from '@/hooks/use-stable-callback';
+import { t } from '@/i18n';
 
 /**
  * `waiting`: the computer sent nothing yet. `missing`: it was closed, or it is
@@ -47,7 +49,11 @@ export function useWork(session: string): WorkState & { again: () => void } {
           if (r.ok) closeWork(r.open.it.id);
           return;
         }
-        if (r.ok) opened.current = r.open.it.id;
+        if (r.ok) {
+          opened.current = r.open.it.id;
+          putTools(session, r.open, work.creation!);
+        }
+        if (!r.ok && opened.current) hearProbe(opened.current, { type: 'log', level: 'error', text: t('developer.work_wrong_line', { why: t(`creations.cannot_${r.why}`) }) });
         setNow((was) => (r.ok ? { state: 'open', work, open: r.open, wrong: null } : { state: 'open', work, open: was.open, wrong: { why: r.why, reason: r.reason } }));
       } else setNow((was) => ({ ...was, state: 'open', work }));
     } catch (e) {
@@ -75,6 +81,7 @@ export function useWork(session: string): WorkState & { again: () => void } {
     return () => {
       here.current = false;
       off();
+      endTools(session);
       if (opened.current) closeWork(opened.current);
     };
   }, [session, look]);

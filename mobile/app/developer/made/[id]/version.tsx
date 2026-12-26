@@ -12,11 +12,9 @@ import { TableButton } from '@/components/play/bits';
 import { useTable } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
-import { getMyVersion } from '@/data/api/creators';
 import { dayOf, weight } from '@/data/creations/say';
 import { wayOf } from '@/data/creations/steps';
-import { readVersion, type MyVersion } from '@/data/creations/studio-model';
-import { useAsked } from '@/hooks/use-asked';
+import type { MyVersion } from '@/data/creations/studio-model';
 import { useMade } from '@/hooks/use-studio';
 import { getLocale, t } from '@/i18n';
 
@@ -28,21 +26,12 @@ export default function VersionScreen() {
 function Version() {
   const { id, build } = useLocalSearchParams<{ id: string; build: string }>();
   const made = useMade(id);
-  const asked = useAsked(`version ${build}`, async () => {
-    const v = readVersion(await getMyVersion(build));
-    if (!v) throw new Error('unreadable');
-    return v;
-  });
-  // The page before this one knows most of it already.
-  const v = asked.value ?? made.value?.versions.find((x) => x.build === build);
-  const again = async () => {
-    await Promise.all([asked.again(), made.again()]);
-  };
-  if (!v) return <PlainScreen><AskedNote state={asked.state} again={() => void again()} /></PlainScreen>;
-  return <Body v={v} name={made.value?.name ?? ''} whole={!!asked.value} again={again} />;
+  const v = made.value?.versions.find((x) => x.build === build);
+  if (!v || !made.value) return <PlainScreen><AskedNote state={made.value ? 'missing' : made.state} again={() => void made.again()} title={t('developer.version_gone')} /></PlainScreen>;
+  return <Body v={v} name={made.value.name} again={made.again} />;
 }
 
-function Body({ v, name, whole, again }: { v: MyVersion; name: string; whole: boolean; again: () => Promise<void> }) {
+function Body({ v, name, again }: { v: MyVersion; name: string; again: () => Promise<void> }) {
   const c = useTable();
   const lang = getLocale();
   const acts = useVersionActs(v, name, again);
@@ -61,7 +50,7 @@ function Body({ v, name, whole, again }: { v: MyVersion; name: string; whole: bo
           <Text style={[Typography.callout, { color: c.soft }]}>{t('developer.reason_next')}</Text>
         </View>
       ) : null}
-      {v.findings.length ? <Findings all={v.findings} /> : whole ? <Text style={[Typography.callout, styles.middle, { color: c.soft }]}>{t('developer.found_none')}</Text> : null}
+      {v.findings.length ? <Findings all={v.findings} /> : <Text style={[Typography.callout, styles.middle, { color: c.soft }]}>{t('developer.found_none')}</Text>}
       <Card>
         <ListRow title={t('developer.sent')} value={dayOf(v.sent, lang)} />
         {v.published ? <ListRow title={t('developer.out_on')} value={dayOf(v.published, lang)} /> : null}
