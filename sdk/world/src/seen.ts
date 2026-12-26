@@ -39,8 +39,11 @@ export interface Light {
   moved(): void;
   /** The lamps, the sun and its shadows. */
   readonly node: Object3D;
-  /** Shadows go with the person, and what is far has painted ones. Before each picture. */
-  update(t: number, around: Vector3, camera: PerspectiveCamera): void;
+  /**
+   * Shadows go with the person, and what is far has painted ones. Before each picture. `who`: the middle of whoever it is about,
+   * so that leaves do not hide them from the camera.
+   */
+  update(t: number, around: Vector3, camera: PerspectiveCamera, who?: Vector3 | null): void;
   detail(is: Detail): void;
   drop(): void;
 }
