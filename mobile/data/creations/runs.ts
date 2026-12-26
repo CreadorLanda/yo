@@ -1,61 +1,115 @@
-import { sendRun, type RunReport } from '@/data/api/testing';
-import { stackOf } from '@/data/creations/console';
+import { AppState } from 'react-native';
+
+import { sendRun } from '@/data/api/testing';
+import { getCurrentUser } from '@/data/auth-store';
+import { isNetworkError } from '@/data/connection';
 import { installed } from '@/data/creations/installed';
+import { readNote, writeNote } from '@/data/creations/notes';
+import { begun, heard, readWaiting, reportOf, together, type Run, type RunReport } from '@/data/creations/run-report';
+import { onModLog } from '@/data/mods/watch';
 import { phoneParts } from '@/data/this-phone';
 import type { Probe } from '@/data/web-games/probe';
 
 /**
- * How a version under test ran on this phone, told to whoever made it: how long
- * it was open, how many pictures it drew and what broke. Whoever tests something
- * said yes to that before (docs/tech/creators.md, section 4.7), and it is told
- * for nothing else.
+ * Tells whoever made something how its test version ran here. Whoever tests it
+ * said yes to that before, and it is told for nothing else: anything that came
+ * from the gallery is silent.
  */
-const ERRORS_MOST = 20;
-const TEXT_MOST = 1000;
-const STACK_MOST = 4000;
 
-export type Run = { hear: (m: Probe) => void; end: () => void };
+/** Openings one after the other go as one. What broke goes at once. */
+const SOON_MS = 60_000;
 
-/** What is told of a run. Pure. */
-export function runReport({ build, opened, ms, fps, errors }: { build: string; opened: number; ms: number; fps: readonly number[]; errors: ReadonlyMap<string, RunReport['errors'][number]> }, device: RunReport['device']): RunReport {
-  // The first second is the page being put together.
-  const steady = fps.slice(1);
+const place = () => `runs:${getCurrentUser()?.id ?? ''}`;
+let waiting: Map<string, RunReport> | null = null;
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+const all = () => (waiting ??= readWaiting(readNote(place())));
+const keep = () => writeNote(place(), all().size ? Object.fromEntries(all()) : null);
+
+async function send(id: string, report: RunReport): Promise<void> {
+  try {
+    await sendRun(id, report);
+  } catch (e) {
+    // It waits for a network. Any other answer would be the same the next time.
+    if (!isNetworkError(e)) return;
+    const newer = all().get(id);
+    all().set(id, (newer && together(report, newer)) ?? newer ?? report);
+  }
+}
+
+/** Sends what is waiting. */
+export async function sendRuns(): Promise<void> {
+  clearTimeout(timer);
+  timer = undefined;
+  const mine = [...all()];
+  if (!mine.length) return;
+  all().clear();
+  await Promise.all(mine.map(([id, report]) => send(id, report)));
+  keep();
+}
+
+function add(id: string, report: RunReport): void {
+  const was = all().get(id);
+  const one = was ? together(was, report) : report;
+  // The one before it was of another version, and goes by itself.
+  if (was && !one) void send(id, was).then(keep);
+  all().set(id, one ?? report);
+  keep();
+  if (report.errors.length) void sendRuns();
+  else timer ??= setTimeout(() => void sendRuns(), SOON_MS);
+}
+
+/** Whoever leaves a test is not told on any more. */
+export function dropRuns(id: string): void {
+  if (all().delete(id)) keep();
+}
+
+export type Watched = { hear: (m: Probe) => void; end: () => void };
+
+/** Somebody opened it. Null for anything that is not under test. */
+export function beginRun(id: string): Watched | null {
+  const it = installed(id);
+  if (it?.channel !== 'beta') return null;
+  let run: Run | null = begun(it.build, Date.now());
   return {
-    build,
-    device,
-    opened,
-    seconds: Math.round(ms / 1000),
-    ...(steady.length ? { fps: Math.round((steady.reduce((n, f) => n + f, 0) / steady.length) * 10) / 10 } : {}),
-    errors: [...errors.values()],
+    hear: (m) => {
+      if (run) run = heard(run, m);
+    },
+    end: () => {
+      const done = run;
+      run = null;
+      // Taken away in the meantime, it is nobody's business any more.
+      if (done && installed(id)?.channel === 'beta') add(id, reportOf(done, Date.now(), phoneParts()));
+    },
   };
 }
 
-/** Somebody opened it. Null for anything that is not under test. */
-export function beginRun(id: string): Run | null {
-  const it = installed(id);
-  if (it?.channel !== 'beta') return null;
-  const { build } = it;
-  const at = Date.now();
-  const fps: number[] = [];
-  const errors = new Map<string, RunReport['errors'][number]>();
-  let over = false;
-  return {
-    hear: (m) => {
-      if (m.type === 'frames') {
-        fps.push(m.fps);
-        return;
-      }
-      if (m.level !== 'error') return;
-      const [message, stack] = [m.text.slice(0, TEXT_MOST), stackOf(m.stack ?? '').slice(0, STACK_MOST)];
-      const key = `${message}\n${stack}`;
-      const had = errors.get(key);
-      if (had) had.count++;
-      else if (errors.size < ERRORS_MOST) errors.set(key, { message, stack, count: 1 });
-    },
-    end: () => {
-      if (over) return;
-      over = true;
-      void sendRun(id, runReport({ build, opened: 1, ms: Date.now() - at, fps, errors }, phoneParts())).catch(() => {});
-    },
+/** A mod has no page to open: it is awake while there is something for it to do, and each time is one opening. */
+const awake = new Map<string, Watched>();
+export function modWoke(id: string): void {
+  modRests(id);
+  const run = beginRun(id);
+  if (run) awake.set(id, run);
+}
+export function modRests(id: string): void {
+  awake.get(id)?.end();
+  awake.delete(id);
+}
+
+/** For as long as somebody is signed in: what waited goes, and nothing waits while the app is away. */
+export function watchRuns(): () => void {
+  waiting = null;
+  void sendRuns();
+  const off = onModLog((id, { level, text }) => awake.get(id)?.hear({ type: 'log', level, text }));
+  const sub = AppState.addEventListener('change', (state) => {
+    if (state !== 'inactive') void sendRuns();
+  });
+  return () => {
+    off();
+    sub.remove();
+    clearTimeout(timer);
+    timer = undefined;
+    awake.clear();
+    waiting = null;
   };
 }

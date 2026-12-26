@@ -9,6 +9,7 @@ import { keepsFor } from '@/data/creations/kept';
 import { opensWith, type Opener } from '@/data/creations/openers';
 import { loadNotes, readNote, writeNote } from '@/data/creations/notes';
 import { onRunning, stopped } from '@/data/creations/running';
+import { modRests, modWoke } from '@/data/creations/runs';
 import { decryptMessageContent } from '@/data/message-map';
 import { dropKept, listKept, listShared, readState, saveKept, saveShared, saveState, wipeMods } from '@/data/db/mods';
 import { canRunMods, startEngine } from '@/data/mods/engine/run';
@@ -239,6 +240,7 @@ async function start(id: string): Promise<Job | null> {
   for (const [k, json] of Object.entries(kept)) values[k] = JSON.parse(json);
   const given = new Map<string, string>();
   const chat = here;
+  modWoke(id);
   const mod = startMod(
     { ...loaded, kept: values },
     RUNTIME,
@@ -291,6 +293,7 @@ async function start(id: string): Promise<Job | null> {
   mod.listen(() => {
     const over = mod.over();
     if (over && over.why !== 'stopped') modLog(id, 'error', overText(over));
+    if (over) modRests(id);
     if (over && jobs.get(id) === job) jobs.delete(id);
     if (!over) noteOffers(job);
     tell();
@@ -324,6 +327,7 @@ function end(id: string): void {
   clearTimeout(job.rest);
   phone.quiet(id);
   job.mod.stop();
+  modRests(id);
   tell();
 }
 
