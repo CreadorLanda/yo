@@ -329,14 +329,16 @@ function lighter(look: PersonLook): BufferGeometry {
   for (const fine of [0.38, 0.22]) if (it.getIndex()!.count > MOST * 3) it = makeBody(look, 1, fine);
   return it;
 }
+/** A braid is thin, and would be a flat ribbon long before straight hair changes at all. So hair keeps more of its shape than the rest. */
+const holds = (g: BufferGeometry, rest: number) => (point: number) => (g.getAttribute('more').getX(point) === IS.hair ? 0.8 : rest);
 /** Somebody in the four sizes that a world draws them in: near, far, further and smallest. */
 export function bodiesOf(look: PersonLook): [BufferGeometry, BufferGeometry, BufferGeometry, BufferGeometry] {
   const [near, far] = [lighter(look), makeBody(look, 0)];
   return [
     within(near, ROOM.points, ROOM.corners, 0.012),
     within(far, ROOM.farPoints, ROOM.farCorners, 0.02),
-    within(fewer(far, 0.034), ROOM.midPoints, ROOM.midCorners, 0.05),
-    within(fewer(far, 0.1, 0.5), ROOM.smallPoints, ROOM.smallCorners, 0.14),
+    within(fewer(far, 0.034, holds(far, 0.62)), ROOM.midPoints, ROOM.midCorners, 0.05),
+    within(fewer(far, 0.1, holds(far, 0.5)), ROOM.smallPoints, ROOM.smallCorners, 0.14),
   ];
 }
 
@@ -548,6 +550,13 @@ export class Crowd implements People {
     data.set([...linear(c.skin), 0], o + 32);
     data.set([...linear(tone(c.hair, c.hair[0] > 0.6 ? -0.12 : 0)), 0], o + 36);
     this.rowsOf.needsUpdate = true;
+  }
+  /** All of them in one of the four sizes, for whoever wants to see it from near. */
+  put(size: number) {
+    for (const it of this.all) {
+      it.level = size;
+      this.shape(it);
+    }
   }
   private shape(it: Person) {
     const id = it.ids[it.level];

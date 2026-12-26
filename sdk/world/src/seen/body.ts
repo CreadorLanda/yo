@@ -326,6 +326,28 @@ export function hairline(az: number): number {
   const t = clamp((a - LINE[i][0]) / (LINE[i + 1][0] - LINE[i][0]));
   return lerp(LINE[i][1], LINE[i + 1][1], t * t * (3 - 2 * t));
 }
+const turned = (az: number) => abs((((az + 180) % 360) + 360) % 360 - 180);
+/** Where each hair begins, for those that do not begin at that line. */
+const BEGINS: { readonly [hair: number]: (az: number) => number } = {
+  3: (az) => (turned(az) < 60 ? hairline(az) + 2 : lerp(hairline(60), -24, smooth(60, 104, turned(az)))),
+  13: (az) => max(hairline(az), -8 - 10 * smooth(110, 180, turned(az))) - 1,
+  16: (az) => hairline(az) - 6 * smooth(60, 100, turned(az)),
+};
+const beginsAt = (hair: number) => BEGINS[hair === 4 ? 3 : hair] ?? hairline;
+/**
+ * The skin of the head is further in where hair is over it. Both are made of flat pieces, fewer of them the further away
+ * somebody is, and otherwise the one would come out through the other: from a few metres short hair was full of holes.
+ */
+function under(hair: number): (p: V3) => V3 {
+  if (!hair) return (p) => p;
+  const line = beginsAt(hair);
+  return ([x, y, z]) => {
+    const el = (atan2(y - C, hypot(x, z)) * 180) / PI;
+    const over = el - line((atan2(x, z) * 180) / PI);
+    const k = 1 - (0.018 * smooth(-4, 5, over) + 0.038 * smooth(5, 32, over)) / 0.21;
+    return [x * k, C + (y - C) * k, z * k];
+  };
+}
 /** Something that covers the head: from a line up to the crown, as thick as it is said to be, with a round edge. */
 function cap(thick: (az: number, v: number) => number, sides: number, steps: number, line: (az: number) => number = hairline): Shape {
   const v = [0, 0.035, ...Array.from({ length: steps }, (_, k) => 0.035 + 0.965 * ((k + 1) / steps) ** 0.9)];
@@ -521,9 +543,10 @@ export function makeBody(look: PersonLook, detail: 0 | 1, fine = 1): BufferGeome
 function head(t: Tailor, look: PersonLook, c: Colors) {
   const H = BONE.head;
   const skin = c.skin;
+  const sink = under(look.hair);
   const warm = (k: number) => tone(skin, -0.05 * k, 1 + 0.35 * k, -8 * k);
   t.add(
-    ball(1, t.n(6, 4)).each((x, y, z) => skull(x, y, z)),
+    ball(1, t.n(6, 4)).each((x, y, z) => sink(skull(x, y, z))),
     { color: skin, is: IS.face, bones: H, uv: ([x, y]) => [x, y - C] },
   );
   // The nose: the light falls on it nearly as on the face that it is in the middle of.
@@ -614,10 +637,7 @@ function hair(t: Tailor, look: PersonLook, c: Colors): High {
     case 4: {
       const big = look.hair === 3 ? 0.283 : 0.345;
       const middle: V3 = [0, C + (look.hair === 3 ? 0.045 : 0.075), -0.045];
-      const g = cap(() => 0, t.n(30, 16), t.n(11, 6), (az) => {
-        const a = abs((((az + 180) % 360) + 360) % 360 - 180);
-        return a < 60 ? hairline(az) + 2 : lerp(hairline(60), -24, smooth(60, 104, a));
-      });
+      const g = cap(() => 0, t.n(30, 16), t.n(11, 6), beginsAt(3));
       const n = t.n(30, 16);
       g.each((x, y, z, k) => {
         // Out of the skin quickly, and then as round as a ball.
@@ -758,9 +778,8 @@ function hair(t: Tailor, look: PersonLook, c: Colors): High {
       return { top: 0.025, side: 0.045 };
     }
     case 13: {
-      const line = (az: number) => max(hairline(az), -8 - 10 * smooth(110, 180, abs((((az + 180) % 360) + 360) % 360 - 180))) - 1;
       t.add(
-        cap((az, v) => 0.026 + 0.05 * smooth(0.2, 0.8, v) + 0.007 * sin(v * 26 + az * 0.035), t.n(34, 16), t.n(13, 6), line),
+        cap((az, v) => 0.026 + 0.05 * smooth(0.2, 0.8, v) + 0.007 * sin(v * 26 + az * 0.035), t.n(34, 16), t.n(13, 6), beginsAt(13)),
         { color: c.main, is: IS.print, of: PRINT.samakaka, bones: H, uv: ([x, y, z]) => [atan2(x, z) * 0.23 + y * 0.5, y], turn: TURN * 0.23 },
       );
       const at = around(12, 66, 0.095);
@@ -834,7 +853,7 @@ function hair(t: Tailor, look: PersonLook, c: Colors): High {
         for (const o of spots) near = min(near, hypot(d[0] - o[0], d[1] - o[1], d[2] - o[2]));
         return sqrt(max(0, 1 - pow(near / 0.29, 2)));
       };
-      const low = (az: number) => hairline(az) - 6 * smooth(60, 100, abs((((az + 180) % 360) + 360) % 360 - 180));
+      const low = beginsAt(16);
       t.add(cap((az, v) => 0.024 + (0.03 + 0.052 * knob(az, lerp(low(az), 90, v))) * smooth(0, 0.12, v), t.n(54, 24), t.n(17, 8), low), {
         color: ([, y]) => tone(h, lerp(-0.02, 0.03, smooth(C, C + 0.28, y))),
         ...kind(HAIR.curl),

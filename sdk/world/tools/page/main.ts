@@ -141,6 +141,8 @@ function crowd(cells: { look: PersonLook; words: string; run: (now: Now, t: numb
     ground.position.set(now.at.x, 0, now.at.z);
     // Who is near is drawn whole, and in each picture it is somebody else.
     if (!has('far')) people.update(t, 1e-5, camera);
+    // `--size 2`: as they are drawn from further away, 0 to 3, however near the picture is taken.
+    if (has('size')) (people as unknown as { put(size: number): void }).put(num('size', 0));
     const [x, y] = [(k % cols) * w, Math.floor(k / cols) * h];
     gl.setViewport(x, innerHeight - y - h, w, h);
     gl.setScissor(x, innerHeight - y - h, w, h);
