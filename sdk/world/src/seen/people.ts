@@ -293,8 +293,12 @@ void [PRINT, IS, HAIR, f];
 
 /** For each detail: from how far away somebody is drawn with fewer points. */
 const NEAR = [4.5, 7, 9, 11];
-/** No more than so many of them at once, by detail, and from where each of the last two shapes is enough. */
+/**
+ * No more than so many of them at once, by detail, and from where each of the last two shapes is enough. Who is so close that
+ * one sees their eyelashes is whole too, up to four of them: on a podium, or when friends stand together.
+ */
 const FIRST = [1, 1, 2, 2];
+const CLOSE = { far: 4.6, most: 4 };
 const LESS = [
   [5, 10],
   [6, 14],
@@ -526,7 +530,8 @@ export class Crowd implements People {
       if (far < NEAR[this.how] * (it.level ? 1 : 1.1)) first.push({ it, far: it.level ? far : far * 0.9 });
     }
     first.sort((a, b) => a.far - b.far);
-    first.length = Math.min(first.length, FIRST[this.how]);
+    const close = this.how > 1 ? first.filter((f) => f.far < CLOSE.far).length : 0;
+    first.length = Math.min(first.length, Math.max(FIRST[this.how], Math.min(CLOSE.most, close)));
     for (const it of this.all) {
       const { rig, now } = it;
       const size = now.size ?? 1;

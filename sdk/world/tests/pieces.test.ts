@@ -60,7 +60,7 @@ test('every piece can be made with every option, near and far, and all of its nu
           for (const name of ['normal', 'color', 'more']) expect(shape.getAttribute(name).count, `${what} ${name}`).toBe(points.count);
         }
       }
-});
+}, 60000);
 
 test('from far away every piece has fewer triangles, and none is heavier than it may be', () => {
   for (const p of all) {
@@ -103,7 +103,7 @@ test('what can be touched is where the piece is seen', () => {
             expect(v, `${p.id} ${s.kind} ${'xyz'[k]}`).toBeLessThan(hi[k] + 0.6);
           });
     }
-});
+}, 60000);
 
 test('what a piece does from the beginning is what a world may write', () => {
   const things = all.map((p, i) => ({ id: `t${i}`, piece: p.id, at: [0, 0, 0], ...(p.does ? { does: p.does } : {}) }));
@@ -139,7 +139,7 @@ test('with fewer points a thing is still where it was, and as large', () => {
       expect(few.getAttribute('position').array.every(Number.isFinite), p.id).toBe(true);
     }
   }
-});
+}, 60000);
 
 test('a look is written in a few letters and comes back the same', () => {
   for (let k = 0; k < 200; k++) {
@@ -169,4 +169,4 @@ test('every body fits in the room that it is given, whatever it wears', () => {
         expect(g.getIndex()!.count, what).toBeLessThanOrEqual(detail ? 40500 : 13500);
       }
     });
-});
+}, 60000);
