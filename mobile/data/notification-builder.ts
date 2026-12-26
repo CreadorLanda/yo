@@ -1,5 +1,6 @@
 import { ackDelivered } from '@/data/delivery-ack';
 import { funNoticeKey } from '@/data/msn-fun';
+import { parseAsk } from '@/data/whatsapp/ask';
 import * as Notifications from 'expo-notifications';
 
 import { listMessages } from '@/data/api/messages';
@@ -172,6 +173,8 @@ export async function buildMessageNotice(data: MessagePushData): Promise<Message
   // A nudge or a wink says what it is (#126) rather than "sent an attachment".
   const fun = funNoticeKey(body);
   if (fun) body = t(fun);
+  // Somebody asks whether a conversation they imported is ours too (#771).
+  if (parseAsk(body)) body = t('push.import_request');
   if (body.trim().startsWith('{')) body = movingCaption(body) || t('push.sent_attachment');
   if (!body.trim()) body = t('push.new_message');
 

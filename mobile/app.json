@@ -90,7 +90,23 @@
         "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
         "android.permission.READ_MEDIA_IMAGES"
       ],
-      "googleServicesFile": "./google-services.json"
+      "googleServicesFile": "./google-services.json",
+      "intentFilters": [
+        {
+          "action": "SEND",
+          "category": ["DEFAULT"],
+          "data": [{ "mimeType": "application/zip" }, { "mimeType": "application/x-zip-compressed" }]
+        },
+        {
+          "action": "SEND_MULTIPLE",
+          "category": ["DEFAULT"],
+          "data": [
+            { "mimeType": "text/*" },
+            { "mimeType": "application/zip" },
+            { "mimeType": "application/x-zip-compressed" }
+          ]
+        }
+      ]
     },
     "web": {
       "output": "single",

@@ -1,3 +1,4 @@
+import { takeOpenedExport } from '@/data/incoming-imports';
 import { addIncomingStickerFile, isStickerFileUrl } from '@/data/incoming-sticker-files';
 
 /**
@@ -8,6 +9,8 @@ import { addIncomingStickerFile, isStickerFileUrl } from '@/data/incoming-sticke
  * the router there. Every other URL goes through untouched.
  */
 export function redirectSystemPath({ path }: { path: string; initial: boolean }): string {
+  // A conversation exported from WhatsApp comes the same way (#771).
+  if (takeOpenedExport(path)) return '/whatsapp-import';
   if (isStickerFileUrl(path)) {
     addIncomingStickerFile(path);
     return '/stickers';

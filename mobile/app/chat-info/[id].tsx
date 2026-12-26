@@ -1094,6 +1094,14 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
           />
           <Divider colors={colors} />
           <Row
+            icon="logo-whatsapp"
+            label={t('wa_import.row')}
+            subtitle={t('wa_import.chat_row_hint')}
+            colors={colors}
+            onPress={() => router.push(`/whatsapp-import?chat=${id}`)}
+          />
+          <Divider colors={colors} />
+          <Row
             icon="timer-outline"
             label={t('chat_info.disappearing')}
             value={disappearLabel(disappearSeconds)}

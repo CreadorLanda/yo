@@ -42,6 +42,8 @@ import { useStartedUnlocked } from '@/data/phone-lock';
 import { officialLinkRoute, routeForUrl } from '@/data/official-link-route';
 import { installCallTeardownGuard } from '@/data/call-teardown';
 import { ensureKeysPublished } from '@/data/crypto';
+import { runImports, syncImports } from '@/data/imports-store';
+import { startReceivingExports } from '@/data/incoming-imports';
 import { resumeLiveShares } from '@/data/live-location';
 import { setRingCanceller, setVoipEnder } from '@/data/incoming-call';
 import { enterApp, leaveToOnboarding } from '@/data/navigation';
@@ -168,6 +170,9 @@ function App() {
           ensureOutboxRunning();
           // A share that was running when the app was closed carries on, if it still may.
           void resumeLiveShares();
+          // What was imported on another phone, and what is still to be sent.
+          void syncImports();
+          startReceivingExports(() => router.push('/whatsapp-import'));
         } else {
           // Send signed-out users to onboarding explicitly rather than
           // relying on the anchor to resolve "/". A standalone build opens
@@ -216,6 +221,7 @@ function App() {
         noteForegrounded();
         // Keep the PIN key backup current; does nothing when it is fresh.
         void refreshBackupIfDue();
+        void runImports();
       } else noteBackgrounded();
     });
     return () => sub.remove();
@@ -303,6 +309,8 @@ function App() {
             <Stack.Screen name="story-collabs" options={{ headerShown: false }} />
             <Stack.Screen name="account-pin" options={{ headerShown: false }} />
             <Stack.Screen name="key-backup" options={{ headerShown: false }} />
+            <Stack.Screen name="whatsapp-import/index" options={{ headerShown: false }} />
+            <Stack.Screen name="whatsapp-import/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="sessions" options={{ headerShown: false }} />
             <Stack.Screen name="blocked" options={{ headerShown: false }} />
             <Stack.Screen name="stickers/index" options={{ headerShown: false }} />

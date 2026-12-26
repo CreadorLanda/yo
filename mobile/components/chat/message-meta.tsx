@@ -29,7 +29,9 @@ export function metaParts(msg: Message): MetaParts {
     edited: msg.edited && msg.attachment?.kind !== 'location' ? t('chat.edited') : undefined,
     ttl: timeLeft(msg.expiresAt),
     starred: msg.isStarred,
-    tick: msg.fromMe,
+    // An imported one was never sent from here: there is nothing to confirm.
+    tick: msg.fromMe && !msg.imported,
+    imported: !!msg.imported,
   };
 }
 
@@ -70,6 +72,9 @@ export function MessageMeta({
         ],
       ]}
     >
+      {parts.imported ? (
+        <Ionicons name="logo-whatsapp" size={size} color={color} accessibilityLabel={t('wa_import.mark')} />
+      ) : null}
       {parts.edited ? <Text style={word}>{parts.edited}</Text> : null}
       {parts.starred ? (
         <Ionicons name="star" size={size} color={msg.fromMe || place === 'media' ? color : colors.warning} />

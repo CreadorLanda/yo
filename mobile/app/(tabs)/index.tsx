@@ -30,6 +30,7 @@ import { getShownPinReminders, markPinReminderShown } from '@/data/pin-reminder'
 import { handleSecurityNoticeEvent } from '@/data/security-notice';
 import { type ChatDTO } from '@/data/api/messages';
 import { answerKeyRequest } from '@/data/crypto';
+import { settleAsks } from '@/data/imports-store';
 import { keepRealtime } from '@/data/realtime-socket';
 import { displayChatName } from '@/data/chat-identity';
 import { getCurrentUser } from '@/data/auth-store';
@@ -198,6 +199,11 @@ export default function ChatsScreen() {
         if (handleAnonEvent(evt?.type)) return;
         // Replies, mentions and channels: the activity tab and its badge (#547).
         if (handleActivityEvent(evt?.type, evt?.payload)) return;
+        // Somebody said whether an imported conversation is theirs (#771).
+        if (evt?.type === 'import.answered') {
+          void settleAsks().catch(() => {});
+          return;
+        }
         // Collaborative stories refresh their list and invite badge (#654).
         if (handleCollabEvent(evt?.type)) return;
         // A new sign-in elsewhere warns this device (#585 §2).

@@ -42,6 +42,7 @@ import {
 import { LOCK_TIMEOUTS_MS, type LockTimeoutMs } from '@/data/app-lock-policy';
 import { clearSession, getCurrentUser, getSessionPhone, setUser } from '@/data/auth-store';
 import { hasLockCode, isValidCode, setLockCode } from '@/data/chat-lock';
+import { importsAtRisk } from '@/data/imports-store';
 import { resetAllStores } from '@/data/reset';
 
 import {
@@ -673,8 +674,10 @@ export default function SettingsScreen() {
       },
     ]);
 
-  const confirmLogout = () =>
-    appAlert(t('settings.logout_title'), t('settings.logout_body'), [
+  const confirmLogout = async () => {
+    // What was imported (#771) leaves this phone too: say so when it could not come back.
+    const lost = await importsAtRisk();
+    appAlert(t('settings.logout_title'), [t('settings.logout_body'), lost && t(`wa_import.logout_${lost}`)].filter(Boolean).join('\n\n'), [
       { text: t('settings.cancel'), style: 'cancel' },
       {
         text: t('settings.logout_confirm'),
@@ -700,6 +703,7 @@ export default function SettingsScreen() {
         },
       },
     ]);
+  };
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
@@ -948,6 +952,12 @@ export default function SettingsScreen() {
             onPress={() => router.push('/key-backup')}
           />
           <Row
+            icon="logo-whatsapp"
+            label={t('wa_import.row')}
+            below={<Text style={[styles.rowHint, { color: colors.textSecondary }]}>{t('wa_import.row_hint')}</Text>}
+            onPress={() => router.push('/whatsapp-import')}
+          />
+          <Row
             icon="phone-portrait-outline"
             label={t('sessions.title')}
             onPress={() => router.push('/sessions')}
@@ -1168,7 +1178,7 @@ export default function SettingsScreen() {
             icon="log-out-outline"
             label={t('settings.logout')}
             danger
-            onPress={confirmLogout}
+            onPress={() => void confirmLogout()}
             last
           />
         </Group>

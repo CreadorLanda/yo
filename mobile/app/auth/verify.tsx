@@ -35,6 +35,7 @@ import { me } from '@/data/api/users';
 import { leftBehindBySomeoneElse, setSession, setUser } from '@/data/auth-store';
 import { resetAllStores } from '@/data/reset';
 import { ensureKeysPublished } from '@/data/crypto';
+import { syncImports } from '@/data/imports-store';
 import { notifyWelcome, registerPushWithServer } from '@/data/push';
 import { useTheme } from '@/hooks/use-theme';
 import { getInstallId } from '@/data/install-id';
@@ -147,6 +148,7 @@ export default function VerifyScreen() {
       // — so a non-empty display_name is a reliable "already onboarded" flag.
       if (user.display_name.trim().length > 0) {
         enterApp();
+        void syncImports();
         return;
       }
       // Seed the registration store so the profile/username steps can prefill.

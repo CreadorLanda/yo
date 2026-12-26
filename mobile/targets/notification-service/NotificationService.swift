@@ -156,6 +156,8 @@ enum MessageText {
   private static func describe(_ text: String) -> String? {
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
     if trimmed.isEmpty { return nil }
+    // Somebody asks whether a conversation they imported is ours too (#771).
+    if trimmed.hasPrefix("{\"kind\":\"import_request\"") { return importRequestLine() }
     if trimmed.hasPrefix("{") { return attachmentLine() }
     if trimmed.count > maxLength { return String(trimmed.prefix(maxLength - 1)) + "…" }
     return trimmed
@@ -164,6 +166,11 @@ enum MessageText {
   private static func attachmentLine() -> String {
     let lang = Locale.preferredLanguages.first ?? "en"
     return lang.hasPrefix("pt") ? "Enviou um anexo" : "Sent an attachment"
+  }
+
+  private static func importRequestLine() -> String {
+    let lang = Locale.preferredLanguages.first ?? "en"
+    return lang.hasPrefix("pt") ? "Pede a confirmação de uma conversa importada" : "Asks to confirm an imported conversation"
   }
 
   // MARK: parsing
