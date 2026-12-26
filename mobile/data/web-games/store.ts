@@ -127,7 +127,7 @@ const boxName = (id: string) => {
   return { who, name: `box-${who}-${id}` };
 };
 
-/** How to empty a box that a game has open, by its name: it would write what it holds over an empty one. */
+/** The boxes that were opened, by their names: another one would write what it holds over this one. */
 const open = new Map<string, Progress>();
 
 /** What is only being tried, from a computer or by the team, and what is under test, each keep what they keep in a box of their own, which no account knows of. */
@@ -158,7 +158,7 @@ function progressOf(id: string): Progress {
   const { who, name } = boxName(id);
   const me = getCurrentUser()?.id;
   const at = left;
-  // How new it is, and whether the account has it, beside the box: an older app reads the box alone.
+  // Which turn the account has, and what changed since, beside the box: an older app reads the box alone.
   const mark = `${name}-turn`;
   return progress({
     read: () => {
@@ -166,15 +166,16 @@ function progressOf(id: string): Progress {
       const from = id.startsWith('test.') && who && readKept(name) === null ? boxName(id.slice(5)).name : name;
       const was = who ? parsed(readKept(from)) : null;
       const data = (typeof was === 'object' && was !== null && !Array.isArray(was) ? was : {}) as Record<string, unknown>;
-      const mine = (who ? parsed(readKept(mark)) : null) as { turn?: unknown; told?: unknown } | null;
-      const turn = typeof mine?.turn === 'number' && Number.isSafeInteger(mine.turn) ? mine.turn : 0;
-      // From before accounts had it: it was never told.
-      return turn ? { data, turn, told: mine!.told === true } : { data, turn: Object.keys(data).length ? 1 : 0, told: false };
+      const held = (who ? parsed(readKept(mark)) : null) as { turn?: unknown; told?: unknown; mine?: unknown; emptied?: unknown } | null;
+      const turn = typeof held?.turn === 'number' && Number.isSafeInteger(held.turn) && held.turn >= 0 ? held.turn : 0;
+      if (Array.isArray(held?.mine)) return { data, turn, mine: held.mine.filter((key) => typeof key === 'string'), emptied: held.emptied === true };
+      // From before the names were written down, or before accounts had it: what was never told is all of this phone.
+      return held?.told === true ? { data, turn, mine: [] } : { data, turn: Math.max(0, turn - 1), mine: Object.keys(data) };
     },
-    write: ({ data, turn, told }) => {
+    write: ({ data, ...rest }) => {
       if (!who || at !== left) return;
       keep(name, JSON.stringify(data));
-      keep(mark, JSON.stringify({ turn, told }));
+      keep(mark, JSON.stringify(rest));
     },
     server: who ? serverOf(id, () => at === left && getCurrentUser()?.id === me) : undefined,
   });
@@ -182,8 +183,10 @@ function progressOf(id: string): Progress {
 
 /** What a game keeps, for whoever is signed in when it opens. */
 export function openBox(id: string): Box {
-  const it = progressOf(id);
-  open.set(boxName(id).name, it);
+  // One for as long as the app runs: the last time it was open may still be telling the account, and would write over this one.
+  const { name } = boxName(id);
+  const it = open.get(name) ?? progressOf(id);
+  open.set(name, it);
   return {
     all: it.all,
     put: (key, value) => void it.put(key, (all) => putInBox(all, key, value)),

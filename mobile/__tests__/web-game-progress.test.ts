@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { progress, readKept, type Server, type Values } from '../data/web-games/progress';
+import { progress, readKept, type Held, type Server, type Values } from '../data/web-games/progress';
 
 /** A server that keeps the later one, as ours does. */
 function there() {
@@ -28,12 +28,14 @@ function there() {
 }
 
 function phone(server?: Server) {
-  const disk = { data: {} as Values, turn: 0, told: true };
+  const disk: Held = { data: {}, turn: 0, mine: [] };
   const timers: (() => void)[] = [];
   const open = () => {
+    // The one that was open told what it had as it closed.
+    timers.length = 0;
     const p = progress({
       read: () => ({ ...disk }),
-      write: (k) => void Object.assign(disk, JSON.parse(JSON.stringify(k))),
+      write: (k) => void Object.assign(disk, { emptied: false }, JSON.parse(JSON.stringify(k))),
       server,
       later: (f) => timers.push(f) as never,
       never: () => {},
@@ -54,7 +56,7 @@ describe('what a game keeps', () => {
     const game = a.open();
     for (let i = 1; i <= 40; i++) game.set('best', i);
     await a.wait();
-    expect([s.puts, s.kept]).toEqual([1, { data: { best: 40 }, turn: 40 }]);
+    expect([s.puts, s.kept]).toEqual([1, { data: { best: 40 }, turn: 1 }]);
     const other = b.open();
     await other.pull();
     expect(other.all()).toEqual({ best: 40 });
@@ -69,11 +71,11 @@ describe('what a game keeps', () => {
     s.up = false;
     a.open().set('best', 7);
     await a.wait();
-    expect(a.disk).toEqual({ data: { best: 7 }, turn: 1, told: false });
+    expect(a.disk).toMatchObject({ data: { best: 7 }, turn: 0, mine: ['best'] });
     s.up = true;
     const again = a.open();
     await again.pull();
-    expect([again.all(), s.kept?.data, a.disk.told]).toEqual([{ best: 7 }, { best: 7 }, true]);
+    expect([again.all(), s.kept?.data, a.disk.turn, a.disk.mine]).toEqual([{ best: 7 }, { best: 7 }, 1, []]);
   });
 
   test('two phones at once: what each one did last is there on both', async () => {
@@ -177,5 +179,90 @@ describe('what a game keeps', () => {
     await x.pull();
     expect(a.disk.data).toEqual({ best: 1 });
     for (const bad of [null, {}, { data: null, turn: 0 }, { data: [], turn: 2 }, { data: {}, turn: 1.5 }, 'x']) expect(readKept(bad)).toBeNull();
+  });
+
+  test('a phone that was without network does not undo what another one did meanwhile, however much it wrote', async () => {
+    const s = there();
+    const [a, b] = [phone(s.server), phone(s.server)];
+    a.open().set('level', 1);
+    await a.open().push();
+    let y = b.open();
+    await y.pull();
+    // One plays with no network, and changes one thing many times.
+    s.up = false;
+    const x = a.open();
+    await x.pull();
+    for (const volume of [0.2, 0.4, 0.6, 0.8]) x.set('volume', volume);
+    await a.wait();
+    s.up = true;
+    // The other one goes on, and the account has it.
+    y.set('level', 7);
+    y.set('coins', 900);
+    await b.wait();
+    // The first opens the game again.
+    const again = a.open();
+    await again.pull();
+    const all = { level: 7, coins: 900, volume: 0.8 };
+    expect([again.all(), s.kept?.data]).toEqual([all, all]);
+    y = b.open();
+    await y.pull();
+    expect(y.all()).toEqual(all);
+    expect([a.disk.mine, b.disk.mine]).toEqual([[], []]);
+  });
+
+  test('told, and the answer was lost: it is not told again', async () => {
+    const s = there();
+    const a = phone({ get: s.server.get, put: async (k) => (await s.server.put(k), Promise.reject(new Error('gone'))) });
+    a.open().set('best', 7);
+    await a.wait();
+    expect([s.kept, a.disk.mine]).toEqual([{ data: { best: 7 }, turn: 1 }, ['best']]);
+    await a.open().pull();
+    expect([a.disk.turn, a.disk.mine, s.puts]).toEqual([1, [], 1]);
+  });
+
+  test('emptied with no network, it is emptied when there is one, whatever another phone wrote', async () => {
+    const s = there();
+    const [a, b] = [phone(s.server), phone(s.server)];
+    a.open().set('level', 3);
+    await a.wait();
+    const y = b.open();
+    await y.pull();
+    s.up = false;
+    await a.open().empty();
+    s.up = true;
+    y.set('level', 4);
+    await b.wait();
+    const x = a.open();
+    x.set('volume', 1);
+    await x.pull();
+    expect([x.all(), s.kept?.data, a.disk.emptied]).toEqual([{ volume: 1 }, { volume: 1 }, false]);
+    await y.pull();
+    expect(y.all()).toEqual({ volume: 1 });
+  });
+
+  test('phones that go on and off line, each with names of its own, and none loses any', async () => {
+    let n = 7;
+    const luck = (below: number) => (n = (n * 48271) % 2147483647) % below;
+    for (let story = 0; story < 200; story++) {
+      const s = there();
+      const phones = [0, 1, 2].map(() => ({ ...phone(s.server) }));
+      const last: Record<string, number> = {};
+      for (let i = 0; i < 40; i++) {
+        const who = luck(3);
+        const p = phones[who];
+        s.up = luck(3) > 0;
+        const game = p.open();
+        await game.pull();
+        for (let j = luck(4); j > 0; j--) {
+          const key = `${who} ${luck(3)}`;
+          game.set(key, (last[key] = story * 1000 + i * 10 + j));
+        }
+        if (luck(2)) await p.wait();
+      }
+      s.up = true;
+      for (const p of [...phones, ...phones]) await p.open().pull();
+      for (const p of phones) expect(p.open().all(), `story ${story}`).toEqual(last);
+      expect(s.kept?.data ?? {}).toEqual(last);
+    }
   });
 });
