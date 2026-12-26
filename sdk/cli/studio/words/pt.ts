@@ -258,6 +258,10 @@ export const pt = {
     },
   },
 
+  filter: {
+    where: 'Um filtro vê-se na câmara de um telemóvel. Abre-o no teu: muda lá cada vez que guardas.',
+  },
+
   design: {
     colours: 'Cores',
     shapes: 'Formas',

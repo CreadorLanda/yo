@@ -3,7 +3,7 @@ import type { WebPlay } from '@/data/web-games/model';
 import type { Phone, Set, Start } from '../phones/phone.ts';
 import type { Seat } from '../phones/table.ts';
 import type { Look } from '../phones/themes.ts';
-import type { Store } from '../store.ts';
+import { store, type Store } from '../store.ts';
 import type { OnlySome } from '../actions.ts';
 import type { Tab } from '../ui.ts';
 import type { IconName } from '../drawn.ts';
@@ -17,6 +17,9 @@ export type Ties = {
   /** Called with the phone that said something. */
   hearWords(ear: (from: number) => void): () => void;
 };
+
+/** Where nothing goes from one phone to another. */
+export const noTies: Ties = { now: store<ReturnType<Ties['now']['get']>>({ seated: new Map(), decides: new Set(), turn: 0 }), delay: () => 0, hearWords: () => () => {} };
 
 /**
  * One kind of thing that is made here. Everything around it is the same for all
@@ -37,6 +40,4 @@ export type Stage = {
   first(): number;
   /** Which actions mean something here, of those that not every kind has (actions.ts, `ONLY_SOME`). */
   can: readonly OnlySome[];
-  /** Where a finger of the mouse goes: to the page as it is, or to the Studio, that gives it back as a real touch. */
-  touch: boolean;
 };

@@ -111,5 +111,4 @@ export const game: Stage = {
     const all = ['theme', 'net', 'slow', 'sound', 'ring', 'leave', 'reload'] as const;
     return asksFor('rooms') ? [...all, 'fall', 'watch'] as const : all;
   },
-  touch: true,
 };

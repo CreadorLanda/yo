@@ -61,3 +61,7 @@ input[type='range']:focus-visible { outline: none; }
 input[type='range']:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--main); outline-offset: 2px; }
 
 .t-unread { position: absolute; inset: 0; padding: 24px; display: grid; align-content: center; justify-items: center; gap: 16px; text-align: center; background: var(--a-ground, var(--panel)); color: var(--a-text); }
+
+/* A filter */
+.filter-where { position: absolute; inset: 0; padding: 24px; display: grid; align-content: center; justify-items: center; gap: 18px; text-align: center; background: var(--a-ground, var(--panel)); color: var(--a-text); }
+.filter-where img { width: 100%; border-radius: 20px; }

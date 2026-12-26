@@ -254,6 +254,10 @@ export const en: Words = {
     },
   },
 
+  filter: {
+    where: 'A filter is seen through the camera of a phone. Open it on yours: it changes there each time you save.',
+  },
+
   design: {
     colours: 'Colours',
     shapes: 'Shapes',

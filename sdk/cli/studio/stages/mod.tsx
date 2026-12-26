@@ -42,5 +42,4 @@ export const mod: Stage = {
   // What a mod sends has to be seen from the other side.
   first: () => 2,
   can: ['theme', 'net', 'slow', 'fall', 'reload'],
-  touch: false,
 };

@@ -4,9 +4,9 @@ import { host } from '../host.ts';
 import { Check } from '../panel/check.tsx';
 import { Page } from '../panel/page.tsx';
 import type { Phone } from '../phones/phone.ts';
-import { store, use } from '../store.ts';
+import { use } from '../store.ts';
 import { useWords } from '../words/index.ts';
-import type { Stage, Ties } from './stage.ts';
+import { noTies, type Stage } from './stage.ts';
 import { Colours } from './theme/colours.tsx';
 import { design } from './theme/design.ts';
 import { finding, foundAt } from './theme/find.ts';
@@ -47,14 +47,11 @@ function Says({ phone }: { phone: Phone }) {
   return <>{w.design.shows[use((phone as ThemePhone).shows, (s) => s.at)]}</>;
 }
 
-/** Nothing goes from one of these phones to another. */
-const ties: Ties = { now: store<ReturnType<Ties['now']['get']>>({ seated: new Map(), decides: new Set(), turn: 0 }), delay: () => 0, hearWords: () => () => {} };
-
 export const theme: Stage = {
   phone: (id, set, box = {}, start) => new ThemePhone(id, set, box, start),
   Inside,
   Says,
-  ties,
+  ties: noTies,
   tabs: [
     { id: 'colours', name: (w) => w.design.colours, icon: 'palette', Inside: Colours },
     { id: 'shapes', name: (w) => w.design.shapes, icon: 'options', Inside: Shapes },
@@ -64,5 +61,4 @@ export const theme: Stage = {
   // A chat by day and by night and, where there is room for them to be large, the list of chats too.
   first: () => (innerWidth < 1600 ? 2 : 4),
   can: [],
-  touch: false,
 };
