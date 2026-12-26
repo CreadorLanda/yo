@@ -1027,10 +1027,12 @@ of `screens`.
 | Steps | 8 |
 | Controls | 8, with a name in both languages |
 | Pictures of one shader | 4, up to 2048 points on a side |
+| All the pictures together | 16 million points, each picture counted once |
 | Text of a shader | 16 KB |
 | Values in `with` | 16 |
 | Looks at a picture, for each point | 64, in all the steps together. Loops count as often as they run |
 | Loops | `for`, with an end that is a number |
+| Names | one for each constant and each function: none is declared twice, not even in another place or with other parameters |
 
 `zwo check` and the Studio compile each shader, and say what is wrong with its line
 (`filter.shader`), what asks too much (`filter.slow`, an error above 4000 and a warning above
@@ -1042,10 +1044,17 @@ the shaders to whoever reviews. The app compiles them again before it draws one.
 
 The app measures what each frame takes on the card. Over 45 frames above 16 ms (12 ms in a live
 or a call), it works on a smaller picture: three quarters, and then half. If that is not enough it
-takes the filter off, says so, and the camera, the video or the call goes on without it. A phone
-that gets hot goes to the smaller picture by itself. The Studio does the same and says the same.
+takes the filter off, says so, and the camera, the video or the call goes on without it. The Studio
+does the same and says the same.
 
-A filter of somebody else that closes the app twice is not tried again until its next version.
+A phone that gets hot goes to the smallest picture by itself, and says so. If it is still as hot a
+minute later, or is about to stop by itself, the filter comes off, and that is said too.
+
+A filter of somebody else is written down before the card is given it, in whatever way: worn, about
+to be, as a small picture or into a file. One that closes the app twice is not tried again until its
+next version, and whoever chooses it is told why.
+
+A photo or a video whose filter cannot be drawn is not written, and whoever sends it is told.
 
 ### 9.5 Made on the phone
 
