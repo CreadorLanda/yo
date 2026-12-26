@@ -30,7 +30,7 @@
     "dev": "node build.mjs --watch",
     "types": "tsc -p . && tsc -p studio && tsc -p test/tsconfig.types.json",
     "test": "bun test test/unit",
-    "studio": "node test/studio.mjs",
+    "studio": "bun test/studio.ts",
     "size": "node build.mjs --size"
   },
   "dependencies": {
