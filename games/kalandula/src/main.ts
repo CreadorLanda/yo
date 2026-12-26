@@ -9,7 +9,8 @@ import { ledgeAt, place, wayOf } from './way';
 
 const world = await open(gorge, { together: true, hands: true, pieces: [BELL] });
 const race = world.rounds({ least: 1, count: 3, lasts: LASTS, rest: 6 });
-const line = new Line(world);
+// In a test there is no page to draw on.
+const line = typeof document === 'undefined' ? null : new Line(world);
 const { me } = world;
 const alone = () => world.people.length < 2;
 
@@ -116,7 +117,7 @@ world.each(0.5, () => {
 let wet = 0;
 world.on('frame', (dt) => {
   const water = world.water() ?? -1;
-  line.draw(water, race.places);
+  line?.draw(water, race.places);
   const [x, y, z] = me.at;
   const falls = Math.max(0, 1 - Math.hypot(x, z + 46) / 60);
   hear(race.state === 'playing' && !me.isOut ? Math.max(0, 1 - (y - water) / 16) : 0, falls, zwo.paused);

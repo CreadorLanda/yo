@@ -4,6 +4,8 @@ import { NOBODY, type Face } from '../face.ts';
 import * as format from '../format.ts';
 import type { Game } from '../game.ts';
 import * as looks from '../look.ts';
+import { PIECES } from '../pieces/index.ts';
+import * as clay from '../pieces/tools.ts';
 import type { V3 } from '../piece.ts';
 import type { Move } from '../seen.ts';
 import { ready } from '../ready.ts';
@@ -405,7 +407,7 @@ function zwoOf(lab: Lab, phone: Phone): Zwo {
 }
 
 /** Everything that `@zwosocial/world` gives a script, on one phone of the test. */
-const kitOf = (lab: Lab, phone: Phone) => ({ ...format, ...looks, open: lab.open(phone) });
+const kitOf = (lab: Lab, phone: Phone) => ({ ...format, ...looks, PIECES, clay, open: lab.open(phone) });
 
 /** The phones of a test, and their time. */
 export type Test = {

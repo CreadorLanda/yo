@@ -38,7 +38,7 @@ function wake() {
   water.connect(tone).connect(roar).connect(out);
   water.start();
 }
-for (const event of ['pointerdown', 'keydown']) addEventListener(event, wake);
+if (typeof document !== 'undefined') for (const event of ['pointerdown', 'keydown']) addEventListener(event, wake);
 
 /** One stroke: a skin that falls in tone, and the hand on it. */
 function strike(at: number, { hz, long, hit }: (typeof DRUMS)[number], loud: number) {

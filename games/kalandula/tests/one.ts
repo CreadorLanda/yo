@@ -6,6 +6,8 @@ import { climbs } from './climber';
 
 const [name, way = 'via', many = '1'] = process.argv.slice(2);
 const file = JSON.parse(readFileSync(`${import.meta.dirname}/../stretches/${name}.world.json`, 'utf8'));
+// Its ends are guides in the editor. Here they are to stand on.
+for (const thing of file.things) delete thing.guide;
 for (let k = 0; k < Number(many); k++) {
   let world!: World;
   const test = await play(async ({ open }: any) => void (world = await open(file, { hands: true })), ['Yara']);

@@ -12,7 +12,7 @@ const [UP, RISE, FALL, RUN] = [8, 20, 30, 6.2];
 /** How long a full jump is in the air until it comes down so much higher, or -1. */
 const flight = (dy: number) => (dy > 1.55 ? -1 : UP / RISE + Math.sqrt((2 * (1.6 - dy)) / FALL));
 
-export type Climb = { seconds: number; falls: number; hangs: number };
+export type Climb = { seconds: number; falls: number; hangs: number; swept?: boolean };
 export type Way = {
   phone: Phone;
   wait: Test['wait'];
@@ -23,12 +23,14 @@ export type Way = {
   /** What swings over the way, and the clock that it goes by. */
   hammers?: readonly Thing[];
   time?: () => number;
+  /** In the game itself the river brings them back, and whoever calls sees to where. */
+  river?: boolean;
 };
 
 const FRAME = 1 / 30;
 
 /** Goes all the way, again from the start of it after each fall. Fails if it takes too long. */
-export async function climbs({ phone, wait, start, steps, end, hammers = [], time = () => 0 }: Way, most = 60, tries = 4): Promise<Climb> {
+export async function climbs({ phone, wait, start, steps, end, hammers = [], time = () => 0, river = false }: Way, most = 60, tries = 4): Promise<Climb> {
   const { me } = phone;
   let [seconds, falls, hangs, hung] = [0, 0, 0, false];
   const tick = async () => {
@@ -58,6 +60,7 @@ export async function climbs({ phone, wait, start, steps, end, hammers = [], tim
       // They fell: from the beginning of it.
       if (at[1] < low - 6 || me.state === 'swim') {
         falls++;
+        if (river) return { seconds, falls, hangs, swept: true };
         const hop = `${from?.id ?? 'the ledge'} and ${to?.id ?? 'the next ledge'}`;
         fell.set(hop, (fell.get(hop) ?? 0) + 1);
         if (fell.get(hop)! >= tries) throw new Error(`falls again and again between ${hop}`);
@@ -104,11 +107,11 @@ export async function climbs({ phone, wait, start, steps, end, hammers = [], tim
         const off = hypot(at[0] - here.at[0], at[2] - here.at[2]);
         const edge = here.r;
         // What goes is waited for, and on what carries them they stay until the next one is near enough.
-        const rides = !!from && /swing|wheel|log/.test(from.piece);
+        const rides = !!from && /swing|wheel/.test(from.piece);
         const waits = abs(v[0]) + abs(v[2]) > 0.4 || /swing|wheel/.test(it) || rides;
         // A thing that goes is waited for near the edge. One that stands still is jumped to on the run.
         const lands = far < reach + target.r * 0.55 && far > 0.6 && t > 0;
-        const ready = off > edge * 0.45 || from === undefined || lands;
+        const ready = from?.piece !== 'log' ? off > edge * 0.45 || from === undefined || lands : off < edge * 1.4;
         // Nobody lands where a log comes by, nor stays there for it.
         const safe = hammers.every((h) => [0.25, 0.45, 0.65, 0.85, 1.05].every((s) => {
           const [x, , z] = head(h, time() + s);
@@ -120,10 +123,11 @@ export async function climbs({ phone, wait, start, steps, end, hammers = [], tim
           if (off > edge * 0.35 || far < reach * 0.8 || k > 25) phone.jump(0.35);
         } else {
           const way = hypot(goal[0] - here.at[0], goal[2] - here.at[2]) || 1;
-          const lean = rides ? 0 : 0.62;
+          // On a log one goes to its far end first, and jumps from there.
+          const lean = rides || from?.piece === 'log' ? 0.3 : 0.62;
           const [ex, ez] = [here.at[0] + ((goal[0] - here.at[0]) / way) * edge * lean, here.at[2] + ((goal[2] - here.at[2]) / way) * edge * lean];
-          if (me.state === 'hang' || (!waits && safe)) phone.go(goal, 'run', 0.15);
-          else phone.go([ex, at[1], ez], 'walk', 0.12);
+          if (me.state === 'hang' || (!waits && safe && from?.piece !== 'log')) phone.go(goal, 'run', 0.15);
+          else phone.go([ex, at[1], ez], from?.piece === 'log' ? 'run' : 'walk', 0.12);
         }
       } else phone.go(aim, 'run', 0.12);
       await tick();

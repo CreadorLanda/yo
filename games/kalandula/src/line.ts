@@ -5,7 +5,7 @@ import { FIRST, TOP } from './ledges';
  * The falls, as a thin line at the side: the river fills it from below, and each friend is a small face that goes up along it.
  */
 const STYLE = `
-#falls{position:fixed;left:calc(max(10px,var(--zwo-left,0px) + 8px));top:22%;bottom:34%;width:4px;border-radius:4px;background:rgb(255 255 255/.5);box-shadow:0 0 0 1px rgb(0 0 0/.08);pointer-events:none;transition:opacity .4s;z-index:1}
+#falls{position:fixed;left:calc(max(18px,var(--zwo-left,0px) + 16px));top:22%;bottom:34%;width:4px;border-radius:4px;background:rgb(255 255 255/.5);box-shadow:0 0 0 1px rgb(0 0 0/.08);pointer-events:none;transition:opacity .4s;z-index:1}
 #falls>i{position:absolute;left:0;right:0;bottom:0;height:100%;border-radius:4px;background:linear-gradient(#bfe6f5,#4aa3cf);transform-origin:50% 100%;transform:scaleY(0)}
 #falls>b{position:absolute;left:-7px;bottom:0;width:18px;height:18px;margin-bottom:-9px;border-radius:50%;border:2px solid var(--zwo-ground,#fff);box-sizing:border-box;background-size:cover;font:700 9px/14px system-ui,sans-serif;text-align:center;color:#fff;box-shadow:0 1px 4px rgb(0 0 0/.3);will-change:transform}
 #falls>b.me{width:26px;height:26px;left:-11px;margin-bottom:-13px;font-size:12px;line-height:22px;z-index:1;border-color:var(--zwo-main,#5b3df5)}
