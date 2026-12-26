@@ -24,6 +24,7 @@ export function withEdit(shown: Message, edited: Message): Message {
     senderAvatarUri: edited.senderAvatarUri || shown.senderAvatarUri,
     // The words changed, and the card belongs to the words.
     linkPreview: edited.linkPreview,
+    linkWait: edited.linkWait,
   };
 }
 

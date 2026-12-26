@@ -222,6 +222,20 @@ func TestCanReadUsesCurrentAudience(t *testing.T) {
 		t.Fatalf("private channel access after membership = %v, err %v; want allowed", allowed, err)
 	}
 
+	// The picture on a post's link card is for the same people as the post.
+	cardMedia := seedAccessMedia(t, ctx, pool, repo, owner)
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO channel_posts (channel_id, author_id, text, link_preview) VALUES ($1, $2, 'https://exemplo.ao', jsonb_build_object('image', $3::text))
+	`, channelID, owner, "/api/media/"+cardMedia.String()+"/file"); err != nil {
+		t.Fatal(err)
+	}
+	if allowed, err := repo.CanRead(ctx, cardMedia, stranger); err != nil || !allowed {
+		t.Fatalf("link card picture in the channel = %v, err %v; want allowed", allowed, err)
+	}
+	if allowed, err := repo.CanRead(ctx, cardMedia, seedAccessUser(t, pool)); err != nil || allowed {
+		t.Fatalf("link card picture outside the channel = %v, err %v; want denied", allowed, err)
+	}
+
 	profileMedia := seedAccessMedia(t, ctx, pool, repo, owner)
 	if _, err := pool.Exec(ctx, `UPDATE users SET avatar_uri = $2, photo_visibility = 'nobody' WHERE id = $1`, owner, "/api/media/"+profileMedia.String()+"/file"); err != nil {
 		t.Fatal(err)

@@ -501,6 +501,20 @@ Authorization: Bearer <token>
 
 ---
 
+#### PUT /chats/:id/messages/:message_id/card
+
+Put the link card in one of your own messages that went before the card was ready. The body is the whole message sealed again, with the card inside it; the server cannot read it.
+
+```json
+{ "content": "soc1.…" }
+```
+
+Returns the message, now with `card_at`; `edited_at` does not change. Everyone in the chat gets the `message.edited` realtime event with that message, and nobody is notified again. `card_at` with no `edited_at` tells an app that only the card is new: it keeps the words it had.
+
+A message takes one card, within 24 hours, while nobody has edited it: `409 card_not_taken` otherwise, and also for anything that is not a text. `403` for someone else's message, `404` for one that was deleted. The server learns from this call that the message has a link, but not which one.
+
+---
+
 #### POST /chats/:id/messages/hide
 
 Delete messages for the caller only: anyone's messages, 1 to 500 ids of this chat. The others keep them and are not told. A hidden message is gone from the caller's thread, chat list preview and unread count on every device, and their open devices get the `message.hidden` realtime event (payload `{message_ids}`).
@@ -804,6 +818,20 @@ The code is 16 random URL-safe characters, never the group's name. A link works 
 | `POST` | `/group-invites/:code/join` | `{group_id, joined}`; `joined` is false for someone already in. |
 
 Links are `https://<link host>/i/<code>` or `zwosocial://i/<code>`.
+
+#### The link card of a channel post
+
+`PUT /channel-posts/:postId/link-preview` puts a card on a post with a link. Whoever may edit the post may do it, and a new card takes the place of the old one. The author's device reads the page and makes the card; the server never fetches the address.
+
+```json
+{ "url": "https://example.com/a", "title": "Page title", "site": "Example", "description": "Optional", "image": "/api/media/<id>/file" }
+```
+
+Returns `204`. `url` must be `http(s)` and `title` is required. `image` is optional and must be an image the caller uploaded with `POST /media/upload`; it is kept as long as the post and can be read by whoever can see the channel. Anything else is `400 invalid_link_card`. An empty object `{}` says that the page has no card and clears the one there was.
+
+The post then carries `link_preview` with the same fields. Followers get the `channel.post.card` realtime event, `{post_id, link_preview}`, where `link_preview` is `null` when there is none.
+
+`POST /channels/:id/posts` takes `card_pending: true` when a card will follow. It is not stored: it only appears in that answer and in the `channel.post.new` event, so that apps keep a place for the card.
 
 #### Previewing a shared channel link (#349)
 

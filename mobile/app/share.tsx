@@ -119,7 +119,7 @@ function ShareTo({ share, leave }: { share: IncomingShare; leave: (to?: string) 
           setBusy('');
           return;
         }
-        await queueShared(chatIds, jobs, text, link.preview, (chatId) =>
+        await queueShared(chatIds, jobs, text, link, (chatId) =>
           showToast(t('share_in.failed', { name: nameOf(chatId) }), 'error', 5000),
         );
         void refreshChats().catch(() => {});

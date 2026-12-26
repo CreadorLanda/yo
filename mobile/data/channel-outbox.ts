@@ -1,7 +1,7 @@
 import { createChannelPost } from '@/data/api/channels';
 import { uploadMedia } from '@/data/api/media';
 import type { PostOnItsWay } from '@/data/channel-thread';
-import { mergeChannelPost } from '@/data/channel-store';
+import { postSent } from '@/data/channel-store';
 import { Gone, makeOutbox, type OnItsWay } from '@/data/open-outbox';
 import { shareOut } from '@/data/share-out';
 
@@ -20,7 +20,7 @@ const box = makeOutbox<PostOnItsWay, { id: string; file?: string }>({
     return {
       sent: { id: post.id, file: w.file?.uri },
       after: () => {
-        mergeChannelPost(channel, post);
+        postSent(channel, post);
         void shareOut({ apps: w.apps }, { kind: 'post', caption: w.text, mediaIds: media_id ? [media_id] : [] });
       },
     };

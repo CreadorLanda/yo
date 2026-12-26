@@ -2,7 +2,9 @@
  * A channel's posts in the form every message has, so the same bubbles draw
  * them. Pure, for tests.
  */
+import { cardOf } from '@/data/channel-card';
 import { formatCount } from '@/data/format-count';
+import { firstLink } from '@/data/link-preview';
 import { formatMsgTime } from '@/data/message-map';
 import type { ChannelPost, Message } from '@/data/mock';
 import type { OnItsWay } from '@/data/open-outbox';
@@ -45,6 +47,7 @@ export function postBubbles(
     const author = p.authorId ? team.get(p.authorId) : undefined;
     const kind = p.type ?? (p.mediaUri ? 'image' : 'text');
     const uri = files.get(p.id) ?? p.mediaUri;
+    const card = cardOf(p);
     return {
       id: p.id,
       ...(rows.has(p.id) ? { rowId: rows.get(p.id) } : {}),
@@ -57,6 +60,7 @@ export function postBubbles(
       ...(uri && picture(kind)
         ? { media: { type: kind === 'video' ? 'video' : 'image', uri, ...(p.media ?? {}) } }
         : {}),
+      ...(card ? { linkPreview: card } : p.linkWait ? { linkWait: true } : {}),
       ...mentions,
     };
   });
@@ -77,6 +81,8 @@ export function postBubbles(
           },
         }
       : {}),
+    // Its card is made once it is there.
+    ...(!w.failed && firstLink(w.text) ? { linkWait: true } : {}),
     ...mentions,
   }));
   return [...there, ...here];

@@ -15,7 +15,9 @@ import type {
   ManagedChannel,
   PostPermission,
 } from '@/data/channel-store';
+import { postCard, type PostCardDTO } from '@/data/channel-card';
 import type { GameMessagePayload } from '@/data/game';
+import { firstLink } from '@/data/link-preview';
 import { t } from '@/i18n';
 
 export interface ChannelDTO {
@@ -63,6 +65,10 @@ export interface ChannelPostDTO {
   my_emojis?: string[];
   reactions?: { emoji: string; count: number }[];
   game_payload?: GameMessagePayload;
+  /** The card of its link, once the author's phone made it. */
+  link_preview?: PostCardDTO;
+  /** Only in the news of a new post: its card is on the way (`channel.post.card`). */
+  card_pending?: boolean;
 }
 
 export interface ChannelCommentDTO {
@@ -136,8 +142,18 @@ export function createChannelPost(
   channelId: string,
   body: { text?: string; post_type?: string; media_url?: string; game_payload?: GameMessagePayload },
 ) {
-  return api.post<ChannelPostDTO>(`/api/channels/${channelId}/posts`, body);
+  // Followers keep the card's place: it comes after the post (data/channel-card-send.ts).
+  const card_pending = (body.post_type !== 'game' && !!firstLink(body.text ?? '')) || undefined;
+  return api.post<ChannelPostDTO>(`/api/channels/${channelId}/posts`, { ...body, card_pending });
 }
+
+/** An empty card says that the page has none. */
+export function setPostCard(postId: string, card: PostCardDTO | Record<string, never>) {
+  return api.put<void>(`/api/channel-posts/${postId}/link-preview`, card);
+}
+
+/** Realtime `channel.post.card`. */
+export type PostCardEventDTO = { post_id: string; link_preview: PostCardDTO | null };
 
 export function reactToPost(postId: string, emoji: string) {
   return api.post<void>(`/api/channel-posts/${postId}/react`, { emoji });
@@ -226,6 +242,8 @@ export function mapPostDTO(p: ChannelPostDTO): ChannelPost {
     // screen had no way to tell your own post from anyone else's.
     authorId: p.author_id,
     gamePayload: p.game_payload,
+    ...(p.link_preview ? { linkPreview: postCard(p.link_preview) } : {}),
+    ...(p.card_pending ? { linkWait: true } : {}),
     comments: [],
   };
 }

@@ -38,6 +38,7 @@ export function waitingBubble(p: Pick<PendingSend, 'text' | 'job'>): Partial<Mes
     text: body.text,
     ...(body.gif ? { media: gifMedia(body.gif) } : {}),
     ...(body.preview ? { linkPreview: body.preview } : {}),
+    ...(body.waits ? { linkWait: true } : {}),
     ...(body.story ? { storyReply: body.story } : {}),
     ...(body.replies ? { moreReplyIds: body.replies } : {}),
     ...(p.job ? jobBubble(p.job) : {}),
@@ -56,12 +57,18 @@ export function landed(
   uploaded?: Pick<NonNullable<MediaJob['uploaded']>, 'url' | 'key' | 'sizeBytes'>,
 ): Message {
   if (!waiting) return mapped;
-  const { replyTo, moreReplies, moreReplyIds, attachment, media } = waiting;
+  const { replyTo, moreReplies, moreReplyIds, attachment, media, linkPreview, linkWait, storyReply, mentions } = waiting;
   return {
     ...mapped,
     text: waiting.text,
     ...(replyTo ? { replyTo } : {}),
     ...(moreReplies ? { moreReplies, moreReplyIds } : {}),
+    // The card, too: it was left out here, and went from the screen as the
+    // message arrived.
+    ...(linkPreview ? { linkPreview } : {}),
+    ...(linkWait ? { linkWait } : {}),
+    ...(storyReply ? { storyReply } : {}),
+    ...(mentions?.length ? { mentions } : {}),
     // Same for a photo, voice note or document: what the bubble shows is
     // already on it, and the file now lives on the server.
     ...(attachment ? { attachment } : {}),

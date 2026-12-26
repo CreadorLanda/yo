@@ -298,6 +298,8 @@ export type Message = {
   ephemeral?: boolean;
   /** A card for the first link, built by the sender and sealed with the text (#353). */
   linkPreview?: LinkPreview;
+  /** The card is still being made and comes after the message: its place is kept for a moment. */
+  linkWait?: boolean;
   /** A private reply to a story: the story it answers, shown above the text (#522). */
   storyReply?: StoryReplyRef;
   fromMe: boolean;
@@ -723,6 +725,9 @@ export type ChannelPost = {
   /** Post kind — defaults to text/image based on mediaUri when omitted. */
   type?: ChannelPostType;
   gameKind?: ChannelGameKind;
+  /** The card of its link, made by whoever wrote it. `cardOf` says whether it still fits the words. */
+  linkPreview?: LinkPreview;
+  linkWait?: boolean;
   /** Persisted event for the deterministic game stream. */
   gamePayload?: import('@/data/game').GameMessagePayload;
 };

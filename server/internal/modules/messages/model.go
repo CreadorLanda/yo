@@ -179,15 +179,18 @@ type Message struct {
 	// is the kind of thing that reads as working and produces a wrong answer
 	// later. Absent means absent, and every comparison against it fails, which
 	// is the correct outcome — nobody is the sender of an unattributed message.
-	SenderID     *uuid.UUID  `json:"sender_id,omitempty"`
-	Content      string      `json:"content"` // plaintext (client input / decrypted output)
-	MessageType  MessageType `json:"message_type"`
-	ReplyToID    *int64      `json:"reply_to_id,omitempty"`
-	CreatedAt    time.Time   `json:"created_at"`
-	EditedAt     *time.Time  `json:"edited_at,omitempty"`
-	DeletedAt    *time.Time  `json:"deleted_at,omitempty"`
-	SenderName   string      `json:"sender_name,omitempty"`
-	SenderAvatar string      `json:"sender_avatar,omitempty"`
+	SenderID    *uuid.UUID  `json:"sender_id,omitempty"`
+	Content     string      `json:"content"` // plaintext (client input / decrypted output)
+	MessageType MessageType `json:"message_type"`
+	ReplyToID   *int64      `json:"reply_to_id,omitempty"`
+	CreatedAt   time.Time   `json:"created_at"`
+	EditedAt    *time.Time  `json:"edited_at,omitempty"`
+	// CardAt is when the sender's phone added the link card to a message that
+	// had gone without it. Not an edit.
+	CardAt       *time.Time `json:"card_at,omitempty"`
+	DeletedAt    *time.Time `json:"deleted_at,omitempty"`
+	SenderName   string     `json:"sender_name,omitempty"`
+	SenderAvatar string     `json:"sender_avatar,omitempty"`
 	// SenderIsBot badges a bot's messages (#326).
 	SenderIsBot bool `json:"sender_is_bot,omitempty"`
 	// Receipt summary for the requesting user / chat (optional enrichment).
@@ -365,6 +368,7 @@ type messageRow struct {
 	ReplyToID       *int64
 	CreatedAt       time.Time
 	EditedAt        *time.Time
+	CardAt          *time.Time
 	DeletedAt       *time.Time
 	SourceChatID    *uuid.UUID
 	SourceMessageID *int64

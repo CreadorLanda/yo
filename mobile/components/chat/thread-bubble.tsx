@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { MediaContent, pictureCorners, useBubbleStyle, type BubbleKind } from '@/components/chat/bubble-box';
 import { BubbleRow, type MenuTarget, type ReactionEntry } from '@/components/chat/bubble-row';
 import { FocusMenu, type MenuItem } from '@/components/chat/focus-menu';
+import { LinkPreviewCard, LinkPreviewWait } from '@/components/chat/link-preview-card';
 import { MessageMeta } from '@/components/chat/message-meta';
 import { BubbleWords } from '@/components/chat/message-text';
 import { ReplyQuote } from '@/components/chat/reply-quote';
@@ -195,6 +196,11 @@ function Body({
               onMentionPress={onMentionPress}
             />
           </View>
+          {msg.linkPreview ? (
+            <LinkPreviewCard preview={msg.linkPreview} mine={mine} onOpen={(url) => onLinkPress?.(url)} />
+          ) : msg.linkWait ? (
+            <LinkPreviewWait key={msg.sentAt} since={msg.sentAt} mine={mine} />
+          ) : null}
           {inline ? null : <View style={styles.timeUnder}>{time}</View>}
         </View>
       ) : kind.picture || voice ? null : (

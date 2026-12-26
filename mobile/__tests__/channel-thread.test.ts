@@ -12,6 +12,7 @@ let posts: Answer[] = [];
 const merged: string[] = [];
 const shared: unknown[] = [];
 mock.module('@/data/api/media', () => ({
+  mediaFileURL: (path: string) => path,
   uploadMedia: (o: { uri: string }) => {
     calls.push(['upload', o.uri]);
     return uploads.shift()!();
@@ -23,7 +24,7 @@ mock.module('@/data/api/channels', () => ({
     return posts.shift()!();
   },
 }));
-mock.module('@/data/channel-store', () => ({ mergeChannelPost: (_: string, p: { id: string }) => merged.push(p.id) }));
+mock.module('@/data/channel-store', () => ({ postSent: (_: string, p: { id: string }) => merged.push(p.id) }));
 mock.module('@/data/share-out', () => ({ shareOut: async (to: { apps: string[] }, what: unknown) => void shared.push([to.apps, what]) }));
 
 const { landed, postBubbles } = await import('@/data/channel-thread');
@@ -81,6 +82,28 @@ describe('drawn', () => {
     expect(out.map((m) => [m.id, m.status])).toEqual([['a', undefined], ['tmp_1', 'sending'], ['tmp_2', 'failed']]);
     expect(out[1].media).toEqual({ type: 'image', uri: 'f', width: 3, height: 4 });
     expect(out[1].views).toBeUndefined();
+  });
+});
+
+describe('the card of a link', () => {
+  const words = 'veja https://exemplo.com/a';
+  const linkPreview = { url: 'https://exemplo.com/a', title: 'Exemplo', site: 'exemplo.com' };
+
+  test('has its place from the moment it is sent, and is only of the link in the words', () => {
+    const w = { id: 'tmp_1', at: '2026-12-25T10:05:00Z', text: words, type: 'text' as const, apps: [], failed: false };
+    const out = postBubbles(
+      [post('a', { text: words, linkWait: true }), post('b', { text: words, linkPreview }), post('c', { text: 'afinal não', linkPreview })],
+      [w, { ...w, id: 'tmp_2', failed: true }, { ...w, id: 'tmp_3', text: 'olá' }],
+      ctx,
+    );
+    expect(out.map((m) => [m.id, m.linkWait, m.linkPreview?.title])).toEqual([
+      ['a', true, undefined],
+      ['b', undefined, 'Exemplo'],
+      ['c', undefined, undefined],
+      ['tmp_1', true, undefined],
+      ['tmp_2', undefined, undefined],
+      ['tmp_3', undefined, undefined],
+    ]);
   });
 });
 

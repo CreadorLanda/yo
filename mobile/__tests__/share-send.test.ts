@@ -6,6 +6,9 @@ let rows: Row[] = [];
 const on = new Map<string, (e: { messageId: string; outcome: string }) => void>();
 let me: { id: string } | null = { id: 'eu' };
 mock.module('@/data/auth-store', () => ({ getCurrentUser: () => me }));
+mock.module('@/data/chat-store', () => ({
+  getCachedChat: (id: string) => (id === 'novo' ? undefined : { privacy: { links_require_confirmation: id === 'reservada' } }),
+}));
 mock.module('@/data/outbox', () => ({
   queueMediaMessage: async (row: Row) => void rows.push(row),
   queueTextMessage: async (row: Row) => void rows.push(row),
@@ -21,6 +24,7 @@ mock.module('@/data/share-prepare', () => ({
 
 const { prepareShared, queueShared } = await import('@/data/share-send');
 const { textOfBody, decodeTextBody } = await import('@/data/link-preview');
+const none = { preview: null, loading: false };
 const file = (name: string) => ({ uri: `file:///${name}`, name, mimeType: null, size: 1 });
 
 beforeEach(() => {
@@ -39,7 +43,7 @@ test('o que não pode seguir é dito, e o resto segue', async () => {
 
 test('cada conversa recebe tudo por ordem, com mensagens suas e um só envio por ficheiro', async () => {
   const { jobs } = await prepareShared([file('a.jpg'), file('b.jpg')]);
-  await queueShared(['c1', 'c2'], jobs, 'olá', null, () => {});
+  await queueShared(['c1', 'c2'], jobs, 'olá', none, () => {});
   expect(rows.map((r) => `${r.chatId}:${r.job?.uri}:${r.job?.caption}`)).toEqual([
     'c1:a.jpg:olá',
     'c1:b.jpg:',
@@ -54,17 +58,22 @@ test('cada conversa recebe tudo por ordem, com mensagens suas e um só envio por
 });
 
 test('um link leva o seu cartão, e um cartão de outro link fica de fora', async () => {
-  const preview = { url: 'https://exemplo.com/a', title: 'Exemplo', site: 'exemplo.com' };
+  const preview = { preview: { url: 'https://exemplo.com/a', title: 'Exemplo', site: 'exemplo.com' }, loading: false };
   await queueShared(['c1'], [], 'Veja https://exemplo.com/a', preview, () => {});
   await queueShared(['c1'], [], 'Veja https://outro.com', preview, () => {});
   expect(rows.map((r) => textOfBody(r.text!))).toEqual(['Veja https://exemplo.com/a', 'Veja https://outro.com']);
   expect(rows.map((r) => decodeTextBody(r.text!).preview?.title)).toEqual(['Exemplo', undefined]);
 });
 
+test('um cartão que ainda se está a fazer vai depois da mensagem, menos para quem confirma antes de abrir links', async () => {
+  await queueShared(['c1', 'reservada', 'novo'], [], 'Veja https://exemplo.com/a', { preview: null, loading: true }, () => {});
+  expect(rows.map((r) => decodeTextBody(r.text!).waits)).toEqual([true, undefined, undefined]);
+});
+
 test('uma recusa é dita uma vez, e uma nova tentativa não é recusa', async () => {
   const refused: string[] = [];
   const { jobs } = await prepareShared([file('a.jpg'), file('b.jpg')]);
-  await queueShared(['c1', 'c2'], jobs, '', null, (id) => refused.push(id));
+  await queueShared(['c1', 'c2'], jobs, '', none, (id) => refused.push(id));
   const [a, b] = rows;
   on.get('c1')!({ messageId: a.id, outcome: 'retry' });
   on.get('c1')!({ messageId: 'de-outra', outcome: 'gave_up' });
@@ -79,6 +88,6 @@ test('uma recusa é dita uma vez, e uma nova tentativa não é recusa', async ()
 
 test('sem sessão não fica nada na caixa de saída', async () => {
   me = null;
-  await expect(queueShared(['c1'], [], 'olá', null, () => {})).rejects.toThrow('no_session');
+  await expect(queueShared(['c1'], [], 'olá', none, () => {})).rejects.toThrow('no_session');
   expect(rows).toEqual([]);
 });

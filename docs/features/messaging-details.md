@@ -182,9 +182,12 @@ POST /api/stickers/export
 ### How it works
 
 - While a message is being written, the sender's device reads the first link's page and shows a card above the composer: thumbnail, site, title and description. The **X** sends the message without it.
-- The card travels **inside the end-to-end encrypted message**, next to the text. The server never learns the message had a link, and the receiver never fetches the page to draw the card.
+- The card travels **inside the end-to-end encrypted message**, next to the text. The server never learns which link it is, and the receiver never fetches the page to draw the card. When the card is added after sending, the server can tell that the message has a link, but not which one.
 - The thumbnail is shrunk on the sender's device to a small JPEG (at most 32 KB) and sent as a data URI.
-- A send never waits for a page: if the card is still loading, the message goes without it.
+- A send never waits for a page. If the card is still being made, the message goes at once and says so, and everyone sees a placeholder where the card will be. The sender's device finishes the card and puts it in the message; the placeholder becomes the card without anyone being notified again and without the message showing as edited.
+- When the page has no card, the sender's device says that too and the placeholder goes. It also goes on its own 20 seconds after the message was sent. A card that arrives later still shows.
+- A card that could not be added (no connection, app closed) is added the next time the sender opens the chat, within 24 hours of the message.
+- The receiver keeps the words it already read and takes only the card, and only when the card is for the link in those words. Changing what a message says is an edit, and shows as one.
 - No card is built in chats with **Confirm before opening links**, since reading the page would be opening it. Editing a message keeps its card while the link stays in the text.
 - Tapping the card opens the link in the in-app browser (see the in-app browser, #348); on Android the page starts loading on press-in.
 
@@ -203,6 +206,18 @@ A text message without a card is the text itself. With a card, the plaintext sea
 ```
 
 A receiving device checks the card before showing it: only `http(s)` URLs, a title is required, lengths are capped, and the image must be a small inline JPEG, PNG or WebP. Notifications, the chat list, reports and bots read only `text`.
+
+A message whose card is on the way carries `wait` in place of `preview`:
+
+```json
+{"zl1": {"text": "see https://example.com", "wait": 1}}
+```
+
+The same message with its card is sealed again and sent to `PUT /chats/:id/messages/:message_id/card` (see [`api.md`](../tech/api.md)). An app from before this shows the text first and the card when it comes.
+
+### In channels
+
+Channel posts are not end-to-end encrypted, so the card is stored on the post. It is still made by the author's device: neither the server nor the followers read the page. The thumbnail is uploaded like the channel's other pictures, and a card never names a picture on another site. Editing the link of a post makes a new card, and a card shows only while its link is the one in the text.
 
 ---
 

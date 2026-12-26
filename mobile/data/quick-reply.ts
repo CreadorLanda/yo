@@ -1,4 +1,6 @@
 import { bootstrapAuth } from '@/data/auth-store';
+import { getCachedChat } from '@/data/chat-store';
+import { encodeTextBody } from '@/data/link-preview';
 import { queueTextMessage } from '@/data/outbox';
 
 /**
@@ -39,6 +41,7 @@ export async function sendQuickReply(chatId: string, text: string): Promise<void
     id: `tmp_${Date.now()}`,
     chatId,
     senderId: user.id,
-    text: body,
+    // A link gets its card here too, unless this chat asks before opening one.
+    text: encodeTextBody(body, null, null, undefined, undefined, getCachedChat(chatId)?.privacy?.links_require_confirmation === false),
   });
 }

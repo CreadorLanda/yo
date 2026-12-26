@@ -1,4 +1,5 @@
 import { getCurrentUser } from '@/data/auth-store';
+import { getCachedChat } from '@/data/chat-store';
 import { encodeTextBody, firstLink, type LinkPreview } from '@/data/link-preview';
 import { queueMediaMessage, queueTextMessage, subscribeOutbox } from '@/data/outbox';
 import type { MediaJob } from '@/data/outbox-media';
@@ -31,13 +32,14 @@ export async function prepareShared(files: readonly SharedFile[], onDone?: (coun
  * Puts it all in the outbox of each chat. From there it goes like any other
  * message: sealed for each chat, sent when there is a connection, and kept
  * with a retry if it is refused. Resolves when it is written down, so the chat
- * opened next already shows it.
+ * opened next already shows it. A card that is still being made follows its
+ * message, but not to a chat that asks before opening a link.
  */
 export async function queueShared(
   chatIds: readonly string[],
   jobs: readonly MediaJob[],
   text: string,
-  preview: LinkPreview | null,
+  link: { preview: LinkPreview | null; loading: boolean },
   failed: Failed,
 ): Promise<void> {
   const me = getCurrentUser()?.id;
@@ -48,8 +50,9 @@ export async function queueShared(
     for (const part of parts) {
       if ('job' in part) await queueMediaMessage({ id: part.id, chatId, senderId: me, job: part.job });
       else {
-        const card = preview && firstLink(part.text) === preview.url ? preview : null;
-        await queueTextMessage({ id: part.id, chatId, senderId: me, text: encodeTextBody(part.text, card) });
+        const card = link.preview && firstLink(part.text) === link.preview.url ? link.preview : null;
+        const waits = link.loading && getCachedChat(chatId)?.privacy?.links_require_confirmation === false;
+        await queueTextMessage({ id: part.id, chatId, senderId: me, text: encodeTextBody(part.text, card, null, undefined, undefined, waits) });
       }
     }
   }

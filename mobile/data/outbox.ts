@@ -6,6 +6,7 @@ import { bodyCaption, type MediaJob } from '@/data/outbox-media';
 import { forgetOutboxFile, keepForOutbox } from '@/data/outbox-files';
 import { getGroup } from '@/data/api/groups';
 import { deliverToBots } from '@/data/bot-delivery';
+import { addLinkCard, withReadyCard } from '@/data/link-card';
 import { textOfBody } from '@/data/link-preview';
 import { ApiError } from '@/data/api/client';
 import { getCachedChat, hydrateChats } from '@/data/chat-store';
@@ -257,7 +258,10 @@ async function attemptSend(next: PendingSend): Promise<OutboxEvent> {
           clientMsgId: next.id,
         });
       } else {
-        const payload = await encryptForChat(next.chatId, next.text);
+        // Its card may be ready by now: then it goes whole, and once.
+        const body = withReadyCard(next.text);
+        if (body !== next.text) storedBody = body;
+        const payload = await encryptForChat(next.chatId, body);
         dto = await apiSendMessage(next.chatId, payload, next.messageType || 'text', replyTo, undefined, {
           clientMsgId: next.id,
           ...(next.mediaIds?.length ? { mediaIds: next.mediaIds } : {}),
@@ -287,6 +291,8 @@ async function attemptSend(next: PendingSend): Promise<OutboxEvent> {
           });
         })();
       }
+      // Not awaited: the next message does not wait for this one's page.
+      if (!job && !storedBody) void addLinkCard(next.chatId, Number(dto.id), next.text, encryptForChat);
       return { messageId: next.id, outcome: 'sent', dto, uploaded };
     } catch (err) {
       const staleEpoch = getCachedChat(next.chatId)?.type === 'group' &&

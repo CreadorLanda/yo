@@ -147,12 +147,13 @@ import {
   encodeTextBody,
   MAX_REPLY_QUOTES,
   firstLink,
+  lateCard,
   textOfBody,
   type LinkPreview,
   type StoryReplyRef,
 } from '@/data/link-preview';
-import { fetchLinkPreview } from '@/data/link-preview-fetch';
-import { DraftLinkPreview, LinkPreviewCard } from '@/components/chat/link-preview-card';
+import { fetchLinkPreview, readyPreview } from '@/data/link-preview-fetch';
+import { DraftLinkPreview, LinkPreviewCard, LinkPreviewWait } from '@/components/chat/link-preview-card';
 import { GroupInviteCard } from '@/components/chat/group-invite-card';
 import { findOfficialLink } from '@/data/link-policy';
 import { BotBadge } from '@/components/bots/bot-badge';
@@ -229,6 +230,7 @@ import {
   removeCachedMessages,
   saveCachedEdit,
   saveCachedMessages,
+  saveLateCard,
   setCachedExpiry,
   trimCachedChat,
   type PendingSend,
@@ -240,6 +242,7 @@ import {
   isUnopenedBody,
   mergeThread,
   nextExpiryAt,
+  openedBody,
   reusableBody,
   sameThread,
   staleCachedIds,
@@ -248,6 +251,7 @@ import {
 } from '@/data/message-sync';
 import { keepRealtime } from '@/data/realtime-socket';
 import { peekThread, rememberThread } from '@/data/thread-cache';
+import { useLateCards } from '@/hooks/use-late-cards';
 import { onThreadSynced } from '@/data/thread-sync';
 import { isNetworkError } from '@/data/connection';
 import { retryDelay } from '@/data/realtime-keeper';
@@ -454,7 +458,7 @@ async function decryptOrdered(
     }
     const base = mapApiMessage(m, meId);
     if (base.text === PENDING_TEXT || needsDecrypt(m.content)) {
-      const plain = await decryptMessageContent(m, meId, peerId, { history: true });
+      const plain = openedBody(m, cachedById.get(m.id), await decryptMessageContent(m, meId, peerId, { history: true }));
       // Re-map from the decrypted body rather than patching `text`.
       // The cache replays mapApiMessage over exactly this plaintext,
       // so mapping it any other way here would make a reloaded
@@ -1077,6 +1081,7 @@ useEffect(() => {
       });
     });
   }, [id, meId, receipts]);
+  useLateCards(id, messages, setMessages);
 
   // Reconcile with the API.
   useEffect(() => {
@@ -1387,6 +1392,21 @@ useEffect(() => {
           if (mapped.text === PENDING_TEXT || needsDecrypt(dto.content)) {
             plain = await decryptMessageContent(dto, meId, apiChatInfo?.peer_user_id, { history: true });
             mapped = { ...mapApiMessage({ ...dto, content: plain }, meId), mentions: mentionsIn(textOfBody(plain)) };
+          }
+          if (dto.card_at && !dto.edited_at) {
+            // The link card of a message that went without it: only that is
+            // new, and only for the link in the words already here.
+            void saveLateCard(dto.id, plain).catch(() => {});
+            setMessages((prev) =>
+              prev.map((m) => {
+                if (m.id !== mapped.id) return m;
+                // The first one could not be opened here, and this one could.
+                if (m.sealed) return { ...m, ...mapped, sealed: undefined };
+                const came = m.linkWait ? lateCard(m.text, plain) : null;
+                return came ? { ...m, linkPreview: came.card, linkWait: undefined } : m;
+              }),
+            );
+            return;
           }
           // One that did not open is left as it was on disk: its edit time
           // still differs there, so the next open tries it again.
@@ -2805,10 +2825,11 @@ useEffect(() => {
     if (editingMsgId) {
       const editId = editingMsgId;
       // The card stays while its link does; editing the link out drops it.
-      const edited = messages.find((m) => m.id === editId)?.linkPreview;
+      const before = messages.find((m) => m.id === editId);
+      const edited = before?.linkPreview ?? (before?.linkWait ? readyPreview(firstLink(text) ?? '') : undefined);
       const keptPreview = edited && firstLink(text) === edited.url ? edited : undefined;
       setMessages((prev) =>
-        prev.map((m) => (m.id === editId ? { ...m, text, edited: true, linkPreview: keptPreview } : m)),
+        prev.map((m) => (m.id === editId ? { ...m, text, edited: true, linkPreview: keptPreview, linkWait: undefined } : m)),
       );
       setEditingMsgId(null);
       const mid = serverMessageId(editId);
@@ -2859,15 +2880,18 @@ useEffect(() => {
     }
     // The draft's card goes only if it is for this text's link and has
     // finished loading; a send never waits for a page (#353).
-    const linkPreview =
-      draftPreview?.preview && !draftPreview.loading && firstLink(text) === draftPreview.url
-        ? draftPreview.preview
-        : undefined;
-    sendBody(text, { linkPreview });
+    const link = firstLink(text);
+    const made = !!draftPreview && !draftPreview.loading && link === draftPreview.url;
+    const linkPreview = (made && draftPreview.preview) || undefined;
+    // Otherwise it follows the message (data/link-card.ts), unless it was
+    // removed, the page has none, or this chat asks before opening a link.
+    const linkWait =
+      !!link && !made && link !== dismissedPreviewUrl && !!apiChatInfo && !apiChatInfo.privacy?.links_require_confirmation;
+    sendBody(text, { linkPreview, linkWait });
   };
 
   /** Words, or a GIF from the search (#751), which goes as a link where the words go. */
-  const sendBody = (text: string, { linkPreview, gif }: { linkPreview?: LinkPreview; gif?: GifLink }) => {
+  const sendBody = (text: string, { linkPreview, linkWait, gif }: { linkPreview?: LinkPreview; linkWait?: boolean; gif?: GifLink }) => {
     const tempId = `tmp_${Date.now()}`;
     const [reply, ...moreReplies] = replyTargets.map(quoteOf);
     const moreReplyIds = moreReplies.flatMap((r) => serverMessageId(r.id) ?? []);
@@ -2878,6 +2902,7 @@ useEffect(() => {
       id: tempId,
       text,
       ...(linkPreview ? { linkPreview } : {}),
+      ...(linkWait ? { linkWait } : {}),
       ...(gif ? { media: gifMedia(gif) } : {}),
       mentions: mentionsIn(text),
       replyTo: reply,
@@ -2898,7 +2923,7 @@ useEffect(() => {
         chatId: id,
         senderId: meId ?? '',
         // The card is sealed with the words, inside the same envelope.
-        text: encodeTextBody(text, linkPreview, null, moreReplyIds, gif),
+        text: encodeTextBody(text, linkPreview, null, moreReplyIds, gif, linkWait),
         replyToId: replyTo,
       });
     }
@@ -5800,6 +5825,8 @@ function BubbleBody({
             <GroupInviteCard code={invite.id} url={invite.url} mine={mine} onOpen={(url) => onLinkPress?.(url)} />
           ) : msg.linkPreview ? (
             <LinkPreviewCard preview={msg.linkPreview} mine={mine} onOpen={(url) => onLinkPress?.(url)} />
+          ) : msg.linkWait ? (
+            <LinkPreviewWait key={msg.sentAt} since={msg.sentAt} mine={mine} />
           ) : null}
           {interactiveView}
           {inline ? null : <View style={styles.timeUnder}>{under}</View>}

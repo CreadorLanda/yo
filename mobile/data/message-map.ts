@@ -316,12 +316,13 @@ export function mapApiMessage(m: MessageDTO, meId?: string | null): Message {
       const { text, interactive } = decodeBotBody(m.content);
       return interactive ? { ...base, text, interactive } : { ...base, text };
     }
-    const { text, preview, story, replies, gif } = decodeTextBody(m.content);
+    const { text, preview, story, replies, gif, waits } = decodeTextBody(m.content);
     return {
       ...base,
       text,
       ...(gif ? { media: gifMedia(gif) } : {}),
       ...(preview ? { linkPreview: preview } : {}),
+      ...(waits ? { linkWait: true } : {}),
       ...(story ? { storyReply: story } : {}),
       ...(replies ? { moreReplyIds: replies } : {}),
     };

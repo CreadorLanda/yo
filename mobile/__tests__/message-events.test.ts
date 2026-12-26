@@ -10,10 +10,10 @@ const { appendLinked } = await import('@/data/reply-link');
 const msg = (id: string, over: Partial<Message> = {}): Message => ({ id, text: id, fromMe: true, timestamp: '10:00', ...over });
 
 test('an edit changes the words and keeps what only this phone knows', () => {
-  const shown = msg('1', { status: 'read', isStarred: true, viewsLeft: 1, expiresAt: '2026-12-25T10:00:00Z', linkPreview: { url: 'u' } as never });
+  const shown = msg('1', { status: 'read', isStarred: true, viewsLeft: 1, expiresAt: '2026-12-25T10:00:00Z', linkPreview: { url: 'u' } as never, linkWait: true });
   const next = withEdit(shown, msg('1', { text: 'new', status: 'sent', isStarred: false }));
   expect(next).toMatchObject({ text: 'new', status: 'read', isStarred: true, viewsLeft: 1, expiresAt: '2026-12-25T10:00:00Z' });
-  expect(next.linkPreview).toBeUndefined();
+  expect([next.linkPreview, next.linkWait]).toEqual([undefined, undefined]);
 });
 
 describe('receipts', () => {

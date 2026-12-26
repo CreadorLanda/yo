@@ -61,6 +61,7 @@ import {
   type ChannelPostDTO,
   type CommentEditDTO,
   type CommentEventDTO,
+  type PostCardEventDTO,
   type PostViewsDTO,
 } from '@/data/api/channels';
 import { countComments } from '@/data/channel-comments';
@@ -71,6 +72,8 @@ import { memberActions, type MemberAction } from '@/data/member-actions';
 import { activeMention, insertMention, matchMentionables, type Mentionable } from '@/data/mentions';
 
 import { ForwardPicker } from '@/components/chat/forward-picker';
+import { cardOf } from '@/data/channel-card';
+import { encodeTextBody } from '@/data/link-preview';
 import { FORWARD_MAX_TARGETS } from '@/data/forward-targets';
 import { createChat, sendMessage as apiSendMessage } from '@/data/api/messages';
 import { keepRealtime } from '@/data/realtime-socket';
@@ -96,7 +99,10 @@ import {
   addCommentToPost,
   applyCommentEdit,
   applyCommentEvent,
+  applyPostCard,
   applyPostViews,
+  makeMissingCards,
+  postEdited,
   canManage,
   canPublish,
   comparePostsNewestFirst,
@@ -237,6 +243,8 @@ export default function ChannelScreen() {
         if (event.chat_id !== id || !event.payload) return;
         if (event.type === 'channel.post.new') {
           mergeChannelPost(id, event.payload as ChannelPostDTO);
+        } else if (event.type === 'channel.post.card') {
+          applyPostCard(id, event.payload as PostCardEventDTO);
         } else if (event.type === 'channel.post.views') {
           applyPostViews(id, event.payload as PostViewsDTO);
         } else if (event.type === 'channel.comment.new') {
@@ -250,6 +258,12 @@ export default function ChannelScreen() {
       },
     );
   }, [id, meId]);
+
+  // The link cards of my posts that the app closed on.
+  const loaded = !!channel?.posts.length;
+  useEffect(() => {
+    if (id && meId && loaded) makeMissingCards(id, meId);
+  }, [id, meId, loaded]);
 
   const chronologicalPosts = useMemo(
     () => [...posts].sort(comparePostsNewestFirst).reverse(),
@@ -361,6 +375,7 @@ export default function ChannelScreen() {
     updateStorePost(followId, post.id, (p) => ({ ...p, text }));
     try {
       await editChannelPost(post.id, text);
+      postEdited(followId, post, text);
     } catch {
       updateStorePost(followId, post.id, (p) => ({ ...p, text: post.text }));
       mutationFailed();
@@ -416,7 +431,7 @@ export default function ChannelScreen() {
     const wireType = isMedia && mediaPath ? (post.type === 'video' ? 'video' : 'image') : 'text';
     const body =
       wireType === 'text'
-        ? post.text || ''
+        ? encodeTextBody(post.text || '', cardOf(post))
         : encodeMediaContent(mediaPath!, post.text ?? '', null);
 
     try {

@@ -38,6 +38,7 @@ mock.module('@/data/api/groups', () => ({ getGroup: async () => ({ members: [] }
 mock.module('@/data/api/client', () => ({ ApiError }));
 mock.module('@/data/bot-delivery', () => ({ deliverToBots: async () => {} }));
 mock.module('@/data/link-preview', () => ({ textOfBody: (s: string) => s }));
+mock.module('@/data/link-card', () => ({ addLinkCard: async () => {}, withReadyCard: (s: string) => s }));
 mock.module('@/data/outbox-files', () => ({ forgetOutboxFile: () => {}, keepForOutbox: (u: string) => u }));
 mock.module('@/data/realtime-keeper', () => ({ onRealtimeOpen: () => {} }));
 mock.module('@/data/chat-store', () => ({

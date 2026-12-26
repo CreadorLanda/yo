@@ -240,7 +240,7 @@ func (r *Repository) InsertPost(
 // postColumns are a post's, with the size of what comes with it, so an app can
 // leave the right room before it loads. scanPost reads them.
 const postColumns = `
-	p.id, p.channel_id, p.author_id, p.text, p.post_type, p.media_url, p.views, p.created_at, p.game_payload,
+	p.id, p.channel_id, p.author_id, p.text, p.post_type, p.media_url, p.views, p.created_at, p.game_payload, p.link_preview,
 	(SELECT COUNT(*) FROM channel_comments c WHERE c.post_id = p.id),
 	COALESCE(m.width, 0), COALESCE(m.height, 0), COALESCE(m.duration_ms, 0)
 	FROM channel_posts p
@@ -251,9 +251,9 @@ func scanPost(row pgx.Row) (Post, error) {
 	var p Post
 	var media *string
 	var ptype string
-	var payload []byte
+	var payload, card []byte
 	if err := row.Scan(
-		&p.ID, &p.ChannelID, &p.AuthorID, &p.Text, &ptype, &media, &p.Views, &p.CreatedAt, &payload,
+		&p.ID, &p.ChannelID, &p.AuthorID, &p.Text, &ptype, &media, &p.Views, &p.CreatedAt, &payload, &card,
 		&p.CommentCount, &p.MediaWidth, &p.MediaHeight, &p.MediaDurationMS,
 	); err != nil {
 		return p, err
@@ -263,6 +263,7 @@ func scanPost(row pgx.Row) (Post, error) {
 		p.MediaURL = *media
 	}
 	p.GamePayload = payload
+	p.LinkPreview = card
 	return p, nil
 }
 
