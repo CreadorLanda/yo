@@ -259,8 +259,8 @@ try {
   // ---- each one as they made themselves
   const faces = () => on(1, () => [...document.querySelectorAll('.zw-list img')].map((i) => [i.naturalWidth, i.src.slice(0, 15)]));
   must(await until(async () => (await faces()).length === 2 && (await faces()).every(([w]) => w === 96)), `their faces are beside their names (${JSON.stringify(await faces())})`);
-  const hair = (i) => on(i, () => world.people.map((p) => [p.isMe, p.look.hair, p.look.wear]).sort());
-  must(JSON.stringify([await hair(0), await hair(1)]) === JSON.stringify([[[false, 3, 3], [true, 7, 5]], [[false, 7, 5], [true, 3, 3]]]), 'and both see the character that each one made');
+  const hair = (i) => on(i, () => world.people.map((p) => [p.isMe, p.look.hair, p.look.wear, p.look.glasses ?? 0]).sort());
+  must(JSON.stringify([await hair(0), await hair(1)]) === JSON.stringify([[[false, 3, 3, 0], [true, 7, 0, 1]], [[false, 7, 0, 1], [true, 3, 3, 0]]]), `and both see the character that each one made (${JSON.stringify([await hair(0), await hair(1)])})`);
   await shot('faces');
   // Whose face it is, and not only that there is one: the picture beside a name is the one that this person has on their own phone.
   const faceOf = (i, mine) => on(i, (mine) => document.querySelector(mine ? '.zw-list .me img' : '.zw-list li:not(.me) img')?.src ?? '', mine);
