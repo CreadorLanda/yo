@@ -237,7 +237,7 @@ else if (what === 'looks') {
         now.rise = 0;
         go(v);
       }
-    } else if (['swim', 'climb', 'sit', 'ride', 'out'].includes(which)) {
+    } else if (['swim', 'climb', 'sit', 'ride', 'out', 'hang'].includes(which)) {
       go(which === 'swim' ? num('v', 1.8) : 0);
       now.doing = which as Doing;
       if (which === 'climb') now.at.y += 1.3 * dt;

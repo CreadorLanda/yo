@@ -84,7 +84,7 @@ export interface Things {
   drop(): void;
 }
 
-export type Doing = 'stand' | 'walk' | 'run' | 'jump' | 'fall' | 'swim' | 'climb' | 'sit' | 'ride' | 'out';
+export type Doing = 'stand' | 'walk' | 'run' | 'jump' | 'fall' | 'swim' | 'climb' | 'sit' | 'ride' | 'out' | 'hang';
 export type Move = 'wave' | 'cheer' | 'dance' | 'clap' | 'point' | 'laugh' | 'cry' | 'bow' | 'sleep' | 'throw' | 'kick' | 'push';
 export type Mood = 'calm' | 'happy' | 'shout' | 'sad' | 'wow';
 

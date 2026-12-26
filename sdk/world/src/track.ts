@@ -7,7 +7,7 @@ import type { Doing } from './seen.ts';
  * uneven the news of it comes.
  */
 
-export const DOINGS: readonly Doing[] = ['stand', 'walk', 'run', 'jump', 'fall', 'swim', 'climb', 'sit', 'ride', 'out'];
+export const DOINGS: readonly Doing[] = ['stand', 'walk', 'run', 'jump', 'fall', 'swim', 'climb', 'sit', 'ride', 'out', 'hang'];
 
 export type Moment = Three & {
   /** Seconds, on the clock of the room. */
