@@ -200,8 +200,10 @@ try {
     await page.run(() => app.say(0, { say: 'pause' }));
     await sleep(200);
     const calls = () => on(0, () => world.renderer.info.render.frame);
+    // A slow computer may still be in the middle of a picture. After that one there is no other, for a second and a half.
+    await sleep(800);
     const a = await calls();
-    await sleep(700);
+    await sleep(1500);
     const b = await calls();
     await page.run(() => app.say(0, { say: 'resume' }));
     await sleep(700);
