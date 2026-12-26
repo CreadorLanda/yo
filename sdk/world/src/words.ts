@@ -52,8 +52,12 @@ export class Written {
     const [long, all] = [Math.max(1, ...words.split(/\s/).map((w) => w.length)), words.length];
     b.style.setProperty('--zw-big', String(Math.max(0.42, Math.min(1, 13 / long, all > 20 ? 27 / all : 14 / Math.max(1, all)))));
     if (small) el('span', '', it, small);
+    this.root.classList.toggle('ends', high);
     this.tell(small ? `${words}. ${small}` : words);
-    setTimeout(() => this.away(it), seconds * 1000);
+    setTimeout(() => {
+      this.away(it);
+      if (this.title_ === it) this.root.classList.remove('ends');
+    }, seconds * 1000);
   }
   message(words: string, seconds: number) {
     while (this.news.children.length > 1) this.news.firstElementChild!.remove();

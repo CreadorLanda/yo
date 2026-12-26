@@ -582,7 +582,7 @@ export class Game implements World {
     for (let i = this.later.length - 1; i >= 0; i--) if (this.later[i].at <= time) this.heardBy(this.later.splice(i, 1)[0].does);
     if (this.returning > 0 && time >= this.returning) {
       this.returning = -1;
-      this.again(this.me);
+      this.again(this.me, true);
     }
     for (const [item, claim] of this.claims)
       if (time - claim.asked > UNHEARD && this.shared.room?.host) {
@@ -720,15 +720,18 @@ export class Game implements World {
   /** What somebody touches, goes into and comes out of. */
   private meet(who: Somebody) {
     const w = who.walker;
-    if (!w || who.isOut || w.held) return;
+    const rides = this.riding.under(who);
+    if (!w || who.isOut || (w.held && !rides)) return;
     const { time } = this;
     const { at, size } = w;
-    const near = this.physics.near({ x: at.x, y: at.y + 0.8 * size, z: at.z }, PACE.wide * size, 0.5 * size, 0.03, GHOST);
+    const near = rides ? [] : this.physics.near({ x: at.x, y: at.y + 0.8 * size, z: at.z }, PACE.wide * size, 0.5 * size, 0.03, GHOST);
     const inside = new Set<Item>();
     for (const m of near) {
       const it = this.bodies.get(m.body);
       if (it?.solid) inside.add(it);
     }
+    // Whoever goes in something touches what it goes through, each one who is in it.
+    if (rides) for (const it of this.riding.meets(rides.item)) inside.add(it);
     for (const it of who.inside)
       if (!inside.has(it)) {
         who.inside.delete(it);
@@ -741,7 +744,7 @@ export class Game implements World {
         this.first(who, it);
       }
     for (const it of inside) if (it.what.hurt && who.spared < time) this.hurt(who, it);
-    for (const body of w.touching) {
+    for (const body of rides ? [] : w.touching) {
       const it = this.bodies.get(body);
       if (!it) continue;
       if (it.what.hurt && who.spared < time) this.hurt(who, it);
@@ -838,8 +841,11 @@ export class Game implements World {
     const to = this.find(it.what.send!.to) as Item | undefined;
     if (!to) return;
     const out = to.spot('out') ?? to.top;
+    const rides = this.riding.under(who);
+    if (rides && !rides.drives) return;
     this.puff('sparkle', v3(who.walker!.at), { color: 'main', much: 1.4 });
-    who.put([out[0], out[1] + 0.05, out[2]], to.turn);
+    if (rides) this.riding.place(rides.item, { x: out[0], y: out[1], z: out[2] }, to.turn);
+    else who.put([out[0], out[1] + 0.05, out[2]], to.turn);
     who.sent = this.time + 1.2;
     this.puff('sparkle', [out[0], out[1] + 0.8, out[2]], { color: 'main', much: 1.4 });
     this.face.sound('whoosh', { at: out });
@@ -903,9 +909,24 @@ export class Game implements World {
     }
     return { at: this.above(at), turn: start?.turn ?? 180 };
   }
-  /** Puts somebody at the last place that they reached, or at the beginning. */
-  again(who: Somebody) {
+  /** Puts somebody at the last place that they reached, or at the beginning. `rides`: with what they are in, when it is theirs to drive. */
+  again(who: Somebody, rides = false) {
     this.stand(who);
+    const it = rides ? this.riding.under(who) : null;
+    if (it) {
+      if (it.drives) {
+        const { at, turn } = this.startOf(who);
+        this.riding.place(it.item, { x: at[0], y: at[1], z: at[2] }, turn);
+        this.puff('ring', at, { color: 'main', much: 1 });
+      }
+      who.spared = this.time + 1.5;
+      who.touched.clear();
+      if (who === this.me) {
+        this.returning = -1;
+        this.fire('back', null, who);
+      }
+      return;
+    }
     this.riding.out(who);
     if (who.kept.s) who.keep({ s: undefined });
     const { at, turn } = this.startOf(who);
@@ -1248,7 +1269,9 @@ export class Game implements World {
       const how = this.showing.get(name);
       const mine = this.me.kept.v?.[name];
       const value = countOf(mine ?? this.get(name));
-      const show = how ? how.show : mine !== undefined;
+      // What is in the list beside everybody's name is not said twice.
+      const listed = !this.listed && this.rulesList?.by === name && this.players.length > 1 && !this.ruled?.teams(name);
+      const show = !listed && (how ? how.show : mine !== undefined);
       this.face.points(name, show ? { value, words: how?.words ?? name, of: how?.of, icon: how?.icon } : null);
     }
   }
@@ -1280,6 +1303,7 @@ export class Game implements World {
   lists(by: string | null, order: 'more' | 'less' = 'more') {
     this.rulesList = by === null ? null : { by, order };
     this.list();
+    this.points_();
   }
   private rulesList: { by: string; order: 'more' | 'less' } | null = null;
   /** The teams are others: everybody is dressed again. */
@@ -1744,6 +1768,7 @@ export class Game implements World {
     }
     if (shared.watching) me.stop();
     this.list();
+    if (this.rulesList) this.points_();
     this.face.change(me);
   }
   private theirs(id: string, key: string, value: unknown) {
@@ -1888,6 +1913,10 @@ export class Game implements World {
     this.shared.set('gone', undefined);
     for (const key of Object.keys(this.shared.all())) if (/^[tc]\./.test(key) || (this.ruled && key.startsWith('o.'))) this.shared.set(key, undefined);
     for (const it of this.items) if (it.taken) [it.taken, it.fades] = [null, 0.1];
+    if (!this.ruled) return;
+    this.riding.home();
+    // A ball is in the middle again, and a crate in its place.
+    for (const it of this.loose.all) if (it.number >= 0 && !it.held && Math.hypot(it.is.x - it.base.x, it.is.y - it.base.y, it.is.z - it.base.z) > 0.3) this.loose.thrown(it, { x: it.base.x, y: it.base.y + 0.05, z: it.base.z }, { x: 0, y: 0, z: 0 });
   }
 
   /** Something that happened on another phone. All of it is somebody else's word. */

@@ -177,8 +177,8 @@ A piece has its own to begin with (a ladder is climbed, a trampoline throws), an
 | `podium` | `{}`: at the end the first three go up on it. It is there whenever somebody wins, and `false` takes it away |
 
 One sentence is enough. With `"rules": { "wins": { "who": "first" } }` and a `finish` in the world there is a race: everybody goes
-to the starts, there is a count and nobody runs before it ends, the clock is seen, coins are there again and doors are shut in each
-round, the winner is said, there is a podium, and another one begins. Two who have as much share the place.
+to the starts, there is a count and nobody runs before it ends, the clock is seen, coins are there again, doors are shut, and cars, balls and crates are back
+in their places in each round, the winner is said, there is a podium, and another one begins. Two who have as much share the place.
 
 Who comes in the middle plays at once, but in `last`, `longest` and with `lives`, where they would have an advantage: there they
 watch until the next round. When everybody is out, or everybody has arrived, the round is over before its time.
