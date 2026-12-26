@@ -229,12 +229,13 @@ Gestos: `wave`, `cheer`, `dance`, `clap`, `point`, `laugh`, `cry`, `bow`, `sleep
 O aspeto de uma pessoa é um texto curto, `look` (`sdk/world/src/look.ts`): pele, cabelo e a cor dele, cara, parte de cima, parte de baixo,
 sapatos, alguma coisa na cabeça, duas cores e um número para as costas de uma camisola. `1.s2h3k1f0t2b1o0w0n10.5B3DF5.FFB90F` é a
 versão 1, uma letra para cada parte (`s` pele, `h` cabelo, `k` a cor dele, `f` cara, `t` cima, `b` baixo, `o` sapatos, `w` o que se
-usa, `n` o número, que pode faltar) e as cores. `e` (óculos), `m` (barba),
-`j` (brincos) e `c` (corpo) vieram depois e só lá estão quando não são 0: um texto sem elas quer dizer nenhum. O que não se consegue ler fica como o que uma pessoa tem quando não se diz
-nada, e nunca é um erro. Sem ele, sai do id da pessoa, para que ninguém seja igual a outro.
+usa, `n` o número, que pode faltar) e as cores. `e` (óculos), `m` (barba), `j` (brincos)
+e `c` (corpo) vieram depois e só lá estão quando não são 0: um texto sem elas quer dizer nenhum. O que não se consegue ler fica como o que uma pessoa tem quando não se diz
+nada, e nunca é um erro, e uma app que volte a escrever o look escreve isso tal como veio. Sem ele, sai do id da pessoa, para que ninguém seja igual a outro.
 
 Faz-se uma vez, no Zwo (`games/espelho`, que se abre do perfil e de "O que tenho"), e é-se esse em todos os jogos
-3D. A app dá-o a um jogo que tenha `profile.basic`, e aos telemóveis dos outros, selado ([creators.md](creators.md),
+3D. A app dá-o a um jogo que tenha `profile.basic` e o peça, ou um que é só desse jogo quando a pessoa não mostra o seu,
+e aos telemóveis dos outros, selado ([creators.md](creators.md),
 5.3). Quem se refaz com um mundo aberto é logo o novo, para todos os que lá estão, a não ser que o jogo o tenha vestido
 de outra maneira (`who.look = …`): isso fica. `who.portrait()` é uma imagem pequena da cara, como endereço para um
 `<img>`, feita pelo telemóvel que a mostra. A lista de `world.places` e as setas para pessoas têm-na sozinhas.

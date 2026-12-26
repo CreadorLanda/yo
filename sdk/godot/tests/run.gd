@@ -123,7 +123,7 @@ func _live(story: Dictionary) -> void:
 	var turns: ZwoTurns = room.turns() if story.turns else null
 	var plain := func(it: Variant) -> Variant: return it.id if it is ZwoPlayer else Values.encode(it)
 	var hears := {
-		"join": room.player_joined, "leave": room.player_left, "away": room.player_away, "seat": room.seat_changed, "host": room.host_changed,
+		"join": room.player_joined, "leave": room.player_left, "away": room.player_away, "seat": room.seat_changed, "person": room.person_changed, "host": room.host_changed,
 		"turn": room.turn_changed, "end": room.ended,
 	}
 	for event: String in hears:

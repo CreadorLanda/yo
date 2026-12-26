@@ -30,6 +30,8 @@ namespace Zwo
         public event Action<ZwoPlayer> OnPlayerAway;
         /// <summary>Somebody sat down, or got up to watch.</summary>
         public event Action<ZwoPlayer> OnSeatChanged;
+        /// <summary>Their name, their picture or their <see cref="ZwoPlayer.Look"/> came, or is another one: draw them again.</summary>
+        public event Action<ZwoPlayer> OnPersonChanged;
         /// <summary>There is another host, and null while nobody is sitting.</summary>
         public event Action<ZwoPlayer> OnHostChanged;
         /// <summary>Somebody sent this with <see cref="Send"/>. It comes from another phone: look at it before you use it.</summary>
@@ -318,6 +320,7 @@ namespace Zwo
             var id = someone.At("id") as string ?? "";
             var isNew = !people.TryGetValue(id, out var it);
             if (isNew) people[id] = it = new ZwoPlayer { Id = id };
+            var were = (it.Name, it.Avatar, it.Look);
             it.Name = someone.At("name") as string ?? "";
             it.Show(someone.At("avatar") as string);
             it.Look = someone.At("look") as string ?? "";
@@ -327,7 +330,11 @@ namespace Zwo
                 Sort();
                 OnPlayerJoined?.Invoke(it);
             }
-            else Sit(it, SeatOf(someone.At("seat")));
+            else
+            {
+                Sit(it, SeatOf(someone.At("seat")));
+                if (were != (it.Name, it.Avatar, it.Look)) OnPersonChanged?.Invoke(it);
+            }
             IsBack(it);
         }
 

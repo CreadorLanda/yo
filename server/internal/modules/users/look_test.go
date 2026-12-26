@@ -54,6 +54,31 @@ func TestLookIsKeptAndToldToNobodyElse(t *testing.T) {
 	if err != nil || strings.Contains(string(seen), "look") {
 		t.Fatalf("what others see: %s, %v", seen, err)
 	}
+	// Two phones: the one that was away has a turn that is taken.
+	turn := func(look string, n int64) (*User, error) {
+		return svc.Patch(ctx, id, PatchRequest{Look: &look, LookTurn: &n})
+	}
+	other := strings.Replace(aLook, "h7", "h3", 1)
+	if u.LookTurn != 1 {
+		t.Fatalf("turn after one change: %d", u.LookTurn)
+	}
+	if u, err = turn(other, 2); err != nil || u.Look != other || u.LookTurn != 2 {
+		t.Fatalf("the next turn: %+v, %v", u, err)
+	}
+	for _, n := range []int64{1, 2} {
+		var older *OlderLook
+		if _, err := turn(aLook, n); !errors.As(err, &older) || older.Look != other || older.Turn != 2 {
+			t.Fatalf("turn %d, which is taken: %v", n, err)
+		}
+	}
+	for _, n := range []int64{0, -1, 1 << 60} {
+		if _, err := turn(aLook, n); !errors.Is(err, ErrInvalidLook) {
+			t.Fatalf("turn %d: %v", n, err)
+		}
+	}
+	if u, err = set(aLook); err != nil || u.LookTurn != 3 {
+		t.Fatalf("an app from before turns: %+v, %v", u, err)
+	}
 	if u, err = set(""); err != nil || u.Look != "" {
 		t.Fatalf("taken away: %+v, %v", u, err)
 	}

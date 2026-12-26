@@ -204,10 +204,10 @@ describe('what may not run at all', () => {
 
 describe('how somebody appears', () => {
   test('by their first name and with their picture, until they choose', () => {
-    expect(shownTo(id)).toEqual({ name: 'Ana', picture: true });
-    expect(shownTo('papagaio')).toEqual({ name: 'Ana', picture: true });
+    expect(shownTo(id)).toEqual({ name: 'Ana', picture: true, look: true });
+    expect(shownTo('papagaio')).toEqual({ name: 'Ana', picture: true, look: true });
     setShown(id, { name: 'Kota', picture: false });
-    expect(shownTo(id)).toEqual({ name: 'Kota', picture: false });
+    expect(shownTo(id)).toEqual({ name: 'Kota', picture: false, look: false });
   });
 });
 

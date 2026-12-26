@@ -2,9 +2,9 @@
 // and one button. What is chosen goes back to the app, which keeps it.
 import '../../../sdk/world/src/old-phones.ts';
 import { zwo } from '@zwosocial/games';
-import { anyLook, isLook, lookFor, readLook, writeLook, type PersonLook } from '../../../sdk/world/src/look.ts';
-import { Mirror } from './mirror';
-import { chosen, forPicture, keyOf, PARTS, withOne, type List, type Part } from './parts';
+import { anyLook, isLook, lookFor, readLook, withChoice, writeLook, type PersonLook } from '../../../sdk/world/src/look.ts';
+import { drawFace, Mirror } from './mirror';
+import { chosen, cutOf, forPicture, keyOf, PARTS, withOne, type List, type Part } from './parts';
 
 declare const DEV: boolean;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -18,8 +18,9 @@ const SAY = {
     of: (list: string, name: string, n: number, all: number) => `${list}: ${name}, ${n} of ${all}`, die_said: 'Another one', undone: 'As it was', sorry: 'This phone cannot draw your character.',
   },
 };
-/** Pictures of choices drawn in one picture of the stage. More would hold back the finger. */
-const EACH = 1;
+/** After a picture of a choice, the stage has the card to itself for this many times as long, so that the finger is not held back. */
+const BREATHES = 1.5;
+const FACE = 128;
 const STEPS_BACK = 40;
 /** So long after the joy, the mirror closes. */
 const JOY = 900;
@@ -30,7 +31,18 @@ async function open() {
   const say = SAY[lang];
   document.documentElement.lang = lang;
   if (zwo.calm) document.body.classList.add('calm');
-  const start = zwo.start?.data as { look?: unknown } | undefined;
+  const start = zwo.start?.data as { look?: unknown; face?: unknown } | undefined;
+  const colours = () => ({ dark: zwo.theme.dark, main: zwo.theme.main, pop: zwo.theme.pop });
+  if (start?.face === true) {
+    // The app wants a face, and nobody is looking.
+    try {
+      zwo.storage.set('face', drawFace(readLook(start.look), FACE, colours()));
+    } catch (e) {
+      console.warn(e);
+    }
+    zwo.exit();
+    return;
+  }
   const mine = isLook(start?.look) ? start.look : (await zwo.player({ look: true })).look;
   let look = isLook(mine) ? readLook(mine) : lookFor(DEV ? (new URLSearchParams(location.search).get('id') ?? 'alone') : (await zwo.player()).id);
 
@@ -40,7 +52,6 @@ async function open() {
   die.setAttribute('aria-label', say.die);
   canvas.setAttribute('aria-label', say.body);
   tabs.setAttribute('aria-label', say.parts);
-  const colours = () => ({ dark: zwo.theme.dark, main: zwo.theme.main, pop: zwo.theme.pop });
   const glow = () => document.documentElement.style.setProperty('--glow', zwo.mix(zwo.theme.ground, zwo.theme.main, zwo.theme.dark ? 0.34 : 0.2));
   glow();
 
@@ -53,6 +64,8 @@ async function open() {
     p.id = 'sorry';
     p.textContent = say.sorry;
     stage.append(p);
+    // There is nothing to choose for, and the way out is the app's.
+    document.body.classList.add('none');
     zwo.painted();
     return;
   }
@@ -67,6 +80,8 @@ async function open() {
     let later: Pick | undefined;
     for (const p of picks) {
       if (p.of === keyOf(look, p.list, p.n)) continue;
+      // One that is only out of date waits until they stand still again: they are what is looked at now.
+      if (p.of && !mirror.still) continue;
       const r = p.el.getBoundingClientRect();
       if (r.bottom > box.top && r.top < box.bottom && r.right > 0 && r.left < innerWidth) return p;
       later ??= p;
@@ -77,7 +92,7 @@ async function open() {
     const key = keyOf(look, p.list, p.n);
     const side = Math.min(320, Math.round((p.el.clientWidth || 100) * Math.min(2, devicePixelRatio || 1)));
     if (p.picture.width !== side) p.picture.width = p.picture.height = side;
-    mirror.picture(forPicture(look, p.list, p.n), p.list.cut, p.picture);
+    mirror.picture(forPicture(look, p.list, p.n), cutOf(p.list, p.n), p.picture);
     p.of = key;
     p.picture.classList.add('there');
   };
@@ -156,6 +171,11 @@ async function open() {
   // ---- choosing
 
   const before: PersonLook[] = [];
+  /** As it came, letter by letter: nothing is said to have changed that did not. */
+  const first = isLook(mine) ? mine : writeLook(look);
+  const written = () => (writeLook(look) === writeLook(readLook(first)) ? first : writeLook(look));
+  /** What the way back of the phone has to know. */
+  const tell = () => zwo.storage.set('made', { steps: before.length, changed: written() !== first });
   let gladder = 0;
   const change = (to: PersonLook, of: Part, keeps = true) => {
     if (writeLook(to) === writeLook(look)) return false;
@@ -167,6 +187,7 @@ async function open() {
     undo.hidden = !before.length;
     mirror.dress(look, { near: of.near, move: of.glad[gladder++ % of.glad.length], mood: of.mood, spins: of.spins });
     mark();
+    tell();
     zwo.haptic('light');
     return true;
   };
@@ -186,14 +207,17 @@ async function open() {
   let thrown = 0;
   die.onclick = () => {
     // Who they are stays: a die is for clothes and hair, and not for the skin somebody has.
-    if (change({ ...anyLook(), skin: look.skin, number: look.number ?? 10 }, WHOLE)) told.textContent = say.die_said;
+    if (change(withChoice(look, { ...anyLook(), skin: look.skin, number: look.number ?? 10 }), WHOLE)) told.textContent = say.die_said;
     if (!zwo.calm) (die.firstElementChild as SVGElement).style.transform = `rotate(${++thrown * 180}deg)`;
   };
-  undo.onclick = () => {
+  const goBack = () => {
     const was = before.pop();
     if (was && change(was, WHOLE, false)) told.textContent = say.undone;
     undo.hidden = !before.length;
   };
+  undo.onclick = goBack;
+  // The way back of the phone, which the app has and this page does not.
+  zwo.on('back' as 'look', goBack);
 
   // ---- the finger on the stage
 
@@ -228,11 +252,11 @@ async function open() {
     ending = true;
     // Who they are is kept also when the picture of it cannot be made.
     try {
-      zwo.storage.set('face', mirror.face(look, 128));
+      zwo.storage.set('face', mirror.face(look, FACE));
     } catch (e) {
       console.error(e);
     }
-    zwo.storage.set('look', writeLook(look));
+    zwo.storage.set('look', written());
     mirror.cheer();
     zwo.haptic('win');
     setTimeout(() => {
@@ -246,7 +270,7 @@ async function open() {
 
   const fit = () => {
     const box = stage.getBoundingClientRect();
-    mirror.size(box.width, box.height);
+    mirror.size(box.width, box.height, zwo.insets.top);
   };
   addEventListener('resize', fit);
   zwo.on('insets', fit);
@@ -262,6 +286,7 @@ async function open() {
 
   let last = performance.now();
   let drawn = 0;
+  let free = 0;
   let lost = false;
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
@@ -278,10 +303,10 @@ async function open() {
     last = now;
     if (zwo.paused || lost) return;
     // The stage is there first, and what goes with it right after.
-    if (drawn > 1) for (let i = 0; i < EACH; i++) {
-      const p = next();
-      if (!p) break;
+    const p = drawn > 1 && now >= free ? next() : undefined;
+    if (p) {
       draw(p);
+      free = performance.now() + (performance.now() - now) * BREATHES;
     }
     mirror.frame(dt);
     if (++drawn === 1) {

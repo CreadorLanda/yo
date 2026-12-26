@@ -47,6 +47,9 @@ type User struct {
 	// Empty until they do. Served to them alone: to others it goes through a
 	// game, said by their own phone.
 	Look string `json:"look,omitempty"`
+	// LookTurn goes up by one each time the character changes, so that a phone
+	// that was away does not put an old one over a newer one.
+	LookTurn int64 `json:"look_turn,omitempty"`
 }
 
 const GhostModeDuration = 2 * time.Hour
@@ -99,6 +102,9 @@ type PatchRequest struct {
 	// Look is their character. Empty takes it away, and they are again the one
 	// that comes out of their id.
 	Look *string `json:"look,omitempty"`
+	// LookTurn is the turn that this change takes: one more than the last that the
+	// phone knows of. Left out, by apps from before there were turns, it is the next one.
+	LookTurn *int64 `json:"look_turn,omitempty"`
 }
 
 type AvailabilityResponse struct {

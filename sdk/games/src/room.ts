@@ -150,10 +150,14 @@ export function roomOf(here: Here, post: (ops: Op[]) => void, go: () => void) {
     const was = people.get(id);
     const it = was ?? person(id);
     const { seat: from, away } = it;
+    const other = it.name !== name || it.avatarUrl !== avatarUrl || it.look !== look;
     Object.assign(it, { name, avatarUrl, look, seat, away: false });
     sort();
     if (!was) fire('join', it);
-    else if (from !== seat) fire('seat', it);
+    else {
+      if (from !== seat) fire('seat', it);
+      if (other) fire('person', it);
+    }
     if (away) fire('away', it);
   };
   /** `fell`: it is only their network, and their seat is kept for them. */

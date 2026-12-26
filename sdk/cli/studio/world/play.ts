@@ -102,7 +102,7 @@ export async function play(canvas: HTMLCanvasElement, room: HTMLElement): Promis
     shut();
   }
   await alone(canvas, place, gone);
-  if (!gone()) say(wordsNow().whyAlone[why]);
+  if (!gone()) work.set({ alone: why });
 }
 function shut(): void {
   if (!whole) return;
@@ -151,7 +151,7 @@ export function stop(): void {
   shut();
   if (back) view.eye.back(back);
   back = null;
-  work.set({ playing: false, falls: false });
+  work.set({ playing: false, falls: false, alone: null });
   ui.set({ plays: false });
   prepare();
   const canvas = view.canvas;

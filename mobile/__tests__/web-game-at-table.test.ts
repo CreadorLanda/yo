@@ -33,7 +33,7 @@ mock.module('../data/crypto', () => ({
 mock.module('../data/character/store', () => ({ onMyLook: () => () => {}, myLook: () => undefined }));
 mock.module('../data/play-chat', () => ({ refreshChatTables() {} }));
 mock.module('../data/play-store', () => ({ alsoAt() {} }));
-mock.module('../data/web-games/shown', () => ({ myCard: () => ({ name: 'Nzinga', picture: false }), smallPicture: async () => undefined }));
+mock.module('../data/web-games/shown', () => ({ onDraws: () => () => {}, myCard: () => ({ name: 'Nzinga', picture: false }), smallPicture: async () => undefined }));
 
 const { bytesToB64url, utf8Encode } = await import('../data/crypto/encoding');
 const { keyFrom, opener } = await import('../data/web-games/sealed');

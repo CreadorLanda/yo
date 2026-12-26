@@ -4,7 +4,8 @@ import { useWindowDimensions } from 'react-native';
 
 import type { FrameHandle } from '@/components/web-games/frame-props';
 import { ApiError } from '@/data/api/client';
-import { myLook, onMyLook } from '@/data/character/store';
+import { onMyLook } from '@/data/character/store';
+import { onInstalled } from '@/data/creations/installed';
 import { ask, may, setGrant, shownTo } from '@/data/creations/grants';
 import { showToast } from '@/data/toast-store';
 import { gameInRoom } from '@/data/web-games/at-table';
@@ -12,7 +13,7 @@ import { readScores, submitScore } from '@/data/web-games/boards';
 import { capsOf, gameBridge, restsAfterNo, type Heard, type Hello } from '@/data/web-games/bridge';
 import type { Probe } from '@/data/web-games/probe';
 import { packPlay, type WebGame, type WebPlay } from '@/data/web-games/model';
-import { whoPlays } from '@/data/web-games/shown';
+import { lookTo, whoPlays } from '@/data/web-games/shown';
 import { openBox, type Opened } from '@/data/web-games/store';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { useStableCallback } from '@/hooks/use-stable-callback';
@@ -241,14 +242,17 @@ export function useGameLine({ game, opened, insets, stopped, chatId, canSend, ot
   // Somebody who changes their character over a game is the new one in it at once.
   useEffect(() => {
     if (!draws) return;
-    let was = myLook();
-    return onMyLook(() => {
-      const look = myLook();
+    let was = lookTo(game.id);
+    // Another character, or another word on whether this game sees it.
+    const again = () => {
+      const look = lookTo(game.id);
       if (look === was) return;
       was = look;
       frame.current?.say({ say: 'look', look });
-    });
-  }, [draws]);
+    };
+    const off = [onMyLook(again), onInstalled(again)];
+    return () => off.forEach((f) => f());
+  }, [draws, game.id]);
   const [line] = useState(() => gameBridge(heard, Date.now, { probed, onDropped: () => room.current?.remind() }));
   const began = useRef(0);
   const now = useRef(round);

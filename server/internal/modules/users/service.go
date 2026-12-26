@@ -61,6 +61,17 @@ var usernameRe = regexp.MustCompile(`^[a-z0-9_]{3,20}$`)
 // that a new hat takes no new server. Migration 0140 holds the same.
 var lookRe = regexp.MustCompile(`^1\.([a-z][0-9]{1,3}){0,16}\.[0-9A-F]{6}\.[0-9A-F]{6}$`)
 
+// maxLookTurn is the largest number that a phone writes without losing any of it.
+const maxLookTurn = 1<<53 - 1
+
+// OlderLook refuses a character whose turn is taken already, and is the one that stays.
+type OlderLook struct {
+	Look string
+	Turn int64
+}
+
+func (*OlderLook) Error() string { return "older" }
+
 func validLook(look string) bool { return len(look) <= 96 && lookRe.MatchString(look) }
 
 type Service struct {
@@ -217,7 +228,7 @@ func (s *Service) Patch(ctx context.Context, userID uuid.UUID, p PatchRequest) (
 		}
 	}
 
-	if p.Look != nil && *p.Look != "" && !validLook(*p.Look) {
+	if p.Look != nil && *p.Look != "" && !validLook(*p.Look) || p.LookTurn != nil && (p.Look == nil || *p.LookTurn < 1 || *p.LookTurn > maxLookTurn) {
 		return nil, ErrInvalidLook
 	}
 

@@ -178,6 +178,7 @@ A piece has its own to begin with (a ladder is climbed, a trampoline throws), an
 | `round` | `{ lasts: 120, count: 3, least: 1, rest: 7 }`: two minutes, after three, two, one; it takes one person to begin, and the next one comes 7 s after the end. `lasts: 0` goes on until it is decided, which is the usual with `last` and `nobody` |
 | `lives` | `{ n: 3 }`: who falls or is hurt loses one, and with none left is out until the next round. They are the value `vidas`, so a `heart` gives one more |
 | `back` | `{ to: "check" }`: who falls comes back at the last `check` they reached; `"start"`, always where they began |
+| `water` | `{ is: "fall" }`: who gets into the water fell, as if out of the world: they lose a life or are out, and come back as `back` says. Without it, or with `"swim"`, they swim |
 | `teams` | `{ colors: ["coral", "sea"] }`: two teams, as even as can be, each one dressed in its colour. What its people have counts together. `main` and `pop` cannot be used, because each phone has its own |
 | `podium` | `{}`: at the end the first three go up on it. It is there whenever somebody wins, and `false` takes it away |
 
@@ -272,12 +273,13 @@ Moves: `wave`, `cheer`, `dance`, `clap`, `point`, `laugh`, `cry`, `bow`, `sleep`
 What a person looks like is a short text, `look` (`sdk/world/src/look.ts`): skin, hair and its colour, face, top, bottom,
 shoes, something on the head, two colours and a number for the back of a shirt. `1.s2h3k1f0t2b1o0w0n10.5B3DF5.FFB90F` is
 version 1, a letter for each part (`s` skin, `h` hair, `k` its colour, `f` face, `t` top, `b` bottom, `o` shoes, `w` what is
-worn, `n` the number, which may be missing) and the colours. `e` (glasses), `m` (beard),
-`j` (earrings) and `c` (build) came later and are only there when they are not 0: a text without them means none. What cannot be read becomes what a person has when nothing is
-said, and never an error. Without one it comes out of their id, so that nobody is the same as somebody else.
+worn, `n` the number, which may be missing) and the colours. `e` (glasses), `m` (beard), `j` (earrings)
+and `c` (build) came later and are only there when they are not 0: a text without them means none. What cannot be read becomes what a person has when nothing is
+said, and never an error, and an app that writes the look again writes that back as it came. Without one it comes out of their id, so that nobody is the same as somebody else.
 
 They make it once, in Zwo (`games/espelho`, opened from their profile and from "O que tenho"), and are that one in every 3D
-game. The app gives it to a game that has `profile.basic`, and to the phones of the others, sealed ([creators.md](creators.md),
+game. The app gives it to a game that has `profile.basic` and asks for it, or one that is only of that game when the person
+does not show theirs, and to the phones of the others, sealed ([creators.md](creators.md),
 5.3). Who makes themselves anew while a world is open is the new one at once, for everybody in it, unless the game has dressed
 them in something else (`who.look = …`): that stays. `who.portrait()` is a small picture of their face as an address for an
 `<img>`, made by the phone that shows it. The list of `world.places` and the arrows to people have it by themselves.
@@ -313,7 +315,7 @@ less movement gets a camera that does not shake, lean or run ahead.
 - 60 pictures a second on a phone of the middle range from four years ago, and 30 on the cheapest one that runs the app: at most 120
   calls and 150,000 triangles for each picture. It measures itself while it runs, and gives up, in this order: points of the
   screen, grass, how far shadows go, shadows.
-- The kit is at most 1 MB to download, with physics, and everything after that is what the game brings. Now it is 681 KB, three.js included
+- The kit is at most 1 MB to download, with physics, and everything after that is what the game brings. Now it is 688 KB, three.js included
   (`bun run check` in `sdk/world` says what each part weighs). Physics is Rapier 0.34, built by us with only what the kit uses
   (`sdk/world/physics`): 287 KB instead of the 586 KB of the package that is on npm.
 - It stops when the app says `pause`, and gives everything back when it is closed.
@@ -340,7 +342,10 @@ assert.equal(kiala.sees('Yara').get('moedas'), 1);
 `play` takes the script of the game (each phone has a copy of its own, put together with esbuild), a world file, or a function that
 is given `open`. A phone can `go`, `push`, `stop`, `jump`, `press`, `button`, `say`, `play`, lose its network with `falls`, and
 `leaves`. What it was told is in `read` (words), `heard` (sounds), `said`, `points`, `offers` (the button beside the thumb) and
-`buttons`. Many can be played at once, each in a function that waits for itself: they all wait in the same time. `joins('Zuri')` is somebody who comes in the middle, and with `{ watch: true }` somebody who only watches.
+`buttons`. Many can be played at once, each in a function that waits for itself: they all wait in the same time. `through('via')`
+goes over the things with that tag, in the order of the file: it jumps where the ground ends, waits for what moves and goes on after
+a fall, so a course is played from end to end wherever its things are. `joins('Zuri')` is somebody who comes in the middle, and with
+`{ watch: true }` somebody who only watches.
 
 ---
 
@@ -379,7 +384,7 @@ the jump of the kit), `wrong.ts` (what does not work, and what puts it right), t
 ## 9. For an agent
 
 `zwo mcp` has the same hands: `world_look` (the ground as heights and kinds, and every thing with its place), `world_see` (a picture
-from a side), `world_pieces`, `world_change` (put, change and take away many at once), `world_ground`, `world_air` and `world_check`
+from a side), `world_pieces`, `world_change` (put, change and take away many at once, and the rules of 4.1), `world_ground`, `world_air` and `world_check`
 (what is wrong, what is got to, and putting it right by its number). They are `sdk/cli/src/world/agent.ts`, on the functions of the
 editor. What has no height stands by itself on what is there. Each call is written at once, so a person with the Studio open sees
 it happen, and has one step to undo for each.

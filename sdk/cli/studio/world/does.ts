@@ -50,7 +50,9 @@ export async function give(): Promise<void> {
 }
 export function chooseAll(): void {
   const { doc } = now();
-  doc.choose([...doc.things.filter((t) => !t.locked).map((t) => t.id), ...doc.starts.map((_, i) => START + i)]);
+  const all = doc.things.filter((t) => !t.locked).map((t) => t.id);
+  // As in a box: where people begin is only meant when there is nothing else.
+  doc.choose(all.length ? all : doc.starts.map((_, i) => START + i));
 }
 export const groupChosen = (): void => void group(now().doc, now().doc.chosen);
 export function lockChosen(): void {

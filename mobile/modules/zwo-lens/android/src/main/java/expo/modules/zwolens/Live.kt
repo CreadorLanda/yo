@@ -112,22 +112,20 @@ internal class Live private constructor(override val lens: String) : VideoFrameP
     return answer.take(PATIENCE_MS * Drawer.patience)
   }
 
-  private fun open(): Boolean {
-    if (broken) return false
+  private fun open() {
+    if (broken) return
     if (gl.open()) drawer = Drawer.make(lens, Drawer.SENT).takeIf { it.works }
     if (drawer == null) {
       broken = true
-      Drawer.say(lens, "broken", "there is no card that can do it")
-      return false
+      return Drawer.say(lens, "broken", "there is no card that can do it")
     }
     // For an encoder that works with the processor. It asks from its own thread, and is answered on this one.
     converter = YuvConverter()
-    return true
   }
 
   private fun draw(frame: VideoFrame, buffer: VideoFrame.TextureBuffer): VideoFrame? {
-    if (drawer == null && !open()) return null
-    val drawer = drawer ?: return null
+    // To begin takes longer than a frame, and this one does not wait for it.
+    val drawer = drawer ?: return null.also { open() }
     drawer.heat(Heat.level)
     if (drawer.idle) {
       drawer.prepareOne()

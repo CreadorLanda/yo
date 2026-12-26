@@ -76,6 +76,19 @@ test('people come, go, sit and take over, in the order in which it was told', as
   expect(me.name).toBe('Bento M.');
 });
 
+test('a name or a look that comes late, or is another one, is told, and the same again is not', async () => {
+  const app = await table();
+  const heard: unknown[] = [];
+  app.room.on('person', (p) => heard.push([p.name, p.look, p.seat]));
+  app.room.on('join', () => heard.push('join'));
+  app.room.on('seat', () => heard.push('seat'));
+  const [ana] = app.room.players;
+  const look = '1.s2h3k1f0t2b1o0w0.5B3DF5.FFB90F';
+  const again = ['in', { id: 'a', name: ana.name, seat: 0, look }];
+  app.events(again, again, ['in', { id: 'a', name: 'Mango', seat: 4, look }], ['in', { id: 'z', name: 'Zé', seat: 5, look }]);
+  expect(heard).toEqual([['Ana', look, 0], 'seat', ['Mango', look, 4], 'join']);
+});
+
 test('nobody is sitting any more, and that is told too', async () => {
   const app = await table();
   const heard: (string | undefined)[] = [];

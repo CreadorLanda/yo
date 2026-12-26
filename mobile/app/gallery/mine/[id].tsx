@@ -93,7 +93,7 @@ function Body({ it, onGone }: { it: Installed; onGone: () => void }) {
 
       {it.kind === 'mod' ? <ModPlaces id={it.id} /> : null}
       {it.permissions.includes('profile.basic') ? (
-        <View style={[styles.panel, { backgroundColor: c.tile }]}><SeenAs key={it.shown.name ?? ''} shown={it.shown} own={own} onChange={(shown) => setShown(it.id, shown)} /></View>
+        <View style={[styles.panel, { backgroundColor: c.tile }]}><SeenAs key={it.shown.name ?? ''} shown={it.shown} own={own} game={it.kind === 'game' ? it.id : undefined} onChange={(shown) => setShown(it.id, shown)} /></View>
       ) : null}
       {once.length || always.length ? (
         <View style={[styles.panel, { backgroundColor: c.tile }]}>

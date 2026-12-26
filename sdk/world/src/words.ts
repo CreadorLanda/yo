@@ -69,6 +69,8 @@ export class Written {
   count(left: number) {
     this.root.querySelector('.zw-three')?.remove();
     const it = el('div', 'zw-three', this.root, left ? String(left) : this.pt ? 'Já!' : 'Go!');
+    // What there is to do is read while it counts: the number stays under it, however large the letters are.
+    if (this.news.childElementCount) it.style.top = `max(30%, ${Math.round(this.news.getBoundingClientRect().bottom - this.root.getBoundingClientRect().top)}px)`;
     this.tell(it.textContent!);
     setTimeout(() => it.remove(), 960);
   }

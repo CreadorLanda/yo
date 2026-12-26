@@ -47,7 +47,12 @@ export type Version = {
 
 export type Grant = { yes: boolean; at: number };
 /** How somebody chose to appear to a game or a mod. */
-export type Shown = { name?: string; picture: boolean };
+export type Shown = {
+  name?: string;
+  picture: boolean;
+  /** Whether a game sees their character. Not there for who said yes before this was asked: then it is as with the picture, and they are told once. */
+  look?: boolean;
+};
 
 export type Installed = Version & {
   id: string;
@@ -133,7 +138,7 @@ export function readInstalled(json: string): Installed | null {
     since: typeof raw.since === 'number' ? raw.since : 0,
     used: typeof raw.used === 'number' ? raw.used : 0,
     grants,
-    shown: { ...(named ? { name: named } : {}), picture: shown.picture !== false },
+    shown: { ...(named ? { name: named } : {}), picture: shown.picture !== false, ...(typeof shown.look === 'boolean' ? { look: shown.look } : {}) },
     ...(next ? { next: { ...next, ...(news ? { news } : {}), ready: isRaw(raw.next) && raw.next.ready === true } } : {}),
   };
 }

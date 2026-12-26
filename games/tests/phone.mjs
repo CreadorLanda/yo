@@ -160,6 +160,8 @@ const ours = createServer((req, res) => {
 await new Promise((r) => ours.listen(0, '127.0.0.1', r));
 const page = (id) => `http://${HOST}:${ours.address().port}/g/${id}/0123456789abcdef/index.html`;
 
+/** An emulator draws with the processor, and a whole 3D world there takes many times what any phone with a card does. */
+const PAINTS = 120_000;
 try {
   remove();
   adb('install', '-t', build(dir));
@@ -181,7 +183,9 @@ try {
     tell('open', { url: page(id), hello });
     const here = await phone.until(/^said .*"here"/, 30000, from);
     must(here?.includes('origin=null top=true'), `${id} speaks, and has no origin (${here?.slice(0, 40) ?? 'nothing was heard'})`);
-    must(await phone.until(/^said .*"painted"/, 30000, from), `${id} shows its first picture`);
+    const begun = Date.now();
+    const painted = await phone.until(/^said .*"painted"/, PAINTS, from);
+    must(painted, `${id} shows its first picture (${((Date.now() - begun) / 1000).toFixed(1)} s)`);
     must(await phone.until(/^said .*"alive"/, 10000, from), `${id} says that it is alive`);
     // An old web view says of one rule that it does not know it: there, a game has no WebAssembly.
     await wait(3000 * SLOW);
@@ -203,7 +207,7 @@ try {
   for (let i = 0, opened = 0; i < 12; i++) {
     const from = phone.lines.length;
     tell('open', { url: page(GAMES[i % GAMES.length]), hello });
-    if (await phone.until(/^said .*"painted"/, 30000, from)) opened++;
+    if (await phone.until(/^said .*"painted"/, PAINTS, from)) opened++;
     // Now and then it is closed as soon as it shows, and now and then in the middle of a game.
     await wait((i % 3) * 700 * SLOW);
     if (i === 11) must(opened === 12, `twelve games opened, one over the other (${opened})`);

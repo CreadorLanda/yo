@@ -29,7 +29,7 @@ Buscar usuários por username
 
 ### O boneco: `look`
 
-`GET /users/me` traz `look`, o boneco da pessoa nos jogos em 3D ([worlds.md](../../tech/worlds.md), 5.1), ou nada enquanto ela não fizer um. Só vem nas respostas sobre a própria pessoa: o perfil de outra nunca o tem. `PATCH /users/me` com `{"look": "…"}` muda-o, `""` tira-o, e o que não é um boneco dá `422 invalid_look`.
+`GET /users/me` traz `look`, o boneco da pessoa nos jogos em 3D ([worlds.md](../../tech/worlds.md), 5.1), ou nada enquanto ela não fizer um. Só vem nas respostas sobre a própria pessoa: o perfil de outra nunca o tem. `PATCH /users/me` com `{"look": "…"}` muda-o, `""` tira-o, e o que não é um boneco dá `422 invalid_look`. `look_turn` sobe um a cada mudança, e o `PATCH` também o leva: mais um do que o último que o telemóvel conhece. Um turno que já foi usado dá `409 { "error": "older", "look", "look_turn" }` com o que fica, para que um telemóvel que esteve sem rede não desfaça o que outro fez entretanto. Sem `look_turn`, como o mandam as apps de antes, a mudança fica com o turno seguinte.
 
 ### PUT /users/me/username
 Atualizar configurabilidade do username

@@ -25,7 +25,7 @@ function short(text: string): string {
 }
 
 const known = new Map<string, string>();
-function once(kind: 'player' | 'chat' | 'message', creation: string, id: string): string {
+function once(kind: 'player' | 'look' | 'chat' | 'message', creation: string, id: string): string {
   const key = `zwo.${kind}\n${creation}\n${id}`;
   let it = known.get(key);
   if (!it) {
@@ -35,6 +35,8 @@ function once(kind: 'player' | 'chat' | 'message', creation: string, id: string)
   return it;
 }
 export const personIn = (creation: string, userId: string): string => once('player', creation, userId);
+/** What the character of somebody comes out of in one game alone. The game knows the id above and cannot come to this one, so it cannot tell that it is not theirs. */
+export const guiseIn = (creation: string, userId: string): string => once('look', creation, userId);
 /** A mod keeps things by chat, and learns nothing of the chat from this. */
 export const chatIn = (creation: string, chatId: string): string => once('chat', creation, chatId);
 /** One that somebody picked. Everybody's phone gives the same one the same name. */

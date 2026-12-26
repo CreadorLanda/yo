@@ -308,3 +308,22 @@ test('whoever goes along takes, reaches and arrives too', async () => {
   await wait(4);
   expect(heard.sort()).toEqual(['Kiala', 'Yara']);
 });
+
+test('water: the last one who did not get wet wins, and without the rule they swim', async () => {
+  for (const [water, out] of [[{ is: 'fall' }, true], [undefined, false]] as const) {
+    const pads = [0, 6].map((x) => ({ piece: 'pad.square', at: [x, 1, 0], size: [2, 1, 2] }));
+    const t = await play(async ({ open }) => {
+      await open({ format: 'zwo.world', version: 1, land: { side: 80, cells: 16, water: 3, beyond: 'sea', heights: btoa(String.fromCharCode(...new Uint8Array(17 * 17 * 2))) }, starts: [0, 6].map((x) => ({ at: [x, 3.6, 0], turn: 0 })), things: pads.map((p) => ({ ...p, at: [p.at[0], 3.1, p.at[2]] })), rules: { wins: { who: 'last' }, round: { least: 2, count: 1 }, ...(water ? { water } : {}) } }, { together: true });
+    }, ['Yara', 'Kiala']);
+    const [yara, kiala] = t.phones;
+    await t.until(() => yara.world.rounds().state === 'playing', 5, 'the round');
+    await t.wait(1.2);
+    yara.go([0, 12]);
+    await t.wait(2);
+    expect([yara.state, yara.me.isOut]).toEqual(out ? ['out', true] : ['swim', false]);
+    await t.wait(1);
+    expect(kiala.world.rounds().state).toBe(out ? 'over' : 'playing');
+    if (out) expect(kiala.read).toContain('Ganhaste');
+    t.close();
+  }
+});

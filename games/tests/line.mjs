@@ -224,7 +224,8 @@ async function look(id, app) {
 
 const only = process.argv[2];
 const wrong = [];
-for (const app in APPS) wrong.push(...(await Promise.all(GAMES.filter((id) => !only || id === only).map((id) => look(id, app)))).flat());
+// One at a time: beside another one that draws with the processor, each would be slower than any phone.
+for (const app in APPS) for (const id of GAMES) if (!only || id === only) wrong.push(...(await look(id, app)));
 if (wrong.length) {
   console.error(wrong.join('\n'));
   process.exit(1);

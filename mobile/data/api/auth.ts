@@ -33,6 +33,7 @@ export type ApiUser = {
   story_mention_reshare?: boolean;
   /** Their character in the 3D games, once they made one. Served on /users/me. */
   look?: string;
+  look_turn?: number;
   /** The wider switch — see UserPatch in data/api/users.ts. */
   ghost_mode?: boolean;
   email?: string;

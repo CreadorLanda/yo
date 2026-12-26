@@ -10,6 +10,8 @@ signal theme_changed
 signal safe_area_changed
 ## Nobody is looking any more, or somebody is looking again. See [member pauses_the_game].
 signal paused_changed(paused: bool)
+## The person made their character anew, and you draw people with it: ask [method player] again.
+signal look_changed
 ## The same as [signal ZwoRoom.message], and there before the room is.
 signal room_message(from: ZwoPlayer, data: Variant)
 ## The same as [signal ZwoRoom.player_joined], and there before the room is.
@@ -142,8 +144,9 @@ func can(what: String) -> bool:
 ## [codeblock]
 ## var me := await Zwo.player()
 ## [/codeblock]
-func player() -> ZwoPlayer:
-	var it: Variant = await _ask("player")
+## With [param draws] their [member ZwoPlayer.look] comes too, here and in a room, for a game that draws people with it.
+func player(draws := false) -> ZwoPlayer:
+	var it: Variant = await _ask("player", {"look": true} if draws else null)
 	var me := ZwoPlayer.new()
 	me.is_me = true
 	if it is Dictionary:
@@ -258,6 +261,8 @@ func _hear(m: Dictionary) -> void:
 			safe_area_changed.emit()
 		"pause", "resume":
 			_pause(m.say == "pause")
+		"look":
+			look_changed.emit()
 
 
 func _look(look: Dictionary) -> void:
