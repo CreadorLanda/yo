@@ -424,9 +424,6 @@ func (c *Controller) PutFile(ctx *gin.Context) {
 		writeErr(ctx, ErrTooBig)
 		return
 	}
-	// Read to its end also when it is refused: a line that is cut while a block goes up says nothing to whoever sent
-	// it, and the answer has where to go on from.
-	defer func() { _, _ = io.CopyN(io.Discard, ctx.Request.Body, Block) }()
 	who := creator(ctx).ID
 	if !c.sending.enter(who, blocksAtOnce) {
 		ctx.Header("Retry-After", "2")
@@ -439,6 +436,9 @@ func (c *Controller) PutFile(ctx *gin.Context) {
 	rc := http.NewResponseController(ctx.Writer)
 	_ = rc.SetReadDeadline(time.Now().Add(slowest))
 	_ = rc.SetWriteDeadline(time.Now().Add(slowest + time.Minute))
+	// Read to its end also when it does not fit where the file is: a line that is cut while a block goes up says nothing to whoever sent
+	// it, and the answer has where to go on from.
+	defer func() { _, _ = io.CopyN(io.Discard, ctx.Request.Body, Block) }()
 	body := http.MaxBytesReader(ctx.Writer, ctx.Request.Body, Block)
 	received, size, err := c.svc.Put(ctx.Request.Context(), creator(ctx), upload, ctx.Param("sha256"), offset, body)
 	if errors.Is(err, packstore.ErrOffset) {

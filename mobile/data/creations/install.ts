@@ -182,7 +182,8 @@ export async function uninstall(id: string): Promise<void> {
   const it = installed(id);
   if (!it) return;
   tellStopped(id);
-  await dropKept(it.kind, id).catch(() => {});
+  // First, or something could start it again while what it kept is wiped.
   forgetInstalled(id);
+  await dropKept(it.kind, id).catch(() => {});
   dropShelves(id);
 }

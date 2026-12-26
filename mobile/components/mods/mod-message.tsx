@@ -56,18 +56,18 @@ export const ModMessage = memo(function ModMessage({ row, mod, mine, senderId, s
   // One that was switched off is still here, and is not to be installed again.
   const here = useInstalled(mod.id);
   const draws = useDrawnByMod(mod);
-  const allowed = useContext(ModsInChat);
+  const chat = useContext(ModsInChat);
   const me = useCurrentUser()?.id;
   const by = mine ? (me ?? senderId) : senderId;
   // The moment that the server gives it a little later is not another message.
   const [when] = useState(() => at || Date.now());
   const what = useMemo<What>(
-    () => ({ message: { id: mod.k ?? '', type: mod.t ?? '', data: mod.d ?? null, from: personAs(mod.id, by, senderName), mine, at: when } }),
-    [mod, by, senderName, mine, when],
+    () => ({ message: { id: mod.k ?? '', type: mod.t ?? '', data: mod.d ?? null, from: personAs(mod.id, chat ?? '', by, senderName), mine, at: when } }),
+    [mod, chat, by, senderName, mine, when],
   );
   const under = (
     <View style={styles.under}>
-      <Via id={mod.id} name={has?.name ?? here?.name ?? mod.n} next={!here ? 'get' : has && mod.t !== undefined && !draws && allowed ? 'update' : null} ink={ink} onHold={onHold} />
+      <Via id={mod.id} name={has?.name ?? here?.name ?? `${mod.n} · ${mod.id}`} next={!here ? 'get' : has && mod.t !== undefined && !draws && chat ? 'update' : null} ink={ink} onHold={onHold} />
       {meta}
     </View>
   );
@@ -100,7 +100,7 @@ export const ModMessage = memo(function ModMessage({ row, mod, mine, senderId, s
 });
 
 function Via({ id, name, next, ink, onHold }: { id: string; name: string; next: 'get' | 'update' | null; ink: ModMessageProps['ink']; onHold?: () => void }) {
-  // Without the mod here, the name is what the phone of whoever sent it says. The page that opens has the true one.
+  // Without the mod here, the name is what the phone of whoever sent it says, so its id is beside it: anybody can call one "Zwo".
   const by = t('mods.via', { name });
   const then = next && t(`mods.${next}`);
   return (

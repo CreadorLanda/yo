@@ -1,10 +1,11 @@
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { builderOf, type Built } from '../build.ts';
 import { EXIT, Fail } from '../fail.ts';
 import { treeHash, weightOf } from '../files.ts';
 import { bytes } from '../say.ts';
 import { openProject, type Project } from '../project.ts';
+import { hasOthers, putPackage } from '../put.ts';
 import type { Run } from '../run.ts';
 import { findingsOf } from './check.ts';
 import { sayFindings } from './say-findings.ts';
@@ -38,13 +39,9 @@ export async function build(run: Run): Promise<number> {
   const to = typeof flags.out === 'string' ? path.resolve(cwd, flags.out) : project.out;
   // A package that is already a folder has nothing to be written, unless it is wanted elsewhere.
   if (to !== project.root && (project.how !== 'folder' || to !== project.out)) {
-    if (project.how === 'build' || to !== project.out) rmSync(to, { recursive: true, force: true });
-    for (const f of built.files.values()) {
-      const file = path.join(to, f.path);
-      mkdirSync(path.dirname(file), { recursive: true });
-      if (f.from && f.from !== file) cpSync(f.from, file);
-      else if (!f.from) writeFileSync(file, f.read());
-    }
+    // A folder of the project is for this. One that somebody names may have anything in it.
+    if (to !== project.out && hasOthers(to)) throw new Fail('out', w.build.notEmpty(path.relative(cwd, to) || '.'), { why: w.build.notEmptyWhy, code: EXIT.misuse });
+    putPackage(built.files, to);
   }
   const errors = findings.filter((f) => f.level === 'error').length;
   const where = path.relative(cwd, to) || '.';

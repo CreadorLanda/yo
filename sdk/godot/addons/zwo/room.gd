@@ -413,7 +413,11 @@ static func _against(was: Dictionary, now: Variant, tell: Callable) -> void:
 func _settle(here: Dictionary) -> void:
 	_zero = float(here.clock) - _now()
 	# Two halves of a room that lost each other may each have gone on. When they meet, one of them moves to the other's.
-	_seed = str(Values.decode(here.seed))
+	# Time only ever goes on, in one room. In another one it begins again.
+	var luck := str(Values.decode(here.seed))
+	if luck != _seed:
+		_latest = 0
+	_seed = luck
 	var there := {}
 	for someone: Dictionary in here.people:
 		there[someone.id] = true

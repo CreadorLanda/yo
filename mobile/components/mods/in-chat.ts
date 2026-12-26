@@ -3,11 +3,11 @@ import { createContext, useContext } from 'react';
 import { useModDraws } from '@/data/mods/crew';
 import type { ModRef } from '@/data/mods/message';
 
-/** Whether mods may be in the chat that this is drawn in. No, until a chat says yes: one that is locked, blocked or not accepted never does. */
-export const ModsInChat = createContext(false);
+/** The chat that this is drawn in, if mods may be in it. None, until a chat says so: one that is locked, blocked or not accepted never does. */
+export const ModsInChat = createContext<string | null>(null);
 
 /** Whether a message is drawn by its mod here, and not read as words. */
 export function useDrawnByMod(ref: ModRef | undefined): boolean {
-  const allowed = useContext(ModsInChat);
-  return useModDraws(ref) && allowed;
+  const chat = useContext(ModsInChat);
+  return useModDraws(ref) && chat !== null;
 }

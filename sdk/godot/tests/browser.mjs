@@ -58,7 +58,7 @@ try {
   for (const name of ['index.html', 'index.wasm', 'index.pck', 'zwo-engine.js', 'zwo-game.json', 'icon.webp', 'cover.webp'])
     must(files[name], `${name} is not in the export`);
   for (const { level, rule, path: at, message } of await check(files))
-    must(level === 'hint' || (at === 'index.js' && level === 'warning'), `${level} ${rule} ${at} ${message.en}`);
+    must(level === 'hint', `${level} ${rule} ${at} ${message.en}`);
   const weigh = (all) => (all.reduce((n, name) => n + files[name].length, 0) / 1024 / 1024).toFixed(1);
   console.log(`${weigh(Object.keys(files))} MB, of which ${weigh(['index.pck'])} are the game`);
 

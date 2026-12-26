@@ -383,7 +383,10 @@ namespace Zwo
         {
             zero = (here.At("clock") is double time ? time : 0) - Now();
             // Two halves of a room that lost each other may each have gone on. When they meet, one of them moves to the other's.
-            seed = Json.Write(here.At("seed"));
+            // Time only ever goes on, in one room. In another one it begins again.
+            var luck = Json.Write(here.At("seed"));
+            if (luck != seed) latest = 0;
+            seed = luck;
             var all = (here.At("people") as List<object> ?? new List<object>()).Select(Json.Object).ToList();
             foreach (var it in people.Values)
                 if (!all.Any(someone => someone.At("id") as string == it.Id)) Depart(it);

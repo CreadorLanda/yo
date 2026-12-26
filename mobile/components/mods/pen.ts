@@ -8,6 +8,8 @@ import type { Ink, Pen, RGBA } from '@/data/mods/canvas';
 const CAPS = [StrokeCap.Butt, StrokeCap.Round, StrokeCap.Square];
 const JOINS = [StrokeJoin.Miter, StrokeJoin.Round, StrokeJoin.Bevel];
 const BLENDS = [BlendMode.SrcOver, BlendMode.Plus, BlendMode.Multiply, BlendMode.Screen, BlendMode.DstOut, BlendMode.Overlay];
+/** Only to measure with. */
+const letters = Skia.Paint();
 const skColor = ([r, g, b, a]: RGBA) => Float32Array.of(r / 255, g / 255, b / 255, a);
 
 /** One size and weight of the letters of the phone. Making one is slow, so they are kept. */
@@ -38,14 +40,26 @@ function back(m: Matrix): Matrix | null {
 }
 const skMatrix = (m: Matrix) => [m[0], m[2], m[4], m[1], m[3], m[5], 0, 0, 1];
 
-/** Words with something that the letters of the phone do not have, like an emoji: another face is found for it. */
-function paragraphOf(words: string, size: number, weight: number, p: SkPaint): SkParagraph {
+/**
+ * Words with something that the letters of the phone do not have, like an emoji: another face is found for it. That is
+ * slow, and a game writes the same ones in each picture, so they are kept too. With a gradient they are of one place.
+ */
+const PARAGRAPHS_MOST = 200;
+const paragraphs = new Map<string, SkParagraph>();
+function paragraphOf(words: string, size: number, weight: number, p: SkPaint, shaded: boolean): SkParagraph {
+  const key = shaded ? null : `${size}:${weight}:${p.getColor().join()}:${words}`;
+  const was = key && paragraphs.get(key);
+  if (was) return was;
   const it = Skia.ParagraphBuilder.Make().pushStyle({ fontSize: size, fontStyle: { weight } }, p).addText(words).build();
   it.layout(1e5);
+  if (key) {
+    if (paragraphs.size >= PARAGRAPHS_MOST) for (const old of [...paragraphs.keys()].slice(0, PARAGRAPHS_MOST / 4)) paragraphs.delete(old);
+    paragraphs.set(key, it);
+  }
   return it;
 }
 
-type State = { fill: SkPaint; stroke: SkPaint; alpha: number; fillAlpha: number; strokeAlpha: number; shadow: { color: RGBA; blur: number; x: number; y: number } | null };
+type State = { fill: SkPaint; stroke: SkPaint; /** The first of them has a gradient. */ shaded: boolean; blending: BlendMode; alpha: number; fillAlpha: number; strokeAlpha: number; shadow: { color: RGBA; blur: number; x: number; y: number } | null };
 
 /**
  * Skia, held like the drawing of the web: a state that is saved and given back, one
@@ -59,11 +73,10 @@ export function skiaPen(canvas: SkCanvas, picture: (name: string) => SkImage | n
     p.setColor(Float32Array.of(0, 0, 0, 1));
     return p;
   };
-  let s: State = { fill: paint(PaintStyle.Fill), stroke: paint(PaintStyle.Stroke), alpha: 1, fillAlpha: 1, strokeAlpha: 1, shadow: null };
+  let s: State = { fill: paint(PaintStyle.Fill), stroke: paint(PaintStyle.Stroke), shaded: false, blending: BlendMode.SrcOver, alpha: 1, fillAlpha: 1, strokeAlpha: 1, shadow: null };
   const kept: { state: State; now: Matrix }[] = [];
   let path: SkPath = Skia.Path.Make();
   s.stroke.setStrokeWidth(1);
-  let blending: BlendMode = BlendMode.SrcOver;
 
   // On the web a point of a path is where it was when it was added, whatever moves after it. Skia places all of them
   // when the path is drawn, so when something moves, those that are there are moved the other way.
@@ -143,7 +156,10 @@ export function skiaPen(canvas: SkCanvas, picture: (name: string) => SkImage | n
       canvas.scale(x, y);
       moved([x, 0, 0, y, 0, 0]);
     },
-    fillInk: (it) => void (s.fillAlpha = ink(s.fill, it)),
+    fillInk(it) {
+      s.fillAlpha = ink(s.fill, it);
+      s.shaded = 'stops' in it;
+    },
     strokeInk: (it) => void (s.strokeAlpha = ink(s.stroke, it)),
     alpha: (a) => void (s.alpha = a),
     lineWidth: (w) => s.stroke.setStrokeWidth(w),
@@ -151,7 +167,7 @@ export function skiaPen(canvas: SkCanvas, picture: (name: string) => SkImage | n
     lineJoin: (join) => s.stroke.setStrokeJoin(JOINS[join]),
     blend(mode) {
       const m = BLENDS[mode] ?? BlendMode.SrcOver;
-      blending = m;
+      s.blending = m;
       s.fill.setBlendMode(m);
       s.stroke.setBlendMode(m);
     },
@@ -209,7 +225,7 @@ export function skiaPen(canvas: SkCanvas, picture: (name: string) => SkImage | n
       if (!it) return;
       const p = paint(PaintStyle.Fill);
       p.setAlphaf(s.alpha);
-      p.setBlendMode(blending);
+      p.setBlendMode(s.blending);
       if (s.shadow) {
         const way = back([now[0], now[1], now[2], now[3], 0, 0]) ?? STILL;
         const { color, blur, x: dx, y: dy } = s.shadow;
@@ -222,21 +238,25 @@ export function skiaPen(canvas: SkCanvas, picture: (name: string) => SkImage | n
     text(words, x, y, size, weight, align, base, most) {
       const font = fontOf(size, weight);
       const another = font.getGlyphIDs(words).includes(0);
-      const measure = another ? paragraphOf(words, size, weight, s.fill) : null;
-      const wide = measure ? measure.getLongestLine() : font.measureText(words).width;
+      const wide = another ? paragraphOf(words, size, weight, letters, false).getLongestLine() : font.measureText(words).width;
       const squeeze = most && wide > most ? most / wide : 1;
       const { ascent, descent } = font.getMetrics();
       const down = base === 1 ? -ascent : base === 2 ? -(ascent + descent) / 2 : base === 3 ? -descent : 0;
       const left = align === 1 ? -wide / 2 : align === 2 ? -wide : 0;
-      canvas.save();
-      canvas.translate(x, y + down);
-      if (squeeze !== 1) canvas.scale(squeeze, 1);
+      // A gradient is where it was put, and not where the words are, so they are placed by their numbers.
+      let [atX, atY] = [x + left, y + down];
+      if (squeeze !== 1) {
+        canvas.save();
+        canvas.translate(x, y + down);
+        canvas.scale(squeeze, 1);
+        [atX, atY] = [left, 0];
+      }
       filled((p) => {
-        if (!measure) return canvas.drawText(words, left, 0, p, font);
-        const it = paragraphOf(words, size, weight, p);
-        it.paint(canvas, left, -(it.getLineMetrics()[0]?.baseline ?? -ascent));
+        if (!another) return canvas.drawText(words, atX, atY, p, font);
+        const it = paragraphOf(words, size, weight, p, s.shaded && p === s.fill);
+        it.paint(canvas, atX, atY - (it.getLineMetrics()[0]?.baseline ?? -ascent));
       });
-      canvas.restore();
+      if (squeeze !== 1) canvas.restore();
     },
   };
 }

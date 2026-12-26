@@ -7,6 +7,8 @@ import { isRaw } from '@/data/creations/model';
  * socket and from the server, twice, late or with some missing in the middle, and
  * go out once each and in order. Pure: the server, the keys and the disk are given.
  */
+/** How things are once everything up to `upto` is done, except for those `without` which it was worked out, as they did not open. */
+export type Worked = { upto: number; states: Record<string, unknown>; without?: number[] };
 export type Sealed = { seq: number; sender: string; body: string; at: number };
 export type Opened = {
   seq: number;
@@ -14,7 +16,7 @@ export type Opened = {
   by: string;
   at: number;
   entry?: Entry;
-  states?: { upto: number; states: Record<string, unknown> };
+  states?: Worked;
   asks?: true;
   /**
    * It could not be opened yet: what came, to be tried again when there is a key. Its `id` is empty, as is that of one
@@ -24,7 +26,7 @@ export type Opened = {
 };
 
 export type LogDoors = {
-  /** From the server: what comes after, and the lowest that it still has. */
+  /** From the server: what comes after, and the lowest that this person may still have. */
   after: (seq: number) => Promise<{ entries: Sealed[]; first: number }>;
   add: (body: string) => Promise<{ seq: number; at: number }>;
   seal: (text: string) => Promise<string>;
@@ -32,16 +34,23 @@ export type LogDoors = {
   open: (it: Sealed) => Promise<string | null>;
   kept: () => Promise<Opened[]>;
   keep: (list: Opened[]) => void;
+  later: (f: () => void, ms: number) => void;
 };
 
 const ENTRY_MOST = 48 * 1024;
 /** As much as the server keeps for a chat, in letters, and as many. */
 export const LOG_LETTERS = 4 << 20;
 export const LOG_MOST = 2000;
-/** How many that did not open are kept to be tried again, how often, and for how long after they were sent. */
+/**
+ * How many that did not open are kept to be tried again, and for how long after they were sent. The key of a group comes
+ * with a message and is mostly a moment behind, so they are tried soon, and then less and less often.
+ */
 const SHUT_MOST = 50;
-const TRIES_MOST = 5;
 const TRIES_FOR = 3 * 24 * 3600_000;
+const TRY_FIRST = 2000;
+const TRY_LAST = 3600_000;
+/** For this long nobody is told how things are, as they may be missing it. */
+const AWAITS_FOR = 10 * 60_000;
 const str = (v: unknown, most: number): v is string => typeof v === 'string' && v !== '' && v.length <= most;
 
 /** What an entry says, once it is open. It is somebody else's word. */
@@ -76,10 +85,17 @@ export type SharedLog = {
   /** Everything known of one mod, for when it starts. */
   of: (id: string) => Opened[];
   /**
-   * This phone came later: the first entries are not here, because the server has them no more or because this person
-   * was not in the chat yet. One in the middle that does not open is something else: it is tried again.
+   * From here on this phone has them all. Before it there is something that it does not have, because the server has it
+   * no more, because this person was not in the chat yet, or because it does not open. One in the middle that does not
+   * open is something else: it is tried again. 1 when nothing is missing.
    */
-  late: () => boolean;
+  begins: () => number;
+  /** The last one that is known. */
+  upto: () => number;
+  /** Those that did not open, and may still. */
+  shut: () => number[];
+  /** One of them came just now, so what is worked out now is probably missing it. */
+  awaits: () => boolean;
 };
 
 /** `again`: some that did not open before did now, so what came after them is to be done anew. */
@@ -89,13 +105,12 @@ export function sharedLog(doors: LogDoors, news: (list: Opened[], again: boolean
   let size = 0;
   /** The last one that went out. Whatever comes before it is known. */
   let upto = 0;
-  /** The lowest that the server still has. */
-  let first = 0;
   let loading: Promise<void> | null = null;
   let running: Promise<void> | null = null;
   let again = false;
   const early = new Map<number, Sealed>();
-  const tries = new Map<number, number>();
+  const tries = new Map<number, { times: number; next: number }>();
+  let planned = false;
 
   const drop = (seq: number): void => {
     size -= letters.get(seq) ?? 0;
@@ -113,6 +128,7 @@ export function sharedLog(doors: LogDoors, news: (list: Opened[], again: boolean
       drop(seq);
     }
   };
+  const hopes = (it: Opened): boolean => !!it.shut && now() - it.at <= TRIES_FOR;
   const shut = (): Opened[] => [...all.values()].filter((it) => it.shut !== undefined);
 
   /** Opens some in their order, and tells of the ones that say something. */
@@ -132,16 +148,28 @@ export function sharedLog(doors: LogDoors, news: (list: Opened[], again: boolean
     for (const it of shut().slice(0, -SHUT_MOST)) put({ ...it, shut: '' });
     if (kept.length) doors.keep(kept);
     if (fresh.length) news(fresh, false);
+    plan();
   }
 
-  /** The key of a group sometimes comes a moment after what it closed. */
+  /** The next time that one of them is tried, if nothing else happens before. */
+  function plan(): void {
+    if (planned) return;
+    const next = Math.min(...shut().filter(hopes).map((it) => tries.get(it.seq)?.next ?? now() + TRY_FIRST));
+    if (next === Infinity) return;
+    planned = true;
+    doors.later(() => {
+      planned = false;
+      void log.sync().catch(() => {});
+    }, Math.max(TRY_FIRST, next - now()));
+  }
+
   async function retry(): Promise<void> {
     const open: Opened[] = [];
     for (const it of shut()) {
-      const n = tries.get(it.seq) ?? 0;
-      if (!it.shut || n >= TRIES_MOST || now() - it.at > TRIES_FOR) continue;
-      tries.set(it.seq, n + 1);
-      const text = await doors.open({ seq: it.seq, sender: it.by, body: it.shut, at: it.at });
+      const was = tries.get(it.seq) ?? { times: 0, next: 0 };
+      if (!hopes(it) || was.next > now()) continue;
+      tries.set(it.seq, { times: was.times + 1, next: now() + Math.min(TRY_LAST, TRY_FIRST * 2 ** was.times) });
+      const text = await doors.open({ seq: it.seq, sender: it.by, body: it.shut!, at: it.at });
       if (text === null) continue;
       const opened = readShared(text, { seq: it.seq, sender: it.by, at: it.at }) ?? { seq: it.seq, id: '', by: it.by, at: it.at };
       put(opened);
@@ -150,6 +178,16 @@ export function sharedLog(doors: LogDoors, news: (list: Opened[], again: boolean
     if (!open.length) return;
     doors.keep(open);
     news(open, true);
+  }
+
+  /** Those that came by the socket, for as long as one comes after the other. */
+  async function drain(): Promise<void> {
+    for (const seq of [...early.keys()].sort((a, b) => a - b)) {
+      const it = early.get(seq)!;
+      if (seq > upto + 1) return;
+      early.delete(seq);
+      await take([it]);
+    }
   }
 
   const load = (): Promise<void> =>
@@ -163,23 +201,23 @@ export function sharedLog(doors: LogDoors, news: (list: Opened[], again: boolean
   async function bring(): Promise<void> {
     await load();
     await retry();
+    plan();
     do {
       again = false;
+      // What the socket brought already is not asked for.
+      await drain();
       for (;;) {
         const got = await doors.after(upto);
-        first = Math.max(first, got.first);
+        // What was before that is not to be had any more.
+        upto = Math.max(upto, got.first - 1);
         const next = got.entries.filter((e) => e.seq > upto).sort((a, b) => a.seq - b.seq);
         if (!next.length) break;
         await take(next);
         if (got.entries.length < 200) break;
       }
-      // What the socket brought meanwhile and the answer did not have.
-      const waiting = [...early.values()].sort((a, b) => a.seq - b.seq);
-      early.clear();
-      for (const it of waiting) {
-        if (it.seq === upto + 1) await take([it]);
-        else if (it.seq > upto) again = true;
-      }
+      await drain();
+      // Something in the middle is missing still.
+      if (early.size) again = true;
     } while (again);
   }
 
@@ -212,27 +250,44 @@ export function sharedLog(doors: LogDoors, news: (list: Opened[], again: boolean
       return seq;
     },
     of: (id) => [...all.values()].filter((it) => it.id === id).sort((a, b) => a.seq - b.seq),
-    late() {
-      let oldest: Opened | undefined;
-      for (const it of all.values()) if (!oldest || it.seq < oldest.seq) oldest = it;
-      return oldest ? oldest.seq > 1 || oldest.shut !== undefined : first > 1;
+    begins() {
+      let at = upto + 1;
+      while (all.has(at - 1)) at--;
+      while (all.get(at)?.shut !== undefined) at++;
+      return at;
     },
+    upto: () => upto,
+    shut: () => shut().filter(hopes).map((it) => it.seq),
+    awaits: () => shut().some((it) => it.shut && now() - it.at < AWAITS_FOR && it.seq >= log.begins()),
   };
   return log;
 }
 
 /**
- * What a mod is given: how things were, and what was done after it. `states` is what
- * this phone worked out by itself, or what it was told when it asked, and without any,
- * everything is done from the first action.
+ * What a mod is given of `list`: what was done after `from`, and what `me` did before it,
+ * for the mod to know that it arrived.
  */
-export function beginning(list: Opened[], states: { upto: number; states: Record<string, unknown> } | null, person: (userId: string) => string): { from?: { upto: number; states: Record<string, unknown> }; list: Placed[] } {
-  const after = list.filter((it): it is Opened & { entry: Entry } => !!it.entry && it.seq > (states?.upto ?? 0));
-  return { ...(states ? { from: states } : {}), list: after.map((it) => ({ ...it.entry, seq: it.seq, at: it.at, by: person(it.by) })) };
-}
+export const beginning = (list: Opened[], from: Worked | null, person: (userId: string) => string, me?: string): Placed[] =>
+  list
+    .filter((it): it is Opened & { entry: Entry } => !!it.entry && (it.seq > (from?.upto ?? 0) || it.by === me))
+    .map((it) => ({ ...it.entry, seq: it.seq, at: it.at, by: person(it.by) }));
 
-/** The first answer to a question that this phone asked at `asked`. Nobody else says to it how things are. */
-export const answerTo = (list: Opened[], asked: number): { upto: number; states: Record<string, unknown> } | null => list.find((it) => it.states && it.seq > asked)?.states ?? null;
+/**
+ * What this phone was told when it asked: the first answer after a question of its own, if
+ * it says how things were at `least` or later. Nobody else says to it how things are.
+ */
+export function told(list: Opened[], me: string, least: number): Worked | null {
+  let found: Worked | null = null;
+  let waits = false;
+  for (const it of list) {
+    if (it.asks && it.by === me) waits = true;
+    else if (it.states && waits) {
+      waits = false;
+      if (it.states.upto >= least) found = it.states;
+    }
+  }
+  return found;
+}
 
 /** The last time that somebody else asked and nobody answered, or 0. */
 export function unanswered(list: Opened[], me: string): number {

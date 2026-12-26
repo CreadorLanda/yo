@@ -71,12 +71,12 @@ mock.module('../data/db/mods', () => ({
   dropMod: async (_a: string, id: string) => {
     for (const k of [...kept.keys()]) if (k.startsWith(`${id} `)) kept.delete(k);
     for (const k of [...states.keys()]) if (k.endsWith(` ${id}`)) states.delete(k);
-    for (const [seq, r] of shared) if (r.id === id) shared.delete(seq);
+    if ([...shared.values()].some((r) => r.id === id)) shared.clear();
   },
   listShared: async () => [...shared.values()],
   saveShared: async (_a: string, _c: string, list: { seq: number; id: string; json: string }[]) => void list.forEach((r) => shared.set(r.seq, r)),
   readState: async (_a: string, c: string, id: string) => states.get(`${c} ${id}`) ?? null,
-  saveState: async (_a: string, c: string, id: string, upto: number, json: string) => void states.set(`${c} ${id}`, { upto, json }),
+  saveState: async (_a: string, c: string, id: string, state: { upto: number; json: string } | null) => void (state ? states.set(`${c} ${id}`, state) : states.delete(`${c} ${id}`)),
   wipeMods: async () => {},
 }));
 
@@ -123,6 +123,10 @@ const { onModLog } = await import('../data/mods/watch');
 const logs: string[] = [];
 onModLog((_id, line) => void logs.push(line.text));
 const wait = (ms = 30) => new Promise((r) => setTimeout(r, ms));
+/** For what happens after a while: a busy computer takes longer. */
+async function until(done: () => boolean, ms = 6000): Promise<void> {
+  for (const end = Date.now() + ms; !done() && Date.now() < end;) await wait(20);
+}
 function putMod(id: string, source: string, permissions: string[], more: Partial<Installed> = {}): void {
   const hash = `${id}-${source.length}`.padEnd(64, '0');
   sources.set(hash, source);
@@ -346,10 +350,10 @@ describe('what a chat shares', () => {
     const luck = Math.random;
     Math.random = () => 0;
     crew.hearShared(CHAT, put(KIALA, `soc1.${btoa(encodeURIComponent(JSON.stringify({ m: 'ao.neto.votes', ask: true })))}`));
-    await wait(1000);
+    await until(() => entries.length === 3);
     Math.random = luck;
     expect(entries).toHaveLength(3);
-    expect(JSON.parse(open(entries[2].body))).toEqual({ m: 'ao.neto.votes', u: 1, s: { votes: { by: { [personIn('ao.neto.votes', ME)]: 'funge' }, n: 1 } } });
+    expect(JSON.parse(open(entries[2].body))).toEqual({ m: 'ao.neto.votes', u: 2, s: { votes: { by: { [personIn('ao.neto.votes', ME)]: 'funge' }, n: 1 } } });
   });
 });
 
@@ -480,9 +484,9 @@ describe('what the reviews of the mods found', () => {
     const luck = Math.random;
     Math.random = () => 0;
     await crew.wake('ao.neto.votes');
-    await wait(1000);
+    await until(() => entries.length === 3);
     Math.random = luck;
-    expect(JSON.parse(open(entries.at(-1)!.body))).toMatchObject({ m: 'ao.neto.votes', u: 1 });
+    expect(JSON.parse(open(entries.at(-1)!.body))).toMatchObject({ m: 'ao.neto.votes', u: 2 });
   });
 
   test('a command finds what the chat shares, also right after a rest and with no network', async () => {
@@ -550,6 +554,95 @@ describe('what the reviews of the mods found', () => {
     await wait(80);
     thinks = 0;
     expect(sent).toEqual([]);
+  });
+
+  const OTHER = '88888888-8888-4888-8888-888888888888';
+  test('what is typed in one chat is not done in the next one', async () => {
+    putMod('ao.neto.dice', DICE, ['message.send']);
+    const next: string[] = [];
+    yes('ao.neto.dice');
+    setChatGrant('ao.neto.dice', OTHER, 'message.send', true);
+    enter();
+    const run = crew.runCommand('ao.neto.dice', 'dice', '', {});
+    enter({ id: OTHER, name: 'Trabalho', send: (text: string) => void next.push(text) });
+    await run;
+    await wait(80);
+    expect([sent, next]).toEqual([[], []]);
+  });
+
+  test('a chat that opens over another gives the mods back when it closes', async () => {
+    putMod('ao.neto.dice', DICE, ['message.send']);
+    yes('ao.neto.dice');
+    enter();
+    await crew.wake('ao.neto.dice');
+    enter({ id: OTHER, name: 'Trabalho' });
+    // As use-chat-mods does it: the page under it has the focus again, and then the one over it goes.
+    enter();
+    crew.leaveHere(OTHER);
+    expect(crew.modHere()?.id).toBe(CHAT);
+    await crew.runCommand('ao.neto.dice', 'dice', '', {});
+    await until(() => sent.length > 0);
+    expect(sent.map((m) => m.text)).toEqual(['Got 5']);
+  });
+
+  test('a sheet does not stay over the next chat, and a page keeps its place', async () => {
+    putMod('ao.neto.open', `import { chat } from '@zwosocial/mod/chat'; chat.commands.register('sheet', ({ chat }) => chat.openSheet(() => 'x')); chat.commands.register('page', ({ chat }) => chat.openScreen(() => 'x'));`, ['message.send']);
+    enter();
+    await crew.runCommand('ao.neto.open', 'page', '', {});
+    await crew.runCommand('ao.neto.open', 'sheet', '', {});
+    await wait(40);
+    expect(crew.surfacesNow().map((s) => s.kind)).toEqual(['screen', 'sheet']);
+    enter({ id: OTHER, name: 'Trabalho' });
+    expect(crew.surfacesNow().map((s) => s.kind)).toEqual(['screen']);
+  });
+
+  test('somebody has their name in a chat by the yes of that chat, and of no other', () => {
+    putMod('ao.neto.dice', DICE, ['message.send', 'chat.context']);
+    setChatGrant('ao.neto.dice', CHAT, 'chat.context', true);
+    setChatGrant('ao.neto.dice', OTHER, 'chat.context', false);
+    const name = (chat: string) => crew.personAs('ao.neto.dice', chat, KIALA, 'Kiala').name;
+    // Before the page has said which chat is open, and with one under the other.
+    expect([name(CHAT), name(OTHER)]).toEqual(['Kiala', '']);
+    enter({ id: OTHER });
+    expect([name(CHAT), name(OTHER)]).toEqual(['Kiala', '']);
+  });
+
+  test('one that is taken away is not started again, and one that comes back finds what the chat shares', async () => {
+    const { dropKept } = await import('../data/creations/kept');
+    const { tellStopped } = await import('../data/creations/grants');
+    putMod('ao.neto.votes', VOTES, ['message.send', 'storage.local']);
+    raw({ m: 'ao.neto.other', n: 'a', a: 'b', x: [], k: 'o1' });
+    for (const k of ['k1', 'k2', 'k3']) vote('funge', k);
+    raw({ m: 'ao.neto.other', n: 'a', a: 'b', x: [], k: 'o2' });
+    enter();
+    yes('ao.neto.votes');
+    await crew.wake('ao.neto.votes');
+    await wait(60);
+    const before = engines;
+    // As in uninstall (data/creations/install.ts).
+    tellStopped('ao.neto.votes');
+    store.forgetInstalled('ao.neto.votes');
+    await dropKept('mod', 'ao.neto.votes');
+    await wait(100);
+    expect([engines, crew.awake(), [...shared], [...states]]).toEqual([before, [], [], []]);
+    putMod('ao.neto.votes', VOTES, ['message.send', 'storage.local']);
+    yes('ao.neto.votes');
+    await crew.wake('ao.neto.votes');
+    await wait(80);
+    await say();
+    expect(said().n).toBe(3);
+  });
+
+  test('one that never gets to the end of its script is not tried again and again', async () => {
+    const real = globalThis.setTimeout;
+    globalThis.setTimeout = ((f: () => void, ms?: number, ...rest: []) => real(f, ms === 1500 ? 15 : ms, ...rest)) as typeof setTimeout;
+    try {
+      putMod('ao.neto.stuck', `throw new Error('ups');`, []);
+      await wait(600);
+      expect(engines).toBe(1);
+    } finally {
+      globalThis.setTimeout = real;
+    }
   });
 
   test('somebody who takes a minute to read a question gets what they asked for', async () => {

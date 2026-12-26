@@ -438,11 +438,19 @@ func (s *Service) underTest(v version) bool {
 func (s *Service) Game(ctx context.Context, user uuid.UUID, id string, build *uuid.UUID) (Game, error) {
 	if build == nil {
 		l, err := s.find(ctx, user, id)
-		if err != nil {
+		if err != nil && !errors.Is(err, ErrNotFound) {
 			return Game{}, err
 		}
-		if build = l.Build; build == nil {
-			return Game{}, ErrNotFound
+		if build = l.Build; err != nil || build == nil {
+			// What was never in the gallery is there for whoever tests it.
+			t, state, err := s.repo.TestOf(ctx, user, id, s.now())
+			if err != nil {
+				return Game{}, err
+			}
+			if state != "in" {
+				return Game{}, ErrNotFound
+			}
+			build = &t.version.Build
 		}
 	}
 	v, by, err := s.openable(ctx, user, *build)
@@ -566,6 +574,16 @@ func (s *Service) Report(ctx context.Context, user uuid.UUID, id, reason, note s
 	// An invitation to something that was never in the gallery can be told of before it is accepted.
 	if errors.Is(err, ErrNotFound) && state != "" {
 		return s.report(ctx, user, id, &t.version.Build, reason, note)
+	}
+	// So can what phones still have after its creator left.
+	if errors.Is(err, ErrNotFound) {
+		left, err := s.repo.Left(ctx, id)
+		if err != nil {
+			return err
+		}
+		if left {
+			return s.report(ctx, user, id, nil, reason, note)
+		}
 	}
 	if err != nil {
 		return err
@@ -735,9 +753,15 @@ func (r *Repository) BlockedCreators(ctx context.Context, user uuid.UUID) ([]Cre
 	return collect(rows, err, "blocked creators", func(rows pgx.Rows) (Creator, error) { return scanCreator(rows) })
 }
 
+// Left says whether an id was of somebody who left.
+func (r *Repository) Left(ctx context.Context, id string) (yes bool, err error) {
+	err = r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM creator_names_gone WHERE name_hash = $1)`, nameGone("id", id)).Scan(&yes)
+	return yes, missing(err, "what is gone")
+}
+
 func (r *Repository) AddReport(ctx context.Context, user uuid.UUID, id string, build *uuid.UUID, reason, note string) error {
 	_, err := r.db.Exec(ctx, `
-		INSERT INTO creation_reports (creation_id, build, reporter_id, reason, note) VALUES ($1, $2, $3, $4, $5)
+		INSERT INTO creation_reports (creation_id, name, build, reporter_id, reason, note) VALUES ($1, COALESCE((SELECT name FROM creations WHERE id = $1), ''), $2, $3, $4, $5)
 		ON CONFLICT (creation_id, reporter_id) WHERE closed_at IS NULL
 		DO UPDATE SET build = EXCLUDED.build, reason = EXCLUDED.reason, note = EXCLUDED.note`, id, build, user, reason, note)
 	if err != nil {

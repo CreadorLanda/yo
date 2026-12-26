@@ -61,7 +61,7 @@ type Inst = {
   gone: boolean;
   readers?: Set<Inst>;
 };
-export type View = { id: number; root: Inst; ops: unknown[][]; nodes: Map<number, Inst>; size: number };
+export type View = { id: number; root: Inst; ops: unknown[][]; nodes: Map<number, Inst>; size: number; leaves: number };
 
 const NODES_MOST = 2000;
 /** A component that changes its state each time it is drawn would never end. */
@@ -129,7 +129,7 @@ function mount(parent: Inst, slot: string, node: Element | string): Inst {
   };
   if (inst.depth > 200) throw new RangeError('These components are inside each other 200 times. Does one of them draw itself?');
   if (isDrawn(type)) {
-    if (++view.size > NODES_MOST) throw new RangeError(`A view may have ${NODES_MOST} nodes, and this one has more. Show less at a time.`);
+    if (++view.size - view.leaves > NODES_MOST) throw new RangeError(`A view may have ${NODES_MOST} nodes, and this one has more. Show less at a time.`);
     inst.id = ++ids;
     view.nodes.set(inst.id, inst);
     view.ops.push(['+', inst.id, type, plain(inst.props)]);
@@ -209,6 +209,9 @@ function holdsWords(inst: Inst): boolean {
   return over?.type === 'Text';
 }
 
+/** How many things of the app are in it. */
+const sizeOf = (inst: Inst): number => inst.kids.reduce((n, kid) => n + sizeOf(kid), inst.id > 0 ? 1 : 0);
+
 /** Makes the children of an instance be these. */
 function place(inst: Inst, node: Node): void {
   const next = flat(node, '', []);
@@ -217,6 +220,11 @@ function place(inst: Inst, node: Node): void {
   const kids: Inst[] = [];
   const born: Inst[] = [];
   const taken = new Set<string>();
+  // Those that go are still here while the ones that come are made, and do not take their room.
+  const stay = new Set(next.map((it) => it.slot));
+  let leaves = 0;
+  for (const kid of inst.kids) if (!stay.has(kid.slot)) leaves += sizeOf(kid);
+  inst.view.leaves += leaves;
   try {
     for (const { slot: wanted, node: it } of next) {
       let slot = wanted;
@@ -241,6 +249,8 @@ function place(inst: Inst, node: Node): void {
   } catch (e) {
     for (const kid of born) undo(kid);
     throw e;
+  } finally {
+    inst.view.leaves -= leaves;
   }
   for (const it of old.values()) unmount(it, gone);
   inst.kids = kids;
@@ -343,7 +353,7 @@ atTheEnd(flush);
 
 export function openView(id: number, node: Node): void {
   closeView(id);
-  const view = { id, ops: [], nodes: new Map(), size: 0 } as unknown as View;
+  const view = { id, ops: [], nodes: new Map(), size: 0, leaves: 0 } as unknown as View;
   view.root = { view, parent: null, depth: 0, slot: '', type: Fragment, props: { children: node }, kids: [], id: 0, told: [], hooks: null, fresh: [], dirty: false, gone: false };
   views.set(id, view);
   try {
@@ -471,11 +481,12 @@ export function useContext<T>(context: Context<T>): T {
 export function useOutside<T>(listen: (changed: () => void) => () => void, read: () => T): T {
   const [, again] = useState(0);
   const now = read();
-  const last = useRef(now);
-  last.current = now;
+  // The way of reading it is another in each drawing: it may look for something else by now.
+  const last = useRef({ now, read });
+  last.current = { now, read };
   useEffect(() => {
     const look = () => {
-      if (!Object.is(read(), last.current)) again((n) => n + 1);
+      if (!Object.is(last.current.read(), last.current.now)) again((n) => n + 1);
     };
     const stop = listen(look);
     look();

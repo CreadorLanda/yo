@@ -26,9 +26,10 @@ function must(yes: unknown, words: string): asserts yes {
 }
 
 let n = 0;
+/** With npm, whoever runs this: it takes what is in the folder already for what it is, also while ours are not on the registry. */
 function make(name: string): string {
   const folder = path.join(home, `${name}-${++n}`);
-  const made = spawnSync('node', [ZWO, 'new', name, '--in', folder, '--no-open', '--json'], { encoding: 'utf8' });
+  const made = spawnSync('node', [ZWO, 'new', name, '--in', folder, '--no-open', '--json'], { encoding: 'utf8', env: { ...process.env, npm_config_user_agent: undefined } });
   must(made.status === 0, `zwo new ${name}: ${made.stdout}${made.stderr}`);
   return folder;
 }

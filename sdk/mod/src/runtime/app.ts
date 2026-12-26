@@ -38,8 +38,11 @@ export function say(m: ToApp): void {
 const closing: (() => void)[] = [];
 export const atTheEnd = (f: () => void): void => void closing.push(f);
 
-/** The app hears up to 256 KB at a time, so a page with a lot in it goes in more than one piece. */
+/** The app hears up to 256 KB at a time, so what has a lot in it goes in more than one piece. */
 const PIECE = 160 * 1024;
+/** Of the text of one message. Written inside another text it may take twice the room. */
+const PART = 80 * 1024;
+let parted = 0;
 export function endTurn(): boolean {
   for (const f of closing) f();
   if (!batch.length) return false;
@@ -58,6 +61,12 @@ export function endTurn(): boolean {
       const half = m.ops.length >> 1;
       put({ ...m, ops: m.ops.slice(0, half) });
       return put({ ...m, ops: m.ops.slice(half) });
+    }
+    if (text.length > PIECE) {
+      send();
+      const id = ++parted;
+      for (let at = 0; at < text.length; at += PART) app.say(JSON.stringify([{ t: 'part', id, text: text.slice(at, at + PART), last: at + PART >= text.length }]));
+      return;
     }
     if (size + text.length > PIECE) send();
     piece.push(text);
