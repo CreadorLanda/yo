@@ -108,9 +108,10 @@ const COMPILER: Record<Kind, object> = {
   game: { lib: ['ES2022', 'DOM', 'DOM.Iterable'], target: 'ES2022' },
   world: { lib: ['ES2022', 'DOM', 'DOM.Iterable'], target: 'ES2022' },
 };
-async function testPieces(kind: Kind, pieces: Block[]): Promise<void> {
-  const folder = join(WORK, `pieces-${kind}`);
+async function testPieces(kind: Kind, pieces: Block[], node = false): Promise<void> {
+  const folder = join(WORK, `pieces-${kind}${node ? '-node' : ''}`);
   mkdirSync(folder, { recursive: true });
+  if (kind === 'world') cpSync(join(CLI, 'templates/world/src/ilha.world.json'), join(folder, 'ilha.world.json'));
   const known = new Map<string, { block: Block; from: number }>();
   pieces.forEach((b, i) => {
     const { text, from } = pieceOf(b);
@@ -118,7 +119,7 @@ async function testPieces(kind: Kind, pieces: Block[]): Promise<void> {
     known.set(file, { block: b, from });
     writeFileSync(join(folder, file), text);
   });
-  const compilerOptions = { ...COMPILER[kind], strict: true, noEmit: true, module: 'ESNext', moduleResolution: 'bundler', skipLibCheck: true, types: [], noFallthroughCasesInSwitch: true };
+  const compilerOptions = { ...COMPILER[kind], strict: true, noEmit: true, module: 'ESNext', moduleResolution: 'bundler', skipLibCheck: true, resolveJsonModule: true, types: node ? ['node'] : [], noFallthroughCasesInSwitch: true };
   writeFileSync(join(folder, 'tsconfig.json'), JSON.stringify({ compilerOptions, include: ['*.ts', '*.tsx'] }));
   const { code, out } = await run(folder, 'node', TSC, '-p', '.');
   if (code) tellTypes(out, relative(WORK, folder), (file) => known.get(file));
@@ -186,8 +187,11 @@ for (const lang of LANGS) for (const file of pagesIn(join(PAGES[lang], 'creation
 const pieces = blocks.filter((b) => ['ts', 'tsx', 'js'].includes(b.language) && !b.project && !b.none);
 projects.forEach(writeProject);
 await Promise.all((['mod', 'game', 'world'] as const).map((kind) => {
-  const those = pieces.filter((b) => kindOf(b) === kind);
-  return those.length ? testPieces(kind, those) : undefined;
+  // Only a test runs in Node. To the rest, what Node has is not there.
+  return Promise.all([false, true].map((node) => {
+    const those = pieces.filter((b) => kindOf(b) === kind && b.text.includes("'node:") === node);
+    return those.length ? testPieces(kind, those, node) : undefined;
+  }));
 }));
 await each(projects, AT_ONCE, testProject);
 

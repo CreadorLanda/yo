@@ -17,7 +17,8 @@ export type Kind = 'mod' | 'game' | 'world';
 export type Project = { lang: Lang; page: string; name: string; kind: Kind; folder: string; blocks: Block[] };
 
 const TEMPLATE: Record<Kind, string> = { mod: 'mod-message', game: 'canvas', world: 'world' };
-export const kindOf = (b: Block): Kind => (b.page.includes('/worlds/') ? 'world' : b.page.includes('/games/') || b.title?.endsWith('zwo-game.json') ? 'game' : 'mod');
+/** By where it is, or by what it imports when it is in a page about all of them. */
+export const kindOf = (b: Block): Kind => (b.page.startsWith('sdk/') ? (b.text.includes('@zwosocial/world') ? 'world' : /@zwosocial\/games|zwo\/test/.test(b.text) ? 'game' : 'mod') : b.page.includes('/worlds/') ? 'world' : b.page.includes('/games/') || b.title?.endsWith('zwo-game.json') ? 'game' : 'mod');
 const slug = (page: string) => page.replace(/^creations\//, '').replaceAll('/', '-');
 
 /** The packages as `zwo new` brings them along, and what TypeScript and the tests of a mod need. */
@@ -36,6 +37,7 @@ export function bringPackages(): void {
     const from = join(REPO, 'sdk/world/node_modules', name);
     if (existsSync(from)) cpSync(from, join(to, name), { recursive: true, dereference: true });
   }
+  for (const name of ['@types/node', 'undici-types']) cpSync(join(REPO, 'sdk/world/node_modules', name), join(to, name), { recursive: true, dereference: true });
 }
 
 /** An object that a page shows a part of, with or without the braces around it. */

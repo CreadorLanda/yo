@@ -93,7 +93,8 @@ const ours = (d: TS.Declaration) => !d.getSourceFile().fileName.includes('node_m
 /** The words over a declaration, without the stars. An example is apart. */
 function words(d: TS.Declaration): { said: string; example?: string } {
   const at = ts.isVariableDeclaration(d) ? d.parent.parent : d;
-  const doc = ts.getJSDocCommentsAndTags(at).find(ts.isJSDoc);
+  // The last one is of this. One before it was about what follows, and stayed alone in the types.
+  const doc = ts.getJSDocCommentsAndTags(at).filter(ts.isJSDoc).at(-1);
   if (!doc) return { said: '' };
   const example = doc.tags?.find((t) => t.tagName.text === 'example');
   const of = (c: Parameters<typeof ts.getTextOfJSDocComment>[0]) => (ts.getTextOfJSDocComment(c) ?? '').trim();
