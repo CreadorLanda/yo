@@ -33,7 +33,7 @@ test('what goes wrong while a mod is drawn takes that mod off, and nothing of th
   let tree!: ReturnType<typeof create>;
   await act(async () => void (tree = create(<><ModSurface mod="ao.x.y" name="Pares" what={{} as never} />{React.createElement('View', { testID: 'app' })}</>)));
   console.error = said;
-  const has = (id: string) => tree.root.findAll((n) => n.props.testID === id).length > 0;
+  const has = (id: string) => tree.root.findAll((n) => n.props?.testID === id).length > 0;
   expect([has('app'), has('mod')]).toEqual([true, false]);
   const button = tree.root.find((n) => (n.type as unknown) === 'Pressable');
   falls = false;
