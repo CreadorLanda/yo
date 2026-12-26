@@ -45,6 +45,7 @@ race.on('start', () => {
 });
 // Every phone hears this, and does what is its own.
 world.on('value', 'playing', () => {
+  swept = false;
   me.set('ledge', 0);
   me.set('ms', 0);
   ghost();
@@ -112,6 +113,7 @@ world.each(0.5, () => {
   else if ((world.water() ?? -1) > -0.99) world.water(-1, 3);
 });
 let wet = 0;
+let swept = false;
 /** The eye turns to where the way goes on, or to the bell. */
 const ahead = (k: number) => k >= 0 && world.camera.look(k < STRETCHES ? ledge(k + 1) : 'sino');
 world.on('frame', (dt) => {
@@ -125,7 +127,7 @@ world.on('frame', (dt) => {
 
   const on = ledgeAt(me.at);
   // To be beside the bell is enough: there may be friends all around it.
-  if (on === STRETCHES && !me.get('ms') && Math.hypot(x - bell.at[0], z - bell.at[2]) < 2.4) arrives(me);
+  if (on === STRETCHES && !me.get('ms') && !swept && Math.hypot(x - bell.at[0], z - bell.at[2]) < 2.4) arrives(me);
   if (on > me.get('ledge')) {
     me.set('ledge', on);
     world.sound('check');
@@ -138,7 +140,10 @@ world.on('frame', (dt) => {
   if (wet < 0.3) return;
   wet = 0;
   const burns = me.get('ms') ? STRETCHES : Math.max(me.get('ledge'), Math.ceil((water + 1.2 - FIRST) / RISE));
-  const [lx, ly, lz] = ledge(Math.min(STRETCHES, Math.max(0, burns)));
+  const to = Math.min(STRETCHES, Math.max(0, burns));
+  // With no torch left below the top they are up there with the others, but it was the river that did it.
+  swept = to === STRETCHES && !me.get('ms');
+  const [lx, ly, lz] = ledge(to);
   world.puff('splash', me.at, { much: 3 });
   world.sound('splash', { at: me.at });
   me.mood('wow');

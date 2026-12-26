@@ -270,6 +270,7 @@ export class View {
     eyes.update(dt, s, this.wide / Math.max(1, this.high));
     camera.position.set(eyes.at.x, eyes.at.y, eyes.at.z);
     const water = game.sea;
+    this.eyes.water = water;
     if (water !== null && Math.abs(water - this.flood) > 0.002) this.ground?.flood((this.flood = water));
     if (typeof water === 'number' && camera.position.y < water + 0.25) camera.position.y = water + 0.25;
     camera.lookAt(eyes.to.x, eyes.to.y, eyes.to.z);
