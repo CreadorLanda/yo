@@ -205,6 +205,8 @@ Off until there is a key: without one, everything of creators answers `503 creat
 
 `CREATIONS_BETA` says on which platforms people may test what was not reviewed yet. If a store does not want that, take its platform out and restart: nothing else changes.
 
+**The logs do not say which one somebody opened.** The API writes the route in place of the address, and so does the `Caddyfile` here. Whatever else is in front of them (a CDN, another proxy, the host of the links) has to do the same under `/g`, `/m`, `/z`, `/api/creations`, `/api/creators` and `/api/testing`: a log has the IP address beside it, and the two together are the list of who uses what that the privacy policy says we do not keep.
+
 **Another key.** Put the public half of the old one in `CREATIONS_OLD_KEYS` and the new one in `CREATIONS_SIGNING_KEY`. In a minute after the start, what the old key signed is signed again with the new one, but only what its signature still holds for. Phones need both public keys in the app (`EXPO_PUBLIC_CREATION_KEYS`, separated by a comma) before the server changes, so ship the app first. If the old key leaked, ship an app with the new one alone: what the old one signed stops running there, which is what you want.
 
 ---

@@ -48,7 +48,7 @@ const PATIENCE_MS = 500;
  * The strip is never the game's: whatever a game draws, what is open and how
  * to leave it are said by the app.
  */
-export function WebGameStage({ game, opened, door, at, chat, onSend, onRenew, onClosed, mark, fresh, onProbe, onPainted }: {
+export function WebGameStage({ game, opened, door, at, chat, onSend, onRenew, onClosed, mark, fresh, onProbe, onPainted, onTrouble, onTell }: {
   game: WebGame;
   opened?: Opened;
   /** Where on the page behind it came from, and what it can go back into. */
@@ -66,6 +66,10 @@ export function WebGameStage({ game, opened, door, at, chat, onSend, onRenew, on
   fresh?: number;
   onProbe?: (m: Probe) => void;
   onPainted?: (ms: number) => void;
+  /** It stopped, or never came. */
+  onTrouble?: (trouble: Trouble) => void;
+  /** Tells whoever made it what went wrong, when the person wants to. */
+  onTell?: () => Promise<boolean>;
 }) {
   const { width: W, height: H } = useWindowDimensions();
   // The status bar goes while a game is on, and the page must not jump as it does.
@@ -89,9 +93,15 @@ export function WebGameStage({ game, opened, door, at, chat, onSend, onRenew, on
     onExit: () => close(),
     renew: onRenew,
     fresh,
+    probed: !!mark,
     onProbe,
     onPainted,
   });
+  const { trouble } = line;
+  const broke = useStableCallback(() => trouble && onTrouble?.(trouble));
+  useEffect(() => {
+    if (trouble) broke();
+  }, [trouble, broke]);
   const cover = useCover(game);
   const path = sent?.line ?? opened?.play?.line ?? game.line;
 
@@ -173,7 +183,7 @@ export function WebGameStage({ game, opened, door, at, chat, onSend, onRenew, on
           <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, over]}>
             <Strip name={game.name} mark={mark} sent={said} height={strip} side={Math.max(safe.left, safe.right)} stage={stage} onClose={close} onLeave={() => setLeaving(true)} onAbout={() => setAbout(true)} />
             {line.trouble ? (
-              <TroubleCard name={game.name} trouble={line.trouble} alone={!chat} bottom={safe.bottom} onAgain={line.again} onClose={close} />
+              <TroubleCard name={game.name} by={game.by} trouble={line.trouble} alone={!chat} bottom={safe.bottom} onAgain={line.again} onClose={close} onTell={onTell} />
             ) : null}
           </Animated.View>
         </Animated.View>
@@ -256,8 +266,13 @@ function Strip({ name, mark, sent, height, side, stage, onClose, onLeave, onAbou
 }
 
 /** What went wrong, in words, and the two ways on. */
-function TroubleCard({ name, trouble, alone, bottom, onAgain, onClose }: { name: string; trouble: Trouble; alone: boolean; bottom: number; onAgain: () => void; onClose: () => void }) {
+function TroubleCard({ name, by = '', trouble, alone, bottom, onAgain, onClose, onTell }: { name: string; by?: string; trouble: Trouble; alone: boolean; bottom: number; onAgain: () => void; onClose: () => void; onTell?: () => Promise<boolean> }) {
   const c = useTable();
+  const [told, setTold] = useState<'no' | 'going' | 'yes'>('no');
+  const tell = async () => {
+    setTold('going');
+    setTold((await onTell?.()) ? 'yes' : 'no');
+  };
   return (
     <Animated.View exiting={FadeOut.duration(140)} style={[styles.trouble, { bottom: bottom + Spacing.md }]} accessibilityLiveRegion="assertive">
       <Floating style={styles.card}>
@@ -267,6 +282,13 @@ function TroubleCard({ name, trouble, alone, bottom, onAgain, onClose }: { name:
           <TableButton label={t('webgames.again')} tone="main" onPress={onAgain} />
           <TableButton label={t(alone ? 'webgames.back_alone' : 'webgames.back')} onPress={onClose} />
         </View>
+        {/* With no network there is nobody to tell, and nothing that they did wrong. */}
+        {onTell && trouble !== 'away' ? (
+          <View style={styles.tell}>
+            <Text style={[Typography.caption, styles.told, { color: c.soft }]}>{told === 'yes' ? t('webgames.told_it', { name: by }) : t('webgames.tell_what')}</Text>
+            {told === 'yes' ? null : <TableButton small label={t('webgames.tell')} busy={told === 'going'} onPress={() => void tell()} />}
+          </View>
+        ) : null}
       </Floating>
     </Animated.View>
   );
@@ -320,4 +342,6 @@ const styles = StyleSheet.create({
   trouble: { position: 'absolute', left: Spacing.md, right: Spacing.md, alignItems: 'center' },
   card: { padding: Spacing.xl, gap: Spacing.sm, width: '100%', maxWidth: 440 },
   ways: { gap: Spacing.sm, marginTop: Spacing.md },
+  tell: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, marginTop: Spacing.sm },
+  told: { flex: 1 },
 });

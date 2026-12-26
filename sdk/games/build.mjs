@@ -8,7 +8,7 @@
  * What is "alone" stands in for the app on a page by itself, and is only fetched there.
  *
  *   node build.mjs           writes them
- *   node build.mjs --check   fails if a copy that lives in an engine's package is not this one
+ *   node build.mjs --check   fails if a copy that is kept in the repository is not this one
  */
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
@@ -24,8 +24,13 @@ export const OLDEST = ['chrome83', 'safari15.1'];
 /** What a page has to download before anything else. Minified, not compressed. */
 export const MOST = 12 * 1024;
 const LICENCE = `/*! @zwosocial/games ${version} MIT */`;
-/** Where the engines carry a copy, because nothing but their own package reaches the game. */
-const COPIES = ['../godot/addons/zwo/web/zwo-engine.js', '../unity/WebGLTemplates~/Zwo/zwo-engine.js'];
+/** Copies that are kept in the repository: engines carry one in their package, and the example opens as it is. */
+const COPIES = {
+  '../godot/addons/zwo/web/zwo-engine.js': 'engine.js',
+  '../unity/WebGLTemplates~/Zwo/zwo-engine.js': 'engine.js',
+  'examples/pirilampos/zwo.js': 'zwo.js',
+  'examples/pirilampos/zwo-alone.js': 'zwo-alone.js',
+};
 
 export async function pack(entry, format, name) {
   const { outputFiles } = await build({
@@ -61,10 +66,9 @@ export const all = async () => ({
 
 if (process.argv[1] === import.meta.filename) {
   const files = await all();
-  const engine = files['engine.js'];
-  const stale = COPIES.filter((to) => {
-    const file = path.join(here, to);
-    return engine && existsSync(path.dirname(file)) && (!existsSync(file) || readFileSync(file, 'utf8') !== engine);
+  const stale = Object.keys(COPIES).filter((to) => {
+    const [file, text] = [path.join(here, to), files[COPIES[to]]];
+    return text && existsSync(path.dirname(file)) && (!existsSync(file) || readFileSync(file, 'utf8') !== text);
   });
   if (process.argv.includes('--check')) {
     if (stale.length) {
@@ -79,7 +83,7 @@ if (process.argv[1] === import.meta.filename) {
       writeFileSync(path.join(dist, name), text);
       console.log(`${name}: ${(Buffer.byteLength(text) / 1024).toFixed(1)} KB`);
     }
-    for (const to of stale) writeFileSync(path.join(here, to), engine);
+    for (const to of stale) writeFileSync(path.join(here, to), files[COPIES[to]]);
     const tsc = createRequire(import.meta.url).resolve('typescript/bin/tsc');
     execFileSync(
       process.execPath,

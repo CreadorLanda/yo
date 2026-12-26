@@ -11,7 +11,7 @@ import { useStableCallback } from '@/hooks/use-stable-callback';
  * `away`: nobody answered, and there is nothing from before to show. `missing`:
  * there is no such thing, or it is not this person's to see.
  */
-export type Asked<T> = { value: T | null; state: 'loading' | 'ready' | 'away' | 'missing' };
+export type Asked<T> = { value: T | null; state: 'loading' | 'ready' | 'away' | 'missing'; /** The word of the server, for what is missing. */ why?: string };
 
 const LOADING: Asked<never> = { value: null, state: 'loading' };
 let known = new Map<string, Asked<unknown>>();
@@ -41,7 +41,7 @@ function go<T>(key: string, ask: () => Promise<T>): Promise<void> {
         const gone = e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429 && e.status !== 401;
         const had = known.get(key);
         // What was seen before stays on the glass: something a little old is better than nothing.
-        if (gone) put(key, { value: null, state: 'missing' });
+        if (gone) put(key, { value: null, state: 'missing', why: e.code });
         else if (!had?.value) put(key, { value: null, state: 'away' });
       },
     )

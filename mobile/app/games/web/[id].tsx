@@ -9,6 +9,7 @@ import { haveCreation, sayCannot } from '@/data/creations/flow';
 import { changeInstalled } from '@/data/creations/installed';
 import { isHouse } from '@/data/creations/model';
 import { useStop } from '@/data/creations/running';
+import { useWatchedGame } from '@/hooks/use-watched-game';
 import { holdOpen, lookForUpdate } from '@/data/creations/updates';
 import { useGameBridge } from '@/data/game-bridge';
 import { showToast } from '@/data/toast-store';
@@ -76,6 +77,7 @@ export default function WebGameScreen() {
     });
   }, [ours, id]);
 
+  const watched = useWatchedGame(ours ? null : id);
   const renew = async () => {
     await (ours ? loadWebGames({ now: true }) : lookForUpdate(id));
     const now = webGame(id);
@@ -93,6 +95,7 @@ export default function WebGameScreen() {
       onSend={bridge?.sendWeb}
       onRenew={renew}
       onClosed={leave}
+      {...watched}
     />
   );
 }

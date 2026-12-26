@@ -12,21 +12,21 @@ appId: app.yo.messenger
 - extendedWaitUntil: { visible: "What's your phone number\\?", timeout: 20000 }
 - tapOn: '912 345 678'
 - inputText: ${PHONE}
-- hideKeyboard
+- runFlow: { when: { platform: Android }, commands: [hideKeyboard] }
 - tapOn: 'Continue'
 - extendedWaitUntil: { visible: 'Verify your number', timeout: 20000 }
 - tapOn: { text: 'Verify', index: 0 }
 - extendedWaitUntil: { visible: 'Set up your profile', timeout: 20000 }
 - tapOn: 'e.g. Alex Landa'
 - inputText: ${NAME}
-- hideKeyboard
+- runFlow: { when: { platform: Android }, commands: [hideKeyboard] }
 - tapOn: 'Continue'
 - extendedWaitUntil: { visible: 'Create your account PIN', timeout: 20000 }
 - tapOn: 'Not now'
 - extendedWaitUntil: { visible: 'Pick a username', timeout: 20000 }
 - tapOn: 'alexlanda'
 - inputText: ${USERNAME}
-- hideKeyboard
+- runFlow: { when: { platform: Android }, commands: [hideKeyboard] }
 - extendedWaitUntil: { visible: '.*is available', timeout: 20000 }
 - tapOn: 'Continue'
 - extendedWaitUntil: { visible: 'One last thing', timeout: 20000 }

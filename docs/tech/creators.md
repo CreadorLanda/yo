@@ -484,6 +484,11 @@ its pages (`inside.js`) looks for the app around it, and in a plain browser show
 that says so and runs nothing. A page under test is on our address before anybody looked
 at it, and a link to it is not to pass for one of ours.
 
+A page has no origin, so to a browser its own scripts are somebody else's, and an
+error in one of them is told as "Script error." and nothing more. So each
+`<script src>` goes out with `crossorigin`, which our files allow: what breaks then
+has words and a line, for the probe, the SDK and whoever is testing.
+
 Scripts written in a page run too, up to 40 of them, by their hash in the policy: what
 engines export has them. Files that engines compress themselves (`.wasm.br`, `.data.gz`) go
 out with their `Content-Encoding`.

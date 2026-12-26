@@ -1,3 +1,5 @@
+import type { Device, Fault } from '@/data/creations/run-report';
+
 import { api } from './client';
 
 /**
@@ -36,6 +38,9 @@ export const setCreatorBlocked = (handle: string, on: boolean) => {
 export const REPORT_REASONS = ['privacy', 'unsafe', 'sexual', 'hate', 'spam', 'copy', 'broken', 'other'] as const;
 export type ReportReason = (typeof REPORT_REASONS)[number];
 export const reportCreation = (id: string, reason: ReportReason, note?: string) => api.post<void>(`${at(id)}/reports`, { reason, ...(note ? { note } : {}) });
+
+/** What broke in something from the gallery, when the person wants its creator to know. It says nothing of who. */
+export const tellErrors = (id: string, broke: { build: string; device: Device; errors: readonly Fault[] }) => api.post<void>(`${at(id)}/errors`, broke);
 
 /** Public, and the same for everybody: asking for it tells nobody what is on this phone. */
 export const getOffList = () => api.get<unknown>('/api/creations/revoked', { auth: false });

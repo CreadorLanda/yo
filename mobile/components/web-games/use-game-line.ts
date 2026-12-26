@@ -77,7 +77,7 @@ export type GameLine = {
 };
 
 /** The app's end of the line to a game: what it is told, and what is done with what it says. */
-export function useGameLine({ game, opened, insets, stopped, chatId, canSend, others, onExit, renew, fresh = 0, onProbe, onPainted }: {
+export function useGameLine({ game, opened, insets, stopped, chatId, canSend, others, onExit, renew, fresh = 0, probed = false, onProbe, onPainted }: {
   game: WebGame;
   opened?: Opened;
   /** What the phone and the app's own strip take: top, right, bottom, left. */
@@ -96,7 +96,9 @@ export function useGameLine({ game, opened, insets, stopped, chatId, canSend, ot
   renew: () => Promise<void>;
   /** Another number each time the page has to be opened anew, by whoever makes the game. */
   fresh?: number;
-  /** What the probe of a version under test tells. */
+  /** It is under test, and has the probe in its page. */
+  probed?: boolean;
+  /** What the probe tells, and what a game says by itself when it breaks. */
   onProbe?: (m: Probe) => void;
   /** Its first picture is there, and how long it took. */
   onPainted?: (ms: number) => void;
@@ -196,7 +198,7 @@ export function useGameLine({ game, opened, insets, stopped, chatId, canSend, ot
         onProbe?.(m);
     }
   });
-  const [line] = useState(() => gameBridge(heard, Date.now, { probed: !!onProbe, onDropped: () => room.current?.remind() }));
+  const [line] = useState(() => gameBridge(heard, Date.now, { probed, onDropped: () => room.current?.remind() }));
   const began = useRef(0);
   const now = useRef(round);
   useEffect(() => {
