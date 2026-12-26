@@ -41,7 +41,6 @@ import { t } from '@/i18n';
 const STRIP = 48;
 /** The page has grown by now. A web view that comes up meanwhile would hold it back. */
 const GROWN_MS = Platform.OS === 'web' ? 0 : 360;
-/** What a game shows at its top is clear of a line that is there for a moment. */
 /** How long the strip says that something was sent. */
 const SAID_MS = 2200;
 /** A game that takes longer than this shows that it is on its way. */

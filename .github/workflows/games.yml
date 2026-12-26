@@ -50,14 +50,15 @@ jobs:
 
   # In the Chrome of the runner, which draws with the processor. `closed` holds a hostile game to
   # the rules of the server, and then checks that without them it does get out. `line` plays the
-  # part of the app with each of our games. `probe` hears all that a game under test says.
+  # part of the app with each of our games, and `mirror` makes a character. `probe` hears all that a
+  # game under test says.
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        test: [closed, line, probe]
+        test: [closed, line, probe, mirror]
     defaults:
       run:
         working-directory: games
@@ -71,7 +72,7 @@ jobs:
           node-version: '22'
       # `closed` holds a creator's game to the server itself, and `probe` hears one through it.
       - uses: actions/setup-go@v5
-        if: matrix.test != 'line'
+        if: matrix.test == 'closed' || matrix.test == 'probe'
         with:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
