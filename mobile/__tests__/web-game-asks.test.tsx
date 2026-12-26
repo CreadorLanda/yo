@@ -6,6 +6,7 @@ import type { WebGame } from '../data/web-games/model';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 (globalThis as { __DEV__?: boolean }).__DEV__ = false;
 let whom: { visible: boolean; onClose: () => void };
+mock.module('@react-navigation/native', () => ({ useIsFocused: () => true }));
 mock.module('react-native', () => ({ useWindowDimensions: () => ({ fontScale: 1 }), Platform: { OS: 'android' }, AppState: { addEventListener: () => ({ remove() {} }) } }));
 mock.module('expo-keep-awake', () => ({ activateKeepAwakeAsync: async () => {}, deactivateKeepAwake: async () => {} }));
 mock.module('expo-haptics', () => ({ ImpactFeedbackStyle: {}, NotificationFeedbackType: {} }));

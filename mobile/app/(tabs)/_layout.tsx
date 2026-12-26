@@ -5,7 +5,7 @@ import {
 } from '@react-navigation/material-top-tabs';
 import { router, withLayoutContext } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Animated, AppState, Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { Animated, AppState, Platform, Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { useEffect, useState } from 'react';
 import Reanimated, { useAnimatedStyle, useDerivedValue, withTiming } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -434,7 +434,8 @@ function LiquidNavBar({
       <View style={[styles.capsuleLift, Shadows.float]}>
       <GlassSurface
         color={isDark ? colors.surfaceElevated : colors.surface}
-        least={0.86}
+        // Android draws no blur here, so there the colour does the work.
+        least={Platform.OS === 'android' ? 0.86 : 0.5}
         style={[styles.capsule, { borderColor: withAlpha(colors.text, 0.08) }]}
       >
         <View
