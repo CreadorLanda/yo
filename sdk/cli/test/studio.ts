@@ -53,7 +53,7 @@ async function opens(name: string): Promise<void> {
   try {
     // Without a graphics card the light and the ground of a world take the processor many seconds to get ready, for each phone.
     // Two people in it are what its own test is about, with no screen.
-    const players = await play.players(name === 'world' ? 1 : 2, { room: false });
+    const players = await play.players(name.startsWith('world') ? 1 : 2, { room: false });
     await wait(700);
     await quiet(play, name);
     const { findings } = await play.page.studio();
@@ -141,7 +141,8 @@ try {
   const all = templates()
     .map((t) => t.name)
     // What an engine exports needs the engine.
-    .filter((t) => t !== 'godot' && t !== 'unity' && (!asked.length || asked.includes(t)));
+    // Of the 3D worlds one is enough: the others are the same page with another file, and are played by their own tests.
+    .filter((t) => t !== 'godot' && t !== 'unity' && (asked.length ? asked.includes(t) : !t.startsWith('world-')));
   for (const name of all) await opens(name);
   if (!asked.length || asked.includes('together')) await together();
   if (!asked.length || asked.includes('mod-command')) await agent();

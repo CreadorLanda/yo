@@ -31,7 +31,7 @@ mock.module('../data/mods/engine/run', () => ({
 const did: [string, ...unknown[]][] = [];
 const note = (what: string) => (...all: unknown[]) => void did.push([what, ...all]);
 mock.module('../data/mods/phone', () => ({
-  toast: note('toast'), confirm: async () => true, haptic: note('haptic'), sound: note('sound'), quiet: note('quiet'), openPage: note('openPage'),
+  toast: note('toast'), notSent: note('notSent'), confirm: async () => true, haptic: note('haptic'), sound: note('sound'), quiet: note('quiet'), openPage: note('openPage'),
   photo: async () => null, record: async () => null, place: async () => null, net: async () => ({ status: 200, headers: {}, text: '' }),
 }));
 mock.module('../data/creations/runs', () => ({ modWoke: () => {}, modRests: () => {} }));
@@ -311,7 +311,11 @@ describe('what a chat shares', () => {
     await wait(60);
     await say();
     expect(said().n).toBe(0);
-    expect(logs.join('\n')).toContain('no network');
+    expect(logs.join('\n')).toContain('did not reach the others');
+    // The person is told once, and not for each one of many.
+    await crew.runCommand('ao.neto.votes', 'vote', 'funge', {});
+    await wait(60);
+    expect(did.filter(([what]) => what === 'notSent')).toHaveLength(1);
   });
 
   test('takes the permission to send, and the console says so to whoever forgot it', async () => {

@@ -6,6 +6,7 @@
 
 #include "drawer.hpp"
 #include "engine.hpp"
+#include "rest-gl.hpp"
 #include "worn.hpp"
 
 /** The other side of Drawer.kt. Each call comes on the thread that has the card, with its context current. */
@@ -92,6 +93,8 @@ FROM_KOTLIN(jboolean, pass)
   target.turned = turned;
   return of(handle)->engine().pass(frameOf(env, texture, true, ownWidth, ownHeight, ownWidth, ownHeight, place, light), target);
 }
+
+FROM_KOTLIN(void, rest)(JNIEnv *, jclass) { restGL(); }
 
 FROM_KOTLIN(void, heat)(JNIEnv *, jclass, jlong handle, jint level) { of(handle)->heat(level); }
 

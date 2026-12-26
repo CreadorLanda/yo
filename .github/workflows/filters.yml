@@ -91,11 +91,7 @@ jobs:
           ram-size: 4096M
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none
           working-directory: mobile/android
-          # The first one says something only in a process where nobody drew before it.
-          script: |
-            adb install -r -g -t ../modules/zwo-lens/android/build/outputs/apk/androidTest/debug/zwo-lens-debug-androidTest.apk
-            adb shell am instrument -w -e class expo.modules.zwolens.OpenTest expo.modules.zwolens.test/androidx.test.runner.AndroidJUnitRunner | tee open.txt; grep -q 'OK (1 test)' open.txt
-            ./gradlew --console=plain -PreactNativeArchitectures=x86_64 :zwo-lens:connectedDebugAndroidTest
+          script: ../modules/zwo-lens/tests/on-phone.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: filters-android, path: mobile/modules/zwo-lens/android/build/reports/androidTests, retention-days: 7, if-no-files-found: ignore }
@@ -153,7 +149,7 @@ jobs:
           name=$(basename *.xcworkspace .xcworkspace)
           phone=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print(next(d['udid'] for r in sorted(json.load(sys.stdin)['devices'].items(), reverse=True) for d in r[1] if d['name'].startswith('iPhone')))")
           xcodebuild test -workspace "$name.xcworkspace" -scheme ZwoLensKit -sdk iphonesimulator -destination "id=$phone" \
-            -derivedDataPath build ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO 2>&1 | tee "$RUNNER_TEMP/tests.log" | grep -E "error:|Test Case|Test Suite|\*\*|Executed" | tail -n 200
+            -derivedDataPath build ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO 2>&1 | tee "$RUNNER_TEMP/tests.log" | grep -E "error:|Test Case|Test Suite|\*\*|Executed|ZWO TOOK" | tail -n 200
       - if: failure()
         run: |
           grep -nE 'error[: ]|failed|FAILED' "$RUNNER_TEMP/tests.log" | grep -v warning | head -80

@@ -145,6 +145,20 @@ export class View {
     if (item.fades < 1 || item.hidden) it.fade(item.hidden ? 0 : item.fades);
     if (!moves && this.ground && !this.lent) this.stands(item);
   }
+  /** Air that pushes is seen: it takes streaks and leaves along. */
+  private blow(dt: number) {
+    if ((this.blew += dt) < 0.1) return;
+    this.blew = 0;
+    for (const item of this.items.keys()) {
+      const { push } = item.what;
+      if (!push || item.hidden || item.fades < 0.6 || P.set(item.is.x, item.is.y, item.is.z).distanceTo(this.camera.position) > 34) continue;
+      const way = new Vector3(...push.by).applyQuaternion(Q.set(item.is.q.x, item.is.q.y, item.is.q.z, item.is.q.w));
+      const [wide, high, deep] = item.model.size.map((v, k) => v * item.size[k]);
+      const at = new Vector3((Math.random() - 0.5) * wide, Math.random() * high, (Math.random() - 0.5) * deep).add(P).addScaledVector(way, -0.18);
+      this.effects.puff('wind', at, { way: way.multiplyScalar(1.4), much: 1 });
+    }
+  }
+  private blew = 0;
   /** Grass does not grow through a wall, and the ground is darker around the foot of things. */
   private stands(item: Item) {
     if (!this.game.land || Math.abs(item.is.y - this.game.height(item.is.x, item.is.z)) > 0.8) return;
@@ -185,13 +199,13 @@ export class View {
 
   join(who: Somebody) {
     if (this.crowd.has(who) || this.crowd.size >= MOST) return;
-    const body = this.people.join(who.look_);
+    const body = this.people.join(who.dressed);
     const at = new Vector3();
     this.crowd.set(who, { body, at, eyes: new Vector3(), slope: new Vector3(0, 1, 0), shadow: 0, now: { at, turn: 0, doing: 'stand', speed: 0, rise: 0 } });
     this.whose.set(body, who);
   }
   change(who: Somebody) {
-    this.crowd.get(who)?.body.dress(who.look_);
+    this.crowd.get(who)?.body.dress(who.dressed);
   }
   leave(who: Somebody) {
     const it = this.crowd.get(who);
@@ -270,6 +284,7 @@ export class View {
     eyes.update(dt, s, this.wide / Math.max(1, this.high));
     camera.position.set(eyes.at.x, eyes.at.y, eyes.at.z);
     const water = game.sea;
+    this.eyes.water = water;
     if (water !== null && Math.abs(water - this.flood) > 0.002) this.ground?.flood((this.flood = water));
     if (typeof water === 'number' && camera.position.y < water + 0.25) camera.position.y = water + 0.25;
     camera.lookAt(eyes.to.x, eyes.to.y, eyes.to.z);
@@ -279,7 +294,9 @@ export class View {
     }
     camera.updateMatrixWorld();
 
-    for (const [who, it] of this.crowd) this.show(who, it, first && who === subject);
+    // Where there is no room the eye comes right up to them, and a hat would be all that one sees.
+    const near = first || camera.position.distanceTo(P.set(s.x, s.y + 1.25 * s.size, s.z)) < 0.95 * s.size;
+    for (const [who, it] of this.crowd) this.show(who, it, near && who === subject);
     this.people.update(t, dt, camera);
 
     for (const item of game.living) {
@@ -313,6 +330,7 @@ export class View {
     this.ground?.update(t, dt, around, [...this.crowd.values()].map((c) => c.at), camera);
     this.things.update(t, camera);
     this.air.update(t, dt, camera);
+    this.blow(dt);
     this.effects.wet(eyes.glass);
     this.effects.update(t, dt, camera);
     this.gl.render(this.scene, camera);

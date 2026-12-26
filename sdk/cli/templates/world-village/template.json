@@ -1,0 +1,19 @@
+{
+  "kind": "game",
+  "engine": "three",
+  "title": {
+    "pt": "Aldeia 3D",
+    "en": "3D village"
+  },
+  "about": {
+    "pt": "Um lugar para estar com amigos: um embondeiro, uma fogueira, um rio, uma bola e um candongueiro.",
+    "en": "A place to be with friends: a baobab, a fire, a river, a ball and a van."
+  },
+  "order": 0.4,
+  "base": "world",
+  "without": [
+    "src/ilha.world.json",
+    "tests/ilha.test.ts"
+  ],
+  "world": "src/aldeia.world.json"
+}

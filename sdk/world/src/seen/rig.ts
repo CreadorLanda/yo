@@ -423,6 +423,9 @@ export class Rig {
       const [dx, dz] = [(x - at[0]) / size, (z - at[2]) / size];
       return [dx * c - dz * s, (y - at[1]) / size, dx * s + dz * c];
     };
+    // What they stand on may go up or down with them, and a foot that is on it goes along.
+    const rose = isFinite(this.stood) ? at[1] - this.stood : 0;
+    this.stood = at[1];
     const strides = go > 0.35;
     const S0 = stance(speed);
     const T = cadence(speed);
@@ -451,8 +454,10 @@ export class Rig {
             if (k > 0) {
               f.x += ((ideal[0] - b[0]) * c + (ideal[2] - b[2]) * s) * size * k;
               f.z += ((ideal[2] - b[2]) * c - (ideal[0] - b[0]) * s) * size * k;
-              f.y = at[1] + this.slope(now, f.x - at[0], f.z - at[2]);
             }
+            const high = at[1] + this.slope(now, f.x - at[0], f.z - at[2]);
+            // On a stair it is still on the step below for a while. More than that is a floor that moves.
+            f.y += (high - f.y) * max(k, smooth(0.09, 0.2, abs(high - f.y)));
             f.at = inBody(f.x, f.y, f.z);
             f.pitch = 0.3 * (1 - run * 0.6) * (1 - smooth(0, 0.22, u)) - lerp(0.62, 0.85, run) * smooth(0.58, 1, u);
           } else {
@@ -477,6 +482,10 @@ export class Rig {
             f.step = 0;
           }
           const other = feet[1 - i];
+          if (f.down) {
+            const high = at[1] + this.slope(now, f.x - at[0], f.z - at[2]);
+            f.y += rose + (high - f.y - rose) * (1 - exp(-10 * dt));
+          }
           const b = inBody(f.x, f.y, f.z);
           let twist = yaw - f.yaw;
           twist -= Math.round(twist / TAU) * TAU;
@@ -515,6 +524,8 @@ export class Rig {
       }
     });
   }
+  /** How high they were in the last picture. */
+  private stood = NaN;
   private readonly shown: [V, V] = [
     [0, 0, 0],
     [0, 0, 0],

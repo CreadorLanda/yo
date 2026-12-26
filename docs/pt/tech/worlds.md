@@ -94,7 +94,7 @@ existe uma vez na placa gráfica, sejam quantas forem. Um jogo traz as suas com
 
 A interface está em `sdk/world/src/piece.ts`. Grupos: `nature`, `land` (rochas, ilhas, pontes),
 `houses`, `street`, `play` (aquilo de que se fazem os jogos: plataformas, barras, molas, portas de passagem), `things` (o que
-se leva, se apanha ou se chuta), `light`, `water`, `rides`. O kit tem 115 (`sdk/world/src/pieces/`).
+se leva, se apanha ou se chuta), `light`, `water`, `rides`. O kit tem 118 (`sdk/world/src/pieces/`).
 
 Uma peça escreve-se com `clay.ts`, que só conhece formas redondas (`ball`, `lathe`, `tube`, `slab`, `sheet`, `rock`…) e
 pinta cada uma com uma cor, com quanto da cor da coisa vai por cima dela, quanto o vento a mexe, quanto
@@ -102,12 +102,17 @@ brilha e a luz que dá. O que a luz precisa calcula-se ali: os vãos são mais e
 
 - Desenha-se com `make(chosen, 1)` quando está perto e com `make(chosen, 0)` quando não está. Mais duas formas, para mais
   longe, saem sozinhas da segunda (`seen/fewer.ts`).
-- A origem dela é onde assenta no chão, menos no que roda ou pende dali: `hammer`, `roller`, `wheel.big`,
+- A origem dela é onde assenta no chão, menos no que roda ou pende dali: `hammer`, `swing`, `roller`, `log.roll`, `wheel.big`,
   `ring`, `bunting`, `string.lights`, `lantern.paper`. Uma ilha tem-na no meio da relva.
 - `size` é o tamanho com que vem, `solid` o que se pode tocar, `lamps` as luzes que dá, e `spots` onde
   acontecem coisas nela: `seat`, `left` e `right` para sentar, `driver`, `seat1`… e `hold` para conduzir, `door`, `out`, `top`, `climb`,
   `shop`, `smoke`, `foam`.
 - Uma `Part` com `turns` roda sozinha: a luz do farol, as pás de uma ventoinha.
+- `surface: 'falls'` é água que cai por um penhasco (`falling`), a bruma dela (`mist`) e as sete cores no ar (`bow`). Acaba onde está a
+  água do mundo, também quando essa sobe. As peças `falls` e `rainbow` são feitas com ela.
+
+Um jogo faz peças suas com o mesmo barro, e dá-as quando abre: `clay.piece('things', 'my.sino', …)` e
+`open(file, { pieces: [SINO] })`. `games/kalandula/src/bell.ts` é uma.
 
 Para as ver, a partir de `sdk/world` (as imagens vão para `LOOK_OUT`, ou para uma pasta do sistema):
 
@@ -138,7 +143,7 @@ Uma peça já traz os seus (uma escada trepa-se, um trampolim atira), e o que aq
 | `blink` | `{ on: 2, off: 1.5, late: 0 }`: está lá, e depois não está |
 | `crumble` | `{ after: 0.7, back: 4 }`: treme quando alguém a pisa, e cai |
 | `bounce` | `{ high: 6 }`: atira quem a pisa a essa altura |
-| `push` | `{ by: [0, 0, 4] }`, nas direções da própria coisa: um tapete quando é sólida, vento quando se passa através dela. Para cima é sempre vento, por cima da coisa |
+| `push` | `{ by: [0, 0, 4] }`, nas direções da própria coisa: um tapete quando é sólida, vento quando se passa através dela, e então vão com ele riscos e folhas. Para cima é sempre vento, por cima da coisa |
 | `slip` | `{ much: 0.8 }`: gelo, lama |
 | `take` | `{ gives: { moedas: 1 }, back: 8 }`: desaparece para todos, e volta ao fim de 8 s (sem `back`, nunca) |
 | `check` | `{ n: 3 }`: quem cai volta aqui. Um com `n` mais baixo não toma o lugar de um mais alto |
@@ -198,11 +203,26 @@ Está tudo nos tipos (`sdk/world/src/api.ts`), com uma linha sobre cada um:
 - **Mais**: `bot`, `button`, `phrases`, `sound`, `music`, `puff`, `sky`, `model`, `height`, `ground`, `camera`, e o próprio three.js em `scene`,
   `camera3` e `renderer`.
 
-### 5.1 Pessoas
+### 5.1 Mundos que se juntam
 
-`world.me`, `world.people`: `name`, `at`, `turn`, `state` (`stand`, `walk`, `run`, `jump`, `fall`, `swim`, `climb`, `sit`,
+`world.lay(file, { slot, at, turn, flip })` põe um ficheiro de mundo inteiro dentro deste: ali, rodado, ou em espelho. Todos os telemóveis
+correm a linha, e o mesmo `slot` tira o que lá estava. É assim que um percurso nunca é igual: mundos pequenos feitos à mão no
+editor, e um número na sala que diz quais (`games/kalandula/src/way.ts`). O que está num ficheiro só como medida para a
+mão, `"guide": true`, não vem com ele. Responde com `things`, `find` e `drop`.
+
+`world.water(high, seconds)` faz subir ou descer a água do mundo todo, num telemóvel e para todos, também para quem chega
+depois. `world.water()` é a altura a que está agora.
+
+`world.record()` aponta por onde vais. O `stop()` dele dá um texto curto para guardar, e `world.ghost(text)` corre ao teu lado como
+tu foste. Mais ninguém o vê.
+
+`world.audio` é onde um jogo põe os sons que ele próprio faz: `null` até ao primeiro toque, e o kit cala-o numa pausa.
+
+### 5.2 Pessoas
+
+`world.me`, `world.people`: `name`, `at`, `turn`, `state` (`stand`, `walk`, `run`, `jump`, `fall`, `swim`, `climb`, `hang`, `sit`,
 `ride`, `out`), `get(name)`, `set(name, value)`, `add(name, much)`, `put(at, turn)`, `push(by)`, `say(words)`,
-`play(move)`, `hold(thing)`, `drop()`, `out()`, `back()`, `fast`, `high`, `size`.
+`play(move)`, `carry(to, seconds, high)`, `hold(thing)`, `drop()`, `out()`, `back()`, `fast`, `high`, `size`.
 
 Gestos: `wave`, `cheer`, `dance`, `clap`, `point`, `laugh`, `cry`, `bow`, `sleep`, `throw`, `kick`, `push`.
 
@@ -221,13 +241,18 @@ de outra maneira (`who.look = …`): isso fica. `who.portrait()` é uma imagem p
 
 As pessoas não se escrevem dentro de um jogo. Têm gestos e algumas frases, e a conversa é de onde vieram.
 
-### 5.2 A câmara e as mãos
+### 5.3 A câmara e as mãos
 
-`world.camera`: `follow` (como vem), `side`, `above`, `first`, `still`, `path`. Nunca atravessa uma parede.
+`world.camera`: `follow` (como vem), `side`, `above`, `first`, `still`, `path`, e nunca atravessa uma parede nem vai para debaixo de água.
+`look(to)` vira-a para um sítio enquanto segue, e `wet(much)` põe gotas no vidro.
 Aparece um manípulo onde cair o polegar esquerdo, o direito roda a câmara, e há um botão para saltar e até mais três
 (`world.button({ … })`). O que se pode fazer com o que está perto (sentar, carregar, conduzir, falar) é um botão que vai e vem.
 Os gestos e as frases estão num leque ao cimo. Com um teclado: WASD ou setas, shift para andar, espaço, `E` para o que está perto, `Q` para o
 leque, `1` a `8` para os gestos, e o rato. Com um comando também.
+
+Com `open(file, { hands: true })` as pessoas agarram-se a uma beira a que quase chegaram, até 1,3 m acima do salto. Sozinhas içam-se
+num instante, e quando um amigo junto à beira carrega em **Dar a mão** estão logo em cima: `world.on('help', (who, friend) => …)`.
+Quem empurra para longe da beira larga-a, e ninguém se pendura do que passa a voar, nem debaixo de água.
 
 Quem está fora de uma ronda, ou só vê, voa atrás de um dos outros, e um toque passa ao seguinte. Quem pediu ao telemóvel
 menos movimento tem uma câmara que não treme, não se inclina nem corre à frente.
@@ -272,7 +297,7 @@ assert.equal(kiala.sees('Yara').get('moedas'), 1);
 `play` recebe o script do jogo (cada telemóvel tem uma cópia sua, junta com o esbuild), um ficheiro de mundo, ou uma função a
 que se dá `open`. Um telemóvel pode `go`, `push`, `stop`, `jump`, `press`, `button`, `say`, `play`, ficar sem rede com `falls`, e
 ir-se embora com `leaves`. O que lhe foi dito está em `read` (palavras), `heard` (sons), `said`, `points`, `offers` (o botão ao lado do polegar) e
-`buttons`. `joins('Zuri')` é alguém que chega a meio, e com `{ watch: true }` alguém que só vê.
+`buttons`. Podem jogar muitos ao mesmo tempo, cada um numa função que espera por si: todos esperam no mesmo tempo. `joins('Zuri')` é alguém que chega a meio, e com `{ watch: true }` alguém que só vê.
 
 ---
 

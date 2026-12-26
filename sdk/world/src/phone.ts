@@ -8,7 +8,7 @@ import type { Game } from './game.ts';
 import { el, Hands } from './hands.ts';
 import type { Item } from './item.ts';
 import type { V3 } from './piece.ts';
-import { Quality } from './quality.ts';
+import { beginsAt, Quality } from './quality.ts';
 import type { Somebody } from './somebody.ts';
 import { Sound } from './sound.ts';
 import { View, type Lent } from './view.ts';
@@ -72,7 +72,7 @@ export class Phone implements Face {
     if (canvas) this.root.style.position = 'absolute';
     this.gl = given?.gl ?? new WebGLRenderer({ canvas: it, antialias: true, powerPreference: 'high-performance', stencil: false });
     const ratio = Math.min(globalThis.devicePixelRatio || 1, 2);
-    this.quality = new Quality(ratio, weak() ? 1 : 3);
+    this.quality = new Quality(ratio, beginsAt(navigator as { deviceMemory?: number }));
     this.faces = new Faces(this.gl);
     this.wear();
     this.words = new Written(this.root, zwo.pt);
@@ -179,6 +179,13 @@ export class Phone implements Face {
     const dt = Math.min(0.1, Math.max(0.001, ms / 1000));
     this.long += dt;
     const { game, view } = this;
+    this.pictures++;
+    // The first ones make the shaders and the shadows, and say nothing of how fast this phone is. A canvas of another size is
+    // empty, so it changes here, right before it is drawn on, or everybody would see it flash.
+    if (this.pictures > 31 && this.quality.frame(ms)) {
+      view.detail(this.quality.detail);
+      this.fit();
+    }
     if (!game.begun) game.begin();
     this.wish(dt);
     const much = game.advance();
@@ -186,16 +193,17 @@ export class Phone implements Face {
     game.frame(dt);
     const subject = this.subject();
     this.faces.step();
-    view.draw(much, dt, subject);
-    const { width, height } = this.canvas.getBoundingClientRect();
-    this.words.update((at) => view.spot(at), width, height);
-    this.listen(subject);
-    if (++this.pictures === FIRST) this.seen();
-    // The first ones make the shaders and the shadows, and say nothing of how fast this phone is.
+    // The first ones make the shaders and the shadows, and say nothing of how fast this phone is. A canvas is empty once its size is
+    // another one, so that is done before it is drawn on.
     if (this.pictures > 30 && this.quality.frame(ms)) {
       view.detail(this.quality.detail);
       this.fit();
     }
+    view.draw(much, dt, subject);
+    const { width, height } = this.canvas.getBoundingClientRect();
+    this.words.update((at) => view.spot(at), width, height);
+    this.listen(subject);
+    if (this.pictures === FIRST) this.seen();
   };
   /** What is wanted, turned the way that the camera looks. */
   private wish(dt: number) {
@@ -331,6 +339,9 @@ export class Phone implements Face {
   puff(...given: Parameters<Face['puff']>) {
     this.view?.puff(...given);
   }
+  get audio() {
+    return this.sound_.own;
+  }
   sound(name: string, { on, ...how }: Parameters<Face['sound']>[1] = {}): Playing {
     return this.sound_.play(name, on ? { ...how, at: on.top } : how);
   }
@@ -391,7 +402,7 @@ export class Phone implements Face {
     this.words.arrow(id, to, to?.look ? () => this.portrait(to.look!) : undefined);
   }
   places(rows: Parameters<Face['places']>[0]) {
-    this.words.places(rows, (look) => this.portrait(look));
+    this.words.places(rows, (look) => (look ? this.portrait(look) : Promise.resolve('')));
   }
   portrait(look: string) {
     return this.faces.of(look);
@@ -417,7 +428,7 @@ export class Phone implements Face {
     this.hands.phrases(all);
   }
   /** The winners from the front, all three of them on the screen. */
-  podium(who: readonly Somebody[] | null, turn: number) {
+  podium(who: readonly Somebody[] | null, turn: number, words?: { big: string; small: string } | null) {
     this.do(() => {
       const { eyes } = this.view!;
       this.podium_?.();
@@ -427,7 +438,8 @@ export class Phone implements Face {
       this.podium_ = eyes.keeps();
       eyes.follow({ who: first, far: innerWidth < innerHeight ? 7.4 : 5.6, high: 0.7 });
       eyes.front(turn);
-      this.words.title(this.zwo.pt ? `${first.name} ganhou` : `${first.name} won`, rest.length ? rest.map((p, i) => `${i + 2}. ${p.name}`).join('  ·  ') : '', 5, true);
+      if (words) this.words.title(words.big, words.small, 5, true);
+      else this.words.title(this.zwo.pt ? `${first.name} ganhou` : `${first.name} won`, rest.length ? rest.map((p, i) => `${i + 2}. ${p.name}`).join('  ·  ') : '', 5, true);
       // They are put on their steps first, and on the other phones it takes a moment to be seen.
       setTimeout(() => {
         if (!this.podium_ || this.over) return;
@@ -456,10 +468,4 @@ export class Phone implements Face {
     if (!this.given) this.gl.dispose();
     this.root.remove();
   }
-}
-
-/** A phone that is known to be a small one begins with less, and does not have to stumble first. */
-function weak() {
-  const { hardwareConcurrency: cores = 8, deviceMemory: memory = 8 } = navigator as Navigator & { deviceMemory?: number };
-  return cores <= 4 || memory <= 3;
 }

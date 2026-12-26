@@ -51,6 +51,9 @@ export type Offering = { id: string; name: string; icon?: string; offers: Offers
 const RESTS_AFTER = 30_000;
 /** Long enough for a script to say what it offers. */
 const LEARNS_IN = 1500;
+/** Many may fail together, and one line says it for all of them. */
+const TELLS_LOST_EVERY = 8000;
+let toldLost = 0;
 /** What a mod keeps, in letters. Its own side counts them too, and may lie. */
 const KEPT_MOST = 1 << 20;
 
@@ -355,8 +358,12 @@ async function start(id: string): Promise<Job | null> {
           job.follows.get(now.id)?.it.settle();
           await logOf(now).add(id, entry);
         })().catch(() => {
-          modLog(id, 'warn', 'An action did not reach the others: there is no network. It was taken back.');
+          modLog(id, 'warn', 'An action did not reach the others. It was taken back.');
           lost();
+          // What was touched goes back to how it was, and without a word that looks like a mod that does not work.
+          if (Date.now() - toldLost < TELLS_LOST_EVERY) return;
+          toldLost = Date.now();
+          phone.notSent(it.name);
         });
       },
       sharedKeep: (chatRef, upto, states, round) => {

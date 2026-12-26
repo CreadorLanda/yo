@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test';
-import { closest, GROUNDS, readWorld, writeWorld, type Known, type WorldFile } from '../src/format';
+import { closest, GROUNDS, inFull, readWorld, writeWorld, type Known, type WorldFile } from '../src/format';
 import { brokenAt } from '../src/json';
+import { PIECES } from '../src/pieces';
+import { ready } from '../src/ready';
 
 const known: Known = {
   coin: {},
@@ -197,4 +199,67 @@ test('four thousand things are read in no time', () => {
 test('the nearest word', () => {
   expect(closest('tre.palm', Object.keys(known))).toBe('tree.palm');
   expect(closest('zzzzzz', Object.keys(known))).toBeUndefined();
+});
+
+const played = (rules: unknown, things: unknown[] = [{ piece: 'coin', at: [0, 0, 0] }, { piece: 'gate.finish', at: [9, 0, 0] }]) => readWorld(JSON.stringify({ format: 'zwo.world', version: 1, rules, things }), PIECES);
+
+test('the rules of a game are read in sentences, and written as they were', () => {
+  const all = { wins: { who: 'most', of: 'moedas' }, round: { lasts: 90, count: 5, least: 2, rest: 10 }, lives: { n: 2 }, back: { to: 'start' }, water: { is: 'fall' }, teams: { colors: ['mint', '#FF7A59'] }, podium: false };
+  const { world, findings } = played(all);
+  expect(findings).toEqual([]);
+  expect(world.rules).toEqual(all as never);
+  const text = writeWorld(world);
+  expect(text).toContain('"rules": {\n    "wins": { "who": "most", "of": "moedas" },\n    "round": { "lasts": 90,');
+  expect(writeWorld(readWorld(text, PIECES).world)).toBe(text);
+  expect(writeWorld(readWorld({ format: 'zwo.world', version: 1 }).world)).not.toContain('rules');
+});
+
+test('one sentence is enough, and `true` is the usual measures', () => {
+  const race = played({ wins: { who: 'first' } });
+  expect(race.findings).toEqual([]);
+  expect(inFull(race.world.rules!)).toEqual({ wins: { who: 'first', of: undefined }, round: { lasts: 120, count: 3, least: 1, rest: 7 }, lives: null, back: 'check', water: 'swim', teams: null, podium: true });
+  expect(inFull(played({ wins: { who: 'last' } }).world.rules!)).toMatchObject({ round: { lasts: 0 }, lives: 1 });
+  expect(played({ lives: true, teams: true, back: true, water: true }).world.rules).toEqual({ lives: { n: 3 }, back: { to: 'check' }, water: { is: 'fall' }, teams: { colors: ['coral', 'sea'] } });
+  // One thing is given here, so it is that one.
+  expect(played({ wins: { who: 'most' } }).world.rules?.wins).toEqual({ who: 'most', of: 'moedas' });
+  expect(played({ wins: false, lives: false }).world.rules).toBeUndefined();
+});
+
+test('rules that make no game are said, in words', () => {
+  const rule = (rules: unknown, things?: unknown[]) => played(rules, things).findings.map((f) => f.rule);
+  expect(rule({ wins: { who: 'most', of: 'moeda' } })).toEqual(['rules.gives']);
+  expect(played({ wins: { who: 'most', of: 'moeda' } }).findings[0].fix.pt).toBe('Querias dizer "moedas"?');
+  expect(rule({ wins: { who: 'first' } }, [])).toEqual(['rules.finish']);
+  expect(rule({ wins: { who: 'longest' }, round: { lasts: 0 } })).toEqual(['rules.endless']);
+  expect(rule({ wins: { who: 'best' } })).toEqual(['field.choice']);
+  expect(rule({ teams: { colors: ['main', 'sea'] } })).toEqual(['teams.colors']);
+  expect(rule({ teams: { colors: ['sea', 'sea'] } })).toEqual(['teams.colors']);
+  expect(rule({ win: { who: 'first' } })).toEqual(['field.unknown']);
+  for (const odd of [4, [], 'first', { wins: 3 }, { lives: { n: 'a' } }, { round: { lasts: -1 } }, { __proto__: { wins: 1 } }]) expect(() => played(odd)).not.toThrow();
+});
+
+test('thousands of names that nobody has are said at once', () => {
+  const things = Array.from({ length: 4000 }, (_, i) => ({ id: `a${i}`, name: `portal numero ${i}`, piece: 'coin', at: [0, 0, 0], does: { send: { to: `portal numera ${i}` } } }));
+  const from = performance.now();
+  const { findings } = readWorld({ format: 'zwo.world', version: 1, things }, PIECES);
+  expect(findings[2].message.en).toContain('3997 more');
+  // It took a minute. It takes a tenth of a second, and this computer may be busy.
+  expect(performance.now() - from).toBeLessThan(5000);
+});
+
+test('on the table of the Studio a world begins as it is there now', async () => {
+  const file = { format: 'zwo.world', version: 1, name: 'Old', [Symbol.for('zwo.file')]: 'src/ilha.world.json' };
+  const place = { clock: () => 0, me: { id: 'me', name: 'Yara' }, pt: true, modelOf: () => Promise.reject(new Error('none')) };
+  const on = globalThis as { zwoWorld?: (name: unknown) => unknown };
+  try {
+    on.zwoWorld = (name) => (name === 'src/ilha.world.json' ? '{ "format": "zwo.world", "version": 1, "name": "New", "starts": [{ "at": [7, 0, 0] }] }' : undefined);
+    const now = await ready(file, {}, place);
+    expect([now.file.name, now.me.at[0]]).toEqual(['New', 7]);
+    expect((await ready({ ...file, [Symbol.for('zwo.file')]: 'other' }, {}, place)).file.name).toBe('Old');
+    // An older Studio answers nothing, and wants somebody to tell.
+    on.zwoWorld = (_name, ...ear: unknown[]) => (ear[0] as () => void)();
+    expect((await ready(file, {}, place)).file.name).toBe('Old');
+  } finally {
+    delete on.zwoWorld;
+  }
 });

@@ -697,7 +697,7 @@ frame. From the app, `{ room: [ … ] }`:
 | | |
 |---|---|
 | `["here", { seat, me, people, host, state, mine, seed, clock }]` | all of it, on joining and after falling. `people`: `[{ id, name, avatar?, look?, seat }]`, where `seat` is `null` for whoever watches; `state`: `{ key: value }`; `mine`: `{ player: { key: value } }`; `clock`: the time of the room now, in ms |
-| `["in", person]`, `["out", id, fell?]`, `["seat", id, seat]`, `["host", id]` | who is there. `in` comes again when only the name, the picture or the look changed, and `host` is `null` while nobody who plays is there. `fell` is `true` when it is only their network and their seat is kept (6.4): `in` when they are back, or `out` without it when they are gone |
+| `["in", person]`, `["out", id, fell?]`, `["seat", id, seat]`, `["host", id]` | who is there. `in` comes again when only the name, the picture or the look changed, and `host` is `null` while nobody who plays is there, and at once for a phone that lost the network, if anybody else plays: by then the others have another one (6.4). `fell` is `true` when it is only their network and their seat is kept (6.4): `in` when they are back, or `out` without it when they are gone |
 | `["msg", id, data]` | somebody sent this |
 | `["set", key, value, id]`, `["mine", id, key, value]` | without a value, it was taken out |
 | `["clock", time]` | the time of the room now: when the clock of this phone went off it, and a few times in the first ten seconds after `here`, for a game that was busy opening when it came |
@@ -746,6 +746,9 @@ back as after a fall. A sheet of the app over the game does not pause it when th
 Whoever comes back, or only watches, has from the host what they missed. So a host that is not
 our app can leave out or change what somebody who is away said last, and what a watcher is told.
 It cannot do it to anybody who was there to hear it.
+
+Whoever falls does not decide: their game hears `["host", null]` when they fall, so that what one phone does for all is
+not done twice, and who the host is when they are back. Alone in the room, one goes on deciding.
 
 ### 6.5 Limits
 
@@ -1039,10 +1042,12 @@ of `screens`.
 | Steps | 8 |
 | Controls | 8, with a name in both languages |
 | Pictures of one shader | 4, up to 2048 points on a side |
+| All the pictures together | 16 million points, each picture counted once |
 | Text of a shader | 16 KB |
 | Values in `with` | 16 |
 | Looks at a picture, for each point | 64, in all the steps together. Loops count as often as they run |
 | Loops | `for`, with an end that is a number |
+| Names | one for each constant and each function: none is declared twice, not even in another place or with other parameters |
 
 `zwo check` and the Studio compile each shader, and say what is wrong with its line
 (`filter.shader`), what asks too much (`filter.slow`, an error above 4000 and a warning above
@@ -1054,10 +1059,17 @@ the shaders to whoever reviews. The app compiles them again before it draws one.
 
 The app measures what each frame takes on the card. Over 45 frames above 16 ms (12 ms in a live
 or a call), it works on a smaller picture: three quarters, and then half. If that is not enough it
-takes the filter off, says so, and the camera, the video or the call goes on without it. A phone
-that gets hot goes to the smaller picture by itself. The Studio does the same and says the same.
+takes the filter off, says so, and the camera, the video or the call goes on without it. The Studio
+does the same and says the same.
 
-A filter of somebody else that closes the app twice is not tried again until its next version.
+A phone that gets hot goes to the smallest picture by itself, and says so. If it is still as hot a
+minute later, or is about to stop by itself, the filter comes off, and that is said too.
+
+A filter of somebody else is written down before the card is given it, in whatever way: worn, about
+to be, as a small picture or into a file. One that closes the app twice is not tried again until its
+next version, and whoever chooses it is told why.
+
+A photo or a video whose filter cannot be drawn is not written, and whoever sends it is told.
 
 ### 9.5 Made on the phone
 

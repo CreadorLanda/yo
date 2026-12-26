@@ -5,7 +5,7 @@
  *   node tests/templates.mjs [template]
  */
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { openChrome } from '../../../games/tools/chrome.mjs';
@@ -133,6 +133,8 @@ async function hold(name) {
 try {
   for (const name of names) {
     if (only && name !== only) continue;
+    // A world to begin from is what changes in `world`, and is tried where that one is.
+    if (!existsSync(path.join(TEMPLATES, name, 'zwo.config.json'))) continue;
     const read = (file) => JSON.parse(readFileSync(path.join(TEMPLATES, name, file), 'utf8'));
     // The ones of engines have tests of their own, and so has the one that stands on our 3D kit (sdk/world and sdk/cli).
     if (read('zwo.config.json').build && !read('package.json').dependencies['@zwosocial/world']) await hold(name);

@@ -29,16 +29,16 @@ O que o Roblox dá hoje a quem cria, e a nossa resposta. Factos do Roblox lidos 
 | Parte | O que entrega | Estado |
 |---|---|---|
 | A. Servidor | contas, computadores, envio por ficheiro, verificação, revisão, selo, lista do que está desligado, galeria, testadores, páginas públicas, o que um criador diz à equipa | feito |
-| B. SDK de jogos | `@zwosocial/games`, addon Godot 4, pacote Unity, modelos | feito e revisto, correções em curso com as salas |
+| B. SDK de jogos | `@zwosocial/games`, addon Godot 4, pacote Unity, modelos | feito, revisto e corrigido |
 | C. Linha de comandos e Studio | `zwo`, telemóveis simulados, MCP | feito, revisto e corrigido |
 | D. App: galeria e modo de programador | galeria, páginas, permissões, idade, QR, consola, "Em teste", revisão | feito, revisto e corrigido |
-| E. Salas | mesas de jogos web, jogadas cifradas, quem vê, voltar, quadros, um jogo nosso a dois, versões em teste | feito e revisto, correções em curso |
+| E. Salas | mesas de jogos web, jogadas cifradas, quem vê, voltar, quadros, um jogo nosso a dois, versões em teste | feito, revisto e corrigido |
 | F. Mods | motor fechado, `@zwosocial/mod`, ecrãs, mensagens, comandos, Canvas, três mods nossos | feito, revisto duas vezes e corrigido |
-| G. Filtros e temas | uma só receita para foto, vídeo e live; temas publicados a sério | temas feitos; filtros em curso |
-| H. Jogos 3D | `@zwosocial/world`: peças, pessoas, física, amigos no mesmo mundo; editor de mundos no Studio | feito, em revisão |
-| I. Kalandula | um jogo 3D nosso, feito com o editor | em curso |
-| J. O teu boneco | cada pessoa faz o seu uma vez, e é o mesmo em todos os jogos 3D | em curso |
-| K. Documentação | portal em pt e en, guia para agentes, skills | em curso |
+| G. Filtros e temas | uma só receita para foto, vídeo e live; temas publicados a sério | temas feitos; filtros feitos e revistos, correções a acabar |
+| H. Jogos 3D | `@zwosocial/world`: peças, pessoas, física, amigos no mesmo mundo; editor de mundos no Studio | feito, revisto e corrigido; regras sem código e mundos por onde começar |
+| I. Kalandula | um jogo 3D nosso, feito com o kit | feito, em revisão |
+| J. O teu boneco | cada pessoa faz o seu uma vez, e é o mesmo em todos os jogos 3D | feito e revisto, correções em curso |
+| K. Documentação | portal em pt e en, guia para agentes, skills | feito |
 | L. Prova | a app inteira num Android e num iPhone simulados, de ponta a ponta | em curso: o Android já vai da conta nova ao mod instalado |
 
 ## 3. O que se decidiu pelo caminho

@@ -13,7 +13,7 @@
     "probe": "node tests/probe.mjs",
     "phone": "node tests/phone.mjs",
     "dev": "node dev.mjs",
-    "types": "tsc -p . && tsc -p tsconfig.tests.json",
+    "types": "tsc -p . && tsc -p tsconfig.tests.json && tsc -p kalandula",
     "test": "bun test"
   },
   "dependencies": {

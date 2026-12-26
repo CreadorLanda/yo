@@ -307,7 +307,10 @@ const LESS = [
   [8, 22],
 ];
 /** What a body may have at the most, near and far, so that a change of clothes finds room: whoever has on the most that there is, all at once. */
-export const ROOM = { points: 8900, corners: 50000, farPoints: 3000, farCorners: 15700, midPoints: 1900, midCorners: 9600, smallPoints: 1200, smallCorners: 6000 };
+export const ROOM = { points: 4200, corners: 16500, farPoints: 3000, farCorners: 15700, midPoints: 1900, midCorners: 9600, smallPoints: 1200, smallCorners: 6000 };
+
+/** The same for one alone, whole, as in the mirror. */
+export const WHOLE = { points: 8900, corners: 50000 };
 
 /**
  * The body, or as much of it as there is room for. Looks come from other phones, and one that is too much for this one
@@ -319,9 +322,16 @@ function within(g: BufferGeometry, points: number, corners: number, cell: number
   for (let k = 0; it.getAttribute('position').count > points || it.getIndex()!.count > corners; k++) it = fewer(g, cell * 1.4 ** k, Math.max(0, 0.62 - 0.06 * k));
   return it;
 }
+/** The nearest shape: as round as it can be with this many triangles. Much hair and a hat leave less for the rest. */
+const MOST = 5200;
+function lighter(look: PersonLook): BufferGeometry {
+  let it = makeBody(look, 1, 0.55);
+  for (const fine of [0.38, 0.22]) if (it.getIndex()!.count > MOST * 3) it = makeBody(look, 1, fine);
+  return it;
+}
 /** Somebody in the four sizes that a world draws them in: near, far, further and smallest. */
 export function bodiesOf(look: PersonLook): [BufferGeometry, BufferGeometry, BufferGeometry, BufferGeometry] {
-  const [near, far] = [makeBody(look, 1), makeBody(look, 0)];
+  const [near, far] = [lighter(look), makeBody(look, 0)];
   return [
     within(near, ROOM.points, ROOM.corners, 0.012),
     within(far, ROOM.farPoints, ROOM.farCorners, 0.02),
@@ -479,7 +489,7 @@ export class Crowd implements People {
   /** What they look like, from near and from far: two shapes, in the room that is theirs. */
   wear(it: Person) {
     const { mesh } = this;
-    if (this.only !== null) return this.wearOne(it, within(makeBody(it.look, this.only), ROOM.points, ROOM.corners, 0.012));
+    if (this.only !== null) return this.wearOne(it, within(makeBody(it.look, this.only), WHOLE.points, WHOLE.corners, 0.012));
     const [near, far, mid, small] = bodiesOf(it.look);
     const { ids } = it;
     if (ids[0] < 0) {
@@ -515,8 +525,8 @@ export class Crowd implements People {
     const { mesh } = this;
     if (it.ids[0] < 0) {
       const had = this.places[it.row];
-      if (!had && mesh.unusedVertexCount < ROOM.points) mesh.setGeometrySize(ROOM.points * this.most + 8, ROOM.corners * this.most + 24);
-      it.ids.fill(had ? had[0] : mesh.addGeometry(body, ROOM.points, ROOM.corners));
+      if (!had && mesh.unusedVertexCount < WHOLE.points) mesh.setGeometrySize(WHOLE.points * this.most + 8, WHOLE.corners * this.most + 24);
+      it.ids.fill(had ? had[0] : mesh.addGeometry(body, WHOLE.points, WHOLE.corners));
       this.places[it.row] = [...it.ids];
       while (mesh.instanceCount <= it.row) mesh.setMatrixAt(mesh.addInstance(it.ids[0]), HIDDEN);
     }

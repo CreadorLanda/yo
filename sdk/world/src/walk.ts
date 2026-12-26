@@ -386,12 +386,14 @@ export class Walker {
       this.doing = 'hang';
       const still = physics.ray({ x: at.x - e.nx * (this.r + 0.3), y: at.y + (HANDS.hangs + 0.25) * size, z: at.z - e.nz * (this.r + 0.3) }, DOWN, 0.6 * size, SOLID & ~LOOSE, this.body);
       const wants = -(wish.x * e.nx + wish.z * e.nz);
-      if (!still || wants < -0.45) {
+      // Nor does anybody hang on under water, when it is the water that rises.
+      if (!still || wants < -0.45 || this.under()) {
         this.edge_ = null;
         this.off = 0.5;
         return false;
       }
-      if (e.for > HANDS.before && (wants > 0.3 || this.pressed <= STEP)) this.rises(false);
+      // Any push but the one that takes them away from it: nobody aims at a wall while they hang from it.
+      if (e.for > HANDS.before && (hypot(wish.x, wish.z) > 0.3 || this.pressed <= STEP)) this.rises(false);
       return true;
     }
     up.for += STEP;
@@ -715,8 +717,21 @@ export class Walker {
       const y = at.y;
       at.y = found.y;
       if (this.inside()) {
-        Object.assign(at, before ? was : { x: was.x, y, z: was.z });
-        v.x = v.z = 0;
+        // There is none: they do not go further towards it, and away from it they go as they like.
+        at.y = y;
+        const [ox, oz] = [found.x - at.x, found.z - at.z];
+        const far = hypot(ox, oz);
+        if (far < 1e-3) return;
+        const into = ((at.x - was.x) * ox + (at.z - was.z) * oz) / far;
+        if (into > 0) {
+          at.x -= (ox / far) * into;
+          at.z -= (oz / far) * into;
+        }
+        const quick = (v.x * ox + v.z * oz) / far;
+        if (quick > 0) {
+          v.x -= (ox / far) * quick;
+          v.z -= (oz / far) * quick;
+        }
         return;
       }
     } else if (rise < -0.06 && before) {
@@ -852,6 +867,11 @@ export class Walker {
     return found;
   }
 
+  /** Whether the water is up to their chest and more. */
+  private under() {
+    const water = this.around.water(this.at);
+    return water !== null && water > this.at.y + this.size;
+  }
   /** On a ladder, a rope or a net. Towards it is up, away from it is down. Answers false when they let go. */
   private climb(wish: Wish): boolean {
     const { at, v, around } = this;
@@ -863,6 +883,11 @@ export class Walker {
       at.z = to.z;
       const by = around.turned(c.body) * RAD;
       if (by) [c.nx, c.nz] = [c.nx * Math.cos(by) + c.nz * Math.sin(by), c.nz * Math.cos(by) - c.nx * Math.sin(by)];
+    }
+    if (this.under()) {
+      this.climbing = null;
+      this.off = 0.5;
+      return false;
     }
     if (this.pressed <= STEP) {
       // Off it, with a jump.
@@ -1014,8 +1039,8 @@ export class Walker {
   }
 }
 
-type Footing = { body: number; y: number; nx: number; ny: number; nz: number; holds: boolean; edge?: boolean; wall?: { body: number; nx: number; nz: number; deep: number; met: Met } };
-const standing = (m: Met, y: number): Footing => ({ body: m.body, y, nx: m.nx, ny: m.ny, nz: m.nz, holds: m.ny >= FLAT });
+type Footing = { body: number; x: number; y: number; z: number; nx: number; ny: number; nz: number; holds: boolean; edge?: boolean; wall?: { body: number; nx: number; nz: number; deep: number; met: Met } };
+const standing = (m: Met, y: number): Footing => ({ body: m.body, x: m.x, y, z: m.z, nx: m.nx, ny: m.ny, nz: m.nz, holds: m.ny >= FLAT });
 const DOWN = { x: 0, y: -1, z: 0 };
 const HOW = { x: 0, y: 0, z: 0, q: { x: 0, y: 0, z: 0, w: 1 }, v: { x: 0, y: 0, z: 0 }, w: { x: 0, y: 0, z: 0 }, rests: false };
 const carriedOf = (w: Walker, k: 'x' | 'z') => (w.ground ? w.carried[k] : 0);

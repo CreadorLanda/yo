@@ -249,7 +249,7 @@ export const pt = {
     yes: 'Disse que sim',
     no: 'Disse que não',
     willAsk: 'A app vai perguntar',
-    taken: 'Uma ação não chegou aos outros: não há rede. Foi desfeita.',
+    taken: 'Uma ação não chegou aos outros. Foi desfeita.',
     busy: 'do processador',
     memoryMore: 'Passando disto, a app para o mod.',
     nodes: 'Peças no ecrã',

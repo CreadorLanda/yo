@@ -143,7 +143,7 @@ jobs:
           cores: 4
           ram-size: 6144M
           disk-size: 8G
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back virtualscene
           script: node mobile/e2e/run.mjs android apk/*.apk
       - uses: actions/upload-artifact@v4
         if: always()

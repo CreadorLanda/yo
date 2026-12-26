@@ -16,7 +16,7 @@ export class Written {
   private clock_: HTMLElement | null = null;
   private title_: HTMLElement | null = null;
   private list: HTMLElement | null = null;
-  private readonly arrows = new Map<string, { el: HTMLElement; at: [number, number, number]; look?: string }>();
+  private readonly arrows = new Map<string, { el: HTMLElement; at: [number, number, number]; look?: string; words: string }>();
   private readonly tags = new Set<Tag>();
   private readonly wipe_: HTMLElement;
   private out: HTMLElement | null = null;
@@ -52,8 +52,12 @@ export class Written {
     const [long, all] = [Math.max(1, ...words.split(/\s/).map((w) => w.length)), words.length];
     b.style.setProperty('--zw-big', String(Math.max(0.42, Math.min(1, 13 / long, all > 20 ? 27 / all : 14 / Math.max(1, all)))));
     if (small) el('span', '', it, small);
+    this.root.classList.toggle('ends', high);
     this.tell(small ? `${words}. ${small}` : words);
-    setTimeout(() => this.away(it), seconds * 1000);
+    setTimeout(() => {
+      this.away(it);
+      if (this.title_ === it) this.root.classList.remove('ends');
+    }, seconds * 1000);
   }
   message(words: string, seconds: number) {
     while (this.news.children.length > 1) this.news.firstElementChild!.remove();
@@ -65,6 +69,8 @@ export class Written {
   count(left: number) {
     this.root.querySelector('.zw-three')?.remove();
     const it = el('div', 'zw-three', this.root, left ? String(left) : this.pt ? 'Já!' : 'Go!');
+    // What there is to do is read while it counts: the number stays under it, however large the letters are.
+    if (this.news.childElementCount) it.style.top = `max(30%, ${Math.round(this.news.getBoundingClientRect().bottom - this.root.getBoundingClientRect().top)}px)`;
     this.tell(it.textContent!);
     setTimeout(() => it.remove(), 960);
   }
@@ -144,17 +150,17 @@ export class Written {
       this.arrows.delete(id);
       return;
     }
-    if (was && was.look === to.look) {
+    if (was && was.look === to.look && was.words === to.words) {
       was.at = to.at;
       return;
     }
-    // Somebody who made themselves anew has another face.
+    // It says something else now, or whom it is about has another face.
     was?.el.remove();
     const it = el('div', 'zw-arrow', this.root);
     it.innerHTML = glyph('arrow');
     if (face) this.portrait(el('i', '', it), null, face);
     if (to.words) el('span', '', it, to.words);
-    this.arrows.set(id, { el: it, at: to.at, look: to.look });
+    this.arrows.set(id, { el: it, at: to.at, look: to.look, words: to.words });
   }
   /** The picture closes on the person and opens again. */
   wipe() {

@@ -24,7 +24,17 @@ type Goal = {
   face?: V3 | string | null;
   j?: number;
 };
-const isGoal = (v: unknown): v is Goal => typeof v === 'object' && v !== null && typeof (v as Goal).n === 'number';
+/** What another phone says that they are to do, as far as it can be read. */
+function readGoal(v: unknown): Goal | null {
+  if (typeof v !== 'object' || v === null) return null;
+  const { n, d, ok, to, w, run, near, by, face, j } = v as Record<string, unknown>;
+  const count = (k: unknown) => (typeof k === 'number' && Math.abs(k) < 1e9 ? k : undefined);
+  const place = (k: unknown) => (Array.isArray(k) && k.length === 3 && k.every((x) => typeof x === 'number' && Math.abs(x) < 1e4) ? (k as unknown as V3) : undefined);
+  const text = (k: unknown) => (typeof k === 'string' ? k.slice(0, 80) : undefined);
+  const many = count(n);
+  if (many === undefined) return null;
+  return { n: many, d: count(d), ok: ok ? 1 : ok === 0 ? 0 : undefined, to: place(to), w: text(w), run: run ? 1 : undefined, near: count(near), by: text(by), face: face === null ? null : (place(face) ?? text(face)), j: count(j) };
+}
 
 /** Squares of the way are this wide. */
 const CELL = 0.6;
@@ -102,8 +112,9 @@ export class Robot extends Somebody implements Bot {
 
   // ---- what the game does with them
 
-  told(v: unknown) {
-    if (!isGoal(v)) return;
+  told(said: unknown) {
+    const v = readGoal(said);
+    if (!v) return;
     const was = this.goal;
     this.goal = v;
     if (v.j !== was.j && v.j !== undefined) this.hop = 0.25;

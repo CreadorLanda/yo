@@ -166,7 +166,7 @@ export interface Air {
   drop(): void;
 }
 
-export type Puff = 'dust' | 'splash' | 'sparkle' | 'confetti' | 'smoke' | 'leaves' | 'ring' | 'hit' | 'petals' | 'bubbles' | 'birds';
+export type Puff = 'dust' | 'splash' | 'sparkle' | 'confetti' | 'smoke' | 'leaves' | 'ring' | 'hit' | 'petals' | 'bubbles' | 'birds' | 'wind';
 export interface Effects {
   readonly node: Node3;
   /** A burst of something. `color` is one of the kit, of the theme or `#RRGGBB`; `much` is 1 for the usual. */

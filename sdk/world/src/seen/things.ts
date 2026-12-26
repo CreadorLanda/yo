@@ -1,4 +1,4 @@
-import { BatchedMesh, Box3, BufferAttribute, Color, Group, Matrix3, Matrix4, Sphere, Vector3, Vector4, type BufferGeometry, type PerspectiveCamera } from 'three';
+import { BatchedMesh, Box3, BufferAttribute, BufferGeometry, Color, Frustum, Group, Matrix3, Matrix4, Sphere, Vector3, Vector4, type PerspectiveCamera } from 'three';
 import type { Chosen, Made, Piece, Surface } from '../piece.ts';
 import type { Detail, Lamp, Placed, Things } from '../seen.ts';
 import { fewer } from './fewer.ts';
@@ -14,14 +14,25 @@ const wayOf = (s: Surface): Way => (s === 'leaf' || s === 'glass' || s === 'fall
  * From how many times its own size away something is drawn with fewer triangles, by detail: first the shape that was made
  * for it, and then two that are made out of that one. And from where it is not drawn.
  */
-const NEAR = [
+export const NEAR = [
   [2.4, 6, 14],
   [2.6, 6.4, 16],
   [2.9, 7, 18],
   [3.2, 7.4, 19],
 ];
-/** How large the cells are for the last two, for a thing whose size is 1: about two points of a picture, there. */
-const CELLS = [0.1, 0.21];
+/** What is small has few triangles, and is whole from further away: a coin, a ball, a lamp. */
+export const SMALL = 1.2;
+export const LONGER = [1.8, 1.25, 1];
+/** How large the cells are for the last two, for a thing whose size is 1: few enough that nobody sees a corner of what is round, there. */
+const CELLS = [0.055, 0.16];
+/**
+ * How many triangles of things are in the picture at the most, by detail. In a world with more of them than that, coarser
+ * shapes begin nearer, and what is small goes sooner: that is what gives way first, and far from the eye it is hardly seen.
+ */
+const FULL = [60e3, 100e3, 150e3, 230e3];
+const CLOSEST = 0.4;
+/** How many shapes go out at once, and in how many seconds. */
+const PAST = { most: 28, lasts: 0.35 };
 const GONE = [60, 90, 130, 170];
 
 const [M, T, V, S, B, O] = [new Matrix4(), new Matrix4(), new Vector3(), new Sphere(), new Box3(), new Vector4()];
@@ -166,7 +177,13 @@ export class WorldThings implements Things {
   /** Those with a part that turns by itself. */
   private readonly wheels = new Set<Thing>();
   private turn = 0;
+  /** Shapes that something had a moment ago. Each goes away over the one that is there now, and nobody sees the change. */
+  private readonly past: { it: Thing; part: Part; id: number; from: number }[] = [];
   private how: Detail = 3;
+  /** 1, and less when there is too much in the picture. */
+  private room = 1;
+  private seen = 0;
+  private readonly view = new Frustum();
   constructor(readonly light: WorldLight) {}
 
   private pool(way: Way | 'ghost', still: boolean): Pool {
@@ -236,8 +253,7 @@ export class WorldThings implements Things {
       const { way, turns } = form;
       const pool = this.pool(ghost && way !== 'glass' && way !== 'falls' ? 'ghost' : way, !it.moves && !turns);
       const g = this.shape(form, it.model, it.level);
-      if (ghost) whole(g, 'leaf');
-      const id = pool.put(pool.shape(g));
+      const id = pool.put(pool.shape(ghost ? asLeaf(g) : g));
       pool.mesh.setMatrixAt(id, it.at);
       if (it.hidden) pool.mesh.setVisibleAt(id, false);
       it.parts.push({ form, turns, pool, id });
@@ -266,7 +282,34 @@ export class WorldThings implements Things {
     for (const l of it.lamps) l.it.drop();
   }
 
+  private goes(it: Thing, part: Part, was: BufferGeometry, t: number) {
+    if (this.past.length >= PAST.most || part.form.way === 'glass' || part.form.way === 'falls') return;
+    const pool = this.pool('ghost', false);
+    const id = pool.put(pool.shape(asLeaf(was)));
+    this.past.push({ it, part, id, from: t });
+    this.fades(t);
+  }
+  private fades(t: number) {
+    const { past } = this;
+    if (!past.length) return;
+    const pool = this.pool('ghost', false);
+    for (let k = past.length - 1; k >= 0; k--) {
+      const { it, part, id, from } = past[k];
+      const left = 1 - (t - from) / PAST.lasts;
+      if (left > 0 && left <= 1 && !it.hidden && it.there === 1 && it.parts.includes(part)) {
+        part.pool.mesh.getMatrixAt(part.id, M);
+        pool.mesh.setMatrixAt(id, M);
+        pool.mesh.setColorAt(id, O.set(it.rgb.r, it.rgb.g, it.rgb.b, own(it.seed, Math.min(0.99, left), it.light)));
+        continue;
+      }
+      pool.take(id);
+      past[k] = past[past.length - 1];
+      past.pop();
+    }
+  }
+
   update(t: number, camera: PerspectiveCamera) {
+    this.fades(t);
     for (const it of this.wheels) if (!it.hidden) it.turn(t);
     // A few of them in each picture: nobody sees that a tree far away waits three pictures for its leaves.
     const { all, how } = this;
@@ -274,21 +317,37 @@ export class WorldThings implements Things {
     // A long lens brings things nearer.
     const lens = Math.tan((camera.fov * Math.PI) / 360) / 0.55;
     const step = Math.max(1, Math.ceil(all.length / 400));
+    if (this.turn % step === 0) {
+      const over = this.seen / FULL[how];
+      if (over > 1) this.room = Math.max(CLOSEST, this.room * Math.max(0.8, over ** -0.5));
+      else if (over < 0.75) this.room = Math.min(1, this.room * 1.03);
+      this.seen = 0;
+    }
+    this.view.setFromProjectionMatrix(M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (let i = this.turn % step; i < all.length; i += step) {
       const it = all[i];
-      const far = (it.middle.distanceTo(eye) * lens) / it.r;
+      const off = (it.middle.distanceTo(eye) * lens) / it.r;
+      // What is right in front of the eye never gives way.
+      const [least] = NEAR[how];
+      const far = off > least ? least + (off - least) / this.room : off;
       // It goes to a finer shape a little later than it left it, so that nothing goes back and forth.
       let level = 0;
-      for (const [k, from] of NEAR[how].entries()) if (far > from * (it.level > k ? 0.93 : 1)) level = k + 1;
+      for (const [k, from] of NEAR[how].entries()) if (far > from * (it.r < SMALL ? LONGER[k] : 1) * (it.level > k ? 0.93 : 1)) level = k + 1;
       const hidden = far > GONE[how] * (it.hidden ? 0.95 : 1);
       if (level !== it.level) {
+        const was = it.level;
         it.level = level;
         for (const p of it.parts) {
           const g = this.shape(p.form, it.model, level);
+          // The first pictures of a world only find out how far everything is.
+          if (was < 3 && level < 3 && it.there === 1 && this.turn > 12) this.goes(it, p, this.shape(p.form, it.model, was), t);
           // What is seen through is drawn as leaves are, and every shape in that call has what they have.
-          p.pool.mesh.setGeometryIdAt(p.id, p.pool.shape(it.there < 1 ? whole(g, 'leaf') : g));
+          p.pool.mesh.setGeometryIdAt(p.id, p.pool.shape(it.there < 1 ? asLeaf(g) : g));
         }
       }
+      S.center.copy(it.middle);
+      S.radius = it.r;
+      if (!hidden && this.view.intersectsSphere(S)) for (const p of it.parts) this.seen += this.shape(p.form, it.model, level).getIndex()!.count / 3;
       if (hidden !== it.hidden) {
         it.hidden = hidden;
         for (const p of it.parts) p.pool.mesh.setVisibleAt(p.id, !hidden);
@@ -415,6 +474,22 @@ function whole(g: BufferGeometry, surface: Surface): BufferGeometry {
   g.setAttribute('color', new BufferAttribute(C, 4, true));
   g.setAttribute('more', new BufferAttribute(W, 4, true));
   return g;
+}
+
+/**
+ * What is seen through is drawn as leaves are, and every shape in that call has a `cut`. The shape itself stays as it is: it is
+ * also in the call of what is hard, where all of them have the same or none is drawn.
+ */
+const LEAVES = new WeakMap<BufferGeometry, BufferGeometry>();
+function asLeaf(g: BufferGeometry): BufferGeometry {
+  if (g.getAttribute('cut')) return g;
+  let it = LEAVES.get(g);
+  if (it) return it;
+  it = new BufferGeometry();
+  for (const [name, a] of Object.entries(g.attributes)) it.setAttribute(name, a);
+  it.setIndex(g.getIndex());
+  LEAVES.set(g, whole(it, 'leaf'));
+  return it;
 }
 
 /** Many shapes in one. */

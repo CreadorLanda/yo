@@ -19,6 +19,12 @@
  */
 using Colour = std::array<int, 3>;
 static const Colour kRed{200, 40, 20}, kGreen{20, 180, 60}, kBlue{30, 50, 220}, kGrey{120, 120, 120};
+/**
+ * The same in `known.mp4`, whose file says that its red, green and blue are those of old television (SMPTE-C). An iPhone
+ * brings them to the ones of a screen, where that green has more red in it: 48 and not 20. Worked out by hand from the
+ * places of the two in CIE 1931. An Android leaves them as they are written.
+ */
+static const Colour kFilmRed{195, 49, 18}, kFilmGreen{48, 177, 59}, kFilmBlue{40, 58, 221};
 
 static std::string programOf(const std::string &sksl) { return "zwo.lens 1 0 0\nstage through\nlook image image\nsksl " + std::to_string(sksl.size()) + "\n" + sksl + "\nend\n"; }
 /** Red becomes blue and blue red. */
@@ -93,8 +99,8 @@ static Colour grey(int v) { return {v, v, v}; }
   XCTAssertEqualWithAccuracy(out.durationMs, 2500, 70);
   XCTAssertFalse(out.silent);
   AVAsset *asset = [AVURLAsset assetWithURL:out.url];
-  [self frameOf:asset at:0.7 is:{swapped(kRed), swapped(kGreen), swapped(kBlue), grey(80)}];
-  [self frameOf:asset at:2.3 is:{swapped(kRed), swapped(kGreen), swapped(kBlue), grey(200)}];
+  [self frameOf:asset at:0.7 is:{swapped(kFilmRed), swapped(kFilmGreen), swapped(kFilmBlue), grey(80)}];
+  [self frameOf:asset at:2.3 is:{swapped(kFilmRed), swapped(kFilmGreen), swapped(kFilmBlue), grey(200)}];
   AVAssetTrack *sound = [asset tracksWithMediaType:AVMediaTypeAudio].firstObject;
   const auto *how = CMAudioFormatDescriptionGetStreamBasicDescription((__bridge CMFormatDescriptionRef)sound.formatDescriptions.firstObject);
   XCTAssertEqual(how->mFormatID, kAudioFormatMPEG4AAC);
@@ -113,8 +119,25 @@ static Colour grey(int v) { return {v, v, v}; }
   XCTAssertEqual(out.height, 320);
   XCTAssertEqualWithAccuracy(out.durationMs, 1500, 70);
   AVAsset *asset = [AVURLAsset assetWithURL:out.url];
-  [self frameOf:asset at:0.1 is:{swapped(kRed), swapped(kGreen), swapped(kBlue), grey(80)}];
+  [self frameOf:asset at:0.1 is:{swapped(kFilmRed), swapped(kFilmGreen), swapped(kFilmBlue), grey(80)}];
   XCTAssertEqual([asset tracksWithMediaType:AVMediaTypeAudio].count, 0u);
+}
+
+/** The first export of a run once took 25 seconds in the simulator, and the ones after it one. Twice the same tells whether it is being the first that takes so long, or the export. */
+- (void)testHowLongAStretchTakes {
+  double last = 0;
+  for (int i = 0; i < 2; i++) {
+    const CFTimeInterval from = CACurrentMediaTime();
+    XCTAssertNotNil([self export:^(ZwoLensExport *e) {
+      e.startMs = 500;
+      e.endMs = 2000;
+      e.most = 180;
+      e.muted = YES;
+    }]);
+    last = CACurrentMediaTime() - from;
+    NSLog(@"ZWO TOOK a stretch, time %d: %.2f s", i + 1, last);
+  }
+  XCTAssertLessThan(last, 5);
 }
 
 - (void)testItStopsWhenNobodyWantsIt {

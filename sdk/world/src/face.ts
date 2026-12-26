@@ -23,6 +23,8 @@ export interface Face {
   /** `near`: metres from which it is no longer heard. Without `at`, it is in the head of whoever plays. */
   sound(name: string, how?: { at?: V3; on?: Item; near?: number; loud?: number; pitch?: number; loop?: boolean }): Playing;
   music(file: string | null, loud: number): void;
+  /** What a game puts its own sounds in, once there may be any. */
+  readonly audio: { context: AudioContext; out: AudioNode } | null;
   haptic(kind: 'light' | 'firm' | 'win'): void;
   shake(much: number): void;
   /** The short way between falling and being back. */
@@ -49,7 +51,7 @@ export interface Face {
   button(id: string, how: { words: string; icon?: string; key?: string; ready: boolean } | null): void;
   phrases(all: readonly string[]): void;
   /** Whoever won, in their order, looking that way. Null when it is over. */
-  podium(who: readonly Somebody[] | null, turn: number): void;
+  podium(who: readonly Somebody[] | null, turn: number, words?: { big: string; small: string } | null): void;
   sky(sky: Sky & { look: SkyLook }): void;
   /** A small picture of the face of somebody who looks like that. */
   portrait(look: string): Promise<string>;
@@ -92,5 +94,6 @@ export const NOBODY: Face = {
   podium: nothing,
   sky: nothing,
   portrait: async () => '',
+  audio: null,
   land: nothing,
 };

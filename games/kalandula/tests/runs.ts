@@ -40,5 +40,6 @@ export async function runs(phone: Phone, wait: Test['wait'], way: 'via' | 'atalh
       return { seconds, falls, up: false, where: [...where, `${k}: ${(e as Error).message}`] };
     }
   }
+  phone.stop();
   return { seconds: me.get('ms') / 1000 || seconds, falls, up: me.get('ms') > 0, where };
 }

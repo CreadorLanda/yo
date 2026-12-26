@@ -9,6 +9,7 @@ import { mend } from '../mend.ts';
 import type { Run } from '../run.ts';
 import { teamOn } from '../server.ts';
 import type { Finding } from '../types.ts';
+import { lookAtWorlds } from '../world-kit.ts';
 import { buildFor } from './build.ts';
 import { sayFindings } from './say-findings.ts';
 
@@ -27,12 +28,13 @@ export async function findingsOf(
   built: Awaited<ReturnType<typeof buildFor>>['built'];
 }> {
   const { project, built } = await buildFor(run, how);
+  const worlds = await lookAtWorlds(project);
   const checker = new Checker();
   const as = { team: await teamOn(apiOf(run.flags.api, run.w), built.manifest?.id), public: how.public };
   try {
     const report = await checker.check(built.kind, built.files, as);
     if (project.how !== 'build' || !report.findings.some((f) => f.line && !f.path.endsWith('.json')))
-      return { findings: report.findings, report, project, built };
+      return { findings: [...report.findings, ...worlds], report, project, built };
     const builder = builderOf(project, { dev: true }, run.w);
     const open = await builder.build();
     await builder.close();
@@ -47,7 +49,7 @@ export async function findingsOf(
       const library = spot && libraryOf(spot.file);
       return library ? { ...f, library } : spot ? { ...f, spot } : f;
     });
-    return { findings, report, project, built };
+    return { findings: [...findings, ...worlds], report, project, built };
   } finally {
     await checker.close();
   }

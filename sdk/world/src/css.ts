@@ -3,7 +3,7 @@
  * little of the world seen through them. Everything grows with the letters that the person likes.
  */
 export const CSS = `
-.zw{position:fixed;inset:0;top:0;left:0;right:0;bottom:0;overflow:hidden;pointer-events:none;font:600 calc(15px * var(--zwo-letters,1))/1.25 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:var(--zwo-ink);-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;touch-action:none;contain:strict;--in:cubic-bezier(.2,1.3,.4,1);--out:cubic-bezier(.4,0,.7,.3)}
+.zw{position:fixed;inset:0;top:0;left:0;right:0;bottom:0;overflow:hidden;pointer-events:none;font:600 calc(15px * var(--zwo-letters,1))/1.25 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:var(--zwo-ink);-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;touch-action:none;contain:strict;--zw-l:min(1.3,var(--zwo-letters,1));--in:cubic-bezier(.2,1.3,.4,1);--out:cubic-bezier(.4,0,.7,.3)}
 .zw *{box-sizing:border-box;margin:0}
 .zw svg{width:1.6em;height:1.6em;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;display:block;flex:none}
 .zw-b{font:inherit;color:inherit;border:0;background:none;padding:0;pointer-events:auto;touch-action:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
@@ -11,11 +11,6 @@ export const CSS = `
 .zw [hidden]{display:none!important}
 .zw-touch{position:absolute;inset:0;top:0;left:0;right:0;bottom:0;pointer-events:auto;touch-action:none}
 .zw-pill{background:var(--zw-glass);border-radius:999px;box-shadow:0 1px 0 var(--zw-shine) inset,0 6px 18px var(--zw-dusk)}
-
-/* Chrome 83 knows no gap in a row of boxes, so what stands beside something keeps away by itself. */
-.zw-act>*+*,.zw-list li>*+*{margin-left:8px}
-.zw-count>*+*{margin-left:6px}
-.zw-says>*+*,.zw-news>*+*,.zw-head>*+*{margin-top:8px}
 
 /* Chrome 83 knows no gap in a row of boxes, so what stands beside something keeps away by itself. */
 .zw-act>*+*,.zw-list li>*+*{margin-left:8px}
@@ -59,22 +54,25 @@ export const CSS = `
 .zw.fan .zw-act{visibility:hidden}
 .zw-top{display:flex;flex-wrap:wrap;align-items:center;min-height:46px;padding-right:48px;margin-bottom:-8px}
 .zw-top>*{margin:0 8px 8px 0}
-.zw-count{display:flex;align-items:center;height:calc(16px + 20px * var(--zwo-letters,1));padding:0 13px 0 9px;font-variant-numeric:tabular-nums;font-size:calc(17px * var(--zwo-letters,1));font-weight:750}
+.zw-count{display:flex;align-items:center;height:calc(16px + 20px * var(--zw-l));padding:0 13px 0 9px;font-variant-numeric:tabular-nums;font-size:calc(17px * var(--zw-l));font-weight:750}
 .zw-count svg{color:var(--zw-gold);width:1.4em;height:1.4em;stroke-width:2.300}
 .zw-count.up b{animation:zw-up .42s var(--in)}
 .zw-count b{display:inline-block;font-weight:750}
 .zw-count small{font-size:.72em;font-weight:600;opacity:.72}
-.zw-clock{font-variant-numeric:tabular-nums;font-size:calc(19px * var(--zwo-letters,1));font-weight:800;padding:0 14px;height:calc(16px + 20px * var(--zwo-letters,1));display:flex;align-items:center}
+.zw-clock{font-variant-numeric:tabular-nums;font-size:calc(19px * var(--zw-l));font-weight:800;padding:0 14px;height:calc(16px + 20px * var(--zw-l));display:flex;align-items:center}
 .zw-clock.soon{background:var(--zwo-main);color:var(--zwo-on-main);animation:zw-beat 1s infinite}
 .zw-news{align-self:stretch;display:flex;flex-direction:column;align-items:center;padding:0 8px}
 .zw-news p{padding:calc(4px + 5px * var(--zwo-letters,1)) 18px;border-radius:calc(20px * var(--zwo-letters,1));text-align:center;max-width:min(420px,100%);animation:zw-drop .34s var(--in);font-size:calc(16px * var(--zwo-letters,1))}
 .zw .bye{animation:zw-bye .22s var(--out) forwards}
 .zw-title{position:absolute;left:0;right:0;top:27%;text-align:center;padding:0 24px;color:#fff;text-shadow:0 2px 3px rgba(12,8,30,.38),0 6px 26px rgba(12,8,30,.42);animation:zw-title .5s var(--in)}
+/* Who won is said where the numbers were. */
+.zw-head{transition:opacity .24s}
+.zw.ends .zw-head{opacity:0}
 .zw-title.high{top:calc(max(20px,var(--zwo-top,0px) + 14px) + 9%)}
 .zw-title b{display:block;font-size:calc(min(46px,12vw) * var(--zw-big,1));line-height:1.06;font-weight:800;letter-spacing:-.025em;text-wrap:balance}
 .zw-title span{display:block;margin-top:8px;font-size:calc(18px * var(--zwo-letters,1));font-weight:650}
 .zw-three{position:absolute;left:0;right:0;top:30%;text-align:center;font-size:132px;line-height:1;font-weight:850;letter-spacing:-.05em;color:#fff;text-shadow:0 3px 4px rgba(12,8,30,.35),0 10px 40px rgba(12,8,30,.45);animation:zw-three .95s both}
-.zw-list{border-radius:16px;padding:7px 5px;min-width:128px;font-size:calc(14px * var(--zwo-letters,1));list-style:none}
+.zw-list{border-radius:16px;padding:7px 5px;min-width:128px;font-size:calc(14px * var(--zw-l));list-style:none}
 .zw-list li{display:flex;align-items:center;padding:3px 9px;border-radius:10px}
 .zw-list li.me{background:var(--zw-veil)}
 .zw-list i{width:26px;height:26px;margin:-1px 0;border-radius:50%;flex:none;overflow:hidden;padding:2px}

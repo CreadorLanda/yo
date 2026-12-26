@@ -1,9 +1,13 @@
 import { afterAll, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { writeWorld } from '../../../world/src/format.ts';
 import { DIST } from '../../src/places.ts';
+import { filesOf, templates } from '../../src/templates.ts';
 import { isOfWorld, runNodeTests } from '../../src/test/mods.ts';
+import { lookAt } from '../../src/world/check.ts';
+import { Doc } from '../../src/world/doc.ts';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'zwo-cli-world-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -53,3 +57,31 @@ test('is wrong', () => {
   },
   60_000,
 );
+
+/** Each small game of the templates, made as `zwo new` makes it, passes the tests that go with it. */
+for (const it of templates().filter((t) => t.engine === 'three' && t.name.startsWith('world')))
+  test.skipIf(!built)(
+    `the template ${it.name} is played from end to end`,
+    async () => {
+      const root = path.join(dir, it.name);
+      for (const [at, from] of filesOf(it)) {
+        mkdirSync(path.dirname(path.join(root, at)), { recursive: true });
+        copyFileSync(from, path.join(root, at));
+      }
+      mkdirSync(path.join(root, 'node_modules'));
+      symlinkSync(path.join(import.meta.dir, '../../../world/node_modules/three'), path.join(root, 'node_modules/three'));
+      const files = readdirSync(path.join(root, 'tests')).map((f) => path.join(root, 'tests', f));
+      expect(files).toHaveLength(1);
+      const results = await runNodeTests({ root, files, told: () => {} });
+      expect(results.length).toBeGreaterThan(0);
+      expect(results.filter((r) => r.how !== 'passed').map((r) => [r.name, r.error?.message])).toEqual([]);
+      if (!it.world) return;
+      const file = path.join(root, it.world);
+      expect(await lookAt(readFileSync(file, 'utf8'), it.world)).toEqual([]);
+      // Whoever opens it in the editor and changes nothing leaves it as it is.
+      const doc = new Doc(readFileSync(file, 'utf8'));
+      expect(writeWorld(doc.world)).toBe(doc.disk);
+      expect(existsSync(path.join(import.meta.dir, `../../studio/world/begins/${it.name}.webp`))).toBe(true);
+    },
+    120_000,
+  );

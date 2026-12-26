@@ -107,6 +107,8 @@ export class Table {
     const was = this.host;
     it.down = this.now() + seconds * 1000;
     this.others(it).forEach((s) => this.post(s, [['out', it.id, true], ...(this.host === was ? [] : [['host', this.host]])], it));
+    // Whoever fell knows of nobody who decides, but alone: there is nobody else then.
+    if (it.seat !== null && this.others(it).some((s) => s.seat !== null)) it.hear([['host', null]]);
   }
 
   private do(it: Seat, ops: Op[]) {

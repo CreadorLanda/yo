@@ -149,7 +149,7 @@ func TestOurOwn(t *testing.T) {
 			t.Errorf("%s is %d bytes: it is downloaded on a phone's data", g.ID, g.Size)
 		}
 	}
-	if strings.Join(ids, " ") != "papagaio trumuno" {
+	if strings.Join(ids, " ") != "kalandula papagaio trumuno" {
 		t.Errorf("%v", ids)
 	}
 	if _, err := json.Marshal(lib.Games()); err != nil {
