@@ -529,13 +529,12 @@ export function colorsOf(look: PersonLook): Colors {
 const BONE_WHITE = lch(0.945, 0.018, 88);
 const DARK = lch(0.29, 0.02, 280);
 
-/** Everybody is made here: what they are, what they have on, and how much of it is seen from where we are. */
-export function makeBody(look: PersonLook, detail: 0 | 1, fine = 1): BufferGeometry {
+/** Everybody is made here: what they are, what they have on, and how much of it is seen from where we are. `only`: the head on its shoulders. */
+export function makeBody(look: PersonLook, detail: 0 | 1, fine = 1, only?: 'head'): BufferGeometry {
   const t = new Tailor(detail === 1, fine);
   const c = colorsOf(look);
   head(t, look, c);
-  const legs = bottom(t, look, c);
-  shoes(t, look, c, legs);
+  if (!only) shoes(t, look, c, bottom(t, look, c));
   top(t, look, c);
   return t.done();
 }

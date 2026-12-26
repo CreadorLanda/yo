@@ -1,7 +1,9 @@
 import { expect, test } from 'bun:test';
-import { HAIRS, readLook } from '../src/look';
+import { MeshBasicMaterial, PerspectiveCamera, type BufferGeometry } from 'three';
+import { HAIRS, readLook, writeLook } from '../src/look';
 import { makeBody } from '../src/seen/body';
-import { bodiesOf } from '../src/seen/people';
+import type { WorldLight } from '../src/seen/light';
+import { bodiesOf, Crowd } from '../src/seen/people';
 import { bare, looksAt, RAYS } from './heads';
 
 const looks = HAIRS.map((it, hair) => ({ name: it.en, look: { ...readLook(''), hair, wear: 0 } })).slice(1);
@@ -31,3 +33,35 @@ test('from far away every hair is still as large as it is from near', () => {
     }
   }
 }, 60_000);
+
+test('a body is made again only when it looks different, and once a second at the most', () => {
+  const light = { surface: () => new MeshBasicMaterial(), shade: () => new MeshBasicMaterial(), shared: {}, color: () => [1, 1, 1] } as unknown as WorldLight;
+  const crowd = new Crowd(light, 2);
+  const mesh = (crowd as unknown as { mesh: { setGeometryAt(id: number, g: BufferGeometry): number } }).mesh;
+  const set = mesh.setGeometryAt.bind(mesh);
+  let made = 0;
+  mesh.setGeometryAt = (id, g) => {
+    made++;
+    return set(id, g);
+  };
+  const eye = new PerspectiveCamera();
+  const wait = (seconds: number) => {
+    for (let k = 0; k < seconds * 20; k++) crowd.update(crowd.time, 0.05, eye);
+  };
+  const look = readLook('');
+  const who = crowd.join(look);
+  const one = made;
+  expect(one).toBeGreaterThan(0);
+  // As when they sit down, or grow, or take something in their hands.
+  for (let k = 0; k < 30; k++) who.dress({ ...look });
+  wait(1.5);
+  expect(made).toBe(one);
+  // Thirty other shirts in three seconds, and what stays is the last one.
+  for (let k = 0; k < 60; k++) {
+    who.dress({ ...look, top: k % 5 });
+    wait(0.05);
+  }
+  expect(made / one).toBeLessThanOrEqual(5);
+  wait(1.2);
+  expect((who as unknown as { worn: string }).worn).toBe(writeLook({ ...look, top: 4 }));
+});

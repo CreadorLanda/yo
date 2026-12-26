@@ -17,7 +17,7 @@ import {
   Vector3,
   type PerspectiveCamera,
 } from 'three';
-import type { PersonLook } from '../look.ts';
+import { writeLook, type PersonLook } from '../look.ts';
 import type { Body, Detail, Mood, Move, Now, People } from '../seen.ts';
 import { BONES, colorsOf, HAIR, IS, makeBody, PRINT } from './body.ts';
 import { clothTexture, TILE } from './cloth.ts';
@@ -386,8 +386,27 @@ class Person implements Body {
     this.rig.onStep = (x, y, z, hard) => home.step?.(this, STEP.set(x, y, z), hard);
     this.dress(look);
   }
+  /** What they have on, as text, and when they put it on. */
+  private worn = '';
+  private since = -9;
+  /**
+   * A body is a lot of work, and all the pictures wait for it. So whoever looks the same is left as they are, and of many
+   * changes that come together only the last one is made, once a second at the most. In the mirror nobody waits.
+   */
   dress(look: PersonLook) {
     this.look = look;
+    if (this.home.only !== null) this.puts();
+    else this.changes();
+  }
+  /** Puts on what they should have on, if it is another thing and it is time. Answers whether there was anything to do. */
+  changes(): boolean {
+    if (this.home.time - this.since < 1 || writeLook(this.look) === this.worn) return false;
+    this.puts();
+    return true;
+  }
+  private puts() {
+    this.worn = writeLook(this.look);
+    this.since = this.home.time;
     this.home.wear(this);
   }
   show(now: Now) {
@@ -428,7 +447,7 @@ export class Crowd implements People {
     light: WorldLight,
     readonly most: number,
     /** Always drawn in this detail, whatever is far: for a picture of somebody, where a world of sizes would only take time to make. */
-    private readonly only: 0 | 1 | null = null,
+    readonly only: 0 | 1 | null = null,
   ) {
     this.data = new Float32Array(WIDE * most * 4);
     const t = (this.rowsOf = new DataTexture(this.data, WIDE, most, RGBAFormat, FloatType));
@@ -491,7 +510,7 @@ export class Crowd implements People {
   /** What they look like, from near and from far: two shapes, in the room that is theirs. */
   wear(it: Person) {
     const { mesh } = this;
-    if (this.only !== null) return this.wearOne(it, within(makeBody(it.look, this.only), WHOLE.points, WHOLE.corners, 0.012));
+    if (this.only !== null) return this.wearOne(it, within(makeBody(it.look, this.only, 1, this.part), WHOLE.points, WHOLE.corners, 0.012));
     const [near, far, mid, small] = bodiesOf(it.look);
     const { ids } = it;
     if (ids[0] < 0) {
@@ -569,8 +588,16 @@ export class Crowd implements People {
   private readonly first: { it: Person; far: number }[] = [];
   private room = 1;
 
+  /** For small pictures of a face, which have no legs in them. */
+  part: 'head' | undefined;
+  /** Seconds that they have been drawn for. */
+  time = 0;
+
   update(t: number, dt: number, camera: PerspectiveCamera) {
     const { data, mesh } = this;
+    this.time += dt;
+    // One body in each picture, when a whole room changes its clothes at once.
+    this.all.some((it) => it.changes());
     const g = this.blobs.geometry;
     const [at, how] = [g.getAttribute('at') as InstancedBufferAttribute, g.getAttribute('how') as InstancedBufferAttribute];
     let n = 0;
