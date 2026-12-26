@@ -14,6 +14,7 @@
 #include "include/core/SkCanvas.h"
 #include "include/core/SkColorSpace.h"
 #include "include/core/SkData.h"
+#include "include/core/SkM44.h"
 #include "include/core/SkPaint.h"
 #include "include/core/SkPixmap.h"
 #include "include/core/SkSamplingOptions.h"
@@ -72,6 +73,18 @@ sk_sp<SkRuntimeEffect> Card::own(const char *sksl) {
   auto &effect = own_[sksl];
   if (!effect) effect = SkRuntimeEffect::MakeForShader(SkString(sksl)).effect;
   return effect;
+}
+
+sk_sp<SkShader> Card::joined(sk_sp<SkShader> light, sk_sp<SkShader> colour, const Frame &frame) {
+  const float red = frame.matrix == 601 ? 0.299f : frame.matrix == 2020 ? 0.2627f : 0.2126f;
+  const float blue = frame.matrix == 601 ? 0.114f : frame.matrix == 2020 ? 0.0593f : 0.0722f;
+  SkRuntimeEffectBuilder b(own(kPlanes));
+  b.child("light") = std::move(light);
+  b.child("colour") = std::move(colour);
+  b.uniform("range") = frame.narrow ? SkV4{16 / 255.0f, 128 / 255.0f, 255 / 219.0f, 255 / 224.0f} : SkV4{0, 128 / 255.0f, 1, 1};
+  b.uniform("red") = SkV2{red, 2 * (1 - red)};
+  b.uniform("blue") = SkV2{blue, 2 * (1 - blue)};
+  return b.makeShader();
 }
 
 SkMatrix Card::placed(const std::array<float, 9> &p, float width, float height, const Frame &frame) {
@@ -270,7 +283,7 @@ bool Card::put(const Target &target) {
   SkPaint paint;
   paint.setBlendMode(SkBlendMode::kSrc);
   canvas->drawImage(seen_, -iw / 2, -ih / 2, SkSamplingOptions(SkFilterMode::kLinear), &paint);
-  context_->flushAndSubmit(surface.get());
+  context_->flushAndSubmit(surface.get(), target.wait ? GrSyncCpu::kYes : GrSyncCpu::kNo);
   return true;
 }
 

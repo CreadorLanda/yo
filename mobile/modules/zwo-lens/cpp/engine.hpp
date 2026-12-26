@@ -47,7 +47,7 @@ struct Frame {
   uint32_t texture = 0;
   bool external = true;
 
-  /** Metal: the planes of a pixel buffer, as id<MTLTexture>. One of colours, or one of light and one of colour. */
+  /** Metal: the planes of a pixel buffer of 8 bits, as id<MTLTexture>. One of colours, or one of light and one of colour. */
   std::array<void *, 2> planes{nullptr, nullptr};
   /** The light goes from 16 to 235, and not from 0 to 255. */
   bool narrow = false;
@@ -85,6 +85,8 @@ struct Target {
   bool mirrored = false;
   /** A quarter turn to the right, for an encoder that only takes what lies down. */
   bool turned = false;
+  /** Nothing goes on until the card is done, since somebody who knows nothing of the card looks at it next. */
+  bool wait = false;
 };
 
 class Engine {

@@ -1,0 +1,148 @@
+package expo.modules.zwolens
+
+import android.view.Surface
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.oney.WebRTCModule.EglUtils
+import com.oney.WebRTCModule.videoEffects.ProcessorProvider
+import com.oney.WebRTCModule.videoEffects.VideoEffectProcessor
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.webrtc.PeerConnectionFactory
+import org.webrtc.SurfaceTextureHelper
+import org.webrtc.VideoFrame
+import org.webrtc.VideoSink
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+
+/** With the classes of WebRTC itself around it, which count who holds a frame and complain when the count is wrong. */
+@RunWith(AndroidJUnit4::class)
+class LiveTest {
+  private val lens = "live-test"
+  private lateinit var camera: SurfaceTextureHelper
+  private lateinit var surface: Surface
+  private val out = LinkedBlockingQueue<VideoFrame>()
+  private lateinit var effect: VideoEffectProcessor
+
+  @Before
+  fun begin() {
+    PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(Known.context).createInitializationOptions())
+    camera = SurfaceTextureHelper.create("camera", EglUtils.getRootEglBaseContext())
+    // A camera that lies on its side, as they do.
+    camera.setTextureSize(WIDTH, HEIGHT)
+    camera.setFrameRotation(90)
+    surface = Surface(camera.surfaceTexture)
+    Live.begin(lens)
+    // As a track asks for it, by its name.
+    effect = VideoEffectProcessor(listOf(ProcessorProvider.getProcessor(lens)), camera)
+    effect.setSink(VideoSink { frame -> frame.retain(); out.add(frame) })
+    camera.startListening { frame -> effect.onFrameCaptured(frame) }
+  }
+
+  @After
+  fun end() {
+    camera.stopListening()
+    Live.end(lens)
+    surface.release()
+    camera.dispose()
+  }
+
+  private fun next(): VideoFrame {
+    val canvas = surface.lockCanvas(null)
+    Known.corners(canvas, WIDTH, HEIGHT)
+    surface.unlockCanvasAndPost(canvas)
+    return out.poll(10, TimeUnit.SECONDS) ?: throw AssertionError("no frame came out")
+  }
+
+  private fun wear(program: String) = Drawer.wear(lens, program, emptyArray(), floatArrayOf(), 0f)
+
+  /** As an encoder that works with the processor sees it. */
+  private fun colourOf(frame: VideoFrame, x: Int, y: Int): IntArray {
+    val i420 = frame.buffer.toI420()!!
+    val luma = i420.dataY.get(y * i420.strideY + x).toInt() and 255
+    val u = (i420.dataU.get(y / 2 * i420.strideU + x / 2).toInt() and 255) - 128
+    val v = (i420.dataV.get(y / 2 * i420.strideV + x / 2).toInt() and 255) - 128
+    i420.release()
+    val l = 1.164 * (luma - 16)
+    return intArrayOf((l + 1.596 * v).toInt(), (l - 0.392 * u - 0.813 * v).toInt(), (l + 2.017 * u).toInt()).map { it.coerceIn(0, 255) }.toIntArray()
+  }
+
+  @Test
+  fun aFrameGoesOutWithTheFilterAndStandingUp() {
+    wear(Known.SWAP)
+    val frame = next()
+    assertEquals("standing up", 0, frame.rotation)
+    assertEquals(HEIGHT to WIDTH, frame.buffer.width to frame.buffer.height)
+    // The camera had blue below on the left. A quarter to the right, it is above on the left, and red with the filter.
+    val (a, b, c, d) = Known.middles(HEIGHT, WIDTH).map { (x, y) -> colourOf(frame, x, y) }
+    Known.assertNear("above, left", a, intArrayOf(220, 50, 30), 16)
+    Known.assertNear("above, right", b, intArrayOf(20, 40, 200), 16)
+    Known.assertNear("below, left", c, Known.GREY, 16)
+    Known.assertNear("below, right", d, intArrayOf(60, 180, 20), 16)
+    frame.release()
+  }
+
+  @Test
+  fun withNothingOnItGoesByUntouched() {
+    val frame = next()
+    assertEquals("the very frame of the camera", 90, frame.rotation)
+    assertEquals(WIDTH to HEIGHT, frame.buffer.width to frame.buffer.height)
+    frame.release()
+  }
+
+  @Test
+  fun aHundredFramesLeaveNothingBehind() {
+    wear(Known.BESIDE)
+    repeat(100) {
+      // The filter comes off and on, as a finger does it.
+      if (it % 20 == 10) wear("") else if (it % 20 == 0) wear(if (it % 40 == 0) Known.SWAP else Known.BESIDE)
+      next().release()
+    }
+    assertEquals(0, Live.owed(lens))
+  }
+
+  @Test
+  fun anEncoderThatIsBehindDoesNotFillTheCard() {
+    wear(Known.SWAP)
+    val held = List(4) { next() }
+    assertTrue(held.all { it.rotation == 0 })
+    val fifth = next()
+    assertEquals("the fifth goes by without the filter", 90, fifth.rotation)
+    fifth.release()
+    held.forEach(VideoFrame::release)
+    next().let { assertEquals("and then it is on again", 0, it.rotation); it.release() }
+    assertEquals(0, Live.owed(lens))
+  }
+
+  @Test
+  fun aFrameThatIsStillOutOutlivesTheLive() {
+    wear(Known.SWAP)
+    val frame = next()
+    Live.end(lens)
+    assertNull("nobody has it any more", ProcessorProvider.getProcessor(lens))
+    Known.assertNear("it can still be looked at", colourOf(frame, HEIGHT / 4, WIDTH / 4), intArrayOf(220, 50, 30), 16)
+    frame.release()
+    // A track that still had it gets its frames as they come.
+    next().let { assertEquals(90, it.rotation); it.release() }
+    Live.begin(lens)
+    assertNotNull(ProcessorProvider.getProcessor(lens))
+  }
+
+  @Test
+  fun aFilterThatDoesNotCompileIsAsNone() {
+    wear(Known.programOf("half4 main(float2 at) { return nothing; }"))
+    val frame = next()
+    Known.assertNear("the picture as it is", colourOf(frame, HEIGHT / 4, WIDTH / 4).let { if (frame.rotation == 0) it else Known.BLUE }, Known.BLUE, 16)
+    frame.release()
+  }
+
+  private companion object {
+    const val WIDTH = 640
+    const val HEIGHT = 360
+  }
+}
