@@ -122,6 +122,7 @@ test('somebody climbs all the way up the islands, one jump after the other, and 
     for (let once = 0; once < 5 && !there; once++) {
       if (once && from) {
         const [x, y, z] = where(from.id);
+        yara.stop();
         world.me.put([x, y + 0.6, z], 0);
         await wait(0.5 + once * 0.35);
       }
@@ -130,7 +131,8 @@ test('somebody climbs all the way up the islands, one jump after the other, and 
       for (let k = 0; k < 240 && !there; k++) {
         const [me, goal] = [yara.at, where(to.id)];
         yara.go([goal[0], goal[1], goal[2]], 'run', 0.25);
-        const edge = !from ? far(me, goal) < wide[to.piece] + 2.2 : far(me, where(from.id)) > wide[from.piece] * (from.piece === 'island.wide' ? 0.86 : 0.35);
+        // The edge on the side of where they go, and not the one that they came over.
+        const edge = !from ? far(me, goal) < wide[to.piece] + 2.2 : far(me, where(from.id)) > wide[from.piece] * (from.piece === 'island.wide' ? 0.86 : 0.35) && far(me, goal) < far(where(from.id), goal);
         if (jumps && edge) {
           yara.jump(0.35);
           jumps = false;
