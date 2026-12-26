@@ -48,6 +48,7 @@ export function AboutGame({ game, from, visible, onClose, onBoard }: {
   const told: Row[] = [
     { icon: 'person-outline', text: t('webgames.told_name') },
     ...(from ? [{ icon: 'mail-open-outline', text: t('webgames.told_from', { name: from }) } as const] : []),
+    ...(game.seats > 1 ? [{ icon: 'people-outline', text: t('webgames.told_room') } as const] : []),
     { icon: 'color-palette-outline', text: t('webgames.told_theme') },
     { icon: 'bookmark-outline', text: t('webgames.told_kept') },
   ];

@@ -64,7 +64,7 @@ import { addOwnComment, countHeart, patchRoom, useLiveRoom } from '@/data/live-r
 import { useLiveViewers } from '@/data/live-store';
 import { isTableGame } from '@/data/play-list';
 import { useRoomFaces } from '@/data/play-media';
-import { refreshPlace, startPlace, usePlace } from '@/data/play-place';
+import { gameAt, refreshPlace, startPlace, usePlace } from '@/data/play-place';
 import { showToast } from '@/data/toast-store';
 import { t } from '@/i18n';
 
@@ -122,11 +122,12 @@ export function LiveStage({
   // the players' pictures and the board take the stage, and the live goes on
   // around them.
   const place = usePlace('live', liveId);
-  const faces = useRoomFaces(useRoomContext());
+  const media = useRoomContext();
+  const faces = useRoomFaces(media);
   const [picking, setPicking] = useState(false);
   const gamesButton = useRef<View>(null);
   const keyboard = useKeyboardState((k) => k.isVisible);
-  const game = !!place?.table;
+  const game = !!gameAt(place);
   useEffect(() => {
     void refreshPlace('live', liveId, publisher);
   }, [liveId, publisher]);
@@ -374,11 +375,12 @@ export function LiveStage({
           {room.myStage === 'invited' ? <StageInvite by={room.stageInviteBy} onAnswer={answerStage} /> : null}
 
           <View style={styles.fill} pointerEvents="box-none">
-            {place?.table ? (
+            {place && gameAt(place) ? (
               <PlaceTable
                 place={place}
                 me={me ?? ''}
                 media={faces}
+                room={media}
                 leastFaces={84}
                 onMyFace={publisher && !voiceMode ? toggleCamera : undefined}
               />
@@ -500,6 +502,10 @@ export function LiveStage({
           truths={false}
           place="live"
           onClose={() => setPicking(false)}
+          onPage={(game) => {
+            setPicking(false);
+            void startPlace('live', liveId, `web:${game.id}`).catch((e) => showToast(playError(e), 'error'));
+          }}
           onPick={(g) => {
             setPicking(false);
             if (isTableGame(g)) void startPlace('live', liveId, g).catch((e) => showToast(playError(e), 'error'));

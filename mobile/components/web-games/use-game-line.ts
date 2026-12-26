@@ -4,7 +4,7 @@ import { useWindowDimensions } from 'react-native';
 
 import type { FrameHandle } from '@/components/web-games/frame-props';
 import { ApiError } from '@/data/api/client';
-import { ask, shownTo } from '@/data/creations/grants';
+import { ask, may, setGrant, shownTo } from '@/data/creations/grants';
 import { gameInRoom } from '@/data/web-games/at-table';
 import { readScores, submitScore } from '@/data/web-games/boards';
 import { capsOf, gameBridge, restAfter, type Heard, type Hello } from '@/data/web-games/bridge';
@@ -145,6 +145,8 @@ export function useGameLine({ game, opened, insets, stopped, chatId, canSend, ot
       case 'player':
         return whoPlays(game.id);
       case 'join':
+        // Whoever came in by a table where somebody waits has said yes to it with that very touch.
+        if (others!.waiting && may(game.id, 'rooms') !== 'yes') setGrant(game.id, 'rooms', true);
         if (!(await ask(game.id, 'rooms')) || !(await others!.join())) return false;
         room.current?.join();
         return true;

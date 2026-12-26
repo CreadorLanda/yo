@@ -740,6 +740,12 @@ async function open() {
       mine = duel!.ids.indexOf(room!.me.id),
       won = side !== null && side === mine;
     setAt('rest');
+    // It closes on somebody happy, whatever the last ball did.
+    mode = 'mine';
+    m = shown = new Match(level);
+    m.cheer();
+    view.set(m);
+    stage = 0;
     card(side === null ? say.draw : won ? say.won : say.wonBy(nameOf(duel!.ids[side])), '');
     text('rematch', say.rematch);
     $('rematch').hidden = mine < 0;
@@ -748,12 +754,12 @@ async function open() {
       sound.goal();
       zwo.haptic('win');
     }
-    if (side !== null) view.fx.party(m.ball.p.x, 0.4, m.ball.p.z + 2.4);
     if (mine < 0 || told === duel!.k) return;
     told = duel!.k;
-    if (!zwo.can('leaderboard')) return;
-    const { k } = duel!;
-    void zwo.leaderboard.submit({ board: 'duel', score: capsOf(duel!, mine as 0 | 1) }).then((it) => {
+    const { k } = duel!,
+      score = capsOf(duel!, mine as 0 | 1);
+    if (!score || !zwo.can('leaderboard')) return;
+    void zwo.leaderboard.submit({ board: 'duel', score }).then((it) => {
       if (it?.rank && showing === -2 && duel?.k === k) text('place', say.place(it.rank));
     });
   };
@@ -812,7 +818,15 @@ async function open() {
     if (room.isHost) lead(dt);
     if (!duel) return;
     const next = over(duel) ? -2 : tryNo(duel);
-    if (next === showing) return;
+    if (next === showing) {
+      const h = next === -2 && stage === 0 && view.act.hero();
+      if (h) {
+        stage = 1;
+        view.film.go('joy');
+        if (winner(duel) !== null) view.fx.party(h.x, 0.4, h.z + 2.4);
+      }
+      return;
+    }
     behind += dt;
     // What is on is seen to its end, unless there is nothing on.
     if (rested || showing < 0 || behind > (root.dataset.at === 'watch' ? 0.7 : 5)) {

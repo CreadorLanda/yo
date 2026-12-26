@@ -51,7 +51,15 @@ export async function person(
 ) {
   // The scale is the browser's own too: when it is only emulated, a frame of another process (the
   // game) is given the size of the screen divided by it once more.
-  const chrome = await openChrome([`--accept-lang=${lang}`, `--force-device-scale-factor=${scale}`, '--allow-loopback-in-peer-connection', ...flags]);
+  const chrome = await openChrome([
+    `--accept-lang=${lang}`,
+    `--force-device-scale-factor=${scale}`,
+    // A LiveKit on this very machine, and a call with a made-up voice and picture.
+    '--allow-loopback-in-peer-connection',
+    '--use-fake-device-for-media-stream',
+    '--use-fake-ui-for-media-stream',
+    ...flags,
+  ]);
   const page = await chrome.page({ width, height, scale });
   const { cmd } = page;
   // The words and the hours of the app follow the browser, whatever machine this is.

@@ -367,7 +367,7 @@ export type PlayPlace = {
   id: string;
   can_run: boolean;
   can_sit: boolean;
-  table: PlayTable | null;
+  table: PlayTable | WebTable | null;
 };
 
 export type PlayMove = { type: string } & Record<string, unknown>;
@@ -414,9 +414,10 @@ export const removePerson = (id: string, user: string) => api.del<void>(`${table
 export const reportPerson = (id: string, user: string, reason: PlayReportReason, note = '') =>
   api.post<void>(`${table(id)}/report`, { user_id: user, reason, note });
 
-export const placeGame = (kind: PlaceKind, id: string) => api.get<PlayPlace>(`/api/play/places/${kind}/${id}`);
-export const openAtPlace = (kind: PlaceKind, id: string, game: GameId) =>
-  api.post<PlayPlace>(`/api/play/places/${kind}/${id}`, { game });
+export const placeGame = (kind: PlaceKind, id: string) => api.get<PlayPlace>(`/api/play/places/${kind}/${id}?web=1`);
+/** `game`: one of ours, or `web:` and the id of one that runs in a page. */
+export const openAtPlace = (kind: PlaceKind, id: string, game: string) =>
+  api.post<PlayPlace>(`/api/play/places/${kind}/${id}?web=1`, { game });
 /** Ends the game in a call or a live, for everyone in it. */
 export const closeTable = (id: string) => api.del<void>(table(id));
 
