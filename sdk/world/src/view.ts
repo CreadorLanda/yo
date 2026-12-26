@@ -313,6 +313,7 @@ export class View {
     this.ground?.update(t, dt, around, [...this.crowd.values()].map((c) => c.at), camera);
     this.things.update(t, camera);
     this.air.update(t, dt, camera);
+    this.effects.wet(eyes.glass);
     this.effects.update(t, dt, camera);
     this.gl.render(this.scene, camera);
   }

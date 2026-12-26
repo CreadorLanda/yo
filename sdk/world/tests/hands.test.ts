@@ -73,6 +73,20 @@ test('an edge that goes takes along whoever hangs from it', async () => {
   expect(Math.abs(y.me.at.x - from)).toBeGreaterThan(0.1);
 });
 
+test('nobody catches what flies by', async () => {
+  const y = await Yard.open();
+  y.mover((t) => ({ at: { x: Math.sin(t * 3) * 3, y: 1.1, z: 5 } }), [3, 1.5, 2]);
+  y.me.hands = true;
+  y.go(0.1);
+  // How fast it goes when they take hold of it.
+  let fast = 0;
+  y.go(3, (t) => {
+    if (!y.me.hangs) fast = Math.abs(Math.cos(y.t * 3) * 9);
+    else expect(fast).toBeLessThan(4);
+    return { z: 1, jump: t % 0.9 < 0.4 };
+  });
+});
+
 test('carried through the air, one goes over what is in the way and comes down on the place', async () => {
   const y = await Yard.open();
   y.box([0, 2, 5], [6, 2, 0.5]);
