@@ -16,7 +16,8 @@ const query = (of: Record<string, string | number | undefined>) => {
 
 export const getGalleryHome = () => api.get<unknown>('/api/creations/home');
 export const listGallery = (of: ListQuery) => api.get<unknown>(`/api/creations${query(of)}`);
-export const getCreation = (id: string) => api.get<unknown>(at(id));
+/** `build`: the version that a table began with, for whoever is at it. */
+export const getCreation = (id: string, build?: string) => api.get<unknown>(`${at(id)}${query({ build })}`);
 export const getCreator = (handle: string) => api.get<unknown>(`/api/creators/by/${encodeURIComponent(handle)}`);
 
 /** Adds one to a number. Nothing is kept of who said yes. */
