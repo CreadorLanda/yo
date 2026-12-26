@@ -36,7 +36,9 @@ Everything has a key, shown when you point at it. **Ctrl K** finds anything by i
 
 A 3D world is made with your hands. In **World**, at the top, you take pieces off a shelf and drop them, shape and paint the
 ground, choose the light, say what each thing does in sentences whose numbers you drag, and press **P** to fall into it.
-It shows how far a jump goes, says what nobody can get to, and puts it right with one touch. The phones change while you build.
+It shows how far a jump goes, says what nobody can get to, and puts it right with one touch. In **Rules** you say how one wins,
+with rounds, lives, teams and a podium, and no code. A project may have several worlds: the name at the bottom changes from one to
+another, and makes a new one, empty or out of a small game that is whole. The phones change while you build.
 
 What you are making decides what is there:
 
@@ -58,6 +60,8 @@ want. What can hardly be read is said, with the nearest colour that can. Each ch
 | | |
 |---|---|
 | `world` | an island in 3D with friends in it, made by hand; `zwo new my-island` makes one with that name |
+| `world-course`, `world-coins`, `world-race`, `world-village` | small 3D games that are whole already: an obstacle course, coins against the clock, buggies in a canyon, a village to be in |
+| `world-empty` | a 3D beach with nothing on it |
 | `canvas` | a game with one finger and no engine |
 | `phaser`, `three` | the same with an engine, in two and in three dimensions |
 | `together`, `turns` | games for friends: at the same time, or one after the other |

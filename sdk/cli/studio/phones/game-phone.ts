@@ -26,10 +26,10 @@ import { Table } from './table.ts';
 import { lookOf } from './themes.ts';
 
 /** What it asked of the person, by the number that it is answered with. */
-type Ask = { id: number; what: 'join' | 'invite' } | { id: number; what: 'share'; card: unknown };
+export type Ask = { id: number; what: 'join' | 'invite' } | { id: number; what: 'share'; card: unknown };
 
 /** A page of the game, from being given its address to being taken away. */
-type Frame = {
+export type Frame = {
   el: HTMLIFrameElement;
   round: Round;
   port: MessagePort | null;
@@ -80,6 +80,10 @@ addEventListener('message', (e) => {
  * it is drawn.
  */
 export class GamePhone extends Phone {
+  /** Where it sits when it plays with others. */
+  protected table: Table = table;
+  /** The files of worlds that its game said it has open. */
+  readonly follows = new Set<string>();
   private shown: Frame | null = null;
   private next: Frame | null = null;
   private times = 0;
@@ -109,8 +113,8 @@ export class GamePhone extends Phone {
     else if (next.lang !== before.lang || next.calm !== before.calm) this.again();
   }
   protected linked(reached: boolean): void {
-    table.link(this.id, this.set.get().net);
-    table.reach(this.id, reached);
+    this.table.link(this.id, this.set.get().net);
+    this.table.reach(this.id, reached);
   }
 
   /** Where the page of its game comes from, which is how the command line knows it. */
@@ -173,7 +177,7 @@ export class GamePhone extends Phone {
     this.now.set({ painted: frame.painted || !!old, trouble: null, asked: null });
     if (this.wasStopped) this.pause(frame, true);
     frame.waits.splice(0).forEach((it) => this.asks(frame, it));
-    if (table.has(this.id)) setTimeout(() => this.shown === frame && !frame.joined && table.leave(this.id), GETS_UP_AFTER);
+    if (this.table.has(this.id)) setTimeout(() => this.shown === frame && !frame.joined && this.table.leave(this.id), GETS_UP_AFTER);
   }
   private drop(frame: Frame | null): void {
     if (!frame) return;
@@ -189,10 +193,11 @@ export class GamePhone extends Phone {
   /** A word from the page itself, before it has a line of its own. */
   heardFrom(frame: Frame, data: unknown): void {
     if (typeof data !== 'object' || data === null) return;
-    const m = data as { studio?: string; type?: string; x?: number; y?: number; two?: boolean };
+    const m = data as { studio?: string; type?: string; x?: number; y?: number; two?: boolean; file?: string };
+    if (m.studio === 'follows') return void this.follows.add(String(m.file));
     if (m.studio === 'here') {
       this.tellWithin(frame);
-      for (const [file, text] of worldsNow()) frame.el.contentWindow?.postMessage({ studio: 'world', file, text }, '*');
+      for (const [file, text] of this.worlds()) frame.el.contentWindow?.postMessage({ studio: 'world', file, text }, '*');
       return;
     }
     if (m.studio === 'finger') return this.finger(frame, m as { type: 'start' | 'move' | 'end'; x: number; y: number; two: boolean });
@@ -240,7 +245,7 @@ export class GamePhone extends Phone {
       store: this.box.get().all,
     };
   }
-  private tell(frame: Frame | null, m: ToGame): void {
+  protected tell(frame: Frame | null, m: ToGame): void {
     frame?.port?.postMessage(m);
   }
   private tellTheme(): void {
@@ -249,6 +254,9 @@ export class GamePhone extends Phone {
   }
   private tellWithin(frame: Frame): void {
     frame.el.contentWindow?.postMessage({ studio: 'set', hands: hands.get().here ? 'give' : 'make', loud: this.loud }, '*');
+  }
+  protected worlds(): Iterable<[file: string, text: string]> {
+    return worldsNow();
   }
   override world(file: string, text: string): void {
     for (const f of [this.shown, this.next]) f?.el.contentWindow?.postMessage({ studio: 'world', file, text }, '*');
@@ -345,17 +353,17 @@ export class GamePhone extends Phone {
         return say(top(ask.board, this.id, ask.limit).map(({ rank, name, score, me }) => ({ rank, name, score, me })));
       case 'leave':
         frame.joined = false;
-        table.leave(this.id);
+        this.table.leave(this.id);
         return say(true);
       case 'join':
-        if (table.has(this.id) || together.get().yes || this.now.get().start?.room) return this.join(frame, id);
+        if (this.table.has(this.id) || together.get().yes || this.now.get().start?.room) return this.join(frame, id);
         return this.asks(frame, { id, what });
       default:
         return this.asks(frame, { id, what });
     }
   }
   /** Something that only the person can say yes to. One thing at a time, and somebody who said no is left alone for a while. */
-  private asks(frame: Frame, ask: Ask): void {
+  protected asks(frame: Frame, ask: Ask): void {
     if (frame === this.next) return void frame.waits.push(ask);
     const { id, what } = ask;
     const free = !this.now.get().asked && Date.now() >= this.refused.until;
@@ -387,7 +395,7 @@ export class GamePhone extends Phone {
     const { look, ...person } = await this.me();
     if (!look) return;
     if (this.now.get().draws) for (const f of [this.shown, this.next]) if (f) this.tell(f, { say: 'look', look });
-    table.named(this.id, { ...person, look });
+    this.table.named(this.id, { ...person, look });
   }
   private async join(frame: Frame, id: number): Promise<void> {
     const person = await this.me();
@@ -395,16 +403,16 @@ export class GamePhone extends Phone {
     frame.joined = true;
     this.tell(frame, { id, value: true });
     if (!this.now.get().got?.play) this.now.set({ got: null });
-    if (!table.has(this.id)) {
+    if (!this.table.has(this.id)) {
       this.tellsJoin?.();
       const { watches, start } = this.now.get();
       // Phones that open together come in any order, and yet the first is the one that opened the table.
       const liked = start?.room && !start.from ? this.id - 1 : undefined;
-      table.sit(this.id, { person, net: this.set.get().net, watches, reached: this.reached, liked }, (events) => this.fromRoom(events));
+      this.table.sit(this.id, { person, net: this.set.get().net, watches, reached: this.reached, liked }, (events) => this.fromRoom(events));
       return;
     }
     // This page is new, and its phone never left the table: it gets all that is there.
-    const here = table.here(this.id);
+    const here = this.table.here(this.id);
     if (here) this.tell(frame, { room: [here] });
   }
   /** Set by whoever tells the others that a table was opened. */
@@ -422,22 +430,22 @@ export class GamePhone extends Phone {
   }
   /** Something that it did there was not heard, and it believes what is not so. */
   private reminds(frame: Frame): void {
-    const here = frame.joined && table.here(this.id);
+    const here = frame.joined && this.table.here(this.id);
     if (here) this.tell(frame, { room: [here] });
   }
   private toRoom(frame: Frame, ops: unknown[]): void {
     // While a new version opens there are two pages of the same player, and the newer one speaks.
-    if (frame.joined && (frame === this.next || !this.next?.joined)) table.do(this.id, ops);
+    if (frame.joined && (frame === this.next || !this.next?.joined)) this.table.do(this.id, ops);
   }
   override watch(yes: boolean): void {
     this.now.set({ watches: yes });
-    table.watch(this.id, yes);
+    this.table.watch(this.id, yes);
   }
 
   /** Nobody is playing: a call, or a sheet of the app over the game. With others at the table it goes on behind a sheet: they would wait. */
-  private get stopped(): boolean {
+  protected get stopped(): boolean {
     const { call, asked } = this.now.get();
-    return !ui.get().table || !!call || (!!asked && !table.has(this.id));
+    return !ui.get().table || !!call || (!!asked && !this.table.has(this.id));
   }
   private wasStopped = false;
   private pause(frame: Frame, yes: boolean): void {
@@ -447,7 +455,7 @@ export class GamePhone extends Phone {
   private look(): void {
     const { stopped, shown } = this;
     // While another page of the Studio is open the phones stop, and the room they are in does not.
-    table.sleep(this.id, !!this.now.get().call);
+    this.table.sleep(this.id, !!this.now.get().call);
     if (stopped !== this.wasStopped) {
       this.wasStopped = stopped;
       if (shown) this.pause(shown, stopped);
@@ -478,7 +486,7 @@ export class GamePhone extends Phone {
     this.drop(this.next);
     this.drop(this.shown);
     this.shown = null;
-    table.leave(this.id);
+    this.table.leave(this.id);
     this.now.set({ open: false, painted: false, trouble: null, loads: null, asked: null, call: null, got: null });
   }
   /** Opened from the chat, by itself, from what somebody sent, or from a table. */
@@ -502,6 +510,6 @@ export class GamePhone extends Phone {
     this.drop(this.next);
     this.drop(this.shown);
     this.shown = null;
-    table.leave(this.id);
+    this.table.leave(this.id);
   }
 }

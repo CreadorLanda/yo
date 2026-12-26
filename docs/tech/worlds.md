@@ -335,6 +335,15 @@ chosen; undoing gives back the same bytes), `Space` (what is under a place, what
 the jump of the kit), `wrong.ts` (what does not work, and what puts it right), the ground and its recipes, and what grows.
 `sdk/cli/studio/world` is what is seen and touched. The page of the editor is only loaded when a project has a world.
 
+- **Playing** opens the game itself, script included, in a page of its own over the editor, and one falls where one was looking. When
+  the script does not open this world, or does not build, it is the world alone, with the kit and nothing more, and one line says
+  which of the two it was.
+- **What it does not understand** it never takes away. A field of a newer kit, a slip of whoever wrote by hand, a thing that cannot
+  be read, all that is over 4,000: whatever nobody changed is written again as it was (`kept.ts`). A file of a newer version, or one
+  whose ground cannot be read, is not written at all before whoever builds says so. No more than 4,000 things can be put.
+- **The rules** (4.1) are sentences in **Rules**, with what the kit takes them to be where nothing is said.
+- **New worlds** are empty ones, or the small games of the templates `world*`, each with the tests that go with it. Several worlds of
+  one project are one touch from each other, and one more makes the game open another one, when its script opens only one.
 - **Reach** goes from where people begin, over the ground, up what bounces, rides and moves, and says how much is missing to what
   wants to be got to. It knows nothing of running along a wall or of what a script does. With `open(file, { hands: true })` in a
   script it counts 1.3 m more, for the hands.

@@ -141,6 +141,7 @@ export function paste(doc: Doc, from: Cut, by: V3, pieces: Pieces, name: StepNam
       ids.push(id);
       const it = { ...t, id, at: [t.at[0] + by[0], t.at[1] + by[1], t.at[2] + by[2]] as V3, name: t.name && (names.get(t.name) ?? t.name), group: t.group && groups.get(t.group), does, locked: undefined };
       doc.put(it, name);
+      doc.like(id, t.id);
       return it;
     });
     void all;

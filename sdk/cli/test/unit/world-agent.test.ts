@@ -60,3 +60,24 @@ test('the air, and where people begin', async () => {
   expect(() => h.air({ look: 'rainy', name: 'x' })).toThrow(/storm/);
   expect(h.text).toBe(was);
 });
+
+test('the rules, in the words of the file', async () => {
+  const h = await Hands.open(EMPTY);
+  expect(h.change({ rules: { wins: { who: 'first' } } })).toContain('nowhere to arrive');
+  expect(h.change({ put: [{ piece: 'gate.finish', at: [0, 20] }, { piece: 'coin', at: [3, 3] }], rules: { wins: { who: 'most' }, lives: { n: 2 } } })).toContain('"of":"moedas"');
+  expect(h.doc.rules).toEqual({ wins: { who: 'most', of: 'moedas' }, lives: { n: 2 } });
+  h.change({ rules: { lives: null, podium: false } });
+  expect(h.doc.rules).toEqual({ wins: { who: 'most', of: 'moedas' }, podium: false });
+  expect(h.tells({})).toContain('Rules: {"wins"');
+  h.change({ rules: null });
+  expect(h.doc.rules).toBeUndefined();
+  expect(h.text).not.toContain('rules');
+});
+
+test('no more than fit are put, and a file of a newer kit is left as it is', async () => {
+  const many = Array.from({ length: 4000 }, (_, i) => ({ id: `q${i.toString(36)}`, piece: 'coin', at: [i % 30, 1, 0] }));
+  const h = await Hands.open(JSON.stringify({ format: 'zwo.world', version: 1, name: 'x', things: many }));
+  expect(() => h.change({ remove: [many[0].id], put: [{ piece: 'coin', at: [0, 1, 0] }, { piece: 'coin', at: [1, 1, 0] }] })).toThrow(/no room/);
+  expect(h.doc.things.length).toBe(4000);
+  expect(Hands.open('{ "format": "zwo.world", "version": 2, "things": [] }')).rejects.toThrow(/newer kit/);
+});

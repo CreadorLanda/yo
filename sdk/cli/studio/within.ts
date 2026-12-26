@@ -68,8 +68,11 @@ import { skewOf } from './phones/clocks.ts';
     it.ear?.(text);
   };
   Object.defineProperty(window, 'zwoWorld', {
-    value: (file: string, ear: (next: unknown) => void) => {
+    value: (file: string, ear?: (next: unknown) => void) => {
       const { text } = worlds.get(file) ?? {};
+      // Asked with no ear, it only says how the file is now.
+      if (!ear) return text;
+      tell({ studio: 'follows', file });
       worlds.set(file, { text, ear });
       if (text !== undefined) ear(text);
     },
@@ -163,6 +166,8 @@ import { skewOf } from './phones/clocks.ts';
     if (!(e instanceof PointerEvent)) return;
     if (e.type === 'pointerdown') {
       down = true;
+      // The press is kept from the page, and with it what would have given the page the keyboard.
+      window.focus();
       finger('start', e);
     } else if (!down) return;
     else if (e.type === 'pointermove') finger('move', e);

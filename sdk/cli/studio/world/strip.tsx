@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../icon.tsx';
-import { host } from '../host.ts';
+import { ask, host } from '../host.ts';
 import { Menu } from '../menu.tsx';
 import { use } from '../store.ts';
+import { say as toast } from '../ui.ts';
 import { flipClock, goTo, seeAll } from './does.ts';
 import { now, putRight, say, work } from './work.ts';
 import { useWorldWords } from './words.ts';
 
 /** Under the world: back and forth, the clock, what is wrong, how heavy it is, and falling into it. */
-export function Strip({ onPlay, onOpen }: { onPlay(): void; onOpen(file: string): void }) {
+export function Strip({ onPlay, onOpen, onNew }: { onPlay(): void; onOpen(file: string): void; onNew(): void }) {
   const w = useWorldWords();
   const { snaps, runs, file, weight } = use(work, (s) => s);
   const worlds = use(host, (h) => h.worlds);
+  const inGame = use(host, (h) => h.round?.worlds?.files) ?? [];
   const [from, setFrom] = useState<HTMLElement | null>(null);
   const { doc } = now();
   const [back, there] = [doc.canUndo, doc.canRedo];
@@ -19,15 +21,23 @@ export function Strip({ onPlay, onOpen }: { onPlay(): void; onOpen(file: string)
   const name = (f: string) => f.split('/').pop()!.replace('.world.json', '');
   return (
     <div className="w-strip" role="toolbar" aria-label={w.world}>
-      {worlds.length > 1 ? (
-        <>
-          <button type="button" className="tool" aria-haspopup="menu" aria-expanded={!!from} data-tip={w.worlds} onClick={(e) => setFrom(from ? null : e.currentTarget)}>
-            <span className="value always">{name(file ?? '')}</span>
-          </button>
-          {from ? <Menu from={from} label={w.worlds} items={worlds.map((it) => ({ id: it.file, name: name(it.file), more: it.file, on: it.file === file, run: () => onOpen(it.file) }))} onClose={() => setFrom(null)} /> : null}
-          <i className="w-gap" />
-        </>
+      <button type="button" className="tool" aria-haspopup="menu" aria-expanded={!!from} aria-label={`${w.worlds}: ${name(file ?? '')}`} data-tip={w.worlds} onClick={(e) => setFrom(from ? null : e.currentTarget)}>
+        <span className="value always">{name(file ?? '')}</span>
+        <Icon name="down" size={14} />
+      </button>
+      {from ? (
+        <Menu
+          from={from}
+          label={w.worlds}
+          items={[
+            ...worlds.map((it) => ({ id: it.file, name: name(it.file), more: inGame.includes(it.file) ? w.begin.inGame : undefined, on: it.file === file, run: () => onOpen(it.file) })),
+            ...(file && inGame.length && !inGame.includes(file) ? [{ id: 'game', name: w.begin.useIt, icon: 'game' as const, line: true, run: () => void useIt(file, w.begin) }] : []),
+            { id: 'new', name: w.begin.title, icon: 'add' as const, line: !(file && inGame.length && !inGame.includes(file)), run: onNew },
+          ]}
+          onClose={() => setFrom(null)}
+        />
       ) : null}
+      <i className="w-gap" />
       <button type="button" className="tool only" disabled={!back} aria-label={back ? `${w.undo}: ${w.steps[back]}` : w.undo} data-tip={back ? `${w.undo}: ${w.steps[back]}` : w.undo} data-keys="Ctrl+Z" onClick={() => doc.undo()}>
         <Icon name="undo" />
       </button>
@@ -61,10 +71,17 @@ export function Strip({ onPlay, onOpen }: { onPlay(): void; onOpen(file: string)
   );
 }
 
+/** The game opens this world from now on, and not the one before. */
+async function useIt(file: string, words: { used: string; notUsed: string }): Promise<void> {
+  const { ok } = await ask<{ ok: boolean }>('opensWorld', { file }).catch(() => ({ ok: false }));
+  toast(ok ? words.used : words.notUsed);
+}
+
 /** What is wrong, in one line, with one touch that puts it right. */
 function Tells() {
   const w = useWorldWords();
   const all = use(work, (s) => s.wrongs);
+  const refused = use(work, (s) => s.refused);
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const { doc } = now();
@@ -83,6 +100,13 @@ function Tells() {
       removeEventListener('keydown', key, true);
     };
   }, [open]);
+  if (refused)
+    return (
+      <span className="w-refused" role="alert" data-tip={refused}>
+        <Icon name="warning" size={17} />
+        {w.refused}
+      </span>
+    );
   if (!all.length)
     return (
       <span className="w-well" role="status">
