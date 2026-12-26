@@ -65,6 +65,7 @@ import { useLiveViewers } from '@/data/live-store';
 import { isTableGame } from '@/data/play-list';
 import { useRoomFaces } from '@/data/play-media';
 import { gameAt, refreshPlace, startPlace, usePlace } from '@/data/play-place';
+import { buildToOpen } from '@/data/web-games/table-game';
 import { showToast } from '@/data/toast-store';
 import { t } from '@/i18n';
 
@@ -504,7 +505,7 @@ export function LiveStage({
           onClose={() => setPicking(false)}
           onPage={(game) => {
             setPicking(false);
-            void startPlace('live', liveId, `web:${game.id}`).catch((e) => showToast(playError(e), 'error'));
+            void startPlace('live', liveId, `web:${game.id}`, buildToOpen(game)).catch((e) => showToast(playError(e), 'error'));
           }}
           onPick={(g) => {
             setPicking(false);

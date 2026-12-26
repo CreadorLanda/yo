@@ -58,8 +58,8 @@ export type RoomLook = {
   /** `coming`: on the way in. `fallen`: the wire is down, or this phone is catching up. */
   stage: 'coming' | 'in' | 'fallen' | 'over';
   host: string | null;
-  /** Everybody of the room but this phone. One who has a seat and is not here has fallen. */
-  people: (RoomPerson & { who: string; here: boolean })[];
+  /** Everybody of the room but this phone. One who has a seat and is not here has fallen. `trip`: how long a word takes to them and back, in ms, between the host and each player. */
+  people: (RoomPerson & { who: string; here: boolean; trip: number | null })[];
   state: Record<string, unknown>;
   mine: Record<string, Record<string, unknown>>;
   time: number;
@@ -122,6 +122,8 @@ const EARLY = { each: 60, all: 200, size: 256 * 1024, waits: 4000 };
 /** A player says that they are here this often. One who said nothing for longer has fallen. */
 const BEAT = 1000;
 const SILENT = 5000;
+/** What takes longer than this is no measure of the network. */
+const TRIP_MOST = 30_000;
 /** One who did nothing for this long was asleep, and the others are about to think that they fell. */
 const ASLEEP = 4000;
 /** Whoever watches says nothing, and a blink of their network is not told. */
@@ -177,6 +179,8 @@ type Peer = {
   /** Where the game thinks that they are. */
   told: 'here' | 'away' | 'out';
   ping: readonly [ping: number, at: number] | null;
+  /** To them and back, in ms, smoothed. */
+  trip: number | null;
   /** They watch and have just arrived: they are to be given the room. */
   owed: number | null;
   /** When they left the wire, if they were on it before. */
@@ -410,7 +414,13 @@ export function roomCore({ me, wire, tell, now = steady, random = Math.random }:
   const beat = (t: number): Beat => {
     const b: Beat = { room: room!, top: voices.get(self)!.got, own: sumOf(self), ping: round(t) };
     if (torn) b.torn = 1;
-    if (players(t)[0] !== self) return b;
+    const first = players(t)[0];
+    if (first !== self) {
+      // The host has no clock to set by it, and knows by it how far everybody is.
+      const p = first && peers.get(first);
+      if (p && p.ping) b.echo = { [first]: [p.ping[0], round(t - p.ping[1])] };
+      return b;
+    }
     b.time = round(clock.read());
     b.sum = shared.sum();
     b.has = counts(t);
@@ -883,6 +893,9 @@ export function roomCore({ me, wire, tell, now = steady, random = Math.random }:
     p.knocks = null;
     p.torn = !!b.torn;
     p.ping = [b.ping, at];
+    const echo = b.echo?.[self];
+    const trip = echo ? at - echo[0] - echo[1] : -1;
+    if (trip >= 0 && trip < TRIP_MOST) p.trip = p.trip === null ? trip : p.trip * 0.7 + trip * 0.3;
     p.room = b.room;
     if (stage !== 'in') return;
     if (!isSame(b.room, room)) {
@@ -1188,7 +1201,7 @@ export function roomCore({ me, wire, tell, now = steady, random = Math.random }:
     }
     const p: Peer = {
       person, wired: false, since: -Infinity, gone: false, heard: -Infinity, satUntil: -Infinity, ready: false, room: null, torn: false, told: 'out',
-      ping: null, owed: null, before: null, knocks: null, askedAt: -Infinity, muted: false,
+      ping: null, trip: null, owed: null, before: null, knocks: null, askedAt: -Infinity, muted: false,
       says: { n: HEARD.atOnce, letters: HEARD.letters, at: t },
       gets: { n: GIVEN.atOnce, letters: GIVEN.letters, at: t },
     };
@@ -1375,7 +1388,7 @@ export function roomCore({ me, wire, tell, now = steady, random = Math.random }:
       return {
         stage: stage === 'over' ? 'over' : fellAt !== null || back ? 'fallen' : stage === 'in' ? 'in' : 'coming',
         host: host && idOf(host),
-        people: [...peers].filter(([, p]) => p.wired || isKept(p)).map(([who, p]) => ({ ...p.person, who, here: isHere(p, lately(t)) })),
+        people: [...peers].filter(([, p]) => p.wired || isKept(p)).map(([who, p]) => ({ ...p.person, who, here: isHere(p, lately(t)), trip: p.trip === null ? null : Math.round(p.trip) })),
         state: Object.fromEntries(shared.live()),
         mine: Object.fromEntries([...owns].flatMap(owned)),
         time: clock.read(),

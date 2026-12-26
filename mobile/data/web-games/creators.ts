@@ -43,6 +43,8 @@ export function gameOf(it: Installed): WebGame | null {
     seats: seatsIn(manifest.permissions, manifest.game.players),
     boards: manifest.game.boards,
     by: it.by.name,
+    build: it.build,
+    ...(it.channel === 'public' ? {} : { channel: it.channel }),
     ...(it.over ? { keeps: boxOf(it.id, true) } : {}),
   };
 }

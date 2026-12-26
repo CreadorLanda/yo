@@ -9,6 +9,7 @@ import {
   leaveTable,
   openTable,
   patchPlaySettings,
+  isWebTable,
   playHome,
   setPlayFavorite,
   type GameId,
@@ -104,7 +105,7 @@ export async function refreshPlayHome(): Promise<void> {
   try {
     const home = await playHome();
     patch({
-      home: { ...home, games: home.games.filter((g) => readGameId(g.id)), tables: knownGames(home.tables) },
+      home: { ...home, games: home.games.filter((g) => readGameId(g.id)), tables: home.tables.filter((card) => isWebTable(card) || readGameId(card.game)) },
       homeFailed: false,
     });
   } catch {

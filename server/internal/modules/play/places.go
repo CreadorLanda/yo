@@ -126,7 +126,12 @@ func (s *Service) At(ctx context.Context, kind Origin, ref, user uuid.UUID) (Pla
 // OpenAt starts a game in a call or a live. When there already is one, that is
 // the answer: two people may press at once.
 func (s *Service) OpenAt(ctx context.Context, kind Origin, ref, user uuid.UUID, game string) (PlaceView, error) {
-	web, err := s.openWeb(ctx, user, game, "")
+	return s.OpenBuildAt(ctx, kind, ref, user, game, "")
+}
+
+// OpenBuildAt is the same for one version of a game that runs in a page.
+func (s *Service) OpenBuildAt(ctx context.Context, kind Origin, ref, user uuid.UUID, game, build string) (PlaceView, error) {
+	web, err := s.openWeb(ctx, user, game, build)
 	if err != nil {
 		return PlaceView{}, err
 	}
@@ -243,7 +248,7 @@ func (s *Service) stillThere(ctx context.Context, id, user uuid.UUID) error {
 			return nil
 		}
 	}
-	if err != nil && !errors.Is(err, ErrNoTable) && !errors.Is(err, engine.ErrUnknownGame) {
+	if err != nil && !errors.Is(err, ErrNoTable) && !errors.Is(err, engine.ErrUnknownGame) && !errors.Is(err, ErrTestOnly) {
 		return err
 	}
 	if err := s.Leave(ctx, id, user); err != nil && !errors.Is(err, ErrNotAtTable) {
@@ -344,7 +349,14 @@ func (s *Service) member(ctx context.Context, chat, user uuid.UUID) error {
 // one. It always leads to a table. `opened` says it was opened now, which is
 // when the app sends the chat a message about it.
 func (s *Service) Meet(ctx context.Context, chat, user uuid.UUID, game string) (v TableView, opened bool, err error) {
-	if _, err := s.openWeb(ctx, user, game, ""); err != nil {
+	return s.MeetBuild(ctx, chat, user, game, "")
+}
+
+// MeetBuild is the same for one version of a game that runs in a page. Whoever has
+// the one of the gallery does not end up at a table of the test, nor the other way.
+func (s *Service) MeetBuild(ctx context.Context, chat, user uuid.UUID, game, build string) (v TableView, opened bool, err error) {
+	web, err := s.openWeb(ctx, user, game, build)
+	if err != nil {
 		return TableView{}, false, err
 	}
 	if err := s.member(ctx, chat, user); err != nil {
@@ -359,7 +371,7 @@ func (s *Service) Meet(ctx context.Context, chat, user uuid.UUID, game string) (
 		return TableView{}, false, err
 	}
 	for _, t := range tables {
-		if t.Game != game {
+		if t.Game != game || web != nil && t.Web.Channel != web.Channel || web != nil && web.Channel != "" && t.Web.Build != web.Build {
 			continue
 		}
 		r, err := s.Join(ctx, t.ID, user)
@@ -371,7 +383,7 @@ func (s *Service) Meet(ctx context.Context, chat, user uuid.UUID, game string) (
 			return TableView{}, false, err
 		}
 	}
-	v, err = s.Open(ctx, user, game, AccessFriends, &chat)
+	v, err = s.OpenBuild(ctx, user, game, build, AccessFriends, &chat)
 	return v, err == nil, err
 }
 
