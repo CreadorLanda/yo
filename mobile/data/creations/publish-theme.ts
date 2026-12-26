@@ -3,8 +3,8 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { readNote, writeNote } from '@/data/creations/notes';
 import { isCreationId, isRaw, RELEASE, type Words } from '@/data/creations/model';
 import { fromBase64 } from '@/data/creations/seal';
-import { sendPackage, type SentPackage } from '@/data/creations/send-package';
-import { picturesOf, releaseAfter, themeId, themePackage, type ThemeCategory, type ThemePictures } from '@/data/creations/theme-package';
+import { sendNamed } from '@/data/creations/send-named';
+import { picturesOf, themeId, themePackage, type ThemeCategory, type ThemePictures } from '@/data/creations/theme-package';
 import type { ThemePack } from '@/data/theme-model';
 import { markThemePublished } from '@/data/theme-store';
 
@@ -13,7 +13,6 @@ import { markThemePublished } from '@/data/theme-store';
 /** Tall enough for the whole screen of a phone, and no more than that. */
 const TALL_MOST = 1920;
 const ICON_MOST = 256;
-const SHAPE_TRIES = 5;
 
 const place = (theme: string) => `sent:${theme}`;
 /** What a theme of this phone is called in the gallery, and the last version of it that went. */
@@ -40,24 +39,17 @@ async function pictureFor(uri: string, photo: boolean): Promise<Uint8Array> {
 export type ThemeWords = { name: string; about: Words; category: ThemeCategory };
 
 /** `drawn`: the icon and the pictures of its page, as they were on the glass, in base64. */
-export async function publishTheme(pack: ThemePack, handle: string, words: ThemeWords, drawn: { icon: string; screens: readonly string[] }, onProgress: (done: number) => void): Promise<SentPackage & { id?: string }> {
+export async function publishTheme(pack: ThemePack, handle: string, words: ThemeWords, drawn: { icon: string; screens: readonly string[] }, onProgress: (done: number) => void): ReturnType<typeof sendNamed> {
   const pictures: ThemePictures = {};
   for (const [use, uri] of Object.entries(picturesOf(pack)) as [keyof ThemePictures, string][]) pictures[use] = await pictureFor(uri, use === 'light' || use === 'dark');
   const art = { icon: read(drawn.icon), screens: drawn.screens.map(read), pictures };
-  const before = sentTheme(pack.id);
-  let release = releaseAfter(before?.release);
-  for (let again = 0; again < SHAPE_TRIES; again++) {
-    const id = before?.id ?? themeId(handle, words.name, again);
-    if (!id) return { ok: false, why: 'wrong' };
-    const sent = await sendPackage(themePackage(pack, { ...words, id, release }, art), { onProgress });
-    if (sent.ok) {
-      writeNote(place(pack.id), { id, release });
-      markThemePublished(pack.id);
-      return { ...sent, id };
-    }
-    // Sent before from another phone, or the name is of another theme of somebody else.
-    if (sent.why === 'low' && sent.last) release = releaseAfter(sent.last);
-    else if (sent.why !== 'taken' || before) return sent;
+  const sent = await sendNamed(
+    { before: sentTheme(pack.id), idOf: (again) => themeId(handle, words.name, again), files: (id, release) => themePackage(pack, { ...words, id, release }, art) },
+    onProgress,
+  );
+  if (sent.ok) {
+    writeNote(place(pack.id), { id: sent.id, release: sent.release });
+    markThemePublished(pack.id);
   }
-  return { ok: false, why: 'taken' };
+  return sent;
 }

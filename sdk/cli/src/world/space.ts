@@ -1,6 +1,6 @@
 import { together } from '../../../world/src/does.ts';
 import type { Does, Land, Thing } from '../../../world/src/format.ts';
-import { heightOf, surface, type Surface3 } from '../../../world/src/land.ts';
+import { heightOf, resurface, surface, type Surface3 } from '../../../world/src/land.ts';
 import { Physics, SOLID, spin, STILL, turned, type Pose } from '../../../world/src/physics/index.ts';
 import type { Made, Piece, V3 } from '../../../world/src/piece.ts';
 import { standsOf } from '../../../world/src/stands.ts';
@@ -64,6 +64,8 @@ export class Space {
     for (const t of doc.things) this.stale.add(t.id);
     this.end = doc.hear((news) => {
       for (const id of news.things) this.stale.add(id);
+      // What the ground is between its points follows its points, also where nobody draws it.
+      if (news.ground && doc.land) resurface(doc.land, news.ground);
       if (news.ground || news.land) this.staleGround = true;
     });
   }
@@ -116,7 +118,7 @@ export class Space {
     const t = this.doc.thing(id);
     const made = t && this.shapes.of(t);
     // What is taken or only gone through holds nobody and nothing.
-    if (!t || !made?.solid.length || t.ghost || this.shapes.does(t).take) return;
+    if (!t || !made?.solid.length || t.ghost || t.guide || this.shapes.does(t).take) return;
     const at = poseOf(t);
     const body = physics.body('still', at, at.q);
     for (const s of made.solid) physics.part(body, STILL, s, sizeOf(t));

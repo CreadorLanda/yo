@@ -3,7 +3,7 @@ import type { Both, Group, Piece } from '../../../world/src/piece.ts';
 /** The shelf: every piece, in its group, and found by whatever word somebody has for it. */
 
 export const GROUPS: readonly { id: Group; name: Both }[] = [
-  { id: 'play', name: { pt: 'Jogar', en: 'Play' } },
+  { id: 'play', name: { pt: 'Percurso', en: 'Course' } },
   { id: 'nature', name: { pt: 'Natureza', en: 'Nature' } },
   { id: 'land', name: { pt: 'Terra', en: 'Land' } },
   { id: 'houses', name: { pt: 'Casas', en: 'Houses' } },

@@ -7,6 +7,7 @@
  * their places from `resolveLayout`, so what is on screen is what comes out.
  */
 
+import type { Wear } from '@/data/lens/look';
 import type { ComposeRequest } from '@/data/api/compose';
 
 export type Size = { width: number; height: number };
@@ -342,7 +343,7 @@ export function layoutDurationMs(items: readonly LayoutItem[]): number {
 export type StoryRender = Omit<ComposeRequest, 'items'> & {
   items: Omit<ComposeRequest['items'][number], 'media_id'>[];
   /** One file per item, in the same order. */
-  sources: { uri: string; kind: 'image' | 'video'; durationMs?: number }[];
+  sources: { uri: string; kind: 'image' | 'video'; durationMs?: number; /** The filter that goes on a video as it is sent. A photo has it already. */ wear?: Wear }[];
 };
 
 /** What the editor shows, as numbers for the server. `silent` when a song plays over it. */

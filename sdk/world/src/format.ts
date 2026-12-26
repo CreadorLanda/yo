@@ -69,6 +69,8 @@ export type Thing = {
   ghost?: boolean;
   /** Those with the same one are chosen and moved together in the editor. A game does not look at it. */
   group?: string;
+  /** Only seen in the editor: where the piece before ends, how far a jump goes. In the game it is not there. */
+  guide?: boolean;
   /** The editor leaves it where it is until it is let go. A game does not look at it. */
   locked?: boolean;
 };
@@ -427,7 +429,7 @@ function readWith(r: Reader, v: unknown, way: Way, options: Readonly<Record<stri
 
 const ID = /^[a-z0-9]{1,12}$/;
 const PIECE = /^[a-z][a-z0-9]*(\.[a-z0-9][a-zA-Z0-9_-]*){0,3}$/;
-const FIELDS = ['id', 'piece', 'at', 'turn', 'tilt', 'size', 'color', 'name', 'tags', 'with', 'does', 'still', 'ghost', 'group', 'locked'];
+const FIELDS = ['id', 'piece', 'at', 'turn', 'tilt', 'size', 'color', 'name', 'tags', 'with', 'does', 'still', 'ghost', 'guide', 'group', 'locked'];
 
 function readThing(r: Reader, v: unknown, way: Way, known: Known | undefined): (Omit<Thing, 'id'> & { id?: string }) | null {
   const { notes } = r;
@@ -509,6 +511,7 @@ function readThing(r: Reader, v: unknown, way: Way, known: Known | undefined): (
     else out.still = false;
   }
   if (r.yes(v.ghost, [...way, 'ghost'])) out.ghost = true;
+  if (r.yes(v.guide, [...way, 'guide'])) out.guide = true;
   if (typeof v.group === 'string' && ID.test(v.group)) out.group = v.group;
   else if (v.group !== undefined)
     notes.add('warning', 'id.shape', [...way, 'group'], [`${show(v.group)} não serve de "group", e ficou sem ele.`, `${show(v.group)} will not do as a "group", and it was left without one.`], [
@@ -745,7 +748,7 @@ export function writeWorld(world: WorldFile): string {
       const it: Any = {};
       for (const k of FIELDS) {
         let v = t[k as keyof Thing] as unknown;
-        if (v === undefined || (k === 'turn' && v === 0) || (k === 'tilt' && same(v, [0, 0])) || (k === 'size' && v === 1) || (k === 'still' && v === true) || ((k === 'ghost' || k === 'locked') && v === false)) continue;
+        if (v === undefined || (k === 'turn' && v === 0) || (k === 'tilt' && same(v, [0, 0])) || (k === 'size' && v === 1) || (k === 'still' && v === true) || ((k === 'ghost' || k === 'guide' || k === 'locked') && v === false)) continue;
         if (Array.isArray(v) && !v.length) continue;
         if (k === 'does' && isAny(v)) {
           const does = v;

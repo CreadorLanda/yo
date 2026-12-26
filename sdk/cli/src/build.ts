@@ -67,10 +67,28 @@ const startOf = (entry: string): esbuild.Plugin => ({
 });
 
 const LINES_AROUND = 2;
+/** What is put together by a machine is all in one line, and nobody reads that. */
+const LONG = 240;
 export function linesAround(text: string, line: number, more = LINES_AROUND): { line: number; text: string }[] {
   const all = text.split(/\r?\n/);
   const first = Math.max(1, line - more);
-  return all.slice(first - 1, line + more).map((t, i) => ({ line: first + i, text: t }));
+  return all.slice(first - 1, line + more).map((t, i) => ({ line: first + i, text: t.length > LONG ? `${t.slice(0, LONG)}…` : t }));
+}
+
+/** A package that the project asks for and that was never installed: that is all there is to say, once, wherever it was looked for. */
+function missingOf(errors: readonly esbuild.Message[], root: string): string | null {
+  let asked: Record<string, string> = {};
+  try {
+    const { dependencies, devDependencies } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')) as Record<string, Record<string, string> | undefined>;
+    asked = { ...dependencies, ...devDependencies };
+  } catch {
+    return null;
+  }
+  for (const { text } of errors) {
+    const name = /^Could not resolve "((?:@[\w.-]+\/)?[\w.-]+)/.exec(text)?.[1];
+    if (name && name in asked && !existsSync(path.join(root, 'node_modules', name, 'package.json'))) return name;
+  }
+  return null;
 }
 
 function problemOf(m: esbuild.Message, level: Problem['level'], root: string): Problem {
@@ -219,7 +237,9 @@ export function builderOf(project: Project, { dev = false, maps: mapped = dev }:
       } catch (e) {
         const failed = e as Partial<esbuild.BuildFailure>;
         if (!failed.errors) throw e;
-        for (const m of failed.errors) problems.push(problemOf(m, 'error', project.root));
+        const missing = missingOf(failed.errors, project.root);
+        if (missing) problems.push({ level: 'error', text: w.project.missingPackage(missing) });
+        else for (const m of failed.errors) problems.push(problemOf(m, 'error', project.root));
         for (const m of failed.warnings ?? []) problems.push(problemOf(m, 'warning', project.root));
       }
       if (isMod && modules.length) writeModules(files, modules, project.root);

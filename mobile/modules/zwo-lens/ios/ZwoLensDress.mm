@@ -4,7 +4,7 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 #include "pixels.hpp"
-#include "worn.hpp"
+#include "../cpp/worn.hpp"
 
 @implementation ZwoLensDress
 - (instancetype)initWithProgram:(NSString *)program pictures:(NSArray<NSString *> *)pictures controls:(NSArray<NSNumber *> *)controls seed:(double)seed {
@@ -49,6 +49,9 @@ bool writeJpeg(const std::vector<uint8_t> &points, NSInteger width, NSInteger he
 
 } // namespace zwo::lens
 
+/** Of its longer side. A photo of a hundred million points would not fit in the memory of the phones that take them. */
+static constexpr int kBakedLong = 4096;
+
 CGSize ZwoLensBake(NSString *path, ZwoLensDress *dress, NSString *to, NSInteger quality, NSString **said) {
   const auto lens = zwo::lens::once();
   const auto pixels = zwo::lens::Pixels::make(lens, 0);
@@ -57,7 +60,7 @@ CGSize ZwoLensBake(NSString *path, ZwoLensDress *dress, NSString *to, NSInteger 
     return CGSizeZero;
   }
   [dress on:lens];
-  const auto size = pixels->drawer().engine().hold(path.fileSystemRepresentation, 0);
+  const auto size = pixels->drawer().engine().hold(path.fileSystemRepresentation, kBakedLong);
   if (size[0] == 0 || !pixels->drawer().save(to.fileSystemRepresentation, static_cast<int>(quality))) return CGSizeZero;
   return CGSizeMake(size[0], size[1]);
 }

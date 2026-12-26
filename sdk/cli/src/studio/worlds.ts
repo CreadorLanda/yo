@@ -70,6 +70,25 @@ export function writeWorldFile(project: Project, name: unknown, text: unknown, w
   return { hash: hashOf(text) };
 }
 
+const SCRIPT = /\.[cm]?[jt]sx?$/;
+/** Whether the game lets people hang from edges, which one of its scripts says to the kit. Then they get higher than a jump. */
+export function hangsIn({ entry }: Project): boolean {
+  if (!entry) return false;
+  let left = 80;
+  const look = (dir: string, deep: number): boolean => {
+    try {
+      return readdirSync(dir, { withFileTypes: true }).some((it) => {
+        const full = path.join(dir, it.name);
+        if (it.isDirectory()) return deep < 3 && it.name !== 'node_modules' && !it.name.startsWith('.') && look(full, deep + 1);
+        return SCRIPT.test(it.name) && left-- > 0 && /\bhands\s*:\s*true\b/.test(readFileSync(full, 'utf8'));
+      });
+    } catch {
+      return false;
+    }
+  };
+  return look(path.dirname(entry), 0);
+}
+
 const MODEL = /^[a-z][a-z0-9_-]{0,39}\.glb$/;
 /** A model of the creator goes beside the page of the game, where the kit looks for it as `my.<name>`. */
 export function writeModel(project: Project, name: unknown, data: unknown): boolean {

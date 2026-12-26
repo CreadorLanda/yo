@@ -81,7 +81,7 @@ export const CSS = `
 .zw-talk.bye{animation:zw-bye .2s var(--out) forwards}
 .zw-arrow{position:absolute;left:0;top:0;width:44px;height:44px;margin:-22px;will-change:transform;display:flex;align-items:center;justify-content:center;border-radius:50%;background:var(--zwo-main);color:var(--zwo-on-main);box-shadow:0 5px 14px var(--zw-dusk)}
 .zw-arrow span{position:absolute;top:46px;font-size:calc(12px * var(--zwo-letters,1));white-space:nowrap;color:#fff;text-shadow:0 1px 3px rgba(12,8,30,.7)}
-.zw-wipe{position:absolute;left:50%;top:46%;width:10px;height:10px;margin:-5px;border-radius:50%;box-shadow:0 0 0 220vmax var(--zwo-main);transform:scale(0);opacity:0}
+.zw-wipe{position:absolute;left:50%;top:46%;width:0;height:0;border-radius:50%;box-shadow:0 0 0 220vmax var(--zwo-main);transform:translate(-50%,-50%);opacity:0}
 .zw-wipe.on{animation:zw-wipe .86s both}
 .zw-out{position:absolute;left:0;right:0;bottom:calc(max(26px,var(--zwo-bottom,0px) + 20px));text-align:center}
 .zw-out span{padding:9px 18px;display:inline-block}
@@ -95,9 +95,10 @@ export const CSS = `
 @keyframes zw-three{0%{opacity:0;transform:scale(1.700)}22%{opacity:1;transform:scale(.94)}34%{transform:none}78%{opacity:1}100%{opacity:0;transform:scale(.8)}}
 @keyframes zw-up{0%{transform:none}35%{transform:translateY(-3px) scale(1.340)}}
 @keyframes zw-beat{0%,100%{transform:none}10%{transform:scale(1.060)}}
-@keyframes zw-wipe{0%{opacity:1;transform:scale(130)}38%,56%{opacity:1;transform:scale(0)}100%{opacity:1;transform:scale(130)}}
+/* The colour is the shadow around a hole. Its size is what changes, and not its scale, which would take the shadow with it. */
+@keyframes zw-wipe{0%{opacity:1;width:250vmax;height:250vmax}38%,56%{opacity:1;width:0;height:0}100%{opacity:1;width:250vmax;height:250vmax}}
 .zw.calm *,.zw.calm{animation-duration:.01s!important;transition-duration:.01s!important}
 .zw.calm .zw-three{animation:none}
-.zw.calm .zw-wipe.on{animation:zw-calm .7s both!important;animation-duration:.7s!important;transform:none}
-@keyframes zw-calm{0%,100%{opacity:0;transform:scale(0)}38%,60%{opacity:1;transform:scale(0)}}
+.zw.calm .zw-wipe.on{animation:zw-calm .7s both!important;animation-duration:.7s!important}
+@keyframes zw-calm{0%,100%{opacity:0}38%,60%{opacity:1}}
 `;

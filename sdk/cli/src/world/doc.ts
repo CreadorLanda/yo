@@ -66,7 +66,7 @@ export function tidy(t: Thing): Thing {
     if (x !== y || y !== z) out.size = [x, y, z];
     else if (x !== 1) out.size = x;
   }
-  for (const k of ['color', 'name', 'tags', 'with', 'does', 'still', 'ghost', 'group', 'locked'] as const) {
+  for (const k of ['color', 'name', 'tags', 'with', 'does', 'still', 'ghost', 'guide', 'group', 'locked'] as const) {
     const v = t[k];
     if (v === undefined || v === '' || (k === 'still' && v === true) || (k !== 'still' && v === false)) continue;
     if (typeof v === 'object' && !Object.keys(v).length) continue;

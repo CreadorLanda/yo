@@ -53,6 +53,8 @@ export type LineSaid = {
   phones: number[];
   at?: { file: string; line: number; around?: { line: number; text: string }[] };
 };
+/** How a world is looked at, for a picture of it. */
+export type Seeing = { at: [number, number, number] | null; side: string; far: number | null; high: number | null; dark: boolean };
 export type Where = { x: number; y: number; width: number; height: number; scale: number };
 
 export type Driver = {
@@ -80,5 +82,7 @@ export type Driver = {
   lines(since?: number): Promise<LineSaid[]>;
   /** How much of two PNG, in base64, is different, and a picture of where. */
   differs(one: string, other: string): Promise<{ part: number; picture: string | null }>;
+  /** A picture of a world of the project, as an address with all of it inside. */
+  world(file: string, how: Seeing): Promise<string>;
   studio(): Promise<{ round: Round | null; problems: Problem[]; findings: Finding[] | null; manifest: Manifest | null; busy: boolean }>;
 };

@@ -130,7 +130,7 @@ export function between(a: WorldFile, b: WorldFile): Change[] {
   return [...out, ...thingsBetween(a.things, b.things)];
 }
 
-const FIELDS = ['piece', 'at', 'turn', 'tilt', 'size', 'color', 'name', 'tags', 'with', 'does', 'still', 'ghost', 'group', 'locked'] as const satisfies (keyof Thing)[];
+const FIELDS = ['piece', 'at', 'turn', 'tilt', 'size', 'color', 'name', 'tags', 'with', 'does', 'still', 'ghost', 'guide', 'group', 'locked'] as const satisfies (keyof Thing)[];
 
 /**
  * Two people changed the same world, each from `base`: what each one did stays, and where both did something to the same

@@ -88,6 +88,11 @@ export class Eye {
     if (how.pitch !== undefined) to.pitch = how.pitch;
     if (how.now) this.is = copy(to);
   }
+  /** So far away from what it looks at, at once. */
+  stand(far: number) {
+    this.to.far = clamp(far, NEAREST, FURTHEST);
+    this.is = copy(this.to);
+  }
   /** From one place, looking at another. */
   from(eye: Vector3, at: Vector3) {
     const d = A.subVectors(eye, at);

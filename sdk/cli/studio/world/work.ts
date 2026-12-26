@@ -5,7 +5,7 @@ import { dress } from '../../../games/src/colors.ts';
 import { Doc } from '../../src/world/doc.ts';
 import { BRUSH, type Tool } from '../../src/world/ground.ts';
 import type { Mix } from '../../src/world/nature.ts';
-import { Reach } from '../../src/world/reach.ts';
+import { hangs, Reach } from '../../src/world/reach.ts';
 import { Shapes, Space } from '../../src/world/space.ts';
 import { atOnce, inFile, outOfReach, weigh, type Wrong } from '../../src/world/wrong.ts';
 import { ask, host, keep } from '../host.ts';
@@ -73,7 +73,7 @@ const pieces: Record<string, Piece> = { ...PIECES };
 export const allPieces = (): Readonly<Record<string, Piece>> => pieces;
 const known = new Map<string, string>();
 /** A model that lies in the project is a piece like any other. */
-async function models(): Promise<boolean> {
+export async function models(): Promise<boolean> {
   const { round, pages, models } = host.get();
   let more = false;
   for (const id of models) {
@@ -108,6 +108,7 @@ export async function openWorld(file: string, canvas: HTMLCanvasElement): Promis
   const got = await ask<{ text?: string; hash?: string }>('world', { file });
   if (typeof got.text !== 'string') throw new Error(file);
   hash = got.hash!;
+  hangs(host.get().hangs);
   await models();
   const doc = new Doc(got.text);
   const shapes = new Shapes(pieces);
@@ -221,6 +222,7 @@ export function listen(): () => void {
   hearPhones();
   const stops = [
     host.hear(() => void heard()),
+    host.hear(() => hangs(host.get().hangs) && work.set({ version: work.get().version + 0.5 })),
     host.hear(() => void models().then((more) => more && ownModels.set({ n: ownModels.get().n + 1 }))),
     phones.hear(hearPhones),
   ];

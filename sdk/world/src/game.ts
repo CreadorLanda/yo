@@ -175,6 +175,7 @@ export class Game implements World {
   }
   /** `number`: the same on every phone, for what is in the file and what every script adds. Below 0 for what one phone puts there. */
   private place(file: ThingFile, number: number, laid = false): Item | null {
+    if (file.guide) return null;
     const piece = this.pieces[file.piece];
     if (!piece && file.piece.startsWith('my.')) {
       // Its model may still be on the way.

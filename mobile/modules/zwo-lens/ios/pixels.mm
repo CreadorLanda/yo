@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <utility>
 
-#include "worn.hpp"
+#include "../cpp/worn.hpp"
 
 namespace zwo::lens {
 namespace {

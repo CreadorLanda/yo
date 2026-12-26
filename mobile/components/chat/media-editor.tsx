@@ -20,7 +20,12 @@ import ViewShot, { captureRef } from 'react-native-view-shot';
 
 import { KEEP_KEYBOARD, Modal } from '@/components/ui/keyboard-away';
 import { Text, TextInput } from '@/components/ui/text';
+import { LensPhoto } from '@/components/lens/lens-photo';
+import { LensPicker } from '@/components/lens/lens-picker';
+import { LensVideo, useCanWearVideo } from '@/components/lens/lens-video';
 import { Radii, Spacing, Typography } from '@/constants/theme';
+import { bakeWear } from '@/data/lens/bake';
+import { BARE, isBare, type Wear } from '@/data/lens/look';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
@@ -40,10 +45,10 @@ import { StickerPicker } from './sticker-picker';
  *   mode 'sticker' — the same tools, but the export is a 512x512 WebP
  *                    ready to become a sticker
  *
- * Video is passed through untouched in 'send' mode (overlays would need a
- * re-encode, which this stack cannot do). In 'sticker' mode a video is
- * reduced to a single frame first, which is the honest limit of what can
- * be produced on-device: animated stickers need a WebP animation encoder.
+ * In 'send' mode a video takes a filter and nothing else: it is put on it on the
+ * way out (data/outbox.ts), and nothing is drawn over it. In 'sticker' mode a
+ * video is reduced to a single frame first, which is the honest limit of what
+ * can be produced on-device: animated stickers need a WebP animation encoder.
  */
 
 export type EditorAsset = {
@@ -66,9 +71,13 @@ export type EditorResult = {
   edited: boolean;
   /** Actual encoding of the exported file — WEBP is Android-only. */
   mime: string;
+  /** The filter that a video still has to be given. A photo has it already. */
+  wear?: Wear;
 };
 
-type Tool = 'none' | 'crop' | 'draw' | 'text' | 'sticker';
+type Tool = 'none' | 'crop' | 'draw' | 'text' | 'sticker' | 'filter';
+/** The picture that everything is captured from is on the screen by then, or never will be. */
+const SHOWN_MOST_MS = 3000;
 
 const PEN_COLORS = ['#FFFFFF', '#111827', '#EF4444', '#F59E0B', '#22C55E', '#3B82F6', '#A855F7'];
 
@@ -104,6 +113,23 @@ export function MediaEditor({
   const [aspect, setAspect] = useState<number | null>(null);
   /** Natural pixel size of the source, needed to map crop to real pixels. */
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
+  const [wear, setWear] = useState<Wear>(BARE);
+  const [playing, setPlaying] = useState(false);
+  /** The photo with its filter in it, for the moment in which it becomes one picture with what was drawn over it. */
+  const [flat, setFlat] = useState<string | null>(null);
+  const flatShown = useRef<(() => void) | null>(null);
+  /** What went wrong. It is said here, since a toast would be under this. */
+  const [wrong, setWrong] = useState<string | null>(null);
+  const wornOff = (said: string) => {
+    setWear(BARE);
+    setWrong(said);
+  };
+  const canWearVideo = useCanWearVideo();
+  const canWear = mode === 'send' && (asset?.type === 'video' ? canWearVideo : !asset?.moving);
+  const choose = (next: Wear) => {
+    setWear(next);
+    setWrong(null);
+  };
 
   const win = Dimensions.get('window');
   const canvasW = win.width;
@@ -194,20 +220,27 @@ export function MediaEditor({
     if (paths.length) return setPaths((p) => p.slice(0, -1));
   };
 
-  const hasEdits = paths.length > 0 || overlays.length > 0 || rotation !== 0 || !!crop;
+  const hasEdits = paths.length > 0 || overlays.length > 0 || rotation !== 0 || !!crop || !isBare(wear);
+
+  const putOnScreen = (uri: string) =>
+    new Promise<void>((resolve) => {
+      const done = () => requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      flatShown.current = done;
+      setFlat(uri);
+      setTimeout(done, SHOWN_MOST_MS);
+    });
 
   const finish = async () => {
     if (!asset) return;
     setBusy(true);
     try {
-      // Video in send mode goes through untouched — flattening overlays
-      // onto video would require re-encoding.
       if (mode === 'send' && asset.type === 'video') {
-        onDone({ uri: asset.uri, type: 'video', caption, edited: false, mime: 'video/mp4', viewLimit });
+        onDone({ uri: asset.uri, type: 'video', caption, edited: false, mime: 'video/mp4', viewLimit, ...(isBare(wear) ? {} : { wear }) });
         return;
       }
 
       let uri = sourceUri;
+      let mime = 'image/png';
 
       // Crop first: the frame is in canvas pixels, so scale it into the
       // source image's own pixel space before asking for the cut.
@@ -244,8 +277,25 @@ export function MediaEditor({
         uri = saved.uri;
       }
 
+      const drawnOver = paths.length > 0 || overlays.length > 0;
+      if (!isBare(wear)) {
+        try {
+          const worn = await bakeWear(drawnOver ? sourceUri : uri, wear);
+          if (worn) {
+            uri = worn.uri;
+            mime = 'image/jpeg';
+          }
+        } catch (e) {
+          // Without the filter it would be another picture: nothing goes, and it is said.
+          setWrong(e instanceof Error ? e.message : t('lens.cannot'));
+          return;
+        }
+        if (drawnOver) await putOnScreen(uri);
+      }
+
       // Overlays are views, so flatten them by capturing the composition.
-      if (paths.length > 0 || overlays.length > 0) {
+      if (drawnOver) {
+        mime = 'image/png';
         uri = await captureRef(shotRef, { format: 'png', quality: 1, result: 'tmpfile' });
       }
 
@@ -266,7 +316,7 @@ export function MediaEditor({
         return;
       }
 
-      onDone({ uri, type: 'image', caption, edited: hasEdits, mime: 'image/png', viewLimit });
+      onDone({ uri, type: 'image', caption, edited: hasEdits, mime, viewLimit });
     } catch {
       // Fall back to the untouched asset rather than losing the user's pick.
       onDone({
@@ -278,6 +328,7 @@ export function MediaEditor({
         viewLimit,
       });
     } finally {
+      setFlat(null);
       setBusy(false);
     }
   };
@@ -348,6 +399,18 @@ export function MediaEditor({
               </Pressable>
             </>
           ) : null}
+          {canWear ? (
+            <Pressable
+              onPress={() => setTool(tool === 'filter' ? 'none' : 'filter')}
+              hitSlop={10}
+              style={[styles.toolBtn, (tool === 'filter' || !isBare(wear)) && styles.toolActive]}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: tool === 'filter' }}
+              accessibilityLabel={t('lens.title')}
+            >
+              <Ionicons name="color-filter-outline" size={22} color="#fff" />
+            </Pressable>
+          ) : null}
         </View>
 
         {/* Canvas */}
@@ -363,33 +426,41 @@ export function MediaEditor({
             <View style={StyleSheet.absoluteFill}>
                 {asset.type === 'video' && mode === 'send' ? (
                   <>
-                    <VideoView
-                      player={player}
-                      style={StyleSheet.absoluteFill}
-                      contentFit="contain"
-                      nativeControls={false}
-                    />
+                    <LensVideo uri={asset.uri} wear={wear} turnedOff={wornOff} playing={playing} muted whole style={StyleSheet.absoluteFill}>
+                      <VideoView
+                        player={player}
+                        style={StyleSheet.absoluteFill}
+                        contentFit="contain"
+                        nativeControls={false}
+                      />
+                    </LensVideo>
                     <Pressable
                       style={styles.playToggle}
-                      onPress={() => (player.playing ? player.pause() : player.play())}
+                      onPress={() => {
+                        if (playing) player.pause();
+                        else player.play();
+                        setPlaying(!playing);
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={t(playing ? 'lens.pause' : 'lens.play')}
                     >
-                      <Ionicons
-                        name={player.playing ? 'pause' : 'play'}
-                        size={30}
-                        color="#fff"
-                      />
+                      <Ionicons name={playing ? 'pause' : 'play'} size={30} color="#fff" />
                     </Pressable>
                   </>
                 ) : (
-                  <Image
-                    source={{ uri: sourceUri }}
-                    style={StyleSheet.absoluteFill}
-                    contentFit={mode === 'sticker' ? 'cover' : 'contain'}
-                    transition={120}
-                    onLoad={(e) =>
-                      setNatural({ w: e.source.width, h: e.source.height })
-                    }
-                  />
+                  <>
+                    <Image
+                      source={{ uri: flat ?? sourceUri }}
+                      style={StyleSheet.absoluteFill}
+                      contentFit={mode === 'sticker' ? 'cover' : 'contain'}
+                      transition={flat ? 0 : 120}
+                      onLoad={(e) => {
+                        if (flat) flatShown.current?.();
+                        else setNatural({ w: e.source.width, h: e.source.height });
+                      }}
+                    />
+                    {!isBare(wear) && !flat ? <LensPhoto uri={sourceUri} wear={wear} turnedOff={wornOff} whole style={StyleSheet.absoluteFill} /> : null}
+                  </>
                 )}
 
                 <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
@@ -507,9 +578,16 @@ export function MediaEditor({
           />
         ) : null}
 
-        {/* The editing tools are hidden for video; say why rather than
-            leaving the toolbar mysteriously empty. */}
-        {asset.type === 'video' && mode === 'send' ? (
+        {tool === 'filter' && canWear ? <LensPicker ground="stage" doors={false} uri={sourceUri} kind={asset.type} wear={wear} onChange={choose} /> : null}
+        {wrong ? (
+          <Text style={styles.videoHint} accessibilityLiveRegion="polite">
+            {wrong}
+          </Text>
+        ) : null}
+
+        {/* The other tools are hidden for a video; say why rather than leaving
+            somebody to look for them. */}
+        {asset.type === 'video' && mode === 'send' && tool !== 'filter' && !wrong ? (
           <Text style={styles.videoHint}>{t('editor.video_no_overlays')}</Text>
         ) : null}
 

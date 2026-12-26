@@ -373,9 +373,40 @@ var spoils = []spoiled{
 	{"a control nobody has", Filter, in("filter.json", `$strength`, `$force`), "error filter.shape filter.json:6"},
 	{"a way of mixing nobody knows", Filter, in("filter.json", `"blend": "over"`, `"blend": "burn"`), "error filter.shape filter.json:7"},
 	{"a control that begins outside", Filter, in("filter.json", `"start": 0.8`, `"start": 8`), "error filter.shape filter.json:9"},
+	{"a matrix that is given a tint", Filter, in("filter.json", `0,0,0,1,0] }`, `0,0,0,1,0], "with": { "tint": 1 } }`), "error filter.shape filter.json:4"},
+	{"a table with colours for how much", Filter, in("filter.json", `"lut": "lut.png"`, `"lut": "lut.png", "with": { "amount": [1, 0, 0] }`), "error filter.shape filter.json:5"},
+	{"a strip that is wider than a picture may be", Filter, picture2("lut.png", pngOf(4096, 64)), "error filter.shape filter.json:5"},
+	{"a value named as the picture itself", Filter, in("filter.json", `"amount": "$strength"`, `"image": 1`), "error filter.shape filter.json:6"},
+	{"a value with two underlines", Filter, in("filter.json", `"amount": "$strength"`, `"a__b": 1`), "error filter.shape filter.json:6"},
+	{"light that is neither yes nor no", Filter, in("filter.json", `"shader": "grain.sksl",`, `"shader": "grain.sksl", "linear": "yes",`), "error filter.shape filter.json:6"},
+	{"more steps than a phone runs", Filter, in("filter.json", `{ "lut": "lut.png" },`, strings.Repeat(`{ "lut": "lut.png" }, `, 6)), "error filter.shape filter.json:3"},
+	{"a shader that weighs too much", Filter, put("grain.sksl", "uniform shader image;\nhalf4 main(float2 at) { return image.eval(at); }\n"+strings.Repeat("// more\n", 2100)), "error filter.shader grain.sksl:0"},
 	{"a shader of another language", Filter, put("grain.sksl", "#version 300 es\nvoid main() {}"), "error filter.shader grain.sksl:1"},
 	{"a module that is still experimental", Mod, in(ModManifest, `"version": "1.0.0" }]`, `"version": "0.3.0" }]`), "warning module.experimental zwo-mod.json:10"},
 	{"a filter that is said to be a theme", Filter, in(ModManifest, `"kind": "filter"`, `"kind": "theme"`), "error manifest.filter zwo-mod.json:7"},
+}
+
+// How much of a step there is, light as it is, and a strip of colours are what a filter may ask for.
+func TestFilterAsksForAllItMay(t *testing.T) {
+	f := good(Filter)
+	in("filter.json", `0,0,0,1,0] }`, `0,0,0,1,0], "with": { "amount": "$strength" } }`)(f)
+	in("filter.json", `{ "lut": "lut.png" }`, `{ "lut": "lut.png", "with": { "amount": 0.5 } }`)(f)
+	in("filter.json", `"shader": "grain.sksl",`, `"shader": "grain.sksl", "linear": true,`)(f)
+	in("filter.json", `"blend": "over"`, `"blend": "over", "with": { "amount": 0.3 }`)(f)
+	f["lut.png"] = pngOf(1024, 32)
+	r := check(t, Filter, f)
+	if len(r.Findings) != 0 {
+		t.Fatalf("findings: %+v", r.Findings)
+	}
+	if r.Manifest.Cover != "thumb.webp" {
+		t.Fatalf("shown by %q", r.Manifest.Cover)
+	}
+	in("filter.json", `,
+  "thumbnail": "thumb.webp"`, ``)(f)
+	in(ModManifest, `"icon": "icon.png",`, `"icon": "icon.png", "screens": ["frame.webp"],`)(f)
+	if r := check(t, Filter, f); r.Manifest.Cover != "frame.webp" {
+		t.Fatalf("shown by %q", r.Manifest.Cover)
+	}
 }
 
 func TestSpoiledPackages(t *testing.T) {

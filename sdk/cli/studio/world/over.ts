@@ -455,7 +455,10 @@ export class Over {
       if (!good) {
         const missing = it.up > 0.05 ? wordsNow().missingUp(metres(Math.ceil(it.up * 10) / 10)) : wordsNow().missing(metres(Math.ceil(it.far * 10) / 10));
         if (h.text.textContent !== missing) h.text.textContent = missing;
-        put(h.text, { x: (end.x + to.x) / 2, y: Math.min(end.y, to.y) - 14 });
+        // Over the way there, and to the side that it comes from: over the thing itself there are the handles.
+        const [first, top] = [arc[0], Math.min(...arc.map((p) => p.y), to.y)];
+        h.text.style.textAnchor = first.x < to.x ? 'end' : 'start';
+        put(h.text, { x: (first.x + to.x) / 2, y: top - 16 });
       }
     });
   }

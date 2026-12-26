@@ -42,7 +42,9 @@ import { StoryMusicSources } from '@/components/camera/story-music-sources';
 import { StoryTextChoices, StoryTextToolbar, type StoryTextPanel } from '@/components/camera/story-text-tools';
 import { useStoryLayout } from '@/components/camera/use-story-layout';
 import { StoryMusicChip, useMusicLoop } from '@/components/story/story-music';
-import { FilterStrip } from '@/components/media/filter-strip';
+import { LensSliders } from '@/components/lens/lens-sliders';
+import { LensStrip } from '@/components/lens/lens-strip';
+import { useCanWearVideo } from '@/components/lens/lens-video';
 import { RankCard } from '@/components/play/rank-card';
 import { AnswerCard } from '@/components/story/answer-card';
 import { StoryMentionSuggest } from '@/components/story/story-mention-suggest';
@@ -56,7 +58,6 @@ import {
 import { KEEP_KEYBOARD } from '@/components/ui/keyboard-away';
 import { Text, TextInput, type ThemedTextInputProps } from '@/components/ui/text';
 import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
-import { bakeFilter } from '@/data/bake-filter';
 import { bakeLayout } from '@/data/bake-layout';
 import { storyDurationSec, type CapturedItem } from '@/data/camera-modes';
 import { appAlert } from '@/data/dialog-store';
@@ -64,8 +65,9 @@ import { MAX_TRIM_MS, autoCuts, isWholeClip } from '@/data/story-trim';
 import { buildRender, storyCanvas, type StoryRender } from '@/data/story-layout';
 import { trimVideoFile } from '@/data/story-trim-native';
 import { showToast } from '@/data/toast-store';
+import { bakeWear } from '@/data/lens/bake';
+import { BARE, isBare, type Wear } from '@/data/lens/look';
 import { asJpeg } from '@/data/photo-file';
-import { filterById, type FilterId } from '@/data/photo-filters';
 import { bakeBlur } from '@/data/bake-blur';
 import { BLUR_WIDTH_FACTOR } from '@/data/blur-geometry';
 import { BlurPreview } from '@/components/story/blur-preview';
@@ -106,6 +108,8 @@ import {
   StoryShareStep,
   type StoryShareOptions,
 } from '@/components/camera/story-share-step';
+import { useMade } from '@/hooks/use-lens';
+import { useFirstPicture } from '@/hooks/use-tiles';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
@@ -154,7 +158,6 @@ export function StoryComposer({
   item,
   initialCaption = '',
   initialForwarded = false,
-  initialFilter = 'none',
   initialAnswer,
   initialRank,
   collab,
@@ -166,8 +169,6 @@ export function StoryComposer({
   initialCaption?: string;
   /** Starts with the forwarded sign on; the person may take it off (#602). */
   initialForwarded?: boolean;
-  /** The filter that was on the viewfinder when the photo was taken. */
-  initialFilter?: FilterId;
   /** An answer to one of your questions, placed as a sticker to share. */
   initialAnswer?: { question: string; answer: string };
   /** Your place in a game, placed as a sticker under a line you can change. */
@@ -292,6 +293,7 @@ export function StoryComposer({
   };
   const closeTool = () => {
     Keyboard.dismiss();
+    setSliding(false);
     setActiveTool(null);
   };
   // While the caption is being typed the move/pinch/rotate gesture stands
@@ -386,8 +388,16 @@ export function StoryComposer({
     H - keyboardHeight - 2 * Math.max(textTopReserve, dockHeight + Spacing.md),
   );
   const publishLock = useRef(false);
-  // A filter never survives onto a video: the bake is a still-image pass.
-  const [filter, setFilter] = useState<FilterId>(hasVideo || isAudio ? 'none' : initialFilter);
+  // The filter over everything there is, beginning with the one that was on the
+  // viewfinder. Nothing is written until the story leaves.
+  const [wear, setWear] = useState<Wear>(item?.wear ?? BARE);
+  const noWear = useCallback(() => setWear(BARE), []);
+  const made = useMade(wear);
+  const [sliding, setSliding] = useState(false);
+  const canWearVideo = useCanWearVideo();
+  /** What a video gets of it: on some phones a filter goes on photos only. */
+  const videoWear = canWearVideo && !isBare(wear) ? wear : undefined;
+  const firstPicture = useFirstPicture(story.items[0]?.uri ?? null, story.items[0]?.kind ?? 'image');
   // Blur needs a photo under it to blur (#559).
   const canBlur = visual && !hasVideo;
   const blurred = blurStrokes(strokes).length > 0;
@@ -407,13 +417,13 @@ export function StoryComposer({
   useEffect(() => {
     if (!wantsComposed) return;
     let alive = true;
-    bakeLayout({ layout: storyLayout, items: storyItems, tiny: storyTiny, filter }, storyCanvas(stage, 540))
+    bakeLayout({ layout: storyLayout, items: storyItems, tiny: storyTiny, wear }, storyCanvas(stage, 540))
       .then((uri) => alive && setComposed(uri))
       .catch(() => {});
     return () => {
       alive = false;
     };
-  }, [wantsComposed, storyLayout, storyItems, storyTiny, filter, stage]);
+  }, [wantsComposed, storyLayout, storyItems, storyTiny, wear, stage]);
   const blurUnder = plain ? mediaUri : composed;
 
   const chooseTextBackground = async () => {
@@ -508,15 +518,19 @@ export function StoryComposer({
         if (hasVideo && !plain) {
           const parts = buildRender(story.layout, story.items, storyCanvas(stage, 720), !!music);
           for (const src of parts.sources) {
-            if (src.kind === 'image') src.uri = await bakeFilter((await asJpeg(src.uri, 1600)).uri, filter);
+            if (src.kind === 'video') src.wear = videoWear;
+            else {
+              const { uri } = await asJpeg(src.uri, 1600);
+              src.uri = (await bakeWear(uri, wear))?.uri ?? uri;
+            }
           }
           render = parts;
           outUri = story.items.find((it) => it.kind === 'video')?.uri ?? mediaUri;
         } else if (!hasVideo) {
           outUri =
             plain && mediaUri
-              ? await bakeFilter(mediaUri, filter)
-              : await bakeLayout({ layout: story.layout, items: story.items, tiny: story.tiny, filter }, storyCanvas(stage, 1080));
+              ? ((await bakeWear(mediaUri, wear))?.uri ?? mediaUri)
+              : await bakeLayout({ layout: story.layout, items: story.items, tiny: story.tiny, wear }, storyCanvas(stage, 1080));
         }
       } catch {
         appAlert(t('chats.action_failed_title'), t('stories.layout_failed'));
@@ -548,6 +562,7 @@ export function StoryComposer({
       kind,
       caption: bodyCaption,
       localMediaUri: outUri,
+      film: kind === 'video' && !render && videoWear ? { wear: videoWear } : undefined,
       render,
       mediaMimeType:
         kind === 'video' ? 'video/mp4' : kind === 'audio' ? 'audio/mp4' : 'image/jpeg',
@@ -609,7 +624,7 @@ export function StoryComposer({
       const parts = autoCuts(whole);
       const files: { uri: string; durationMs: number }[] = [];
       for (const range of parts) {
-        const out = await trimVideoFile(only.source.uri, range.startMs, range.endMs);
+        const out = await trimVideoFile(only.source.uri, range.startMs, range.endMs, videoWear);
         if (!out) {
           appAlert(t('chats.action_failed_title'), t('stories.trim_failed'));
           publishLock.current = false;
@@ -622,6 +637,8 @@ export function StoryComposer({
         queueStoryPublish({
           ...input,
           localMediaUri: f.uri,
+          // It went on with the cut, in the same encoding.
+          film: undefined,
           render: input.render && {
             ...input.render,
             duration_ms: Math.round(f.durationMs),
@@ -632,6 +649,12 @@ export function StoryComposer({
       );
       router.back();
       return;
+    }
+    // A stretch that was chosen is cut again from the file as it came, together
+    // with the filter: two encodings would show.
+    if (input.film && only?.range) {
+      input.localMediaUri = only.source.uri;
+      input.film = { ...input.film, cut: only.range };
     }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     // A part of a collaborative story: the list's counts follow once it is in.
@@ -698,16 +721,15 @@ export function StoryComposer({
     ...(onlyVideo && only.source.durationMs
       ? [{ id: 'trim', icon: 'cut-outline' as const, label: t('stories.trim'), used: !!only.range, onPress: () => setTrimOpen(true) }]
       : []),
-    // Photos only: a colour matrix over a moving picture is per-frame work
-    // this does not do, and offering it would promise a filter that never
-    // reaches the file.
-    ...(story.hasPhoto
+    // On a phone that draws no filter on what moves, offering one for a video
+    // would promise what never reaches the file.
+    ...(story.hasPhoto || (hasVideo && canWearVideo)
       ? [
           {
             id: 'filter',
             icon: 'color-filter-outline' as const,
-            label: t('filters.title'),
-            used: filter !== 'none',
+            label: t('lens.title'),
+            used: !isBare(wear),
             onPress: () => openTool('filter'),
           },
         ]
@@ -742,7 +764,8 @@ export function StoryComposer({
           canvas={story.canvas}
           stage={stage}
           tiny={story.tiny}
-          filter={filter}
+          wear={wear}
+          onWornOff={noWear}
           playing={step === 'edit'}
           silent={!!music}
           editable={story.canShrink && !captionEditing && (activeTool === null || activeTool === 'layout')}
@@ -755,7 +778,7 @@ export function StoryComposer({
       ) : null}
       {!solidBg && canBlur && blurred && blurUnder ? (
         // The filter is already in the picture several photos became.
-        <BlurPreview uri={blurUnder} strokes={strokes} stage={stage} matrix={plain ? filterById(filter).matrix : null} />
+        <BlurPreview uri={blurUnder} wear={plain ? wear : BARE} strokes={strokes} stage={stage} />
       ) : null}
       {!solidBg && textOnly && mediaUri ? <View style={styles.textImageScrim} pointerEvents="none" /> : null}
       {solidBg ? (
@@ -1007,14 +1030,14 @@ export function StoryComposer({
                 />
               </ChoiceRow>
             </ToolPanel>
-          ) : activeTool === 'filter' && story.hasPhoto ? (
-            <ToolPanel title={t('filters.title')} onDone={closeTool}>
-              <FilterStrip
-                uri={(story.items.find((it) => it.kind === 'image') ?? story.items[0]).uri}
-                value={filter}
-                onChange={setFilter}
-              />
-            </ToolPanel>
+          ) : activeTool === 'filter' && visual ? (
+            sliding && made ? (
+              <LensSliders made={made} wear={wear} onChange={setWear} onClose={() => setSliding(false)} />
+            ) : (
+              <ToolPanel title={t('lens.title')} onDone={closeTool}>
+                <LensStrip still={firstPicture} wear={wear} onChange={setWear} onControls={() => setSliding(true)} />
+              </ToolPanel>
+            )
           ) : activeTool === 'layout' && visual ? (
             <StoryLayoutTool story={story} onDone={closeTool} />
           ) : activeTool === 'music' && (!music || changingMusic) ? (
@@ -1158,6 +1181,7 @@ export function StoryComposer({
           onSaveDraft={reshare ? undefined : saveForLater}
           previewUri={(!plain && !hasVideo && composed) || mediaUri}
           previewKind={story.items[0]?.kind ?? 'image'}
+          previewWear={story.items[0]?.kind === 'video' ? videoWear : plain ? wear : undefined}
           previewAccent={isAudio ? '#12141A' : accent}
           previewWords={textOnly ? caption.trim() : undefined}
         />

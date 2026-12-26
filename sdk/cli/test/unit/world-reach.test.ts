@@ -2,8 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import { GROUNDS, writeWorld, type Land, type Thing, type WorldFile } from '../../../world/src/format.ts';
 import { PIECES } from '../../../world/src/pieces/index.ts';
 import { Doc } from '../../src/world/doc.ts';
-import { hop, isThere, jumps, Reach, topOf } from '../../src/world/reach.ts';
+import { hangs, hop, isThere, jumps, Reach, topOf } from '../../src/world/reach.ts';
 import { Shapes, Space } from '../../src/world/space.ts';
+import { outOfReach } from '../../src/world/wrong.ts';
 
 const shapes = new Shapes(PIECES);
 const flat = (high: (x: number, z: number) => number = () => 1, water: number | null = 0): Land => {
@@ -47,6 +48,19 @@ describe('how far a person gets', () => {
     expect(far.far).toBeGreaterThan(4.5);
     expect(hop(space, a, d)!.up).toBeCloseTo(1.4, 1);
   });
+});
+
+test('hands that catch an edge take people higher than a jump', async () => {
+  const { space, doc } = await look([pad('a', [0, 5, 0]), pad('b', [0, 7.7, 4]), pad('c', [4, 8.6, 0])]);
+  const [a, b, c] = doc.things;
+  expect(isThere(hop(space, a, b))).toBe(false);
+  hangs(true);
+  try {
+    expect(isThere(hop(space, a, b))).toBe(true);
+    expect(isThere(hop(space, a, c))).toBe(false);
+  } finally {
+    hangs(false);
+  }
 });
 
 describe('what people get to in a world', () => {
@@ -106,4 +120,11 @@ describe('what people get to in a world', () => {
     console.log(`4000 things: ${all.toFixed(0)} ms, the longest piece ${longest.toFixed(0)} ms`);
     expect(reach.there.has('c0')).toBe(true);
   }, 60_000);
+});
+
+test('a guide is nothing to stand on, and nothing to get to', async () => {
+  const { space, reach } = await look([pad('a', [0, 1.4, 6], { guide: true }), { id: 'c', piece: 'coin', at: [0, 9, 0], guide: true }]);
+  expect(reach.there.size).toBe(0);
+  expect(outOfReach(space, reach)).toEqual([]);
+  expect(topOf(space, space.doc.things[0])).toBeNull();
 });

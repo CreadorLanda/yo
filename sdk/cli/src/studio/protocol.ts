@@ -55,6 +55,8 @@ export type StudioState = {
   round: Round | null;
   /** The worlds of the project, also when it does not build. */
   worlds: WorldSeen[];
+  /** People hang from edges in this game, and so get higher than a jump. */
+  hangs: boolean;
   /** Models of its author that a world can have in it, as `my.casa`. */
   models: string[];
   /** Something changed and is being put together, and it is taking long enough to say so. */

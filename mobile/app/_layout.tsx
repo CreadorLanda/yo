@@ -405,6 +405,8 @@ function App() {
             <Stack.Screen name="testing/comment/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="mods/page" options={{ headerShown: false }} />
             <Stack.Screen name="themes/publish" options={{ headerShown: false }} />
+            <Stack.Screen name="filter/publish" options={{ headerShown: false }} />
+            <Stack.Screen name="filter/[id]" options={{ headerShown: false, gestureEnabled: false }} />
             <Stack.Screen name="themes/index" options={{ headerShown: false }} />
             <Stack.Screen name="bots/index" options={{ headerShown: false }} />
             <Stack.Screen name="bots/create" options={{ headerShown: false }} />

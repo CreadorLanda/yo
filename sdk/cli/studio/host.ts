@@ -11,6 +11,7 @@ export const host = store<StudioState & { here: boolean }>({
   round: null,
   worlds: [],
   models: [],
+  hangs: false,
   busy: true,
   problems: [],
   findings: null,
