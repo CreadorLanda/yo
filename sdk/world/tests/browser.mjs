@@ -6,6 +6,7 @@
  *   node tests/browser.mjs                                   the Chrome of this computer
  *   CHROME=/path/to/chromium-83 node tests/browser.mjs       the one that Android 11 came with
  *   PICTURES=/some/folder node tests/browser.mjs             keeps what was seen
+ *   SLOW=300 node tests/browser.mjs                          each picture takes so many ms more, as on a computer that is slow
  */
 import { build } from 'esbuild';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -19,7 +20,8 @@ const here = import.meta.dirname;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const wrong = [];
 const must = (yes, what) => (yes ? console.log(`ok  ${what}`) : (console.log(`NOT ${what}`), wrong.push(what)));
-const until = async (ask, ms = 30000) => {
+/** Waits for something to be so, for as long as a computer with no graphics card may need. Nothing here waits for a time to go by. */
+const until = async (ask, ms = 90000) => {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(60)) if (await ask().catch(() => false)) return true;
   return false;
 };
@@ -61,6 +63,17 @@ try {
   const on = (i, f, ...given) => page.within(i, f, ...given);
   must(await until(async () => (await on(0, () => window.world?.begun && world.people.length)) === 2 && (await on(1, () => window.world?.begun && world.people.length)) === 2, 120000), 'both open in the closed frame, and see each other');
   if (page.errors.length) console.log(page.errors.join('\n'));
+  const slow = Number(process.env.SLOW);
+  if (slow)
+    for (const i of [0, 1])
+      await on(i, (ms) => {
+        const next = requestAnimationFrame;
+        window.requestAnimationFrame = (draw) =>
+          next((t) => {
+            for (const end = performance.now() + ms; performance.now() < end; );
+            draw(t);
+          });
+      }, slow);
   // Of all that the page is not allowed to do, nothing was asked for.
   must(!page.errors.some((e) => /Content Security|Refused|violates/i.test(e)), 'nothing was asked for that the closed page refuses');
   const shot = async (name) => pictures && writeFileSync(path.join(pictures, `${name}.png`), await page.shot());
@@ -72,13 +85,17 @@ try {
     return found;
   });
   must(models.length === 2, `two models are there with their pictures (${JSON.stringify(models)})`);
-  await sleep(700);
-  const later = await on(0, () => {
-    const found = [];
-    world.scene.traverse((o) => o.material?.map?.image?.width === 8 && found.push(o.getWorldQuaternion(o.quaternion.clone()).y));
-    return found;
-  });
-  must(later.some((y, i) => Math.abs(y - models[i][1]) > 0.01), 'the one with an animation moves');
+  must(
+    await until(async () => {
+      const later = await on(0, () => {
+        const found = [];
+        world.scene.traverse((o) => o.material?.map?.image?.width === 8 && found.push(o.getWorldQuaternion(o.quaternion.clone()).y));
+        return found;
+      });
+      return later.some((y, i) => Math.abs(y - models[i][1]) > 0.01);
+    }),
+    'the one with an animation moves',
+  );
 
   // ---- hands
   const touch = (type, points) => page.cmd('Input.dispatchTouchEvent', { type, touchPoints: points.map(([id, x, y]) => ({ id, x, y })) });
@@ -92,32 +109,36 @@ try {
   });
   await touch('touchStart', [[1, 90, 560]]);
   await touch('touchMove', [[1, 90, 500]]);
-  must(await until(() => on(0, () => world.me.state === 'run'), 4000), 'a thumb on the left makes them run');
+  must(await until(() => on(0, () => world.me.state === 'run')), 'a thumb on the left makes them run');
   const way = await on(0, () => world.me.at);
   await touch('touchStart', [[1, 90, 500], [2, box.jump[0], box.jump[1]]]);
-  must(await until(() => on(0, () => world.me.state === 'jump' || world.me.at[1] > 0.5), 3000), 'the other thumb makes them jump, while they run');
+  must(await until(() => on(0, () => world.me.state === 'jump' || world.me.at[1] > 0.5)), 'the other thumb makes them jump, while they run');
   await touch('touchEnd', [[1, 90, 500]]);
+  must(await until(async () => (await on(0, () => world.me.at))[2] < way[2] - 0.5), 'away from the camera is forward');
   await touch('touchEnd', []);
-  must((await on(0, () => world.me.at))[2] < way[2] - 0.5, 'away from the camera is forward');
-  must(await until(() => on(0, () => world.me.state === 'stand'), 4000), 'with the thumb up they stop');
+  must(await until(() => on(0, () => world.me.state === 'stand')), 'with the thumb up they stop');
   await on(0, () => world.me.put([0, 0, -5]));
-  must(await until(() => on(0, () => told.some(([what]) => what === 'take')), 6000), 'a coin is taken');
+  must(await until(() => on(0, () => told.some(([what]) => what === 'take'))), 'a coin is taken');
   must(await until(() => on(1, () => world.people.find((p) => !p.isMe).get('moedas') === 1)), 'the other phone knows of the coin');
   must(box.jump[2] >= 48 && box.fan[2] >= 44, `buttons are big enough for a thumb (${box.jump[2]}, ${box.fan[2]})`);
   const look = await on(0, () => world.camera3.position.toArray());
   await touch('touchStart', [[3, 300, 300]]);
   for (const x of [270, 230, 190]) await touch('touchMove', [[3, x, 300]]);
   await touch('touchEnd', []);
-  await sleep(500);
-  const looked = await on(0, () => world.camera3.position.toArray());
-  must(Math.hypot(looked[0] - look[0], looked[2] - look[2]) > 0.8, 'a finger on the right turns the camera');
+  must(
+    await until(async () => {
+      const looked = await on(0, () => world.camera3.position.toArray());
+      return Math.hypot(looked[0] - look[0], looked[2] - look[2]) > 0.8;
+    }),
+    'a finger on the right turns the camera',
+  );
 
   // ---- the button beside the thumb, the fan, and what a reader of the screen is told
   await on(0, () => world.me.put([-2, 0, 0]));
-  must(await until(() => on(0, () => document.querySelector('.zw-act')?.textContent === 'Sentar'), 5000), 'beside a bench there is a button that says "Sentar"');
+  must(await until(() => on(0, () => document.querySelector('.zw-act')?.textContent === 'Sentar')), 'beside a bench there is a button that says "Sentar"');
   await on(0, () => document.querySelector('.zw-act').click());
-  must(await until(() => on(0, () => world.me.state === 'sit'), 4000), 'pressed as a reader of the screen presses, they sit');
-  must(await until(() => on(1, () => world.people.find((p) => !p.isMe).state === 'sit'), 4000), 'and are seen to sit');
+  must(await until(() => on(0, () => world.me.state === 'sit')), 'pressed as a reader of the screen presses, they sit');
+  must(await until(() => on(1, () => world.people.find((p) => !p.isMe).state === 'sit')), 'and are seen to sit');
   await shot('sits');
   await on(0, () => world.pressAct?.() ?? document.querySelector('.zw-act')?.click());
   await on(0, () => {
@@ -129,39 +150,42 @@ try {
   await sleep(500);
   await shot('fan');
   await on(0, () => [...document.querySelectorAll('.zw-says button')].find((b) => b.textContent === 'Vamos').click());
-  must(await until(() => on(1, () => [...document.querySelectorAll('.zw-talk')].some((t) => t.textContent === 'Vamos')), 4000), 'a phrase is read over their head on the other phone');
+  must(await until(() => on(1, () => [...document.querySelectorAll('.zw-talk')].some((t) => t.textContent === 'Vamos'))), 'a phrase is read over their head on the other phone');
 
   // ---- keys and a controller
-  const keyed = await on(0, async () => {
+  // Held until it is seen, however long a picture takes.
+  const RUNS = async (down, up) => {
+    const seen = async (what) => {
+      for (const end = performance.now() + 60000; performance.now() < end; await new Promise((r) => setTimeout(r, 30))) if (what()) return true;
+      return false;
+    };
     world.me.put([0, 0, 4]);
-    await new Promise((r) => setTimeout(r, 400));
+    await seen(() => world.me.state === 'stand' && world.me.at[2] === 4);
     const from = world.me.at;
-    dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
-    await new Promise((r) => setTimeout(r, 900));
-    const run = world.me.state;
-    dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' }));
-    let high = 0;
-    for (const end = performance.now() + 700; performance.now() < end; await new Promise(requestAnimationFrame)) high = Math.max(high, world.me.at[1]);
-    for (const code of ['KeyW', 'Space']) dispatchEvent(new KeyboardEvent('keyup', { code }));
-    const to = world.me.at;
-    return { run, high, far: Math.hypot(to[0] - from[0], to[2] - from[2]) };
-  });
-  must(keyed.run === 'run' && keyed.high > 0.6 && keyed.far > 2, `keys run and jump (${JSON.stringify(keyed)})`);
-  const padded = await on(0, async () => {
-    world.me.put([0, 0, 4]);
-    await new Promise((r) => setTimeout(r, 500));
+    down('run');
+    const runs = await seen(() => world.me.state === 'run');
+    const goes = await seen(() => Math.hypot(world.me.at[0] - from[0], world.me.at[2] - from[2]) > 2);
+    down('jump');
+    const jumps = await seen(() => world.me.at[1] > 0.6);
+    up();
+    return { runs, goes, jumps, stops: await seen(() => world.me.state === 'stand') };
+  };
+  const all = (it) => Object.values(it).every(Boolean);
+  const keyed = await on(0, `() => (${RUNS})(
+    (what) => dispatchEvent(new KeyboardEvent('keydown', { code: what === 'run' ? 'KeyW' : 'Space' })),
+    () => ['KeyW', 'Space'].forEach((code) => dispatchEvent(new KeyboardEvent('keyup', { code }))),
+  )`);
+  must(all(keyed), `keys run, jump and stop (${JSON.stringify(keyed)})`);
+  const padded = await on(0, `() => {
     const was = navigator.getGamepads;
-    const it = { connected: true, axes: [0, -1, 0, 0], buttons: Array.from({ length: 16 }, () => ({ pressed: false })) };
+    const it = { connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 16 }, () => ({ pressed: false })) };
     navigator.getGamepads = () => [it];
-    await new Promise((r) => setTimeout(r, 800));
-    const run = world.me.state;
-    it.buttons[0].pressed = true;
-    let high = 0;
-    for (const end = performance.now() + 700; performance.now() < end; await new Promise(requestAnimationFrame)) high = Math.max(high, world.me.at[1]);
-    navigator.getGamepads = was;
-    return { run, high };
-  });
-  must(padded.run === 'run' && padded.high > 0.6, `a controller runs and jumps (${JSON.stringify(padded)})`);
+    return (${RUNS})(
+      (what) => (what === 'run' ? (it.axes[1] = -1) : (it.buttons[0].pressed = true)),
+      () => { it.axes[1] = 0; it.buttons[0].pressed = false; },
+    ).finally(() => (navigator.getGamepads = was));
+  }`);
+  must(all(padded), `a controller runs, jumps and stops (${JSON.stringify(padded)})`);
 
   // ---- words
   const words = await on(1, async () => {
@@ -171,7 +195,9 @@ try {
     world.message('A maré está a subir e a ponte fecha daqui a pouco');
     world.places('moedas');
     const live = document.querySelector('.zw [aria-live]');
-    await new Promise((r) => setTimeout(r, 700));
+    // What a value is now is written in the next step of the world.
+    for (const end = performance.now() + 60000; performance.now() < end && !/3/.test(document.querySelector('.zw').innerText); ) await new Promise((r) => setTimeout(r, 60));
+    await new Promise((r) => setTimeout(r, 400));
     const out = [...document.querySelectorAll('.zw *')].filter((e) => {
       if (e.children.length || !e.textContent.trim() || e.closest('.zw-tag') || e.closest('svg')) return false;
       const r = e.getBoundingClientRect();
@@ -198,27 +224,29 @@ try {
   // ---- pause, a theme, a phone that turns
   const paused = await (async () => {
     await page.run(() => app.say(0, { say: 'pause' }));
-    await sleep(200);
+    await until(() => on(0, () => zwo.paused));
     const calls = () => on(0, () => world.renderer.info.render.frame);
-    // A slow computer may still be in the middle of a picture. After that one there is no other, for a second and a half.
-    await sleep(800);
-    const a = await calls();
-    await sleep(1500);
-    const b = await calls();
+    // One picture may be halfway. After that one there is no other, for a second and a half.
+    let [a, b] = [await calls(), -1];
+    for (let tries = 0; tries < 3 && a !== b; tries++) {
+      a = await calls();
+      await sleep(1500);
+      b = await calls();
+    }
     await page.run(() => app.say(0, { say: 'resume' }));
-    await sleep(700);
+    await until(async () => (await calls()) > b);
     return [a, b, await calls()];
   })();
   must(paused[0] === paused[1] && paused[2] > paused[1], `nothing is drawn while the app is away (${paused})`);
   await page.run(() => app.say(0, { say: 'theme', hello: { theme: { dark: true, main: '#2E9E6B' }, insets: [48, 0, 0, 0] } }));
-  must(await until(() => on(0, () => getComputedStyle(document.querySelector('.zw-jump')).backgroundColor === 'rgb(46, 158, 107)' || document.querySelector('.zw').style.getPropertyValue('--zw-glass').endsWith('0.76)')), 4000), 'another theme changes the buttons without opening again');
+  must(await until(() => on(0, () => getComputedStyle(document.querySelector('.zw-jump')).backgroundColor === 'rgb(46, 158, 107)' || document.querySelector('.zw').style.getPropertyValue('--zw-glass').endsWith('0.76)'))), 'another theme changes the buttons without opening again');
   await page.run(() => {
     const { frame } = app.phones[0];
     frame.style.width = '720px';
     frame.style.height = '390px';
     frame.parentElement.style.width = '720px';
   });
-  must(await until(() => on(0, () => Math.abs(world.camera3.aspect - 720 / 390) < 0.01 && document.querySelector('.zw-jump').getBoundingClientRect().bottom <= 390), 4000), 'a phone that turns has the picture and the buttons in their place');
+  must(await until(() => on(0, () => Math.abs(world.camera3.aspect - 720 / 390) < 0.01 && document.querySelector('.zw-jump').getBoundingClientRect().bottom <= 390)), 'a phone that turns has the picture and the buttons in their place');
   await sleep(600);
   await shot('landscape');
   await page.run(() => {
@@ -249,11 +277,15 @@ try {
     window.card = world.renderer.getContext().getExtension('WEBGL_lose_context');
     card.loseContext();
   });
-  await sleep(400);
+  await until(() => on(0, () => world.renderer.getContext().isContextLost()));
   await on(0, () => card.restoreContext());
-  await sleep(1500);
-  const after = await colours();
-  const off = before.reduce((n, v, i) => n + Math.abs(v - after[i]), 0) / before.length;
+  let after = before;
+  let off = 255;
+  await until(async () => {
+    after = await colours();
+    off = before.reduce((n, v, i) => n + Math.abs(v - after[i]), 0) / before.length;
+    return off < 14 && new Set(after).size > 10;
+  });
   must(off < 14 && new Set(after).size > 10, `after the graphics card is lost the picture is the same again (${off.toFixed(1)} of 255 apart)`);
   await shot('after-loss');
 
@@ -272,10 +304,10 @@ try {
     return { ...renderer.info.memory, still: renderer.info.render.frame === frame, left: document.querySelectorAll('.zw').length };
   });
   must(closed.still && !closed.left && closed.geometries === 0 && closed.textures === 0, `closed, it stops and leaves nothing (${JSON.stringify(closed)})`);
-  must(await until(() => on(1, () => world.people.length === 1), 6000), 'and the other phone sees them leave');
+  must(await until(() => on(1, () => world.people.length === 1)), 'and the other phone sees them leave');
   const again = await on(0, async () => {
     const other = await begin();
-    await new Promise((r) => setTimeout(r, 1200));
+    for (const end = performance.now() + 60000; performance.now() < end && !(other.begun && other.renderer.info.render.calls > 3); ) await new Promise((r) => setTimeout(r, 60));
     return [other.begun, other.renderer.info.render.calls, document.querySelectorAll('.zw').length, document.querySelectorAll('canvas').length];
   });
   must(again[0] && again[1] > 3 && again[2] === 1 && again[3] === 1, `another world opens on the same page (${again})`);
