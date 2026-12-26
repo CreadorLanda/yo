@@ -6,7 +6,7 @@ const FALL: Paint = { color: ([x, y, z]) => tone(lch(0.93, 0.035, 215), 0.05 * s
 const STONE = tone(KIT.stone, 0.05);
 
 export const WATERS: Piece[] = [
-  piece('water', 'pool.round', ['Lago pequeno', 'Small pond'], 'lago tanque poça água jardim peixes pond pool water garden', [4.65, 1.1, 4.5], {}, (c) => {
+  piece('water', 'pool.round', ['Lago pequeno', 'Small pond'], 'lago tanque poça água jardim peixes pond pool water garden', [4.65, 1.1, 4.5], { does: { swims: {} } }, (c) => {
     const n = c.n(15, 9);
     for (let k = 0; k < n; k++) {
       const a = (k / n) * TAU + c.between(-0.05, 0.05);

@@ -13,6 +13,9 @@ test('somebody who runs is seen running by the other one', async () => {
   const { phones: [yara, kiala], wait } = await two([]);
   await wait(0.5);
   expect(yara.world.people.map((p) => p.name).sort()).toEqual(['Kiala', 'Yara']);
+  expect(kiala.sees('Yara').look).toEqual(yara.me.look);
+  expect(yara.sees('Kiala').look).toEqual(kiala.me.look);
+  expect(yara.me.look).not.toEqual(kiala.me.look);
   yara.go([0, 12]);
   await wait(1);
   const seen = kiala.sees('Yara');
@@ -139,14 +142,15 @@ test('a ball kicked by one goes the same way on both, and rests at the same plac
   await wait(12);
   const [a, b] = [yara.world.find('b')!.at, kiala.world.find('b')!.at];
   expect(a[2]).toBeGreaterThan(6);
-  expect(far(a, b)).toBeLessThan(0.06);
+  expect(far(a, b)).toBeLessThan(0.02);
   // And then the other one kicks it back.
   kiala.go([a[0], a[2] + 4]);
   await wait(3);
   kiala.go('b');
   await wait(3);
-  await wait(10);
-  expect(far(yara.world.find('b')!.at, kiala.world.find('b')!.at)).toBeLessThan(0.1);
+  kiala.stop();
+  await wait(12);
+  expect(far(yara.world.find('b')!.at, kiala.world.find('b')!.at)).toBeLessThan(0.02);
 });
 
 test('whoever decides leaves, and the world goes on', async () => {

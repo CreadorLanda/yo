@@ -8,7 +8,7 @@ import { readWorld } from './format.ts';
 import { v3, Item, blows, type Changed, type Door } from './item.ts';
 import { groundOf, heightOf, surface, type Surface3 } from './land.ts';
 import { Loose } from './loose.ts';
-import { readLook, writeLook, type PersonLook } from './look.ts';
+import { lookFor, readLook, writeLook, type PersonLook } from './look.ts';
 import { GHOST, LAND, PERSON, SOLID, STEP, spin, times, type Physics, type Three } from './physics/index.ts';
 import type { Both, Chosen, Made, Piece, V3 } from './piece.ts';
 import { Riding } from './ride.ts';
@@ -129,8 +129,10 @@ export class Game implements World {
     shared.told = (from, what) => this.told_(from, what);
     shared.people = () => this.crowd();
     this.me = this.enter(new Somebody(this, shared.me, how.me.name, '#7856E5'));
-    this.me.look_ = how.me.look ? readLook(how.me.look) : this.me.look_;
-    if (how.me.look) this.me.kept.l = how.me.look;
+    // The others are told what they look like, and nobody has to guess it: here they are known by another name.
+    this.me.look_ = how.me.look ? readLook(how.me.look) : lookFor(how.me.id);
+    this.me.kept.l = writeLook(this.me.look_);
+    shared.mine('p', this.me.kept);
     this.stand(this.me);
     file.things.forEach((t) => this.place(t, true));
     physics.step();
@@ -183,6 +185,10 @@ export class Game implements World {
     for (const e of this.ears) if (e.event === 'press' && e.which !== null && this.matches(item, e.which)) return true;
     return false;
   }
+  /** Those whose picture is another one each time. */
+  get living(): Iterable<Item> {
+    return this.live;
+  }
   byId(id: string | undefined) {
     return id === undefined ? undefined : this.named.get(id);
   }
@@ -213,6 +219,12 @@ export class Game implements World {
     }
     if (Array.isArray(at)) return [num(at[0]), num(at[1]), num(at[2])];
     return (at as Thing | Person).at;
+  }
+  /** Where somebody can be put: on the ground, when what was said is under it. */
+  above([x, y, z]: V3): V3 {
+    const ground = this.land ? heightOf(this.land, x, z) : -Infinity;
+    // Far below it is what was meant: a fall, or a cave of somebody's own.
+    return [x, y < ground && y > ground - 8 ? ground : y, z];
   }
   words(w: Words): string {
     return typeof w === 'string' ? w : this.pt ? w.pt : w.en;
@@ -383,7 +395,9 @@ export class Game implements World {
     const { time, physics } = this;
     for (const it of this.live) {
       it.step(time);
-      if (!it.lives) this.live.delete(it);
+      // A few steps more, so that the last of what it did is seen too.
+      if (it.lives) it.lingers = 8;
+      else if (--it.lingers <= 0) this.live.delete(it);
     }
     this.riding.step();
     this.loose.before();
@@ -740,7 +754,7 @@ export class Game implements World {
         const ground = this.physics.ray({ x: at[0], y: at[1] + 1.2, z: at[2] }, DOWN, 6, SOLID);
         if (ground) at[1] = ground.y;
       }
-      return { at, turn: last.turn };
+      return { at: this.above(at), turn: last.turn };
     }
     const { starts } = this.file;
     const seat = this.shared.players.find((p) => p.id === who.id)?.seat ?? 0;
@@ -755,9 +769,8 @@ export class Game implements World {
     if (ring || !starts.length) {
       at[0] += Math.sin(way) * 0.8 * (ring + (starts.length ? 0 : 1)) * (seat ? 1 : 0);
       at[2] += Math.cos(way) * 0.8 * (ring + (starts.length ? 0 : 1)) * (seat ? 1 : 0);
-      if (this.land) at[1] = Math.max(at[1], heightOf(this.land, at[0], at[2]));
     }
-    return { at, turn: start?.turn ?? 180 };
+    return { at: this.above(at), turn: start?.turn ?? 180 };
   }
   /** Puts somebody at the last place that they reached, or at the beginning. */
   again(who: Somebody) {
@@ -801,9 +814,9 @@ export class Game implements World {
         const wide = Math.max(it.model.size[0] * it.size[0], it.model.size[2] * it.size[2]) / 2;
         if (enough && base < wide + 1.7 && Math.abs(w.at.y - it.base.y) < 3) this.holdOpen(it, typeof opens.when === 'object' && opens.stays === undefined ? 0 : (opens.stays ?? 1.5));
       }
-      if (far > REACH || w.held) continue;
-      if (rides && this.riding.room(it)) may('ride', far, it);
-      else if (sits && !this.sitting(it)) may('sit', far, it);
+      if (rides && far < REACH + 0.7 && !w.held && this.riding.room(it)) may('ride', far, it);
+      if (far > REACH || w.held || rides) continue;
+      if (sits && this.seatOf(it)) may('sit', far, it);
       else if (this.isPressed(it) || (it.what.button && w.ground?.body !== it.body)) may('press', far, it);
     }
     if (!busy)
@@ -817,7 +830,8 @@ export class Game implements World {
     if (now?.does !== this.act?.does || now?.item !== this.act?.item || now?.bot !== this.act?.bot) {
       this.act = now;
       const words = now ? ACTS[now.does] : null;
-      this.face.act(words ? { words: this.words(words), icon: now!.does } : null);
+      const kind = now?.does === 'ride' ? now.item?.what.rides?.kind : undefined;
+      this.face.act(words ? { words: this.words(words), icon: kind && kind !== 'car' ? kind : now!.does } : null);
     }
     for (const [name, a] of this.arrows) {
       const at = this.where(a.to);
@@ -833,20 +847,41 @@ export class Game implements World {
     else if (act.does === 'stand') me.keep({ s: undefined });
     else if (act.does === 'throw') this.letGo(me, true);
     else if (act.does === 'ride') this.riding.in(me, act.item!);
-    else if (act.does === 'sit') me.keep({ s: act.item!.id });
+    else if (act.does === 'sit') {
+      const seat = this.seatOf(act.item!);
+      if (seat) me.keep({ s: seat });
+    }
     else if (act.does === 'press') this.press(me, act.item!);
     else if (act.does === 'talk') act.bot!.press(me);
     this.act = null;
     this.lookAround();
   }
-  private sitting(it: Item) {
-    return [...this.all_.values()].some((p) => p.kept.s === it.id);
+  /** A finger touched the picture, along this line: what can be pressed there is pressed, if they are beside it. */
+  tapped(from: Three, way: Three) {
+    const w = this.me.walker;
+    if (!w || this.me.isOut) return;
+    const hit = this.physics.ray(from, way, 40, SOLID | GHOST);
+    const it = hit && this.bodies.get(hit.body);
+    if (it && (this.isPressed(it) || it.what.button) && it.from(w.at) < REACH + 0.9) this.press(this.me, it);
+  }
+  /** The nearest place in it where nobody sits: the thing and the place, as it is kept. Null when all are taken. */
+  private seatOf(it: Item): string | null {
+    const taken = new Set([...this.all_.values()].map((p) => p.kept.s));
+    const all = SEATS.filter((name) => it.made.spots?.[name]).map((name) => `${it.id} ${name}`);
+    if (!all.length) all.push(it.id);
+    const { at } = this.me.walker!;
+    const far = (key: string) => {
+      const p = it.spot(key.split(' ')[1] ?? '') ?? it.top;
+      return Math.hypot(p[0] - at.x, p[2] - at.z);
+    };
+    return all.filter((key) => !taken.has(key)).sort((a, b) => far(a) - far(b))[0] ?? null;
   }
   /** On a bench or a chair until they want to go. */
   private sitsAt(who: Somebody, wish: Wish): boolean {
     const w = who.walker!;
-    const it = this.byId(who.kept.s);
-    if (!it) {
+    const [id, place = ''] = (who.kept.s ?? '').split(' ');
+    const it = this.byId(id);
+    if (!it || it.gone) {
       if (who.sat) {
         // Up, and beside it.
         who.sat = 0;
@@ -859,7 +894,7 @@ export class Game implements World {
     }
     who.sat ||= this.time;
     w.held = true;
-    const spot = it.spot('sit') ?? it.spot('seat');
+    const spot = it.spot(place);
     const at = spot ?? it.top;
     Object.assign(w.at, { x: at[0], y: at[1], z: at[2] });
     w.v.x = w.v.y = w.v.z = 0;
@@ -1217,7 +1252,9 @@ export class Game implements World {
 
   // ---- values of the world
 
-  get(name: string): number;
+  get(name: string, other?: number): number;
+  get(name: string, other: string): string;
+  get(name: string, other: boolean): boolean;
   get<T extends Value>(name: string, other: T): T;
   get(name: string, other: Value = 0): Value {
     return this.shared.get<Value>(`w.${name}`) ?? other;
@@ -1284,7 +1321,7 @@ export class Game implements World {
   }
   bot(how: { name?: string; at: Where; turn?: number; look?: Partial<PersonLook> | string; says?: Words }): Bot {
     const id = `bot${++this.botCount}`;
-    const at = this.where(how.at);
+    const at = this.above(this.where(how.at));
     const bot = new Robot(this, id, (how.name ?? 'Bot').slice(0, 24), how.says ? this.words(how.says) : undefined);
     if (how.look) bot.look_ = typeof how.look === 'string' ? readLook(how.look, bot.look_) : { ...bot.look_, ...how.look };
     bot.home = { at, turn: how.turn ?? 0 };
@@ -1557,6 +1594,8 @@ export class Game implements World {
   }
 }
 
+/** Where one sits in a piece, by the names that its places have. */
+const SEATS = ['seat', 'left', 'right', 'middle'];
 const DOWN = { x: 0, y: -1, z: 0 };
 const STRAIGHT = { x: 0, y: 0, z: 0, w: 1 };
 const STILL: Wish = { x: 0, z: 0, jump: false };

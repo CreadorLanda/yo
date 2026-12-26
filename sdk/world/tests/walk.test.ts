@@ -357,6 +357,12 @@ test('a trampoline throws as high as it says, without a finger on the button', a
   y.go(1.2);
   expect(highest(y)).toBeCloseTo(6.2, 0);
   expect(kinds(y)).toContain('bounce');
+  // Too high to be stepped on, and run into: it throws too.
+  const high = await Yard.open();
+  high.box([0, 0.4, 3], [0.9, 0.4, 0.9], { feel: { bounce: 6 } });
+  high.go(0.2);
+  high.go(1, ahead);
+  expect(highest(high)).toBeGreaterThan(5);
 });
 
 test('ice, belts and wind', async () => {
