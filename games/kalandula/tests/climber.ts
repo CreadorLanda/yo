@@ -46,6 +46,7 @@ export async function climbs({ phone, wait, start, steps, end, hammers = [], tim
   const stands = () => ['stand', 'walk', 'run'].includes(me.state);
   const fell = new Map<string, number>();
   let low = start[1];
+  let heading = 0;
   for (let i = 0; i <= steps.length; ) {
     const [to, from] = [steps[i], steps[i - 1]];
     const speed = trackOf(() => on(i).at);
@@ -85,7 +86,8 @@ export async function climbs({ phone, wait, start, steps, end, hammers = [], tim
       if (me.state === 'climb' && !rope) phone.go(goal, 'run', 0.15);
       else if (rope) {
         // A rope is held on to by going at it, and one goes up by going on.
-        phone.push(me.state === 'climb' ? 0 : (Math.atan2(goal[0] - at[0], goal[2] - at[2]) * 180) / Math.PI);
+        if (me.state !== 'climb') heading = (Math.atan2(goal[0] - at[0], goal[2] - at[2]) * 180) / Math.PI;
+        phone.push(heading);
         if (me.state !== 'climb' && stands() && flat < 2.6 && !jumped) {
           phone.jump(0.3);
           jumped = true;
