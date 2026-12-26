@@ -45,7 +45,7 @@ export const CSS = `
 .zw-leaf svg{width:27px;height:27px}
 .zw-says{position:absolute;right:calc(max(14px,var(--zwo-right,0px) + 12px));top:calc(max(14px,var(--zwo-top,0px) + 10px) + 214px);display:flex;flex-direction:column;align-items:flex-end;max-width:78vw}
 .zw-says .zw-b{padding:calc(5px + 4px * var(--zwo-letters,1)) 16px;animation:zw-pop .3s var(--in) backwards;animation-delay:var(--d);transform-origin:100% 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-@media (orientation:landscape){.zw-title{top:38%}.zw-three{top:24%}.zw-list{position:absolute;left:0;top:54px}.zw-says{top:calc(max(14px,var(--zwo-top,0px) + 10px));right:calc(max(14px,var(--zwo-right,0px) + 12px) + 214px);max-height:calc(100% - 28px)}}
+@media (orientation:landscape){.zw-title{top:38%}.zw-title.high{top:calc(max(12px,var(--zwo-top,0px) + 6px))}.zw-three{top:24%}.zw-list{position:absolute;left:0;top:54px}.zw-says{top:calc(max(14px,var(--zwo-top,0px) + 10px));right:calc(max(14px,var(--zwo-right,0px) + 12px) + 214px);max-height:calc(100% - 28px)}}
 
 /* ---- the words */
 .zw-head{position:absolute;left:calc(max(14px,var(--zwo-left,0px) + 12px));right:calc(max(14px,var(--zwo-right,0px) + 12px));top:calc(max(14px,var(--zwo-top,0px) + 10px));display:flex;flex-direction:column;align-items:flex-start;transition:opacity .16s}
@@ -64,6 +64,7 @@ export const CSS = `
 .zw-news p{padding:calc(4px + 5px * var(--zwo-letters,1)) 18px;border-radius:calc(20px * var(--zwo-letters,1));text-align:center;max-width:min(420px,100%);animation:zw-drop .34s var(--in);font-size:calc(16px * var(--zwo-letters,1))}
 .zw .bye{animation:zw-bye .22s var(--out) forwards}
 .zw-title{position:absolute;left:0;right:0;top:27%;text-align:center;padding:0 24px;color:#fff;text-shadow:0 2px 3px rgba(12,8,30,.38),0 6px 26px rgba(12,8,30,.42);animation:zw-title .5s var(--in)}
+.zw-title.high{top:calc(max(20px,var(--zwo-top,0px) + 14px) + 9%)}
 .zw-title b{display:block;font-size:calc(min(46px,12vw) * var(--zw-big,1));line-height:1.06;font-weight:800;letter-spacing:-.025em;text-wrap:balance}
 .zw-title span{display:block;margin-top:8px;font-size:calc(18px * var(--zwo-letters,1));font-weight:650}
 .zw-three{position:absolute;left:0;right:0;top:30%;text-align:center;font-size:132px;line-height:1;font-weight:850;letter-spacing:-.05em;color:#fff;text-shadow:0 3px 4px rgba(12,8,30,.35),0 10px 40px rgba(12,8,30,.45);animation:zw-three .95s both}
