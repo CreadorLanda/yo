@@ -9,7 +9,7 @@ import { playError, useStrangerRules } from '@/components/play/consent';
 import { GameMark } from '@/components/play/game-art';
 import { GameTile } from '@/components/play/game-tile';
 import { useTable } from '@/components/play/table-theme';
-import { NewTableSheet } from '@/components/play/new-table-sheet';
+import { FounderRow, NewTableSheet } from '@/components/play/new-table-sheet';
 import { Avatar } from '@/components/ui/avatar';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
@@ -17,6 +17,7 @@ import { Text } from '@/components/ui/text';
 import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import { ApiError } from '@/data/api/client';
 import { isWebTable, type GameId, type PlayCard, type PlayGame, type PlaySettings, type WebTableCard } from '@/data/api/play';
+import { HELIO } from '@/data/helio';
 import { foldLineKey, SHARES_UNTIL, TILE_GAP } from '@/data/play-list';
 import { doorKey, forTwo, GAME_PLAYERS, gameNameKey, gameWord } from '@/data/play-model';
 import { useOffered } from '@/data/play-offered';
@@ -131,6 +132,12 @@ export default function PlayHomeScreen() {
             <Text style={[Typography.bodyStrong, { color: table.mainInk, flex: 1 }]}>{t('play.resume')}</Text>
             <Ionicons name="chevron-forward" size={18} color={table.mainInk} />
           </Pressable>
+        ) : null}
+
+        {home?.founders?.includes(HELIO) ? (
+          <View style={styles.founder}>
+            <FounderRow onPress={() => router.push('/play/helio')} />
+          </View>
         ) : null}
 
         <View style={styles.posters}>
@@ -326,6 +333,7 @@ const styles = StyleSheet.create({
   title: { flex: 1 },
   body: { width: '100%', maxWidth: 640, alignSelf: 'center', paddingHorizontal: Spacing.lg, paddingBottom: Spacing.xxxl },
   resume: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, borderRadius: Radii.lg, paddingHorizontal: Spacing.lg, minHeight: Sizes.control, marginBottom: Spacing.md },
+  founder: { marginBottom: Spacing.md },
   // The same tiles as in the list a chat opens.
   posters: { flexDirection: 'row', flexWrap: 'wrap', gap: TILE_GAP },
   half: { flexBasis: '45%', flexGrow: 1 },

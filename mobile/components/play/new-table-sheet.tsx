@@ -5,14 +5,16 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { PlaySheet, plural, TableButton } from '@/components/play/bits';
 import { useStrangerRules } from '@/components/play/consent';
+import { HelioFace } from '@/components/play/helio';
 import { GameTile } from '@/components/play/game-tile';
 import { useTable } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import { openTable, playHome, type PlayGame, type TableAccess } from '@/data/api/play';
 import { ApiError } from '@/data/api/client';
+import { HELIO } from '@/data/helio';
 import { accessKey, gameWord, forTwo } from '@/data/play-model';
-import { showTable } from '@/data/play-store';
+import { showTable, usePlay } from '@/data/play-store';
 import { t } from '@/i18n';
 
 const ACCESS: TableAccess[] = ['friends', 'ask', 'open'];
@@ -54,6 +56,7 @@ export function NewTableSheet({ game, onClose }: { game: PlayGame | null; onClos
   const [access, setAccess] = useState<TableAccess>('friends');
   const [busy, setBusy] = useState(false);
   const { guard, sheet } = useStrangerRules();
+  const founder = !!usePlay().home?.founders?.includes(HELIO);
   // Keeps drawing the game while the sheet slides away.
   const [shown, setShown] = useState(game);
   if (game && game !== shown) setShown(game);
@@ -88,6 +91,7 @@ export function NewTableSheet({ game, onClose }: { game: PlayGame | null; onClos
         <AccessPicker value={access} onChange={setAccess} />
         <View style={styles.actions}>
           <TableButton tone="main" label={t('play.open_table')} busy={busy} onPress={() => void open()} />
+          {shown.id === 'chess' && founder ? <FounderRow onPress={() => { onClose(); router.push('/play/helio'); }} /> : null}
           {forTwo(shown.id) ? (
             <Pressable
               onPress={() => void match()}
@@ -111,7 +115,23 @@ export function NewTableSheet({ game, onClose }: { game: PlayGame | null; onClos
   );
 }
 
+/** The door to a game against Hélio. */
+export function FounderRow({ onPress }: { onPress: () => void }) {
+  const c = useTable();
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [styles.match, styles.founder, { borderColor: c.line }, pressed && { backgroundColor: c.quiet }]} accessibilityRole="button">
+      <HelioFace size={64} />
+      <View style={{ flex: 1 }}>
+        <Text style={[Typography.bodyStrong, { color: c.text }]}>{t('play.founder_play')}</Text>
+        <Text style={[Typography.caption, { color: c.soft }]}>{t('play.founder_line')}</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={c.soft} />
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  founder: { paddingLeft: Spacing.sm, paddingVertical: Spacing.xs },
   head: { marginBottom: Spacing.lg },
   segments: { flexDirection: 'row', borderRadius: Radii.lg, padding: 3 },
   segment: { flex: 1, minHeight: Sizes.iconButton, alignItems: 'center', justifyContent: 'center', borderRadius: Radii.md, padding: Spacing.xs },

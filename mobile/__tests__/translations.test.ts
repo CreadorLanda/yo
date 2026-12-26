@@ -100,5 +100,7 @@ test('locale strings use double-brace placeholders', async () => {
 test('em português, a app não trata ninguém por tu', async () => {
   const src = await Bun.file('i18n/locales/pt.ts').text();
   const tu = /\b(tua|tuas|teu|teus|podes|tens|queres|contigo|para ti|escolheres|quiseres|tenta de novo|toca (em|para|e))\b|\p{L}-te\b/iu;
-  expect(src.split('\n').filter((line) => tu.test(line)).map((line) => line.trim())).toEqual([]);
+  // Hélio is a character who teases whoever plays him, in words that the founder he is named after chose.
+  const his = /^\s+helio_\w+_\d:/;
+  expect(src.split('\n').filter((line) => tu.test(line) && !his.test(line)).map((line) => line.trim())).toEqual([]);
 });

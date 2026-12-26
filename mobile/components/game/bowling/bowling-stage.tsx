@@ -78,11 +78,12 @@ export function BowlingStage({
 }
 
 /** A round button of the header. */
-export function StageIcon({ name, label, onPress }: { name: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void }) {
+export function StageIcon({ name, label, onPress, on }: { name: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; /** For one that is on or off. */ on?: boolean }) {
   const styles = useTableStyles(make);
+  const c = useTable();
   return (
-    <Pressable onPress={onPress} hitSlop={4} style={({ pressed }) => [styles.close, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={label}>
-      <Ionicons name={name} size={22} color={useTable().text} />
+    <Pressable onPress={onPress} hitSlop={4} style={({ pressed }) => [styles.close, on && { backgroundColor: c.gold }, pressed && styles.pressed]} accessibilityRole={on === undefined ? 'button' : 'switch'} aria-checked={on} accessibilityLabel={label}>
+      <Ionicons name={name} size={22} color={on ? c.goldInk : c.text} />
     </Pressable>
   );
 }

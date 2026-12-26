@@ -66,10 +66,14 @@ func (chessRules) Start(players []string, now time.Time, rnd *rand.Rand) (json.R
 	if err != nil {
 		return nil, err
 	}
-	s := chessState{duel: d, Board: chessStart, Castle: "KQkq", EP: -1, Seen: map[string]int{}, Moves: []string{}}
+	return json.Marshal(newChess(d))
+}
+
+func newChess(d duel) *chessState {
+	s := &chessState{duel: d, Board: chessStart, Castle: "KQkq", EP: -1, Seen: map[string]int{}, Moves: []string{}}
 	p := s.pos()
 	s.Seen[p.key()] = 1
-	return json.Marshal(s)
+	return s
 }
 
 func (s *chessState) pos() chessPos {
@@ -495,10 +499,20 @@ func (chessRules) Move(raw json.RawMessage, player string, move json.RawMessage,
 	if m.Promo != "" {
 		want.Promo = m.Promo[0]
 	}
+	s.Done[side] = cardDone{Ply: s.Plies, What: m.what()}
+	if err := s.play(want, now); err != nil {
+		return nil, err
+	}
+	return json.Marshal(s)
+}
+
+// play is the move of whose turn it is, and what comes of it.
+func (s *chessState) play(want chessMove, now time.Time) error {
+	side := s.Turn
 	p := s.pos()
 	legal := p.legal()
 	if !slices.Contains(legal, want) {
-		return nil, ErrIllegalMove
+		return ErrIllegalMove
 	}
 	name := p.san(want, legal)
 	if captured := p.apply(want); captured != 0 {
@@ -509,7 +523,6 @@ func (chessRules) Move(raw json.RawMessage, player string, move json.RawMessage,
 	if s.DrawBy == 1-side {
 		s.DrawBy = -1 // playing on is declining
 	}
-	s.Done[side] = cardDone{Ply: s.Plies, What: m.what()}
 	s.spend(now)
 	s.Check = p.inCheck(p.White)
 	key := p.key()
@@ -531,7 +544,44 @@ func (chessRules) Move(raw json.RawMessage, player string, move json.RawMessage,
 		name += "+"
 	}
 	s.Moves = append(s.Moves, name)
+	return nil
+}
+
+// ChessFrom is the game these moves make from the start, each written like "e2e4"
+// or "e7e8q". players[0] is white.
+func ChessFrom(players [2]string, moves []string, now time.Time) (json.RawMessage, error) {
+	s := newChess(duel{Players: players, TurnStart: now, DrawBy: -1, Winner: -1, BankMs: [2]int64{chessBank.Milliseconds(), chessBank.Milliseconds()}})
+	for _, m := range moves {
+		if s.Over {
+			return nil, ErrOver
+		}
+		want, ok := readUCI(m)
+		if !ok {
+			return nil, ErrIllegalMove
+		}
+		if err := s.play(want, now); err != nil {
+			return nil, err
+		}
+	}
 	return json.Marshal(s)
+}
+
+// readUCI is a move as chess programs write it.
+func readUCI(m string) (chessMove, bool) {
+	square := func(s string) int {
+		if s[0] < 'a' || s[0] > 'h' || s[1] < '1' || s[1] > '8' {
+			return -1
+		}
+		return int(s[0]-'a') + 8*int('8'-s[1])
+	}
+	if len(m) != 4 && len(m) != 5 {
+		return chessMove{}, false
+	}
+	out := chessMove{From: square(m[:2]), To: square(m[2:4])}
+	if len(m) == 5 {
+		out.Promo = m[4]
+	}
+	return out, out.From >= 0 && out.To >= 0
 }
 
 func (chessRules) Timeout(raw json.RawMessage, _ time.Time, _ *rand.Rand) (json.RawMessage, error) {

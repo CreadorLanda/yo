@@ -5149,6 +5149,7 @@ useEffect(() => {
           // The room's composer is the chat's composer. Same path, same
           // encryption — the game adds no way to send anything in the clear.
           onSendText={submitText}
+          voiceIn={id}
         />
 
       {/* A bot command's options (#324) */}

@@ -538,6 +538,24 @@ func (r *Repository) InChat(ctx context.Context, chat, user uuid.UUID) (bool, er
 	return ok, nil
 }
 
+// MayTalk: this person is in this chat, and nothing keeps them from talking to
+// whoever else is. In a group, a block between two of its members does not shut
+// one of them out, as in its calls.
+func (r *Repository) MayTalk(ctx context.Context, chat, user uuid.UUID) (bool, error) {
+	var ok bool
+	err := r.db.QueryRow(ctx, `
+		SELECT EXISTS (
+		  SELECT 1 FROM chat_participants p JOIN chats c ON c.id = p.chat_id
+		  WHERE p.chat_id = $1 AND p.user_id = $2 AND c.status = 'active' AND NOT c.is_self
+		    AND (c.type = 'group' OR (c.type = 'direct' AND NOT EXISTS (
+		      SELECT 1 FROM chat_participants o
+		      WHERE o.chat_id = $1 AND o.user_id <> $2 AND `+apart("o.user_id", "$2::uuid")+`))))`, chat, user).Scan(&ok)
+	if err != nil {
+		return false, fmt.Errorf("may talk in chat: %w", err)
+	}
+	return ok, nil
+}
+
 // ChatPeople is the members of an active chat.
 func (r *Repository) ChatPeople(ctx context.Context, chat uuid.UUID) ([]uuid.UUID, error) {
 	return r.uuids(ctx, `

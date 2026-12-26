@@ -387,6 +387,7 @@ var statuses = []struct {
 	{engine.ErrStale, http.StatusConflict},
 	{engine.ErrOptions, http.StatusBadRequest},
 	{ErrMediaOff, http.StatusServiceUnavailable},
+	{ErrFounderAway, http.StatusServiceUnavailable},
 }
 
 func fail(ctx *gin.Context, err error) {

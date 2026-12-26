@@ -124,3 +124,15 @@ Duas a seis pessoas, cada uma com o seu carro, da infância ao fim da estrada (#
 **Tempo.** 30 segundos por vez. Depois o servidor gira e escolhe o mais seguro. À terceira vez seguida a pessoa sai.
 
 **Sair.** O carro sai da estrada e os outros continuam. Se só ficar uma pessoa, ganha.
+
+## Hélio, no xadrez
+
+Um dos founders do Zwo, jogado pelo Stockfish. Entra-se por *Jogar com um dos founders*, no topo de *Jogar* e ao escolher xadrez. O elo dele é "???", joga pela bandeira do Zwo e responde em cerca de um décimo de segundo.
+
+- **O servidor** confirma a partida desde o início com as nossas regras e pede a jogada ao Stockfish, que é um programa à parte (GPL-3). Instala-se com `apt install stockfish`; a imagem Docker já o traz. Sem ele, o Hélio não aparece. `STOCKFISH_PATH` diz onde está, se não for no sítio do costume.
+- **O telemóvel** guarda a partida: quem sai a meio volta a ela. Não há relógio, não conta para o ranking e o Hélio não é uma conta.
+- **O que ele diz** está em `play.helio_…` e escolhe-se em `data/helio.ts`: fala do que aconteceu (uma peça, um xeque, o fim) e, sem nada disso, de três em três jogadas. É a única voz da app que trata por tu, porque é uma personagem.
+
+## Voz
+
+As mesas têm voz e vídeo. Os jogos que correm nas mensagens de uma conversa, o bowling e o *Verdade ou mentira*, têm voz: quem abre o jogo ouve os outros, e fala quando liga o microfone. Numa chamada ou numa live usa-se a voz que já lá está.

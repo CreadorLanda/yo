@@ -436,6 +436,8 @@ Até 6 pessoas numa mesa com voz e vídeo, a jogar `uno` (Maka, 2 a 4; o id é m
 | GET, POST | `/play/places/:kind/:id` `{game}` | O jogo de uma chamada (`kind` `call`, `id` a conversa) ou de um direto (`live`): `{kind, id, can_run, can_sit, table}`. O POST abre um, ou responde com o que já está aberto |
 | DELETE | `/play/tables/:id` | Fechar para todos o jogo de uma chamada ou de um direto |
 | GET, POST | `/play/chats/:id` `{game}` | As mesas abertas numa conversa, `{tables}`. O POST senta na mesa desse jogo, ou abre uma, e responde a mesa com `opened`: true quando a abriu agora, que é quando a app manda uma mensagem `game` à conversa |
+| GET | `/play/chats/:id/voice` | `{url, token, publish}` da voz de um jogo que corre nas mensagens de uma conversa (bowling, Verdade ou mentira), para quem está nela. Só som, cifrado até ao servidor e não de ponta a ponta. `404` com um bloqueio numa conversa direta, `503 media_disabled` sem LiveKit |
+| POST | `/play/founders/helio` `{white, moves}` | Uma partida de xadrez contra o Hélio. `moves` é a partida toda, em `e2e4`. Responde `{moves, match, thought_ms}`, já com a jogada dele se era a vez dele. Nada fica guardado nem conta para o ranking. `400` se a partida não é possível, `503 founder_away` sem Stockfish. `founders` em `/play/home` diz se há |
 
 `access` é `friends` (os contactos do anfitrião e quem for convidado), `ask` (qualquer pessoa pode pedir) ou `open` (qualquer pessoa se senta). Um estado leva uma mesa como autocolante `play`: `{"type": "play", "table_id", "game"}`.
 
