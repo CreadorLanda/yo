@@ -171,8 +171,8 @@ func join_room() -> ZwoRoom:
 	return room
 
 
-## Sends a result to a board of [code]zwo-game.json[/code], or to the first one. Answers with [code]best[/code] and
-## [code]rank[/code], or with nothing in it when it was not kept.
+## Sends a result to a board of [code]zwo-game.json[/code]. Without a name it goes to the only one there is, and with more
+## of them to none. Answers with [code]best[/code] and [code]rank[/code], or with nothing in it when it was not kept.
 func submit_score(score: float, board := "") -> Dictionary:
 	var result := {"score": score}
 	if board != "":

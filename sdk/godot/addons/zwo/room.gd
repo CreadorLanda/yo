@@ -10,7 +10,7 @@ extends RefCounted
 signal player_joined(player: ZwoPlayer)
 ## Somebody left for good.
 signal player_left(player: ZwoPlayer)
-## Somebody's network fell, or they are back: look at [member ZwoPlayer.away].
+## Somebody's network fell or their phone is showing something else, or they are back: look at [member ZwoPlayer.away].
 signal player_away(player: ZwoPlayer)
 ## Somebody sat down, or got up to watch.
 signal seat_changed(player: ZwoPlayer)
@@ -34,6 +34,8 @@ const Values := preload("values.gd")
 const Pictures := preload("pictures.gd")
 ## Of a message or a value, as JSON.
 const MOST := 16384
+## Of all that one player sets of their own, names included.
+const MOST_OWN := 8192
 ## What was set here may be on its way to the app for this long, in ms.
 const ON_ITS_WAY := 1000.0
 ## Messages that came before the game was listening.
@@ -196,6 +198,14 @@ func _write(kind: String, key: String, value: Variant) -> void:
 	var text := JSON.stringify(plain)
 	if not _may(where) or not _fits(text, where) or _said.get(kind + key) == text:
 		return
+	if kind == "mine" and plain != null:
+		var size := key.length() + text.length()
+		for name: String in me._own:
+			if name != key:
+				size += name.length() + JSON.stringify(Values.encode(me._own[name])).length()
+		if size > MOST_OWN:
+			push_warning("Zwo: %s did nothing: with it, what is yours would be %d characters, and %d is the most. For more there is room.set_value." % [where, size, MOST_OWN])
+			return
 	_said[kind + key] = text
 	# A copy: what the game goes on changing is not what was said.
 	var copy: Variant = Values.decode(plain)
@@ -302,7 +312,7 @@ func _hear(events: Array) -> void:
 			"back":
 				came_back.emit(given[0] is Dictionary and given[0].get("missed") == true)
 			"slow":
-				push_warning("Zwo: dropped, for at most 60 messages go in a second. For where things are, use room.me.set_value.")
+				push_warning("Zwo: dropped, for at most 60 messages go in a second, and 64 KB fit in the room. For where things are, use room.me.set_value.")
 			"end":
 				_end(str(given[0]))
 	if not _over:
@@ -324,7 +334,7 @@ func _lead(id: Variant) -> void:
 	host = next
 	if host != null:
 		host.is_host = true
-		host_changed.emit(host)
+	host_changed.emit(host)
 
 
 func _arrive(someone: Dictionary) -> void:

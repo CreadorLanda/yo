@@ -27,6 +27,8 @@ type Person = { -readonly [it in keyof Myself]: Myself[it] } & { own: Map<string
 const enum Most {
   /** Of a message, as JSON. */
   Message = 16384,
+  /** Of all that one player sets of their own, names included. */
+  Own = 8192,
   /** What was set here may be on its way to the app for this long, in ms. */
   OnItsWay = 1000,
   /** Messages that came before the game was listening. */
@@ -95,7 +97,7 @@ export function roomOf(here: Here, post: (ops: Op[]) => void, go: () => void) {
       get: ((key: string, other?: unknown) => own.get(key) ?? other) as Get,
       set(key, value) {
         if (it === me) write('mine', key, value);
-        else hint('Only room.me can be set. For all there is room.set.');
+        else hint('Only room.me can be set. See room.set.');
       },
     } as Person;
     people.set(id, it);
@@ -106,7 +108,7 @@ export function roomOf(here: Here, post: (ops: Op[]) => void, go: () => void) {
 
   const may = (what: string) => {
     if (!over && !me.watching) return true;
-    hint(`${what} did nothing: ${over ? 'this room is over' : 'you are watching. See room.me.watching'}.`);
+    hint(`${what} did nothing: ${over ? 'this room is over' : 'you are watching'}.`);
   };
   const flush = () => box.length && post(box.splice(0));
   /** What a frame does goes together, at the end of it. */
@@ -117,7 +119,9 @@ export function roomOf(here: Here, post: (ops: Op[]) => void, go: () => void) {
   /** Something of the room, or of this player. It is seen here at once, and by the others when it gets there. */
   const write = (kind: 'set' | 'mine', key: string, value: unknown) => {
     const where = `room.${kind === 'set' ? '' : 'me.'}set("${key}", …)`;
-    const text = may(where) && carried(value, Most.Message, where);
+    // Of what is yours, what is left by the rest.
+    const most = kind === 'set' ? Most.Message : Most.Own - json([...me.own].filter((it) => it[0] !== key)).length - key.length;
+    const text = may(where) && carried(value, most, where);
     if (!text || said.get(kind + key) === text) return;
     said.set(kind + key, text);
     // A copy: what the game goes on changing is not what was said.
@@ -140,7 +144,7 @@ export function roomOf(here: Here, post: (ops: Op[]) => void, go: () => void) {
     const next = people.get(id!) ?? null;
     if (next === host) return;
     host = next;
-    if (next) fire('host', next);
+    fire('host', next);
   };
   const arrive = ({ id, name, avatar: avatarUrl, seat }: Someone) => {
     const was = people.get(id);
@@ -227,7 +231,7 @@ export function roomOf(here: Here, post: (ops: Op[]) => void, go: () => void) {
     set: (key: string, value: unknown, by: string) => setBy(key, value, people.get(by)),
     mine: (id: string, key: string, value: unknown) => ownOf(people.get(id), key, value),
     back: (how: { missed: boolean }) => fire('back', how),
-    slow: () => hint('Dropped: at most 60 messages a second. For where things are, use room.me.set.'),
+    slow: () => hint('Dropped: at most 60 messages a second. See room.me.set.'),
     end,
   };
 
