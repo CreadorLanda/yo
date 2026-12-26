@@ -109,7 +109,7 @@ export function SeenAs({ shown, own, game, onChange }: { shown: Shown; own: stri
           ) : (
             <View style={[styles.nobody, { backgroundColor: c.quiet }]}><Ionicons name="person" size={24} color={c.soft} /></View>
           )}
-          {game ? <View style={[styles.beside, { borderColor: c.quiet }]}><CharacterFace look={lookTo(game, theirs)} size={46} /></View> : null}
+          {game ? <View style={styles.beside}><CharacterFace look={lookTo(game, theirs)} size={46} /></View> : null}
           {writing ? (
             <TextInput
               autoFocus
@@ -316,8 +316,8 @@ const styles = StyleSheet.create({
   seen: { borderRadius: Radii.xl, paddingHorizontal: Spacing.md },
   seenRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.sm + 2 },
   nobody: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
-  beside: { marginLeft: -Spacing.xl, borderWidth: 2, borderRadius: Radii.pill },
-  seenName: { flex: 1, padding: 0 },
+  beside: { marginLeft: -Spacing.xs },
+  seenName: { flex: 1, minWidth: 0, padding: 0 },
   input: Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : {},
   pencil: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.6 },

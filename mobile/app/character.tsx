@@ -167,7 +167,7 @@ function Opens({ calm, color }: { calm: boolean; color: string }) {
   const w = Math.min(190, (wide ? width * 0.46 : width) * 0.46);
   return (
     <Animated.View entering={FadeIn.delay(PATIENCE).duration(220)} style={[styles.opens, wide ? { width: '46%', height: '100%' } : { width: '100%', height: '45%' }]} accessibilityRole="progressbar" accessibilityLabel={t('character.opens')}>
-      <Animated.View style={[{ width: w, height: w * 0.26, borderRadius: w, backgroundColor: color }, light]} />
+      <Animated.View style={light}><View style={{ width: w, height: w, borderRadius: w / 2, backgroundColor: color, transform: [{ scaleY: 0.36 }], marginBottom: -w * 0.32 }} /></Animated.View>
     </Animated.View>
   );
 }
