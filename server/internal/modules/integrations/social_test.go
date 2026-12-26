@@ -602,7 +602,7 @@ func TestWhatMayBeOutIsNotPublishedTwice(t *testing.T) {
 	r.go1()
 	r.want("failed", "unknown")
 	it := r.feed.take(t, 1)[0]
-	if _, body := it.Topic.Text(1, "", "pt"); it.Silent || !strings.Contains(body, "pode não ter saído") {
+	if _, body := it.Topic.Text(1, "", "pt"); it.Silent || !strings.Contains(body, "não foi possível confirmar") {
 		t.Fatalf("%+v %q", it, body)
 	}
 

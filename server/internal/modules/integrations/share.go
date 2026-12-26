@@ -419,11 +419,11 @@ func (s *Service) endShare(ctx context.Context, sh shareRow, status, reason stri
 
 func notPublished(kind, reason, locale string) string {
 	what := map[string][2]string{
-		shareStory: {"Your story", "A tua story"}, sharePost: {"Your post", "O teu post"}, shareReel: {"Your reel", "O teu reel"},
+		shareStory: {"Your story", "A sua story"}, sharePost: {"Your post", "O seu post"}, shareReel: {"Your reel", "O seu reel"},
 	}[kind]
 	switch pt := isPT(locale); {
 	case pt && reason == reasonUnknown:
-		return what[1] + " pode não ter saído. Confirma lá"
+		return what[1] + ": não foi possível confirmar a publicação. Verifique na outra app"
 	case pt && kind == shareStory:
 		return what[1] + " não foi publicada"
 	case pt:

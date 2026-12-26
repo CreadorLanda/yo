@@ -63,7 +63,7 @@ describe('how a shared entry reads', () => {
     expect(title(item(1, { kind: 'story_comment', people: 3, actor: null, actors: [who('Ana')] }))).toBe('Anónimo e mais 2 pessoas');
   });
   test('the line has the emoji they used, and both languages have every line', () => {
-    expect(say(pt)(activityLabelKey('story_reaction'), { emoji: '🔥' })).toBe('reagiu 🔥 à tua story');
+    expect(say(pt)(activityLabelKey('story_reaction'), { emoji: '🔥' })).toBe('reagiu 🔥 à sua story');
     for (const kind of ['story_reaction', 'story_comment', 'story_comment_reply', 'channel_comment_mention', 'channel_post', 'call_missed', 'group_mention']) {
       const key = activityLabelKey(kind, { people: 4, times: 4 });
       expect(key).toEndWith('_many');

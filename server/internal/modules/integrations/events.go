@@ -500,11 +500,11 @@ func (s *Service) tellEnded(ctx context.Context, userID uuid.UUID, slug, event, 
 		Topic: &activityfeed.Topic{Text: func(_ int, _, locale string) (string, string) {
 			switch {
 			case event == "" && isPT(locale):
-				return t.Name, "A ligação terminou. Liga outra vez para continuares a receber avisos"
+				return t.Name, "A ligação terminou. Volte a ligar a conta para continuar a receber avisos"
 			case event == "":
 				return t.Name, "The connection ended. Connect it again to keep hearing from it"
 			case isPT(locale):
-				return t.Name, "Um dos avisos parou. Volta a ligá-lo em Apps ligadas"
+				return t.Name, "Um dos avisos parou. Volte a ligá-lo em Apps ligadas"
 			}
 			return t.Name, "One of its notifications stopped. Turn it on again in Connected apps"
 		}},

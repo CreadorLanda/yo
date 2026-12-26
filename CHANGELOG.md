@@ -78,7 +78,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ✏️ Changed (Alterado)
 
-- Textos mais formais em toda a aplicação: em português, a app passa a tratar as pessoas na terceira pessoa, sem gíria e sem supor o género; em inglês, sem contrações. Inclui as notificações, as páginas das ligações partilhadas, os bots oficiais e os jogos Papagaio e Trumuno.
+- Textos mais formais em toda a aplicação: em português, a app passa a tratar as pessoas na terceira pessoa, sem gíria e sem supor o género; em inglês, sem contrações. Inclui as notificações, as páginas das ligações partilhadas, os bots oficiais, os jogos Papagaio e Trumuno, os ecrãs das apps ligadas e das notificações, e a Política de Privacidade.
 - As notificações de chamadas passam a vir ligadas de origem, como as outras. Quem nunca mexeu nas suas notificações fica com elas ligadas (migração 0116); quem desligou mais alguma coisa fica como estava. Desligam-se em *Definições › Notificações*
 - Canais: as publicações seguem o desenho das conversas, com o mesmo fundo, o mesmo menu ao segurar, as reações e os dias a separar, e ocupam a largura toda do ecrã. Quem publica escreve na mesma caixa das conversas e vê logo a publicação no seu sítio, a seguir caminho
 - O indicativo do país deixa de se escrever à mão: escolhe-se numa lista com a bandeira, o nome e o código de todos os países, com pesquisa por nome ou por indicativo. Vale para entrar ou criar conta, para o número antigo ao restaurar e para mudar de número nas Definições, que passa a ter o seu próprio ecrã. Um número colado com o indicativo (`+351…`) escolhe o país sozinho
