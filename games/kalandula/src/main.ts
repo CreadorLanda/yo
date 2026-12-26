@@ -16,8 +16,13 @@ const alone = () => world.people.length < 2;
 
 // ---- the way up
 
-/** Alone it is the same all day, so that one runs beside the best one of before. With friends it is another one each time. */
-const newWay = () => (alone() ? Math.floor(Date.now() / 864e5) : 1 + Math.floor(Math.random() * 2 ** 31));
+/**
+ * Alone it is the same all day, so that one runs beside the best one of before, or it is the one on the card that a friend
+ * sent. With friends it is another one each time.
+ */
+const sent = (zwo.start?.data as { way?: unknown } | undefined)?.way;
+const today = typeof sent === 'number' ? sent : Math.floor(Date.now() / 864e5);
+const newWay = () => (alone() ? today : 1 + Math.floor(Math.random() * 2 ** 31));
 const laid: Laid[] = [];
 let way = 0;
 function lay(seed: unknown) {
@@ -31,6 +36,14 @@ lay(world.get('way'));
 
 const [bx, by, bz] = ledge(STRETCHES);
 const bell = world.add({ piece: BELL.id, name: 'sino', at: [bx * 1.045, by, bz * 1.045], turn: (Math.atan2(-bx, -bz) * 180) / Math.PI });
+
+const clock = (ms: number) => `${Math.floor(ms / 60000)}:${((ms % 60000) / 1000).toFixed(1).padStart(4, '0')}`;
+/** A friend who opens the card climbs the same way. */
+const tell = world.button({ words: { pt: 'Partilhar', en: 'Share' }, icon: 'heart', key: 'KeyP' }, () => {
+  const time = clock(me.get('ms'));
+  zwo.share({ title: 'Kalandula', text: zwo.pt ? `Cheguei ao sino em ${time}. Sobes mais depressa?` : `I got to the bell in ${time}. Can you be faster?`, data: { way } }).catch(() => {});
+});
+tell.show(false);
 
 // ---- the round
 
@@ -46,6 +59,7 @@ race.on('start', () => {
 // Every phone hears this, and does what is its own.
 world.on('value', 'playing', () => {
   me.set('swept', false);
+  tell.show(false);
   me.set('ledge', 0);
   me.set('ms', 0);
   ghost();
@@ -83,7 +97,6 @@ world.on('value', 'rung', () => {
 });
 world.on('help', (who) => who.say({ pt: 'Dá cá a mão', en: 'Give me your hand' }));
 
-const clock = (ms: number) => `${Math.floor(ms / 60000)}:${((ms % 60000) / 1000).toFixed(1).padStart(4, '0')}`;
 race.on('end', (places) => {
   if (!alone() && places.length === world.people.filter((p) => !p.isOut).length) world.add('together');
   world.set('over', race.number);
@@ -96,6 +109,7 @@ world.on('value', 'over', () => {
   const words = up && all && !alone() ? { pt: 'Subimos todos', en: 'We all got up' } : up ? { pt: 'Chegaste lá acima', en: 'You got up there' } : first ? { pt: `${first.name} chegou lá acima`, en: `${first.name} got up there` } : { pt: 'O rio ganhou desta vez', en: 'The river won this time' };
   world.title(words, { small: race.places.map((p) => `${alone() ? '' : `${p.name} `}${clock(p.get('ms'))}`).join('  ·  '), seconds: 5, to: me });
   if (me.isOut) return;
+  tell.show(up && zwo.can('share'));
   if (!up) me.carry([bx * 0.99 + (Math.random() - 0.5) * 2, by, bz * 0.99 + (Math.random() - 0.5) * 2], 2, 3);
   world.after(2.2, () => me.play(up ? 'cheer' : 'dance'));
 });

@@ -294,7 +294,9 @@ export class View {
     }
     camera.updateMatrixWorld();
 
-    for (const [who, it] of this.crowd) this.show(who, it, first && who === subject);
+    // Where there is no room the eye comes right up to them, and a hat would be all that one sees.
+    const near = first || camera.position.distanceTo(P.set(s.x, s.y + 1.25 * s.size, s.z)) < 0.95 * s.size;
+    for (const [who, it] of this.crowd) this.show(who, it, near && who === subject);
     this.people.update(t, dt, camera);
 
     for (const item of game.living) {
