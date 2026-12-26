@@ -1,0 +1,318 @@
+import { BatchedMesh, Box3, BufferAttribute, Color, Group, Matrix4, Sphere, Vector3, Vector4, type BufferGeometry, type PerspectiveCamera } from 'three';
+import type { Chosen, Made, Piece, Surface } from '../piece.ts';
+import type { Detail, Lamp, Placed, Things } from '../seen.ts';
+import { STILL, type WorldLight } from './light.ts';
+import { own } from './surface.ts';
+
+/** The three ways that something is drawn. Metal and lamps go with the walls: how they shine is in their points. */
+type Way = 'body' | 'leaf' | 'glass';
+const WAYS: readonly Way[] = ['body', 'leaf', 'glass'];
+const wayOf = (s: Surface): Way => (s === 'leaf' || s === 'glass' ? s : 'body');
+
+/** From how many times its own size away something is drawn with fewer triangles, and from where it is not drawn, by detail. */
+const NEAR = [5, 8, 12, 15];
+const GONE = [70, 110, 160, 210];
+
+const [M, V, S, B, O] = [new Matrix4(), new Vector3(), new Sphere(), new Box3(), new Vector4()];
+
+/** Every shape that is drawn in one way, in one call. It grows as it needs to. */
+class Pool {
+  readonly mesh: BatchedMesh;
+  private readonly known = new Map<BufferGeometry, number>();
+  private points = 0;
+  private corners = 0;
+  constructor(light: WorldLight, way: Way | 'ghost', still: boolean) {
+    const m = (this.mesh = new BatchedMesh(64, 4096, 12288, light.surface(way)));
+    m.sortObjects = way === 'glass' || way === 'ghost';
+    m.frustumCulled = false;
+    if (way !== 'glass' && way !== 'ghost') {
+      m.castShadow = true;
+      m.customDepthMaterial = light.shade(way);
+    }
+    m.layers.set(still ? STILL : 2);
+    m.renderOrder = way === 'glass' ? 30 : way === 'ghost' ? 29 : way === 'leaf' ? -1 : -2;
+    m.visible = false;
+  }
+  shape(g: BufferGeometry): number {
+    const had = this.known.get(g);
+    if (had !== undefined) return had;
+    const m = this.mesh;
+    const [p, c] = [g.getAttribute('position').count, g.getIndex()!.count];
+    this.points += p;
+    this.corners += c;
+    if (p > m.unusedVertexCount || c > m.unusedIndexCount) m.setGeometrySize(this.points * 2, this.corners * 2);
+    const id = m.addGeometry(g);
+    this.known.set(g, id);
+    return id;
+  }
+  put(shape: number): number {
+    const m = this.mesh;
+    if (m.instanceCount >= m.maxInstanceCount) m.setInstanceCount(m.maxInstanceCount * 2);
+    m.visible = true;
+    return m.addInstance(shape);
+  }
+  take(id: number) {
+    this.mesh.deleteInstance(id);
+    if (!this.mesh.instanceCount) this.mesh.visible = false;
+  }
+  drop() {
+    this.mesh.dispose();
+    this.mesh.removeFromParent();
+  }
+}
+
+/** A piece with one set of options, near and far. */
+type Model = { near: Made; shapes: { way: Way; near: BufferGeometry; far: BufferGeometry | null }[]; middle: Vector3; r: number };
+type Part = { way: Way; near: BufferGeometry; far: BufferGeometry | null; pool: Pool; id: number };
+
+class Thing implements Placed {
+  readonly at = new Matrix4();
+  readonly middle = new Vector3();
+  r = 1;
+  parts: Part[] = [];
+  lamps: { it: Lamp; at: Vector3 }[] = [];
+  readonly rgb = new Color(1, 1, 1);
+  there = 1;
+  light = 0;
+  close = true;
+  hidden = false;
+  constructor(
+    readonly home: WorldThings,
+    readonly model: Model,
+    readonly seed: number,
+    public moves: boolean,
+  ) {}
+  get made() {
+    return this.model.near;
+  }
+  /** Where it is, for what is near it and for whoever looks. */
+  settle(to: Matrix4) {
+    this.at.copy(to);
+    this.middle.copy(this.model.middle).applyMatrix4(to);
+    this.r = this.model.r * to.getMaxScaleOnAxis();
+    for (const l of this.lamps) {
+      V.copy(l.at).applyMatrix4(to);
+      l.it.move([V.x, V.y, V.z]);
+    }
+  }
+  move(to: Matrix4) {
+    if (this.at.equals(to)) return;
+    const still = !this.moves;
+    this.settle(to);
+    if (still) {
+      this.moves = true;
+      this.home.again(this);
+    } else for (const p of this.parts) p.pool.mesh.setMatrixAt(p.id, to);
+  }
+  color(name: string) {
+    this.rgb.setRGB(...this.home.light.color(name));
+    this.dye();
+  }
+  fade(much: number) {
+    const k = Math.min(1, Math.max(0, much));
+    if (Math.abs(k - this.there) < 0.004 && (k === 1) === (this.there === 1) && (k === 0) === (this.there === 0)) return;
+    const [was, is] = [this.there, k];
+    this.there = k;
+    for (const l of this.lamps) l.it.dim(k);
+    // What is seen through is drawn in another way, and what is gone is not drawn at all.
+    if ((was < 1) !== (is < 1) || (was === 0) !== (is === 0)) this.home.again(this);
+    else this.dye();
+  }
+  bright(much: number) {
+    if (Math.abs(much - this.light) < 0.02) return;
+    this.light = much;
+    this.dye();
+  }
+  dye() {
+    O.set(this.rgb.r, this.rgb.g, this.rgb.b, own(this.seed, this.there, this.light));
+    for (const p of this.parts) p.pool.mesh.setColorAt(p.id, O);
+  }
+  drop() {
+    this.home.lose(this);
+  }
+}
+
+export class WorldThings implements Things {
+  readonly node = new Group();
+  private readonly pools = new Map<string, Pool>();
+  private readonly models = new Map<string, Model>();
+  private readonly all: Thing[] = [];
+  private turn = 0;
+  private how: Detail = 3;
+  constructor(readonly light: WorldLight) {}
+
+  private pool(way: Way | 'ghost', still: boolean): Pool {
+    const key = `${way}${still ? '.' : ''}`;
+    let it = this.pools.get(key);
+    if (!it) {
+      this.pools.set(key, (it = new Pool(this.light, way, still)));
+      this.node.add(it.mesh);
+    }
+    return it;
+  }
+
+  /** What a piece looks like with these options. Made once. */
+  model(piece: Piece, chosen: Chosen = {}): Model {
+    const full: Record<string, number | string | boolean> = {};
+    for (const [k, o] of Object.entries(piece.options ?? {})) full[k] = chosen[k] ?? o.start;
+    const key = `${piece.id}|${JSON.stringify(full)}`;
+    const had = this.models.get(key);
+    if (had) return had;
+    const near = piece.make(full, 1);
+    const far = piece.make(full, 0);
+    const shapes: Model['shapes'] = [];
+    B.makeEmpty();
+    for (const way of WAYS) {
+      const of = (m: Made) => m.parts.filter((p) => wayOf(p.surface) === way).map((p) => whole(p.shape, p.surface));
+      const [a, b] = [of(near), of(far)];
+      if (!a.length) continue;
+      const one = join(a);
+      one.computeBoundingBox();
+      B.union(one.boundingBox!);
+      shapes.push({ way, near: one, far: b.length ? join(b) : null });
+    }
+    B.getBoundingSphere(S);
+    const it: Model = { near, shapes, middle: S.center.clone(), r: S.radius };
+    this.models.set(key, it);
+    return it;
+  }
+
+  add(piece: Piece, how: Parameters<Things['add']>[1]): Placed {
+    const model = this.model(piece, how.with);
+    const it = new Thing(this, model, how.seed ?? 0.5, how.moves ?? false);
+    const name = how.color ?? piece.color;
+    if (name) it.rgb.setRGB(...this.light.color(name));
+    for (const l of model.near.lamps ?? []) it.lamps.push({ it: this.light.lamp([0, 0, 0], l.color, l.reach), at: new Vector3(...l.at) });
+    it.settle(how.at);
+    this.place(it);
+    this.all.push(it);
+    return it;
+  }
+
+  private place(it: Thing) {
+    if (it.there <= 0) return;
+    const ghost = it.there < 1;
+    for (const { way, near, far } of it.model.shapes) {
+      const pool = this.pool(ghost && way !== 'glass' ? 'ghost' : way, !it.moves);
+      const g = it.close || !far ? near : far;
+      const id = pool.put(pool.shape(g));
+      pool.mesh.setMatrixAt(id, it.at);
+      if (it.hidden) pool.mesh.setVisibleAt(id, false);
+      it.parts.push({ way, near, far, pool, id });
+    }
+    it.dye();
+    if (!it.moves) this.light.moved();
+  }
+  private take(it: Thing) {
+    for (const p of it.parts) p.pool.take(p.id);
+    it.parts.length = 0;
+    this.light.moved();
+  }
+  /** Out of the calls that it was in and into the ones where it belongs now. */
+  again(it: Thing) {
+    this.take(it);
+    this.place(it);
+  }
+  lose(it: Thing) {
+    const i = this.all.indexOf(it);
+    if (i < 0) return;
+    this.all[i] = this.all[this.all.length - 1];
+    this.all.pop();
+    this.take(it);
+    for (const l of it.lamps) l.it.drop();
+  }
+
+  update(_t: number, camera: PerspectiveCamera) {
+    // A few of them in each picture: nobody sees that a tree far away waits three pictures for its leaves.
+    const { all, how } = this;
+    const eye = V.setFromMatrixPosition(camera.matrixWorld);
+    // A long lens brings things nearer.
+    const lens = Math.tan((camera.fov * Math.PI) / 360) / 0.55;
+    const step = Math.max(1, Math.ceil(all.length / 400));
+    for (let i = this.turn % step; i < all.length; i += step) {
+      const it = all[i];
+      const far = (it.middle.distanceTo(eye) * lens) / it.r;
+      const close = far < NEAR[how] * (it.close ? 1.08 : 1);
+      const hidden = far > GONE[how] * (it.hidden ? 0.95 : 1);
+      if (close !== it.close) {
+        it.close = close;
+        for (const p of it.parts) if (p.far) p.pool.mesh.setGeometryIdAt(p.id, p.pool.shape(close ? p.near : p.far));
+      }
+      if (hidden !== it.hidden) {
+        it.hidden = hidden;
+        for (const p of it.parts) p.pool.mesh.setVisibleAt(p.id, !hidden);
+      }
+    }
+    this.turn++;
+  }
+  detail(is: Detail) {
+    this.how = is;
+  }
+  drop() {
+    for (const it of this.all) for (const l of it.lamps) l.it.drop();
+    this.all.length = 0;
+    for (const p of this.pools.values()) p.drop();
+    for (const m of this.models.values())
+      for (const s of m.shapes) {
+        s.near.dispose();
+        s.far?.dispose();
+      }
+    this.node.removeFromParent();
+  }
+}
+void M;
+
+/** A shape as every call wants it: with an index, and with colours and what goes with them in four bytes each. */
+function whole(g: BufferGeometry, surface: Surface): BufferGeometry {
+  const n = g.getAttribute('position').count;
+  if (!g.getIndex()) g.setIndex(new BufferAttribute(Uint32Array.from({ length: n }, (_, i) => i), 1));
+  if (!g.getAttribute('normal')) g.computeVertexNormals();
+  const more = g.getAttribute('more');
+  if (more) return g;
+  const byte = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 255);
+  const [normal, color, tint, sway] = ['normal', 'color', 'tint', 'sway'].map((k) => g.getAttribute(k));
+  const [N, C, W] = [new Int8Array(n * 4), new Uint8Array(n * 4).fill(255), new Uint8Array(n * 4)];
+  const c = new Color();
+  for (let i = 0; i < n; i++) {
+    N.set([normal.getX(i) * 127, normal.getY(i) * 127, normal.getZ(i) * 127], i * 4);
+    if (color) {
+      // Whoever makes a shape with three.js gives its colours in linear light.
+      c.fromBufferAttribute(color as BufferAttribute, i).convertLinearToSRGB();
+      C.set([byte(c.r), byte(c.g), byte(c.b)], i * 4);
+    }
+    W.set([byte(tint ? tint.getX(i) : color ? 0 : 1), byte(sway?.getX(i) ?? 0), surface === 'metal' ? 220 : 0, surface === 'glow' ? 127 : 0], i * 4);
+  }
+  for (const k of Object.keys(g.attributes)) if (k !== 'position') g.deleteAttribute(k);
+  g.setAttribute('normal', new BufferAttribute(N, 4, true));
+  g.setAttribute('color', new BufferAttribute(C, 4, true));
+  g.setAttribute('more', new BufferAttribute(W, 4, true));
+  return g;
+}
+
+/** Many shapes in one. */
+function join(all: BufferGeometry[]): BufferGeometry {
+  if (all.length === 1) return all[0];
+  const g = all[0].clone();
+  for (const name of ['position', 'normal', 'color', 'more']) {
+    const from = all.map((x) => x.getAttribute(name) as BufferAttribute);
+    const Kind = from[0].array.constructor as Float32ArrayConstructor;
+    const out = new Kind(from.reduce((n, a) => n + a.array.length, 0));
+    let at = 0;
+    for (const a of from) {
+      out.set(a.array, at);
+      at += a.array.length;
+    }
+    g.setAttribute(name, new BufferAttribute(out, from[0].itemSize, from[0].normalized));
+  }
+  const index = new Uint32Array(all.reduce((n, x) => n + x.getIndex()!.count, 0));
+  let [at, base] = [0, 0];
+  for (const x of all) {
+    const i = x.getIndex()!;
+    for (let k = 0; k < i.count; k++) index[at++] = i.getX(k) + base;
+    base += x.getAttribute('position').count;
+  }
+  g.setIndex(new BufferAttribute(index, 1));
+  return g;
+}
+
+export const makeThings = (light: WorldLight) => new WorldThings(light);

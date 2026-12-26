@@ -1,0 +1,191 @@
+import { DoubleSide, FrontSide, ShaderMaterial, Vector4, type IUniform } from 'three';
+import { EDGES, END, LIGHT, LIT, OUT, SKY, WIND } from './glsl.ts';
+
+export type Uniforms = Record<string, IUniform>;
+
+/**
+ * How one of the instances is: its colour, and in one number how much of it is there (what is after the point), its luck
+ * (0 to 255), and how much brighter it is than it comes (in sixteenths, 256 each).
+ */
+export const own = (seed: number, there: number, bright: number) =>
+  Math.round(Math.min(1, Math.max(0, seed)) * 255) + Math.round(Math.min(60, Math.max(0, bright)) * 16) * 256 + Math.min(1, Math.max(0, there)) * 0.999;
+
+const POINTS = /* glsl */ `
+attribute vec4 color,more;
+uniform vec4 uOwn;
+#include <batching_pars_vertex>
+${WIND}
+varying vec3 vAt,vN,vIn;
+varying vec4 vC,vM;
+vec3 light(vec3 c){return c*(c*(c*.305306011+.682171111)+.012522878);}
+void main(){
+  mat4 place=modelMatrix;
+  vec4 mine=uOwn;
+  #ifdef USE_BATCHING
+    float id=getIndirectIndex(gl_DrawID);
+    place=modelMatrix*getBatchingMatrix(id);
+    #ifdef USE_BATCHING_COLOR
+      mine=getBatchingColor(id);
+    #endif
+  #elif defined(USE_INSTANCING)
+    place=modelMatrix*instanceMatrix;
+    #ifdef USE_INSTANCING_COLOR
+      mine.rgb=instanceColor;
+    #endif
+  #endif
+  float whole=floor(mine.w);
+  float luck=mod(whole,256.)/255.;
+  mat3 m=mat3(place);
+  vec3 big=vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2]));
+  vec4 at=place*vec4(position,1.);
+  #ifdef SWAYS
+    if(more.y>0.)at.xyz+=blow(at.xyz,more.y*more.y*sqrt(big.y),luck);
+  #endif
+  gl_Position=projectionMatrix*viewMatrix*at;
+  #ifndef DEPTH
+    vAt=at.xyz;
+    vN=m*(normal/big);
+    vIn=position*sqrt(big)+luck*7.;
+    vec3 c=light(color.rgb);
+    c*=mix(vec3(1.),mine.rgb*1.08,more.x);
+    #ifdef SWAYS
+      // No two of them have the same green.
+      float k=(luck-.5)*(1.-more.x);
+      c*=1.+vec3(.3,.12,-.2)*k;
+    #else
+      c*=1.+(luck-.5)*.07;
+    #endif
+    vC=vec4(c,color.a);
+    float g=more.w*255.;
+    float glow=g>127.5?(g-128.)/127.*GLOWS:g/127.;
+    vM=vec4(more.z,glow,floor(whole/256.)/16.,fract(mine.w)*1.002);
+  #endif
+}`;
+
+const LOOKED = /* glsl */ `
+varying vec3 vAt,vN,vIn;
+varying vec4 vC,vM;
+uniform float uEdge;
+${SKY}${OUT}${LIGHT}${LIT}${EDGES}`;
+
+const BODY = /* glsl */ `
+${LOOKED}
+void main(){
+  vec3 n=normalize(vN),v=cameraPosition-vAt;
+  float far=length(v);v/=far;
+  vec3 alb=vC.rgb;
+  float gloss=vM.x;
+  alb*=1.+brush(vIn,n)*.2*(1.-gloss);
+  // Edges that were touched for years, and dust in the corners.
+  float k=bend(n,vAt)*smoothstep(46.,8.,far);
+  alb*=1.+.2*smoothstep(4.,30.,k)*(1.-gloss)-.26*smoothstep(-3.,-24.,k);
+  float s;
+  vec3 c=lit(alb,n,v,vAt,vC.a,gloss,uEdge,s);
+  c=mix(c,alb*2.1+.06,vM.y);
+  c+=(alb+.12)*vM.z*(.35+.65*pow(1.-clamp(dot(n,v),0.,1.),2.));
+  c=air(c,vAt);
+  gl_FragColor=vec4(soften(c),FADES);
+${END}
+}`;
+
+const LEAF = /* glsl */ `
+${LOOKED}
+void main(){
+  vec3 n=normalize(vN),v=cameraPosition-vAt;
+  float far=length(v);v/=far;
+  vec3 alb=vC.rgb;
+  float tuft=vM.x*smoothstep(70.,14.,far);
+  if(tuft>.01){
+    // A head of leaves is not one skin: each patch of it looks its own way and has its own green.
+    vec3 b=abs(n);
+    vec2 g=b.y>b.x&&b.y>b.z?vIn.xz:(b.x>b.z?vIn.zy:vIn.xy);
+    vec4 t=texture(uNoise,g*.34),q=texture(uNoise,g*.21+.37);
+    alb*=1.+tuft*((t.b-.42)*.62+(q.g-.5)*.5);
+    n=normalize(n+vec3(q.g-.5,t.g-.32,q.b-.45)*1.15*tuft);
+  }else alb*=1.+brush(vIn,n)*.14;
+  float s;
+  vec3 c=lit(alb,n,v,vAt,vC.a,0.,uEdge*.55,s);
+  // Light that comes through from the other side is yellower and more of a green.
+  float t=clamp(dot(-v,uSun),0.,1.);
+  c+=alb*(alb*vec3(1.5,1.35,.5)+.05)*uSunCol*(uMood.w*(t*t*t*1.5+.3*clamp(-dot(n,uSun)+.25,0.,1.))*mix(.25,1.,s)*vC.a);
+  c=mix(c,alb*2.1+.06,vM.y);
+  c+=(alb+.12)*vM.z*.6;
+  c=air(c,vAt);
+  gl_FragColor=vec4(soften(c),1.);
+${END}
+}`;
+
+const GLASS = /* glsl */ `
+${LOOKED}
+void main(){
+  vec3 n=normalize(vN),v=cameraPosition-vAt;
+  float far=length(v);v/=far;
+  if(!gl_FrontFacing)n=-n;
+  float f=1.-clamp(dot(n,v),0.,1.);
+  float f4=f*f;f4*=f4;
+  float s=sunny(vAt,n);
+  vec3 r=reflect(-v,n);
+  float e=max(dot(n,normalize(v+uSun)),0.);
+  vec3 c=vC.rgb*(ambient(n)+uSunCol*.35*s+lamps(vAt,n,.6))*.8;
+  c=mix(c,sky(r),.12+.6*f4)+uSunCol*(pow(e,180.)*1.6*s);
+  float a=clamp(.3+.6*f4+pow(e,180.)+vM.y,0.,1.);
+  c=mix(c,vC.rgb*2.1+.06,vM.y);
+  c+=vC.rgb*vM.z;
+  c=air(c,vAt);
+  gl_FragColor=vec4(soften(c),a*vM.w);
+${END}
+}`;
+
+const plain = () => ({ uOwn: { value: new Vector4(1, 1, 1, own(0.5, 1, 0)) } });
+const glows = { GLOWS: 'uMood.x' };
+/** `uMood` is said again for the points, which do not see the rest of the light. */
+const withMood = (s: string) => s.replace('uniform vec4 uOwn;', 'uniform vec4 uOwn,uMood;');
+
+/** Walls, wood, stone, metal, lamps: nearly everything is this one. */
+export const bodySurface = (shared: Uniforms) =>
+  new ShaderMaterial({
+    uniforms: { ...shared, ...plain() },
+    defines: { ...glows, FADES: '1.' },
+    vertexShader: withMood(POINTS),
+    fragmentShader: BODY,
+    side: FrontSide,
+    shadowSide: FrontSide,
+  });
+/** The same, seen through: what is vanishing, or coming back. */
+export const ghostSurface = (shared: Uniforms) =>
+  new ShaderMaterial({
+    uniforms: { ...shared, ...plain() },
+    defines: { ...glows, FADES: 'vM.w', SWAYS: '' },
+    vertexShader: withMood(POINTS),
+    fragmentShader: BODY,
+    transparent: true,
+    side: FrontSide,
+  });
+export const leafSurface = (shared: Uniforms) =>
+  new ShaderMaterial({
+    uniforms: { ...shared, ...plain() },
+    defines: { ...glows, SWAYS: '' },
+    vertexShader: withMood(POINTS),
+    fragmentShader: LEAF,
+    side: DoubleSide,
+    shadowSide: DoubleSide,
+  });
+export const glassSurface = (shared: Uniforms) =>
+  new ShaderMaterial({
+    uniforms: { ...shared, ...plain() },
+    defines: { ...glows },
+    vertexShader: withMood(POINTS),
+    fragmentShader: GLASS,
+    transparent: true,
+    depthWrite: false,
+    side: DoubleSide,
+    forceSinglePass: true,
+  });
+/** For the shadows: only where it is. */
+export const depthSurface = (shared: Uniforms, sways: boolean) =>
+  new ShaderMaterial({
+    uniforms: { ...shared, ...plain() },
+    defines: { DEPTH: '', ...(sways ? { SWAYS: '' } : {}) },
+    vertexShader: POINTS,
+    fragmentShader: 'void main(){gl_FragColor=vec4(1.);}',
+  });
