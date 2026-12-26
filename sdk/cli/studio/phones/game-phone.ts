@@ -416,10 +416,10 @@ export class GamePhone extends Phone {
     table.watch(this.id, yes);
   }
 
-  /** Nobody is playing: a call, or a sheet of the app over the game. */
+  /** Nobody is playing: a call, or a sheet of the app over the game. With others at the table it goes on behind a sheet: they would wait. */
   private get stopped(): boolean {
     const { call, asked } = this.now.get();
-    return !!call || !!asked;
+    return !!call || (!!asked && !table.has(this.id));
   }
   private wasStopped = false;
   private pause(frame: Frame, yes: boolean): void {
@@ -430,6 +430,7 @@ export class GamePhone extends Phone {
     const { stopped, shown } = this;
     if (stopped !== this.wasStopped) {
       this.wasStopped = stopped;
+      table.sleep(this.id, stopped);
       if (shown) this.pause(shown, stopped);
     }
     // Behind another window a browser draws nothing, and a game is right to be quiet.

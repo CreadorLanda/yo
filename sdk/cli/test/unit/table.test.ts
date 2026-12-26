@@ -81,6 +81,26 @@ describe('the table that the phones are at', () => {
     expect(table.now.get().seated.get(1)).toBe('sits');
   });
 
+  test('a call over the game of the one who decides: the next one does, and all of it is there when the call ends', () => {
+    const { table, clock, kinds, state } = sat(3);
+    table.sleep(1, true);
+    clock.go(8000);
+    expect([...table.now.get().decides]).toEqual([2]);
+    expect(kinds(2, 'out')).toEqual([['out', 'id-1', true]]);
+    table.do(2, [
+      ['set', 'round', 4],
+      ['msg', 'now'],
+    ]);
+    clock.go(1000);
+    expect([state(1), state(3)]).toEqual([{}, { round: 4 }]);
+    table.sleep(1, false);
+    clock.go(3000);
+    expect(state(1)).toEqual({ round: 4 });
+    expect(kinds(1, 'msg')).toEqual([['msg', 'id-2', 'now']]);
+    expect(table.now.get().decides.size).toBe(1);
+    expect(table.seenBy(1)!.host).toBe(table.seenBy(3)!.host);
+  });
+
   test('a fall of ten seconds loses nothing: what was said meanwhile comes, and the seat is still there', () => {
     const { table, clock, kinds, state } = sat(3);
     table.reach(2, false);
