@@ -166,6 +166,16 @@ const pt = {
     more: 'O que aqui se muda começa uma ronda nova para quem está a jogar.',
     off: 'Tirar as regras',
   },
+  begin: {
+    title: 'Mundo novo',
+    close: 'Fechar',
+    empty: 'Vazio',
+    ready: 'Já é um jogo, e fazes dele o teu',
+    inGame: 'o jogo abre este',
+    useIt: 'Abrir este no jogo',
+    used: 'O jogo abre este mundo a partir de agora',
+    notUsed: 'O teu código abre mais do que um mundo. Escolhe lá qual.',
+  },
   scriptSays: 'O teu código disse:',
   whyAlone: {
     broken: 'O código do jogo tem um erro. Este é o mundo sem ele.',
@@ -323,6 +333,16 @@ const en: Words = {
     addTeams: 'Teams',
     more: 'What is changed here begins another round for whoever is playing.',
     off: 'Take the rules away',
+  },
+  begin: {
+    title: 'New world',
+    close: 'Close',
+    empty: 'Empty',
+    ready: 'A game already, for you to make your own',
+    inGame: 'the game opens this one',
+    useIt: 'Open this one in the game',
+    used: 'The game opens this world from now on',
+    notUsed: 'Your code opens more than one world. Choose which one there.',
   },
   scriptSays: 'Your code said:',
   whyAlone: {

@@ -66,12 +66,13 @@ export function begin(): void {
   const was = (typeof saved?.ui === 'object' && saved.ui !== null ? saved.ui : {}) as Partial<Ui>;
   ui.set({ lang, ...Object.fromEntries(KEPT.filter((k) => typeof was[k] === typeof ui.get()[k]).map((k) => [k, was[k]])) });
   const dress = () => wear(isDark());
-  let last = '';
+  const said = () => JSON.stringify(KEPT.map((k) => ui.get()[k]));
+  let last = said();
   ui.hear(() => {
     dress();
     const u = ui.get();
-    const now = JSON.stringify(KEPT.map((k) => u[k]));
-    if (last && now !== last) keep('ui', Object.fromEntries(KEPT.map((k) => [k, u[k]])));
+    const now = said();
+    if (now !== last) keep('ui', Object.fromEntries(KEPT.map((k) => [k, u[k]])));
     last = now;
   });
   prefersDark().addEventListener('change', dress);

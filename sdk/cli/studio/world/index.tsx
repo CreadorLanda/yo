@@ -6,6 +6,7 @@ import { Problem } from './problem.tsx';
 import { use } from '../store.ts';
 import { say as toast, ui } from '../ui.ts';
 import { AirPanel } from './air.tsx';
+import { Begin } from './begin.tsx';
 import { RulesPanel } from './rules.tsx';
 import { Card } from './card.tsx';
 import { chooseAll, copyChosen, flipClock, give, goTo, groupChosen, lockChosen, removeChosen, seeAll, step, take } from './does.ts';
@@ -37,6 +38,7 @@ export default function World() {
   const here = use(ui, (u) => u.place === 'world');
   const [trouble, setTrouble] = useState<string | null>(null);
   const [dropping, setDropping] = useState(false);
+  const [begins, setBegins] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const svg = useRef<SVGSVGElement>(null);
   const game = useRef<HTMLDivElement>(null);
@@ -245,13 +247,14 @@ export default function World() {
             {mode === 'things' ? <Shelf hand={hand} /> : mode === 'ground' ? <GroundPanel /> : mode === 'air' ? <AirPanel /> : <RulesPanel />}
           </div>
           <Card />
-          <Strip onPlay={() => void play(canvas.current!, game.current!)} onOpen={(f) => void open(f)} />
+          <Strip onPlay={() => void play(canvas.current!, game.current!)} onOpen={(f) => void open(f)} onNew={() => setBegins(true)} />
           {piece ? (
             <p className="w-hint" role="status">
               {w.armed(say(piece.name).toLowerCase())}
             </p>
           ) : null}
           <Problem />
+          {begins ? <Begin onOpen={(f) => void open(f)} onClose={() => setBegins(false)} /> : null}
         </>
       ) : null}
       {playing ? (
@@ -299,7 +302,7 @@ function Shows() {
 /** Whether a key is for what has the focus, and not for the world: a menu, a number, or a button that somebody got to with Tab. */
 function takes({ key, target }: KeyboardEvent): boolean {
   const it = target as HTMLElement;
-  if (it.closest?.('[role=menu]')) return true;
+  if (it.closest?.('[role=menu], [role=dialog]')) return true;
   if (it.matches?.('[role=slider], input, select')) return /^(Arrow|Page|Home|End|Enter|Escape| $)/.test(key);
   return /^(Enter| )$/.test(key) && !!it.matches?.('button:focus-visible, summary:focus-visible, a:focus-visible');
 }
