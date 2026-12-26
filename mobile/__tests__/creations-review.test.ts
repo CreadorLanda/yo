@@ -21,6 +21,7 @@ describe('what waits for the team', () => {
   });
 });
 
+const it0 = (more: object) => readReview({ version, creator, ...more }, API)?.featured;
 describe('one version', () => {
   const raw = {
     ...sealed, version, creator, manifest: { name: 'Corrida' }, findings: [], reports: 2, previous: { ...version, release: '1.1.0', state: 'public' },
@@ -44,6 +45,7 @@ describe('one version', () => {
     expect(other({ kind: 'mod' })).toBeNull();
     expect(readReview({ ...raw, seal: '' }, API)?.creation).toBeNull();
     expect(readReview({ ...raw, version: null }, API)).toBeNull();
+    expect([it0({ featured: true }), it0({}), it0({ featured: 'yes' })]).toEqual([true, false, false]);
   });
 
   test('has no name of its own while nobody wrote one', () => {
@@ -66,5 +68,7 @@ test('what people told of, and what was answered', () => {
   expect(items.length).toBe(2);
   expect(items[0]).toMatchObject({ from: 'ana', reason: 'privacy', note: 'Pede demais', others: 1 });
   expect('outcome' in items[0]).toBe(false);
+  expect(readReports({ items: [{ ...told, item: null, creator: null, gone: true }] }, API).items[0]).toMatchObject({ gone: true, by: null });
+  expect(items[0].gone).toBe(false);
   expect(items[1]).toMatchObject({ item: null, outcome: 'strike', answer: 'Lia o que não devia' });
 });

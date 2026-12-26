@@ -27,6 +27,8 @@ export type Review = {
   reports: number;
   /** To run it, for a day. Null when its files are gone or it is switched off. */
   creation: Creation | null;
+  /** At the top of the gallery. */
+  featured: boolean;
 };
 
 export type Told = {
@@ -37,6 +39,8 @@ export type Told = {
   release: string;
   item: Item | null;
   off: boolean;
+  /** Its creator deleted their account, and phones still have it. */
+  gone: boolean;
   by: Maker | null;
   /** Who told of it. Its creator never hears. */
   from: string;
@@ -116,6 +120,7 @@ export function readReview(raw: unknown, api: string): Review | null {
     findings: each(raw.findings, readFinding, 200),
     reports: readCount(raw.reports),
     creation: creation?.id === id && creation.kind === kind ? creation : null,
+    featured: raw.featured === true,
   };
 }
 
@@ -134,6 +139,7 @@ function readTold(raw: unknown, api: string): Told | null {
     release: oneLine(raw.release, 20) ?? '',
     item: readItem(raw.item, api),
     off: raw.off === true,
+    gone: raw.gone === true,
     by: readMaker(raw.creator),
     from: oneLine(raw.reporter, 60) ?? '',
     reason: oneLine(raw.reason, 20) ?? 'other',

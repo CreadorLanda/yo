@@ -9,6 +9,7 @@ import { TitleBar } from '@/components/gallery/top-bar';
 import { TableButton } from '@/components/play/bits';
 import { useTable } from '@/components/play/table-theme';
 import { DRAG_AWAY } from '@/components/ui/keyboard-away';
+import { Fade } from '@/components/ui/fade';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 import { Spacing } from '@/constants/theme';
 import type { Asked } from '@/hooks/use-asked';
@@ -51,16 +52,22 @@ export function PlainScreen({ title, onBack = goBack, right, foot, onRefresh, re
             {children}
           </ScrollView>
         )}
-        {foot ? <View style={styles.foot}>{foot}</View> : null}
+        {foot ? (
+          <View>
+            {/* The page goes out softly under what is pinned, and is not cut there. */}
+            <Fade color={c.page} style={styles.under} />
+            <View style={styles.foot}>{foot}</View>
+          </View>
+        ) : null}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
 /** In the place of what was asked for: on its way, nobody answered, or not there. */
-export function AskedNote({ state, again, title, body }: { state: Asked<unknown>['state']; again: () => void; /** Said when there is no such thing. */ title?: string; body?: string }) {
+export function AskedNote({ state, again, title, body, children }: { state: Asked<unknown>['state']; again: () => void; /** Said when there is no such thing. */ title?: string; body?: string; /** What there is to do then. */ children?: ReactNode }) {
   if (state === 'loading') return <ThreadNote how="waiting" />;
-  if (state === 'missing') return <ThreadNote how="empty" title={title ?? t('gallery.gone_title')} body={body} />;
+  if (state === 'missing') return <ThreadNote how="empty" title={title ?? t('gallery.gone_title')} body={body}>{children}</ThreadNote>;
   return (
     <ThreadNote how="broken" title={t('gallery.away_title')} body={t('gallery.away_body')}>
       <TableButton tone="main" label={t('gallery.again')} onPress={again} />
@@ -69,6 +76,7 @@ export function AskedNote({ state, again, title, body }: { state: Asked<unknown>
 }
 
 const styles = StyleSheet.create({
+  under: { position: 'absolute', left: 0, right: 0, top: -30, height: 31 },
   screen: { flex: 1 },
   fill: { flex: 1 },
   body: { width: '100%', maxWidth: 640, alignSelf: 'center', paddingHorizontal: Spacing.lg, paddingTop: Spacing.sm, paddingBottom: Spacing.xxxl, gap: Spacing.xl },

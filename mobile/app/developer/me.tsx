@@ -66,9 +66,9 @@ function Form({ me, onSaved }: { me: Me; onSaved: () => void }) {
       const { id } = await uploadMedia({ uri, mimeType: mimeType ?? 'image/jpeg' });
       await changeCreator({ avatar_media_id: id });
       onSaved();
-    } catch {
+    } catch (e) {
       setPicture(was);
-      showToast(t('gallery.failed'), 'error');
+      showToast(t(e instanceof ApiError && e.code === 'invalid_avatar' ? 'developer.picture_yours' : 'gallery.failed'), 'error', 5000);
     } finally {
       setSending(false);
     }

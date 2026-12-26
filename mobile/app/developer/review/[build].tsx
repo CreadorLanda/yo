@@ -22,7 +22,7 @@ import { Text } from '@/components/ui/text';
 import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import { ApiError } from '@/data/api/client';
 import { decide, setFeatured, switchOff, switchOn } from '@/data/api/staff';
-import { loadHome, useGalleryHome } from '@/data/creations/gallery';
+import { loadHome } from '@/data/creations/gallery';
 import { allChecked, CHECKS, NOTHING_CHECKED, waysOf, type Checklist, type FieldChange, type Review } from '@/data/creations/review-model';
 import { dayOf, sinceOf, weight } from '@/data/creations/say';
 import { showToast } from '@/data/toast-store';
@@ -225,8 +225,6 @@ function Checks({ value, onChange }: { value: Checklist; onChange: (change: (was
 /** What the team can do with something that people have. */
 function InGallery({ it, onChanged }: { it: Review; onChanged: () => void }) {
   const { item, version } = it;
-  const { home } = useGalleryHome();
-  const listed = home?.sections.some((s) => s.id === 'featured' && s.items.some((x) => x.id === item.id)) ?? false;
   const [featured, setHere] = useState<boolean | null>(null);
   const [off, setOff] = useState(false);
   const [whole, setWhole] = useState(true);
@@ -247,14 +245,15 @@ function InGallery({ it, onChanged }: { it: Review; onChanged: () => void }) {
       showToast(t('review.on_done', { name: item.name }), 'success');
       onChanged();
     } catch (e) {
-      sayWrong(e);
+      if (e instanceof ApiError && e.code === 'wrong_state') showToast(t('review.on_with_account'), 'error', 5000);
+      else sayWrong(e);
     }
   };
   if (version.state === 'off') return <Card title={t('review.in_gallery')} foot={version.reason}><ListRow icon="power" title={t('review.on')} onPress={() => void back()} /></Card>;
   return (
     <>
       <Card title={t('review.in_gallery')}>
-        <ListRow icon="star-outline" title={t('review.feature')} line={t('review.feature_hint')}><Toggle on={featured ?? listed} onChange={(on) => void feature(on)} label={t('review.feature')} /></ListRow>
+        <ListRow icon="star-outline" title={t('review.feature')} line={t('review.feature_hint')}><Toggle on={featured ?? it.featured} onChange={(on) => void feature(on)} label={t('review.feature')} /></ListRow>
         <ListRow icon="power" tone="danger" title={t('review.off')} onPress={() => setOff(true)} />
       </Card>
       <WordsSheet

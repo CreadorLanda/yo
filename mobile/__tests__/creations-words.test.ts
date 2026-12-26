@@ -10,7 +10,7 @@ const SECTIONS = ['gallery', 'creations', 'developer', 'testing', 'review'];
 /** The same words for one and for many. */
 const SAME = new Set(['developer.best_day', 'developer.frames_limit', 'developer.per_second', 'developer.room_to', 'developer.strikes', 'developer.testers_of', 'review.sample_count', 'review.waiting_count']);
 /** The one of these is called another way. */
-const BESIDE: Record<string, string> = { 'developer.errors_count': 'errors_one', 'review.strikes': 'strike', 'testing.invites_count': 'one_invite' };
+const BESIDE: Record<string, string> = { 'developer.errors_count': 'errors_one', 'review.strikes': 'strike' };
 
 describe('a number is said as people say it', () => {
   for (const [lang, all] of [['pt', pt], ['en', en]] as [string, Words][]) {
