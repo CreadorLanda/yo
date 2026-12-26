@@ -346,6 +346,7 @@ func _arrive(someone: Dictionary) -> void:
 	var it: ZwoPlayer = _people[id]
 	it.name = str(someone.get("name", ""))
 	Pictures.show(it, someone.get("avatar"))
+	it.look = str(someone.get("look", ""))
 	if is_new:
 		it.seat = _seat_of(someone.get("seat"))
 		_sort()

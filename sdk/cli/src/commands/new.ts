@@ -13,6 +13,8 @@ import { KINDS } from '../types.ts';
 import { dev } from './dev.ts';
 
 const NAME_MOST = 40;
+/** What `zwo new` makes when it is told only a name. */
+const FIRST = 'world';
 /** Files of a template in which the words of the person go. The others are copied as they are. */
 const TEXT = /\.(json|html?|[cm]?[jt]sx?|css|md|txt|svg|gd|cs|godot|cfg|tscn|tres|webmanifest|sksl)$|(^|\/)_gitignore$/;
 
@@ -61,16 +63,25 @@ export async function create(run: Run): Promise<number> {
   if (!all.length) throw new Fail('template.none', w.new.noTemplates);
 
   let from = all.find((t) => t.name === args[0]);
+  let into: string | undefined = args[1];
+  let called: string | undefined;
   if (args[0] && !from) {
     const near = nearest(
       args[0],
       all.map((t) => t.name),
     );
-    throw new Fail('template.unknown', w.new.noTemplate(args[0]), {
-      why: near ? w.args.near(near) : undefined,
-      next: 'zwo new --list',
-      code: EXIT.misuse,
-    });
+    // Neither the name of a template nor a slip in one: it is what the new thing is called, and it is made from the first of the list.
+    const first = args.length === 1 && !near && slugOf(args[0]) ? all.find((t) => t.name === FIRST) : undefined;
+    if (first) {
+      [from, into] = [first, slugOf(args[0])];
+      const words = args[0].replace(/[-_]+/g, ' ').trim();
+      called = words[0].toUpperCase() + words.slice(1);
+    } else
+      throw new Fail('template.unknown', w.new.noTemplate(args[0]), {
+        why: near ? w.args.near(near) : undefined,
+        next: 'zwo new --list',
+        code: EXIT.misuse,
+      });
   }
   if (!from) {
     if (!asks) throw new Fail('template.which', w.new.which, { next: 'zwo new --list', code: EXIT.misuse });
@@ -103,18 +114,20 @@ export async function create(run: Run): Promise<number> {
     if ([...name].length > NAME_MOST) return w.new.nameLong(NAME_MOST);
     return existsSync(folderFor(name)) && !isFree(folderFor(name)) ? w.new.taken(path.basename(folderFor(name))) : null;
   };
-  const folderFor = (name: string) => path.resolve(cwd, typeof flags.in === 'string' ? flags.in : (args[1] ?? slugOf(name)));
+  const folderFor = (name: string) => path.resolve(cwd, typeof flags.in === 'string' ? flags.in : (into ?? slugOf(name)));
   const isFree = (dir: string) => statSync(dir).isDirectory() && readdirSync(dir).every((f) => f.startsWith('.git'));
   let suggested = said(from.title, lang);
   for (let i = 2; wrong(suggested) && i < 50; i++) suggested = `${said(from.title, lang)} ${i}`;
   const name =
     typeof flags.name === 'string'
       ? flags.name.trim()
-      : asks
-        ? await write(terminal, w.new.name, { suggested, wrong })
-        : args[1]
-          ? path.basename(args[1])
-          : suggested;
+      : called !== undefined
+        ? called
+        : asks
+          ? await write(terminal, w.new.name, { suggested, wrong })
+          : args[1]
+            ? path.basename(args[1])
+            : suggested;
   const no = wrong(name);
   if (no) throw new Fail('name', no, { next: `zwo new ${from.name} --name "…"`, code: EXIT.misuse });
 

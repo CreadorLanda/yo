@@ -15,6 +15,20 @@ const check = process.argv.includes('--check');
 const stale = [];
 
 export const GAMES = ['papagaio', 'trumuno'];
+/** A page of the house that is no game: the mirror where a person makes their character. */
+export const PAGES = ['espelho'];
+
+/**
+ * A game made as creators make theirs begins at `src/main.ts` and waits there for its world. The oldest phones do not know a
+ * file that waits, but they know a function that does.
+ */
+const WAITS = {
+  format: 'esm',
+  target: ['chrome83', 'safari15.1'],
+  supported: { 'top-level-await': true },
+  banner: { js: '"use strict";(async()=>{' },
+  footer: { js: '})();' },
+};
 
 /** Every file of a game, as the server will hand it out. */
 export async function pack(id, dev = false) {
@@ -33,10 +47,13 @@ export async function pack(id, dev = false) {
     target: 'es2020',
     write: false,
     logLevel: 'error',
+    // The kit of worlds has a three.js of its own, which is the same one. It goes in once, and is not needed there to build this.
+    alias: { three: path.join(here, 'node_modules/three'), 'three/addons': path.join(here, 'node_modules/three/examples/jsm') },
     // Where the sources are on this computer must not change what comes out.
     absWorkingDir: here,
   };
-  const { outputFiles } = await build({ ...how, entryPoints: [path.join(dir, 'src/page.ts')] });
+  const main = path.join(dir, 'src/main.ts');
+  const { outputFiles } = await build(existsSync(main) ? { ...how, ...WAITS, entryPoints: [main] } : { ...how, entryPoints: [path.join(dir, 'src/page.ts')] });
   const files = {
     'game.js': Buffer.from(outputFiles[0].contents),
     'index.html': readFileSync(path.join(dir, 'index.html')),
@@ -52,7 +69,7 @@ export async function pack(id, dev = false) {
 }
 
 if (process.argv[1] === import.meta.filename) {
-  for (const id of GAMES) {
+  for (const id of [...GAMES, ...PAGES]) {
     const { manifest, files } = await pack(id);
     const to = path.join(out, id);
     const was = existsSync(to) ? readdirSync(to) : [];

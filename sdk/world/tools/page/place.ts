@@ -1,5 +1,6 @@
 import { Matrix4, Quaternion, Vector3, Euler, type PerspectiveCamera, type Scene, type WebGLRenderer } from 'three';
 import type { Land, Sky, SkyLook, Thing } from '../../src/format.ts';
+import { readWorld } from '../../src/format.ts';
 import { heightOf, surface } from '../../src/land.ts';
 import { lookFor } from '../../src/look.ts';
 import { PIECES } from '../../src/pieces/index.ts';
@@ -11,13 +12,8 @@ import { makeLight } from '../../src/seen/light.ts';
 import { makePeople } from '../../src/seen/people.ts';
 import { makeThings } from '../../src/seen/things.ts';
 
-type Json = { land?: Omit<Land, 'heights' | 'paint'> & { heights: string; paint: string }; sky: Partial<Sky>; starts: { at: [number, number, number]; turn: number }[]; things: Thing[] };
-const bytes = (b: string) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
-export function landOf(j: Json): Land | null {
-  if (!j.land) return null;
-  const h = new Int16Array(bytes(j.land.heights).buffer);
-  return { ...j.land, heights: Float32Array.from(h, (v) => v / 100), paint: bytes(j.land.paint) };
-}
+type Json = { land?: { heights: string }; sky: Partial<Sky>; starts: { at: [number, number, number]; turn: number }[]; things: Thing[] };
+export const landOf = (j: Json): Land | null => readWorld(j, PIECES).world.land;
 export const luckOf = (id: string) => ([...id].reduce((n, l) => (Math.imul(n, 33) ^ l.charCodeAt(0)) >>> 0, 5381) % 997) / 997;
 
 /** A whole world with nothing that decides in it: only what is seen. */

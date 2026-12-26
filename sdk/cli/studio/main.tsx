@@ -17,29 +17,37 @@ import { use } from './store.ts';
 import { Tips } from './tips.tsx';
 import { begin as beginUi, ui } from './ui.ts';
 import { useWords } from './words/index.ts';
+import { WorldPlace } from './world-place.tsx';
 import './studio.css';
 
 function Studio({ bare }: { bare: boolean }) {
   const w = useWords();
-  const { panel, wide, toast, dark, lang } = use(ui, (u) => u);
-  const { here, manifest, project } = use(host, (h) => h);
+  const { panel: beside, aside, wide, toast, dark, lang } = use(ui, (u) => u);
+  const { here, manifest, project, worlds } = use(host, (h) => h);
+  const world = use(ui, (u) => u.place) === 'world' && worlds.length > 0;
+  const panel = world ? aside : beside;
   document.title = typeof manifest?.name === 'string' && manifest.name ? manifest.name : project.name;
   document.documentElement.lang = lang;
   if (bare)
     return (
       <div className="studio bare">
         <main>
-          <Stage />
+          <div className="table">
+            <Stage />
+          </div>
         </main>
       </div>
     );
   return (
     <div className="studio" data-look={dark} style={{ '--wide': panel ? `${wide}px` : '0px' } as React.CSSProperties}>
       <Bar />
-      <main>
-        <Stage />
-        <ProblemCard />
-        <Dock />
+      <main className={world ? 'at-world' : undefined}>
+        <div className="table">
+          <Stage />
+          <ProblemCard />
+          <Dock />
+        </div>
+        {worlds.length ? <WorldPlace /> : null}
       </main>
       <Panel />
       <Palette />

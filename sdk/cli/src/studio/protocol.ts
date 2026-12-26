@@ -15,9 +15,17 @@ export type Round = {
   ms: number;
   /** For a mod: its script, and what is in its folder of pictures and sounds, with the size of each. */
   mod?: { entry: string; resources: string; files: Record<string, [width: number, height: number]> };
+  /**
+   * For a game with worlds: which ones went into it, and a hash of everything else that did. While `rest` is the same, only
+   * the worlds changed, and a phone that is open can take what is new in them and go on.
+   */
+  worlds?: { files: string[]; rest: string };
   /** For a theme: the pictures of the package, which it can put behind a chat or in the place of an icon. */
   pictures?: string[];
 };
+
+/** A world file of the project, and which text it has now. */
+export type WorldSeen = { file: string; hash: string };
 
 /** The real phone of whoever makes it, on this same project (contract, 4.6). */
 export type Device = {
@@ -45,6 +53,12 @@ export type StudioState = {
   project: { name: string; root: string; how: 'folder' | 'build' | 'run'; kind: Kind; manifest: string };
   manifest: Manifest | null;
   round: Round | null;
+  /** The worlds of the project, also when it does not build. */
+  worlds: WorldSeen[];
+  /** People hang from edges in this game, and so get higher than a jump. */
+  hangs: boolean;
+  /** Models of its author that a world can have in it, as `my.casa`. */
+  models: string[];
   /** Something changed and is being put together, and it is taking long enough to say so. */
   busy: boolean;
   problems: Problem[];

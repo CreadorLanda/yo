@@ -63,7 +63,9 @@ Studio, `zwo check` and the game use the same function.
   `[x, y, z]`, 0.1 to 20. `color`: 2.2. `name` is one for the code to find it by, and `tags` are up to 8.
   `with` are the options of the piece. `does`: section 4. `still: false` makes it a body that falls and
   rolls: without it a ball or a crate of the file stays where it was put, and one that code puts there falls by itself.
-  `ghost: true`: it is seen and not touched.
+  `ghost: true`: it is seen and not touched. `guide: true`: only the editor shows it (where the part before ends, how far a jump
+  goes), and in the game it is not there. `group` (things with the same one are chosen together) and `locked` (a click goes
+  through it) are only for the editor too, and change nothing in the game.
 
 `readWorld(json, pieces)` never throws. Each finding has a `rule`, a `level` (`error`, `warning`), the `path` in the file, the
 `line`, what is wrong and how to put it right, in Portuguese and in English. With `pieces` (the ones of the kit, and those of the
@@ -208,8 +210,13 @@ What a person looks like is a short text, `look` (`sdk/world/src/look.ts`): skin
 shoes, something on the head, two colours and a number for the back of a shirt. `1.s2h3k1f0t2b1o0w0n10.5B3DF5.FFB90F` is
 version 1, a letter for each part (`s` skin, `h` hair, `k` its colour, `f` face, `t` top, `b` bottom, `o` shoes, `w` what is
 worn, `n` the number, which may be missing) and the colours. What cannot be read becomes what a person has when nothing is
-said, and never an error. The app gives the one that the person made. Without one it comes out of their
-id, so that nobody is the same as somebody else.
+said, and never an error. Without one it comes out of their id, so that nobody is the same as somebody else.
+
+They make it once, in Zwo (`games/espelho`, opened from their profile and from "O que tenho"), and are that one in every 3D
+game. The app gives it to a game that has `profile.basic`, and to the phones of the others, sealed ([creators.md](creators.md),
+5.3). Who makes themselves anew while a world is open is the new one at once, for everybody in it, unless the game has dressed
+them in something else (`who.look = …`): that stays. `who.portrait()` is a small picture of their face as an address for an
+`<img>`, made by the phone that shows it. The list of `world.places` and the arrows to people have it by themselves.
 
 People do not write to each other in a game. They have moves and a few phrases, and the chat is where they came from.
 
@@ -237,7 +244,7 @@ less movement gets a camera that does not shake, lean or run ahead.
 - 60 pictures a second on a phone of the middle range from four years ago, and 30 on the cheapest one that runs the app: at most 120
   calls and 150,000 triangles for each picture. It measures itself while it runs, and gives up, in this order: points of the
   screen, grass, how far shadows go, shadows.
-- The kit is at most 1 MB to download, with physics, and everything after that is what the game brings. Now it is 668 KB, three.js included
+- The kit is at most 1 MB to download, with physics, and everything after that is what the game brings. Now it is 681 KB, three.js included
   (`bun run check` in `sdk/world` says what each part weighs). Physics is Rapier 0.34, built by us with only what the kit uses
   (`sdk/world/physics`): 287 KB instead of the 586 KB of the package that is on npm.
 - It stops when the app says `pause`, and gives everything back when it is closed.
@@ -258,9 +265,43 @@ yara.jump();
 await wait(1);
 assert.equal(yara.get('moedas'), 1);
 assert.equal(kiala.sees('Yara').get('moedas'), 1);
+// With { looks: { Yara: '1.s2h7k0f3t8b0o4w5n10.D9553F.F1E7D2' } } they are the ones that they made.
 ```
 
 `play` takes the script of the game (each phone has a copy of its own, put together with esbuild), a world file, or a function that
 is given `open`. A phone can `go`, `push`, `stop`, `jump`, `press`, `button`, `say`, `play`, lose its network with `falls`, and
 `leaves`. What it was told is in `read` (words), `heard` (sounds), `said`, `points`, `offers` (the button beside the thumb) and
 `buttons`. `joins('Zuri')` is somebody who comes in the middle, and with `{ watch: true }` somebody who only watches.
+
+---
+
+## 8. Making it by hand
+
+`zwo new minha-ilha` starts from an island that already is a game, and `zwo dev` opens the Studio, where every `*.world.json` of
+the project is made with the hands, in **World**. What is done is written in the file at once, one thing on each line; what
+somebody else writes there meanwhile, a person or an agent, comes into the editor as one step that can be undone. Nothing of
+theirs is ever written over: the server of the Studio only takes a file from whoever read its last version.
+
+The phones on the table take what changed without opening again. In the Studio a world knows which file it came from
+(`Symbol.for('zwo.file')`, put there by the build of `zwo dev` and by no other), and the Studio puts `globalThis.zwoWorld` in each
+phone. With both, the kit hears what changed in that file and calls `Game.become(world)`: what is the same goes on as it was, what
+is not takes its new place, and people stay where they are. A package has neither.
+
+The editor is two halves. `sdk/cli/src/world` is what is known and changed, with no screen: `Doc` (the world, its steps and what is
+chosen; undoing gives back the same bytes), `Space` (what is under a place, what stands on what), `Reach` (where a person gets, with
+the jump of the kit), `wrong.ts` (what does not work, and what puts it right), the ground and its recipes, and what grows.
+`sdk/cli/studio/world` is what is seen and touched. The page of the editor is only loaded when a project has a world.
+
+- **Reach** goes from where people begin, over the ground, up what bounces, rides and moves, and says how much is missing to what
+  wants to be got to. It knows nothing of running along a wall or of what a script does. With `open(file, { hands: true })` in a
+  script it counts 1.3 m more, for the hands.
+- **The bar of a phone** is what is seen at once from the worst place, against the most that section 6 allows.
+- **Models**: a `.glb` dropped on the world goes to the `public` folder of the project and is the piece `my.<name>`.
+
+## 9. For an agent
+
+`zwo mcp` has the same hands: `world_look` (the ground as heights and kinds, and every thing with its place), `world_see` (a picture
+from a side), `world_pieces`, `world_change` (put, change and take away many at once), `world_ground`, `world_air` and `world_check`
+(what is wrong, what is got to, and putting it right by its number). They are `sdk/cli/src/world/agent.ts`, on the functions of the
+editor. What has no height stands by itself on what is there. Each call is written at once, so a person with the Studio open sees
+it happen, and has one step to undo for each.

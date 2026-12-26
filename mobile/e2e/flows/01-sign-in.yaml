@@ -1,9 +1,7 @@
 # Somebody new: a number, the code that a server of development hands over by itself, a name, and the chats.
 appId: app.yo.messenger
 ---
-- launchApp:
-    clearState: true
-    permissions: { all: allow }
+- launchApp: { stopApp: true }
 - extendedWaitUntil:
     visible: 'Create an account'
     timeout: 60000

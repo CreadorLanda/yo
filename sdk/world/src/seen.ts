@@ -77,12 +77,14 @@ export interface Things {
       moves?: boolean;
     },
   ): Placed;
+  /** What is first seen from a place, looking one way: which one, where, and which way it faces there. For the editor, which touches things that nobody can touch in the game. */
+  pick(from: Vector3, way: Vector3, which?: (it: Placed) => boolean): { it: Placed; at: Vector3; way: Vector3; far: number } | null;
   update(t: number, camera: PerspectiveCamera): void;
   detail(is: Detail): void;
   drop(): void;
 }
 
-export type Doing = 'stand' | 'walk' | 'run' | 'jump' | 'fall' | 'swim' | 'climb' | 'sit' | 'ride' | 'out';
+export type Doing = 'stand' | 'walk' | 'run' | 'jump' | 'fall' | 'swim' | 'climb' | 'sit' | 'ride' | 'out' | 'hang';
 export type Move = 'wave' | 'cheer' | 'dance' | 'clap' | 'point' | 'laugh' | 'cry' | 'bow' | 'sleep' | 'throw' | 'kick' | 'push';
 export type Mood = 'calm' | 'happy' | 'shout' | 'sad' | 'wow';
 
@@ -139,6 +141,12 @@ export interface People {
 
 export interface Ground {
   readonly node: Node3;
+  /** The land was shaped, painted or flooded where it is, from one of its points to another. Without them, all of it. Only the editor does this. */
+  change(from?: readonly [i0: number, j0: number, i1: number, j1: number]): void;
+  /** The sea is this high, for as long as a hand is moving it. The land itself is told when it lets go. */
+  flood(water: number): void;
+  /** Nothing stands here any more: what `under` did within this circle is gone. */
+  bare(at: Vector3, r: number): void;
   /** Pieces that stand on grass push it aside, and so do people. */
   update(t: number, dt: number, around: Vector3, feet: readonly Vector3[], camera: PerspectiveCamera): void;
   /** Something stands here: no grass grows in it, and the ground is darker around its foot. */
@@ -158,11 +166,13 @@ export interface Air {
   drop(): void;
 }
 
-export type Puff = 'dust' | 'splash' | 'sparkle' | 'confetti' | 'smoke' | 'leaves' | 'ring' | 'hit' | 'petals' | 'bubbles';
+export type Puff = 'dust' | 'splash' | 'sparkle' | 'confetti' | 'smoke' | 'leaves' | 'ring' | 'hit' | 'petals' | 'bubbles' | 'birds';
 export interface Effects {
   readonly node: Node3;
   /** A burst of something. `color` is one of the kit, of the theme or `#RRGGBB`; `much` is 1 for the usual. */
   puff(kind: Puff, at: Vector3, how?: { color?: string; much?: number; way?: Vector3 }): void;
+  /** Drops on the glass through which one looks, 0 to 1. They run down and are gone. */
+  wet(much: number): void;
   /** What something leaves behind it while it moves. Answers with how to stop. */
   trail(of: Object3D, how?: { color?: string; wide?: number; lasts?: number }): () => void;
   /** A few words that go up and vanish: `+1`. */

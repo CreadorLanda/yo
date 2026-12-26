@@ -13,10 +13,11 @@ import type { Run } from '../run.ts';
 import { bytes } from '../say.ts';
 import { mineOf } from '../server.ts';
 import { templates } from '../templates.ts';
-import { runModTests } from '../test/mods.ts';
+import { isOfWorld, runNodeTests } from '../test/mods.ts';
 import { runTests, testFiles } from '../test/run.ts';
 import type { Finding, Manifest, Problem } from '../types.ts';
 import { shownOf, wayOf } from '../way.ts';
+import { worldTools } from './worlds.ts';
 import { text, type Answer, type Content, type Tool } from './server.ts';
 
 const PHONES = 8;
@@ -162,6 +163,16 @@ export class Desk {
   }
 
   tools(): Tool[] {
+    return [
+      ...this.all(),
+      ...worldTools({
+        project: () => (this.project ??= openProject(rootOf(this.folder()) ?? this.folder(), '/', this.run.w)),
+        // A picture of a world needs a page, and no phone on it.
+        page: () => this.table(this.play ? undefined : 0),
+      }),
+    ];
+  }
+  private all(): Tool[] {
     const act =
       (f: (p: Player, given: Record<string, unknown>) => Promise<string>, picture = false) =>
       async (given: Record<string, unknown>) => {
@@ -252,6 +263,7 @@ export class Desk {
             letters: { type: 'number', enum: [1, 1.3, 1.6], description: 'How big the person likes letters.' },
             calm: { type: 'boolean', description: 'The person asked for less movement.' },
             net: { type: 'string', enum: ['good', 'mobile', 'bad', 'none'] },
+            character: { type: 'string', description: 'What the character of the person looks like in 3D games: the text of player.look, like 1.s2h7k0f3t8b0o4w5n10.D9553F.F1E7D2.' },
             slow: { type: 'number', enum: [1, 4, 6], description: 'How many times slower than this computer.' },
             look,
           },
@@ -529,8 +541,13 @@ export class Desk {
           const isMod = path.basename(this.project!.manifest) === MOD_FILE;
           const count = (await play.page.phones()).length;
           const content: Content[] = [];
-          const how = { root, files, only: only as string | undefined, told: () => {} };
-          const results = isMod ? await runModTests(how) : await runTests(play, { ...how, update: !!update, w: this.run.w });
+          const how = { root, only: only as string | undefined, told: () => {} };
+          const alone = isMod ? files : files.filter(isOfWorld);
+          const played = files.filter((f) => !alone.includes(f));
+          const results = [
+            ...(alone.length ? await runNodeTests({ ...how, files: alone }) : []),
+            ...(played.length ? await runTests(play, { ...how, files: played, update: !!update, w: this.run.w }) : []),
+          ];
           const failed = results.filter((r) => r.how === 'failed');
           const said = results.map(
             (r) =>
@@ -539,8 +556,8 @@ export class Desk {
           content.push({ type: 'text', text: said.join('\n') });
           for (const r of failed.slice(0, 2))
             if (r.picture) content.push({ type: 'image', data: readFileSync(r.picture).toString('base64'), mimeType: 'image/png' });
-          // The tests of a mod have phones of their own. The others leave these as they were at the end of the last one.
-          if (isMod) return { content, isError: failed.length > 0 };
+          // Tests with no browser have phones of their own. The others leave these as they were at the end of the last one.
+          if (!played.length) return { content, isError: failed.length > 0 };
           await play.page.reset();
           await play.page.phones(count || 1);
           return { content, isError: failed.length > 0 };

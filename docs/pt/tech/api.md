@@ -27,6 +27,10 @@ Os limites por IP leem o endereço de `X-Forwarded-For`, em que o servidor só c
 ### GET /users/search?q=username
 Buscar usuários por username
 
+### O boneco: `look`
+
+`GET /users/me` traz `look`, o boneco da pessoa nos jogos em 3D ([worlds.md](../../tech/worlds.md), 5.1), ou nada enquanto ela não fizer um. Só vem nas respostas sobre a própria pessoa: o perfil de outra nunca o tem. `PATCH /users/me` com `{"look": "…"}` muda-o, `""` tira-o, e o que não é um boneco dá `422 invalid_look`.
+
 ### PUT /users/me/username
 Atualizar configurabilidade do username
 
@@ -414,7 +418,7 @@ Um GIF da procura viaja como uma mensagem de texto normal, dentro do corpo cifra
 
 ## Jogos web (#753)
 
-`GET /webgames` → `{games: [{id, release, name, about: {pt, en}, url, entry, cover, line, orientation, players: {min, max}, permissions, age_rating, size}]}`. Só com sessão iniciada. `url` é a pasta do jogo, `/g/<id>/<hash>/`; `entry` e `cover` são ficheiros dentro dela, e em `cover` a app troca `{hue}` e `{scheme}` pelo tema de cada pessoa. `line` é a linha que a app desenha por cima da capa.
+`GET /webgames` → `{games: [{id, release, name, about: {pt, en}, url, entry, cover, line, orientation, players: {min, max}, permissions, age_rating, size}], pages: […]}`. `pages` são páginas da casa que não são jogos, como o espelho onde se faz o boneco (`"unlisted": true` no manifesto): os mesmos campos sem capa, e nunca aparecem numa lista. Só com sessão iniciada. `url` é a pasta do jogo, `/g/<id>/<hash>/`; `entry` e `cover` são ficheiros dentro dela, e em `cover` a app troca `{hue}` e `{scheme}` pelo tema de cada pessoa. `line` é a linha que a app desenha por cima da capa.
 
 `GET /g/:id/:hash/:file`, na raiz do servidor e para qualquer pessoa: a página de um jogo não tem com que iniciar sessão. O hash é o do conteúdo e o das regras com que sai, por isso cada ficheiro guarda-se por um ano. Vão com as regras de `internal/modules/webgames/closed/`: sem origem, sem armazenamento, sem câmara nem localização, e só chegam à própria pasta. 6000 pedidos por minuto por endereço. Os jogos de criadores saem do mesmo sítio, com pastas (`/g/:id/:hash/*file`), e só abrem dentro da app (ver abaixo).
 

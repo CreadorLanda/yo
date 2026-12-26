@@ -54,6 +54,11 @@ export type Me = {
   name: string;
   /** A small picture, ready for an `<img>`. */
   avatarUrl?: string;
+  /**
+   * What their character looks like in 3D games, as they made it in Zwo: a short text for `readLook` of `@zwosocial/world`,
+   * which draws it by itself. Nothing when the game does not know who they are.
+   */
+  look?: string;
 };
 
 /** One line of a board. */
@@ -80,6 +85,11 @@ export interface Player {
   readonly name: string;
   /** A small picture, ready for an `<img>`. */
   readonly avatarUrl?: string;
+  /**
+   * What their character looks like in 3D games, as they made it in Zwo: a short text for `readLook` of `@zwosocial/world`,
+   * which draws it by itself. Nothing when the game does not know who they are.
+   */
+  readonly look?: string;
   /** Where they sit, from 0 on. `null` when they only watch. */
   readonly seat: number | null;
   /** They came to watch: they see everything and change nothing. */
@@ -236,7 +246,10 @@ export interface Zwo {
   can(what: Can): boolean;
 
   /** Who is playing. */
-  player(): Promise<Me>;
+  player(how?: {
+    /** You draw people with their `look`. The app may then ask who plays if that is how they want to be seen, and says `look` when they change it. */
+    look?: boolean;
+  }): Promise<Me>;
   /** Playing with others. */
   readonly rooms: {
     /** Asks the person to play with others. `null` when they said no, or when there is no room to be had. */
@@ -281,7 +294,7 @@ export interface Zwo {
    *
    * @example zwo.on('pause', () => music.pause());
    */
-  on(event: 'pause' | 'resume' | 'theme' | 'insets', hear: () => void): Stop;
+  on(event: 'pause' | 'resume' | 'theme' | 'insets' | 'look', hear: () => void): Stop;
   /** A colour between two others: `zwo.mix(theme.ground, theme.main, 0.2)` is the floor with a fifth of the main colour. */
   mix(a: string, b: string, much: number): string;
 }

@@ -19,6 +19,11 @@ namespace Zwo
         public string Name { get; internal set; }
         /// <summary>A small picture, or null when they show none.</summary>
         public Texture2D Avatar { get; private set; }
+        /// <summary>
+        /// What their character looks like in 3D games, as they made it in Zwo: a short text, and empty when the game does not know
+        /// who they are. docs/tech/worlds.md says how it is read.
+        /// </summary>
+        public string Look { get; internal set; } = "";
         /// <summary>Where they sit, from 0 on, and -1 when they only watch.</summary>
         public int Seat { get; internal set; } = -1;
         /// <summary>They came to watch: they see everything and change nothing.</summary>

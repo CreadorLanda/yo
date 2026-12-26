@@ -44,6 +44,8 @@ export class Item implements Thing {
   kind: 'still' | 'moved' | 'loose' | 'ghost' = 'still';
   /** Its number among the things that every phone has. -1: it came later. */
   number = -1;
+  /** It came with a world that was laid in this one, and goes with it. */
+  laid = false;
   hidden = false;
   /** Who took it, and when. */
   taken: { by: string; at: number } | null = null;
@@ -190,7 +192,8 @@ export class Item implements Thing {
     if (this.gone) return;
     const w = this.what;
     const { solid } = this.made;
-    const ghost = !!(this.file.ghost || w.take);
+    // Wind has nothing that can be touched, and is felt wherever it is.
+    const ghost = !!(this.file.ghost || w.take || (w.push && !solid.length));
     const loose = this.file.still === false && !goes(w) && !ghost && solid.length > 0;
     this.kind = loose ? 'loose' : goes(w) || this.changed.g || w.rides ? 'moved' : ghost ? 'ghost' : 'still';
     const p = loose && !this.going.rests ? this.going : this.at0(this.game.time);

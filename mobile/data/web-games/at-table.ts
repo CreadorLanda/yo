@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react';
 import { ApiError, getBaseUrl } from '@/data/api/client';
 import { getWebTable, heartbeatTable, isWebTable, joinWebTable, leaveTable, type WebTable } from '@/data/api/play';
 import { getCurrentUser } from '@/data/auth-store';
+import { onMyLook } from '@/data/character/store';
 import { connection } from '@/data/connection';
 import { onInstalled } from '@/data/creations/installed';
 import { decryptFromPeer, encryptForPeerOrFail, ensurePeerIdentityCurrent, isEnvelope } from '@/data/crypto';
@@ -144,10 +145,12 @@ export function startWebTable(table: WebTable, { opened = false, room }: { opene
   // In a call the room is there before the person says yes to the game, and a name can be changed in the middle of one.
   const cardNow = () => JSON.stringify(myCard(table.web.id));
   let card = cardNow();
-  const unwatch = onInstalled(() => {
+  const again = () => {
     if (card === (card = cardNow())) return;
     session.shown();
-  });
+  };
+  // And their character may be made anew over the game itself.
+  const unwatch = [onInstalled(again), onMyLook(again)];
   at = {
     id: table.id,
     session,
@@ -155,7 +158,7 @@ export function startWebTable(table: WebTable, { opened = false, room }: { opene
     rough,
     meter,
     stop: () => {
-      unwatch();
+      unwatch.forEach((stop) => stop());
       clearInterval(tick);
       clearInterval(beat);
       clearTimeout(frame);

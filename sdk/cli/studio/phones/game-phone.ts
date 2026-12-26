@@ -17,6 +17,8 @@ import { asksFor, capsOf, seatsOf, type What } from '../game.ts';
 import { hands, host, slowDown, touch } from '../host.ts';
 import { hear, type Said } from '../said.ts';
 import { store } from '../store.ts';
+import { ui } from '../ui.ts';
+import { worldsNow } from '../worlds.ts';
 import { submit, top } from './boards.ts';
 import { faceOf, playerId } from './people.ts';
 import { addressOf, Phone, type Got, type Set, type Start } from './phone.ts';
@@ -103,6 +105,7 @@ export class GamePhone extends Phone {
       this.tellTheme();
     else if (next.slow !== before.slow) slowDown(this.host, next.slow);
     // What a game is told once, when it opens, needs it to open again.
+    else if (next.character !== before.character) void this.personChanged();
     else if (next.lang !== before.lang || next.calm !== before.calm) this.again();
   }
   protected linked(reached: boolean): void {
@@ -187,7 +190,11 @@ export class GamePhone extends Phone {
   heardFrom(frame: Frame, data: unknown): void {
     if (typeof data !== 'object' || data === null) return;
     const m = data as { studio?: string; type?: string; x?: number; y?: number; two?: boolean };
-    if (m.studio === 'here') return this.tellWithin(frame);
+    if (m.studio === 'here') {
+      this.tellWithin(frame);
+      for (const [file, text] of worldsNow()) frame.el.contentWindow?.postMessage({ studio: 'world', file, text }, '*');
+      return;
+    }
     if (m.studio === 'finger') return this.finger(frame, m as { type: 'start' | 'move' | 'end'; x: number; y: number; two: boolean });
     if (m.studio) return void dispatchEvent(new CustomEvent('zwo:key', { detail: data }));
     if (frame.port || readHeard(data)?.type !== 'here') return;
@@ -242,6 +249,9 @@ export class GamePhone extends Phone {
   }
   private tellWithin(frame: Frame): void {
     frame.el.contentWindow?.postMessage({ studio: 'set', hands: hands.get().here ? 'give' : 'make', loud: this.loud }, '*');
+  }
+  override world(file: string, text: string): void {
+    for (const f of [this.shown, this.next]) f?.el.contentWindow?.postMessage({ studio: 'world', file, text }, '*');
   }
   private loud = true;
   override sounds(yes: boolean): void {
@@ -325,6 +335,7 @@ export class GamePhone extends Phone {
     if (!this.reached && what !== 'player' && what !== 'leave') return this.tell(frame, { id, error: 'offline' });
     switch (what) {
       case 'player':
+        if (ask.look) this.now.set({ draws: true });
         return say(await this.me());
       case 'score': {
         const got = submit(ask.board, ask.score, this.id);
@@ -367,9 +378,16 @@ export class GamePhone extends Phone {
   // ---- the room
 
   /** Who this person is to the game. */
-  private async me(): Promise<{ id: string; name: string; avatar?: string }> {
+  private async me(): Promise<{ id: string; name: string; avatar?: string; look?: string }> {
     const id = await playerId(String(host.get().manifest?.id ?? ''), `phone ${this.id}`);
-    return asksFor('profile.basic') ? { id, name: this.name, avatar: faceOf(this.id) } : { id, name: 'Player' };
+    return asksFor('profile.basic') ? { id, name: this.name, avatar: faceOf(this.id), look: this.set.get().character } : { id, name: 'Player' };
+  }
+  /** They made themselves anew: the game hears of it, and so do the others at the table. */
+  private async personChanged(): Promise<void> {
+    const { look, ...person } = await this.me();
+    if (!look) return;
+    if (this.now.get().draws) for (const f of [this.shown, this.next]) if (f) this.tell(f, { say: 'look', look });
+    table.named(this.id, { ...person, look });
   }
   private async join(frame: Frame, id: number): Promise<void> {
     const person = await this.me();
@@ -419,7 +437,7 @@ export class GamePhone extends Phone {
   /** Nobody is playing: a call, or a sheet of the app over the game. With others at the table it goes on behind a sheet: they would wait. */
   private get stopped(): boolean {
     const { call, asked } = this.now.get();
-    return !!call || (!!asked && !table.has(this.id));
+    return !ui.get().table || !!call || (!!asked && !table.has(this.id));
   }
   private wasStopped = false;
   private pause(frame: Frame, yes: boolean): void {
@@ -428,9 +446,10 @@ export class GamePhone extends Phone {
   }
   private look(): void {
     const { stopped, shown } = this;
+    // While another page of the Studio is open the phones stop, and the room they are in does not.
+    table.sleep(this.id, !!this.now.get().call);
     if (stopped !== this.wasStopped) {
       this.wasStopped = stopped;
-      table.sleep(this.id, stopped);
       if (shown) this.pause(shown, stopped);
     }
     // Behind another window a browser draws nothing, and a game is right to be quiet.

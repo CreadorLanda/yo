@@ -16,7 +16,7 @@ export class Written {
   private clock_: HTMLElement | null = null;
   private title_: HTMLElement | null = null;
   private list: HTMLElement | null = null;
-  private readonly arrows = new Map<string, { el: HTMLElement; at: [number, number, number] }>();
+  private readonly arrows = new Map<string, { el: HTMLElement; at: [number, number, number]; look?: string }>();
   private readonly tags = new Set<Tag>();
   private readonly wipe_: HTMLElement;
   private out: HTMLElement | null = null;
@@ -109,7 +109,7 @@ export class Written {
     }
     was.value = how.value;
   }
-  places(rows: Parameters<Face['places']>[0]) {
+  places(rows: Parameters<Face['places']>[0], face: (look: string) => Promise<string>) {
     if (!rows || rows.length < 2) {
       this.list?.remove();
       this.list = null;
@@ -122,26 +122,39 @@ export class Written {
     this.list.textContent = '';
     for (const r of rows.slice(0, 8)) {
       const li = el('li', r.me ? 'me' : '', this.list);
-      el('i', '', li).style.background = r.color;
+      this.portrait(el('i', '', li), r.color, () => face(r.look));
       el('span', '', li, r.name);
       el('b', '', li, r.value);
     }
   }
-  arrow(id: string, to: { at: [number, number, number]; words: string } | null) {
+  /** Their colour, and in it their face as soon as it is drawn. */
+  private portrait(it: HTMLElement, color: string | null, face: () => Promise<string>) {
+    if (color) it.style.background = color;
+    void face().then((is) => {
+      if (!is) return;
+      const picture = el('img', '', it);
+      picture.alt = '';
+      picture.src = is;
+    });
+  }
+  arrow(id: string, to: { at: [number, number, number]; words: string; look?: string } | null, face?: () => Promise<string>) {
     const was = this.arrows.get(id);
     if (!to) {
       was?.el.remove();
       this.arrows.delete(id);
       return;
     }
-    if (was) {
+    if (was && was.look === to.look) {
       was.at = to.at;
       return;
     }
+    // Somebody who made themselves anew has another face.
+    was?.el.remove();
     const it = el('div', 'zw-arrow', this.root);
     it.innerHTML = glyph('arrow');
+    if (face) this.portrait(el('i', '', it), null, face);
     if (to.words) el('span', '', it, to.words);
-    this.arrows.set(id, { el: it, at: to.at });
+    this.arrows.set(id, { el: it, at: to.at, look: to.look });
   }
   /** The picture closes on the person and opens again. */
   wipe() {

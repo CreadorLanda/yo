@@ -41,7 +41,7 @@ env:
   EXPO_NO_TELEMETRY: '1'
   MAESTRO_CLI_NO_ANALYTICS: '1'
   # The first one on a Mac builds what drives the simulator.
-  MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000'
+  MAESTRO_DRIVER_STARTUP_TIMEOUT: '900000'
 
 jobs:
   android-build:
@@ -168,7 +168,8 @@ jobs:
         run: |
           ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 | xargs -I{} sudo xcode-select -s {}
           xcodebuild -version
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
+        id: kept
         with:
           path: |
             ~/Library/Caches/CocoaPods
@@ -198,6 +199,14 @@ jobs:
         run: |
           grep -nE 'error[: ]|fatal|FAILED' "$RUNNER_TEMP/xcodebuild.log" | head -80
           tail -60 "$RUNNER_TEMP/xcodebuild.log"
+      # Kept right away: what comes after may fail, and this is the long part.
+      - uses: actions/cache/save@v4
+        if: steps.kept.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            mobile/ios/build
+          key: ${{ steps.kept.outputs.cache-primary-key }}
       - name: Postgres and Redis
         run: |
           brew install postgresql@16 redis >/dev/null

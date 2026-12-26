@@ -3,6 +3,7 @@ import { WebGLRenderer } from 'three';
 import type { Playing } from './api.ts';
 import { CSS } from './css.ts';
 import type { Face } from './face.ts';
+import { Faces } from './faces.ts';
 import type { Game } from './game.ts';
 import { el, Hands } from './hands.ts';
 import type { Item } from './item.ts';
@@ -10,18 +11,22 @@ import type { V3 } from './piece.ts';
 import { Quality } from './quality.ts';
 import type { Somebody } from './somebody.ts';
 import { Sound } from './sound.ts';
-import { View } from './view.ts';
+import { View, type Lent } from './view.ts';
 import { Written, type Tag } from './words.ts';
 
 /** A phone around a world: its picture, its words, its hands and its sound, and the pace of all of them. */
 const NAMES = { near: 24, fades: 9 };
+/** What a phone is told by the app, or by whoever stands in for it. */
+export type Around = Pick<Zwo, 'pt' | 'calm' | 'theme' | 'mix' | 'on' | 'haptic' | 'paused'>;
 /** The part that decides says it as soon as it happens, and the phone may not have made its picture yet. */
 type Later = (() => void)[];
+const FIRST = 2;
 
 export class Phone implements Face {
   readonly root: HTMLElement;
   readonly gl: WebGLRenderer;
   readonly sound_ = new Sound();
+  private readonly faces: Faces;
   view: View | null = null;
   private readonly words: Written;
   private readonly hands: Hands;
@@ -38,6 +43,8 @@ export class Phone implements Face {
   private lost = false;
   private over = false;
   private pictures = 0;
+  /** There is something to see. The second picture is the first one with its shadows. */
+  seen: () => void = () => {};
   /** Gives the camera back as it was before the podium. */
   private podium_: (() => void) | null = null;
   /** Whom somebody without a body looks after. */
@@ -45,9 +52,11 @@ export class Phone implements Face {
   private long = 0;
 
   constructor(
-    private readonly zwo: Zwo,
+    private readonly zwo: Around,
     canvas: HTMLCanvasElement | undefined,
     private readonly bare: boolean,
+    /** A picture that is already being drawn, for one that begins in the middle of it and gives it back. */
+    private readonly given: { gl: WebGLRenderer; lent: Lent } | null = null,
   ) {
     if (!document.getElementById('zw-css')) {
       const style = el('style', '', document.head, CSS);
@@ -61,9 +70,10 @@ export class Phone implements Face {
     }
     this.root = el('div', `zw${zwo.calm ? ' calm' : ''}`, it.parentElement ?? document.body);
     if (canvas) this.root.style.position = 'absolute';
-    this.gl = new WebGLRenderer({ canvas: it, antialias: true, powerPreference: 'high-performance', stencil: false });
+    this.gl = given?.gl ?? new WebGLRenderer({ canvas: it, antialias: true, powerPreference: 'high-performance', stencil: false });
     const ratio = Math.min(globalThis.devicePixelRatio || 1, 2);
     this.quality = new Quality(ratio, weak() ? 1 : 3);
+    this.faces = new Faces(this.gl);
     this.wear();
     this.words = new Written(this.root, zwo.pt);
     this.hands = new Hands(this.root, zwo.pt, {
@@ -103,7 +113,7 @@ export class Phone implements Face {
   begin(game: Game) {
     this.game = game;
     const { zwo } = this;
-    this.view = new View(this.gl, game, zwo.theme, zwo.calm);
+    this.view = new View(this.gl, game, zwo.theme, zwo.calm, this.given?.lent);
     this.view.stepped = (who, at, hard) => {
       this.sound_.step(game.walkedOn({ x: at[0], y: at[1], z: at[2] }), at, hard * (who.isMe ? 1 : 0.6));
       if (game.waterAt({ x: at[0], y: at[1], z: at[2] }) !== null) this.view!.wet(at, 0.4);
@@ -128,6 +138,7 @@ export class Phone implements Face {
     on(this.canvas, 'webglcontextrestored', () => {
       // The graphics card forgot everything, and three.js gives it back what it knows. What was painted by hand is painted again.
       this.lost = false;
+      this.faces.forget();
       this.view?.again();
     });
     this.ends.push(
@@ -162,7 +173,9 @@ export class Phone implements Face {
     this.asked = requestAnimationFrame(this.frame);
     const ms = now - this.last;
     this.last = now;
-    if (this.paused || this.lost || !this.view) return;
+    // The first ones are drawn whatever happens: the app may put a question over a world that has just opened, and behind it there
+    // is a place and not a hole.
+    if ((this.paused && this.pictures >= FIRST) || this.lost || !this.view) return;
     const dt = Math.min(0.1, Math.max(0.001, ms / 1000));
     this.long += dt;
     const { game, view } = this;
@@ -172,11 +185,12 @@ export class Phone implements Face {
     for (const who of game.everybody) who.see(game.clockNow, much, dt);
     game.frame(dt);
     const subject = this.subject();
+    this.faces.step();
     view.draw(much, dt, subject);
     const { width, height } = this.canvas.getBoundingClientRect();
     this.words.update((at) => view.spot(at), width, height);
     this.listen(subject);
-    this.pictures++;
+    if (++this.pictures === FIRST) this.seen();
     // The first ones make the shaders and the shadows, and say nothing of how fast this phone is.
     if (this.pictures > 30 && this.quality.frame(ms)) {
       view.detail(this.quality.detail);
@@ -374,10 +388,13 @@ export class Phone implements Face {
     if (!this.bare) this.words.points(...given);
   }
   arrow(id: string, to: Parameters<Face['arrow']>[1]) {
-    this.words.arrow(id, to);
+    this.words.arrow(id, to, to?.look ? () => this.portrait(to.look!) : undefined);
   }
   places(rows: Parameters<Face['places']>[0]) {
-    this.words.places(rows);
+    this.words.places(rows, (look) => this.portrait(look));
+  }
+  portrait(look: string) {
+    return this.faces.of(look);
   }
   bubble(item: Item, words: string | null) {
     const was = this.bubbles.get(item);
@@ -423,6 +440,10 @@ export class Phone implements Face {
   sky(sky: Parameters<Face['sky']>[0]) {
     this.view?.sky(sky);
   }
+  land(shaped: boolean) {
+    if (shaped) this.view?.shaped();
+    else this.view?.again();
+  }
 
   close() {
     this.over = true;
@@ -430,8 +451,9 @@ export class Phone implements Face {
     for (const end of this.ends) end();
     this.hands.drop();
     this.sound_.drop();
+    this.faces.drop();
     this.view?.close();
-    this.gl.dispose();
+    if (!this.given) this.gl.dispose();
     this.root.remove();
   }
 }

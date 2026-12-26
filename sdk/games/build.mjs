@@ -46,7 +46,7 @@ export async function pack(entry, format, name) {
     // Chrome knew `a?.b` from version 80 on. Until 91 it took `a?.(...b)` wrong, and nothing here is called like that.
     supported: { 'optional-chain': true, 'nullish-coalescing': true },
     // Names that only this package says to itself. What engines call is called by its name.
-    ...(entry === 'engine.ts' ? {} : { mangleProps: /^(ask|hear|look|over|own|tell|tracks|who)$/ }),
+    ...(entry === 'engine.ts' ? {} : { mangleProps: /^(ask|hear|over|own|peek|tell|tracks|who)$/ }),
     external: ['./alone.js'],
     banner: { js: LICENCE },
     legalComments: 'none',

@@ -31,6 +31,8 @@ const FALL = 30;
 /** Going up with nobody holding the button. */
 const CUT = 54;
 const TERMINAL = 24;
+/** Seconds in the air of a jump that goes `high` metres up, until something that is `up` metres above where it began. Null when it does not get there. */
+export const flies = (high: number, up = 0): number | null => (up > high ? null : Math.sqrt((2 * high) / RISE) + Math.sqrt((2 * (high - up)) / FALL));
 /** How quickly the speed changes, in metres a second each second. */
 const START = 58;
 const TURN = 78;
@@ -45,6 +47,12 @@ const FLAT = Math.cos((PACE.steep * Math.PI) / 180);
 /** Below the water up to here, and one swims. */
 const DEEP = 0.95;
 const FLOAT = 1.12;
+
+/**
+ * Hanging from an edge, where a world asks for it: how high over the feet the hands reach, at least and at most, how far below
+ * it one hangs, how long before getting up alone, and how long each way of getting up takes.
+ */
+const HANDS = { low: 0.95, high: 1.95, hangs: 1.42, before: 0.3, alone: 0.62, helped: 0.24 } as const;
 
 /** What somebody wants, whoever they are: a finger, a key, another phone, or nobody at all. */
 export type Wish = {
@@ -80,6 +88,9 @@ export type News =
   | { kind: 'knock'; much: number; body: number }
   | { kind: 'splash'; much: number }
   | { kind: 'push'; body: number; much: number }
+  /** Their hands caught an edge, and then they are up on it: `helped` when it was a friend who pulled. */
+  | { kind: 'hang'; body: number }
+  | { kind: 'up'; helped: boolean }
   /** Between a wall and something that comes: whoever decides puts them somewhere else. */
   | { kind: 'tight' };
 
@@ -116,6 +127,8 @@ export class Walker {
   readonly touching = new Set<number>();
   /** Nothing holds them and nothing stops them: somebody else moves them, in a car or on a bench. */
   held = false;
+  /** Whether their hands catch the edge of what they just missed. */
+  hands = false;
 
   private pressed = 9;
   private down = false;
@@ -132,6 +145,10 @@ export class Walker {
   /** For so long after they let go of a ladder, they do not take hold of one. */
   private off = 0;
   private rested = 0;
+  /** What they hang from: which way it faces, for how long, and how far they are when they are getting up. */
+  private edge_: { body: number; nx: number; nz: number; for: number; up: { from: Three; to: Three; in: number; for: number; helped: boolean } | null } | null = null;
+  /** On their way through the air, to where something takes them. */
+  private flight: { from: Three; to: Three; in: number; for: number; high: number } | null = null;
   private readonly went = { x: 0, z: 0 };
   private wedged = 0;
 
@@ -158,12 +175,29 @@ export class Walker {
     for (const v of [this.v, this.carried, this.drift]) v.x = v.y = v.z = 0;
     this.turn = turn;
     this.ground = null;
-    this.climbing = null;
+    this.climbing = this.edge_ = this.flight = null;
     this.jumping = this.wet = false;
     this.slides = null;
     this.lift = this.loose = this.tight = this.rising = 0;
     this.top = at.y;
     for (let up = 0; up < 40 && this.inside(); up++) this.at.y += 0.25;
+  }
+  /** Taken there in so many seconds, over everything, in a curve that goes `high` metres over the higher end of it. */
+  carry(to: Three, seconds: number, high = 1.5) {
+    this.leave();
+    this.climbing = this.edge_ = null;
+    this.flight = { from: { ...this.at }, to: { x: to.x, y: to.y, z: to.z }, in: max(0.1, seconds), for: 0, high };
+  }
+  get flies() {
+    return this.flight !== null;
+  }
+  /** Whether they hang from an edge, and are not getting up yet. */
+  get hangs() {
+    return this.edge_ !== null && !this.edge_.up;
+  }
+  /** A friend gives them a hand. */
+  lifted() {
+    if (this.hangs) this.rises(true);
   }
   /** Whether there is no room for them here. */
   private inside() {
@@ -176,7 +210,7 @@ export class Walker {
     v.z += by.z + (this.ground ? this.carried.z : 0);
     if (by.y > 0) v.y = max(v.y, 0) + by.y;
     else v.y += by.y;
-    this.climbing = null;
+    this.climbing = this.edge_ = null;
     if (by.y > 0.5 || hypot(by.x, by.z) > 2) {
       this.loose = max(this.loose, min(0.45, 0.12 + hypot(by.x, by.z) * 0.025));
       if (by.y > 0.5) this.leave();
@@ -210,8 +244,10 @@ export class Walker {
     this.lift *= exp(-15 * STEP);
     if (abs(this.lift) < 0.002) this.lift = 0;
     if (this.held) return;
+    if (this.flight) return this.fly();
 
     this.ride();
+    if (this.edge_ && this.hang(wish)) return;
     this.pushed();
     if (this.climbing && this.climb(wish)) return;
 
@@ -267,6 +303,117 @@ export class Walker {
     this.look(wish);
     this.called(wish, swims);
     this.feel(wish);
+    if (this.hands && !swims) this.reach(wish);
+  }
+
+  private fly() {
+    const f = this.flight!;
+    const { at, v } = this;
+    const was = { ...at };
+    f.for += STEP;
+    const u = min(1, f.for / f.in);
+    // Quick to leave and soft to arrive.
+    const s = 1 - (1 - u) ** 1.7;
+    const { from, to } = f;
+    const top = max(from.y, to.y) + f.high;
+    at.x = from.x + (to.x - from.x) * s;
+    at.z = from.z + (to.z - from.z) * s;
+    at.y = (1 - s) ** 2 * from.y + 2 * s * (1 - s) * (2 * top - (from.y + to.y) / 2) + s * s * to.y;
+    [v.x, v.y, v.z] = [(at.x - was.x) / STEP, (at.y - was.y) / STEP, (at.z - was.z) / STEP];
+    this.doing = v.y > 0 ? 'jump' : 'fall';
+    if (hypot(v.x, v.z) > 0.5) this.turn = near(this.turn, atan2(v.x, v.z) / RAD, 8);
+    this.wet = this.jumping = false;
+    if (u === 1) this.put(to);
+  }
+
+  /** They are falling beside an edge that their hands can catch, and going for it. */
+  private reach(wish: Wish) {
+    const { at, v, size, around, r } = this;
+    if (this.ground || this.climbing || this.off || this.loose || v.y > 1.2 || v.y < -13) return;
+    const long = hypot(wish.x, wish.z);
+    if (long < 0.3) return;
+    const [wx, wz] = [wish.x / long, wish.z / long];
+    const { physics } = around;
+    // The side of it in front of the chest, and from there its top, a little further in.
+    const front = [1.25, 0.8].map((y) => physics.ray({ x: at.x, y: at.y + y * size, z: at.z }, { x: wx, y: 0, z: wz }, r + 0.34 * size, SOLID & ~LOOSE, this.body)).find((m) => m && abs(m.ny) < 0.75);
+    const flat = front ? hypot(front.nx, front.nz) : 0;
+    const [nx, nz] = front && flat > 0.3 ? [front.nx / flat, front.nz / flat] : [-wx, -wz];
+    if (-(wx * nx + wz * nz) < 0.45) return;
+    const far = front ? hypot(front.x - at.x, front.z - at.z) + 0.16 : r + 0.22 * size;
+    const top = physics.ray({ x: at.x - nx * far, y: at.y + HANDS.high * size, z: at.z - nz * far }, DOWN, (HANDS.high - HANDS.low) * size, SOLID & ~LOOSE, this.body);
+    if (!top || top.ny < FLAT || around.feel(top.body)?.bounce) return;
+    // What flies by is not caught: a swing is, and a hammer is not.
+    const goes = around.gone(top.body, top);
+    if (goes && hypot(goes.x - top.x, goes.y - top.y, goes.z - top.z) > 3.4 * STEP) return;
+    // Nobody hangs where there is no room to get up.
+    const middle = { x: top.x - nx * 0.12, y: top.y + ((PACE.high + PACE.step) * size) / 2 + 0.03, z: top.z - nz * 0.12 };
+    if (physics.near(middle, r, this.half, 0, LAND | STILL, this.body).some((m) => m.far < -0.01)) return;
+    this.edge_ = { body: top.body, nx, nz, for: 0, up: null };
+    this.jumping = false;
+    const y = top.y - HANDS.hangs * size;
+    this.lift = clamp(this.lift + at.y - y, -0.6, 0.6);
+    Object.assign(at, { x: top.x + nx * (r + 0.2), y, z: top.z + nz * (r + 0.2) });
+    v.x = v.y = v.z = 0;
+    this.doing = 'hang';
+    this.turn = atan2(-nx, -nz) / RAD;
+    this.tell({ kind: 'hang', body: top.body });
+  }
+  private rises(helped: boolean) {
+    const e = this.edge_!;
+    const { at, size, r } = this;
+    const to = { x: at.x - e.nx * (r + 0.42 * size), y: at.y + HANDS.hangs * size + 0.02, z: at.z - e.nz * (r + 0.42 * size) };
+    e.up = { from: { ...at }, to, in: helped ? HANDS.helped : HANDS.alone, for: 0, helped };
+  }
+  /** On an edge: up alone after a moment, at once with a hand from above, and off it when they turn away. False when they are off it. */
+  private hang(wish: Wish): boolean {
+    const e = this.edge_!;
+    const { at, v, around, size } = this;
+    const { physics } = around;
+    const holds = { x: at.x - e.nx * 0.5, y: at.y + HANDS.hangs * size, z: at.z - e.nz * 0.5 };
+    const go = around.gone(e.body, holds);
+    if (go)
+      for (const p of e.up ? [at, e.up.from, e.up.to] : [at]) {
+        p.x += go.x - holds.x;
+        p.y += go.y - holds.y;
+        p.z += go.z - holds.z;
+      }
+    e.for += STEP;
+    this.air = PACE.grace + 0.001;
+    this.top = at.y;
+    v.x = v.y = v.z = 0;
+    const { up } = e;
+    if (!up) {
+      this.doing = 'hang';
+      const still = physics.ray({ x: at.x - e.nx * (this.r + 0.3), y: at.y + (HANDS.hangs + 0.25) * size, z: at.z - e.nz * (this.r + 0.3) }, DOWN, 0.6 * size, SOLID & ~LOOSE, this.body);
+      const wants = -(wish.x * e.nx + wish.z * e.nz);
+      if (!still || wants < -0.45) {
+        this.edge_ = null;
+        this.off = 0.5;
+        return false;
+      }
+      if (e.for > HANDS.before && (wants > 0.3 || this.pressed <= STEP)) this.rises(false);
+      return true;
+    }
+    up.for += STEP;
+    const u = min(1, up.for / up.in);
+    // Up first, and then over it.
+    const [rise, over] = [min(1, u / 0.72), max(0, (u - 0.45) / 0.55)];
+    const was = at.y;
+    at.y = up.from.y + (up.to.y - up.from.y) * rise * rise * (3 - 2 * rise);
+    at.x = up.from.x + (up.to.x - up.from.x) * over;
+    at.z = up.from.z + (up.to.z - up.from.z) * over;
+    v.y = (at.y - was) / STEP;
+    this.doing = 'climb';
+    if (u < 1) return true;
+    this.edge_ = null;
+    this.off = 0.2;
+    // Whoever had a hand comes up running.
+    const fast = up.helped ? PACE.run : PACE.walk;
+    v.x = -e.nx * fast;
+    v.y = 0;
+    v.z = -e.nz * fast;
+    this.tell({ kind: 'up', helped: up.helped });
+    return false;
   }
 
   /** What they stand on goes, and they go with it. */
@@ -799,7 +946,7 @@ export class Walker {
   }
   /** How much they go up or along while they climb: for the hands. */
   get climbs() {
-    return this.climbing ? this.v.y : 0;
+    return this.climbing || this.edge_ ? this.v.y : 0;
   }
 
   /** Whoever goes that way looks that way. */

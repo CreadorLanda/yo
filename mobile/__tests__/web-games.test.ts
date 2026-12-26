@@ -1,3 +1,4 @@
+import { threadOf } from '../data/creations/thread';
 import { expect, test } from 'bun:test';
 
 import { capsOf, gameBridge, joinEvents, OPENS_WITHIN, putInBox, readHeard, restAfter, restsAfterNo, saidByGame, SILENT_FOR } from '../data/web-games/bridge';
@@ -20,10 +21,12 @@ test('a game of the list has a whole address, on the server or on a host of its 
 test('what is wrong in the list is left out, and the rest stays', () => {
   const bad = [
     null, 3, {}, { ...RAW, id: '../x' }, { ...RAW, id: 'Papagaio' }, { ...RAW, name: '' }, { ...RAW, url: 'javascript:alert(1)//' }, { ...RAW, url: 'data:text/html,x' },
-    { ...RAW, entry: '../../api/x' }, { ...RAW, cover: 'https://evil.example/{hue}{scheme}.webp' }, { ...RAW, line: [[1, 2]] }, { ...RAW, line: 'x' }, { ...RAW, about: null },
+    { ...RAW, entry: '../../api/x' }, { ...RAW, cover: 'https://evil.example/{hue}{scheme}.webp' }, { ...RAW, about: null },
   ];
   expect(readWebGames({ games: [...bad, RAW] }, API).map((g) => g.id)).toEqual(['papagaio']);
   for (const nothing of [null, undefined, {}, { games: 'x' }, 'x']) expect(readWebGames(nothing, API)).toEqual([]);
+  // One with no thread of its own, or with one that cannot be drawn, has the one that its name gives.
+  for (const line of [undefined, null, 'x', [[1, 2]]]) expect(readWebGames({ games: [{ ...RAW, line }] }, API)[0].line).toEqual(threadOf('papagaio'));
 });
 
 test('the cover is the one closest to the theme', () => {

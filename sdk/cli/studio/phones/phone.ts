@@ -21,6 +21,8 @@ export type Set = {
   net: NetId;
   /** How many times slower than this computer its processor is. */
   slow: number;
+  /** What their character looks like in 3D games, as the person made it: the short text of `player.look`. */
+  character: string;
 };
 
 /**
@@ -51,6 +53,8 @@ export type Now = {
   /** Until when it has no network, if it fell. */
   fallen: number | null;
   watches: boolean;
+  /** The game draws people as they made themselves. */
+  draws: boolean;
   asked: Asked | null;
   start: Start | null;
   got: Got | null;
@@ -102,6 +106,7 @@ export abstract class Phone {
       call: null,
       fallen: null,
       watches: false,
+      draws: false,
       asked: null,
       start,
       got: null,
@@ -113,6 +118,13 @@ export abstract class Phone {
       this.changed(was, before);
       if (was.net !== before.net) this.linked(this.reached);
     });
+  }
+
+  /** A world that it may be in was changed by whoever makes it. Only a game has worlds. */
+  world(_file: string, _text: string): void {}
+  /** Another package, where only the worlds are others: what is open goes on, and the next page is of this one. */
+  renew(round: Round): void {
+    this.round = round;
   }
 
   get screen(): Screen {

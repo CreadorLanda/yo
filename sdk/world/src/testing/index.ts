@@ -4,6 +4,8 @@ import { NOBODY, type Face } from '../face.ts';
 import * as format from '../format.ts';
 import type { Game } from '../game.ts';
 import * as looks from '../look.ts';
+import { PIECES } from '../pieces/index.ts';
+import * as clay from '../pieces/tools.ts';
 import type { V3 } from '../piece.ts';
 import type { Move } from '../seen.ts';
 import { ready } from '../ready.ts';
@@ -29,6 +31,8 @@ export type PlayHow = {
   lang?: 'pt' | 'en';
   /** Where the files of the game are. */
   folder?: string;
+  /** What each one looks like, by name, as they made themselves in Zwo. The others are the ones that come out of their id. */
+  looks?: Readonly<Record<string, string>>;
 };
 /** What a script is given, when it is written in the test itself. */
 export type Script = (on: { open: (file: unknown, how?: OpenHow) => Promise<World>; zwo: Zwo }) => unknown;
@@ -221,13 +225,16 @@ export class Lab {
 
   /** Runs something in the time of the test: clocks and timers are its own meanwhile. */
   async within<T>(does: () => Promise<T> | T): Promise<T> {
-    if (this.inside++) {
-      try {
-        return await does();
-      } finally {
-        this.inside--;
-      }
+    if (!this.inside++) this.enters();
+    try {
+      return await does();
+    } finally {
+      // Of many who wait at once, the last one puts the clocks back.
+      if (!--this.inside) this.exits();
     }
+  }
+  private exits = () => {};
+  private enters() {
     const g = globalThis as unknown as Record<string, unknown>;
     const was = { setTimeout: g.setTimeout, clearTimeout: g.clearTimeout, setInterval: g.setInterval, clearInterval: g.clearInterval, requestAnimationFrame: g.requestAnimationFrame };
     const later = (run: Timer['run'], ms = 0, every: number | undefined, given: unknown[]) => {
@@ -244,14 +251,11 @@ export class Lab {
       clearInterval: clear,
       requestAnimationFrame: (run: (now: number) => void) => later(() => run(this.now), 0.001, undefined, []),
     });
-    try {
-      return await does();
-    } finally {
-      this.inside--;
+    this.exits = () => {
       performance.now = real.now;
       Date.now = real.date;
       Object.assign(g, was);
-    }
+    };
   }
 
   /** Lets this many seconds go by. */
@@ -269,7 +273,21 @@ export class Lab {
         await this.frame();
       }
     });
-  async frame() {
+  private next: Promise<void> | null = null;
+  /** One picture. Whoever waits at the same time waits for the same one, so that many can be played at once. */
+  frame(): Promise<void> {
+    this.next ??= (async () => {
+      try {
+        // First everybody who waited for the last one does what they were going to do.
+        if (this.inside > 1) await breath();
+        await this.step();
+      } finally {
+        this.next = null;
+      }
+    })();
+    return this.next;
+  }
+  private async step() {
     this.now += FRAME * 1000;
     for (;;) {
       const [id, it] = [...this.timers].filter(([, t]) => t.at <= this.now).sort(([, a], [, b]) => a.at - b.at)[0] ?? [];
@@ -326,7 +344,7 @@ export class Lab {
       const { ready: _, ...rest } = { ready: 0, ...how };
       const game = await ready(typeof file === 'string' && !file.trimStart().startsWith('{') ? await this.fileOf(file) : file, rest, {
         clock: () => this.now / 1000,
-        me: { id: `me-${phone.name}`, name: phone.name },
+        me: { id: `me-${phone.name}`, name: phone.name, look: this.how.looks?.[phone.name] },
         pt: (this.how.lang ?? 'pt') === 'pt',
         face: phone.face,
         modelOf: (name, h) => this.reads(import('./models.ts').then((m) => m.modelOf(this.how.folder ?? '.', name, h))),
@@ -380,7 +398,7 @@ function zwoOf(lab: Lab, phone: Phone): Zwo {
     paused: false,
     start: undefined,
     can: () => true,
-    player: async () => ({ id: `me-${phone.name}`, name: phone.name }),
+    player: async () => ({ id: `me-${phone.name}`, name: phone.name, look: lab.how.looks?.[phone.name] }),
     rooms: { join: async () => phone.seat?.room ?? null },
     leaderboard: {
       submit: async ({ score, board = '' }) => {
@@ -405,7 +423,7 @@ function zwoOf(lab: Lab, phone: Phone): Zwo {
 }
 
 /** Everything that `@zwosocial/world` gives a script, on one phone of the test. */
-const kitOf = (lab: Lab, phone: Phone) => ({ ...format, ...looks, open: lab.open(phone) });
+const kitOf = (lab: Lab, phone: Phone) => ({ ...format, ...looks, PIECES, clay, open: lab.open(phone) });
 
 /** The phones of a test, and their time. */
 export type Test = {

@@ -14,17 +14,25 @@
     "paths": {
       "@zwosocial/games": [
         "../sdk/games/src/index.ts"
+      ],
+      "three": [
+        "./node_modules/@types/three"
+      ],
+      "three/*": [
+        "./node_modules/@types/three/*"
       ]
     },
     "noUnusedLocals": true,
     "noUnusedParameters": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true
   },
   "include": [
     "sdk",
     "*/src"
   ],
   "exclude": [
-    "**/tests"
+    "**/tests",
+    "kalandula"
   ]
 }

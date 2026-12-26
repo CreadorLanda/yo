@@ -164,6 +164,9 @@ export function writeLook(look: PersonLook): string {
   return `1.${choices}.${color(look.main, PLAIN.main).slice(1)}.${color(look.other, PLAIN.other).slice(1)}`;
 }
 
+/** Whether it is a look at all: what goes to an account, to a game or to another phone is this and nothing else. */
+export const isLook = (v: unknown): v is string => typeof v === 'string' && v.length <= 96 && /^1\.(?:[a-z]\d{1,3}){0,16}\.[0-9A-F]{6}\.[0-9A-F]{6}$/.test(v);
+
 /** Reads what somebody else's app wrote. What is not there, or is not one of ours, is taken from `or`. */
 export function readLook(text: unknown, or: PersonLook = PLAIN): PersonLook {
   if (typeof text !== 'string' || text.length > 120) return { ...or };

@@ -45,6 +45,14 @@ test('what was there before is there, and is no news', async () => {
   expect(room.players.map((p) => p.get('x', 0))).toEqual([1, 2, 0]);
 });
 
+test('each player has their look, and another one when they changed it', async () => {
+  const look = '1.s2h7k1f3t8b0o4w5n10.D9553F.F1E7D2';
+  const { room, events } = await table({ people: PEOPLE.map((p) => (p.id === 'a' ? { ...p, look } : p)) });
+  expect(room.players.map((p) => p.look)).toEqual([look, undefined, undefined]);
+  events(['in', { ...PEOPLE[2], look }], ['in', PEOPLE[0]]);
+  expect(room.players.map((p) => p.look)).toEqual([undefined, undefined, look]);
+});
+
 test('people come, go, sit and take over, in the order in which it was told', async () => {
   const app = await table();
   const heard: string[] = [];

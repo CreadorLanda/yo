@@ -64,6 +64,10 @@ export const en: Words = {
     isReviewed: 'We tell you on your phone when there is an answer.',
   },
 
+  world: 'World',
+  places: 'What is seen',
+  worldOpens: 'Opening the world',
+
   phones: 'Phones',
   addPhone: 'One more phone',
   dropPhone: 'One phone less',
@@ -88,6 +92,7 @@ export const en: Words = {
   letters: 'Letters',
   lettersAre: { '1': 'Normal', '1.3': 'Large', '1.6': 'Huge' },
   calm: 'Less movement',
+  character: 'Another character',
   net: 'Network',
   nets: { good: 'Good', mobile: '3G', bad: 'Bad', none: 'None' },
   netsMore: { good: 'Wi-Fi at home', mobile: 'Late, and loses a little', bad: 'Stutters, and loses a lot', none: 'Nothing comes in or goes out' },

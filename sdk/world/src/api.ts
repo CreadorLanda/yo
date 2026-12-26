@@ -88,6 +88,8 @@ export interface Person {
   put(at: Where, turn?: number): void;
   /** Throws them, in metres a second: `[0, 12, 0]` is high. */
   push(by: V3): void;
+  /** Takes them there through the air in so many seconds, `high` metres over what is higher: a wave, a bird, a big hand. */
+  carry(to: Where, seconds?: number, high?: number): void;
   /** Words over their head, for everybody. */
   say(words: Words): void;
   /** Words on their screen, only for them. */
@@ -108,6 +110,8 @@ export interface Person {
   high: number;
   size: number;
   look: PersonLook;
+  /** A small picture of their face, as they made it, ready for an `<img>`. Empty in a test, where nothing is drawn. */
+  portrait(): Promise<string>;
 }
 
 /** Somebody who is not a person, and does what the code says. One phone moves them, and everybody sees it. */
@@ -124,6 +128,15 @@ export interface Bot extends Person {
   /** When somebody comes this near, and when they press the button beside the bot. */
   on(event: 'near' | 'press', hear: (who: Person) => void): Stop;
   leave(): void;
+}
+
+/** A world that was laid in this one. */
+export interface Laid {
+  readonly things: readonly Thing[];
+  /** One of its things, by its name, its tag or its piece. */
+  find(which: string): Thing | undefined;
+  /** Takes all of it out of the world. Every phone runs this line too. */
+  drop(): void;
 }
 
 export interface Rounds {
@@ -192,8 +205,12 @@ export interface Camera {
   still(at: V3, to: Where): void;
   /** Goes through these places, looking at something or ahead, and then back to what it was. */
   path(places: readonly V3[], how?: { in?: number; to?: Where }): Promise<void>;
+  /** Turns to somewhere while it follows, for so many seconds. The thumb that turns it always wins. */
+  look(to: Where, seconds?: number): void;
   /** A small jolt. Whoever asked for less movement does not get it. */
   shake(much?: number): void;
+  /** Drops on the glass, 0 to 1, as near a great fall. Whoever asked for less movement does not get them. */
+  wet(much: number): void;
 }
 
 export interface Button {
@@ -223,6 +240,8 @@ export interface WorldEvents {
   finish: (who: Person, thing: Thing) => void;
   /** They reached a place to come back to. */
   check: (who: Person, thing: Thing) => void;
+  /** They pulled a friend up, who was hanging from an edge. Only with `hands`. */
+  help: (who: Person, friend: Person) => void;
   /** They came down on it. */
   land: (who: Person, thing: Thing | null) => void;
   /** They are out of the round, or back in it, or back at the last place. */
@@ -272,6 +291,20 @@ export interface World {
   add(thing: NewThing): Thing;
   /** Puts something in the world for everybody: one phone says it, as in `each` or in what somebody does. */
   spawn(thing: NewThing): Thing;
+
+  /**
+   * Lays another world file in this one: its things, from `at` on and turned. Every phone runs this line, with the same number in
+   * `slot` (0 to 31): what was laid there before goes away. `flip` lays it in a mirror. Its land and its sky are left out.
+   */
+  lay(file: unknown, how: { slot: number; at: V3; turn?: number; flip?: boolean }): Laid;
+  /** How high the water is now, or `null`. */
+  water(): number | null;
+  /** The water of the land goes to this height in so many seconds, for everybody. */
+  water(high: number, seconds?: number): void;
+  /** Writes down how the person of this phone goes from now on. `stop()` gives it as a text that can be kept. */
+  record(): { stop(): string };
+  /** Somebody who is seen through goes as it was written down, from now on. Only on this phone, and in nobody's way. */
+  ghost(run: string): Stop;
 
   /** A thing by its name, and all of those with a name, a tag or a piece. */
   find(which: string): Thing | undefined;
@@ -353,6 +386,8 @@ export type OpenHow = {
   below?: number;
   /** Nothing about people on the screen: no stick, no names, no points. For a world that is only looked at. */
   bare?: boolean;
+  /** Hands catch the edge of what a jump just missed, and a friend who is up there can pull. */
+  hands?: boolean;
 };
 
 export type { Room, Stop, WorldFile };

@@ -54,7 +54,9 @@ const files = {
 };
 
 const chrome = await openChrome(['--site-per-process', '--autoplay-policy=user-gesture-required']);
-const at = await bench({ files, phones: [{ width: 390, height: 720 }, { width: 390, height: 720, hello: { theme: { dark: true, main: '#FF7A59' }, letters: 1.6 } }] });
+/** As they made themselves: long braids and glasses, and an afro with a straw hat. */
+const LOOKS = ['1.s2h7k0f3t8b0o4w5n10.D9553F.F1E7D2', '1.s0h3k0f1t1b2o1w3n7.0587AC.F6D56B'];
+const at = await bench({ files, phones: [{ width: 390, height: 720, look: LOOKS[0] }, { width: 390, height: 720, look: LOOKS[1], hello: { theme: { dark: true, main: '#FF7A59' }, letters: 1.6 } }] });
 try {
   const page = await chrome.page({ width: 800, height: 740, scale: 1, touch: true });
   const said = [];
@@ -207,6 +209,27 @@ try {
   });
   must(words.live && !words.out.length && /3/.test(words.text) && /maré/.test(words.text), `words with letters 1.6 all stay on the screen, and are read aloud (${JSON.stringify(words)})`);
   await shot('words');
+
+  // ---- each one as they made themselves
+  const faces = () => on(1, () => [...document.querySelectorAll('.zw-list img')].map((i) => [i.naturalWidth, i.src.slice(0, 15)]));
+  must(await until(async () => (await faces()).length === 2 && (await faces()).every(([w]) => w === 96)), `their faces are beside their names (${JSON.stringify(await faces())})`);
+  const hair = (i) => on(i, () => world.people.map((p) => [p.isMe, p.look.hair, p.look.wear]).sort());
+  must(JSON.stringify([await hair(0), await hair(1)]) === JSON.stringify([[[false, 3, 3], [true, 7, 5]], [[false, 7, 5], [true, 3, 3]]]), 'and both see the character that each one made');
+  await shot('faces');
+  // Whose face it is, and not only that there is one: the picture beside a name is the one that this person has on their own phone.
+  const faceOf = (i, mine) => on(i, (mine) => document.querySelector(mine ? '.zw-list .me img' : '.zw-list li:not(.me) img')?.src ?? '', mine);
+  const same = async (whose, seenBy) => {
+    const own = await faceOf(whose, true);
+    return !!own && own === (await faceOf(seenBy, false));
+  };
+  must(await until(async () => (await same(0, 1)) && (await same(1, 0))), 'and it is the face that each one has on their own phone');
+  const old = await faceOf(1, false);
+  await page.run((look) => {
+    app.phones[0].person.look = look;
+    app.say(0, { say: 'look', look });
+  }, LOOKS[0].replace('h7', 'h10'));
+  must(await until(async () => (await hair(1)).some(([me, h]) => !me && h === 10)), 'made anew over the game, they are the new one for the other too');
+  must(await until(async () => (await faceOf(1, false)) !== old && (await same(0, 1))), 'and so is the face beside their name');
 
   // ---- sound
   const heard = await on(0, async () => {

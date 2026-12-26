@@ -77,7 +77,11 @@ try {
     must(both, 'app: two phones do not come into a room');
     must((await page.within(0, () => zwo.inApp)) === true, 'app: does not know that it is in the app');
     must((await page.within(0, () => document.body.textContent)) === 'Nzinga', 'app: does not know who plays');
-    must(await until(() => page.within(1, () => room.me.seat === 1 && room.host?.id === 'p1')), 'app: seats and host are wrong');
+    // Whichever came first sits in the first seat, and decides.
+    must(
+      await until(() => page.within(1, () => room.players.length === 2 && room.host?.id === (room.me.seat === 1 ? 'p1' : 'p2'))),
+      'app: seats and host are wrong',
+    );
     must((await page.within(0, () => getComputedStyle(document.body).paddingTop)) === '48px', 'app: the sides are not in CSS');
     await page.within(0, () => {
       room.set('round', 2);
@@ -275,13 +279,9 @@ try {
     );
     // Both write at the same moment, and end with the same.
     await Promise.all([one.run(() => room.set('last', 'one')), two.run(() => room.set('last', 'two'))]);
+    const last = async () => [await one.run(() => room.get('last')), await two.run(() => room.get('last')), await three.run(() => room.get('last'))];
     await sleep(400);
-    const last = [
-      await one.run(() => room.get('last')),
-      await two.run(() => room.get('last')),
-      await three.run(() => room.get('last')),
-    ];
-    must(new Set(last).size === 1, `tabs: they ended with ${last}`);
+    must(await until(async () => new Set(await last()).size === 1), `tabs: they ended with ${await last()}`);
     // The first one closes, and one that comes takes its seat with all that there was.
     await one.close();
     must(await until(() => two.run(() => room.isHost && room.players.length === 1)), 'tabs: a tab that closes does not leave');

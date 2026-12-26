@@ -234,7 +234,10 @@ describe('the key of a table', () => {
       // Each hears the other seal with something, as they do every second.
       for (let i = 0; i < 40; i++) {
         const [a, b] = ['nzinga', 'beto'].map((w) => p.keepers.get(w)!);
-        for (const [who, it, other] of [['beto', a, b], ['nzinga', b, a]] as const) it.find(other.key!.kid) ? it.spoke(who, other.key!.kid) : it.strange(who, other.key!.kid);
+        for (const [who, it, other] of [['beto', a, b], ['nzinga', b, a]] as const) {
+          if (it.find(other.key!.kid)) it.spoke(who, other.key!.kid);
+          else it.strange(who, other.key!.kid);
+        }
         await p.run(1000);
       }
       const [a, b] = ['nzinga', 'beto'].map((w) => p.keepers.get(w)!.key!.kid);

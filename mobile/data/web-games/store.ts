@@ -5,7 +5,7 @@ import { getSave, putSave } from '@/data/api/creations';
 import { getCurrentUser } from '@/data/auth-store';
 import { putInBox } from '@/data/web-games/bridge';
 import { keep, readKept, wipeKept } from '@/data/web-games/keep';
-import { readWebGames, type WebGame, type WebPlay } from '@/data/web-games/model';
+import { readHousePages, readWebGames, type WebGame, type WebPlay } from '@/data/web-games/model';
 import { nameWebGames } from '@/data/web-games/names';
 import { progress, type Progress, type Server } from '@/data/web-games/progress';
 
@@ -19,6 +19,7 @@ const LIST = 'list';
 const FRESH_MS = 10 * 60_000;
 
 let games: WebGame[] | null = null;
+let pages: WebGame[] = [];
 let asked: Promise<void> | null = null;
 let askedAt = 0;
 const listeners = new Set<() => void>();
@@ -33,6 +34,7 @@ function parsed(text: string | null): unknown {
 
 function list(answer: unknown): void {
   games = readWebGames(answer, getBaseUrl());
+  pages = readHousePages(answer, getBaseUrl());
   nameWebGames(games);
 }
 
@@ -61,6 +63,14 @@ const onMore = (listener: () => void) => more.on(listener);
 
 /** One of ours, or one of a creator that this person said yes to. */
 export const webGame = (id: string): WebGame | undefined => webGames()?.find((g) => g.id === id) ?? moreGames().find((g) => g.id === id);
+
+/** A page of the house that is no game, once it is known where it is. */
+const housePage = (id: string): WebGame | undefined => (webGames(), pages.find((p) => p.id === id));
+export function useHousePage(id: string): WebGame | undefined {
+  useEffect(() => void loadWebGames(), []);
+  const get = () => housePage(id);
+  return useSyncExternalStore(subscribe, get, get);
+}
 
 /** `now`: what is known here is wrong, so its age does not matter. */
 export function loadWebGames({ now = false } = {}): Promise<void> {
@@ -102,6 +112,7 @@ export function useWebGames(): readonly WebGame[] | null {
 /** Sign-out. */
 export function resetWebGames(): void {
   games = null;
+  pages = [];
   nameWebGames([]);
   asked = null;
   opened = null;

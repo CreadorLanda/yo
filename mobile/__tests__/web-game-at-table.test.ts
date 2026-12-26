@@ -30,6 +30,7 @@ mock.module('../data/crypto', () => ({
   encryptForPeerOrFail: async () => Promise.reject(new Error('offline')),
   ensurePeerIdentityCurrent: async () => {},
 }));
+mock.module('../data/character/store', () => ({ onMyLook: () => () => {}, myLook: () => undefined }));
 mock.module('../data/play-chat', () => ({ refreshChatTables() {} }));
 mock.module('../data/play-store', () => ({ alsoAt() {} }));
 mock.module('../data/web-games/shown', () => ({ myCard: () => ({ name: 'Nzinga', picture: false }), smallPicture: async () => undefined }));

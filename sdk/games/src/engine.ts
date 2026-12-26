@@ -54,7 +54,7 @@ const look = () => {
   const { inApp, theme, insets, lang, calm, letters, paused, start } = zwo;
   return { inApp, theme, insets, lang, calm, letters, paused, start };
 };
-for (const event of ['pause', 'resume', 'theme', 'insets'] as const) zwo.on(event, () => tell({ say: event, look: look() }));
+for (const event of ['pause', 'resume', 'theme', 'insets', 'look'] as const) zwo.on(event, () => tell({ say: event, look: look() }));
 
 const asks: { [what: string]: (given: never) => Promise<unknown> } = {
   player: () => zwo.player(),

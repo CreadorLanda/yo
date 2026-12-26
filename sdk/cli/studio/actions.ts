@@ -2,13 +2,13 @@ import type { IconName } from './drawn.ts';
 import { ask, host } from './host.ts';
 import { DEVICE_IDS } from './phones/devices.ts';
 import { NET_IDS } from './phones/net.ts';
-import { change, phones, setCount, those, toggle } from './phones/all.ts';
+import { anew, change, phones, setCount, those, toggle } from './phones/all.ts';
 import { stage } from './stages/index.ts';
 import { MOST, NAMES } from './phones/people.ts';
 import { THEMES } from './phones/themes.ts';
 import { redo, undo } from './stages/theme/design.ts';
 import { find } from './stages/theme/find.ts';
-import { ui, type Sound, type Tab } from './ui.ts';
+import { inWorld, ui, type Sound, type Tab } from './ui.ts';
 import type { Words } from './words/index.ts';
 
 /** What only some kinds of thing have: a theme runs nothing, so there is nothing to reload in it. Each stage says which are its own. */
@@ -22,6 +22,8 @@ export type Action = {
   icon: IconName;
   /** Alone, or with Alt while a game has the keyboard. */
   keys?: string;
+  /** It is of the whole Studio, and means the same with the hands in the world. */
+  both?: true;
   /** Whether there is such a thing here. When it is not said, there is. */
   here?(): boolean;
   run(): void;
@@ -34,7 +36,7 @@ export const SLOWS = [1, 4, 6] as const;
 const FALLS_FOR = 10_000;
 
 const pick = (id: number | null) => ui.set(({ picked }) => ({ picked: picked === id ? null : id }));
-export const showTab = (tab: Tab): void => ui.set({ tab, panel: true });
+export const showTab = (tab: Tab): void => ui.set({ tab, ...(inWorld() ? { aside: true } : { panel: true }) });
 const hasTab = (tab: Tab) => stage().tabs.some((t) => t.id === tab);
 const MOST_TABS = 6;
 /** One of them, or the one that is picked: when all fall at once there is nobody left to see it. */
@@ -59,9 +61,18 @@ export const watchOrPlay = (): void => {
 };
 
 export const ACTIONS: readonly Action[] = [
-  { id: 'palette', name: (w) => w.palette.ask, icon: 'search', keys: 'Ctrl+K', run: () => ui.set({ palette: true }) },
-  { id: 'device', name: (w) => w.onPhone, icon: 'qr', keys: 'O', run: () => ui.set(({ device }) => ({ device: !device })) },
-  { id: 'send', name: (w) => w.send, icon: 'send', keys: 'E', run: () => ui.set({ sending: true }) },
+  { id: 'palette', both: true, name: (w) => w.palette.ask, icon: 'search', keys: 'Ctrl+K', run: () => ui.set({ palette: true }) },
+  {
+    id: 'place',
+    both: true,
+    name: (w) => (inWorld() ? w.phones : w.world),
+    icon: 'cube',
+    keys: 'U',
+    here: () => host.get().worlds.length > 0,
+    run: () => ui.set(({ place }) => ({ place: place === 'world' ? 'phones' : 'world' })),
+  },
+  { id: 'device', both: true, name: (w) => w.onPhone, icon: 'qr', keys: 'O', run: () => ui.set(({ device }) => ({ device: !device })) },
+  { id: 'send', both: true, name: (w) => w.send, icon: 'send', keys: 'E', run: () => ui.set({ sending: true }) },
   { id: 'add', name: (w) => w.addPhone, icon: 'add', keys: '+', run: () => setCount(phones.get().list.length + 1) },
   { id: 'drop', name: (w) => w.dropPhone, icon: 'remove', keys: '-', run: () => setCount(Math.max(1, phones.get().list.length - 1)) },
   { id: 'everyone', name: (w) => w.everyone, icon: 'people', keys: '0', run: () => ui.set({ picked: null }) },
@@ -111,6 +122,7 @@ export const ACTIONS: readonly Action[] = [
     run: () => first() && change({ letters: next<number>(LETTERS, first()!.set.get().letters) }),
   },
   { id: 'calm', name: (w) => w.calm, icon: 'calm', keys: 'M', run: () => toggle('calm') },
+  { id: 'character', name: (w) => w.character, icon: 'person', keys: 'J', here: () => !!first()?.now.get().draws, run: anew },
   {
     id: 'net',
     name: (w) => w.net,
@@ -151,13 +163,15 @@ export const ACTIONS: readonly Action[] = [
   }),
   {
     id: 'panel',
-    name: (w) => (ui.get().panel ? w.hidePanel : w.showPanel),
+    both: true,
+    name: (w) => ((inWorld() ? ui.get().aside : ui.get().panel) ? w.hidePanel : w.showPanel),
     icon: 'sidebar',
     keys: 'P',
-    run: () => ui.set(({ panel }) => ({ panel: !panel })),
+    run: () => ui.set(({ panel, aside }) => (inWorld() ? { aside: !aside } : { panel: !panel })),
   },
   {
     id: 'studio-dark',
+    both: true,
     name: (w) => `${w.studio}: ${w.light.toLowerCase()} / ${w.dark.toLowerCase()}`,
     icon: 'contrast',
     keys: 'Shift+D',
@@ -165,6 +179,7 @@ export const ACTIONS: readonly Action[] = [
   },
   {
     id: 'studio-lang',
+    both: true,
     name: () => 'Português / English',
     icon: 'globe',
     keys: 'Shift+L',
@@ -173,7 +188,7 @@ export const ACTIONS: readonly Action[] = [
 ];
 export const MOST_PHONES = MOST;
 export const actionOf = (id: string): Action => ACTIONS.find((a) => a.id === id)!;
-export const isHere = (a: Action): boolean => a.here?.() ?? true;
+export const isHere = (a: Action): boolean => (a.both || !inWorld()) && (a.here?.() ?? true);
 
 /** The key of a press, in the words of `keys`. By its place on the keyboard: with Alt, a Mac writes another letter. */
 function keysOf(e: { code: string; key: string; shift: boolean; ctrl: boolean }): string {

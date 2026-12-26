@@ -14,6 +14,9 @@ var id: String
 var name: String
 ## A small picture, or [code]null[/code] when they show none.
 var avatar: Texture2D
+## What their character looks like in 3D games, as they made it in Zwo: a short text, and empty when the game does not know who they are.
+## docs/tech/worlds.md says how it is read.
+var look := ""
 ## Where they sit, from 0 on, and -1 when they only watch.
 var seat := -1
 ## They came to watch: they see everything and change nothing.

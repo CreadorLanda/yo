@@ -113,7 +113,7 @@ export function tableSession({ table: first, me, opened = false, everybody = fal
         });
       }
     }
-    return { id: personIn(game, p.user_id), name: as.name, ...(avatar ? { avatar } : {}), seat: seatOf(p) };
+    return { id: personIn(game, p.user_id), name: as.name, ...(avatar ? { avatar } : {}), ...(as.look ? { look: as.look } : {}), seat: seatOf(p) };
   };
   const named = (who: string) => {
     const p = table.people.find((x) => x.user_id === who);
