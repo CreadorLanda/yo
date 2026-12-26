@@ -6,6 +6,7 @@
  *
  *   node build.mjs            once
  *   node build.mjs --watch    again on each change
+ *   node build.mjs --pages    only the pages of the Studio, over what is there, for whoever works on them
  *   node build.mjs --size     what each piece weighs, and fails when one is too heavy
  */
 import * as esbuild from 'esbuild';
@@ -22,8 +23,17 @@ const mobile = path.join(repo, 'mobile');
 const dist = path.join(here, 'dist');
 const watching = process.argv.includes('--watch');
 
+/** The kit of worlds, with three.js and whatever else it stands on, is in its own folder and is the same for whoever asks. */
+const world = path.join(here, '../world');
+export const kit = {
+  name: 'kit',
+  setup(build) {
+    build.onResolve({ filter: /^three(\/|$)/ }, ({ path: at, kind, pluginData }) => (pluginData === 'kit' ? undefined : build.resolve(at, { resolveDir: world, kind, pluginData: 'kit' })));
+    build.onResolve({ filter: /^@zwosocial\/games$/ }, () => ({ path: path.join(here, '../games/src/index.ts') }));
+  },
+};
 /** In kilobytes: the command as it is, and the Studio as a browser gets it from any server, compressed. */
-const MOST = { 'zwo.mjs': [900, 'plain'], 'studio/studio.js': [220, 'gzip'], 'studio/studio.css': [16, 'gzip'], 'within.js': [6, 'plain'] };
+const MOST = { 'zwo.mjs': [900, 'plain'], 'studio/studio.js': [220, 'gzip'], 'studio/world.js': [900, 'gzip'], 'studio/studio.css': [16, 'gzip'], 'studio/world.css': [8, 'gzip'], 'within.js': [6, 'plain'] };
 
 /** The app names its files from its own root. */
 const app = {
@@ -58,16 +68,19 @@ const builds = [
   { ...common, entryPoints: { within: 'studio/within.ts' }, outdir: 'dist', format: 'iife', minify: true, target: 'es2020' },
   {
     ...common,
-    entryPoints: { studio: 'studio/main.tsx' },
+    // The editor of worlds is asked for only where there is one. What both use is in parts that both ask for.
+    entryPoints: { studio: 'studio/main.tsx', world: 'studio/world/index.tsx' },
     outdir: 'dist/studio',
     format: 'esm',
+    splitting: true,
+    chunkNames: 'part-[hash]',
     jsx: 'automatic',
     minify: !watching,
     sourcemap: watching ? 'inline' : false,
     target: ['chrome100', 'firefox110', 'safari16'],
     define: { 'process.env.NODE_ENV': watching ? '"development"' : '"production"' },
     external: ['/type/*'],
-    plugins: [app],
+    plugins: [app, kit],
     // The settings of the app's own TypeScript come from a package that only it has installed.
     tsconfigRaw: { compilerOptions: { strict: true, jsx: 'react-jsx' } },
   },
@@ -82,12 +95,13 @@ function copyWhatIsNotOurs() {
   cpSync(path.join(here, 'test.d.ts'), path.join(dist, 'test.d.ts'));
   modPhoneFiles(path.join(dist, 'studio'));
   cpSync(path.join(here, 'studio/index.html'), path.join(dist, 'studio/index.html'));
+  cpSync(path.join(here, 'studio/world/pieces.webp'), path.join(dist, 'studio/pieces.webp'));
   return typefaces(path.join(dist, 'studio'));
 }
 
 /** The SDKs go along, so that a game that was just made runs before anything is downloaded (src/carried.ts). */
 function carrySdks() {
-  for (const name of ['games', 'mod']) {
+  for (const name of ['games', 'mod', 'world']) {
     const from = path.join(here, '..', name);
     if (!existsSync(path.join(from, 'package.json'))) continue;
     const { scripts, files = ['dist'] } = JSON.parse(readFileSync(path.join(from, 'package.json'), 'utf8'));
@@ -114,17 +128,32 @@ function carryPlugins() {
   }
 }
 
+/** A script, and the parts that it asks for before it begins. */
+function together(file, all = new Set()) {
+  if (all.has(file)) return [];
+  all.add(file);
+  if (/studio[\\/][^\\/]+\.js$/.test(file))
+    for (const [, part] of readFileSync(file, 'utf8').matchAll(/(?:from|import)\s*"\.\/(part-\w+\.js)"/g)) together(path.join(path.dirname(file), part), all);
+  return [...all];
+}
 if (process.argv.includes('--size')) {
   let heavy = false;
   for (const [name, [most, how]] of Object.entries(MOST)) {
     const file = path.join(dist, name);
     if (!existsSync(file)) continue;
-    const kb = (how === 'gzip' ? gzipSync(readFileSync(file)).length : statSync(file).size) / 1024;
+    const kb = together(file).reduce((n, f) => n + (how === 'gzip' ? gzipSync(readFileSync(f)).length : statSync(f).size), 0) / 1024;
     const over = kb > most;
     heavy ||= over;
     console.log(`${over ? '✕' : ' '} ${name.padEnd(18)} ${kb.toFixed(0).padStart(5)} KB of ${most} ${how === 'gzip' ? 'compressed' : ''}`);
   }
   process.exit(heavy ? 1 : 0);
+}
+
+if (process.argv.includes('--pages')) {
+  const pages = builds.filter((b) => b.outdir === 'dist/studio' && 'studio' in b.entryPoints);
+  await Promise.all(pages.map((b) => esbuild.build({ ...b, logLevel: 'warning' })));
+  cpSync(path.join(here, 'studio/world/pieces.webp'), path.join(dist, 'studio/pieces.webp'));
+  process.exit(0);
 }
 
 rmSync(dist, { recursive: true, force: true });

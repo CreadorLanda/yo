@@ -20,6 +20,7 @@ import { Pages } from './pages.ts';
 import type { Round, Saved } from './protocol.ts';
 import { editTheme, picturesOf } from './themes.ts';
 import { Ways } from './ways.ts';
+import { modelsIn, readWorldFile, worldsIn, writeModel, writeWorldFile } from './worlds.ts';
 
 /** Where the Studio is looked for first. The phones are on the next one. */
 const PORT = 4870;
@@ -83,6 +84,8 @@ export class Studio {
         project: this.described(),
         manifest: null,
         round: null,
+        worlds: worldsIn(o.project),
+        models: [],
         busy: true,
         problems: [],
         findings: null,
@@ -174,6 +177,7 @@ export class Studio {
     const slow = setTimeout(() => this.host.patch({ busy: true }), SLOW);
     try {
       if (this.readConfig() !== this.config) await this.reopen();
+      this.seeWorlds();
       const built = await this.builder.build();
       this.built = built;
       const refused = Pages.refuses(built.files);
@@ -190,6 +194,7 @@ export class Studio {
             ...next,
             ms: Math.round(performance.now() - began),
             ...(built.kind === 'mod' ? { mod: modOf(built.files, built.manifest) } : {}),
+            ...(built.worlds ? { worlds: built.worlds } : {}),
             ...(built.kind === 'theme' ? { pictures: picturesOf(built.files, built.manifest) } : {}),
           };
           this.maps.set(round.folder, new Maps(built.maps, path.relative(this.project.root, this.project.out).replaceAll('\\', '/') || '.'));
@@ -200,6 +205,7 @@ export class Studio {
         round,
         problems: this.failed ? [this.failed, ...problems] : problems,
         busy: false,
+        models: modelsIn(built.files.keys()),
         manifest: built.manifest ?? state.manifest,
         project: this.described(),
       });
@@ -214,6 +220,12 @@ export class Studio {
     } finally {
       clearTimeout(slow);
     }
+  }
+
+  /** The editor hears of a world that changed before it is in a package, and also when the rest of the project does not build. */
+  private seeWorlds(): void {
+    const worlds = worldsIn(this.project);
+    if (JSON.stringify(worlds) !== JSON.stringify(this.host.state.worlds)) this.host.patch({ worlds });
   }
 
   /** What the server would say of it, after the phones have it: nobody waits for this. */
@@ -330,6 +342,9 @@ export class Studio {
       },
       export: async () => ({ ok: await this.export() }),
       net: ({ request }) => fetchFor(this.host.state.manifest, request),
+      world: ({ file }) => readWorldFile(this.project, file),
+      keepWorld: ({ file, text, was }) => writeWorldFile(this.project, file, text, was),
+      model: ({ name, data }) => ({ ok: writeModel(this.project, name, data) }),
       theme: ({ edits }) => ({ ok: editTheme(this.project, this.host.state.manifest?.theme, edits) }),
     };
   }

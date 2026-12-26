@@ -64,6 +64,10 @@ export const en: Words = {
     isReviewed: 'We tell you on your phone when there is an answer.',
   },
 
+  world: 'World',
+  places: 'What is seen',
+  worldOpens: 'Opening the world',
+
   phones: 'Phones',
   addPhone: 'One more phone',
   dropPhone: 'One phone less',

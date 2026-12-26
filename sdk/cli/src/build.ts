@@ -1,12 +1,13 @@
 import * as esbuild from 'esbuild';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { carriedModule } from './carried.ts';
 import { Fail } from './fail.ts';
-import { packed, readFolder, type Package } from './files.ts';
+import { packed, readFolder, sha256, treeHash, type Package } from './files.ts';
 import { editJson, readJson } from './json.ts';
 import type { Words } from './lang.ts';
 import { GAME_FILE, kindOf, MOD_FILE, type Project } from './project.ts';
+import { worldModule } from './studio/worlds.ts';
 import type { Kind, Manifest, Problem } from './types.ts';
 
 export type Built = {
@@ -19,6 +20,8 @@ export type Built = {
   problems: Problem[];
   /** Files outside the project that went into it. */
   outside: string[];
+  /** The worlds that went into it, and a hash of all that is not one. Only while it is being made. */
+  worlds?: { files: string[]; rest: string };
 };
 
 export type Builder = { build(): Promise<Built>; close(): Promise<void> };
@@ -172,7 +175,7 @@ export function builderOf(project: Project, { dev = false, maps: mapped = dev }:
           jsxImportSource: '@zwosocial/mod',
           external: ['@zwosocial/mod', '@zwosocial/mod/*'],
         }
-      : { platform: 'browser' as const, target: PHONES, plugins: [startOf(entry), carriedModule], ...(waits ? WAITS : { format: 'iife' as const }) }),
+      : { platform: 'browser' as const, target: PHONES, plugins: [startOf(entry), carriedModule, ...(dev ? [worldModule(project.root)] : [])], ...(waits ? WAITS : { format: 'iife' as const }) }),
   });
   let made: { waits: boolean; context: esbuild.BuildContext<ReturnType<typeof options>> } | null = null;
   const rebuild = async (waits: boolean) => {
@@ -188,6 +191,8 @@ export function builderOf(project: Project, { dev = false, maps: mapped = dev }:
       const files = existsSync(project.public!) ? await readFolder(project.public!) : new Map();
       const manifestName = path.basename(project.manifest);
       if (!files.has(manifestName) && existsSync(project.manifest)) files.set(manifestName, packed(manifestName, readFileSync(project.manifest)));
+      const beside = dev ? treeHash(files.values()) : '';
+      let worlds: Built['worlds'];
       const maps = new Map<string, string>();
       const problems: Problem[] = [];
       let outside: string[] = [];
@@ -204,8 +209,10 @@ export function builderOf(project: Project, { dev = false, maps: mapped = dev }:
           else if (files.has(name)) problems.push({ level: 'error', text: w.project.twice(name) });
           else files.set(name, packed(name, f.contents));
         }
-        outside = Object.keys(got.metafile.inputs)
-          .filter((f) => !f.startsWith(`${START}:`))
+        const inputs = Object.keys(got.metafile.inputs).filter((f) => !f.startsWith(`${START}:`));
+        const own = inputs.filter((f) => f.endsWith('.world.json')).sort();
+        if (dev && own.length) worlds = { files: own.map((f) => f.replaceAll('\\', '/')), rest: sha256(beside + inputs.filter((f) => !own.includes(f)).map((f) => stamp(path.resolve(project.root, f))).join('\n')) };
+        outside = inputs
           .map((f) => path.resolve(project.root, f))
           .filter((f) => path.relative(project.root, f).startsWith('..') && existsSync(f));
         modules = modulesOf(got.metafile);
@@ -217,10 +224,16 @@ export function builderOf(project: Project, { dev = false, maps: mapped = dev }:
       }
       if (isMod && modules.length) writeModules(files, modules, project.root);
       const done = finish(files, project, w);
-      return { ...done, problems: [...problems, ...done.problems], maps, outside };
+      return { ...done, problems: [...problems, ...done.problems], maps, outside, worlds };
     },
     close: async () => void (await made?.context.dispose()),
   };
+}
+
+/** A file, and when it was last written. */
+function stamp(file: string): string {
+  const s = statSync(file, { throwIfNoEntry: false });
+  return `${file} ${s?.mtimeMs} ${s?.size}`;
 }
 
 /** Puts in the manifest that goes out what the mod asks of the app, and for which version of it that was written. */

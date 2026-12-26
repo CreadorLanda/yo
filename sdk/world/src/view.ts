@@ -1,6 +1,7 @@
 import { AnimationMixer, Group, Matrix4, Object3D, PerspectiveCamera, Quaternion, Scene, Vector3, type WebGLRenderer } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { Eyes, type Subject } from './camera.ts';
+import { feetOf } from './feet.ts';
 import type { Sky } from './format.ts';
 import type { Game } from './game.ts';
 import type { Item } from './item.ts';
@@ -21,6 +22,9 @@ type Shown = { body: Body; now: Now; at: Vector3; eyes: Vector3; slope: Vector3;
 type Model = { node: Object3D; mixer: AnimationMixer | null };
 
 export const luckOf = (id: string) => ([...id].reduce((n, l) => (Math.imul(n, 33) ^ l.charCodeAt(0)) >>> 0, 5381) % 997) / 997;
+
+/** The light, the ground and the air of the same world, already made by somebody who goes on with them afterwards: the editor, where one plays for a moment. */
+export type Lent = { light: Light; ground: Ground | null; air: Air };
 
 export class View {
   readonly scene = new Scene();
@@ -50,6 +54,7 @@ export class View {
     private readonly game: Game,
     private theme: Theme,
     private readonly calm: boolean,
+    private lent: Lent | null = null,
   ) {
     this.eyes = new Eyes(game.physics, (at) => game.where(at), calm);
     this.make();
@@ -57,14 +62,14 @@ export class View {
 
   /** All that is seen, in the light of now. For another theme or another hour it is made again. */
   private make() {
-    const { game, scene, gl, theme, calm } = this;
+    const { game, scene, gl, theme, calm, lent } = this;
     const { land } = game.file;
     const sky = game.sky_;
-    this.light = made.makeLight(gl, sky.look, theme, sky, calm);
+    this.light = lent?.light ?? made.makeLight(gl, sky.look, theme, sky, calm);
     this.things = made.makeThings(this.light);
     this.people = made.makePeople(this.light, MOST);
-    this.ground = land ? made.makeGround(land, this.light) : null;
-    this.air = made.makeAir(sky, this.light, land?.beyond ?? 'nothing', land?.water ?? null);
+    this.ground = lent ? lent.ground : land ? made.makeGround(land, this.light) : null;
+    this.air = lent?.air ?? made.makeAir(sky, this.light, land?.beyond ?? 'nothing', land?.water ?? null);
     this.effects = made.makeEffects(this.light);
     for (const it of [this.light, this.things, this.people, this.ground, this.air, this.effects]) if (it) scene.add(it.node);
     this.people.step = (body, at, hard) => {
@@ -84,10 +89,12 @@ export class View {
     this.whose.clear();
     for (const stop of this.trails.values()) stop();
     this.trails.clear();
+    const { lent } = this;
     for (const it of [this.effects, this.air, this.ground, this.people, this.things, this.light]) {
-      it?.drop();
+      if (it && it !== lent?.light && it !== lent?.ground && it !== lent?.air) it.drop();
       it?.node.removeFromParent();
     }
+    this.lent = null;
   }
   /** The person has another theme, or it is another hour of the day. */
   again(theme: Theme = this.theme) {
@@ -97,6 +104,11 @@ export class View {
   }
   sky(_sky: Sky) {
     this.again();
+  }
+  /** The ground was shaped where it is. */
+  shaped() {
+    this.ground?.change();
+    this.light.moved();
   }
   color(name: string): V3 {
     return this.light.color(name);
@@ -130,31 +142,12 @@ export class View {
     const it = this.things.add(model, { at: this.matrix(item), with: item.file.with, color: item.changed.c ?? item.file.color, seed: luckOf(item.id), moves });
     this.items.set(item, it);
     if (item.fades < 1 || item.hidden) it.fade(item.hidden ? 0 : item.fades);
-    if (!moves && this.ground) this.stands(item);
+    if (!moves && this.ground && !this.lent) this.stands(item);
   }
   /** Grass does not grow through a wall, and the ground is darker around the foot of things. */
   private stands(item: Item) {
-    const { x, y, z, q } = item.is;
-    if (!this.game.land || Math.abs(y - this.game.height(x, z)) > 0.8) return;
-    Q.set(q.x, q.y, q.z, q.w);
-    for (const s of item.made.solid) {
-      if (s.kind !== 'post' && s.kind !== 'box') continue;
-      P.set(...(s.at ?? [0, 0, 0]));
-      if (s.kind === 'box') P.y -= s.half[1];
-      if (P.y > 0.6) continue;
-      const [a, b] = s.kind === 'box' ? [s.half[0] * item.size[0], s.half[2] * item.size[2]] : [s.r * item.size[0], s.r * item.size[2]];
-      const r = Math.min(a, b);
-      P.set(P.x * item.size[0], P.y * item.size[1], P.z * item.size[2]).applyQuaternion(Q);
-      P.x += x;
-      P.y += y;
-      P.z += z;
-      const long = Math.max(a, b);
-      if (long < r * 1.5) this.ground!.under(P.clone(), r);
-      else {
-        V.set(a > b ? 1 : 0, 0, a > b ? 0 : 1).applyQuaternion(Q);
-        for (let u = -long + r; u <= long - r + 0.01; u += Math.max(0.3, r)) this.ground!.under(P.clone().addScaledVector(V, u), r);
-      }
-    }
+    if (!this.game.land || Math.abs(item.is.y - this.game.height(item.is.x, item.is.z)) > 0.8) return;
+    for (const { at, r } of feetOf(item.made, this.matrix(item))) this.ground!.under(at, r);
   }
   /** A model of the game: drawn as it was made, in the light of this world. */
   private bring(item: Item) {

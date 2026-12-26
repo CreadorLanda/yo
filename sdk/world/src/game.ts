@@ -3,10 +3,10 @@ import type { PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import type { Bot, Button, Camera, KitSound, ModelHow, NewThing, Person, Playing, Rounds, RoundsHow, SoundHow, Stop, Thing, Value, Where, Which, Words, World, WorldEvents } from './api.ts';
 import { Robot } from './bot.ts';
 import { NOBODY, type Face } from './face.ts';
-import type { Finding, Ground, Sky, Thing as ThingFile, WorldFile } from './format.ts';
+import type { Finding, Ground, Land, Sky, Thing as ThingFile, WorldFile } from './format.ts';
 import { readWorld } from './format.ts';
 import { v3, Item, blows, type Changed, type Door } from './item.ts';
-import { groundOf, heightOf, surface, type Surface3 } from './land.ts';
+import { groundOf, heightOf, resurface, surface, type Surface3 } from './land.ts';
 import { Loose } from './loose.ts';
 import { lookFor, readLook, writeLook, type PersonLook } from './look.ts';
 import { GHOST, LAND, PERSON, SOLID, STEP, spin, times, type Physics, type Three } from './physics/index.ts';
@@ -113,8 +113,11 @@ export class Game implements World {
   sky_: Sky;
   readonly pt: boolean;
 
+  /** The body of the land, in the physics. */
+  private earth = -1;
+
   constructor(
-    readonly file: WorldFile,
+    public file: WorldFile,
     readonly physics: Physics,
     readonly how: GameHow,
   ) {
@@ -129,7 +132,7 @@ export class Game implements World {
     this.allPhrases = PHRASES.map((p) => this.words(p));
     if (file.land) {
       this.land = surface(file.land);
-      physics.land(this.land.side, this.land.cells, this.land.heights);
+      this.earth = physics.land(this.land.side, this.land.cells, this.land.heights);
     }
     const lowest = Math.min(this.land ? this.land.heights.reduce((a, b) => Math.min(a, b), 0) : Infinity, ...file.things.map((t) => t.at[1]), 0);
     this.below = how.below ?? lowest - 12;
@@ -1706,6 +1709,71 @@ export class Game implements World {
   }
 
   /** Friends came, or are gone. */
+  /**
+   * The file of the world is another one, because somebody is making it now. What is the same goes on as it was, what is not
+   * takes its new place, and everybody stays where they are. The Studio says it to the phones on its table; a game that is
+   * played never hears of it.
+   */
+  async become(next: WorldFile): Promise<void> {
+    for (const id of new Set(next.things.map((t) => t.piece))) {
+      if (this.pieces[id] || !id.startsWith('my.')) continue;
+      const piece = await this.modelOf(`${id.slice(3)}.glb`).catch(() => null);
+      if (piece) this.pieces[id] = { ...piece, id };
+    }
+    const was = this.file;
+    const alike = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+    this.file = next;
+    this.landIs(was.land, next.land);
+
+    const known = new Map(this.items.filter((it) => it.number >= 0 && !it.gone).map((it) => [it.id, it]));
+    const numbers = new Map([...known].map(([id, it]) => [id, it.number]));
+    const taken = new Set(numbers.values());
+    const things = next.things.filter((t) => this.pieces[t.piece]);
+    const wanted = new Set(things.map((t) => t.id));
+    for (const it of known.values()) if (!wanted.has(it.id)) this.lose(it);
+    const list = things.map((t) => {
+      const it = known.get(t.id);
+      if (it) {
+        if (alike(it.file, t)) return it;
+        this.lose(it);
+        this.items.splice(this.items.indexOf(it), 1);
+      }
+      return this.place(t, true)!;
+    });
+    // Every phone counts them in the order of the file. What was taken is counted that way too, and is there again when the count is another.
+    const later = this.items.filter((it) => it.number < 0);
+    const moved = list.some((it, i) => (numbers.has(it.id) ? numbers.get(it.id) !== i : taken.has(i)));
+    this.items.splice(0, this.items.length, ...list, ...later);
+    list.forEach((it, i) => (it.number = i));
+    if (moved) this.renew();
+    if (!alike(was.sky, next.sky)) this.skyIs({ ...next.sky });
+    this.points_();
+  }
+  private landIs(was: Land | null, is: Land | null) {
+    const { physics } = this;
+    if (!was && !is) return;
+    const shaped = !!was && !!is && was.side === is.side && was.cells === is.cells && was.water === is.water && was.beyond === is.beyond;
+    if (shaped && was.heights.every((h, i) => h === is.heights[i]) && was.paint.every((k, i) => k === is.paint[i])) {
+      this.file = { ...this.file, land: was };
+      return;
+    }
+    if (shaped) {
+      was.heights.set(is.heights);
+      was.paint.set(is.paint);
+      this.file = { ...this.file, land: was };
+      resurface(was, [0, 0, was.cells, was.cells]);
+    } else this.land = is && surface(is);
+    if (this.earth >= 0) physics.drop(this.earth);
+    this.earth = this.land ? physics.land(this.land.side, this.land.cells, this.land.heights) : -1;
+    // Whoever has the ground over them now stands on it.
+    const w = this.me.walker;
+    if (w && this.land) {
+      const high = heightOf(this.land, w.at.x, w.at.z);
+      if (w.at.y < high) w.put({ x: w.at.x, y: high + 0.02, z: w.at.z });
+    }
+    this.face.land(shaped);
+  }
+
   joins(room: Room) {
     this.shared.join(room);
     // Each one has a place of their own to begin at.

@@ -47,7 +47,8 @@ function show() {
     const [from, to] = [path.join(out, file), path.join(out, `${file}.jpg`)];
     if (kind === 'android') spawnSync('convert', [from, '-resize', '300x', '-quality', '55', to]);
     else spawnSync('sips', ['--resampleWidth', '300', '-s', 'format', 'jpeg', '-s', 'formatOptions', '45', from, '--out', to]);
-    if (existsSync(to)) console.log(`::group::${file}\nPICTURE ${file} ${readFileSync(to).toString('base64')}\n::endgroup::`);
+    if (!existsSync(to)) console.log(`${file} could not be made small`);
+    else console.log(`::group::${file}\nPICTURE ${file} ${readFileSync(to).toString('base64')}\n::endgroup::`);
   }
 }
 
@@ -83,8 +84,9 @@ const API = 'http://localhost:8080';
 async function making() {
   flow('02-developer');
   // One of the team may use the ids of the team, and our own mods have one.
-  sql(`update users set staff_role = 'owner' where username = '${person.USERNAME}'`);
-  const me = sql(`select id from users where username = '${person.USERNAME}'`);
+  const [me, name] = sql('select id, username from users order by created_at desc limit 1').split('|');
+  console.log(`     on the phone: ${name}`);
+  sql(`update users set staff_role = 'owner' where id = '${me}'`);
   const team = await reviewer(API);
   const kiala = await account(API, 'Kiala', `kiala_${Date.now() % 1e6}`);
   const made = await kiala.call('POST', '/api/chats', { peer_user_id: me });

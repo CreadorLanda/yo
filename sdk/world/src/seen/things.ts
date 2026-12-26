@@ -1,4 +1,4 @@
-import { BatchedMesh, Box3, BufferAttribute, Color, Group, Matrix4, Sphere, Vector3, Vector4, type BufferGeometry, type PerspectiveCamera } from 'three';
+import { BatchedMesh, Box3, BufferAttribute, Color, Group, Matrix3, Matrix4, Sphere, Vector3, Vector4, type BufferGeometry, type PerspectiveCamera } from 'three';
 import type { Chosen, Made, Piece, Surface } from '../piece.ts';
 import type { Detail, Lamp, Placed, Things } from '../seen.ts';
 import { fewer } from './fewer.ts';
@@ -294,6 +294,53 @@ export class WorldThings implements Things {
     }
     this.turn++;
   }
+  /**
+   * The first thing on a line, by the triangles that are drawn when it is far away. It is looked for only among those whose
+   * round the line goes through, the nearest first.
+   */
+  pick(from: Vector3, way: Vector3, which?: (it: Placed) => boolean): { it: Placed; at: Vector3; way: Vector3; far: number } | null {
+    const near: { it: Thing; from: number }[] = [];
+    for (const it of this.all) {
+      if (it.hidden || (which && !which(it))) continue;
+      const along = V.subVectors(it.middle, from).dot(way);
+      const off = V.lengthSq() - along * along;
+      if (off > it.r * it.r) continue;
+      const half = Math.sqrt(it.r * it.r - off);
+      if (along + half > 0) near.push({ it, from: along - half });
+    }
+    near.sort((a, b) => a.from - b.from);
+    let best: { it: Placed; at: Vector3; way: Vector3; far: number } | null = null;
+    for (const { it, from: begins } of near) {
+      if (best && begins > best.far) break;
+      // In the measures of the piece, where the line is as long as it was: what is found is as far away here as there.
+      M.copy(it.at).invert();
+      const o = from.clone().applyMatrix4(M);
+      const d = from.clone().add(way).applyMatrix4(M).sub(o);
+      for (const form of it.model.forms) {
+        const got = through(this.shape(form, it.model, 1), o, d, best?.far ?? Infinity);
+        if (!got) continue;
+        const normal = got.normal.applyMatrix3(new Matrix3().getNormalMatrix(it.at)).normalize();
+        if (normal.dot(way) > 0) normal.negate();
+        best = { it, at: from.clone().addScaledVector(way, got.far), way: normal, far: got.far };
+      }
+    }
+    return best;
+  }
+  /** What is drawn of a thing, for a line around it. */
+  forms(it: Placed): { leaf: boolean; shape: BufferGeometry }[] {
+    const t = it as Thing;
+    return t.model.forms.map((form) => ({ leaf: form.way === 'leaf', shape: this.shape(form, t.model, t.level) }));
+  }
+  /** Where it is. */
+  where(it: Placed): Matrix4 {
+    return (it as Thing).at;
+  }
+  /** Its middle and how far it goes from there. */
+  round(it: Placed): { middle: Vector3; r: number } {
+    const { middle, r } = it as Thing;
+    return { middle, r };
+  }
+
   detail(is: Detail) {
     this.how = is;
   }
@@ -311,6 +358,34 @@ export class WorldThings implements Things {
       for (const f of m.forms) for (const g of new Set(f.shapes)) g?.dispose();
     this.node.removeFromParent();
   }
+}
+
+/** The nearest triangle that a line goes through, from either side. */
+function through(g: BufferGeometry, o: Vector3, d: Vector3, most: number): { far: number; normal: Vector3 } | null {
+  const [p, index] = [g.getAttribute('position').array, g.getIndex()!.array];
+  let far = most;
+  let found = -1;
+  for (let k = 0; k < index.length; k += 3) {
+    const [a, b, c] = [index[k] * 3, index[k + 1] * 3, index[k + 2] * 3];
+    const [ax, ay, az] = [p[a], p[a + 1], p[a + 2]];
+    const [ux, uy, uz] = [p[b] - ax, p[b + 1] - ay, p[b + 2] - az];
+    const [vx, vy, vz] = [p[c] - ax, p[c + 1] - ay, p[c + 2] - az];
+    const [hx, hy, hz] = [d.y * vz - d.z * vy, d.z * vx - d.x * vz, d.x * vy - d.y * vx];
+    const det = ux * hx + uy * hy + uz * hz;
+    if (Math.abs(det) < 1e-12) continue;
+    const [sx, sy, sz] = [o.x - ax, o.y - ay, o.z - az];
+    const u = (sx * hx + sy * hy + sz * hz) / det;
+    if (u < 0 || u > 1) continue;
+    const [qx, qy, qz] = [sy * uz - sz * uy, sz * ux - sx * uz, sx * uy - sy * ux];
+    const v = (d.x * qx + d.y * qy + d.z * qz) / det;
+    if (v < 0 || u + v > 1) continue;
+    const t = (vx * qx + vy * qy + vz * qz) / det;
+    if (t > 0 && t < far) [far, found] = [t, k];
+  }
+  if (found < 0) return null;
+  const at = (n: number) => new Vector3(p[index[found + n] * 3], p[index[found + n] * 3 + 1], p[index[found + n] * 3 + 2]);
+  const a = at(0);
+  return { far, normal: at(1).sub(a).cross(at(2).sub(a)) };
 }
 
 /** A shape as every call wants it: with an index, and with colours and what goes with them in four bytes each. */

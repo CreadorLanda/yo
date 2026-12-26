@@ -27,7 +27,7 @@ import {
   type PerspectiveCamera,
 } from 'three';
 import { GROUNDS, type Ground as Kind, type Land } from '../format.ts';
-import { drift, heightOf, surface, type Surface3 } from '../land.ts';
+import { drift, heightOf, resurface, surface, type Surface3 } from '../land.ts';
 import type { Detail, Ground } from '../seen.ts';
 import { lch, linear, mix, tone, type Lab } from './color.ts';
 import { EDGES, END, LIGHT, LIT, OUT, SKY, WIND } from './glsl.ts';
@@ -409,7 +409,7 @@ export class WorldGround implements Ground {
   private readonly land: Mesh<InstancedBufferGeometry, ShaderMaterial>;
   /** All of the tufts for the tiles that are near, and half of them for the others. */
   private readonly grass: Mesh<InstancedBufferGeometry, ShaderMaterial>[] = [];
-  private readonly plots: Uint8Array;
+  private plots: Uint8Array;
   private readonly water: Mesh | null = null;
   private readonly spans: { low: Float32Array; high: Float32Array }[] = [];
   private how: (typeof HOWS)[number] = HOWS[3];
@@ -438,7 +438,7 @@ export class WorldGround implements Ground {
     kind.unpackAlignment = 1;
     this.shape = keep(shapeOf(s));
     const wet = from.water ?? -1e3;
-    const deep = keep(new DataTexture(Uint16Array.from(s.heights, (h) => DataUtils.toHalfFloat(Math.max(wet - 12, Math.min(wet + 12, h)))), n + 1, n + 1, RedFormat, HalfFloatType));
+    const deep = keep(new DataTexture(Uint16Array.from(s.heights, (h) => deepAt(h, wet)), n + 1, n + 1, RedFormat, HalfFloatType));
     deep.minFilter = deep.magFilter = LinearFilter;
     deep.unpackAlignment = 2;
 
@@ -659,6 +659,41 @@ export class WorldGround implements Ground {
       });
   }
 
+  change(from?: readonly [number, number, number, number]) {
+    const { surface: s, own, shape } = this;
+    const land = this.from;
+    const n = s.cells;
+    const [i0, j0, i1, j1] = resurface(land, from ?? [0, 0, land.cells, land.cells]);
+    const [out, wet] = [wideOf(s) * 2, land.water ?? -1e3];
+    const wide = [Math.max(0, i0 - out), Math.max(0, j0 - out), Math.min(n, i1 + out), Math.min(n, j1 + out)] as const;
+    shapeIn(s, shape.image.data as Uint8Array, wide);
+    const deep = own.uDeep.value as DataTexture;
+    const low = deep.image.data as Uint16Array;
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) low[j * (n + 1) + i] = deepAt(s.heights[j * (n + 1) + i], wet);
+    for (const t of [own.uHigh.value, own.uKind.value, shape, deep] as DataTexture[]) t.needsUpdate = true;
+    this.spans.length = 0;
+    this.measure(s);
+    this.plots = this.plan(land);
+    if (!this.grass.length) this.detail(HOWS.indexOf(this.how) as Detail);
+  }
+  flood(water: number) {
+    const { own, surface: s } = this;
+    (own.uWater.value as Vector2).x = water;
+    const deep = own.uDeep.value as DataTexture;
+    const low = deep.image.data as Uint16Array;
+    for (let i = 0; i < low.length; i++) low[i] = deepAt(s.heights[i], water);
+    deep.needsUpdate = true;
+  }
+  bare(at: Vector3, r: number) {
+    const { surface: s, shape } = this;
+    const data = shape.image.data as Uint8Array;
+    const n = shape.image.width;
+    const step = s.side / (n - 1);
+    const [x, z, d] = [(at.x + s.side / 2) / step, (at.z + s.side / 2) / step, r / step];
+    for (let j = Math.max(0, Math.ceil(z - d)); j <= Math.min(n - 1, z + d); j++)
+      for (let i = Math.max(0, Math.ceil(x - d)); i <= Math.min(n - 1, x + d); i++) if (Math.hypot(i - x, j - z) <= d) data[(j * n + i) * 4 + 3] = 0;
+    shape.needsUpdate = true;
+  }
   under(at: Vector3, r: number) {
     const { surface: s, shape } = this;
     const data = shape.image.data as Uint8Array;
@@ -772,55 +807,47 @@ export class WorldGround implements Ground {
     this.node.removeFromParent();
   }
 }
+/** A height as the water looks at it: what is far under it, or far above, is all the same. */
+const deepAt = (h: number, wet: number) => DataUtils.toHalfFloat(Math.max(wet - 12, Math.min(wet + 12, h)));
 const average = (land: Land) => land.heights.reduce((n, h) => n + h, 0) / land.heights.length;
 
 /** Which way the ground looks at each point, how open it is there (a hollow is darker than a ridge), and what stands on it. */
 function shapeOf(s: Surface3): DataTexture {
   const n = s.cells + 1;
-  const h = s.heights;
-  const unit = s.side / s.cells;
   const data = new Uint8Array(n * n * 4);
-  // Every height as the mean of what is around it, twice as wide each time.
-  let soft = h;
-  const wide = Math.max(1, Math.round(1.8 / unit));
-  for (const step of [wide, wide]) {
-    const next = new Float32Array(n * n);
-    for (let j = 0; j < n; j++)
-      for (let i = 0; i < n; i++) {
-        let sum = 0;
-        for (const [a, b] of [
-          [0, 0],
-          [1, 0],
-          [-1, 0],
-          [0, 1],
-          [0, -1],
-          [1, 1],
-          [-1, 1],
-          [1, -1],
-          [-1, -1],
-        ])
-          sum += soft[Math.min(n - 1, Math.max(0, j + b * step)) * n + Math.min(n - 1, Math.max(0, i + a * step))];
-        next[j * n + i] = sum / 9;
-      }
-    soft = next;
-  }
-  for (let j = 0; j < n; j++)
-    for (let i = 0; i < n; i++) {
-      const at = (a: number, b: number) => h[Math.min(n - 1, Math.max(0, j + b)) * n + Math.min(n - 1, Math.max(0, i + a))];
-      const gx = (at(1, 0) - at(-1, 0)) / (2 * unit);
-      const gz = (at(0, 1) - at(0, -1)) / (2 * unit);
-      const o = (j * n + i) * 4;
-      data[o] = Math.min(255, Math.max(0, Math.round((gx / 4 + 0.502) * 255)));
-      data[o + 1] = Math.min(255, Math.max(0, Math.round((gz / 4 + 0.502) * 255)));
-      const hollow = h[j * n + i] - soft[j * n + i];
-      data[o + 2] = Math.min(255, Math.max(0, Math.round((0.86 + hollow * 0.62) * 255)));
-      data[o + 3] = 0;
-    }
+  shapeIn(s, data, [0, 0, n - 1, n - 1]);
   const t = new DataTexture(data, n, n, RGBAFormat);
   t.magFilter = LinearFilter;
   t.minFilter = LinearMipmapLinearFilter;
   t.generateMipmaps = true;
   return t;
+}
+/** How far around itself a point looks to know whether it is in a hollow, in points. */
+const wideOf = (s: Surface3) => Math.max(1, Math.round(1.8 / (s.side / s.cells)));
+/** The same, only from one corner to another. What stands there is left as it is. */
+function shapeIn(s: Surface3, data: Uint8Array, [i0, j0, i1, j1]: readonly [number, number, number, number]) {
+  const [n, h, unit, wide] = [s.cells + 1, s.heights, s.side / s.cells, wideOf(s)];
+  const hold = (v: number) => (v < 0 ? 0 : v >= n ? n - 1 : v);
+  // Every height as the mean of what is around it, and then once more. The first time a little further out, for the second to have it.
+  const [a0, b0, a1, b1] = [hold(i0 - wide), hold(j0 - wide), hold(i1 + wide), hold(j1 + wide)];
+  const m = a1 - a0 + 1;
+  const soft = new Float32Array(m * (b1 - b0 + 1));
+  for (let j = b0; j <= b1; j++)
+    for (let i = a0; i <= a1; i++) {
+      let sum = 0;
+      for (let b = -wide; b <= wide; b += wide) for (let a = -wide; a <= wide; a += wide) sum += h[hold(j + b) * n + hold(i + a)];
+      soft[(j - b0) * m + i - a0] = sum / 9;
+    }
+  const byte = (v: number) => Math.min(255, Math.max(0, Math.round(v * 255)));
+  for (let j = j0; j <= j1; j++)
+    for (let i = i0; i <= i1; i++) {
+      let sum = 0;
+      for (let b = -wide; b <= wide; b += wide) for (let a = -wide; a <= wide; a += wide) sum += soft[(hold(j + b) - b0) * m + hold(i + a) - a0];
+      const o = (j * n + i) * 4;
+      data[o] = byte((h[j * n + hold(i + 1)] - h[j * n + hold(i - 1)]) / (8 * unit) + 0.502);
+      data[o + 1] = byte((h[hold(j + 1) * n + i] - h[hold(j - 1) * n + i]) / (8 * unit) + 0.502);
+      data[o + 2] = byte(0.86 + (h[j * n + i] - sum / 9) * 0.62);
+    }
 }
 
 /** One tile of what grows: cards of grass in crosses, flowers on them, and a few small stones. `most` is how much of it. */
