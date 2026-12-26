@@ -18,6 +18,7 @@ import type {
 import { postCard, type PostCardDTO } from '@/data/channel-card';
 import type { GameMessagePayload } from '@/data/game';
 import { firstLink } from '@/data/link-preview';
+import { t } from '@/i18n';
 
 export interface ChannelDTO {
   id: string;
@@ -53,6 +54,9 @@ export interface ChannelPostDTO {
   text: string;
   post_type: string;
   media_url?: string;
+  media_width?: number;
+  media_height?: number;
+  media_duration_ms?: number;
   views: number;
   /** Comments plus replies (#553). */
   comment_count?: number;
@@ -217,6 +221,15 @@ export function mapPostDTO(p: ChannelPostDTO): ChannelPost {
     id: p.id,
     text: p.text,
     mediaUri: p.media_url ? mediaFileURL(p.media_url) : undefined,
+    ...(p.media_width && p.media_height
+      ? {
+          media: {
+            width: p.media_width,
+            height: p.media_height,
+            ...(p.media_duration_ms ? { durationSec: Math.round(p.media_duration_ms / 1000) } : {}),
+          },
+        }
+      : {}),
     timestamp: relative(p.created_at),
     createdAt: p.created_at,
     views: p.views,
@@ -271,7 +284,7 @@ export function mapChannelDTO(c: ChannelDTO): ManagedChannel {
 
 function relative(iso: string): string {
   const m = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
-  if (m < 1) return 'now';
+  if (m < 1) return t('channel.just_now');
   if (m < 60) return `${m}m`;
   const h = Math.floor(m / 60);
   if (h < 24) return `${h}h`;

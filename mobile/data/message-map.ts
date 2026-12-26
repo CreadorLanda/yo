@@ -15,6 +15,7 @@ import { decodeBotBody, isInteractiveBody } from '@/data/bot-message';
 import { gifMedia } from '@/data/gif/link';
 import { decodeTextBody } from '@/data/link-preview';
 import { isMachineText } from '@/data/message-preview';
+import { parseAsk } from '@/data/whatsapp/ask';
 import { isUnopenedBody, PENDING_TEXT } from '@/data/message-sync';
 import { parseFunPayload } from '@/data/msn-fun';
 import { t } from '@/i18n';
@@ -225,6 +226,20 @@ export function mapApiMessage(m: MessageDTO, meId?: string | null): Message {
   if (mt === 'nudge' || mt === 'wink') {
     const fun = parseFunPayload(m.content);
     if (fun) return { ...base, text: '', attachment: fun };
+  }
+
+  // Whether an imported conversation is ours (#771): the question is sealed,
+  // the answers come beside it.
+  if (mt === 'import_request') {
+    const ask = parseAsk(m.content);
+    const a = m.import_answers;
+    if (ask) {
+      return {
+        ...base,
+        text: '',
+        attachment: { kind: 'import_request', ask, ...(a ? { answers: { ours: a.ours, notOurs: a.not_ours, mine: a.mine } } : {}) },
+      };
+    }
   }
 
   // Rich attachments round-trip as JSON in the body.

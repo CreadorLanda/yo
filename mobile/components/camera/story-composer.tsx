@@ -13,7 +13,7 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
 } from 'react-native-reanimated';
-import { KeyboardAvoidingView, KeyboardStickyView, useKeyboardState } from 'react-native-keyboard-controller';
+import { KeyboardStickyView, useKeyboardState } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DrawingCanvas } from '@/components/story/story-drawing';
@@ -37,10 +37,13 @@ import { StoryCrop } from '@/components/camera/story-crop';
 import { Chip, ChoiceRow, ColorDot, PanelAction, ToolPanel, ToolRow, type DockTool } from '@/components/camera/story-dock';
 import { StoryLayoutTool } from '@/components/camera/story-layout-tool';
 import { StoryTrim } from '@/components/camera/story-trim';
+import { PlacedWords, WordsEditor } from '@/components/camera/story-words';
 import { StoryMusicEditor } from '@/components/camera/story-music-editor';
 import { StoryMusicSources } from '@/components/camera/story-music-sources';
 import { StoryTextChoices, StoryTextToolbar, type StoryTextPanel } from '@/components/camera/story-text-tools';
 import { useStoryLayout } from '@/components/camera/use-story-layout';
+import { AlsoTo, useAlsoTo } from '@/components/connections/also-to';
+import { needsShot, StoryShot, type StoryToShoot } from '@/components/story/story-shot';
 import { StoryMusicChip, useMusicLoop } from '@/components/story/story-music';
 import { FilterStrip } from '@/components/media/filter-strip';
 import { RankCard } from '@/components/play/rank-card';
@@ -48,6 +51,7 @@ import { AnswerCard } from '@/components/story/answer-card';
 import { StoryMentionSuggest } from '@/components/story/story-mention-suggest';
 import {
   DEFAULT_STORY_TEXT_COLOR,
+  STORY_TEXT_WIDTH,
   storyText,
   storyTextBoxStyle,
   storyTextStyle,
@@ -73,14 +77,12 @@ import { rankColors } from '@/data/play-rank-colors';
 import { nextLook, RANK_LINES, type RankDraft, type RankLook, type RankShare } from '@/data/play-ranking';
 import { useProfile } from '@/data/profile-store';
 import {
-  buildMentionCaption,
-  buildPollCaption,
-  buildQuestionCaption,
-  buildStickersCaption,
+  asksSomething,
+  buildStoryCaption,
   gestureRotationToDegrees,
   MAX_STORY_STICKERS,
   pollValidationError,
-  storyPositionTranslation,
+  storyKindFor,
   type StoryPosition,
   type StoryStickerType,
   storyRotationToRadians,
@@ -152,6 +154,7 @@ const ACCENTS = ['#4F46E5', '#111827', '#10B981', '#FF6FB5', '#F59E0B', '#2D5BFF
 
 export function StoryComposer({
   item,
+  more,
   initialCaption = '',
   initialForwarded = false,
   initialFilter = 'none',
@@ -162,6 +165,8 @@ export function StoryComposer({
   onDiscard,
 }: {
   item: CapturedItem | null;
+  /** The others that were shared with it from another app, laid out beside it. */
+  more?: readonly CapturedItem[];
   /** A forwarded message's text, or what was typed before going to the editor. */
   initialCaption?: string;
   /** Starts with the forwarded sign on; the person may take it off (#602). */
@@ -201,7 +206,7 @@ export function StoryComposer({
   const [stage, setStage] = useState({ width: W, height: H });
   // The photos and videos, each with its place. A cropped photo or a cut
   // video (#535) replaces its file; the capture is kept, so both can be redone.
-  const story = useStoryLayout(item, stage);
+  const story = useStoryLayout(item, stage, more);
   const { only, hasVideo, plain } = story;
   const onlyVideo = only?.kind === 'video';
   const isAudio = item?.kind === 'audio';
@@ -235,6 +240,7 @@ export function StoryComposer({
   // The pill only shows once there are words: an empty one around the
   // placeholder read as a button.
   const textBox = caption.trim() ? storyTextBoxStyle(textColor, textBg) : undefined;
+  const wordsStyle = storyTextStyle(textOnly ? 'large' : 'overlay', textColor, textBox ? textBg : undefined, textFont);
   // Who sees it and for how long, chosen on the share step. A moment is kept
   // on the profile for everyone unless the author says otherwise.
   const [share, setShare] = useState<StoryShareOptions>({
@@ -263,6 +269,16 @@ export function StoryComposer({
     setShare(next);
   };
   const [step, setStep] = useState<'edit' | 'share'>('edit');
+  // Instagram and Facebook (#337). A story of someone else's stays here, and
+  // one for a few people, or that someone sent, never goes by itself.
+  const canLeave = !collab && !reshare && !isAudio;
+  const onePicture = visual || !!mediaUri ? 1 : 0;
+  const to = useAlsoTo(
+    'stories',
+    { kind: 'story', photos: hasVideo ? 0 : onePicture, videos: hasVideo ? 1 : 0 },
+    forwardedSign || share.audience === 'close' || share.audience === 'custom' || share.hideFrom.length > 0,
+  );
+  const [shot, setShot] = useState<{ story: StoryToShoot; done: (uri: string | null) => void } | null>(null);
 
   // A song from this device under the story, and the part of it that plays.
   // It plays while the story is being made, so the person hears what their
@@ -285,19 +301,20 @@ export function StoryComposer({
     openTool('music');
   };
   const [activeTool, setActiveTool] = useState<EditTool>(textOnly && !initialRank ? 'text' : null);
+  // Being written, the words are a field of their own, where a finger places
+  // the cursor and selects (#543). Set down, they are moved.
+  const [writing, setWriting] = useState(textOnly && !initialRank);
   const openTool = (tool: Exclude<EditTool, null>) => {
     if (tool !== 'text') Keyboard.dismiss();
+    setWriting(tool === 'text');
     setTextPanel(null);
     setActiveTool(tool);
   };
   const closeTool = () => {
     Keyboard.dismiss();
+    setWriting(false);
     setActiveTool(null);
   };
-  // While the caption is being typed the move/pinch/rotate gesture stands
-  // down: its long-press pan would take the hold iOS uses to place the cursor
-  // and select (#543). With the keyboard down the text moves as before.
-  const [captionEditing, setCaptionEditing] = useState(false);
   // Several stickers, of any kinds, each placed on its own.
   const [stickers, setStickers] = useState<DraftSticker[]>(() =>
     initialAnswer
@@ -338,9 +355,8 @@ export function StoryComposer({
     updateSticker(key, { rank: { ...rank, look } });
     setCaption((cur) => (cur === rankWords(rank.look) ? rankWords(look) : cur));
   };
-  const hasAnswer = stickers.some((st) => st.type === 'answer');
-  const hasPoll = stickers.some((st) => st.type === 'poll');
-  const hasQuestion = stickers.some((st) => st.type === 'question');
+  // A poll or a question: stickers like the others, over whatever the story is.
+  const asks = asksSomething(stickers);
   const addSticker = (type: StoryStickerType) =>
     setStickers((cur) => {
       if (cur.length >= MAX_STORY_STICKERS) return cur;
@@ -400,16 +416,18 @@ export function StoryComposer({
   }, [hasVideo, blurred]);
 
   // Several photos, or one shrunk, as the single picture they will become:
-  // what the blur brush blurs, and what the share step shows.
+  // what the blur brush blurs, and what the share step shows. With a video
+  // among them it is only shown: a frame stands in for each video.
   const [composed, setComposed] = useState<string | null>(null);
-  const wantsComposed = visual && !plain && !hasVideo && (step === 'share' || activeTool === 'draw' || blurred);
+  const wantsComposed = visual && !plain && (step === 'share' || (!hasVideo && (activeTool === 'draw' || blurred)));
   const { items: storyItems, layout: storyLayout, tiny: storyTiny } = story;
   useEffect(() => {
     if (!wantsComposed) return;
     let alive = true;
     bakeLayout({ layout: storyLayout, items: storyItems, tiny: storyTiny, filter }, storyCanvas(stage, 540))
       .then((uri) => alive && setComposed(uri))
-      .catch(() => {});
+      // Better the first of them alone than how they were before.
+      .catch(() => alive && setComposed(null));
     return () => {
       alive = false;
     };
@@ -423,37 +441,6 @@ export function StoryComposer({
   };
 
   /**
-   * One sticker is written the way it always was, so every installed app
-   * reads it. Several go into a list, which carries the first poll or
-   * question in the old fields too.
-   */
-  const buildInteractiveCaption = (): string => {
-    if (stickers.length === 0) return caption.trim();
-    if (stickers.length === 1) {
-      const [only] = stickers;
-      if (only.scale === 1 && only.rotation === 0) {
-        if (only.type === 'poll') return buildPollCaption(only.question, only.options, only.position);
-        if (only.type === 'question') return buildQuestionCaption(only.question, only.position);
-        if (only.type === 'mention') return buildMentionCaption(caption, only.username, only.position);
-      }
-    }
-    return buildStickersCaption(
-      hasPoll || hasQuestion ? '' : caption,
-      stickers.map((st) => ({
-        type: st.type,
-        question: st.question,
-        options: st.options,
-        username: st.username,
-        answer: st.answer,
-        rank: st.rank,
-        position: st.position,
-        scale: st.scale,
-        rotation: st.rotation,
-      })),
-    );
-  };
-
-  /**
    * Validate the editor and turn it into what gets published. Shared by
    * posting now and saving on the device, so a saved story is exactly what
    * would have been posted. Null after telling the person what is missing.
@@ -464,7 +451,6 @@ export function StoryComposer({
       appAlert(t('stories.mention'), t('stories.mention_handle'));
       return null;
     }
-    const hasMention = mentions.length > 0;
     if (stickers.some((st) => st.type === 'poll' && pollValidationError(st.question, st.options))) {
       appAlert(t('stories.poll_mode'), t('stories.poll_invalid_options'));
       return null;
@@ -474,28 +460,12 @@ export function StoryComposer({
       return null;
     }
 
-    let kind: 'image' | 'video' | 'text' | 'audio' | 'poll' | 'question' = 'text';
-
-    if (hasPoll) {
-      kind = 'poll';
-    } else if (hasQuestion) {
-      kind = 'question';
-    } else if (textOnly) {
-      kind = 'text';
-      if (!caption.trim() && !hasMention && !hasAnswer && !hasRank) {
-        appAlert(t('stories.sent_notice'), t('stories.creator_need_name') || 'Add a caption');
-        return null;
-      }
-    } else if (isAudio && mediaUri) {
-      kind = 'audio';
-    } else if (mediaUri) {
-      kind = hasVideo ? 'video' : 'image';
-    } else if (caption.trim() || hasMention) {
-      kind = 'text';
-    } else {
-      appAlert(t('stories.sent_notice'), 'Pick a photo, video, audio, or write something.');
+    const media = textOnly || !mediaUri ? null : isAudio ? 'audio' : hasVideo ? 'video' : 'image';
+    if (!media && !caption.trim() && stickers.length === 0) {
+      appAlert(t('stories.sent_notice'), t('stories.creator_need_name') || 'Add a caption');
       return null;
     }
+    const kind = storyKindFor(media, stickers, !!caption.trim() || !!mediaUri);
 
     // What is on screen goes into the file here, once, on the way out. A
     // story that fills the screen keeps its own file; photos laid out any
@@ -503,7 +473,7 @@ export function StoryComposer({
     // server makes one video, and gets the numbers for it.
     let outUri = mediaUri;
     let render: StoryRender | undefined;
-    if (visual && !hasPoll && !hasQuestion) {
+    if (visual) {
       try {
         if (hasVideo && !plain) {
           const parts = buildRender(story.layout, story.items, storyCanvas(stage, 720), !!music);
@@ -538,7 +508,7 @@ export function StoryComposer({
     const withSign = (c: string) => (forwardedSign ? withForwarded(c) : c);
     const bodyCaption = withSign(withDrawing(
       withTextTransform(
-        withTextStyle(buildInteractiveCaption(), { color: textColor, bg: textBg, font: textFont }),
+        withTextStyle(buildStoryCaption(kind, caption, stickers), { color: textColor, bg: textBg, font: textFont }),
         { scale: textScale, rotation: textRotation }, textPosition,
       ),
       strokes,
@@ -578,7 +548,7 @@ export function StoryComposer({
       commentsPrivate: share.allowComments && share.commentsPrivate,
       // A still with a song lasts long enough to hear it; a video keeps its own length.
       durationSec:
-        music && kind !== 'video' ? MUSIC_STILL_SEC : storyDurationSec(kind, clipMs),
+        music && kind !== 'video' ? MUSIC_STILL_SEC : storyDurationSec(kind, clipMs, asks),
       music: music
         ? { ...music, startMs: clampMusicStart(music.startMs, musicWindow, trackMs) }
         : undefined,
@@ -588,6 +558,20 @@ export function StoryComposer({
     };
   };
 
+  /** With where else it goes, and what is on it as a picture for there. */
+  const withOthers = async (input: StoryPublishInput): Promise<StoryPublishInput> => {
+    if (!canLeave || share.anonymous || to.chosen.length === 0) return input;
+    const apps = to.chosen;
+    const taken = { kind: input.kind, caption: input.caption, accent, hasPicture: !!input.localMediaUri };
+    if (!needsShot(taken)) return { ...input, shareOut: { apps } };
+    const overlayUri = await new Promise<string | null>((done) => setShot({ story: taken, done }));
+    setShot(null);
+    if (overlayUri) return { ...input, shareOut: { apps, overlayUri } };
+    // Without its words it would be another story.
+    showToast(t('connections.share_not_ready'), 'error', 4200);
+    return input;
+  };
+
   /**
    * WhatsApp-style: close the composer immediately and publish in background.
    * Upload + API run via queueStoryPublish; a global toast reports status.
@@ -595,11 +579,12 @@ export function StoryComposer({
   const publish = async () => {
     if (publishLock.current) return;
     publishLock.current = true;
-    const input = await buildInput();
-    if (!input) {
+    const built = await buildInput();
+    if (!built) {
       publishLock.current = false;
       return;
     }
+    const input = await withOthers(built);
     // A video longer than a story, with no stretch chosen, is cut into five-minute
     // parts and each goes out as its own story, in order (#535). All the
     // parts are cut before any is sent, so a failure leaves nothing half done.
@@ -648,7 +633,7 @@ export function StoryComposer({
     try {
       const input = await buildInput();
       if (!input) return;
-      const saved = await saveStoryDraft(input);
+      const saved = await saveStoryDraft(await withOthers(input));
       if (!saved) {
         appAlert(t('stories.draft_save_failed_title'), t('stories.draft_save_failed_body'));
         return;
@@ -662,11 +647,8 @@ export function StoryComposer({
   };
 
 
-  const canWrite = !hasPoll && !hasQuestion;
   const tools: DockTool[] = [
-    ...(canWrite
-      ? [{ id: 'text', icon: 'text' as const, label: t('stories.text_mode'), used: !!caption.trim(), onPress: () => openTool('text') }]
-      : []),
+    { id: 'text', icon: 'text', label: t('stories.text_mode'), used: !!caption.trim(), onPress: () => openTool('text') },
     {
       id: 'sticker',
       icon: 'happy-outline',
@@ -722,7 +704,7 @@ export function StoryComposer({
     setActiveTool(null);
   };
 
-  const solidBg = isAudio || hasPoll || hasQuestion || (textOnly && !mediaUri);
+  const solidBg = isAudio || (textOnly && !mediaUri);
   return (
     <View
       onLayout={(e) => setStage({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}
@@ -745,7 +727,7 @@ export function StoryComposer({
           filter={filter}
           playing={step === 'edit'}
           silent={!!music}
-          editable={story.canShrink && !captionEditing && (activeTool === null || activeTool === 'layout')}
+          editable={story.canShrink && !writing && (activeTool === null || activeTool === 'layout')}
           onSpot={story.setSpot}
           onCrop={story.setCrop}
           onTouch={story.toFront}
@@ -766,10 +748,9 @@ export function StoryComposer({
         </>
       ) : null}
 
-      {/* The words, centred on the whole screen like the viewer draws them,
-          and lifted over the keyboard while it is up. Under the chrome, so the
-          tools stay on top. */}
-      <KeyboardAvoidingView behavior="padding" style={storyText.layer} pointerEvents="box-none">
+      {/* The words, centred on the whole screen like the viewer draws them.
+          Under the chrome, so the tools stay on top. */}
+      <View style={storyText.layer} pointerEvents="box-none">
         {isAudio ? (
           <View style={styles.audioEditCard}>
             <View style={styles.audioOrb}>
@@ -780,52 +761,22 @@ export function StoryComposer({
           </View>
         ) : null}
 
-        {(textOnly || activeTool === 'text' || isAudio) && canWrite ? (
-          <>
-            <StoryOverlayGesture
-              enabled={!captionEditing}
-              position={textPosition}
-              transform={{ scale: textScale, rotation: textRotation }}
-              onPositionChange={setTextPosition}
-              onTransformChange={(next) => { setTextScale(next.scale); setTextRotation(next.rotation); }}
-            ><TextInput
-              value={caption}
-              onChangeText={setCaption}
-              onFocus={() => setCaptionEditing(true)}
-              onBlur={() => setCaptionEditing(false)}
-              placeholder={t('stories.caption_placeholder')}
-              placeholderTextColor="rgba(255,255,255,0.45)"
-              multiline
-              maxLength={220}
-              textAlign="center"
-              // A ranking card arrives with its line written: it is seen first.
-              autoFocus={(textOnly && !initialRank) || activeTool === 'text'}
-              style={[
-                textBox ? styles.storyTextInputBoxed : styles.storyTextInput,
-                storyTextStyle(textOnly ? 'large' : 'overlay', textColor, textBox ? textBg : undefined, textFont),
-                textBox,
-                // Long words scroll inside the box rather than running under
-                // the tools above or the bar on the keyboard below.
-                { maxHeight: textMaxHeight },
-              ]}
-            /></StoryOverlayGesture>
-            {/* @ suggests people, on any kind of story (#431). */}
-            <View style={styles.mentionSuggest}>
-              <StoryMentionSuggest text={caption} onChange={setCaption} />
-            </View>
-          </>
-        ) : caption && canWrite ? (
-          // Where it was put, not in the middle; held it moves, tapped it opens.
-          <StoryOverlayGesture
+        {!writing && (caption || ((textOnly || isAudio) && !asks) || activeTool === 'text') ? (
+          // Dragged they move, tapped they are written.
+          <PlacedWords
             position={textPosition}
             transform={{ scale: textScale, rotation: textRotation }}
-            onPositionChange={setTextPosition}
-            onTransformChange={(next) => { setTextScale(next.scale); setTextRotation(next.rotation); }}
+            top={insets.top + 64}
+            bottom={stickerMaxBottom}
+            onMove={setTextPosition}
+            onTransform={(next) => { setTextScale(next.scale); setTextRotation(next.rotation); }}
           >
-            <Pressable onPress={() => openTool('text')} style={textBox}>
-              <Text style={storyTextStyle('overlay', textColor, textBox ? textBg : undefined, textFont)}>{caption}</Text>
+            <Pressable onPress={() => openTool('text')} style={[styles.words, textBox]} accessibilityRole="button">
+              <Text style={[wordsStyle, !caption && { color: CameraColors.onStageMuted }]}>
+                {caption || t('stories.caption_placeholder')}
+              </Text>
             </Pressable>
-          </StoryOverlayGesture>
+          </PlacedWords>
         ) : null}
 
         {item?.boomerang ? (
@@ -834,7 +785,7 @@ export function StoryComposer({
             <Text style={styles.videoBadgeText}>Boomerang</Text>
           </View>
         ) : null}
-      </KeyboardAvoidingView>
+      </View>
 
       {/* The drawing sits over the picture and the words, under the tools. It
           only takes touches while the Draw tool is open. */}
@@ -861,8 +812,21 @@ export function StoryComposer({
         />
       ))}
 
+      {/* Over the stickers and under the bars, whose text tools stay at hand. */}
+      {writing ? (
+        <WordsEditor
+          value={caption}
+          onChange={setCaption}
+          boxed={!!textBox}
+          dim={!textOnly || !!mediaUri || stickers.length > 0}
+          style={[wordsStyle, textBox]}
+          maxHeight={textMaxHeight}
+          onDone={() => setWriting(false)}
+        />
+      ) : null}
+
       <ScreenSafeArea style={styles.editChrome} edges={['top']} extraTop={Spacing.sm} pointerEvents="box-none">
-        <View style={styles.topBar}>
+        <View style={styles.topBar} pointerEvents="box-none">
           <RoundBtn onPress={onDiscard} icon="close" />
           {music && activeTool !== 'music' ? (
             <StoryMusicChip
@@ -925,7 +889,7 @@ export function StoryComposer({
             if (activeTool === null) setRestHeight(height);
           }}
         >
-          {activeTool === 'text' && canWrite ? (
+          {activeTool === 'text' ? (
             <ToolPanel
               title={t('stories.text_mode')}
               onDone={closeTool}
@@ -999,7 +963,6 @@ export function StoryComposer({
                 <Chip
                   icon="link"
                   label={t('stories.link')}
-                  disabled={!canWrite}
                   onPress={() => {
                     setCaption((c) => (c ? c : 'https://'));
                     openTool('text');
@@ -1145,6 +1108,8 @@ export function StoryComposer({
         />
       ) : null}
 
+      {/* The step over it hides it while it is taken. */}
+      {shot ? <StoryShot story={shot.story} onDone={shot.done} /> : null}
       {step === 'share' ? (
         <StoryShareStep
           options={share}
@@ -1152,12 +1117,22 @@ export function StoryComposer({
           reshareOf={reshare?.name}
           // The points on the card are in the ranking, beside a name.
           namesAuthor={hasRank}
+          alsoTo={canLeave ? (
+            <AlsoTo
+              to={to}
+              notes={[
+                share.audience !== 'public' && t('connections.also_everyone'),
+                !!music && t('connections.also_no_music'),
+                asks && t('connections.also_still'),
+              ]}
+            />
+          ) : null}
           onBack={() => setStep('edit')}
           onShare={publish}
           // A reshare is of a story that ends: posted later, it may be gone.
           onSaveDraft={reshare ? undefined : saveForLater}
-          previewUri={(!plain && !hasVideo && composed) || mediaUri}
-          previewKind={story.items[0]?.kind ?? 'image'}
+          previewUri={(!plain && composed) || mediaUri}
+          previewKind={!plain && composed ? 'image' : (story.items[0]?.kind ?? 'image')}
           previewAccent={isAudio ? '#12141A' : accent}
           previewWords={textOnly ? caption.trim() : undefined}
         />
@@ -1492,58 +1467,6 @@ function DraggableStoryElement({
   );
 }
 
-/** Caption and emoji text can be moved with a long press and transformed with two fingers. */
-function StoryOverlayGesture({
-  position, transform, onPositionChange, onTransformChange, children, enabled = true,
-}: {
-  /** Off while a field inside is being edited, so it keeps its own touches. */
-  enabled?: boolean;
-  position: StoryPosition;
-  transform: { scale: number; rotation: number };
-  onPositionChange: (position: StoryPosition) => void;
-  onTransformChange: (transform: { scale: number; rotation: number }) => void;
-  children: ReactNode;
-}) {
-  const [size, setSize] = useState({ width: Math.min(320, W - 32), height: 64 });
-  const initialTranslation = storyPositionTranslation(position, W, H);
-  const x = useSharedValue(initialTranslation.x + W / 2);
-  const y = useSharedValue(initialTranslation.y + H / 2);
-  const startX = useSharedValue(0);
-  const startY = useSharedValue(0);
-  const scale = useSharedValue(transform.scale);
-  const rotation = useSharedValue(storyRotationToRadians(transform.rotation));
-  const startScale = useSharedValue(transform.scale);
-  const startRotation = useSharedValue(storyRotationToRadians(transform.rotation));
-  const fit = useCallback((centerX: number, centerY: number, nextScale: number, rotationRadians: number) => {
-    'worklet';
-    return fitStoryOverlay(centerX, centerY, size.width, size.height, { scale: nextScale, rotation: gestureRotationToDegrees(rotationRadians) }, {
-      left: 16, top: 32, right: W - 16, bottom: H - 140,
-    });
-  }, [size]);
-  useEffect(() => {
-    const fitted = fit(position.x * W, position.y * H, transform.scale, storyRotationToRadians(transform.rotation));
-    x.value = fitted.centerX; y.value = fitted.centerY;
-    if (Math.abs(fitted.centerX / W - position.x) > 0.002 || Math.abs(fitted.centerY / H - position.y) > 0.002) {
-      onPositionChange({ x: fitted.centerX / W, y: fitted.centerY / H });
-    }
-    if (Math.abs(fitted.transform.scale - transform.scale) > 0.001) onTransformChange(fitted.transform);
-  }, [position.x, position.y, transform.scale, transform.rotation, size, x, y, fit, onPositionChange, onTransformChange]);
-  useEffect(() => { scale.value = transform.scale; rotation.value = storyRotationToRadians(transform.rotation); }, [transform.scale, transform.rotation, scale, rotation]);
-  const pan = Gesture.Pan().activateAfterLongPress(280).onBegin(() => { startX.value = x.value; startY.value = y.value; })
-    .onUpdate((e) => { const fitted = fit(startX.value + e.translationX, startY.value + e.translationY, scale.value, rotation.value); x.value = fitted.centerX; y.value = fitted.centerY; })
-    .onEnd(() => runOnJS(onPositionChange)({ x: x.value / W, y: y.value / H }));
-  const pinch = Gesture.Pinch().onBegin(() => { startScale.value = scale.value; }).onUpdate((e) => { const requestedScale = Math.min(2.5, Math.max(0.5, startScale.value * e.scale)); const fitted = fit(x.value, y.value, requestedScale, rotation.value); scale.value = fitted.transform.scale; x.value = fitted.centerX; y.value = fitted.centerY; })
-    .onEnd(() => { runOnJS(onPositionChange)({ x: x.value / W, y: y.value / H }); runOnJS(onTransformChange)({ scale: scale.value, rotation: gestureRotationToDegrees(rotation.value) }); });
-  const twist = Gesture.Rotation().onBegin(() => { startRotation.value = rotation.value; }).onUpdate((e) => { const fitted = fit(x.value, y.value, scale.value, startRotation.value + e.rotation); rotation.value = storyRotationToRadians(fitted.transform.rotation); scale.value = fitted.transform.scale; x.value = fitted.centerX; y.value = fitted.centerY; })
-    .onEnd(() => { runOnJS(onPositionChange)({ x: x.value / W, y: y.value / H }); runOnJS(onTransformChange)({ scale: scale.value, rotation: gestureRotationToDegrees(rotation.value) }); });
-  const gesture = Gesture.Simultaneous(pan.enabled(enabled), pinch.enabled(enabled), twist.enabled(enabled));
-  const style = useAnimatedStyle(() => ({ transform: [
-    { translateX: x.value - W / 2 }, { translateY: y.value - H / 2 },
-    { rotate: `${rotation.value}rad` }, { scale: scale.value },
-  ] }));
-  return <GestureDetector gesture={gesture}><Animated.View onLayout={(e) => setSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })} style={[{ width: '100%', maxWidth: Math.min(320, W - 32), alignItems: 'center' }, style]}>{children}</Animated.View></GestureDetector>;
-}
-
 // ── Styles ──────────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
@@ -1639,10 +1562,7 @@ const styles = StyleSheet.create({
   },
   audioEditCard: { alignItems: 'center', gap: Spacing.md, marginBottom: Spacing.lg },
   audioReady: { ...Typography.bodyStrong, color: '#FFF' },
-  storyTextInput: { width: '100%' },
-  // Sized to the words, so the pill hugs them.
-  storyTextInputBoxed: { alignSelf: 'center', maxWidth: '100%', minWidth: 48 },
-  mentionSuggest: { alignSelf: 'stretch', borderRadius: Radii.lg, overflow: 'hidden' },
+  words: { maxWidth: STORY_TEXT_WIDTH },
   mentionSuggestSticker: { width: 260, marginTop: Spacing.xs, borderRadius: Radii.lg, overflow: 'hidden' },
   videoBadge: {
     position: 'absolute',

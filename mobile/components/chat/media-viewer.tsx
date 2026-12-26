@@ -55,6 +55,10 @@ export type ViewerItem = {
   /** Per-file key when the blob is end-to-end encrypted. */
   mediaKey?: { key: string; nonce: string } | null;
   mime?: string;
+  /** Only to be looked at: it is not a message anyone could answer. */
+  lookOnly?: boolean;
+  /** Kept somewhere else, and shown from its own address: Meta's, for Instagram and Facebook. */
+  elsewhere?: boolean;
 };
 
 /** What a photo is called when it is looked for on its page. */
@@ -70,8 +74,9 @@ export function MediaViewer({
   items: ViewerItem[];
   startIndex: number;
   onClose: () => void;
-  onReply: (id: string) => void;
-  onForward: (id: string) => void;
+  /** Without them there is no button for it. */
+  onReply?: (id: string) => void;
+  onForward?: (id: string) => void;
 }) {
   const insets = useSafeAreaInsets();
   const { width: screenW, height: screenH } = Dimensions.get('window');
@@ -201,14 +206,18 @@ export function MediaViewer({
             </View>
 
             <View style={[styles.footer, { paddingBottom: insets.bottom + Spacing.md }]}>
-              <Pressable onPress={() => stage.close(() => onReply(current.id))} style={styles.action}>
-                <Ionicons name="arrow-undo-outline" size={22} color="#fff" />
-                <Text style={styles.actionLabel}>{t('chat.reply')}</Text>
-              </Pressable>
-              <Pressable onPress={() => stage.close(() => onForward(current.id))} style={styles.action}>
-                <Ionicons name="arrow-redo-outline" size={22} color="#fff" />
-                <Text style={styles.actionLabel}>{t('chat.forward')}</Text>
-              </Pressable>
+              {onReply && !current.lookOnly ? (
+                <Pressable onPress={() => stage.close(() => onReply(current.id))} style={styles.action}>
+                  <Ionicons name="arrow-undo-outline" size={22} color="#fff" />
+                  <Text style={styles.actionLabel}>{t('chat.reply')}</Text>
+                </Pressable>
+              ) : null}
+              {onForward && !current.lookOnly ? (
+                <Pressable onPress={() => stage.close(() => onForward(current.id))} style={styles.action}>
+                  <Ionicons name="arrow-redo-outline" size={22} color="#fff" />
+                  <Text style={styles.actionLabel}>{t('chat.forward')}</Text>
+                </Pressable>
+              ) : null}
             </View>
           </Animated.View>
         ) : null}
@@ -264,7 +273,8 @@ function Page({
   // Server bytes are authenticated and possibly encrypted, so nothing can
   // be handed to <Image>/<VideoView> as a URL — resolve to a local file.
   const cache = useCacheState(mediaIdFromURL(item.uri) ?? undefined);
-  const localUri = cache.status === 'ready' ? cache.uri : null;
+  const onPhone = /^(file|blob):/.test(item.uri) ? item.uri : null;
+  const localUri = item.elsewhere ? item.uri : cache.status === 'ready' ? cache.uri : onPhone;
 
   useEffect(() => {
     const id = mediaIdFromURL(item.uri);

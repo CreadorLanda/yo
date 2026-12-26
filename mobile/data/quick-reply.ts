@@ -35,7 +35,7 @@ export async function sendQuickReply(chatId: string, text: string): Promise<void
   const user = await bootstrapAuth();
   if (!user) throw new Error('no_session');
 
-  queueTextMessage({
+  await queueTextMessage({
     // Same shape the composer uses, so a queued reply and a queued message
     // are indistinguishable to everything downstream.
     id: `tmp_${Date.now()}`,

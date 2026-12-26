@@ -43,8 +43,21 @@
               "public.png",
               "public.jpeg"
             ]
+          },
+          {
+            "CFBundleTypeName": "File to send",
+            "CFBundleTypeRole": "Viewer",
+            "LSHandlerRank": "Alternate",
+            "LSItemContentTypes": [
+              "public.image",
+              "public.movie",
+              "public.audio",
+              "public.data",
+              "public.content"
+            ]
           }
         ],
+        "LSSupportsOpeningDocumentsInPlace": false,
         "UTImportedTypeDeclarations": [
           {
             "UTTypeIdentifier": "app.zwosocial.wastickers",
@@ -90,7 +103,19 @@
         "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
         "android.permission.READ_MEDIA_IMAGES"
       ],
-      "googleServicesFile": "./google-services.json"
+      "googleServicesFile": "./google-services.json",
+      "intentFilters": [
+        {
+          "action": "SEND",
+          "category": ["DEFAULT"],
+          "data": [{ "mimeType": "*/*" }]
+        },
+        {
+          "action": "SEND_MULTIPLE",
+          "category": ["DEFAULT"],
+          "data": [{ "mimeType": "*/*" }]
+        }
+      ]
     },
     "web": {
       "output": "single",

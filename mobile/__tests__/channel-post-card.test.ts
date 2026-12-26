@@ -25,6 +25,7 @@ mock.module('@/data/api/client', () => ({
     put: async (path: string, body: { url?: string }) => void sent.push(`${path.split('/').pop()} ${body.url}`),
   },
 }));
+mock.module('@/i18n', () => ({ t: (key: string) => key }));
 mock.module('@/data/api/media', () => ({ mediaFileURL: (p: string) => p, uploadMedia: async () => ({ url: '' }) }));
 mock.module('@/data/file-bytes', () => ({ writeTempFile: async () => '', deleteTempFile: () => {} }));
 mock.module('@/data/link-preview-fetch', () => ({ fetchLinkPreview: async () => (await new Promise((r) => setTimeout(r, 5)), page.shift() ?? null) }));
@@ -48,12 +49,18 @@ test('o post segue logo, avisa que o cartão vem a caminho, e recebe-o', async (
 });
 
 test('editar o link faz outro cartão, e as palavras novas ficam', async () => {
+  // Como o ecrã faz: as palavras primeiro, e o cartão quando o servidor as tem.
+  const edit = (text: string) => {
+    const was = now();
+    store.updateStorePost(CH, was.id, (p) => ({ ...p, text }));
+    store.postEdited(CH, was, text);
+  };
   page = [card(B)];
-  store.postEdited(CH, now(), `afinal ${B}`);
+  edit(`afinal ${B}`);
   await settle();
   expect(now()).toMatchObject({ text: `afinal ${B}`, linkPreview: card(B) });
   // Só mudaram as palavras: o cartão é o mesmo e a página não se lê outra vez.
-  store.postEdited(CH, now(), `então ${B}`);
+  edit(`então ${B}`);
   await settle();
   expect([now().text, now().linkPreview]).toEqual([`então ${B}`, card(B)]);
   expect(sent.filter((s) => s.startsWith('link-preview'))).toHaveLength(2);

@@ -160,6 +160,9 @@ const (
 	// MsgWink is a short animation played in the conversation (#126). The
 	// body names which one; the server never sees it.
 	MsgWink MessageType = "wink"
+	// MsgImportRequest asks the other side of a chat whether a conversation
+	// brought from another app is theirs (#771): see import_request.go.
+	MsgImportRequest MessageType = "import_request"
 	// MsgCall is the row a call leaves in the conversation. Its content is
 	// the call id, and the client resolves the outcome from the call log —
 	// the outcome changes after the message is written, so it cannot be
@@ -194,6 +197,8 @@ type Message struct {
 	// PollVotes carries per-option tallies for poll messages. The body itself
 	// is end-to-end encrypted, so this is the only tally the server can serve.
 	PollVotes *PollTally `json:"poll_votes,omitempty"`
+	// ImportAnswers is what was answered to an import request.
+	ImportAnswers *ImportAnswers `json:"import_answers,omitempty"`
 	// Set once the message has been read, in a chat with a timer. Null
 	// means either no timer or not read yet.
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
@@ -256,6 +261,18 @@ type Receipt struct {
 	DeliveredTo int `json:"delivered_to,omitempty"`
 	ReadBy      int `json:"read_by,omitempty"`
 	Recipients  int `json:"recipients,omitempty"`
+	// Earlier are the messages before this one that the same read covers.
+	// In one event, not one each: a long backlog would fill the socket's
+	// buffer and close it.
+	Earlier []ReceiptState `json:"earlier,omitempty"`
+}
+
+// ReceiptState is where one message stands, the counts only in a group.
+type ReceiptState struct {
+	MessageID   int64 `json:"message_id"`
+	DeliveredTo int   `json:"delivered_to,omitempty"`
+	ReadBy      int   `json:"read_by,omitempty"`
+	Recipients  int   `json:"recipients,omitempty"`
 }
 
 type Reaction struct {

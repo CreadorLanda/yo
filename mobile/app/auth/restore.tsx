@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { DRAG_AWAY } from '@/components/ui/keyboard-away';
+import { PhoneField } from '@/components/ui/phone-field';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 import { Text } from '@/components/ui/text';
@@ -15,6 +16,8 @@ import { TextField } from '@/components/ui/text-field';
 import { Sizes, Spacing, Typography } from '@/constants/theme';
 import { authRecoverRequestEmail } from '@/data/api/auth';
 import { appAlert } from '@/data/dialog-store';
+import { homeCountry } from '@/data/home-country';
+import { toE164, type PhoneEntry } from '@/data/phone-number';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
@@ -33,11 +36,11 @@ type Stage = 'choice' | 'lost' | 'note';
 export default function RestoreScreen() {
   const { colors } = useTheme();
   const [stage, setStage] = useState<Stage>('choice');
-  const [oldNumber, setOldNumber] = useState('');
+  const [oldNumber, setOldNumber] = useState<PhoneEntry>(() => ({ country: homeCountry(), number: '' }));
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const canContinueLost = oldNumber.replace(/\D/g, '').length >= 7;
+  const canContinueLost = toE164(oldNumber) !== null;
   const canRequestEmail = canContinueLost && /.+@.+\..+/.test(email.trim());
 
   const requestEmailRecovery = async () => {
@@ -104,14 +107,7 @@ export default function RestoreScreen() {
             <Text style={[styles.paragraph, { color: colors.textSecondary }]}>
               {t('restore.lost_body')}
             </Text>
-            <TextField
-              label={t('restore.old_number_label')}
-              value={oldNumber}
-              onChangeText={setOldNumber}
-              placeholder={t('restore.old_number_placeholder')}
-              keyboardType="phone-pad"
-              autoCapitalize="none"
-            />
+            <PhoneField label={t('restore.old_number_label')} value={oldNumber} onChange={setOldNumber} />
           </View>
         ) : null}
 

@@ -551,6 +551,12 @@ func writeErr(ctx *gin.Context, err error) {
 	case errors.Is(err, ErrWinkRateLimited):
 		ctx.Header("Retry-After", strconv.Itoa(int(WinkCooldown.Seconds())))
 		ctx.JSON(http.StatusTooManyRequests, gin.H{"error": err.Error()})
+	case errors.Is(err, ErrImportRequestRateLimited):
+		ctx.Header("Retry-After", strconv.Itoa(int(ImportRequestCooldown.Seconds())))
+		ctx.JSON(http.StatusTooManyRequests, gin.H{"error": err.Error()})
+	case errors.Is(err, ErrImportRequestNotAllowed), errors.Is(err, ErrOwnImportRequest),
+		errors.Is(err, ErrImportAnswerAdminsOnly):
+		ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrWinkTooLarge):
 		ctx.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrNudgeNotAllowed):
@@ -590,6 +596,39 @@ func (c *Controller) PostPollVote(ctx *gin.Context) {
 		return
 	}
 	ctx.JSON(http.StatusOK, tally)
+}
+
+type importAnswerRequest struct {
+	Ours *bool `json:"ours" binding:"required"`
+}
+
+// PutImportAnswer — PUT /chats/:id/messages/:mid/import-answer
+func (c *Controller) PutImportAnswer(ctx *gin.Context) {
+	chatID, msgID, ok := parseChatMsg(ctx)
+	if !ok {
+		return
+	}
+	var req importAnswerRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_payload"})
+		return
+	}
+	a, err := c.svc.AnswerImportRequest(ctx.Request.Context(), chatID, middleware.UserIDFrom(ctx), msgID, *req.Ours)
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, a)
+}
+
+// GetImportRequests — GET /import-requests
+func (c *Controller) GetImportRequests(ctx *gin.Context) {
+	list, err := c.svc.ImportRequests(ctx.Request.Context(), middleware.UserIDFrom(ctx))
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{"requests": list})
 }
 
 // PostReportChat — POST /chats/:id/report

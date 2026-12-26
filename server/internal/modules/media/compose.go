@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/rs/zerolog/log"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/videoprep"
@@ -130,21 +129,9 @@ func (s *Service) layoutFor(ctx context.Context, owner uuid.UUID, req ComposeReq
 		return l, ErrComposeInvalid
 	}
 	for _, it := range req.Items {
-		row, err := s.repo.Get(ctx, it.MediaID)
-		if errors.Is(err, pgx.ErrNoRows) || (err == nil && row.OwnerID != owner) {
-			return l, ErrNotFound
-		}
+		row, path, err := s.ownFile(ctx, owner, it.MediaID)
 		if err != nil {
 			return l, err
-		}
-		if live, err := s.repo.IsLive(ctx, row.ID); err != nil {
-			return l, err
-		} else if !live {
-			return l, ErrNotFound
-		}
-		path, ok := mediaPath(s.rootDir, row.StoragePath)
-		if !ok {
-			return l, ErrNotFound
 		}
 		src := videoprep.Source{
 			Path: path,

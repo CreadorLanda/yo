@@ -1,7 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Dimensions,
   FlatList,
@@ -11,7 +10,6 @@ import {
   ScrollView,
   StyleSheet,
   View,
-  type GestureResponderEvent,
 } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import Animated, {
@@ -23,14 +21,36 @@ import Animated, {
 } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import * as Haptics from 'expo-haptics';
+
+import { ChannelIntro } from '@/components/channel/channel-intro';
+import { GameCard, LiveCard, PostFoot } from '@/components/channel/post-parts';
+import { AttachTiles } from '@/components/chat/attach-tiles';
+import type { MenuTarget } from '@/components/chat/bubble-row';
+import type { MenuItem } from '@/components/chat/focus-menu';
+import { Frost } from '@/components/chat/frost';
+import { MediaEditor, type EditorAsset, type EditorResult } from '@/components/chat/media-editor';
+import { ThreadBubble, ThreadMenu } from '@/components/chat/thread-bubble';
+import { ThreadComposer } from '@/components/chat/thread-composer';
+import { HeaderAction, ThreadHeader } from '@/components/chat/thread-header';
+import { threadStyles } from '@/components/chat/thread-styles';
+import { ThreadView } from '@/components/chat/thread-view';
+import { AlsoToChips, useAlsoTo } from '@/components/connections/also-to';
+import { ActionSheet } from '@/components/ui/action-sheet';
+import { EmptyState } from '@/components/ui/empty-state';
+import { openInApp } from '@/data/browser';
+import { groupThread, type ThreadMessage } from '@/data/bubble-layout';
+import { dropPost, publishInChannel, retryPost, useChannelOutbox } from '@/data/channel-outbox';
+import { landed, postBubbles, type PostOnItsWay, type Team } from '@/data/channel-thread';
+import { GifTooBig, preparePicked } from '@/data/picked-photo';
+import { useStableCallback } from '@/hooks/use-stable-callback';
 import { formatCount } from '@/components/ui/follow-button';
-import { DRAG_AWAY, KEEP_KEYBOARD, Modal } from '@/components/ui/keyboard-away';
+import { DRAG_AWAY, KEEP_KEYBOARD, Modal, closeKeyboard } from '@/components/ui/keyboard-away';
 import { ReactionTray } from '@/components/ui/reaction-tray';
 import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text, TextInput, type TextInputHandle } from '@/components/ui/text';
-import { Radii, Shadows, Spacing, Typography } from '@/constants/theme';
-import { CachedImage } from '@/components/ui/cached-image';
-import { appAlert, appPrompt } from '@/data/dialog-store';
+import { Radii, Spacing, Typography } from '@/constants/theme';
+import { appAlert } from '@/data/dialog-store';
 import {
   deleteChannelPost,
   editChannelPost,
@@ -51,7 +71,6 @@ import { MentionText } from '@/components/mentions/mention-text';
 import { memberActions, type MemberAction } from '@/data/member-actions';
 import { activeMention, insertMention, matchMentionables, type Mentionable } from '@/data/mentions';
 
-import { PostLinkCard } from '@/components/channel/post-link-card';
 import { ForwardPicker } from '@/components/chat/forward-picker';
 import { cardOf } from '@/data/channel-card';
 import { encodeTextBody } from '@/data/link-preview';
@@ -69,16 +88,14 @@ import {
   groupEpoch,
 } from '@/data/crypto';
 import { reportE2EEBlocked } from '@/data/e2ee-blocked';
-import { MediaViewer, photoKey, type ViewerItem } from '@/components/chat/media-viewer';
-import { ChannelCover, ChannelLogo } from '@/components/ui/channel-art';
+import { MediaViewer, type ViewerItem } from '@/components/chat/media-viewer';
+import { ChannelLogo } from '@/components/ui/channel-art';
 import {
   encodeMediaContent,
   mediaFileURL,
   mediaPathFromURL,
-  uploadMedia,
 } from '@/data/api/media';
 import {
-  addChannelPost,
   addCommentToPost,
   applyCommentEdit,
   applyCommentEvent,
@@ -96,22 +113,22 @@ import {
   recordPostViews,
   refreshChannel,
   setPostReactions,
+  takeOutPost,
+  updateStorePost,
   toggleFollow,
   useChannel,
   useChannelNotifications,
   setChannelNotify,
   useIsFollowing,
-  type AddPostInput,
 } from '@/data/channel-store';
 import { type ChannelComment, type ChannelPost } from '@/data/mock';
-import { GAME_ID, MAX_ROUNDS, isLegacyGamePayload, newSeed, parseGamePayload, type GameMessagePayload } from '@/data/game';
+import { GAME_ID, MAX_ROUNDS, newSeed, parseGamePayload, type GameMessagePayload } from '@/data/game';
 import { GameRoom, type GamePlayer } from '@/components/game/game-room';
 import { MAX_REACTIONS_PER_ITEM } from '@/data/reactions';
 import { getCurrentUser } from '@/data/auth-store';
 import { useProfile } from '@/data/profile-store';
-import { refreshRunningLives, useRunningLives } from '@/data/live-store';
+import { refreshRunningLives } from '@/data/live-store';
 import { useTheme } from '@/hooks/use-theme';
-import { useSpot } from '@/hooks/use-zoom-from';
 import { t } from '@/i18n';
 import * as Clipboard from 'expo-clipboard';
 import * as ImagePicker from 'expo-image-picker';
@@ -125,13 +142,17 @@ import { isLiquidLayout } from '@/data/theme-model';
 /** Who can be mentioned in this channel, and what a tap on a mention does (#374). */
 const MentionContext = createContext<{ usernames: string[]; onPress?: (username: string) => void }>({ usernames: [] });
 
-const QUICK_REACTIONS = ['❤️', '😂', '😮', '😢', '😡', '👍'];
 const COMMENT_EMOJIS = ['❤️', '🙌', '🔥', '👏', '😢', '😍', '😮', '😂'];
-const ACTION_BAR_WIDTH = 360;
-const ACTION_BAR_HEIGHT = 44;
+const NO_POSTS: ChannelPost[] = [];
 
-const clamp = (value: number, min: number, max: number) =>
-  Math.min(Math.max(value, min), max);
+type PickedMedia = EditorAsset & { mime?: string; width?: number; height?: number; durationMs?: number };
+
+/** What I left on it. */
+const mineOn = (post: ChannelPost) => post.myReactions ?? (post.myReaction ? [post.myReaction] : []);
+const pillsOf = (post: ChannelPost) => {
+  const mine = mineOn(post);
+  return (post.reactions ?? []).map((r) => ({ emoji: r.emoji, count: r.count, mine: mine.includes(r.emoji) }));
+};
 
 export default function ChannelScreen() {
   // The signed-in user, not the bundled fixture. CURRENT_USER is a made-up
@@ -150,9 +171,9 @@ export default function ChannelScreen() {
     comments?: string;
   }>();
   const channel = useChannel(id);
-  const { colors, isDark, layout, card } = useTheme();
+  const { colors, chat, isDark, layout } = useTheme();
   const insets = useSafeAreaInsets();
-  const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
+  const { height: screenHeight } = Dimensions.get('window');
   const followId = channel?.id ?? id ?? '';
   const isFollowing = useIsFollowing(followId);
   // Kept by the server, per channel: whether its posts and lives reach you
@@ -163,14 +184,29 @@ export default function ChannelScreen() {
   };
   const publishOk = canPublish(channel);
   const manageOk = canManage(channel);
-  const [posts, setPosts] = useState<ChannelPost[]>([]);
-  const [composerOpen, setComposerOpen] = useState(false);
+  const posts = useMemo(() => channel?.posts ?? NO_POSTS, [channel?.posts]);
+  const { waiting, sent, rows } = useChannelOutbox(followId);
   const [postDraft, setPostDraft] = useState('');
-  const [postKind, setPostKind] = useState<
-    'text' | 'image' | 'video' | 'game' | 'live' | 'voice'
-  >('text');
-  const [actionPostId, setActionPostId] = useState<string | null>(null);
-  const [actionAnchor, setActionAnchor] = useState<{ x: number; y: number } | null>(null);
+  // The post whose words the field is changing.
+  const [editingPost, setEditingPost] = useState<ChannelPost | null>(null);
+  const [attaching, setAttaching] = useState(false);
+  // A photo or a video on its way out, with the words under it.
+  const [picked, setPicked] = useState<PickedMedia | null>(null);
+  const [pickedCaption, setPickedCaption] = useState('');
+  // Instagram and Facebook (#337): a private channel's never go by themselves.
+  const also = useAlsoTo(
+    'channels',
+    {
+      kind: 'post',
+      photos: picked?.type === 'image' ? 1 : 0,
+      videos: picked?.type === 'video' ? 1 : 0,
+      caption: picked ? pickedCaption : postDraft,
+    },
+    channel?.settings?.visibility === 'private',
+    publishOk && (!!picked || !!postDraft.trim()),
+  );
+  const [menu, setMenu] = useState<MenuTarget | null>(null);
+  const [flash, setFlash] = useState<string | null>(null);
   const [commentPostId, setCommentPostId] = useState<string | null>(null);
   const [commentDraft, setCommentDraft] = useState('');
   const [commentAnonymous, setCommentAnonymous] = useState(false);
@@ -184,29 +220,7 @@ export default function ChannelScreen() {
   const commentScrollRef = useRef<ScrollView>(null);
   const [showNotifPrompt, setShowNotifPrompt] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
-  const [showInfo, setShowInfo] = useState(false);
   const [gameOpen, setGameOpen] = useState(false);
-
-  const actionBarWidth = Math.min(ACTION_BAR_WIDTH, screenWidth - Spacing.lg * 2);
-  const actionBarPosition = useMemo(() => {
-    if (!actionAnchor) return null;
-    const left = clamp(
-      actionAnchor.x - actionBarWidth / 2,
-      Spacing.md,
-      screenWidth - actionBarWidth - Spacing.md,
-    );
-    const top = clamp(
-      actionAnchor.y - ACTION_BAR_HEIGHT - Spacing.md,
-      insets.top + Spacing.sm,
-      screenHeight - ACTION_BAR_HEIGHT - insets.bottom - Spacing.sm,
-    );
-    return { left, top };
-  }, [actionAnchor, actionBarWidth, insets.bottom, insets.top, screenHeight, screenWidth]);
-  const actionBarStyle = {
-    left: actionBarPosition?.left ?? Spacing.lg,
-    top: actionBarPosition?.top ?? insets.top + Spacing.xl,
-    width: actionBarWidth,
-  };
 
   // Hydrate channel + posts from API when opening a real channel.
   useEffect(() => {
@@ -245,10 +259,6 @@ export default function ChannelScreen() {
     );
   }, [id, meId]);
 
-  useEffect(() => {
-    setPosts(channel?.posts ?? []);
-  }, [channel, channel?.posts]);
-
   // The link cards of my posts that the app closed on.
   const loaded = !!channel?.posts.length;
   useEffect(() => {
@@ -284,16 +294,11 @@ export default function ChannelScreen() {
     }));
   }, [gamePayloads, meId, myName]);
 
-  const actionPost = useMemo(
-    () => posts.find((post) => post.id === actionPostId),
-    [posts, actionPostId],
-  );
   const commentPost = useMemo(
     () => posts.find((post) => post.id === commentPostId),
     [posts, commentPostId],
   );
   const comments = commentPost?.comments ?? [];
-  const mediaCount = useMemo(() => posts.filter((p) => !!p.mediaUri).length, [posts]);
 
   // The store and the API both work newest-first; only the view is
   // chronological, so nothing else has to care about the direction.
@@ -301,7 +306,8 @@ export default function ChannelScreen() {
     () => chronologicalPosts.filter((post) => post.type !== 'game' || post.gamePayload?.action === 'start'),
     [chronologicalPosts],
   );
-  const listRef = useRef<FlatList<ChannelPost>>(null);
+  const listRef = useRef<FlatList<ThreadMessage>>(null);
+  const fieldRef = useRef<TextInputHandle>(null);
 
   // The whole channel's media, so the viewer swipes across it rather than
   // trapping you on the one post you tapped.
@@ -338,51 +344,42 @@ export default function ChannelScreen() {
         text: t('channel.delete_post'),
         style: 'destructive',
         onPress: () => {
-          setPosts((prev) => prev.filter((p) => p.id !== post.id));
+          takeOutPost(followId, post.id);
           deleteChannelPost(post.id).catch(() => {
             mutationFailed();
             // Put it back by refetching rather than re-inserting locally: the
-            // feed may have moved on, and guessing the position would put the
-            // post somewhere it never was.
-            if (channel) void refreshChannel(channel.id);
+            // channel may have moved on, and guessing the position would put
+            // the post somewhere it never was.
+            void refreshChannel(followId);
           });
         },
       },
     ]);
 
-  /**
-   * Edit or delete, in one prompt.
-   *
-   * The field starts with the existing text rather than empty: fixing one
-   * word should not mean retyping a paragraph.
-   */
-  const openPostMenu = (post: ChannelPost) => {
-    if (!canMutatePost(post)) return;
-    appPrompt(t('channel.edit_post'), {
-      initialValue: post.text ?? '',
-      multiline: true,
-      cancelLabel: t('common.cancel'),
-      submitLabel: t('common.save'),
-      extraButton: {
-        text: t('channel.delete_post'),
-        style: 'destructive',
-        onPress: () => confirmDeletePost(post),
-      },
-      onSubmit: async (text) => {
-        const next = text.trim();
-        if (!next || next === post.text) return true;
-        const before = post.text;
-        updatePost(post.id, (p) => ({ ...p, text: next }));
-        try {
-          await editChannelPost(post.id, next);
-          if (id) postEdited(id, post, next);
-        } catch {
-          updatePost(post.id, (p) => ({ ...p, text: before }));
-          mutationFailed();
-        }
-        return true;
-      },
-    });
+  const leaveEditing = () => {
+    setEditingPost(null);
+    setPostDraft('');
+  };
+
+  /** In the field it was written in, as any message. */
+  const editPost = (post: ChannelPost) => {
+    setAttaching(false);
+    setEditingPost(post);
+    setPostDraft(post.text);
+    fieldRef.current?.focus();
+  };
+
+  const saveEdited = async (post: ChannelPost, text: string) => {
+    leaveEditing();
+    if (text === post.text) return;
+    updateStorePost(followId, post.id, (p) => ({ ...p, text }));
+    try {
+      await editChannelPost(post.id, text);
+      postEdited(followId, post, text);
+    } catch {
+      updateStorePost(followId, post.id, (p) => ({ ...p, text: post.text }));
+      mutationFailed();
+    }
   };
 
   /**
@@ -493,16 +490,14 @@ export default function ChannelScreen() {
     const i = viewerItems.findIndex((v) => v.id === post.id);
     if (i >= 0) setViewerAt(i);
   };
-  // Jump to the newest post once, on first paint. Doing it on every content
-  // change would yank the view out from under someone reading history.
-  const didLandRef = useRef(false);
-  useEffect(() => {
-    didLandRef.current = false;
-  }, [id, focusPostId]);
-  const commentCount = useMemo(
-    () => posts.reduce((sum, p) => sum + (p.commentCount ?? countComments(p.comments ?? [])), 0),
-    [posts],
-  );
+  const jumpToPost = (postId: string) => {
+    const at = bubbles.findIndex((m) => m.id === postId);
+    if (at < 0) return;
+    listRef.current?.scrollToIndex({ index: bubbles.length - 1 - at, viewPosition: 0.4, animated: true });
+    setFlash(null);
+    setTimeout(() => setFlash(postId), 260);
+  };
+  const toLatest = () => listRef.current?.scrollToOffset({ offset: 0, animated: true });
   // A post counts as seen once most of it has been on screen for a moment —
   // not when it merely flicks past (#553). Stable refs: FlatList rejects a
   // viewability callback that changes between renders.
@@ -512,82 +507,32 @@ export default function ChannelScreen() {
   }, [channel?.id]);
   const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 60, minimumViewTime: 600 }).current;
   const onViewableItemsChanged = useRef(
-    ({ viewableItems }: { viewableItems: ViewToken<ChannelPost>[] }) => {
+    ({ viewableItems }: { viewableItems: ViewToken<ThreadMessage>[] }) => {
       const seen = viewableItems.filter((v) => v.isViewable && v.item).map((v) => v.item.id);
       if (seen.length && viewChannelRef.current) recordPostViews(viewChannelRef.current, seen);
     },
   ).current;
-  const ruleDefaults = [
-    t('channel.rules_item_1'),
-    t('channel.rules_item_2'),
-    t('channel.rules_item_3'),
-  ];
-  const rules = channel?.rules && channel.rules.length > 0 ? channel.rules : ruleDefaults;
-
-  const updatePost = (postId: string, updater: (post: ChannelPost) => ChannelPost) => {
-    setPosts((prev) => prev.map((post) => (post.id === postId ? updater(post) : post)));
-  };
-
-  const handleReaction = (emoji: string) => {
-    if (!actionPostId || !channel) return;
-    const current = actionPost?.myReactions ?? (actionPost?.myReaction ? [actionPost.myReaction] : []);
+  const reactToPost = (postId: string, emoji: string) => {
+    const post = posts.find((p) => p.id === postId);
+    if (!post || !channel || !reactOk) return;
+    const current = mineOn(post);
     const next = current.includes(emoji)
       ? current.filter((item) => item !== emoji)
       : current.length >= MAX_REACTIONS_PER_ITEM
         ? current
         : [...current, emoji];
-    if (next.length === current.length && next.every((item, index) => item === current[index])) return;
-    setPostReactions(channel.id, actionPostId, next);
-    // Mirror into local posts for snappy UI before store re-emit.
-    updatePost(actionPostId, (post) => {
-      const reactions = [...(post.reactions ?? [])];
-      const apply = (em: string, delta: number) => {
-        const i = reactions.findIndex((r) => r.emoji === em);
-        if (i < 0) {
-          if (delta > 0) reactions.push({ emoji: em, count: delta });
-          return;
-        }
-        const n = reactions[i].count + delta;
-        if (n <= 0) reactions.splice(i, 1);
-        else reactions[i] = { ...reactions[i], count: n };
-      };
-      for (const oldEmoji of current) if (!next.includes(oldEmoji)) apply(oldEmoji, -1);
-      for (const newEmoji of next) if (!current.includes(newEmoji)) apply(newEmoji, 1);
-      return {
-        ...post,
-        reactions,
-        myReaction: next[0] ?? null,
-        myReactions: next,
-      };
-    });
-    closeActionBar();
+    if (next === current) return;
+    Haptics.selectionAsync().catch(() => {});
+    setPostReactions(channel.id, postId, next);
   };
 
-  function closeActionBar() {
-    setActionPostId(null);
-    setActionAnchor(null);
-  }
-
-  function openActionBar(postId: string, event: GestureResponderEvent) {
-    setActionPostId(postId);
-    setActionAnchor({ x: event.nativeEvent.pageX, y: event.nativeEvent.pageY });
-  }
-
   const openCommentSheet = (postId: string) => {
-    if (channel?.settings && channel.settings.commentsEnabled === false) {
-      return;
-    }
-    closeActionBar();
+    if (!commentsOk) return;
+    closeKeyboard();
     setCommentPostId(postId);
     setCommentDraft('');
     setCommentAnonymous(false);
-    if (channel) {
-      loadPostComments(channel.id, postId)
-        .then((list) => {
-          updatePost(postId, (p) => ({ ...p, comments: list }));
-        })
-        .catch(() => {});
-    }
+    if (channel) void loadPostComments(channel.id, postId);
   };
 
   const commentsShownFor = useRef<string | null>(null);
@@ -599,6 +544,18 @@ export default function ChannelScreen() {
     commentsShownFor.current = focusPostId;
     openCommentsRef.current(focusPostId);
   }, [openComments, focusPostId, hasFocusPost]);
+
+  // Coming from a forwarded post or a notification: go to it. One that is not
+  // among the loaded leaves the channel where it opens, at the newest.
+  const jumpedTo = useRef<string | null>(null);
+  const jumpRef = useRef(jumpToPost);
+  jumpRef.current = jumpToPost;
+  useEffect(() => {
+    if (!focusPostId || !hasFocusPost || jumpedTo.current === focusPostId) return;
+    jumpedTo.current = focusPostId;
+    const timer = setTimeout(() => jumpRef.current(focusPostId), 300);
+    return () => clearTimeout(timer);
+  }, [focusPostId, hasFocusPost]);
 
   const closeCommentSheet = () => {
     setCommentEditing(null);
@@ -619,7 +576,6 @@ export default function ChannelScreen() {
   const handleUnfollow = () => {
     if (!followId) return;
     if (isFollowing) toggleFollow(followId);
-    setShowMoreMenu(false);
   };
 
   const submitComment = async () => {
@@ -681,7 +637,7 @@ export default function ChannelScreen() {
       }
       return c.replies ? { ...c, replies: c.replies.map(flip) } : c;
     };
-    updatePost(commentPostId, (post) => ({
+    updateStorePost(followId, commentPostId, (post) => ({
       ...post,
       comments: (post.comments ?? []).map(flip),
     }));
@@ -764,7 +720,8 @@ export default function ChannelScreen() {
   }, [channelMembers, commentPost?.comments]);
   const mentionCandidates = mentionPeople.filter((m) => m.id !== meId);
   const commentMention = activeMention(commentDraft, commentCursor ?? commentDraft.length);
-  const commentMatches = commentMention ? matchMentionables(mentionCandidates, commentMention.query) : [];  const postMention = activeMention(postDraft, postCursor ?? postDraft.length);
+  const commentMatches = commentMention ? matchMentionables(mentionCandidates, commentMention.query) : [];
+  const postMention = activeMention(postDraft, postCursor ?? postDraft.length);
   const postMatches = postMention ? matchMentionables(mentionCandidates, postMention.query) : [];
   const mentionCtx = useMemo(
     () => ({
@@ -810,6 +767,231 @@ export default function ChannelScreen() {
       .catch(() => appAlert(t('chats.action_failed_title'), t('chats.action_failed_body')));
   };
 
+  // ── The posts, as the messages of any chat ──
+  const team = useMemo<Team>(
+    () => new Map(channelMembers.map((m) => [m.id, { name: m.name, avatar: m.avatarUri }])),
+    [channelMembers],
+  );
+  const here = useMemo(() => landed(posts, waiting, meId), [posts, waiting, meId]);
+  const left = useMemo(() => {
+    const gone = new Set(here.values());
+    return waiting.filter((w) => !gone.has(w.id));
+  }, [waiting, here]);
+  const files = useMemo(() => new Map(sent.flatMap((s) => (s.file ? [[s.id, s.file] as const] : []))), [sent]);
+  const usernames = mentionCtx.usernames;
+  const bubbles = useMemo(
+    () =>
+      groupThread(
+        postBubbles(visiblePosts, postQuery.trim() ? [] : left, {
+          me: meId,
+          channel: followId,
+          team,
+          usernames,
+          rows: here.size > 0 ? new Map([...rows, ...here]) : rows,
+          files,
+        }),
+      ),
+    [visiblePosts, postQuery, left, meId, followId, team, usernames, rows, here, files],
+  );
+  const byId = useMemo(() => new Map(posts.map((p) => [p.id, p])), [posts]);
+  const reactOk = channel?.settings?.reactionsEnabled !== false;
+  const commentsOk = channel?.settings?.commentsEnabled !== false;
+
+  const publish = (post: { text: string; type: 'text' | 'image' | 'video' | 'live' | 'voice'; file?: PostOnItsWay['file'] }, apps: string[]) => {
+    publishInChannel(followId, { ...post, apps });
+    toLatest();
+  };
+
+  const sendDraft = () => {
+    const text = postDraft.trim();
+    if (editingPost) {
+      if (text || editingPost.mediaUri) void saveEdited(editingPost, text);
+      return;
+    }
+    if (!text) return;
+    publish({ text, type: 'text' }, also.chosen);
+    setPostDraft('');
+  };
+
+  const openPicked = async (asset: ImagePicker.ImagePickerAsset) => {
+    try {
+      const ready = await preparePicked(asset);
+      setAttaching(false);
+      setPickedCaption('');
+      setPicked({
+        uri: ready.uri,
+        type: ready.type === 'video' ? 'video' : 'image',
+        moving: !!ready.gif,
+        mime: ready.mimeType ?? undefined,
+        width: ready.width,
+        height: ready.height,
+        durationMs: ready.duration ? Math.round(ready.duration) : undefined,
+      });
+    } catch (err) {
+      if (err instanceof GifTooBig) appAlert(t('gifs.too_big_title'), t('gifs.too_big_body'));
+      else appAlert(t('chats.action_failed_title'), t('stickers.create_failed_unreadable'));
+    }
+  };
+  const fromLibrary = async () => {
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images', 'videos'], quality: 1 });
+    if (!result.canceled && result.assets[0]) await openPicked(result.assets[0]);
+  };
+  const fromCamera = async () => {
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) return fromLibrary();
+    try {
+      const result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images', 'videos'], quality: 0.8, videoMaxDuration: 60 });
+      if (!result.canceled && result.assets[0]) await openPicked(result.assets[0]);
+    } catch {
+      // No camera on this device.
+      await fromLibrary();
+    }
+  };
+  const mediaReady = (result: EditorResult) => {
+    const was = picked;
+    const apps = also.chosen;
+    setPicked(null);
+    if (!was) return;
+    publish(
+      {
+        text: result.caption,
+        type: result.type,
+        file: {
+          uri: result.uri,
+          mime: result.edited || result.type === 'video' ? result.mime : was.mime ?? result.mime,
+          ...(result.edited ? {} : { width: was.width, height: was.height }),
+          durationMs: was.durationMs,
+        },
+      },
+      apps,
+    );
+  };
+
+  const attach = (what: 'gallery' | 'game' | 'live' | 'voice') => {
+    if (what === 'gallery') return void fromLibrary();
+    setAttaching(false);
+    const text = postDraft.trim();
+    if (what === 'game') {
+      if (!meId) return;
+      void publishChannelPost(followId, {
+        text: text || t('channel_post.default_game'),
+        type: 'game',
+        gameKind: 'two_truths',
+        gamePayload: { kind: 'game', game: GAME_ID, action: 'start', seed: newSeed(), maxRounds: MAX_ROUNDS, playerId: meId, playerIds: [meId] },
+      }).then(() => setPostDraft(''), mutationFailed);
+      return;
+    }
+    // The post is the announcement; the next screen is the broadcast.
+    publish({ text: text || t(what === 'live' ? 'channel_post.default_live' : 'channel_post.default_voice'), type: what }, []);
+    setPostDraft('');
+    router.push(`/live/setup?channel=${followId}&title=${encodeURIComponent(text)}`);
+  };
+
+  // Stable, so a bubble is only drawn again when something on it changes.
+  const onReact = useStableCallback(reactToPost);
+  const onOpenMenu = useStableCallback((target: MenuTarget) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    setMenu(target);
+  });
+  const onOpenMedia = useStableCallback((msg: ThreadMessage) => {
+    const post = byId.get(msg.id);
+    if (post) openMediaViewer(post);
+  });
+  const onComments = useStableCallback(openCommentSheet);
+  const onForward = useStableCallback((postId: string) => setForwardPost(byId.get(postId) ?? null));
+  const onSwipe = useStableCallback((msg: ThreadMessage) => openCommentSheet(msg.id));
+  const onRetry = useStableCallback((postId: string) => retryPost(followId, postId));
+  const onLink = useStableCallback((url: string) => void openInApp(url));
+  const onMention = useStableCallback((username: string) => mentionCtx.onPress(username));
+  const onSender = useStableCallback((userId: string) => {
+    const person = mentionPeople.find((m) => m.id === userId);
+    if (person) setSheetPerson(person);
+  });
+  const onGame = useStableCallback(() => setGameOpen(true));
+
+  const partsOf = useCallback(
+    (msg: ThreadMessage) => {
+      const post = byId.get(msg.id);
+      if (!post) return undefined;
+      return {
+        card:
+          post.type === 'game' ? (
+            <GameCard post={post} mine={msg.fromMe} onOpen={onGame} />
+          ) : post.type === 'live' || post.type === 'voice' ? (
+            <LiveCard post={post} channelId={followId} mine={msg.fromMe} />
+          ) : undefined,
+        foot: (
+          <PostFoot
+            count={post.commentCount ?? countComments(post.comments ?? [])}
+            mine={msg.fromMe}
+            onComments={commentsOk ? () => onComments(post.id) : undefined}
+            onForward={() => onForward(post.id)}
+          />
+        ),
+      };
+    },
+    [byId, followId, commentsOk, onGame, onComments, onForward],
+  );
+  const query = postQuery.trim();
+  const draw = useCallback(
+    (msg: ThreadMessage) => {
+      const post = byId.get(msg.id);
+      return (
+        <ThreadBubble
+          msg={msg}
+          parts={partsOf(msg)}
+          named={team.size > 1}
+          wide
+          query={query}
+          reactions={post ? pillsOf(post) : undefined}
+          onReact={onReact}
+          onReply={post && commentsOk ? onSwipe : undefined}
+          onOpenMenu={onOpenMenu}
+          onOpenMedia={onOpenMedia}
+          onRetry={onRetry}
+          onLinkPress={onLink}
+          onMentionPress={onMention}
+          onSenderPress={team.size > 1 ? onSender : undefined}
+          flash={flash === msg.id}
+        />
+      );
+    },
+    [byId, partsOf, team, query, commentsOk, flash, onReact, onSwipe, onOpenMenu, onOpenMedia, onRetry, onLink, onMention, onSender],
+  );
+
+  const menuPost = menu ? byId.get(menu.msg.id) : undefined;
+  const menuItems: MenuItem[] = menu
+    ? [
+        { show: !!menuPost && commentsOk, label: t('channel.comment'), icon: 'chatbubble-ellipses-outline', onPress: () => openCommentSheet(menu.msg.id), after: true },
+        { show: !!menuPost, label: t('chat.forward'), icon: 'arrow-redo-outline', onPress: () => onForward(menu.msg.id), after: true },
+        {
+          show: !!menu.msg.text.trim(),
+          label: t('chat.copy'),
+          icon: 'copy-outline',
+          onPress: () => {
+            void Clipboard.setStringAsync(menu.msg.text);
+          },
+        },
+        { show: menu.msg.status === 'failed', label: t('chat.retry_send'), icon: 'refresh-outline', onPress: () => retryPost(followId, menu.msg.id) },
+        {
+          show: !!menuPost && publishOk && canMutatePost(menuPost),
+          label: t('channel.edit_post'),
+          icon: 'create-outline',
+          onPress: () => menuPost && editPost(menuPost),
+          after: true,
+        },
+        {
+          show: !!menuPost && canMutatePost(menuPost),
+          label: t('channel.delete_post'),
+          icon: 'trash-outline',
+          onPress: () => menuPost && confirmDeletePost(menuPost),
+          after: true,
+          destructive: true,
+        },
+        { show: menu.msg.status === 'failed', label: t('channel.delete_post'), icon: 'trash-outline', onPress: () => dropPost(followId, [menu.msg.id]), destructive: true },
+      ]
+    : [];
+
   if (!channel) {
     return (
       <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
@@ -821,156 +1003,36 @@ export default function ChannelScreen() {
 
   return (
     <MentionContext.Provider value={mentionCtx}>
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
-      <ScreenBackdrop />
-      <StatusBar style={isDark ? 'light' : 'dark'} />
-
-      {/* Header */}
-      <View
-        style={[
-          styles.header,
-          {
-            // Under Liquid the flow runs behind the header, as on every other screen.
-            backgroundColor: isLiquidLayout(layout) ? 'transparent' : colors.surface,
-            borderBottomColor: colors.divider,
-          },
-        ]}
-      >
-        <Pressable
-          onPress={() => router.back()}
-          hitSlop={12}
-          style={({ pressed }) => [styles.backBtn, pressed && { backgroundColor: colors.surfaceMuted }]}
-          accessibilityLabel={t('auth.back')}
-        >
-          <Ionicons name="chevron-back" size={22} color={colors.text} />
-        </Pressable>
-        <Pressable
-          onPress={() => router.push(`/channel-info/${channel.id}`)}
-          style={({ pressed }) => [styles.headerInfo, pressed && { opacity: 0.7 }]}
-          accessibilityRole="button"
-          accessibilityLabel={t('channel.info_title')}
-        >
-          <View style={[styles.headerAvatarRing, { borderColor: colors.primary }]}>
-            <ChannelLogo
-              url={channel.avatarUri}
-              name={channel.name}
-              handle={channel.handle}
-              size={56}
-              style={[styles.headerAvatar, { backgroundColor: colors.surfaceMuted }]}
-            />
-          </View>
-          <View style={styles.headerText}>
-            <View style={styles.headerNameRow}>
-              <Text style={[styles.headerName, { color: colors.text }]} numberOfLines={1}>
-                {channel.name}
-              </Text>
-              <VerificationBadge kind={badgeKind(channel)} size={15} interactive={false} />
-            </View>
-            <Text style={[styles.headerHandle, { color: colors.textSecondary }]} numberOfLines={1}>
-              {channel.handle} · {t('channel.members', { count: formatCount(channel.members) })}
-            </Text>
-          </View>
-        </Pressable>
-        <View style={styles.headerActions}>
-          {manageOk ? (
-            <Pressable
-              onPress={() => router.push(`/channel/settings/${channel.id}`)}
-              style={({ pressed }) => [
-                styles.followBtn,
-                { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
-                pressed && { opacity: 0.85 },
-              ]}
-              accessibilityLabel={t('channel_settings.title')}
-            >
-              <Ionicons name="settings-outline" size={14} color={colors.text} />
-              <Text style={[styles.followBtnText, { color: colors.text }]}>
-                {t('channel_settings.manage_short')}
-              </Text>
-            </Pressable>
-          ) : (
-            <Pressable
-              onPress={handleFollowPress}
-              style={({ pressed }) => [
-                styles.followBtn,
-                isFollowing
-                  ? { backgroundColor: colors.surfaceMuted, borderColor: colors.border }
-                  : { backgroundColor: colors.primary, borderColor: colors.primary },
-                pressed && { opacity: 0.85 },
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel={isFollowing ? t('discover.following') : t('discover.follow')}
-            >
-              {isFollowing && notifEnabled ? (
-                <Ionicons name="notifications" size={12} color={colors.text} />
-              ) : null}
-              <Text style={[styles.followBtnText, { color: isFollowing ? colors.text : colors.onPrimary }]}>
-                {isFollowing ? t('discover.following') : t('discover.follow')}
-              </Text>
-            </Pressable>
-          )}
-          <Pressable
-            onPress={() => setShowMoreMenu(true)}
-            hitSlop={8}
-            style={({ pressed }) => [styles.moreBtn, pressed && { backgroundColor: colors.surfaceMuted }]}
-            accessibilityRole="button"
-            accessibilityLabel={t('common.more')}
-          >
-            <Ionicons name="ellipsis-vertical" size={18} color={colors.text} />
-          </Pressable>
-        </View>
-      </View>
-
-      {/* Feed */}
-      <FlatList
-        keyboardDismissMode={DRAG_AWAY}
-        keyboardShouldPersistTaps="handled"
-        ref={listRef}
-        // Oldest first, newest at the bottom — a channel reads like a
-        // conversation, not a feed. The list is not `inverted` because that
-        // would put the channel header at the bottom of the screen; the data
-        // is reversed instead and the view starts at the end.
-        data={visiblePosts}
-        keyExtractor={(item) => item.id}
-        onContentSizeChange={() => {
-          // Landing is about arrival, not about a filtered view.
-          if (didLandRef.current || postQuery.trim() || orderedPosts.length === 0) return;
-          didLandRef.current = true;
-
-          // Coming from a forwarded post: land on it, not at the bottom.
-          // Jumping to the newest here would answer a question nobody asked
-          // and lose the one thing the person tapped to see.
-          if (focusPostId) {
-            const at = orderedPosts.findIndex((p) => p.id === focusPostId);
-            if (at >= 0) {
-              listRef.current?.scrollToIndex({ index: at, animated: false, viewPosition: 0.4 });
-              return;
-            }
-            // Not in the loaded page — fall through to the newest rather
-            // than leaving the view at the top with no explanation.
-          }
-          listRef.current?.scrollToEnd({ animated: false });
-        }}
-        // scrollToIndex on a list of variable-height rows needs a fallback,
-        // or a miss throws instead of scrolling.
-        onScrollToIndexFailed={() => {
-          listRef.current?.scrollToEnd({ animated: false });
-        }}
+    <>
+      <ThreadView
+        listRef={listRef}
+        messages={bubbles}
+        draw={draw}
+        onLatest={toLatest}
+        wide
         viewabilityConfig={viewabilityConfig}
         onViewableItemsChanged={onViewableItemsChanged}
-        renderItem={({ item }) => (
-          <Post
-            post={item}
-            channelId={channel.id}
-            onLongPress={(event) => openActionBar(item.id, event)}
-            onOpenComments={() => openCommentSheet(item.id)}
-            onOpenMedia={openMediaViewer}
-            onOpenGame={() => setGameOpen(true)}
-            onManage={canMutatePost(item) ? () => openPostMenu(item) : undefined}
-          />
-        )}
-        ListHeaderComponent={
-          <View style={styles.listHeader}>
-            {searchOpen ? (
+        // Rows have no fixed height, so a far jump lands short first: get close
+        // by the average row, then aim again once they are built.
+        onScrollToIndexFailed={(info) => {
+          listRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: true });
+          setTimeout(() => listRef.current?.scrollToIndex({ index: info.index, viewPosition: 0.4, animated: true }), 250);
+        }}
+        header={
+          searchOpen ? (
+            <View style={[threadStyles.header, { borderBottomColor: colors.divider }]}>
+              <Pressable
+                onPress={() => {
+                  setPostQuery('');
+                  setSearchOpen(false);
+                }}
+                hitSlop={12}
+                style={({ pressed }) => [threadStyles.backBtn, pressed && threadStyles.iconBtnPressed]}
+                accessibilityRole="button"
+                accessibilityLabel={t('common.close')}
+              >
+                <Ionicons name="close" size={24} color={colors.text} />
+              </Pressable>
               <View style={[styles.postSearch, { backgroundColor: colors.surfaceMuted }]}>
                 <Ionicons name="search" size={16} color={colors.textMuted} />
                 <TextInput
@@ -981,394 +1043,131 @@ export default function ChannelScreen() {
                   placeholderTextColor={colors.textMuted}
                   style={[styles.postSearchInput, { color: colors.text }]}
                 />
-                <Pressable
-                  onPress={() => {
-                    setPostQuery('');
-                    setSearchOpen(false);
-                  }}
-                  hitSlop={8}
-                >
-                  <Ionicons name="close" size={18} color={colors.textMuted} />
-                </Pressable>
               </View>
-            ) : null}
-            {searchOpen && postQuery.trim() ? (
-              <Text style={[styles.postSearchHint, { color: colors.textMuted }]}>
-                {t('channel.search_scope')}
-              </Text>
-            ) : null}
-            {/* Cinematic channel hero */}
-            <Pressable
-              onPress={() => router.push(`/channel-info/${channel.id}`)}
-              style={styles.hero}
-            >
-              <ChannelCover
-                url={channel.coverUri}
-                handle={channel.handle}
-                style={StyleSheet.absoluteFill}
-              />
-              <View style={styles.heroScrim} />
-              <View style={styles.heroBottom}>
+            </View>
+          ) : (
+            <ThreadHeader
+              avatar={
                 <ChannelLogo
-              url={channel.avatarUri}
-              name={channel.name}
-              handle={channel.handle}
-              size={56}
-              style={styles.heroAvatar}
-            />
-                <View style={styles.heroMeta}>
-                  <View style={styles.nameRow}>
-                    <Text style={styles.heroName} numberOfLines={1}>
-                      {channel.name}
-                    </Text>
-                    <VerificationBadge kind={badgeKind(channel)} name={channel.name} size={18} animated />
-                  </View>
-                  <Text style={styles.heroSub} numberOfLines={1}>
-                    {channel.handle} · {t('channel.members', { count: formatCount(channel.members) })}
-                  </Text>
-                  <Text style={styles.heroDesc} numberOfLines={2}>
-                    {channel.description}
-                  </Text>
-                </View>
-              </View>
-            </Pressable>
-
-            {/* Stats strip */}
-            <View style={[styles.statsStrip, { backgroundColor: card, borderColor: colors.border }]}>
-              <View style={styles.statCell}>
-                <Text style={[styles.statValue, { color: colors.text }]}>{posts.length}</Text>
-                <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
-                  {t('channel.stats_posts')}
-                </Text>
-              </View>
-              <View style={[styles.statSep, { backgroundColor: colors.divider }]} />
-              <View style={styles.statCell}>
-                <Text style={[styles.statValue, { color: colors.text }]}>{mediaCount}</Text>
-                <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
-                  {t('channel.stats_media')}
-                </Text>
-              </View>
-              <View style={[styles.statSep, { backgroundColor: colors.divider }]} />
-              <View style={styles.statCell}>
-                <Text style={[styles.statValue, { color: colors.text }]}>
-                  {formatCount(channel.members)}
-                </Text>
-                <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
-                  {t('channel.stats_followers')}
-                </Text>
-              </View>
-            </View>
-
-            <View
-              style={[
-                styles.adminNote,
-                { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
-              ]}
-            >
-              <Ionicons name="megaphone-outline" size={14} color={colors.primary} />
-              <Text style={[styles.adminNoteText, { color: colors.textSecondary }]}>
-                {channel.settings?.whoCanPost === 'everyone'
-                  ? t('channel_create.post_everyone_hint')
-                  : channel.settings?.whoCanPost === 'publishers'
-                    ? t('channel_create.post_publishers_hint')
-                    : t('channel.admins_only')}
-              </Text>
-            </View>
-
-            <Text style={[styles.postsHeader, { color: colors.textSecondary }]}>
-              {t('channel.posts')}
-            </Text>
-          </View>
-        }
-        contentContainerStyle={{
-          paddingHorizontal: Spacing.lg,
-          paddingBottom: insets.bottom + Spacing.xxxl,
-        }}
-        showsVerticalScrollIndicator={false}
-      />
-
-      {publishOk ? (
-        <Pressable
-          onPress={() => setComposerOpen(true)}
-          style={({ pressed }) => [
-            styles.postFab,
-            {
-              backgroundColor: colors.primary,
-              bottom: insets.bottom + Spacing.lg,
-            },
-            pressed && { transform: [{ scale: 0.96 }] },
-          ]}
-          accessibilityLabel={t('channel_create.new_post')}
-        >
-          <Ionicons name="create-outline" size={22} color={colors.onPrimary} />
-        </Pressable>
-      ) : null}
-
-      {/* New post composer */}
-      <SheetModal
-        visible={composerOpen}
-        onRequestClose={() => setComposerOpen(false)}
-      >
-        <View style={styles.postComposerOverlay}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setComposerOpen(false)} />
-          <KeyboardAvoidingView behavior="padding" style={styles.postComposerKav}>
-            <View
-              style={[
-                styles.postComposerSheet,
-                {
-                  borderColor: colors.border,
-                  paddingBottom: Math.max(insets.bottom, Spacing.md),
-                },
-              ]}
-            >
-              <SheetGlass color={colors.surfaceElevated} />
-              <View style={styles.postComposerHeader}>
-                <Text style={[styles.postComposerTitle, { color: colors.text }]}>
-                  {t('channel_create.new_post')}
-                </Text>
-                <Pressable onPress={() => setComposerOpen(false)} hitSlop={10}>
-                  <Ionicons name="close" size={22} color={colors.text} />
-                </Pressable>
-              </View>
-
-              {/* Post type picker */}
-              <SheetScroll
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.postKindRow}
-              >
-                {(
-                  [
-                    ['text', 'text', t('channel_post.kind_text')],
-                    ['image', 'image', t('channel_post.kind_image')],
-                    ['video', 'videocam', t('channel_post.kind_video')],
-                    ['game', 'game-controller', t('channel_post.kind_game')],
-                    ['live', 'radio', t('channel_post.kind_live')],
-                    ['voice', 'mic', t('channel_post.kind_voice')],
-                  ] as const
-                ).map(([kind, icon, label]) => {
-                  const active = postKind === kind;
-                  return (
-                    <Pressable
-                      key={kind}
-                      onPress={() => setPostKind(kind)}
-                      style={[
-                        styles.postKindChip,
-                        {
-                          borderColor: active ? colors.primary : colors.border,
-                          backgroundColor: active ? `${colors.primary}14` : colors.surfaceMuted,
-                        },
-                      ]}
-                    >
-                      <Ionicons
-                        name={icon}
-                        size={16}
-                        color={active ? colors.primary : colors.textSecondary}
-                      />
-                      <Text
-                        style={[
-                          styles.postKindText,
-                          { color: active ? colors.primary : colors.textSecondary },
-                        ]}
-                      >
-                        {label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </SheetScroll>
-
-
-              {(postKind === 'live' || postKind === 'voice') && channel ? (
-                <Pressable
-                  onPress={() => {
-                    setComposerOpen(false);
-                    router.push(`/live/setup?channel=${channel.id}`);
-                  }}
-                  style={[styles.hangoutLaunch, { backgroundColor: `${colors.primary}14`, borderColor: colors.primary }]}
-                >
-                  <Ionicons
-                    name={postKind === 'live' ? 'radio' : 'mic'}
-                    size={18}
-                    color={colors.primary}
-                  />
-                  <Text style={[styles.hangoutLaunchText, { color: colors.primary }]}>
-                    {postKind === 'live'
-                      ? t('channel_post.open_live')
-                      : t('channel_post.open_voice')}
-                  </Text>
-                  <Ionicons name="arrow-forward" size={16} color={colors.primary} />
-                </Pressable>
-              ) : null}
-
-              {postMention && postMatches.length ? (
-                <MentionPopover
-                  people={postMatches}
-                  onPick={(p) => {
-                    setPostDraft(insertMention(postDraft, postMention, p.username));
-                    setPostCursor(null);
-                  }}
+                  url={channel.avatarUri}
+                  name={channel.name}
+                  handle={channel.handle}
+                  size={40}
                 />
+              }
+              name={channel.name}
+              badge={
+                <>
+                  <VerificationBadge kind={badgeKind(channel)} size={15} interactive={false} />
+                  {isFollowing && !notifEnabled ? <Ionicons name="volume-mute" size={14} color={colors.textMuted} /> : null}
+                </>
+              }
+              status={t('channel.members', { count: formatCount(channel.members) })}
+              onPeer={() => router.push(`/channel-info/${channel.id}`)}
+              peerLabel={`${channel.name}. ${t('channel.info_title')}`}
+            >
+              {manageOk ? (
+                <HeaderAction icon="settings-outline" label={t('channel_settings.title')} onPress={() => router.push(`/channel/settings/${channel.id}`)} />
               ) : null}
-              <TextInput
-                value={postDraft}
-                onChangeText={setPostDraft}
-                onSelectionChange={(e) => setPostCursor(e.nativeEvent.selection.end)}
-                placeholder={
-                  postKind === 'game'
-                    ? t('channel_post.game_caption')
-                    : postKind === 'live'
-                      ? t('channel_post.live_caption')
-                      : postKind === 'voice'
-                        ? t('channel_post.voice_caption')
-                        : t('channel_create.post_placeholder')
-                }
-                placeholderTextColor={colors.textMuted}
-                multiline
-                autoFocus
-                style={[
-                  styles.postComposerInput,
-                  { color: colors.text, backgroundColor: colors.surfaceMuted },
-                ]}
-              />
+              <HeaderAction icon="ellipsis-vertical" label={t('common.more')} onPress={() => setShowMoreMenu(true)} />
+            </ThreadHeader>
+          )
+        }
+        first={query ? null : <ChannelIntro channel={channel} />}
+        empty={
+          query && bubbles.length === 0 ? (
+            // There is no search on the server: what is not loaded is not
+            // looked at, and it is said instead of implying the post is gone.
+            <EmptyState icon="search-outline" title={t('chat.search_empty_title')} description={t('channel.search_scope')} />
+          ) : null
+        }
+        bar={
+          publishOk ? (
+            <ThreadComposer
+              inputRef={fieldRef}
+              value={postDraft}
+              onChange={setPostDraft}
+              onCursor={setPostCursor}
+              onSend={sendDraft}
+              ready={!!postDraft.trim() || !!editingPost?.mediaUri}
+              placeholder={t('channel.write')}
+              onAttach={editingPost ? undefined : () => setAttaching((on) => !on)}
+              attaching={attaching}
+              onCamera={editingPost ? undefined : () => void fromCamera()}
+              editing={editingPost ? leaveEditing : undefined}
+              above={
+                postMention && postMatches.length ? (
+                  <MentionPopover
+                    people={postMatches}
+                    onPick={(p) => {
+                      setPostDraft(insertMention(postDraft, postMention, p.username));
+                      setPostCursor(null);
+                    }}
+                  />
+                ) : attaching ? (
+                  <AttachTiles
+                    tiles={[
+                      { key: 'gallery', icon: 'images', label: t('channel_post.gallery'), color: '#EC4899' },
+                      { key: 'live', icon: 'radio', label: t('channel_post.kind_live'), color: colors.danger },
+                      { key: 'voice', icon: 'mic', label: t('channel_post.kind_voice'), color: '#8B5CF6' },
+                      { key: 'game', icon: 'game-controller', label: t('channel_post.kind_game'), color: '#22C55E' },
+                    ]}
+                    onPick={attach}
+                  />
+                ) : also.apps.length > 0 && postDraft.trim() && !editingPost ? (
+                  <View style={styles.also}>
+                    <Frost color={chat.inputBg || colors.surface} dark={isDark} />
+                    <AlsoToChips to={also} />
+                  </View>
+                ) : null
+              }
+            />
+          ) : (
+            <View style={styles.followBar}>
               <Pressable
-                onPress={async () => {
-                  if (!channel) return;
-                  const needsText = postKind === 'text' || postKind === 'game';
-                  if (needsText && !postDraft.trim()) return;
-
-                  const defaults: Record<string, string> = {
-                    image: t('channel_post.default_image'),
-                    video: t('channel_post.default_video'),
-                    live: t('channel_post.default_live'),
-                    voice: t('channel_post.default_voice'),
-                    game: t('channel_post.default_game'),
-                  };
-
-                  let mediaUri: string | undefined;
-                  if (postKind === 'image' || postKind === 'video') {
-                    const picked = await ImagePicker.launchImageLibraryAsync({
-                      mediaTypes: postKind === 'video' ? ['videos'] : ['images'],
-                      quality: 0.85,
-                    });
-                    if (picked.canceled || !picked.assets?.[0]) return;
-                    const asset = picked.assets[0];
-                    try {
-                      const uploaded = await uploadMedia({
-                        uri: asset.uri,
-                        mimeType:
-                          asset.mimeType ??
-                          (postKind === 'video' ? 'video/mp4' : 'image/jpeg'),
-                        width: asset.width,
-                        height: asset.height,
-                      });
-                      // Keep API-relative path for createPost; UI resolves via mediaFileURL.
-                      mediaUri = uploaded.url;
-                    } catch {
-                      // Fall back to local preview so the post still lands in UI.
-                      mediaUri = asset.uri;
-                    }
-                  }
-
-                  const input: AddPostInput = {
-                    text: postDraft.trim() || defaults[postKind] || t('channel_create.post_placeholder'),
-                    type: postKind,
-                    mediaUri,
-                    gameKind: postKind === 'game' ? ('two_truths' as const) : undefined,
-                    gamePayload:
-                      postKind === 'game' && meId
-                        ? {
-                            kind: 'game',
-                            game: GAME_ID,
-                            action: 'start',
-                            seed: newSeed(),
-                            maxRounds: MAX_ROUNDS,
-                            playerId: meId,
-                            playerIds: [meId],
-                          }
-                        : undefined,
-                  };
-                  let post: ChannelPost | undefined;
-                  if (postKind === 'game') {
-                    try {
-                      await publishChannelPost(channel.id, input);
-                    } catch {
-                      mutationFailed();
-                      return;
-                    }
-                  } else {
-                    post = addChannelPost(channel.id, input);
-                  }
-                  if (post || postKind === 'game') {
-                    if (post) setPosts((prev) => [post, ...prev]);
-                    setPostDraft('');
-                    setPostKind('text');
-                    setComposerOpen(false);
-                    if (postKind === 'live' || postKind === 'voice') {
-                      // The post is the announcement; this is the broadcast.
-                      // `isLive` and `liveViewers` used to be written here and
-                      // nowhere else — the server never saw them and the
-                      // server's own reply wiped them a round trip later.
-                      router.push(
-                        `/live/setup?channel=${channel.id}&title=${encodeURIComponent(postDraft.trim())}`,
-                      );
-                    }
-                  }
-                }}
-                disabled={
-                  ((postKind === 'text' || postKind === 'game') && !postDraft.trim()) ||
-                  (postKind === 'game' && !meId)
-                }
-                style={[
-                  styles.postComposerSend,
-                  {
-                    backgroundColor:
-                      (postKind !== 'text' && postKind !== 'game') || postDraft.trim()
-                        ? postKind === 'live'
-                          ? '#EF4444'
-                          : colors.primary
-                        : colors.surfaceMuted,
-                  },
-                ]}
+                onPress={isFollowing ? () => setNotifEnabled(!notifEnabled) : handleFollowPress}
+                style={({ pressed }) => [styles.followWide, !isFollowing && { backgroundColor: colors.primary }, pressed && { opacity: 0.8 }]}
+                accessibilityRole="button"
               >
-                <Text
-                  style={{
-                    ...Typography.bodyStrong,
-                    color:
-                      (postKind !== 'text' && postKind !== 'game') || postDraft.trim()
-                        ? colors.onPrimary
-                        : colors.textMuted,
-                  }}
-                >
-                  {postKind === 'live'
-                    ? t('channel_post.go_live')
-                    : postKind === 'voice'
-                      ? t('channel_post.start_voice')
-                      : t('channel_create.publish_post')}
+                {isFollowing ? <Frost color={chat.inputBg || colors.surface} dark={isDark} /> : null}
+                <Ionicons
+                  name={!isFollowing ? 'add' : notifEnabled ? 'notifications-off-outline' : 'notifications-outline'}
+                  size={20}
+                  color={isFollowing ? colors.text : colors.onPrimary}
+                />
+                <Text style={[Typography.bodyStrong, { color: isFollowing ? colors.text : colors.onPrimary }]}>
+                  {!isFollowing ? t('discover.follow') : t(notifEnabled ? 'channel.notif_turn_off' : 'channel.notif_turn_on')}
                 </Text>
               </Pressable>
             </View>
-          </KeyboardAvoidingView>
-        </View>
-      </SheetModal>
-
-      {/* Premium reaction tray */}
-      <ReactionTray
-        visible={!!actionPost}
-        activeEmoji={actionPost?.myReaction}
-        emojis={QUICK_REACTIONS}
-        anchor={actionBarPosition ? { ...actionBarStyle, width: actionBarWidth } : null}
-        onSelect={handleReaction}
-        onComment={() => actionPostId && openCommentSheet(actionPostId)}
-        onForward={() => {
-          const post = actionPost;
-          closeActionBar();
-          if (post) setForwardPost(post);
-        }}
-        onClose={closeActionBar}
-        commentLabel={t('channel.comment')}
-        forwardLabel={t('chat.forward')}
+          )
+        }
       />
+
+      {menu ? (
+        <ThreadMenu
+          target={menu}
+          parts={partsOf(menu.msg)}
+          items={menuItems}
+          reactions={menuPost ? pillsOf(menuPost) : undefined}
+          onReact={menuPost && reactOk ? (emoji) => reactToPost(menuPost.id, emoji) : undefined}
+          onClose={() => setMenu(null)}
+          named={team.size > 1}
+          wide
+        />
+      ) : null}
+
+      {picked ? (
+        <MediaEditor
+          asset={picked}
+          mode="send"
+          limits={false}
+          onCaption={setPickedCaption}
+          extra={also.apps.length > 0 ? <AlsoToChips to={also} /> : null}
+          onCancel={() => setPicked(null)}
+          onDone={mediaReady}
+        />
+      ) : null}
 
       {/* ── Comment sheet ───────────────────────────────────────────────── */}
       <SheetModal
@@ -1748,128 +1547,41 @@ export default function ChannelScreen() {
         </View>
       </Modal>
 
-      {/* More menu */}
-      <Modal
-        transparent
-        animationType="fade"
+      <ActionSheet
         visible={showMoreMenu}
-        onRequestClose={() => setShowMoreMenu(false)}
-      >
-        <View style={styles.bottomOverlay}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowMoreMenu(false)} />
-          <View style={[styles.moreMenu, { borderColor: colors.border }]}>
-            <SheetGlass color={colors.surface} />
-            {channel ? (
-              <Pressable
-                onPress={() => {
-                  setShowMoreMenu(false);
-                  // Our own link: it opens this channel in the app, never a browser (#349).
-                  void Clipboard.setStringAsync(officialLinkUrl({ type: 'channel', id: channel.id })).then(() =>
-                    showToast(t('channel.link_copied'), 'success'),
-                  );
-                }}
-                style={[styles.moreItem, { borderBottomColor: colors.divider }]}
-                accessibilityRole="button"
-              >
-                <Text style={[styles.moreItemText, { color: colors.text }]}>{t('channel.copy_link')}</Text>
-              </Pressable>
-            ) : null}
-            {isFollowing ? (
-              <Pressable
-                onPress={() => {
-                  setNotifEnabled(!notifEnabled);
-                  setShowMoreMenu(false);
-                }}
-                style={[styles.moreItem, { borderBottomColor: colors.divider }]}
-                accessibilityRole="switch"
-                accessibilityState={{ checked: notifEnabled }}
-              >
-                <Text style={[styles.moreItemText, { color: colors.text }]}>
-                  {notifEnabled ? t('channel.notif_turn_off') : t('channel.notif_turn_on')}
-                </Text>
-              </Pressable>
-            ) : null}
-            {isFollowing ? (
-              <Pressable
-                onPress={handleUnfollow}
-                style={[styles.moreItem, { borderBottomColor: colors.divider }]}
-              >
-                <Text style={[styles.moreItemText, { color: colors.danger }]}>
-                  {t('channel.unfollow')}
-                </Text>
-              </Pressable>
-            ) : null}
-            <Pressable onPress={() => setShowMoreMenu(false)} style={styles.moreItem}>
-              <Text style={[styles.moreItemText, { color: colors.text }]}>
-                {t('profile.cancel')}
-              </Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Channel info sheet */}
-      <SheetModal
-        visible={showInfo}
-        onRequestClose={() => setShowInfo(false)}
-      >
-        <View style={[styles.infoOverlay, { paddingBottom: insets.bottom + Spacing.sm }]}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowInfo(false)} />
-          <View style={[styles.infoSheet, { borderColor: colors.border }]}>
-            <SheetGlass color={colors.surfaceElevated} />
-            <View style={styles.infoHeader}>
-              <Text style={[styles.infoTitle, { color: colors.text }]}>{t('channel.info_title')}</Text>
-              <Pressable onPress={() => setShowInfo(false)} hitSlop={10}>
-                <Ionicons name="close" size={20} color={colors.textMuted} />
-              </Pressable>
-            </View>
-            <View style={styles.infoProfile}>
-              <ChannelLogo
-              url={channel.avatarUri}
-              name={channel.name}
-              handle={channel.handle}
-              size={56}
-              style={[styles.infoAvatar, { backgroundColor: colors.surfaceMuted }]}
-            />
-              <View style={styles.infoMeta}>
-                <View style={styles.infoNameRow}>
-                  <Text style={[styles.infoName, { color: colors.text }]} numberOfLines={1}>
-                    {channel.name}
-                  </Text>
-                  <VerificationBadge kind={badgeKind(channel)} name={channel.name} size={17} />
-                </View>
-                <Text style={[styles.infoHandle, { color: colors.textSecondary }]}>{channel.handle}</Text>
-              </View>
-            </View>
-            <View style={styles.infoStats}>
-              <InfoStat label={t('channel.stats_media')} value={formatCount(mediaCount)} />
-              <InfoStat label={t('channel.stats_followers')} value={formatCount(channel.members)} />
-              <InfoStat label={t('channel.stats_comments')} value={formatCount(commentCount)} />
-            </View>
-            <View style={styles.infoSection}>
-              <Text style={[styles.infoSectionTitle, { color: colors.textSecondary }]}>
-                {t('channel.bio')}
-              </Text>
-              <Text style={[styles.infoSectionText, { color: colors.text }]}>
-                {channel.description}
-              </Text>
-            </View>
-            <View style={styles.infoSection}>
-              <Text style={[styles.infoSectionTitle, { color: colors.textSecondary }]}>
-                {t('channel.rules')}
-              </Text>
-              <View style={styles.rulesList}>
-                {rules.map((rule) => (
-                  <View key={rule} style={styles.ruleRow}>
-                    <View style={[styles.ruleDot, { backgroundColor: colors.primary }]} />
-                    <Text style={[styles.ruleText, { color: colors.text }]}>{rule}</Text>
-                  </View>
-                ))}
-              </View>
-            </View>
-          </View>
-        </View>
-      </SheetModal>
+        title={channel.name}
+        onClose={() => setShowMoreMenu(false)}
+        onPick={(key) => {
+          setShowMoreMenu(false);
+          if (key === 'search') setSearchOpen(true);
+          if (key === 'info') router.push(`/channel-info/${channel.id}`);
+          if (key === 'settings') router.push(`/channel/settings/${channel.id}`);
+          if (key === 'notify') setNotifEnabled(!notifEnabled);
+          if (key === 'unfollow') handleUnfollow();
+          // Our own link: it opens this channel in the app, never a browser (#349).
+          if (key === 'link') {
+            void Clipboard.setStringAsync(officialLinkUrl({ type: 'channel', id: channel.id })).then(() =>
+              showToast(t('channel.link_copied'), 'success'),
+            );
+          }
+        }}
+        actions={[
+          { key: 'info', icon: 'information-circle-outline', label: t('channel.info_title') },
+          { key: 'search', icon: 'search-outline', label: t('channel.search_posts') },
+          { key: 'link', icon: 'link-outline', label: t('channel.copy_link') },
+          ...(isFollowing
+            ? [
+                {
+                  key: 'notify' as const,
+                  icon: notifEnabled ? ('notifications-off-outline' as const) : ('notifications-outline' as const),
+                  label: t(notifEnabled ? 'channel.notif_turn_off' : 'channel.notif_turn_on'),
+                },
+              ]
+            : []),
+          ...(manageOk ? [{ key: 'settings' as const, icon: 'settings-outline' as const, label: t('channel_settings.title') }] : []),
+          ...(isFollowing ? [{ key: 'unfollow' as const, icon: 'exit-outline' as const, label: t('channel.unfollow'), danger: true }] : []),
+        ]}
+      />
 
       {gameOpen ? (
         <GameRoom
@@ -1891,12 +1603,12 @@ export default function ChannelScreen() {
           }}
           chat={[]}
           onSendText={(text) => {
-            if (channel) addChannelPost(channel.id, { text, type: 'text' });
+            publishInChannel(channel.id, { text, type: 'text', apps: [] });
           }}
           onShareScore={
             publishOk
               ? (text) => {
-                  if (channel) addChannelPost(channel.id, { text, type: 'text' });
+                  publishInChannel(channel.id, { text, type: 'text', apps: [] });
                 }
               : undefined
           }
@@ -1916,10 +1628,15 @@ export default function ChannelScreen() {
           items={viewerItems}
           startIndex={viewerAt}
           onClose={() => setViewerAt(null)}
-          // Reply and forward live in the chat composer, which a channel
-          // does not have. Closing is the honest action for both here until
-          // sharing lands.
-          onReply={() => setViewerAt(null)}
+          // A post is answered in its comments.
+          onReply={
+            commentsOk
+              ? (postId) => {
+                  setViewerAt(null);
+                  openCommentSheet(postId);
+                }
+              : undefined
+          }
           onForward={(postId) => {
             const post = orderedPosts.find((p) => p.id === postId);
             setViewerAt(null);
@@ -1936,238 +1653,8 @@ export default function ChannelScreen() {
         onAction={runMemberAction}
         onClose={() => setSheetPerson(null)}
       />
-    </SafeAreaView>
+    </>
     </MentionContext.Provider>
-  );
-}
-
-// ── Post card ───────────────────────────────────────────────────────────────────
-function Post({
-  post,
-  channelId,
-  onLongPress,
-  onOpenComments,
-  onOpenMedia,
-  onOpenGame,
-  onManage,
-}: {
-  post: ChannelPost;
-  channelId: string;
-  onLongPress: (event: GestureResponderEvent) => void;
-  onOpenComments: () => void;
-  onOpenMedia?: (post: ChannelPost) => void;
-  onOpenGame?: () => void;
-  /** Absent when the viewer may not edit or delete this post. */
-  onManage?: () => void;
-}) {
-  const { colors, card, layout } = useTheme();
-  const mentions = useContext(MentionContext);
-  const reactions = post.reactions ?? [];
-  const commentCount = post.commentCount ?? countComments(post.comments ?? []);
-  const kind = post.type ?? (post.mediaUri ? 'image' : 'text');
-  const mediaUri = post.mediaUri ? mediaFileURL(post.mediaUri) : undefined;
-  // What is actually on air for this channel, if anything. Subscribed rather
-  // than read once: the count moves while the card is on screen.
-  const lives = useRunningLives();
-  const spot = useSpot(photoKey(post.id), 0);
-  const liveNow = kind === 'live' || kind === 'voice'
-    ? lives.find((l) => l.channel_id === channelId)
-    : undefined;
-
-  return (
-    <Pressable
-      onLongPress={onLongPress}
-      delayLongPress={220}
-      style={({ pressed }) => [
-        styles.postCard,
-        {
-          backgroundColor: card,
-          borderColor: colors.border,
-          shadowColor: '#0B1020',
-        },
-        // Android draws elevation through a see-through card as a dark band.
-        isLiquidLayout(layout) && { elevation: 0, shadowOpacity: 0 },
-        pressed && { opacity: 0.94, transform: [{ scale: 0.995 }] },
-      ]}
-    >
-      {/* Only for those who may act on it. A button that opens a menu of
-          things the server refuses is worse than no button. */}
-      {onManage ? (
-        <Pressable onPress={onManage} hitSlop={8} style={styles.postManage}>
-          <Ionicons name="ellipsis-horizontal" size={18} color={colors.textMuted} />
-        </Pressable>
-      ) : null}
-
-      {mediaUri && (kind === 'image' || kind === 'video') ? (
-        <Pressable
-          ref={spot}
-          style={styles.postMediaWrap}
-          onPress={() => onOpenMedia?.(post)}
-          accessibilityRole="imagebutton"
-          accessibilityLabel={t('chat_media.open_item')}
-        >
-          {/* Through the cache: /api/media/:id/file is authenticated and
-              expo-image cannot attach the header, so every post image came
-              back 401 and rendered as an empty box. */}
-          <CachedImage
-            url={mediaUri}
-            style={[styles.postMedia, { backgroundColor: colors.surfaceMuted }]}
-            contentFit="cover"
-          />
-          {/* A video showed its cover and a badge and nothing happened on
-              tap — the badge promised a player there was none of. It opens
-              the same viewer the chat uses, which already handles streaming
-              and the authenticated fetch. */}
-          {kind === 'video' ? (
-            <View style={styles.mediaBadge}>
-              <Ionicons name="play" size={14} color="#FFF" />
-            </View>
-          ) : null}
-        </Pressable>
-      ) : null}
-
-      {kind === 'game' ? (
-        <Pressable
-          onPress={post.gamePayload && !isLegacyGamePayload(post.gamePayload) ? onOpenGame : undefined}
-          disabled={!post.gamePayload || isLegacyGamePayload(post.gamePayload)}
-          style={[styles.specialCard, { backgroundColor: `${colors.primary}12`, borderColor: colors.primary }]}
-        >
-          <View style={[styles.specialIcon, { backgroundColor: colors.primary }]}>
-            <Ionicons name="game-controller" size={20} color={colors.onPrimary} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.specialTitle, { color: colors.text }]}>
-              {t('channel_post.kind_game')} · {t('game.title')}
-            </Text>
-            <Text style={[styles.specialHint, { color: colors.textSecondary }]}>
-              {isLegacyGamePayload(post.gamePayload)
-                ? t('game.legacy')
-                : post.gamePayload
-                  ? t('channel_post.tap_join')
-                  : t('game.channels_unsupported')}
-            </Text>
-          </View>
-          {post.gamePayload && !isLegacyGamePayload(post.gamePayload) ? (
-            <Ionicons name="play-circle" size={28} color={colors.primary} />
-          ) : null}
-        </Pressable>
-      ) : null}
-
-      {kind === 'live' || kind === 'voice' ? (
-        <Pressable
-          onPress={() => {
-            // A post is a record; the broadcast is the thing. Tapping opens
-            // the one that is actually on air, and says so when there is
-            // none — the card used to open a room that had never existed.
-            if (!liveNow) {
-              appAlert(t('channel_post.kind_live'), t('live.ended_already'));
-              return;
-            }
-            router.push(`/live/${liveNow.id}`);
-          }}
-          style={[
-            styles.specialCard,
-            {
-              backgroundColor: kind === 'live' ? 'rgba(239,68,68,0.1)' : `${colors.primary}12`,
-              borderColor: kind === 'live' ? '#EF4444' : colors.primary,
-              opacity: liveNow ? 1 : 0.6,
-            },
-          ]}
-        >
-          <View
-            style={[
-              styles.specialIcon,
-              { backgroundColor: kind === 'live' ? '#EF4444' : colors.primary },
-            ]}
-          >
-            <Ionicons name={kind === 'live' ? 'radio' : 'mic'} size={20} color="#FFF" />
-          </View>
-          <View style={{ flex: 1 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              {liveNow ? (
-                <View style={styles.liveMini}>
-                  <View style={styles.liveMiniDot} />
-                  <Text style={styles.liveMiniText}>{t('live.badge')}</Text>
-                </View>
-              ) : null}
-              <Text style={[styles.specialTitle, { color: colors.text }]}>
-                {kind === 'live' ? t('channel_post.kind_live') : t('channel_post.kind_voice')}
-              </Text>
-            </View>
-            <Text style={[styles.specialHint, { color: colors.textSecondary }]}>
-              {/* A real count, from rows the server holds. `liveViewers` was a
-                  number the composer wrote onto its own optimistic post; it
-                  reached no server and survived exactly one round trip. */}
-              {liveNow
-                ? t('live.watching', { count: liveNow.viewers })
-                : t('live.ended_already')}
-            </Text>
-          </View>
-          <Ionicons
-            name="enter-outline"
-            size={22}
-            color={kind === 'live' ? '#EF4444' : colors.primary}
-          />
-        </Pressable>
-      ) : null}
-
-      <View style={styles.postBody}>
-        <MentionText
-          text={post.text}
-          usernames={mentions.usernames}
-          onMentionPress={mentions.onPress}
-          mentionColor={colors.primary}
-          style={[styles.postText, { color: colors.text }]}
-        />
-        <PostLinkCard post={post} />
-
-        {reactions.length > 0 ? (
-          <View style={styles.reactionRow}>
-            {reactions.map((reaction) => {
-              const active = (post.myReactions ?? (post.myReaction ? [post.myReaction] : [])).includes(reaction.emoji);
-              return (
-                <View
-                  key={reaction.emoji}
-                  style={[
-                    styles.reactionPill,
-                    {
-                      backgroundColor: active ? `${colors.primary}18` : colors.surfaceMuted,
-                      borderColor: active ? colors.primary : colors.border,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.reactionText,
-                      { color: active ? colors.primary : colors.text },
-                    ]}
-                  >
-                    {reaction.emoji} {formatCount(reaction.count)}
-                  </Text>
-                </View>
-              );
-            })}
-          </View>
-        ) : null}
-
-        <View style={[styles.postFoot, { borderTopColor: colors.divider }]}>
-          <View style={styles.postFootItem}>
-            <Ionicons name="eye-outline" size={14} color={colors.textMuted} />
-            <Text style={[styles.postViews, { color: colors.textMuted }]}>
-              {formatCount(post.views)}
-            </Text>
-          </View>
-          <Pressable onPress={onOpenComments} style={styles.postFootItem} hitSlop={6}>
-            <Ionicons name="chatbubble-ellipses-outline" size={14} color={colors.textMuted} />
-            <Text style={[styles.postViews, { color: colors.textMuted }]}>
-              {formatCount(commentCount)}
-            </Text>
-          </Pressable>
-          <View style={styles.postFootSpacer} />
-          <Text style={[styles.postTime, { color: colors.textMuted }]}>{post.timestamp}</Text>
-        </View>
-      </View>
-    </Pressable>
   );
 }
 
@@ -2394,149 +1881,26 @@ function CommentRow({
   );
 }
 
-// ── Info stat ───────────────────────────────────────────────────────────────────
-function InfoStat({ label, value }: { label: string; value: string }) {
-  const { colors } = useTheme();
-  return (
-    <View style={[styles.infoStat, { borderColor: colors.border, backgroundColor: colors.surfaceMuted }]}>
-      <Text style={[styles.infoStatValue, { color: colors.text }]}>{value}</Text>
-      <Text style={[styles.infoStatLabel, { color: colors.textSecondary }]}>{label}</Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   safe: { flex: 1 },
+  also: { marginHorizontal: Spacing.sm, marginBottom: Spacing.xs, padding: Spacing.sm, borderRadius: Radii.xl, overflow: 'hidden' },
+  followBar: { padding: Spacing.sm },
+  followWide: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.sm,
+    minHeight: 48,
+    borderRadius: Radii.pill,
+    overflow: 'hidden',
+  },
   fallback: { ...Typography.body, padding: Spacing.xl },
 
   // ── Header ──────────────────────────────────────────────────────────────────
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: Radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    flex: 1,
-    marginLeft: Spacing.xs,
-  },
-  headerAvatar: { width: 32, height: 32, borderRadius: Radii.pill },
-  headerText: { flex: 1 },
-  headerNameRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
-  headerName: { ...Typography.bodyStrong, flexShrink: 1 },
-  headerHandle: { ...Typography.micro },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  followBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: Spacing.md,
-    height: 32,
-    borderRadius: Radii.pill,
-    borderWidth: 1.5,
-  },
-  followBtnText: { ...Typography.micro, fontWeight: '700' },
-  moreBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: Radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
 
   // ── List header ─────────────────────────────────────────────────────────────
-  listHeader: { paddingTop: Spacing.md, gap: Spacing.md },
-  hero: {
-    height: 200,
-    borderRadius: Radii.xl + 2,
-    overflow: 'hidden',
-    justifyContent: 'flex-end',
-  },
-  heroScrim: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(11,16,32,0.48)',
-  },
-  heroBottom: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: Spacing.md,
-    padding: Spacing.md,
-  },
-  heroAvatar: {
-    width: 56,
-    height: 56,
-    borderRadius: Radii.lg,
-    borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.55)',
-  },
-  heroMeta: { flex: 1, gap: 2 },
-  heroName: { ...Typography.h3, color: '#FFF', flexShrink: 1 },
-  heroSub: { ...Typography.micro, color: 'rgba(255,255,255,0.78)' },
-  heroDesc: { ...Typography.caption, color: 'rgba(255,255,255,0.9)', marginTop: 2 },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
-  name: { ...Typography.h2, fontSize: 20, flexShrink: 1 },
-  handle: { ...Typography.caption },
-  statsStrip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: Radii.xl,
-    borderWidth: 1,
-    paddingVertical: Spacing.md,
-  },
-  statCell: { flex: 1, alignItems: 'center', gap: 2 },
-  statValue: { ...Typography.bodyStrong, fontSize: 16 },
-  statLabel: { ...Typography.micro },
-  statSep: { width: 1, height: 28 },
-  adminNote: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingVertical: Spacing.sm + 2,
-    paddingHorizontal: Spacing.md,
-    borderRadius: Radii.lg,
-    borderWidth: 1,
-  },
-  adminNoteText: { ...Typography.caption, flex: 1 },
-  postsHeader: {
-    ...Typography.micro,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.8,
-    marginTop: Spacing.xs,
-  },
-  headerAvatarRing: {
-    width: 40,
-    height: 40,
-    borderRadius: Radii.pill,
-    borderWidth: 1.5,
-    padding: 1.5,
-    overflow: 'hidden',
-  },
 
   // ── Post card ────────────────────────────────────────────────────────────────
-  postCard: {
-    borderRadius: Radii.xl,
-    borderWidth: 1,
-    overflow: 'hidden',
-    marginBottom: Spacing.md,
-    shadowOpacity: 0.06,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 2,
-  },
-  postManage: { position: 'absolute', top: 10, right: 10, zIndex: 2, padding: 4 },
   postSearch: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2548,135 +1912,7 @@ const styles = StyleSheet.create({
     borderRadius: Radii.pill,
   },
   postSearchInput: { flex: 1, ...Typography.body, fontSize: 15, padding: 0 },
-  postSearchHint: { ...Typography.caption, marginHorizontal: Spacing.lg, marginBottom: Spacing.sm },
-  postMediaWrap: { width: '100%', height: 200 },
-  postMedia: { width: '100%', height: '100%' },
-  mediaBadge: {
-    position: 'absolute',
-    left: 12,
-    bottom: 12,
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  specialCard: {
-    margin: Spacing.md,
-    marginBottom: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.md,
-    padding: Spacing.md,
-    borderRadius: Radii.lg,
-    borderWidth: 1.5,
-  },
-  specialIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  specialTitle: { ...Typography.bodyStrong, fontSize: 14 },
-  specialHint: { ...Typography.caption, marginTop: 2 },
-  liveMini: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: Radii.pill,
-    backgroundColor: '#EF4444',
-  },
-  liveMiniDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: '#FFF' },
-  liveMiniText: { ...Typography.micro, color: '#FFF', fontWeight: '800', fontSize: 9 },
-  postBody: { padding: Spacing.md, gap: Spacing.sm },
-  postText: { ...Typography.body, lineHeight: 22 },
-  postKindRow: { gap: Spacing.sm, paddingBottom: 2 },
-  postKindChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: Radii.pill,
-    borderWidth: 1.5,
-  },
-  postKindText: { ...Typography.micro, fontWeight: '700' },
-  hangoutLaunch: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    padding: Spacing.md,
-    borderRadius: Radii.lg,
-    borderWidth: 1.5,
-  },
-  hangoutLaunchText: { ...Typography.bodyStrong, fontSize: 14, flex: 1 },
-  reactionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.xs },
-  reactionPill: {
-    borderRadius: Radii.pill,
-    borderWidth: 1,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 5,
-  },
-  reactionText: { ...Typography.micro, fontWeight: '700' },
-  postFoot: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.md,
-    marginTop: 2,
-    paddingTop: Spacing.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  postFootItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  postFootSpacer: { flex: 1 },
-  postViews: { ...Typography.micro },
-  postTime: { ...Typography.micro },
 
-  postFab: {
-    position: 'absolute',
-    right: Spacing.lg,
-    width: 56,
-    height: 56,
-    borderRadius: Radii.lg + 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...Shadows.md,
-  },
-  postComposerOverlay: {
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  postComposerKav: { width: '100%', justifyContent: 'flex-end' },
-  postComposerSheet: {
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    borderTopWidth: 1,
-    padding: Spacing.lg,
-    gap: Spacing.md,
-    overflow: 'hidden',
-  },
-  postComposerHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  postComposerTitle: { ...Typography.h3, fontSize: 17 },
-  postComposerInput: {
-    ...Typography.body,
-    minHeight: 120,
-    borderRadius: Radii.lg,
-    padding: Spacing.md,
-    textAlignVertical: 'top',
-  },
-  postComposerSend: {
-    minHeight: 48,
-    borderRadius: Radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
 
   // ── Comment sheet ────────────────────────────────────────────────────────────
   commentOverlay: {
@@ -2718,13 +1954,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'baseline',
     gap: Spacing.sm,
-  },
-  commentHeaderIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: Radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   commentSheetTitle: { ...Typography.bodyStrong, fontSize: 16 },
   commentSheetCount: { ...Typography.caption },
@@ -2845,7 +2074,6 @@ const styles = StyleSheet.create({
     paddingLeft: 4,
   },
   commentTime: { ...Typography.micro },
-  commentPending: { ...Typography.micro },
   commentReply: { ...Typography.micro, fontWeight: '700' },
   metaAction: { flexDirection: 'row', alignItems: 'center' },
   commentLikeCount: { ...Typography.micro, fontWeight: '600' },
@@ -2917,7 +2145,6 @@ const styles = StyleSheet.create({
   },
   identityDotText: { fontSize: 9, fontWeight: '800', color: '#FFF' },
   identityLabel: { ...Typography.micro, fontWeight: '700', fontSize: 11 },
-  identityHint: { ...Typography.micro, flex: 1, fontSize: 10 },
   composer: {
     flexDirection: 'row',
     alignItems: 'flex-end',
@@ -2953,7 +2180,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 1,
   },
-  composerPost: { ...Typography.label },
 
   // ── Notification prompt ──────────────────────────────────────────────────────
   dimOverlay: {
@@ -2993,68 +2219,6 @@ const styles = StyleSheet.create({
   promptBtnText: { ...Typography.label },
 
   // ── More menu ────────────────────────────────────────────────────────────────
-  bottomOverlay: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    paddingHorizontal: Spacing.lg,
-    paddingBottom: Spacing.xl,
-    backgroundColor: 'rgba(0,0,0,0.3)',
-  },
-  moreMenu: {
-    borderRadius: Radii.xl,
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  moreItem: {
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md + 2,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  moreItemText: { ...Typography.bodyStrong, textAlign: 'center' },
 
   // ── Channel info sheet ───────────────────────────────────────────────────────
-  infoOverlay: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    paddingHorizontal: Spacing.md,
-  },
-  infoSheet: {
-    borderRadius: Radii.xl,
-    borderWidth: 1,
-    padding: Spacing.lg,
-    gap: Spacing.lg,
-    maxHeight: '85%',
-    overflow: 'hidden',
-  },
-  infoHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  infoTitle: { ...Typography.h3 },
-  infoProfile: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
-  infoAvatar: { width: 64, height: 64, borderRadius: Radii.xl },
-  infoMeta: { flex: 1, gap: 4 },
-  infoNameRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
-  infoName: { ...Typography.h2, fontSize: 20, flexShrink: 1 },
-  infoHandle: { ...Typography.caption },
-  infoStats: { flexDirection: 'row', gap: Spacing.sm },
-  infoStat: {
-    flex: 1,
-    borderRadius: Radii.md,
-    borderWidth: 1,
-    paddingVertical: Spacing.md,
-    alignItems: 'center',
-    gap: 3,
-  },
-  infoStatValue: { ...Typography.bodyStrong },
-  infoStatLabel: { ...Typography.micro, textTransform: 'uppercase', letterSpacing: 0.5 },
-  infoSection: { gap: Spacing.sm },
-  infoSectionTitle: {
-    ...Typography.micro,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
-  },
-  infoSectionText: { ...Typography.body, lineHeight: 21 },
-  rulesList: { gap: Spacing.sm },
-  ruleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm },
-  ruleDot: { width: 6, height: 6, borderRadius: Radii.pill, marginTop: 7 },
-  ruleText: { ...Typography.body, lineHeight: 20, flex: 1 },
 });

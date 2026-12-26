@@ -211,6 +211,29 @@ apagadas, ficheiros que ainda estão a ser enviados, e localizações, contactos
 sondagens, eventos, jogos, abanões e piscadelas. Numa seleção, esses ficam e o
 resto segue.
 
+### Enviar a Partir de Outra App
+
+*Enviar para… › ZwoSocial*, em qualquer outra app, abre uma lista como a de
+*Reencaminhar*, com o que foi partilhado no topo e um campo para uma legenda ou
+uma mensagem. É possível marcar até cinco conversas e o estado ao mesmo tempo.
+
+- **Conversas:** fotografias, vídeos, documentos, texto e links, até 30
+  ficheiros. Cada ficheiro é carregado uma só vez, seja qual for o número de
+  conversas, e segue encriptado ponta a ponta como qualquer outro. O limite é o
+  da conversa, 25 MB: um vídeo maior é reduzido primeiro; um documento maior não
+  segue, e a app indica qual foi.
+- **Estado:** abre o editor de estados com até 6 fotografias e vídeos, dos quais
+  3 vídeos, ou com o texto. Nada é publicado antes de ser confirmado no editor.
+- **Figurinhas:** quando todos os ficheiros podem ser figurinhas, a lista também
+  permite usá-los como tal.
+- **Uma conversa exportada do WhatsApp** abre a importação, em vez desta lista.
+- Um pedido de contacto por aceitar e um grupo que não aceita esse tipo de
+  mensagem aparecem na lista, mas não podem ser marcados.
+
+Num iPhone, funciona para um ficheiro aberto com o ZwoSocial ou copiado para ele
+no menu de partilha. Ver
+[a documentação da app](../tech/mobile-rn.md#receber-de-outras-apps).
+
 ---
 
 ## 10. Busca de Mensagens
@@ -274,7 +297,7 @@ Ir para mensagem
 
 O painel tem uma aba GIF entre os emojis e as figurinhas.
 
-- **Do telemóvel.** O ficheiro vai tal como é, a mexer, cifrado com a sua própria chave como uma foto, e com legenda se quiseres. O limite é 10 MB. Os últimos 24 que enviaste ficam em *Os teus GIF*, só neste telemóvel, para enviar outra vez; carrega e segura num para o tirar, e terminar sessão tira-os todos. Um GIF que te mandaram junta-se com *Guardar GIF*, no menu da mensagem.
+- **Do telemóvel.** O ficheiro vai tal como é, a mexer, cifrado com a sua própria chave como uma foto, e com legenda se quiseres. O limite é 10 MB. Os últimos 24 que enviaste ficam em *Os seus GIF*, só neste telemóvel, para enviar outra vez; carrega e segura num para o tirar, e terminar sessão tira-os todos. Um GIF que te mandaram junta-se com *Guardar GIF*, no menu da mensagem.
 - **Da procura.** Os que estão em alta e a procura por palavra, do [KLIPY](https://klipy.com). Só aparece quando o servidor tem uma chave (`KLIPY_API_KEY`, ver [a API](../tech/api.md)). O fornecedor não deixa fazer cópias nem pedir através do nosso servidor, por isso o telemóvel fala diretamente com ele e a mensagem leva a ligação, dentro do corpo cifrado.
 - **Pergunta primeiro.** Antes da primeira procura, e antes de mostrar o primeiro GIF que alguém lá encontrou, a app diz o que o KLIPY recebe (as palavras procuradas e o endereço de rede) e pergunta. *Definições → GIF do KLIPY* volta atrás.
 - **Ligações de outros sítios nunca se carregam.** Só os endereços de ficheiros do próprio fornecedor, por https. Uma ligação para outro lado diria ao dono dela o endereço de rede de quem lê, por isso fica como texto. O mesmo vale para fotos, vídeos, notas de voz, figurinhas e documentos: um ficheiro dentro de uma mensagem só se pede ao nosso servidor. Uma app anterior a isto também mostra a ligação como texto.

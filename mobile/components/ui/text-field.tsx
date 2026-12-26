@@ -95,6 +95,8 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
+    // A browser gives a field a width of its own, wider than half a row.
+    minWidth: 0,
     ...Typography.body,
     paddingVertical: Spacing.md,
   },

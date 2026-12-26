@@ -280,6 +280,27 @@ messages with a view limit (not even their caption, which is not copied either),
 still being sent, and locations, contacts, polls, events, games, nudges and
 winks. In a selection, those stay and the rest go.
 
+### Sending From Another App
+
+*Send to… › ZwoSocial*, in any other app, opens a list like the *Forward* one,
+with what was shared at the top and a field for a caption or a message. Up to
+five chats and the story can be ticked together.
+
+- **Chats:** photos, videos, documents, text and links, up to 30 files. Each
+  file is uploaded once, whatever the number of chats, and goes end-to-end
+  encrypted like any other. The limit is the chat's own, 25 MB: a longer video
+  is made smaller first, a larger document is named and stays behind.
+- **Story:** opens the story editor with up to 6 photos and videos, 3 of them
+  videos, or with the text. Nothing is published before it is confirmed there.
+- **Stickers:** when every file can be one, the list also offers to make
+  stickers of them.
+- **A conversation exported from WhatsApp** opens its import instead.
+- A chat request not yet accepted, and a group that does not take that kind of
+  message, are shown and cannot be ticked.
+
+On an iPhone this works for a file opened or copied to ZwoSocial from the share
+sheet. See [the app's documentation](../tech/mobile-rn.md#receiving-from-other-apps).
+
 ---
 
 ## 10. Message Search

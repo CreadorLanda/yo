@@ -3,6 +3,7 @@
  * mapping is testable; shared by the tab and by a tapped push.
  */
 import type { ServerActivityKind } from '@/data/api/activity';
+import { appRoute, isAppEvent, isShareEvent, parseAppDetail } from '@/data/connected-apps';
 
 /** A mention in a group, found on this device: the server cannot read it. */
 export type LocalActivityKind = 'group_mention';
@@ -29,6 +30,10 @@ export function activityRoute(t: ActivityTarget): string | null {
     case 'story_mention':
     case 'story_reshared':
       return t.story_id ? `/story/${enc(t.story_id)}` : null;
+    // Who reacted, and with what.
+    case 'story_reaction':
+      return t.story_id ? `/story/${enc(t.story_id)}?viewers=1` : null;
+    case 'story_comment':
     case 'story_comment_reply':
     case 'story_comment_mention':
       return t.story_id ? `/story/${enc(t.story_id)}?comments=1` : null;
@@ -78,8 +83,19 @@ export function activityRoute(t: ActivityTarget): string | null {
     case 'new_login':
     case 'credential_changed':
       return '/sessions';
+    // Where it is connected again, or told what to tell.
+    case 'app_event':
+    case 'app_expired': {
+      const app = parseAppDetail(t.detail);
+      return app ? appRoute(app.app) : '/connections';
+    }
   }
   return null;
+}
+
+/** The address of what an entry is about, when it is at another app. */
+export function activityLink(t: ActivityTarget): string | null {
+  return (t.kind === 'app_event' && parseAppDetail(t.detail)?.url) || null;
 }
 
 /** The collaborative stories screen, scrolled to one, or saying why it is gone. */
@@ -105,12 +121,16 @@ const SECURITY_CHANGES = new Set([
 
 /** Kinds nobody in particular did: the line is a sentence of its own. */
 const IMPERSONAL = new Set<string>([
+  'story_recap',
   'story_collab_expiring',
   'game_wanted_anyone',
   'chat_no_contact',
   'anon_invite',
   'new_login',
   'credential_changed',
+  // Only one that cannot be read: the others are told by the app itself.
+  'app_event',
+  'app_expired',
 ]);
 
 export function isImpersonal(kind: ActivityKind | string): boolean {
@@ -123,6 +143,10 @@ export function activityIcon(kind: ActivityKind | string) {
   if (kind.startsWith('game_')) return 'game-controller' as const;
   if (kind.startsWith('story_comment') || kind.startsWith('channel_comment')) return 'chatbubble' as const;
   switch (kind) {
+    case 'story_reaction':
+      return 'heart' as const;
+    case 'story_recap':
+      return 'stats-chart' as const;
     case 'story_mention':
     case 'group_mention':
       return 'at' as const;
@@ -141,19 +165,75 @@ export function activityIcon(kind: ActivityKind | string) {
       return 'shield-checkmark' as const;
     case 'story_collab_expiring':
       return 'time' as const;
+    case 'app_event':
+      return 'link' as const;
+    case 'app_expired':
+      return 'unlink' as const;
   }
   return kind.startsWith('story_') ? ('albums' as const) : ('notifications' as const);
 }
 
+/** Lines that also read of several people, or of the same thing several times. */
+const PLURAL = new Set([
+  'activity.story_reaction',
+  'activity.story_comment',
+  'activity.comment_reply',
+  'activity.comment_mention',
+  'activity.group_mention',
+  'activity.group_mention_unnamed',
+  'activity.collab_contribution',
+  'activity.channel_post',
+  'activity.call_missed',
+  'activity.call_missed_video',
+  'activity.call_missed_in',
+]);
+
+/** Lines about one person, or one place, that count how often instead of how many. */
+const REPEATED = new Set([
+  'activity.channel_post',
+  'activity.group_mention_unnamed',
+  'activity.call_missed',
+  'activity.call_missed_video',
+  'activity.call_missed_in',
+]);
+
 /**
  * i18n key for the line under the name. `where` is the group it happened in,
- * and `detail` the word the server sent with the kind.
+ * and `detail` the word the server sent with the kind. `people` and `times` are
+ * for an entry that stands for many.
  */
 export function activityLabelKey(
   kind: ActivityKind | string,
-  { detail = '', where = '', named = true }: { detail?: string; where?: string; named?: boolean } = {},
+  how: { detail?: string; where?: string; named?: boolean; people?: number; times?: number } = {},
+): string {
+  const key = labelKey(kind, how);
+  if (key.startsWith('activity.app_')) return (how.times ?? 1) > 1 && kind === 'app_event' ? `${key}_many` : key;
+  const many = REPEATED.has(key) ? (how.times ?? 1) > 1 : (how.people ?? 1) > 1;
+  return many && PLURAL.has(key) ? `${key}_many` : key;
+}
+
+/** Lines about an app that say where it happened, in a repository or a board. */
+const APP_WHERE = new Set(['pull_request', 'issue', 'commit', 'star', 'new_card']);
+
+function appLabelKey(kind: string, detail: string, where: string): string {
+  const { event = '', what = '' } = parseAppDetail(detail) ?? {};
+  if (isShareEvent(event)) return `activity.app_${event}_${what === 'story' || what === 'reel' ? what : 'post'}`;
+  if (kind === 'app_expired') return event ? 'activity.app_stopped' : 'activity.app_expired';
+  if (!isAppEvent(event) || (APP_WHERE.has(event) && !where)) return 'activity.app_other';
+  return `activity.app_${event}`;
+}
+
+function labelKey(
+  kind: ActivityKind | string,
+  { detail = '', where = '', named = true }: { detail?: string; where?: string; named?: boolean },
 ): string {
   switch (kind) {
+    case 'story_reaction':
+      return 'activity.story_reaction';
+    case 'story_comment':
+      return 'activity.story_comment';
+    case 'story_recap':
+      return 'activity.story_recap';
     case 'story_mention':
       return 'activity.story_mention';
     case 'story_reshared':
@@ -195,6 +275,9 @@ export function activityLabelKey(
       return 'activity.new_login';
     case 'credential_changed':
       return SECURITY_CHANGES.has(detail) ? `activity.security_${detail}` : 'activity.security_changed';
+    case 'app_event':
+    case 'app_expired':
+      return appLabelKey(kind, detail, where);
     case 'story_collab_expiring':
       return 'activity.collab_expiring';
     case 'story_collab_invite':

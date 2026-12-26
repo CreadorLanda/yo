@@ -60,6 +60,15 @@ type Service struct {
 	// beforeDelete runs before an account is erased, while its memberships
 	// still say who it shared chats with (bots ask for its data gone, #343).
 	beforeDelete []func(ctx context.Context, userID uuid.UUID) error
+	// afterDelete runs once the account is gone.
+	afterDelete []func(ctx context.Context, userID uuid.UUID) error
+}
+
+// WithAfterDelete registers work to do once an account is gone, for what the
+// database cannot take with it.
+func (s *Service) WithAfterDelete(f func(ctx context.Context, userID uuid.UUID) error) *Service {
+	s.afterDelete = append(s.afterDelete, f)
+	return s
 }
 
 // WithBeforeDelete registers work to do before an account is erased. A
@@ -279,5 +288,11 @@ func (s *Service) Delete(ctx context.Context, userID uuid.UUID) error {
 	if IsNoRows(err) {
 		return ErrNotFound
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	for _, f := range s.afterDelete {
+		_ = f(ctx, userID)
+	}
+	return nil
 }

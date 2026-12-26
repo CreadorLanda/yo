@@ -126,7 +126,7 @@ func userSendableMessageType(t MessageType) bool {
 	switch t {
 	case MsgText, MsgImage, MsgVideo, MsgAudio, MsgDocument, MsgSticker,
 		MsgLocation, MsgContact, MsgPoll, MsgEvent, MsgReply, MsgGame,
-		MsgNudge, MsgWink:
+		MsgNudge, MsgWink, MsgImportRequest:
 		return true
 	default:
 		return false

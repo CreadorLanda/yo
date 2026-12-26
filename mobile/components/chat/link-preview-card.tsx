@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 
 import { CachedImage } from '@/components/ui/cached-image';
@@ -28,12 +28,10 @@ export function LinkPreviewCard({
   preview,
   mine,
   onOpen,
-  style,
 }: {
   preview: LinkPreview;
   mine: boolean;
   onOpen: (url: string) => void;
-  style?: ViewStyle;
 }) {
   const { ink, radius } = useCardLook(mine);
   return (
@@ -44,7 +42,6 @@ export function LinkPreviewCard({
       accessibilityLabel={`${preview.title}, ${preview.site}`}
       style={({ pressed }) => [
         styles.card,
-        style,
         { backgroundColor: ink.fill, borderRadius: radius, opacity: pressed ? 0.8 : 1 },
       ]}
     >
@@ -75,7 +72,7 @@ export function LinkPreviewCard({
  * the card follows. It goes away on its own when none came in a reasonable
  * time, since the page may have none or the sender's phone lost its network.
  */
-export function LinkPreviewWait({ since, mine, style }: { since?: string; mine: boolean; style?: ViewStyle }) {
+export function LinkPreviewWait({ since, mine }: { since?: string; mine: boolean }) {
   const { ink, radius } = useCardLook(mine);
   const [over, setOver] = useState(() => cardWaitLeft(since) <= 0);
   useEffect(() => {
@@ -92,7 +89,7 @@ export function LinkPreviewWait({ since, mine, style }: { since?: string; mine: 
   const bar = { backgroundColor: ink.soft, opacity: 0.35 };
   return (
     <View
-      style={[styles.card, style, { backgroundColor: ink.fill, borderRadius: radius }]}
+      style={[styles.card, { backgroundColor: ink.fill, borderRadius: radius }]}
       accessible
       accessibilityRole="progressbar"
       accessibilityLabel={t('chat.link_preview_loading')}

@@ -22,9 +22,9 @@ O dono pode levantar uma suspensão automática (`POST /bots/:id/reactivate`) de
 
 `BOTS_DISABLED=true` pára todos os bots de uma vez: a Bot API responde `503 bots_disabled` e nenhum bot pode ser adicionado. As conversas das pessoas continuam a funcionar.
 
-## Actividade dos bots no grupo
+## Atividade dos bots no grupo
 
-Os admins vêem o que aconteceu com os bots do grupo (`GET /chats/:id/bots/audit`, Informação do grupo → Bots → Actividade dos bots): bots adicionados e removidos, leitura total dada ou retirada, outras mudanças de permissões, suspensões e comandos usados por admins. Guarda quem e quando, nunca o que alguém escreveu, durante **um ano**.
+Os admins vêem o que aconteceu com os bots do grupo (`GET /chats/:id/bots/audit`, Informação do grupo → Bots → Atividade dos bots): bots adicionados e removidos, leitura total dada ou retirada, outras mudanças de permissões, suspensões e comandos usados por admins. Guarda quem e quando, nunca o que alguém escreveu, durante **um ano**.
 
 ## Os dados das pessoas
 
