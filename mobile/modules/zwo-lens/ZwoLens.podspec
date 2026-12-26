@@ -28,7 +28,8 @@ Pod::Spec.new do |s|
 
   skia = File.dirname(`node --print "require.resolve('@shopify/react-native-skia/package.json', { paths: ['#{__dir__}'] })"`.strip)
   s.pod_target_xcconfig = {
-    'HEADER_SEARCH_PATHS' => "\"#{File.join(skia, 'cpp/skia')}\" \"$(PODS_TARGET_SRCROOT)/cpp\"",
+    # Swift that speaks to C++ reads the headers of ExpoModulesCore as C++, and those reach the ones of Yoga.
+    'HEADER_SEARCH_PATHS' => "$(inherited) \"#{File.join(skia, 'cpp/skia')}\" \"$(PODS_TARGET_SRCROOT)/cpp\" \"$(PODS_ROOT)/Headers/Private/Yoga\"",
     # As the library of React Native Skia is compiled.
     'GCC_PREPROCESSOR_DEFINITIONS' => '$(inherited) SK_METAL=1 SK_GANESH=1 SK_IMAGE_READ_PIXELS_DISABLE_LEGACY_API=1 SK_DISABLE_LEGACY_SHAPER_FACTORY=1',
     'SWIFT_COMPILATION_MODE' => 'wholemodule',
