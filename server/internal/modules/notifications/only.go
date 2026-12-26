@@ -142,6 +142,10 @@ func (s *Service) Wants(ctx context.Context, userID uuid.UUID, category string, 
 
 // wanted says whether a push that comes from these is one the person asked for.
 func (s *Service) wanted(ctx context.Context, userID uuid.UUID, category string, from []string) (bool, error) {
+	// Events come from groups, so whoever chose some groups chose their events.
+	if category == "events" {
+		category = "groups"
+	}
 	if _, ok := choosable[category]; !ok || slices.Contains(from, pushfrom.Everyone) {
 		return true, nil
 	}

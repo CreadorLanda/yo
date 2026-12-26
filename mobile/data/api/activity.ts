@@ -46,6 +46,9 @@ export type ServerActivityKind =
   | 'chat_accepted'
   | 'chat_no_contact'
   | 'anon_invite'
+  // Group events (#336): detail is the message that holds the event.
+  | 'event_reminder'
+  | 'event_starting'
   // What people make for Zwo: detail is the creation, and preview its name, or the reason or the words that came with it.
   | 'creation_approved'
   | 'creation_refused'

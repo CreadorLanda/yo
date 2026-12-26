@@ -78,6 +78,10 @@ const (
 	// AnonInvite: into an anonymous group. Never says by whom.
 	AnonInvite Kind = "anon_invite"
 
+	// Group events (#336). Detail is the message that holds the event: what it
+	// is about is sealed in there, so the entry only says when.
+	EventReminder Kind = "event_reminder"
+	EventStarting Kind = "event_starting"
 	// What creators make (#753, #754). Detail is the creation, and the preview its
 	// name or the reason that was given. None of them names anybody.
 	CreationApproved   Kind = "creation_approved"
@@ -114,6 +118,7 @@ var Kinds = []Kind{
 	GameAccepted, GameWanted, GameWantedAnyone, CallMissed,
 	ChatAccepted, ChatNoContact, AnonInvite, NewLogin,
 	CredentialChanged, AppEvent, AppExpired,
+	EventReminder, EventStarting,
 	CreationApproved, CreationRefused, CreationOff, CreationTestInvite,
 	CreationFeedback, CreationError, CreatorStrike, CreatorClosed,
 	CreatorOpened, CreatorAnswered,

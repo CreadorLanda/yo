@@ -1091,6 +1091,7 @@ An item has `id`, `kind` (`story_mention`, `story_reshared`, `story_reaction`, `
 | `chat_no_contact` | `chat.no_contact` | `chat_id`, no `actor` |
 | `anon_invite` | `anon.invite` | `conversation_id`; `preview` is the group's name. No `actor`: it never says who invited |
 | `story_collab_expiring` | `story.collab_expiring` | `collab_id` |
+| `event_reminder`, `event_starting` | `event.reminder`, `event.starting` | `chat_id`; `detail` is the message that holds the event (`event_id` in the push). No `actor` |
 | `app_event`, `app_expired` | `activity` | No `actor`. `detail` is JSON, `{app, name, event?, where?, url?}`, and `preview` what happened. See [Connected apps](#13-connected-apps-337) |
 | `new_login` | `new_login` | `preview` is the device |
 | `credential_changed` | `credential_changed` | `detail`: `pin_set`, `pin_changed`, `pin_removed`, `pin_reset`, `email_verified`, `email_removed`, `phone_changed`, `session_revoked`, `sessions_revoked`, `new_login_rejected` |
@@ -1272,6 +1273,30 @@ For GitHub the allowlist (`toolkits.go`) covers reading repositories, branches, 
 A bot sends people to link an account with `https://<link host>/b/<bot username>?connect=<toolkit>`: inside the app it opens Connected apps, which offers to link the account and to let that bot in. Opening the link allows nothing by itself.
 
 Deleting an account revokes every connected account first.
+
+### 14. Group events (#336)
+
+An event is a message of type `event`, whose encrypted body holds what it is about. `POST /chats/:id/messages` takes its times next to it, in a group only (`400 invalid_event` otherwise, or when they make no sense):
+
+```json
+{ "message_type": "event", "content": "soc1g.…",
+  "event": { "starts_at": "2027-03-23T18:00:00Z", "ends_at": "2027-03-23T19:00:00Z",
+             "time_zone": "Europe/Lisbon", "repeat": "weekly", "reminder_minutes": 30 } }
+```
+
+`repeat` is `none`, `daily`, `weekly` or `monthly`, kept at the same hour in `time_zone` when the clocks change; a month without that day is skipped. `reminder_minutes` is optional, 1 to 10080, and shorter than the repeat: under 1440 for `daily` and under 10080 for `weekly`. An `event` message without `event` is still accepted, as older apps send it: it has no reminders and cannot be answered.
+
+| Method | Path | Body / notes |
+|---|---|---|
+| `PUT` | `/chats/:id/messages/:mid/rsvp` | `{answer}`: `going`, `maybe`, `no`, or `""` to take it back. Returns `{counts: {going, maybe, no}, mine}` |
+| `GET` | `/calendar/feed` | `{feed}`: the caller's calendar link as `{path, created_at}`, or `null` |
+| `POST` | `/calendar/feed` | A new link. The one before stops working |
+| `DELETE` | `/calendar/feed` | Ends the link |
+| `GET` | `/calendar/feed/:token.ics` | No session: for calendar apps. `text/calendar` with the events the person said `going` or `maybe` to, from 30 days ago to a year ahead. `404` for a wrong or ended link. 60 requests a minute per address |
+
+Messages of this type come with `event_rsvp` (`{counts, mine}`) in history and in `message.new`. Websocket: `event.rsvp` with `{message_id, counts}` to the group; the person who answered also gets `mine`.
+
+The link's token is a random id signed with a key derived from `JWT_SECRET`: only the id is stored, and changing the secret ends every link. The server leaves these requests out of its access log, and a reverse proxy in front of it should do the same for `/api/calendar/feed/`.
 
 ## Error Handling
 
