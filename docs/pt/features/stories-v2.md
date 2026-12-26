@@ -200,7 +200,7 @@ reações, comentários, votações e visualizações funcionam como em qualquer
 
 Uma reação ou um comentário na tua story chega-te por notificação e fica no
 separador Atividade, com o emoji usado. Muitas pessoas fazem uma só linha e uma
-só notificação (*Ana e mais 30 pessoas reagiram à tua story*). Abre a story nas
+só notificação (*Ana e mais 30 pessoas reagiram à sua story*). Abre a story nas
 visualizações, onde quem reagiu vem primeiro e se pode escolher um só emoji, ou
 nos comentários. Quando as tuas stories acabam, uma entrada discreta diz como
 correram. O botão na story de outra pessoa mostra o emoji que usaste: um toque

@@ -231,7 +231,7 @@ func TestSharedEntryBuzzesOnce(t *testing.T) {
 		}
 	}
 	join(1)
-	if len(out.got) != 1 || out.got[0].title != last || out.got[0].body != "Reagiu 🔥 à tua story" {
+	if len(out.got) != 1 || out.got[0].title != last || out.got[0].body != "Reagiu 🔥 à sua story" {
 		t.Fatalf("first = %+v", out.got)
 	}
 	join(30)
@@ -239,7 +239,7 @@ func TestSharedEntryBuzzesOnce(t *testing.T) {
 		t.Fatalf("%d pushes and %d waiting after 30 more", len(out.got), len(waits))
 	}
 	waits[0]()
-	if len(out.got) != 2 || out.got[1].title != last+" e mais 30 pessoas" || out.got[1].body != "Reagiram 🔥 à tua story" ||
+	if len(out.got) != 2 || out.got[1].title != last+" e mais 30 pessoas" || out.got[1].body != "Reagiram 🔥 à sua story" ||
 		out.got[1].data["collapse"] != "story_reaction:"+story.String() {
 		t.Fatalf("together = %+v", out.got[1:])
 	}
@@ -307,12 +307,12 @@ func TestSharedPushText(t *testing.T) {
 		lang        string
 		title, body string
 	}{
-		{func() {}, "pt", "Ana e @rui", "Comentaram a tua story: Que lindo"},
+		{func() {}, "pt", "Ana e @rui", "Comentaram a sua story: Que lindo"},
 		{func() {}, "en", "Ana and @rui", "Commented on your story: Que lindo"},
 		{func() { it.People = 31 }, "en", "Ana and 30 others", "Commented on your story: Que lindo"},
 		// One of two is anonymous: counted, never named.
-		{func() { it.People, it.Actors = 2, []Actor{ana} }, "pt", "Ana e mais 1 pessoa", "Comentaram a tua story: Que lindo"},
-		{func() { it.People, it.Actor, it.Actors = 1, nil, nil }, "pt", "Alguém", "Comentou a tua story: Que lindo"},
+		{func() { it.People, it.Actors = 2, []Actor{ana} }, "pt", "Ana e mais 1 pessoa", "Comentaram a sua story: Que lindo"},
+		{func() { it.People, it.Actor, it.Actors = 1, nil, nil }, "pt", "Alguém", "Comentou a sua story: Que lindo"},
 	} {
 		c.change()
 		if title, body := pushText(it, c.lang); title != c.title || body != c.body {
