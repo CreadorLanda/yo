@@ -200,7 +200,7 @@ function Inside({ trial }: { trial: Trial }) {
       foot={<MainButton item={item} spot={{ place: PLACE, id: item.id }} test />}
     >
       <Head trial={trial} />
-      <Text style={[Typography.callout, styles.version, { color: c.soft }]}>{`${t('gallery.by', { name: item.by.name })} · ${versionOf(trial)}`}</Text>
+      <Text style={[Typography.callout, styles.version, { color: c.soft }]}>{[item.by.name, trial.release, trial.ends ? t('testing.until', { day: dayOf(trial.ends, getLocale()) }) : ''].filter(Boolean).join(' · ')}</Text>
       <StopNote id={item.id} name={item.name} />
       <Asks notes={trial.notes} />
       <Card foot={t('testing.knows', { name: item.by.name })}>

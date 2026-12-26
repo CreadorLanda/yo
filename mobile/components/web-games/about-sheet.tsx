@@ -51,7 +51,18 @@ export function AboutGame({ game, from, visible, onClose }: {
     { icon: 'globe-outline', text: t('webgames.closed_net') },
   ];
   return (
-    <PlaySheet visible={visible} onClose={onClose} onGone={gone} title={game.name}>
+    <PlaySheet
+      visible={visible}
+      onClose={onClose}
+      onGone={gone}
+      title={game.name}
+      foot={
+        <>
+          <TableButton label={t('webgames.keep_playing')} tone="main" onPress={onClose} />
+          {tests ? <TableButton icon="chatbubble-ellipses-outline" label={t('testing.comment_to', { name: it.by.name })} onPress={() => { setComments(true); onClose(); }} /> : null}
+        </>
+      }
+    >
       <View style={styles.body}>
         {tests ? <View style={styles.tested}><TestMark /></View> : null}
         <Text style={[Typography.callout, { color: c.soft }]}>
@@ -63,8 +74,6 @@ export function AboutGame({ game, from, visible, onClose }: {
             <List title={t('webgames.closed')} rows={closed} off />
           </>
         )}
-        {tests ? <TableButton icon="chatbubble-ellipses-outline" label={t('testing.comment_to', { name: it.by.name })} onPress={() => { setComments(true); onClose(); }} /> : null}
-        <TableButton label={t('webgames.keep_playing')} tone="main" onPress={onClose} />
       </View>
     </PlaySheet>
   );
@@ -117,7 +126,7 @@ const styles = StyleSheet.create({
   list: { gap: Spacing.md },
   ways: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
-  mark: { width: 36, height: 36, borderRadius: Radii.pill, alignItems: 'center', justifyContent: 'center' },
+  mark: { width: 38, height: 38, borderRadius: Radii.pill, alignItems: 'center', justifyContent: 'center' },
   slash: { position: 'absolute', width: 24, height: 1.6, borderRadius: 1, transform: [{ rotate: '-45deg' }] },
   text: { flex: 1 },
 });
