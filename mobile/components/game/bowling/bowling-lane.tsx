@@ -1,7 +1,7 @@
 import { Canvas, Fill, Shader, Skia } from '@shopify/react-native-skia';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, PixelRatio, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, PixelRatio, Platform, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { runOnJS, useDerivedValue, useFrameCallback, useSharedValue } from 'react-native-reanimated';
 
@@ -41,6 +41,12 @@ const PUBLISH_EVERY = 0.4;
  * phone can draw. One that falls behind keeps the lower one until the app closes.
  */
 const DETAILS = [2, 1.5, 1.1];
+/**
+ * Fewer pixels means a small canvas made larger by its style. An iPhone makes
+ * its picture larger a second time, and the lane went off the right side of the
+ * screen, so there it is drawn at the size it has.
+ */
+const FEWER = Platform.OS !== 'ios';
 const SLOW_FRAME_MS = 24;
 let detail = 0;
 
@@ -55,7 +61,7 @@ export function BowlingLane({ cloth, standing, oil, enabled, demo, onThrown, onS
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [level, setLevel] = useState(detail);
   const density = PixelRatio.get();
-  const k = Math.min(1, DETAILS[level] / density);
+  const k = FEWER ? Math.min(1, DETAILS[level] / density) : 1;
   const w = Math.max(1, size.w * k);
   const h = Math.max(1, size.h * k);
 
@@ -301,7 +307,7 @@ export function BowlingLane({ cloth, standing, oil, enabled, demo, onThrown, onS
         }}
       >
         {size.w > 0 ? (
-          <Canvas style={[styles.canvas, { width: w, height: h, transform: [{ scale: 1 / k }] }]} pointerEvents="none">
+          <Canvas style={[styles.canvas, { width: w, height: h, transform: k < 1 ? [{ scale: 1 / k }] : undefined }]} pointerEvents="none">
             <Fill>
               <Shader source={EFFECT} uniforms={uniforms} />
             </Fill>

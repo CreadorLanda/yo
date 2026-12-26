@@ -225,6 +225,7 @@ let bad = 0;
 try {
   await opens();
   flow('01-sign-in');
+  flow('13-bowling');
   await making();
 } catch (e) {
   bad = 1;

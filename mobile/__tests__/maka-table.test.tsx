@@ -179,3 +179,22 @@ test('a hand that stops scrolling lets the one that was thrown get there first',
   await act(async () => { await new Promise((r) => setTimeout(r, 600)); });
   expect(scrolls()).toBe(false);
 });
+
+test('each card has its own moment on the table, and with less motion there is none', () => {
+  const plays = [['+4', 'gives'], ['skip', 'skips'], ['wild', 'colour'], ['7', 'card']] as const;
+  const moments = (root: ReactTestInstance) => root.findAll((n) => typeof n.type === 'string' && String(n.props.testID).startsWith('maka-moment-')).map((n) => n.props.testID);
+  const root = show(view(), 'rui');
+  plays.forEach(([value, does], i) => {
+    show(view({ top: card(50 + i, value), event: { seq: 6 + i, kind: 'play', by: 'rui', card: card(50 + i, value), ...(does === 'gives' || does === 'skips' ? { target: 'ana' } : {}) } }));
+    expect(moments(root)).toEqual([`maka-moment-${does}`]);
+  });
+  show(view({ dir: -1, event: { seq: 20, kind: 'play', by: 'rui', card: card(60, 'reverse', 'r') } }));
+  expect(moments(root)).toEqual(['maka-moment-turns']);
+  show(view({ event: { seq: 21, kind: MAKA, by: 'ana' } }));
+  expect(moments(root)).toEqual(['maka-moment-maka']);
+  act(() => made?.unmount());
+  made = null;
+  still = true;
+  show(view());
+  expect(moments(show(view({ event: { seq: 22, kind: 'play', by: 'rui', card: card(61, '+4'), target: 'ana', count: 4 } })))).toEqual([]);
+});
