@@ -12,7 +12,9 @@ function sat(count: number, { seats = 8, seed = 7 }: { seats?: number; seed?: nu
   const told = new Map<number, Told>();
   const sit = (id: number, watches = false) => {
     told.set(id, []);
-    table.sit(id, { person: { id: `id-${id}`, name: NAMES[id - 1] }, net: 'good', watches, reached: true }, (events) => told.get(id)!.push(...structuredClone(events)));
+    table.sit(id, { person: { id: `id-${id}`, name: NAMES[id - 1] }, net: 'good', watches, reached: true }, (events) =>
+      told.get(id)!.push(...structuredClone(events)),
+    );
   };
   for (let id = 1; id <= count; id++) {
     sit(id);
@@ -30,7 +32,10 @@ describe('the table that the phones are at', () => {
     expect([...table.now.get().seated.values()]).toEqual(Array(8).fill('sits'));
     expect([...table.now.get().decides]).toEqual([1]);
     for (let id = 1; id <= 8; id++) expect(table.seenBy(id)!.people).toHaveLength(8);
-    table.do(3, [['msg', { ball: 1 }], ['set', 'round', 2]]);
+    table.do(3, [
+      ['msg', { ball: 1 }],
+      ['set', 'round', 2],
+    ]);
     clock.go(600);
     for (let id = 1; id <= 8; id++) {
       expect(kinds(id, 'msg')).toEqual(id === 3 ? [] : [['msg', 'id-3', { ball: 1 }]]);
@@ -42,12 +47,18 @@ describe('the table that the phones are at', () => {
   test('whoever finds no seat watches, says nothing, and sits when somebody gets up', () => {
     const { table, clock, kinds, state } = sat(3, { seats: 2 });
     expect([...table.now.get().seated.values()]).toEqual(['sits', 'sits', 'watches']);
-    table.do(3, [['set', 'round', 9], ['msg', 'let me in']]);
+    table.do(3, [
+      ['set', 'round', 9],
+      ['msg', 'let me in'],
+    ]);
     clock.go(800);
     expect([state(1), kinds(1, 'msg')]).toEqual([{}, []]);
     table.leave(1);
     clock.go(1500);
-    expect([...table.now.get().seated]).toEqual([[2, 'sits'], [3, 'sits']]);
+    expect([...table.now.get().seated]).toEqual([
+      [2, 'sits'],
+      [3, 'sits'],
+    ]);
     expect(kinds(3, 'seat')).toContainEqual(['seat', 'id-3', 0]);
     table.do(3, [['set', 'round', 9]]);
     clock.go(800);
@@ -57,7 +68,11 @@ describe('the table that the phones are at', () => {
     const { table, clock } = sat(3, { seats: 2 });
     table.watch(1, true);
     clock.go(500);
-    expect([...table.now.get().seated]).toEqual([[1, 'watches'], [2, 'sits'], [3, 'sits']]);
+    expect([...table.now.get().seated]).toEqual([
+      [1, 'watches'],
+      [2, 'sits'],
+      [3, 'sits'],
+    ]);
     table.leave(2);
     clock.go(1500);
     expect(table.now.get().seated.get(1)).toBe('watches');
@@ -71,7 +86,10 @@ describe('the table that the phones are at', () => {
     table.reach(2, false);
     expect(table.now.get().seated.get(2)).toBe('fell');
     for (let i = 0; i < 10; i++) {
-      table.do(1, [['msg', i], ['set', 'ball', i]]);
+      table.do(1, [
+        ['msg', i],
+        ['set', 'ball', i],
+      ]);
       clock.go(1000);
     }
     // Only their network fell: a game keeps their place.
@@ -106,10 +124,16 @@ describe('the table that the phones are at', () => {
 
   test('a page that is opened anew finds the room as it was left, with the same luck', () => {
     const { table, clock, told, state } = sat(2);
-    table.do(1, [['set', 'round', 4], ['mine', 'x', 12]]);
+    table.do(1, [
+      ['set', 'round', 4],
+      ['mine', 'x', 12],
+    ]);
     clock.go(800);
     const first = told.get(2)!.find((e) => e[0] === 'here')![1] as { seed: number };
-    const [, here] = table.here(2)! as ['here', { me: string; seat: number; people: { id: string }[]; host: string; state: object; mine: object; seed: number; clock: number }];
+    const [, here] = table.here(2)! as [
+      'here',
+      { me: string; seat: number; people: { id: string }[]; host: string; state: object; mine: object; seed: number; clock: number },
+    ];
     expect(here).toMatchObject({ me: 'id-2', seat: 1, host: 'id-1', state: { round: 4 }, mine: { 'id-1': { x: 12 } }, seed: first.seed });
     expect(here.people.map((p) => p.id).sort()).toEqual(['id-1', 'id-2']);
     expect(JSON.stringify(here)).not.toContain('phone-');
@@ -144,7 +168,10 @@ describe('the table that the phones are at', () => {
     const { table, clock, state } = sat(4, { seed: 91 });
     for (const id of [2, 3]) table.link(id, 'bad');
     for (let i = 0; i < 80; i++) {
-      table.do(1 + (i % 4), [['set', 'ball', i], ['set', `k${i % 5}`, i]]);
+      table.do(1 + (i % 4), [
+        ['set', 'ball', i],
+        ['set', `k${i % 5}`, i],
+      ]);
       clock.go(120);
     }
     clock.go(12_000);
@@ -154,7 +181,12 @@ describe('the table that the phones are at', () => {
 });
 
 test('somebody has one id in a game, another in the next, and it says nothing of who they are', async () => {
-  const [a, again, other, somebody] = await Promise.all([playerId('ao.yara.dots', 'u1'), playerId('ao.yara.dots', 'u1'), playerId('ao.yara.snake', 'u1'), playerId('ao.yara.dots', 'u2')]);
+  const [a, again, other, somebody] = await Promise.all([
+    playerId('ao.yara.dots', 'u1'),
+    playerId('ao.yara.dots', 'u1'),
+    playerId('ao.yara.snake', 'u1'),
+    playerId('ao.yara.dots', 'u2'),
+  ]);
   expect(a).toMatch(/^[A-Z2-7]{20}$/);
   expect(again).toBe(a);
   expect(new Set([a, other, somebody]).size).toBe(3);

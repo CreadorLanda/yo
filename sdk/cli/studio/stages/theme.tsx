@@ -37,7 +37,16 @@ const Inside: Stage['Inside'] = ({ phone }) => {
     ) : null;
   return (
     <div className={looks ? 'finds' : undefined} onClickCapture={(e) => foundAt(e.target as Element, dark) && e.stopPropagation()}>
-      <ThemeScreen worn={worn} shows={shows} screen={phone.screen} android={device !== 'iphone'} lang={lang} calm={calm} letters={letters} go={(at) => it.shows.set({ at })} />
+      <ThemeScreen
+        worn={worn}
+        shows={shows}
+        screen={phone.screen}
+        android={device !== 'iphone'}
+        lang={lang}
+        calm={calm}
+        letters={letters}
+        go={(at) => it.shows.set({ at })}
+      />
     </div>
   );
 };

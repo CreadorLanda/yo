@@ -39,7 +39,10 @@ const Inside: Stage['Inside'] = ({ phone, look, onSent }) => {
   use(it.set, (s) => s.device + s.turned);
   const { screen } = it;
   const manifest = use(host, (h) => h.manifest);
-  const name = nameOf(manifest, use(host, (h) => h.project.name));
+  const name = nameOf(
+    manifest,
+    use(host, (h) => h.project.name),
+  );
   const page = useMount(it, open, shakes);
   const [, right, bottom, left] = screen.safe;
   const shown = painted && !trouble;
@@ -86,7 +89,13 @@ function Chat({ phone, top, bottom }: { phone: Phone; top: number; bottom: numbe
       </header>
       <div className="a-thread">
         <button type="button" className="a-open" onClick={() => phone.enter(there.length ? { room: true } : null)} tabIndex={-1}>
-          <PlayCard look={look} w={Math.min(236, w * 0.62)} label={there.length ? app.comeIn : app.play} words={there.length ? app.areThere(namesOf(there, app), there.length) : undefined} lang={lang} />
+          <PlayCard
+            look={look}
+            w={Math.min(236, w * 0.62)}
+            label={there.length ? app.comeIn : app.play}
+            words={there.length ? app.areThere(namesOf(there, app), there.length) : undefined}
+            lang={lang}
+          />
         </button>
       </div>
     </div>
@@ -109,6 +118,6 @@ export const game: Stage = {
   first: () => (seatsOf() > 1 ? 2 : 1),
   get can() {
     const all = ['theme', 'net', 'slow', 'sound', 'ring', 'leave', 'reload'] as const;
-    return asksFor('rooms') ? [...all, 'fall', 'watch'] as const : all;
+    return asksFor('rooms') ? ([...all, 'fall', 'watch'] as const) : all;
   },
 };

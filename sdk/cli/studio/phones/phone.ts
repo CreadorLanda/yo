@@ -93,7 +93,19 @@ export abstract class Phone {
     this.name = NAMES[id - 1];
     this.set = store(first);
     this.box = store({ all: box });
-    this.now = store<Now>({ open: true, painted: false, openedIn: null, trouble: null, loads: null, call: null, fallen: null, watches: false, asked: null, start, got: null });
+    this.now = store<Now>({
+      open: true,
+      painted: false,
+      openedIn: null,
+      trouble: null,
+      loads: null,
+      call: null,
+      fallen: null,
+      watches: false,
+      asked: null,
+      start,
+      got: null,
+    });
     let was = first;
     this.set.hear(() => {
       const before = was;

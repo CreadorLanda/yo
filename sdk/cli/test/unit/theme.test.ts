@@ -21,12 +21,12 @@ const pack = (of: Partial<ThemePack>): ThemePack => ({ ...THEME_PACKS[0], chat: 
 
 describe('what can be changed in a theme', () => {
   /** What the app draws with, without the places where a theme is made, kept or carried, which read all of it. */
-  const code = (function read(dir: string): string {
+  const code = function read(dir: string): string {
     return readdirSync(dir, { withFileTypes: true })
       .filter((f) => !/^(node_modules|__tests__|i18n|assets|android|ios)$|theme-(css|sdk|packs)\.ts$|^create\.tsx$|^gallery$/.test(f.name))
       .map((f) => (f.isDirectory() ? read(path.join(dir, f.name)) : /\.tsx?$/.test(f.name) ? readFileSync(path.join(dir, f.name), 'utf8') : ''))
       .join('\n');
-  });
+  };
   const all = ['app', 'components', 'hooks', 'data'].map((d) => code(path.join(MOBILE, d))).join('\n');
   const used = (key: string) => new RegExp(`(layout|metrics|getResolvedLayout\\([a-z]*\\)|colors|chat|chrome)\\??\\.${key}\\b`).test(all);
 
@@ -39,13 +39,17 @@ describe('what can be changed in a theme', () => {
       for (const { knobs } of SHAPES)
         for (const k of knobs) {
           expect(design.knob[k.key]).toBeTruthy();
-          if (k.kind === 'pick' && k.key !== 'fontFamily') for (const it of k.of) expect(design.pick[`${k.key}.${it}`] ?? design.pick[it]).toBeTruthy();
+          if (k.kind === 'pick' && k.key !== 'fontFamily')
+            for (const it of k.of) expect(design.pick[`${k.key}.${it}`] ?? design.pick[it]).toBeTruthy();
         }
       for (const { colours } of COLOURS) for (const c of colours) expect(design.colour[c.key]).toBeTruthy();
     }
   });
   test('the icons are where the typefaces have them', () => {
-    const at = path.join(path.dirname(createRequire(import.meta.url).resolve('@expo/vector-icons/package.json')), 'build/vendor/react-native-vector-icons/glyphmaps');
+    const at = path.join(
+      path.dirname(createRequire(import.meta.url).resolve('@expo/vector-icons/package.json')),
+      'build/vendor/react-native-vector-icons/glyphmaps',
+    );
     for (const [name, ours] of Object.entries({ Ionicons: IONICONS, MaterialIcons: MATERIAL })) {
       const map = JSON.parse(readFileSync(path.join(at, `${name}.json`), 'utf8')) as Record<string, number>;
       for (const [icon, code] of Object.entries(ours)) expect([icon, map[icon]]).toEqual([icon, code]);
@@ -66,7 +70,8 @@ describe('what can be read', () => {
         const scheme = dark ? 'dark' : 'light';
         let now: ThemePack = p;
         for (let i = 0; i < 3; i++)
-          for (const h of hardToRead(wornBy(now, dark))) now = { ...now, [h.part]: { ...now[h.part], [scheme]: { ...now[h.part]?.[scheme], [h.ink]: h.better } } };
+          for (const h of hardToRead(wornBy(now, dark)))
+            now = { ...now, [h.part]: { ...now[h.part], [scheme]: { ...now[h.part]?.[scheme], [h.ink]: h.better } } };
         expect([p.id, dark, hardToRead(wornBy(now, dark)).map((h) => h.ink)]).toEqual([p.id, dark, []]);
       }
   });
@@ -99,20 +104,37 @@ describe('the file of a theme', () => {
 
   test('changes only what was changed, and leaves the rest as it was written', () => {
     const { root, it } = project();
-    expect(editTheme(it, 'resources/theme.yo.json', [{ path: ['theme', 'tokens', 'light', 'primary'], value: '#5B3DF5' }, { path: ['theme', 'layout', 'bubbleRadius'], value: 20 }])).toBe(true);
-    expect(read(root, 'mine/resources/theme.yo.json')).toBe(THEME.replace('#111111', '#5B3DF5').replace('} }\n  }', '} },\n    "layout": {"bubbleRadius":20}\n  }').replace('{"bubbleRadius":20}', '{ "bubbleRadius": 20 }'));
+    expect(
+      editTheme(it, 'resources/theme.yo.json', [
+        { path: ['theme', 'tokens', 'light', 'primary'], value: '#5B3DF5' },
+        { path: ['theme', 'layout', 'bubbleRadius'], value: 20 },
+      ]),
+    ).toBe(true);
+    expect(read(root, 'mine/resources/theme.yo.json')).toBe(
+      THEME.replace('#111111', '#5B3DF5')
+        .replace('} }\n  }', '} },\n    "layout": {"bubbleRadius":20}\n  }')
+        .replace('{"bubbleRadius":20}', '{ "bubbleRadius": 20 }'),
+    );
   });
   test('nothing outside the project is written, whatever the page says', () => {
     const { root, it } = project();
     symlinkSync(path.join(root, 'secret.json'), path.join(root, 'mine/link.json'));
     const edits = [{ path: ['theme', 'tokens', 'light', 'primary'], value: '#5B3DF5' }];
-    for (const file of ['../secret.json', path.join(root, 'secret.json'), 'nothing.json', 'link.json', undefined]) expect(editTheme(it, file, edits)).toBe(false);
+    for (const file of ['../secret.json', path.join(root, 'secret.json'), 'nothing.json', 'link.json', undefined])
+      expect(editTheme(it, file, edits)).toBe(false);
     expect(read(root, 'secret.json')).toBe(THEME);
-    editTheme(it, 'resources/theme.yo.json', [{ path: ['format'], value: 'x' }, { path: ['theme', '__proto__', 'x'], value: 1 }, { path: 'theme' }, 7]);
+    editTheme(it, 'resources/theme.yo.json', [
+      { path: ['format'], value: 'x' },
+      { path: ['theme', '__proto__', 'x'], value: 1 },
+      { path: 'theme' },
+      7,
+    ]);
     expect(read(root, 'mine/resources/theme.yo.json')).toBe(THEME);
   });
   test('it can use the pictures of the package, but for those of its page', () => {
-    const files = new Map(['icon.png', 'shots/a.webp', 'resources/leaves.webp', 'resources/theme.yo.json'].map((f) => [f, packed(f, new Uint8Array())]));
+    const files = new Map(
+      ['icon.png', 'shots/a.webp', 'resources/leaves.webp', 'resources/theme.yo.json'].map((f) => [f, packed(f, new Uint8Array())]),
+    );
     expect(picturesOf(files, { icon: 'icon.png', screenshots: ['shots/a.webp'] })).toEqual(['resources/leaves.webp']);
   });
 });

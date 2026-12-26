@@ -39,7 +39,9 @@ export async function login(run: Run): Promise<number> {
           const end = Date.now() + seconds * 1000;
           const beat = () => {
             const left = Math.max(0, Math.round((end - Date.now()) / 1000));
-            out.now(`  ${ink.gold(left % 2 ? '◈' : '◇')} ${w.login.waiting}  ${ink.soft(`${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`)}`);
+            out.now(
+              `  ${ink.gold(left % 2 ? '◈' : '◇')} ${w.login.waiting}  ${ink.soft(`${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`)}`,
+            );
           };
           beat();
           clock = setInterval(beat, 1000);
@@ -86,6 +88,8 @@ export async function whoami(run: Run): Promise<number> {
   const { api, base } = connect(run);
   const who = await speaking(run, base, () => whoIs(api));
   out.answer({ ok: true, ...who, api: base });
-  out.say(`\n  ${out.ink.bold(who.name)} @${who.handle}  ${out.ink.soft(new URL(base).host)}${who.strikes ? `\n  ${out.ink.amber(w.login.strikes(who.strikes))}` : ''}\n`);
+  out.say(
+    `\n  ${out.ink.bold(who.name)} @${who.handle}  ${out.ink.soft(new URL(base).host)}${who.strikes ? `\n  ${out.ink.amber(w.login.strikes(who.strikes))}` : ''}\n`,
+  );
   return EXIT.ok;
 }

@@ -1,4 +1,15 @@
-import { gameBridge, joinEvents, OPENS_WITHIN, putInBox, readHeard, restAfter, type Asked, type Heard, type Hello, type ToGame } from '@/data/web-games/bridge';
+import {
+  gameBridge,
+  joinEvents,
+  OPENS_WITHIN,
+  putInBox,
+  readHeard,
+  restAfter,
+  type Asked,
+  type Heard,
+  type Hello,
+  type ToGame,
+} from '@/data/web-games/bridge';
 import { packPlay, type WebPlay } from '@/data/web-games/model';
 import type { RoomEvent } from '@/data/web-games/room';
 import type { Round } from '../../src/studio/protocol.ts';
@@ -82,7 +93,14 @@ export class GamePhone extends Phone {
     this.clock = setInterval(() => this.look(), LOOK_EVERY);
   }
   protected changed(next: Set, before: Set): void {
-    if (next.theme !== before.theme || next.dark !== before.dark || next.device !== before.device || next.turned !== before.turned || next.letters !== before.letters) this.tellTheme();
+    if (
+      next.theme !== before.theme ||
+      next.dark !== before.dark ||
+      next.device !== before.device ||
+      next.turned !== before.turned ||
+      next.letters !== before.letters
+    )
+      this.tellTheme();
     else if (next.slow !== before.slow) slowDown(this.host, next.slow);
     // What a game is told once, when it opens, needs it to open again.
     else if (next.lang !== before.lang || next.calm !== before.calm) this.again();
@@ -119,7 +137,14 @@ export class GamePhone extends Phone {
     el.src = addressOf(this.host, this.round.folder + this.round.entry);
     const frame: Frame = {
       ...{ el, round: this.round, port: null, began: performance.now() },
-      ...{ bridge: gameBridge((m) => this.heard(frame, m), Date.now, { onDropped: () => this.reminds(frame) }), painted: false, loads: false, joined: false, waits: [], seen: null },
+      ...{
+        bridge: gameBridge((m) => this.heard(frame, m), Date.now, { onDropped: () => this.reminds(frame) }),
+        painted: false,
+        loads: false,
+        joined: false,
+        waits: [],
+        seen: null,
+      },
     };
     frame.bridge.open();
     this.next = frame;
@@ -232,7 +257,10 @@ export class GamePhone extends Phone {
     const at = { x: box.x + x * scale, y: box.y + y * scale };
     // With Alt held there is a second finger, opposite the first, to pinch and to turn.
     const other = { x: 2 * (box.x + box.width / 2) - at.x, y: 2 * (box.y + box.height / 2) - at.y };
-    touch({ type: ({ start: 'touchStart', move: 'touchMove', end: 'touchEnd' } as const)[type], points: type === 'end' ? [] : two ? [at, other] : [at] });
+    touch({
+      type: ({ start: 'touchStart', move: 'touchMove', end: 'touchEnd' } as const)[type],
+      points: type === 'end' ? [] : two ? [at, other] : [at],
+    });
   }
 
   /** A finger of somebody else, while the real one is on another phone. In the points of this one. */

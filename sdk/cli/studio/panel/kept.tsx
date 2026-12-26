@@ -157,7 +157,13 @@ const Thing = memo(function Thing({ name, value, onPut }: { name: string; value:
         />
         {wrong ? <small>{w.kept.notJson}</small> : null}
       </dd>
-      <button type="button" className="tool only" aria-label={`${w.kept.remove} ${name}`} data-tip={w.kept.remove} onClick={() => onPut(name, undefined)}>
+      <button
+        type="button"
+        className="tool only"
+        aria-label={`${w.kept.remove} ${name}`}
+        data-tip={w.kept.remove}
+        onClick={() => onPut(name, undefined)}
+      >
         <Icon name="close" size={16} />
       </button>
     </div>

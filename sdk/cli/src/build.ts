@@ -88,7 +88,13 @@ function finish(files: Package, project: Project, w: Words): Pick<Built, 'files'
   const name = files.has(GAME_FILE) ? GAME_FILE : files.has(MOD_FILE) ? MOD_FILE : path.basename(project.manifest);
   const file = files.get(name);
   const shown = path.relative(project.root, project.manifest).replaceAll('\\', '/');
-  if (!file) return { files, manifest: null, kind: kindOf(name, null), problems: [{ level: 'error', text: w.project.noManifest(path.relative(project.root, project.out) || '.') }] };
+  if (!file)
+    return {
+      files,
+      manifest: null,
+      kind: kindOf(name, null),
+      problems: [{ level: 'error', text: w.project.noManifest(path.relative(project.root, project.out) || '.') }],
+    };
   const text = Buffer.from(file.read()).toString('utf8');
   const got = readJson(text);
   if ('error' in got) {
@@ -102,7 +108,12 @@ function finish(files: Package, project: Project, w: Words): Pick<Built, 'files'
   }
   const isObject = typeof got.value === 'object' && got.value !== null && !Array.isArray(got.value);
   const manifest = isObject ? (got.value as Manifest) : null;
-  return { files, manifest, kind: kindOf(name, manifest), problems: isObject ? [] : [{ level: 'error', text: w.project.notObject(shown), file: shown }] };
+  return {
+    files,
+    manifest,
+    kind: kindOf(name, manifest),
+    problems: isObject ? [] : [{ level: 'error', text: w.project.notObject(shown), file: shown }],
+  };
 }
 
 /**
@@ -152,7 +163,15 @@ export function builderOf(project: Project, { dev = false, maps: mapped = dev }:
     sourcemap: mapped ? 'external' : false,
     define: { 'process.env.NODE_ENV': dev ? '"development"' : '"production"' },
     ...(isMod
-      ? { format: 'esm' as const, platform: 'neutral' as const, mainFields: ['module', 'main'], target: 'es2022', jsx: 'automatic' as const, jsxImportSource: '@zwosocial/mod', external: ['@zwosocial/mod', '@zwosocial/mod/*'] }
+      ? {
+          format: 'esm' as const,
+          platform: 'neutral' as const,
+          mainFields: ['module', 'main'],
+          target: 'es2022',
+          jsx: 'automatic' as const,
+          jsxImportSource: '@zwosocial/mod',
+          external: ['@zwosocial/mod', '@zwosocial/mod/*'],
+        }
       : { platform: 'browser' as const, target: PHONES, plugins: [startOf(entry), carriedModule], ...(waits ? WAITS : { format: 'iife' as const }) }),
   });
   let made: { waits: boolean; context: esbuild.BuildContext<ReturnType<typeof options>> } | null = null;

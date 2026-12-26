@@ -136,7 +136,13 @@ export class Studio {
 
   private described() {
     const { root, how, manifest } = this.project;
-    return { name: path.basename(root), root, how, kind: kindOf(manifest, this.built?.manifest ?? null), manifest: path.relative(root, manifest).replaceAll('\\', '/') };
+    return {
+      name: path.basename(root),
+      root,
+      how,
+      kind: kindOf(manifest, this.built?.manifest ?? null),
+      manifest: path.relative(root, manifest).replaceAll('\\', '/'),
+    };
   }
   private readConfig(): string {
     const file = path.join(this.project.root, CONFIG_FILE);
@@ -170,24 +176,40 @@ export class Studio {
       const built = await this.builder.build();
       this.built = built;
       const refused = Pages.refuses(built.files);
-      const problems = refused ? [...built.problems, { level: 'error' as const, text: this.o.w.studio.inner(refused.what), file: refused.path }] : built.problems;
+      const problems = refused
+        ? [...built.problems, { level: 'error' as const, text: this.o.w.studio.inner(refused.what), file: refused.path }]
+        : built.problems;
       const wrong = problems.some((p) => p.level === 'error');
       const { state } = this.host;
       let round = state.round;
       if (!wrong) {
         const next = this.pages.put(built.files, built.manifest, treeHash(built.files.values()), 0, state.round);
         if (next) {
-          round = { ...next, ms: Math.round(performance.now() - began), ...(built.kind === 'mod' ? { mod: modOf(built.files, built.manifest) } : {}), ...(built.kind === 'theme' ? { pictures: picturesOf(built.files, built.manifest) } : {}) };
+          round = {
+            ...next,
+            ms: Math.round(performance.now() - began),
+            ...(built.kind === 'mod' ? { mod: modOf(built.files, built.manifest) } : {}),
+            ...(built.kind === 'theme' ? { pictures: picturesOf(built.files, built.manifest) } : {}),
+          };
           this.maps.set(round.folder, new Maps(built.maps, path.relative(this.project.root, this.project.out).replaceAll('\\', '/') || '.'));
           for (const old of [...this.maps.keys()].slice(0, -MAPS_KEPT)) this.maps.delete(old);
         }
       }
-      this.host.patch({ round, problems: this.failed ? [this.failed, ...problems] : problems, busy: false, manifest: built.manifest ?? state.manifest, project: this.described() });
+      this.host.patch({
+        round,
+        problems: this.failed ? [this.failed, ...problems] : problems,
+        busy: false,
+        manifest: built.manifest ?? state.manifest,
+        project: this.described(),
+      });
       this.listenOutside(built.outside);
       for (const ear of this.ears) ear(built, wrong ? null : round);
       if (built.files.size) void this.check(built, round);
     } catch (e) {
-      this.host.patch({ busy: false, problems: [{ level: 'error', text: (e as Error).message, notes: [(e as { why?: string }).why ?? ''].filter(Boolean) }] });
+      this.host.patch({
+        busy: false,
+        problems: [{ level: 'error', text: (e as Error).message, notes: [(e as { why?: string }).why ?? ''].filter(Boolean) }],
+      });
     } finally {
       clearTimeout(slow);
     }
@@ -222,7 +244,9 @@ export class Studio {
   /** Files of other folders that went in, as in a repository with several packages. */
   private listenOutside(files: readonly string[]): void {
     if (this.o.still) return;
-    const folders = [...new Set(files.map((f) => path.dirname(f)))].filter((d) => !d.split(path.sep).includes('node_modules') && !d.startsWith(DIST)).sort();
+    const folders = [...new Set(files.map((f) => path.dirname(f)))]
+      .filter((d) => !d.split(path.sep).includes('node_modules') && !d.startsWith(DIST))
+      .sort();
     const key = folders.join('\n');
     if (key === this.outside.key) return;
     this.outside.ears.forEach((ear) => ear.close());
@@ -264,7 +288,16 @@ export class Studio {
     // From here on what is saved is heard again.
     this.exporting = null;
     if (code) {
-      this.failed = { level: 'error', text: this.o.w.studio.exportFailed(run), notes: [said.filter((l) => l.trim()).slice(-3).join('\n')].filter(Boolean) };
+      this.failed = {
+        level: 'error',
+        text: this.o.w.studio.exportFailed(run),
+        notes: [
+          said
+            .filter((l) => l.trim())
+            .slice(-3)
+            .join('\n'),
+        ].filter(Boolean),
+      };
       this.host.patch({ busy: false, problems: [this.failed] });
       return false;
     }
@@ -285,7 +318,9 @@ export class Studio {
         mkdirSync(path.dirname(file), { recursive: true });
         writeFileSync(file, JSON.stringify(saved));
       },
-      stack: ({ folder, stack }) => ({ steps: (this.maps.get(String(folder)) ?? this.ways?.mapsOf(String(folder)))?.steps(String(stack).slice(0, 8000)) ?? [] }),
+      stack: ({ folder, stack }) => ({
+        steps: (this.maps.get(String(folder)) ?? this.ways?.mapsOf(String(folder)))?.steps(String(stack).slice(0, 8000)) ?? [],
+      }),
       edit: ({ file, line, column }) => {
         const { root } = this.project;
         const full = path.resolve(root, String(file));

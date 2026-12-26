@@ -3,8 +3,22 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 
 const MAC = ['Google Chrome', 'Microsoft Edge', 'Brave Browser', 'Chromium', 'Google Chrome for Testing'];
-const WINDOWS = ['Google\\Chrome\\Application\\chrome.exe', 'Microsoft\\Edge\\Application\\msedge.exe', 'BraveSoftware\\Brave-Browser\\Application\\brave.exe', 'Chromium\\Application\\chrome.exe'];
-const LINUX = ['google-chrome-stable', 'google-chrome', 'chromium', 'chromium-browser', 'microsoft-edge-stable', 'microsoft-edge', 'brave-browser', 'chrome'];
+const WINDOWS = [
+  'Google\\Chrome\\Application\\chrome.exe',
+  'Microsoft\\Edge\\Application\\msedge.exe',
+  'BraveSoftware\\Brave-Browser\\Application\\brave.exe',
+  'Chromium\\Application\\chrome.exe',
+];
+const LINUX = [
+  'google-chrome-stable',
+  'google-chrome',
+  'chromium',
+  'chromium-browser',
+  'microsoft-edge-stable',
+  'microsoft-edge',
+  'brave-browser',
+  'chrome',
+];
 
 /** The Chrome that the test tools of other people download. A machine that only runs tests often has no other. */
 function fromTools(home: string): string[] {
@@ -23,11 +37,18 @@ function fromTools(home: string): string[] {
 }
 
 /** A browser that understands the DevTools protocol, or null. What the person says with CHROME comes first. */
-export function findChrome(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform, home = homedir(), exists: (p: string) => boolean = existsSync): string | null {
+export function findChrome(
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+  home = homedir(),
+  exists: (p: string) => boolean = existsSync,
+): string | null {
   const asked = env.ZWO_CHROME ?? env.CHROME ?? env.CHROME_PATH;
   if (asked) return exists(asked) ? asked : null;
   const places: string[] = [];
-  if (platform === 'darwin') for (const app of MAC) for (const root of ['/Applications', path.join(home, 'Applications')]) places.push(`${root}/${app}.app/Contents/MacOS/${app}`);
+  if (platform === 'darwin')
+    for (const app of MAC)
+      for (const root of ['/Applications', path.join(home, 'Applications')]) places.push(`${root}/${app}.app/Contents/MacOS/${app}`);
   else if (platform === 'win32') {
     const roots = [env.PROGRAMFILES, env['PROGRAMFILES(X86)'], env.LOCALAPPDATA].filter((r) => r !== undefined);
     for (const it of WINDOWS) for (const root of roots) places.push(path.win32.join(root, it));

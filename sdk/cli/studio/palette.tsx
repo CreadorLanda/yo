@@ -15,9 +15,19 @@ const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCa
 
 /** Every choice of the menus, by its name: "coral" is quicker to write than to find. */
 const choices = (w: Words): Action[] => [
-  ...(can('theme') ? THEMES : []).map((t): Action => ({ id: `theme-${t.id}`, name: () => `${w.theme}: ${t.name}`, icon: 'palette', run: () => change({ theme: t.id }) })),
+  ...(can('theme') ? THEMES : []).map((t): Action => ({
+    id: `theme-${t.id}`,
+    name: () => `${w.theme}: ${t.name}`,
+    icon: 'palette',
+    run: () => change({ theme: t.id }),
+  })),
   ...DEVICE_IDS.map((d): Action => ({ id: `size-${d}`, name: () => `${w.size}: ${w.devices[d]}`, icon: 'phone', run: () => change({ device: d }) })),
-  ...(can('net') ? NET_IDS : []).map((n): Action => ({ id: `net-${n}`, name: () => `${w.net}: ${w.nets[n]}`, icon: 'network', run: () => change({ net: n }) })),
+  ...(can('net') ? NET_IDS : []).map((n): Action => ({
+    id: `net-${n}`,
+    name: () => `${w.net}: ${w.nets[n]}`,
+    icon: 'network',
+    run: () => change({ net: n }),
+  })),
 ];
 
 export function Palette() {
@@ -88,7 +98,16 @@ function Asking() {
         <div ref={list} id="found" role="listbox" className="found">
           {found.length ? (
             found.map((a, i) => (
-              <button key={a.id} type="button" role="option" aria-selected={i === now} className="item" tabIndex={-1} onPointerMove={() => setAt(i)} onClick={() => run(a)}>
+              <button
+                key={a.id}
+                type="button"
+                role="option"
+                aria-selected={i === now}
+                className="item"
+                tabIndex={-1}
+                onPointerMove={() => setAt(i)}
+                onClick={() => run(a)}
+              >
                 <Icon name={a.icon} />
                 <span className="words">{a.name(w)}</span>
                 {a.keys ? <Keys of={a.keys} /> : null}

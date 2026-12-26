@@ -1,6 +1,16 @@
 import { over, toRgba, tune, worst } from '@/data/color-math';
 import { parseThemeCss } from '@/data/theme-css';
-import { DEFAULT_LAYOUT, isLiquidLayout, layoutMetrics, withAlpha, type ChatChrome, type ThemeLayout, type ThemeMode, type ThemePack, type ThemeTokens } from '@/data/theme-model';
+import {
+  DEFAULT_LAYOUT,
+  isLiquidLayout,
+  layoutMetrics,
+  withAlpha,
+  type ChatChrome,
+  type ThemeLayout,
+  type ThemeMode,
+  type ThemePack,
+  type ThemeTokens,
+} from '@/data/theme-model';
 import { packChat, packTokens } from '@/data/theme-packs';
 import { FLOWS } from '../../phones/themes.ts';
 
@@ -18,10 +28,23 @@ export function wornBy(pack: ThemePack, dark: boolean): Worn {
   const scheme: ThemeMode = dark ? 'dark' : 'light';
   const css = pack.customCss ? parseThemeCss(pack.customCss) : null;
   const all: ThemePack = css
-    ? { ...pack, tokens: { [scheme]: { ...pack.tokens[scheme], ...css.tokens } }, chat: { [scheme]: { ...pack.chat?.[scheme], ...css.chat } }, layout: { ...pack.layout, ...css.layout } }
+    ? {
+        ...pack,
+        tokens: { [scheme]: { ...pack.tokens[scheme], ...css.tokens } },
+        chat: { [scheme]: { ...pack.chat?.[scheme], ...css.chat } },
+        layout: { ...pack.layout, ...css.layout },
+      }
     : pack;
   const layout = { ...DEFAULT_LAYOUT, ...all.layout };
-  return { colors: packTokens(all, scheme), chat: packChat(all, scheme), layout, metrics: layoutMetrics(layout), icons: pack.icons ?? {}, dark, liquid: isLiquidLayout(layout) };
+  return {
+    colors: packTokens(all, scheme),
+    chat: packChat(all, scheme),
+    layout,
+    metrics: layoutMetrics(layout),
+    icons: pack.icons ?? {},
+    dark,
+    liquid: isLiquidLayout(layout),
+  };
 }
 
 // ---- whether it can be read
@@ -47,7 +70,11 @@ const PAIRS: readonly { part: Part; ink: string; on: (w: Worn) => string[]; leas
   { part: 'chat', ink: 'metaMine', on: ({ chat }) => [chat.bubbleMine], least: GLANCED },
   { part: 'chat', ink: 'textTheirs', on: ({ chat }) => [chat.bubbleTheirs] },
   { part: 'chat', ink: 'metaTheirs', on: ({ chat }) => [chat.bubbleTheirs], least: GLANCED },
-  { part: 'chat', ink: 'datePillText', on: ({ chat, layout }) => (layout.datePillStyle === 'pill' ? [chat.datePillBg] : layout.datePillStyle === 'text' ? [chat.wallpaper] : []) },
+  {
+    part: 'chat',
+    ink: 'datePillText',
+    on: ({ chat, layout }) => (layout.datePillStyle === 'pill' ? [chat.datePillBg] : layout.datePillStyle === 'text' ? [chat.wallpaper] : []),
+  },
   { part: 'chat', ink: 'systemText', on: ({ chat, layout }) => [layout.systemMsgStyle === 'plain' ? chat.wallpaper : chat.systemBg] },
 ];
 

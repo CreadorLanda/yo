@@ -60,6 +60,10 @@
     "subset-font": "^2.4.0",
     "typescript": "~5.9.2"
   },
+  "prettier": {
+    "printWidth": 150,
+    "singleQuote": true
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/CreadorLanda/yo.git",

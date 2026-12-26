@@ -38,7 +38,17 @@ const app = {
 };
 // The app's own settings of TypeScript stand on a package that only it has installed.
 const common = { bundle: true, logLevel: 'info', logOverride: { 'tsconfig.json': 'silent' }, legalComments: 'none', absWorkingDir: here };
-const node = { ...common, platform: 'node', format: 'esm', target: 'node20', external: ['esbuild'], minifySyntax: true, minifyWhitespace: !watching, plugins: [app], tsconfigRaw: { compilerOptions: { strict: true } } };
+const node = {
+  ...common,
+  platform: 'node',
+  format: 'esm',
+  target: 'node20',
+  external: ['esbuild'],
+  minifySyntax: true,
+  minifyWhitespace: !watching,
+  plugins: [app],
+  tsconfigRaw: { compilerOptions: { strict: true } },
+};
 
 const builds = [
   { ...node, entryPoints: { zwo: 'src/main.ts' }, outExtension: { '.js': '.mjs' }, outdir: 'dist', banner: { js: '#!/usr/bin/env node' } },
@@ -67,7 +77,8 @@ const builds = [
 function copyWhatIsNotOurs() {
   // Go makes the check that the server runs, and the page as it hands it out. Whoever has no Go keeps the one that is there.
   const made = spawnSync('sh', [path.join(repo, 'server/cmd/creations-wasm/build.sh')], { stdio: ['ignore', 'ignore', 'inherit'] });
-  if (made.status && !existsSync(path.join(here, 'vendor/check.wasm'))) throw new Error('The check of the server could not be built: it takes Go (https://go.dev/dl)');
+  if (made.status && !existsSync(path.join(here, 'vendor/check.wasm')))
+    throw new Error('The check of the server could not be built: it takes Go (https://go.dev/dl)');
   cpSync(path.join(here, 'test.d.ts'), path.join(dist, 'test.d.ts'));
   modPhoneFiles(path.join(dist, 'studio'));
   cpSync(path.join(here, 'studio/index.html'), path.join(dist, 'studio/index.html'));
@@ -84,7 +95,8 @@ function carrySdks() {
     const made = scripts?.build ? spawnSync(process.execPath, ['build.mjs'], { cwd: from, stdio: ['ignore', 'ignore', 'inherit'] }) : { status: 0 };
     if (made.status) throw new Error(`sdk/${name} does not build`);
     const to = path.join(dist, 'packages', name);
-    for (const it of ['package.json', ...files]) if (existsSync(path.join(from, it))) cpSync(path.join(from, it), path.join(to, it), { recursive: true });
+    for (const it of ['package.json', ...files])
+      if (existsSync(path.join(from, it))) cpSync(path.join(from, it), path.join(to, it), { recursive: true });
   }
 }
 

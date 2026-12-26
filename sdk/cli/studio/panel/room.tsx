@@ -42,7 +42,9 @@ function useRoom(phone: Phone | undefined): Seen | null {
       const look = table.look(phone.id);
       if (!look) return setSeen(null);
       const others = phones.get().list.filter((p) => p !== phone && p.reached && table.has(p.id));
-      const who = new Map([phone, ...others, ...phones.get().list].flatMap((p) => (table.personOf(p.id) ? [[table.personOf(p.id)!.id, p.id] as const] : [])));
+      const who = new Map(
+        [phone, ...others, ...phones.get().list].flatMap((p) => (table.personOf(p.id) ? [[table.personOf(p.id)!.id, p.id] as const] : [])),
+      );
       const apart = new Map<string, number[]>();
       const now = performance.now();
       if (phone.reached && look.stage === 'in')
@@ -117,7 +119,19 @@ const Somebody = memo(function Somebody({ phone, rate, seen }: { phone: Phone; r
   const { net } = use(phone.set, (s) => s);
   const how = seated.get(phone.id);
   const seat = table.personOf(phone.id)?.seat;
-  const words = !how ? (open ? w.room.out : w.left) : how === 'fell' ? (fallen ? w.room.fell : net === 'none' ? w.offline : w.room.fell) : how === 'watches' ? w.watches : w.room.seat((seat ?? 0) + 1);
+  const words = !how
+    ? open
+      ? w.room.out
+      : w.left
+    : how === 'fell'
+      ? fallen
+        ? w.room.fell
+        : net === 'none'
+          ? w.offline
+          : w.room.fell
+      : how === 'watches'
+        ? w.watches
+        : w.room.seat((seat ?? 0) + 1);
   return (
     <li className={`somebody ${how ?? 'out'}`}>
       <button type="button" className="name" aria-pressed={seen} onClick={() => ui.set({ picked: phone.id })} data-tip={w.room.asSeen(phone.name)}>
@@ -135,7 +149,14 @@ const Somebody = memo(function Somebody({ phone, rate, seen }: { phone: Phone; r
         </span>
       ) : null}
       {how ? (
-        <button type="button" className="tool only" aria-label={`${w.fall}: ${phone.name}`} data-tip={w.fall} disabled={!!fallen} onClick={() => phone.fall(10_000)}>
+        <button
+          type="button"
+          className="tool only"
+          aria-label={`${w.fall}: ${phone.name}`}
+          data-tip={w.fall}
+          disabled={!!fallen}
+          onClick={() => phone.fall(10_000)}
+        >
           <Icon name="offline" size={16} />
         </button>
       ) : (
@@ -144,7 +165,13 @@ const Somebody = memo(function Somebody({ phone, rate, seen }: { phone: Phone; r
         </button>
       )}
       {how ? (
-        <button type="button" className="tool only" aria-label={`${how === 'watches' ? w.play : w.watch}: ${phone.name}`} data-tip={how === 'watches' ? w.play : w.watch} onClick={() => phone.watch(how !== 'watches')}>
+        <button
+          type="button"
+          className="tool only"
+          aria-label={`${how === 'watches' ? w.play : w.watch}: ${phone.name}`}
+          data-tip={how === 'watches' ? w.play : w.watch}
+          onClick={() => phone.watch(how !== 'watches')}
+        >
           <Icon name={how === 'watches' ? 'play' : 'eye'} size={16} />
         </button>
       ) : null}
@@ -209,7 +236,19 @@ function Owns({ seen: { look, who }, one }: { seen: Seen; one: Phone }) {
 
 /** One value of the state. What is inside it opens under it, and all of it goes on changing. */
 const Branch = memo(
-  function Branch({ name, value, who, apart, deep = 0 }: { name: string; value: unknown; who: Seen['who']; apart?: readonly number[]; deep?: number }) {
+  function Branch({
+    name,
+    value,
+    who,
+    apart,
+    deep = 0,
+  }: {
+    name: string;
+    value: unknown;
+    who: Seen['who'];
+    apart?: readonly number[];
+    deep?: number;
+  }) {
     const w = useWords();
     const [open, setOpen] = useState(false);
     const row = useRef<HTMLDivElement>(null);
@@ -220,13 +259,19 @@ const Branch = memo(
       const was = changed.current;
       changed.current = now;
       // What changes all the time would only flicker.
-      if (was && now - was > 700 && !isCalm()) row.current?.animate({ backgroundColor: ['var(--gold-tint)', 'transparent'] }, { duration: 900, easing: 'ease-out' });
+      if (was && now - was > 700 && !isCalm())
+        row.current?.animate({ backgroundColor: ['var(--gold-tint)', 'transparent'] }, { duration: 900, easing: 'ease-out' });
     }, [text]);
     const inside = typeof value === 'object' && value !== null ? Object.entries(value) : null;
     const opens = !!inside?.length && text.length > 24;
     return (
       <>
-        <div ref={row} className={opens ? 'leaf opens' : 'leaf'} style={{ paddingLeft: 4 + deep * 14 }} onClick={opens ? () => setOpen(!open) : undefined}>
+        <div
+          ref={row}
+          className={opens ? 'leaf opens' : 'leaf'}
+          style={{ paddingLeft: 4 + deep * 14 }}
+          onClick={opens ? () => setOpen(!open) : undefined}
+        >
           {opens ? (
             <button type="button" className="turner" aria-expanded={open} aria-label={name}>
               <Icon name="right" size={12} />
@@ -249,7 +294,12 @@ const Branch = memo(
       </>
     );
   },
-  (a, b) => a.name === b.name && a.deep === b.deep && a.who.size === b.who.size && String(a.apart) === String(b.apart) && JSON.stringify(a.value) === JSON.stringify(b.value),
+  (a, b) =>
+    a.name === b.name &&
+    a.deep === b.deep &&
+    a.who.size === b.who.size &&
+    String(a.apart) === String(b.apart) &&
+    JSON.stringify(a.value) === JSON.stringify(b.value),
 );
 
 function Face({ id }: { id: number }) {

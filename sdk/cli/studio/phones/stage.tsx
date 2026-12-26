@@ -71,12 +71,9 @@ export function Stage() {
   const right = arranged ? Math.min(room!.w - 6, Math.max(...arranged.places.map((p) => p.x + p.w)) + 20) : 0;
 
   // Whoever is sent something can open it, as from a chat.
-  const sent = useCallback(
-    (from: Phone, play: WebPlay) => {
-      for (const p of phones.get().list) if (p !== from) p.gets({ from: from.name, play });
-    },
-    [],
-  );
+  const sent = useCallback((from: Phone, play: WebPlay) => {
+    for (const p of phones.get().list) if (p !== from) p.gets({ from: from.name, play });
+  }, []);
   // Real dots cost as much here as on a phone, and here there may be eight.
   const dots = !sharp ? 1 : list.length <= 2 ? 3 : list.length <= 4 ? 2 : 1;
   return (
@@ -90,7 +87,14 @@ export function Stage() {
             return (
               <div key={p.id} className="stand">
                 <PhoneView phone={p} place={inner} scale={arranged.scale} dots={dots} picked={picked === p.id} onSent={sent} />
-                <Tag phone={p} x={at.x + at.w / 2} y={at.y + at.h + NAME_AT} wide={at.w + AROUND.gap - 6} decides={decides.has(p.id) && list.length > 1} small={at.w < 150} />
+                <Tag
+                  phone={p}
+                  x={at.x + at.w / 2}
+                  y={at.y + at.h + NAME_AT}
+                  wide={at.w + AROUND.gap - 6}
+                  decides={decides.has(p.id) && list.length > 1}
+                  small={at.w < 150}
+                />
               </div>
             );
           })}

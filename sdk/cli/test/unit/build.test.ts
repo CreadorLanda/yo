@@ -106,7 +106,9 @@ describe('building', () => {
     await builder.close();
   });
   test('a program may wait at its top, and an old phone still takes it', async () => {
-    const dir = project({ 'src/main.ts': "import { more } from './more';\nawait Promise.resolve();\ndocument.title = `${more}`;\nexport const left = 1;\n" });
+    const dir = project({
+      'src/main.ts': "import { more } from './more';\nawait Promise.resolve();\ndocument.title = `${more}`;\nexport const left = 1;\n",
+    });
     const builder = builderOf(openProject(dir, '/', w), {}, w);
     const { files, problems } = await builder.build();
     expect(problems).toEqual([]);
@@ -127,7 +129,12 @@ describe('building', () => {
     await builder.close();
   });
   test('what an engine exported gets the manifest that lies beside it', async () => {
-    const dir = folder({ 'zwo.config.json': '{ "run": "make", "out": "build" }', 'zwo-game.json': MANIFEST, 'build/index.html': PAGE, 'build/.DS_Store': 'x' });
+    const dir = folder({
+      'zwo.config.json': '{ "run": "make", "out": "build" }',
+      'zwo-game.json': MANIFEST,
+      'build/index.html': PAGE,
+      'build/.DS_Store': 'x',
+    });
     const { files } = await builderOf(openProject(dir, '/', w), {}, w).build();
     expect([...files.keys()]).toEqual(['index.html', 'zwo-game.json']);
   });
@@ -167,7 +174,14 @@ describe('a mod', () => {
   const mod = (main: string) =>
     folder({
       'zwo.config.json': '{ "build": { "entry": "src/main.tsx", "public": "public", "out": "dist" } }',
-      'public/zwo-mod.json': JSON.stringify({ format: 'zwo.mod', version: 1, id: 'ao.exemplo.recado', release: '1.0.0', name: 'Recado', script: { entry: 'main.js' } }),
+      'public/zwo-mod.json': JSON.stringify({
+        format: 'zwo.mod',
+        version: 1,
+        id: 'ao.exemplo.recado',
+        release: '1.0.0',
+        name: 'Recado',
+        script: { entry: 'main.js' },
+      }),
       'src/main.tsx': main,
     });
   const modules = async (main: string) => {
@@ -179,7 +193,9 @@ describe('a mod', () => {
   };
 
   test('says the modules that it uses, and not the one that JSX turns into', async () => {
-    const { asked, script } = await modules("import { chat } from '@zwosocial/mod/chat';\nimport { Text } from '@zwosocial/mod/ui';\nchat.type(() => <Text>Olá</Text>);\n");
+    const { asked, script } = await modules(
+      "import { chat } from '@zwosocial/mod/chat';\nimport { Text } from '@zwosocial/mod/ui';\nchat.type(() => <Text>Olá</Text>);\n",
+    );
     expect(asked).toEqual(['@zwosocial/mod/chat', '@zwosocial/mod/ui']);
     // It is still asked for in the script, and the app has it.
     expect(script).toContain('@zwosocial/mod/jsx-runtime');

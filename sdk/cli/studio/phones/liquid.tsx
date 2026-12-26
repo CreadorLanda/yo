@@ -99,7 +99,9 @@ function painter(canvas: HTMLCanvasElement, flow: () => Flow): ((ms: number) => 
   const corner = gl.getAttribLocation(program, 'p');
   gl.enableVertexAttribArray(corner);
   gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
-  const to = Object.fromEntries(['u_res', 'u_time', 'u_a', 'u_b', 'u_base', 'u_mix', 'u_glow'].map((name) => [name, gl.getUniformLocation(program, name)]));
+  const to = Object.fromEntries(
+    ['u_res', 'u_time', 'u_a', 'u_b', 'u_base', 'u_mix', 'u_glow'].map((name) => [name, gl.getUniformLocation(program, name)]),
+  );
   const paint = (name: string, color: string) => {
     const [r, g, b] = toRgba(color);
     gl.uniform3f(to[name], r / 255, g / 255, b / 255);

@@ -65,13 +65,29 @@ const Turn = memo(function Turn({ knob, value, own }: { knob: Knob; value: unkno
         <input type="checkbox" role="switch" checked={!!value} aria-labelledby={`knob-${key}`} onChange={(e) => set(e.target.checked)} />
       ) : kind === 'slide' ? (
         <>
-          <input type="range" min={least} max={most} step={knob.step} value={number} aria-labelledby={`knob-${key}`} style={{ '--at': `${((number - least) / (most - least)) * 100}%` } as React.CSSProperties} onChange={(e) => set(Number(Number(e.target.value).toFixed(2)))} />
+          <input
+            type="range"
+            min={least}
+            max={most}
+            step={knob.step}
+            value={number}
+            aria-labelledby={`knob-${key}`}
+            style={{ '--at': `${((number - least) / (most - least)) * 100}%` } as React.CSSProperties}
+            onChange={(e) => set(Number(Number(e.target.value).toFixed(2)))}
+          />
           <output>{knob.as === '×' ? `${Math.round(number * 100)}%` : `${Number(number.toFixed(1))}${knob.as === '%' ? '%' : ''}`}</output>
         </>
       ) : (
         <div className="pick" role="radiogroup" aria-labelledby={`knob-${key}`}>
           {knob.of.map((it) => (
-            <button key={it} type="button" role="radio" aria-checked={value === it} style={FACES[it] ? { fontFamily: FACES[it] } : undefined} onClick={() => set(it)}>
+            <button
+              key={it}
+              type="button"
+              role="radio"
+              aria-checked={value === it}
+              style={FACES[it] ? { fontFamily: FACES[it] } : undefined}
+              onClick={() => set(it)}
+            >
               {NAMES[it] ?? w.design.pick[`${key}.${it}`] ?? w.design.pick[it]}
             </button>
           ))}

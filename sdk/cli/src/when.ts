@@ -20,4 +20,5 @@ export function agoOf(iso: string, w: Words, lang: Lang, now = Date.now()): stri
 }
 
 /** A stretch of time with nothing that nobody needs: `40 s`, `12 min`, `3 h`. */
-export const longOf = (seconds: number): string => (seconds < 60 ? `${Math.round(seconds)} s` : seconds < 3600 ? `${Math.round(seconds / 60)} min` : `${Math.round(seconds / 360) / 10} h`);
+export const longOf = (seconds: number): string =>
+  seconds < 60 ? `${Math.round(seconds)} s` : seconds < 3600 ? `${Math.round(seconds / 60)} min` : `${Math.round(seconds / 360) / 10} h`;

@@ -32,7 +32,10 @@ export function modOf(files: Package, manifest: Manifest | null): NonNullable<Ro
 /** A request of a mod: only to the hosts of its manifest, and held to the same as in the app. */
 export async function fetchFor(manifest: Manifest | null, raw: unknown): Promise<unknown> {
   const asked = manifest?.permissions;
-  const hosts = Array.isArray(asked) && asked.includes('network') && Array.isArray(manifest?.network) ? manifest.network.filter((h): h is string => typeof h === 'string') : [];
+  const hosts =
+    Array.isArray(asked) && asked.includes('network') && Array.isArray(manifest?.network)
+      ? manifest.network.filter((h): h is string => typeof h === 'string')
+      : [];
   const r = (typeof raw === 'object' && raw !== null ? raw : {}) as Partial<Asked>;
   const request: Asked = {
     url: String(r.url ?? ''),

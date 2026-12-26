@@ -19,7 +19,11 @@ export type Ties = {
 };
 
 /** Where nothing goes from one phone to another. */
-export const noTies: Ties = { now: store<ReturnType<Ties['now']['get']>>({ seated: new Map(), decides: new Set(), turn: 0 }), delay: () => 0, hearWords: () => () => {} };
+export const noTies: Ties = {
+  now: store<ReturnType<Ties['now']['get']>>({ seated: new Map(), decides: new Set(), turn: 0 }),
+  delay: () => 0,
+  hearWords: () => () => {},
+};
 
 /**
  * One kind of thing that is made here. Everything around it is the same for all

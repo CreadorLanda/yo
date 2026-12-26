@@ -28,7 +28,11 @@ const KEPT = 2000;
  * was away gets what it missed, and what a whole chat shares is the same for all.
  */
 export class Talk implements Ties {
-  readonly now = store<{ seated: ReadonlyMap<number, Seat>; decides: ReadonlySet<number>; turn: number }>({ seated: new Map(), decides: new Set(), turn: 0 });
+  readonly now = store<{ seated: ReadonlyMap<number, Seat>; decides: ReadonlySet<number>; turn: number }>({
+    seated: new Map(),
+    decides: new Set(),
+    turn: 0,
+  });
   /** The actions on what is shared, for whoever looks. */
   readonly shared = store<{ list: readonly Placed[] }>({ list: [] });
   private readonly net: Net;
@@ -50,7 +54,10 @@ export class Talk implements Ties {
     this.members.set(id, { net, up: reached, hear, has, sent: has, waits: [] });
     this.net.put(id, reached ? NETS[net] : null);
     this.changed();
-    return { messages: this.log.flatMap(({ it }) => ('message' in it ? [it.message] : [])), shared: this.log.flatMap(({ it }) => ('placed' in it ? [it.placed] : [])) };
+    return {
+      messages: this.log.flatMap(({ it }) => ('message' in it ? [it.message] : [])),
+      shared: this.log.flatMap(({ it }) => ('placed' in it ? [it.placed] : [])),
+    };
   }
   leave(id: number): void {
     this.members.delete(id);

@@ -30,13 +30,23 @@ const OWN: readonly [theme: string, dark: boolean][] = [
 
 function firstOf(id: number): Set {
   const [theme, dark] = OWN[id - 1];
-  return { theme, dark, device: 'small', turned: host.get().manifest?.orientation === 'landscape', lang: ui.get().lang, letters: 1, calm: false, net: 'good', slow: 1 };
+  return {
+    theme,
+    dark,
+    device: 'small',
+    turned: host.get().manifest?.orientation === 'landscape',
+    lang: ui.get().lang,
+    letters: 1,
+    calm: false,
+    net: 'good',
+    slow: 1,
+  };
 }
 
 /** What was kept of a phone, with whatever is not understood left out. */
 function readSet(raw: unknown, first: Set): Set {
   const s = (typeof raw === 'object' && raw !== null ? raw : {}) as Partial<Record<keyof Set, unknown>>;
-  const one = <T,>(value: unknown, among: readonly T[], other: T): T => (among.includes(value as T) ? (value as T) : other);
+  const one = <T>(value: unknown, among: readonly T[], other: T): T => (among.includes(value as T) ? (value as T) : other);
   return {
     theme: one(
       s.theme,
@@ -102,7 +112,12 @@ export function setCount(n: number, alone = false): void {
   const more = Array.from({ length: Math.max(0, count - list.length) }, (_, i) => {
     const id = list.length + i + 1;
     const was = kept.get(id);
-    const phone = stage().phone(id, readSet(was?.set, firstOf(id)), typeof was?.box === 'object' && was.box ? (was.box as Record<string, unknown>) : {}, start);
+    const phone = stage().phone(
+      id,
+      readSet(was?.set, firstOf(id)),
+      typeof was?.box === 'object' && was.box ? (was.box as Record<string, unknown>) : {},
+      start,
+    );
     if (phone instanceof GamePhone) phone.tellsJoin = () => calls(phone);
     phone.set.hear(save);
     phone.box.hear(save);
@@ -127,7 +142,8 @@ function calls(from: Phone): void {
   }
 }
 /** Whom somebody at the table would bring: a phone that is not there, or one more. Null when everybody is. */
-export const guestOf = (by: Phone, list: readonly Phone[]): number | null => list.find((p) => p !== by && !table.has(p.id))?.id ?? (list.length < MOST ? list.length + 1 : null);
+export const guestOf = (by: Phone, list: readonly Phone[]): number | null =>
+  list.find((p) => p !== by && !table.has(p.id))?.id ?? (list.length < MOST ? list.length + 1 : null);
 export function invite(by: Phone): void {
   const { list } = phones.get();
   const guest = guestOf(by, list);

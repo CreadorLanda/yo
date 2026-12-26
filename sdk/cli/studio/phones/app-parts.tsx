@@ -26,7 +26,9 @@ export const nameOf = (m: Manifest | null, other = ''): string => (typeof m?.nam
 export const lineOf = (m: Manifest | null): Line => {
   const line = m?.line;
   const isPoint = (at: unknown) => Array.isArray(at) && at.length === 2 && at.every((v) => typeof v === 'number' && v >= 0 && v <= 1000);
-  return Array.isArray(line) && line.length > 1 && line.length <= 64 && line.every(isPoint) ? (line as unknown as Line) : threadOf(typeof m?.id === 'string' ? m.id : 'game');
+  return Array.isArray(line) && line.length > 1 && line.length <= 64 && line.every(isPoint)
+    ? (line as unknown as Line)
+    : threadOf(typeof m?.id === 'string' ? m.id : 'game');
 };
 
 /** The colours of a theme, for a style sheet. */
@@ -119,7 +121,21 @@ export function TroubleCard({ phone, name, bottom }: { phone: Phone; name: strin
 }
 
 /** A piece of the cover with a play drawn over it: the card of a game in a chat (components/web-games/card.tsx). */
-export function PlayCard({ look, play, w, label, words: said, lang = 'pt' }: { look: Look; play?: WebPlay; w: number; label?: string; words?: string; lang?: Lang }) {
+export function PlayCard({
+  look,
+  play,
+  w,
+  label,
+  words: said,
+  lang = 'pt',
+}: {
+  look: Look;
+  play?: WebPlay;
+  w: number;
+  label?: string;
+  words?: string;
+  lang?: Lang;
+}) {
   const manifest = use(host, (it) => it.manifest);
   const files = useFiles();
   const tall = w / COVER_SHAPE;
@@ -170,7 +186,11 @@ export function AskSheet({ phone, look, bottom, onSent }: { phone: Phone; look: 
     if (yes && asked.what === 'invite') invite(phone);
   };
   const there = [...seated.keys()];
-  const words = { share: [app.sendTo, app.send], join: [app.playWith, there.length ? app.comeIn : app.openTable], invite: [app.inviteTo, app.invite] }[asked.what];
+  const words = {
+    share: [app.sendTo, app.send],
+    join: [app.playWith, there.length ? app.comeIn : app.openTable],
+    invite: [app.inviteTo, app.invite],
+  }[asked.what];
   return (
     <div className="a-shade" onClick={(e) => e.target === e.currentTarget && answer(false)}>
       <div className="a-sheet" style={{ paddingBottom: bottom + 24 }}>
@@ -207,7 +227,13 @@ export function Arrived({ phone, look, top }: { phone: Phone; look: Look; top: n
   if (!got) return null;
   const { from, play } = got;
   return (
-    <button type="button" className="a-card got" style={{ top: Math.max(8, top) }} tabIndex={-1} onClick={() => phone.enter(play ? { from, data: play.data } : { from, room: true })}>
+    <button
+      type="button"
+      className="a-card got"
+      style={{ top: Math.max(8, top) }}
+      tabIndex={-1}
+      onClick={() => phone.enter(play ? { from, data: play.data } : { from, room: true })}
+    >
       <PlayCard look={look} play={play} w={54} />
       <p>
         <strong>{play ? app.sent(from) : app.opened(from)}</strong>

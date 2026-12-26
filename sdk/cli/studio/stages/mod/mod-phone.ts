@@ -135,7 +135,14 @@ export class ModPhone extends Phone {
     const { list } = phones.get();
     const ids = list.length > 1 ? list.map((p) => p.id) : [this.id, this.id === MOST ? 1 : this.id + 1];
     const creation = String(host.get().manifest?.id ?? '');
-    const people = await Promise.all(ids.map(async (id): Promise<Who & { phone: number }> => ({ phone: id, id: await playerId(creation, `phone ${id}`), name: NAMES[id - 1], avatar: faceOf(id) })));
+    const people = await Promise.all(
+      ids.map(async (id): Promise<Who & { phone: number }> => ({
+        phone: id,
+        id: await playerId(creation, `phone ${id}`),
+        name: NAMES[id - 1],
+        avatar: faceOf(id),
+      })),
+    );
     const other = people.find((p) => p.phone !== this.id)!;
     const group = people.length > 2;
     return {
@@ -153,7 +160,9 @@ export class ModPhone extends Phone {
     const [script, place] = await Promise.all([this.script(round), this.where()]);
     if (!this.el) return;
     this.shown = round.folder;
-    const { messages, shared } = talk.join(this.id, this.set.get().net, this.reached, (it) => this.gives('message' in it ? { do: 'message', message: it.message } : { do: 'shared', list: [it.placed] }));
+    const { messages, shared } = talk.join(this.id, this.set.get().net, this.reached, (it) =>
+      this.gives('message' in it ? { do: 'message', message: it.message } : { do: 'shared', list: [it.placed] }),
+    );
     this.ready = true;
     this.tell({ do: 'load', script, look: this.look(), place, allowed: this.allowed.get().all, messages, shared });
     this.waits.splice(0).forEach((m) => this.tell(m));
@@ -178,7 +187,12 @@ export class ModPhone extends Phone {
         return this.offers.set({ all: m.offers });
       case 'over': {
         const { over } = words().mod;
-        const why = m.why !== 'time' ? over[m.why === 'stopped' ? 'broken' : m.why] : m.detail === 'busy' || m.detail === 'talk' ? over[m.detail] : over.late(m.detail);
+        const why =
+          m.why !== 'time'
+            ? over[m.why === 'stopped' ? 'broken' : m.why]
+            : m.detail === 'busy' || m.detail === 'talk'
+              ? over[m.detail]
+              : over.late(m.detail);
         this.now.set({ painted: true });
         const [first, ...rest] = m.why === 'load' || m.why === 'broken' ? m.detail.split('\n') : [''];
         return this.says('error', [why, first].filter(Boolean).join(' '), rest.join('\n'));

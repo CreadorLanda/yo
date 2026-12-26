@@ -22,7 +22,21 @@ export type Mended = { file: string; how: string };
  * none. It writes beside the manifest, in the files of the author, and never in
  * what a build makes.
  */
-export async function mend({ project, kind, manifest, findings, lang, w }: { project: Project; kind: Kind; manifest: Manifest | null; findings: readonly Finding[]; lang: Lang; w: Words }): Promise<Mended[]> {
+export async function mend({
+  project,
+  kind,
+  manifest,
+  findings,
+  lang,
+  w,
+}: {
+  project: Project;
+  kind: Kind;
+  manifest: Manifest | null;
+  findings: readonly Finding[];
+  lang: Lang;
+  w: Words;
+}): Promise<Mended[]> {
   const home = path.dirname(project.manifest);
   const done: Mended[] = [];
   const has = (rule: string) => findings.some((f) => f.rule === rule);
@@ -79,7 +93,9 @@ async function photograph(project: Project, lang: Lang, w: Words): Promise<Buffe
   const play = await Play.open({ project, lang, w, still: true });
   try {
     const [player] = await play.players(1, { device: TALL, room: false });
-    await play.tab.value(`document.head.append(Object.assign(document.createElement('style'), { textContent: '.strip, .camera, .home-line { display: none !important } .phone-screen { border-radius: 0 !important }' })), 0`);
+    await play.tab.value(
+      `document.head.append(Object.assign(document.createElement('style'), { textContent: '.strip, .camera, .home-line { display: none !important } .phone-screen { border-radius: 0 !important }' })), 0`,
+    );
     await new Promise((r) => setTimeout(r, SETTLES));
     const { x, y, width } = await play.page.where(player.id);
     // The shape of a cover to the point, from the top of the screen.

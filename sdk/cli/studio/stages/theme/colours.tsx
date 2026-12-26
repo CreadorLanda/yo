@@ -126,16 +126,40 @@ export function Tools({ children }: { children?: React.ReactNode }) {
     <div className="tools painting-tools">
       {children}
       <span className="gap" />
-      <button type="button" className="tool only" aria-label={w.design.find} data-tip={w.design.find} data-keys="I" aria-pressed={looks} onClick={find}>
+      <button
+        type="button"
+        className="tool only"
+        aria-label={w.design.find}
+        data-tip={w.design.find}
+        data-keys="I"
+        aria-pressed={looks}
+        onClick={find}
+      >
         <Icon name="dropper" />
       </button>
       <MenuButton label={w.design.from} items={starts} name="starts" wide={236} className="tool only">
         <Icon name="palette" />
       </MenuButton>
-      <button type="button" className="tool only" aria-label={w.design.undo} data-tip={w.design.undo} data-keys="Ctrl+Z" disabled={!back} onClick={undo}>
+      <button
+        type="button"
+        className="tool only"
+        aria-label={w.design.undo}
+        data-tip={w.design.undo}
+        data-keys="Ctrl+Z"
+        disabled={!back}
+        onClick={undo}
+      >
         <Icon name="undo" />
       </button>
-      <button type="button" className="tool only" aria-label={w.design.redo} data-tip={w.design.redo} data-keys="Ctrl+Shift+Z" disabled={!there} onClick={redo}>
+      <button
+        type="button"
+        className="tool only"
+        aria-label={w.design.redo}
+        data-tip={w.design.redo}
+        data-keys="Ctrl+Shift+Z"
+        disabled={!there}
+        onClick={redo}
+      >
         <Icon name="redo" />
       </button>
     </div>
@@ -157,13 +181,24 @@ const Row = memo(
       <div ref={at} className={own ? 'colour own' : 'colour'}>
         <label>
           <i style={{ '--it': value } as React.CSSProperties}>
-            <input type="color" value={toRgba(value)[3] < 1 ? hexOf(value).slice(0, 7).toLowerCase() : solid} aria-label={name} onChange={(e) => onPut(withThrough(e.target.value, value))} />
+            <input
+              type="color"
+              value={toRgba(value)[3] < 1 ? hexOf(value).slice(0, 7).toLowerCase() : solid}
+              aria-label={name}
+              onChange={(e) => onPut(withThrough(e.target.value, value))}
+            />
           </i>
           {name}
         </label>
         <Hex name={name} value={value} onPut={onPut} />
         {own ? (
-          <button type="button" className="tool only" aria-label={`${w.design.own}: ${name}`} data-tip={w.design.own} onClick={() => onPut(undefined)}>
+          <button
+            type="button"
+            className="tool only"
+            aria-label={`${w.design.own}: ${name}`}
+            data-tip={w.design.own}
+            onClick={() => onPut(undefined)}
+          >
             <Icon name="close" size={14} />
           </button>
         ) : null}

@@ -23,7 +23,13 @@ export function Bar() {
   return (
     <header className="bar">
       <div className="made">
-        <span className="made-icon">{icon ? <img src={icon} alt="" onError={(e) => (e.currentTarget.style.visibility = 'hidden')} /> : <Icon name={KINDS[project.kind]} size={16} />}</span>
+        <span className="made-icon">
+          {icon ? (
+            <img src={icon} alt="" onError={(e) => (e.currentTarget.style.visibility = 'hidden')} />
+          ) : (
+            <Icon name={KINDS[project.kind]} size={16} />
+          )}
+        </span>
         <h1>{nameOf(manifest, project.name)}</h1>
         <small>{release}</small>
         <p className={!here || broken ? 'state wrong' : 'state'} role="status">
@@ -45,7 +51,13 @@ export function Bar() {
         <button type="button" className="tool only" aria-label={w.palette.ask} data-tip={w.palette.ask} {...run('palette')}>
           <Icon name="search" />
         </button>
-        <button type="button" className="tool only" aria-label={panel ? w.hidePanel : w.showPanel} data-tip={panel ? w.hidePanel : w.showPanel} {...run('panel')}>
+        <button
+          type="button"
+          className="tool only"
+          aria-label={panel ? w.hidePanel : w.showPanel}
+          data-tip={panel ? w.hidePanel : w.showPanel}
+          {...run('panel')}
+        >
           <Icon name="sidebar" />
         </button>
         <span className="gap" />

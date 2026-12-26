@@ -53,7 +53,8 @@ export async function load(): Promise<void> {
   file = all;
   show({ pictures: round.pictures ?? [] });
 }
-const show = (more: Partial<Design> = {}) => design.set(({ pack }) => ({ raw: isRaw(file.theme) ? file.theme : {}, pack: packOf(file) ?? pack, ...more }));
+const show = (more: Partial<Design> = {}) =>
+  design.set(({ pack }) => ({ raw: isRaw(file.theme) ? file.theme : {}, pack: packOf(file) ?? pack, ...more }));
 
 // ---- changing it
 

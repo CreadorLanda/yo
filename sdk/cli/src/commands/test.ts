@@ -62,7 +62,11 @@ function sum(results: readonly Result[], began: number, { out, w, lang }: Run): 
   const count = (how: Result['how']) => results.filter((r) => r.how === how).length;
   const [passed, failed, skipped] = [count('passed'), count('failed'), count('skipped')];
   out.answer({ ok: !failed, passed, failed, skipped, ms: Date.now() - began, tests: results });
-  const all = [passed ? w.test.passed(passed) : '', failed ? ink.red(w.test.failed(failed)) : '', skipped ? ink.soft(w.test.skipped(skipped)) : ''].filter(Boolean);
+  const all = [
+    passed ? w.test.passed(passed) : '',
+    failed ? ink.red(w.test.failed(failed)) : '',
+    skipped ? ink.soft(w.test.skipped(skipped)) : '',
+  ].filter(Boolean);
   out.say(`\n  ${all.join('  ')}  ${ink.soft(seconds(Date.now() - began, lang))}\n`);
   return failed ? EXIT.wrong : EXIT.ok;
 }

@@ -25,7 +25,7 @@ export async function logIn(base: string, name: string, { shown, signal }: { sho
   const seconds = Number(asked.expires_in) || 600;
   const every = Math.min(30, Math.max(1, Number(asked.interval) || 2)) * 1000;
   shown({ code: String(asked.code), link: String(asked.link), seconds });
-  for (const end = Date.now() + seconds * 1000; Date.now() < end && !signal?.aborted; ) {
+  for (const end = Date.now() + seconds * 1000; Date.now() < end && !signal?.aborted;) {
     await new Promise((r) => setTimeout(r, every));
     if (signal?.aborted) break;
     try {
@@ -45,7 +45,8 @@ export async function logIn(base: string, name: string, { shown, signal }: { sho
   throw new Refused(410, 'expired', {}, null);
 }
 
-export const computerName = (flag?: unknown): string => (typeof flag === 'string' && flag.trim() ? flag.trim() : hostname().replace(/\.(local|lan|home)$/i, ''));
+export const computerName = (flag?: unknown): string =>
+  typeof flag === 'string' && flag.trim() ? flag.trim() : hostname().replace(/\.(local|lan|home)$/i, '');
 
 /** One creation with its versions, or null when the server never had it. */
 export async function mineOf(api: Api, id: string): Promise<Mine | null> {

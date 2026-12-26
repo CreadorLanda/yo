@@ -7,9 +7,7 @@ import type { ChatChrome, ThemeLayout, ThemeTokens } from '@/data/theme-model';
  */
 type Is = { layout: ThemeLayout; chat: ChatChrome };
 export type Knob = { key: keyof ThemeLayout } & (
-  | { kind: 'slide'; step: number; as: 'px' | '%' | '×' }
-  | { kind: 'pick'; of: readonly string[] }
-  | { kind: 'turn' }
+  { kind: 'slide'; step: number; as: 'px' | '%' | '×' } | { kind: 'pick'; of: readonly string[] } | { kind: 'turn' }
 ) & {
     /** When it changes something: the length of a shadow that there is not does nothing. */
     when?: (is: Is) => boolean;
@@ -85,7 +83,12 @@ export const SHAPES: readonly { id: 'bubbles' | 'letters' | 'chat' | 'write' | '
   {
     id: 'home',
     knobs: [
-      { key: 'headerStyle', kind: 'pick', of: ['minimal', 'brand', 'colored'], when: ({ layout }) => !(layout.glassChrome && layout.wallpaperAnimation === 'liquid') },
+      {
+        key: 'headerStyle',
+        kind: 'pick',
+        of: ['minimal', 'brand', 'colored'],
+        when: ({ layout }) => !(layout.glassChrome && layout.wallpaperAnimation === 'liquid'),
+      },
       { key: 'tabBarPosition', kind: 'pick', of: ['top', 'bottom'] },
       { key: 'tabBarLabels', kind: 'pick', of: ['both', 'icons', 'labels'] },
       { key: 'listAvatarSize', kind: 'slide', step: 2, as: 'px' },
@@ -110,7 +113,8 @@ export const SHAPES: readonly { id: 'bubbles' | 'letters' | 'chat' | 'write' | '
   },
 ];
 
-export type Colour = { part: 'tokens'; key: keyof ThemeTokens; when?: (is: Is) => boolean } | { part: 'chat'; key: keyof ChatChrome; when?: (is: Is) => boolean };
+export type Colour =
+  { part: 'tokens'; key: keyof ThemeTokens; when?: (is: Is) => boolean } | { part: 'chat'; key: keyof ChatChrome; when?: (is: Is) => boolean };
 const app = (key: keyof ThemeTokens): Colour => ({ part: 'tokens', key });
 const chat = (key: keyof ChatChrome, when?: (is: Is) => boolean): Colour => ({ part: 'chat', key, when });
 

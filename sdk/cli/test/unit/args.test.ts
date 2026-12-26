@@ -28,7 +28,10 @@ describe('what was asked for', () => {
     expect(read('dev --port 4000 build')).toMatchObject({ args: ['build'], flags: { port: 4000 } });
     expect(read('dev --no-open build --phones=8')).toMatchObject({ args: ['build'], flags: { open: false, phones: 8 } });
     expect(read('new --name Corrida together')).toMatchObject({ args: ['together'], flags: { name: 'Corrida' } });
-    expect(readArgs(['new', 'together', '--name', 'Corrida de Luanda', '-y'], w)).toMatchObject({ args: ['together'], flags: { name: 'Corrida de Luanda', yes: true } });
+    expect(readArgs(['new', 'together', '--name', 'Corrida de Luanda', '-y'], w)).toMatchObject({
+      args: ['together'],
+      flags: { name: 'Corrida de Luanda', yes: true },
+    });
   });
   test('a folder that is called like a kind is still a folder', () => {
     expect(read('dev game')).toMatchObject({ command: 'dev', kind: undefined, args: ['game'] });

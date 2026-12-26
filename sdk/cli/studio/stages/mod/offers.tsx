@@ -25,10 +25,21 @@ export function Offered() {
 }
 
 type Row = { key: string; icon: IconName; name: string; what: string; use?: () => void };
-function rowsOf({ commands, buttons, screens, types, actions, words, transforms }: Offers, phone: ModPhone, w: ReturnType<typeof useWords>, lang: 'pt' | 'en'): Row[] {
+function rowsOf(
+  { commands, buttons, screens, types, actions, words, transforms }: Offers,
+  phone: ModPhone,
+  w: ReturnType<typeof useWords>,
+  lang: 'pt' | 'en',
+): Row[] {
   const { offers: o } = w.mod;
   return [
-    ...commands.map((c): Row => ({ key: `/${c.id}`, icon: 'console', name: `/${c.id}`, what: c.about?.[lang] ?? o.command, use: () => phone.command(c.id) })),
+    ...commands.map((c): Row => ({
+      key: `/${c.id}`,
+      icon: 'console',
+      name: `/${c.id}`,
+      what: c.about?.[lang] ?? o.command,
+      use: () => phone.command(c.id),
+    })),
     ...buttons.map((b): Row => ({ key: `b ${b.id}`, icon: 'add', name: b.label?.[lang] ?? b.id, what: o.button, use: () => phone.press(b.id) })),
     ...screens.map((s): Row => ({ key: `s ${s.id}`, icon: 'phone', name: s.title[lang], what: o.screen, use: () => phone.screenOfMod(s.id) })),
     ...types.map((t): Row => ({ key: `t ${t}`, icon: 'chat', name: t, what: o.type })),

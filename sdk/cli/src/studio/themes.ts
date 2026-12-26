@@ -26,7 +26,13 @@ export function editTheme(project: Project, name: unknown, edits: unknown): bool
   let text = was;
   for (const it of edits.slice(0, 200) as unknown[]) {
     const { path: at, value } = (typeof it === 'object' && it !== null ? it : {}) as { path?: unknown; value?: unknown };
-    if (!Array.isArray(at) || at.length < 2 || at[0] !== 'theme' || !at.every((k): k is string => typeof k === 'string' && /^[A-Za-z]{1,40}$/.test(k))) continue;
+    if (
+      !Array.isArray(at) ||
+      at.length < 2 ||
+      at[0] !== 'theme' ||
+      !at.every((k): k is string => typeof k === 'string' && /^[A-Za-z]{1,40}$/.test(k))
+    )
+      continue;
     text = editJson(text, at, value);
   }
   if (text !== was) writeFileSync(file, text);

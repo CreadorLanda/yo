@@ -13,7 +13,21 @@ import type { Phone } from './phone.ts';
 /** Around the screen, in the points of the phone. */
 export const BODY = 7;
 
-export const PhoneView = memo(function PhoneView({ phone, place, scale, dots, picked, onSent }: { phone: Phone; place: Place; scale: number; dots: number; picked: boolean; onSent: (from: Phone, play: WebPlay) => void }) {
+export const PhoneView = memo(function PhoneView({
+  phone,
+  place,
+  scale,
+  dots,
+  picked,
+  onSent,
+}: {
+  phone: Phone;
+  place: Place;
+  scale: number;
+  dots: number;
+  picked: boolean;
+  onSent: (from: Phone, play: WebPlay) => void;
+}) {
   const { device, turned } = use(phone.set, (s) => s);
   const look = useLook(phone);
   const screen = screenOf(device, turned);
@@ -24,12 +38,26 @@ export const PhoneView = memo(function PhoneView({ phone, place, scale, dots, pi
     <div
       className={picked ? 'phone picked' : 'phone'}
       data-phone={phone.id}
-      style={{ width: screen.w, height: screen.h, transform: `translate(${place.x}px, ${place.y}px) scale(${scale})`, '--scale': scale, '--corner': `${screen.corner}px`, '--zoom': zoom, '--w': `${screen.w}px`, '--h': `${screen.h}px`, ...dressOf(look) } as CSSProperties}
+      style={
+        {
+          width: screen.w,
+          height: screen.h,
+          transform: `translate(${place.x}px, ${place.y}px) scale(${scale})`,
+          '--scale': scale,
+          '--corner': `${screen.corner}px`,
+          '--zoom': zoom,
+          '--w': `${screen.w}px`,
+          '--h': `${screen.h}px`,
+          ...dressOf(look),
+        } as CSSProperties
+      }
     >
       <div className="phone-body" style={{ inset: -BODY }}>
         <div className="phone-screen" style={{ inset: BODY, colorScheme: look.dark ? 'dark' : 'light' }}>
           <Inside phone={phone} look={look} onSent={onSent} />
-          {screen.camera ? <i className="camera" style={{ left: screen.camera.x, top: screen.camera.y, width: screen.camera.w, height: screen.camera.h }} /> : null}
+          {screen.camera ? (
+            <i className="camera" style={{ left: screen.camera.x, top: screen.camera.y, width: screen.camera.w, height: screen.camera.h }} />
+          ) : null}
           {device === 'iphone' ? <i className="home-line" /> : null}
         </div>
       </div>
@@ -66,7 +94,21 @@ function useLeft(until: number | null): number {
 }
 
 /** Who holds a phone and how they are, under it. Touching it picks the phone. */
-export const Tag = memo(function Tag({ phone, x, y, wide, decides, small }: { phone: Phone; x: number; y: number; wide: number; decides: boolean; small: boolean }) {
+export const Tag = memo(function Tag({
+  phone,
+  x,
+  y,
+  wide,
+  decides,
+  small,
+}: {
+  phone: Phone;
+  x: number;
+  y: number;
+  wide: number;
+  decides: boolean;
+  small: boolean;
+}) {
   const w = useWords();
   const picked = use(ui, (u) => u.picked === phone.id);
   const dark = use(ui, isDark);

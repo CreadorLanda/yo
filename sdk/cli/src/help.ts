@@ -23,7 +23,12 @@ export function helpFor(command: CommandName | null, { w, out, me }: Run): strin
     return lines.join('\n');
   }
   const it = w.help.commands[command];
-  lines.push(`  ${ink.bold(`${me} ${command}`)}${it.takes ? ` ${ink.soft(it.takes)}` : ''}`, '', `  ${wrap(it.long ?? it.does, out.width - 4, '  ')}`, '');
+  lines.push(
+    `  ${ink.bold(`${me} ${command}`)}${it.takes ? ` ${ink.soft(it.takes)}` : ''}`,
+    '',
+    `  ${wrap(it.long ?? it.does, out.width - 4, '  ')}`,
+    '',
+  );
   const flags = Object.keys({ ...(COMMANDS[command] as { flags?: object }).flags, json: 1 });
   const said = flags.flatMap((name) => {
     const about = (it.flags as Record<string, string> | undefined)?.[name] ?? (w.help.flags as Record<string, string>)[name];

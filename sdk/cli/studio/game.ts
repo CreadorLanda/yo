@@ -19,7 +19,8 @@ export function seatsOf(m: Manifest | null = now()): number {
 
 export type What = keyof typeof NEEDS;
 /** What it can ask for here, as the app works it out. There is always a chat to send to, and there may be others to play with. */
-export const capsOf = (m: Manifest | null = now()): What[] => appCaps({ asks: listOf(m?.permissions), seats: seatsOf(m), boards: boardsOf(m) }, { send: true, rooms: true });
+export const capsOf = (m: Manifest | null = now()): What[] =>
+  appCaps({ asks: listOf(m?.permissions), seats: seatsOf(m), boards: boardsOf(m) }, { send: true, rooms: true });
 
 export type Board = { id: string; name: Record<Lang, string>; order: 'asc' | 'desc'; min: number; max: number };
 export function boardsOf(m: Manifest | null = now()): Board[] {
@@ -29,6 +30,14 @@ export function boardsOf(m: Manifest | null = now()): Board[] {
     if (typeof id !== 'string') return [];
     const { pt, en } = (typeof name === 'object' && name !== null ? name : {}) as Record<string, unknown>;
     const called = (v: unknown) => (typeof v === 'string' && v ? v : id);
-    return [{ id, name: { pt: called(pt), en: called(en) }, order: order === 'asc' ? 'asc' : 'desc', min: typeof min === 'number' ? min : -Infinity, max: typeof max === 'number' ? max : Infinity }];
+    return [
+      {
+        id,
+        name: { pt: called(pt), en: called(en) },
+        order: order === 'asc' ? 'asc' : 'desc',
+        min: typeof min === 'number' ? min : -Infinity,
+        max: typeof max === 'number' ? max : Infinity,
+      },
+    ];
   });
 }

@@ -40,7 +40,13 @@ describe('changing one field', () => {
   });
   test('takes one out with its comma, wherever it stood', () => {
     expect(JSON.parse(editJson(text, ['id'], undefined))).not.toHaveProperty('id');
-    expect(JSON.parse(editJson(text, ['about'], undefined))).toEqual({ id: 'ao.a.b', line: [[1, 2], [3, 4]] });
+    expect(JSON.parse(editJson(text, ['about'], undefined))).toEqual({
+      id: 'ao.a.b',
+      line: [
+        [1, 2],
+        [3, 4],
+      ],
+    });
     expect(editJson(text, ['nothing'], undefined)).toBe(text);
     // What is long is written as a person would, a field on each line.
     const light = Object.fromEntries(['primary', 'background', 'surface', 'text', 'border'].map((k) => [k, '#5B3DF5']));

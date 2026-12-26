@@ -72,7 +72,16 @@ const One = memo(function One({ phone, many }: { phone: ModPhone; many: boolean 
           <g fill="none" strokeLinecap="round" strokeLinejoin="round">
             <path d={d} stroke="var(--gold-under)" strokeWidth={4.4} />
             <path d={d} stroke={PlayColors.gold} strokeWidth={2.6} />
-            <rect x={W - 4} y={y(last.busy) - 4} width={8} height={8} rx={1.3} transform={`rotate(45 ${W} ${y(last.busy)})`} fill={PlayColors.gold} stroke={PlayColors.goldInk} />
+            <rect
+              x={W - 4}
+              y={y(last.busy) - 4}
+              width={8}
+              height={8}
+              rx={1.3}
+              transform={`rotate(45 ${W} ${y(last.busy)})`}
+              fill={PlayColors.gold}
+              stroke={PlayColors.goldInk}
+            />
           </g>
         ) : null}
       </svg>
@@ -89,7 +98,9 @@ const One = memo(function One({ phone, many }: { phone: ModPhone; many: boolean 
         </div>
         <div>
           <dt>{frame === null ? w.mod.up : w.mod.frame}</dt>
-          <dd className={frame !== null && frame > 16 ? 'low' : undefined}>{frame === null ? (openedIn === null ? '–' : `${openedIn} ms`) : `${frame.toFixed(1)} ms`}</dd>
+          <dd className={frame !== null && frame > 16 ? 'low' : undefined}>
+            {frame === null ? (openedIn === null ? '–' : `${openedIn} ms`) : `${frame.toFixed(1)} ms`}
+          </dd>
         </div>
       </dl>
     </section>

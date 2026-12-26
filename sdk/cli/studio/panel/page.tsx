@@ -170,7 +170,23 @@ function First({ m, look, lang, app }: Shown) {
   );
 }
 
-function List({ title, all, formats, lang, none, hosts, off }: { title: string; all: readonly Permission[]; formats: Formats | null; lang: Lang; none?: string; hosts?: string[]; off?: Look }) {
+function List({
+  title,
+  all,
+  formats,
+  lang,
+  none,
+  hosts,
+  off,
+}: {
+  title: string;
+  all: readonly Permission[];
+  formats: Formats | null;
+  lang: Lang;
+  none?: string;
+  hosts?: string[];
+  off?: Look;
+}) {
   const means = (p: Permission) => formats?.permissions.find((it) => it.name === p)?.means[lang] ?? p;
   return (
     <div className="g-list">

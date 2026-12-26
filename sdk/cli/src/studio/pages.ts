@@ -56,7 +56,8 @@ export class Pages {
   put(files: Package, manifest: Manifest | null, hash: string, ms: number, last: Round | null): Round | null {
     if (last?.hash === hash) return null;
     const id = typeof manifest?.id === 'string' && /^[a-z0-9.-]{1,64}$/.test(manifest.id) ? manifest.id : 'game';
-    const asked = Array.isArray(manifest?.permissions) && manifest.permissions.includes('network') && Array.isArray(manifest.network) ? manifest.network : [];
+    const asked =
+      Array.isArray(manifest?.permissions) && manifest.permissions.includes('network') && Array.isArray(manifest.network) ? manifest.network : [];
     const network = asked.filter((h): h is string => typeof h === 'string' && /^[A-Za-z0-9.-]{1,253}$/.test(h)).slice(0, 10);
     const { rules } = this.closed('x.js', null, this.given('', network));
     const folder = `/g/${id}/${hash}-${rules}/`;

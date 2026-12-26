@@ -92,11 +92,16 @@ async function together(): Promise<void> {
       writeFileSync(file, `${readFileSync(file, 'utf8')}\nconsole.info('version ${i}');\n`);
       const began = performance.now();
       await play.studio.turn();
-      await until('the new version on every phone', async () => (await play.page.phones()).every((p) => p.folder === play.studio.host.state.round!.folder && p.painted));
+      await until('the new version on every phone', async () =>
+        (await play.page.phones()).every((p) => p.folder === play.studio.host.state.round!.folder && p.painted),
+      );
       took.push(Math.round(performance.now() - began));
       await wait(400);
     }
-    must((await people(all)).every((r) => r?.people.length === 8), 'Somebody left the table when it was saved');
+    must(
+      (await people(all)).every((r) => r?.people.length === 8),
+      'Somebody left the table when it was saved',
+    );
     await quiet(play, 'together');
     say('together', `saved, and on eight phones in ${took.join(', ')} ms, nobody left the table`);
   } finally {

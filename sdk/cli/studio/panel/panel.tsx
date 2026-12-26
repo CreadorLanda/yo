@@ -30,7 +30,8 @@ export function Panel() {
       e.currentTarget.setPointerCapture(e.pointerId);
     },
     onPointerMove: (e: PointerEvent) => {
-      if (from.current) ui.set({ wide: Math.round(Math.min(PANEL.most, innerWidth - 420, Math.max(PANEL.least, from.current.wide + from.current.x - e.clientX))) });
+      if (from.current)
+        ui.set({ wide: Math.round(Math.min(PANEL.most, innerWidth - 420, Math.max(PANEL.least, from.current.wide + from.current.x - e.clientX))) });
     },
     onPointerUp: () => (from.current = null),
     onDoubleClick: () => ui.set({ wide: PANEL.usual }),
@@ -50,7 +51,18 @@ export function Panel() {
       <i className="edge" role="separator" aria-orientation="vertical" {...edge} />
       <nav role="tablist" onKeyDown={turn}>
         {tabs.map(({ id: it, name }, i) => (
-          <button key={it} type="button" role="tab" id={`tab-${it}`} data-tab={it} aria-selected={it === tab} aria-controls="inside" tabIndex={it === tab ? 0 : -1} data-keys={actionOf(`tab-${i + 1}`).keys} onClick={() => showTab(it)}>
+          <button
+            key={it}
+            type="button"
+            role="tab"
+            id={`tab-${it}`}
+            data-tab={it}
+            aria-selected={it === tab}
+            aria-controls="inside"
+            tabIndex={it === tab ? 0 : -1}
+            data-keys={actionOf(`tab-${i + 1}`).keys}
+            onClick={() => showTab(it)}
+          >
             {name(w)}
             {marks[it] && it !== tab ? <i className={`mark ${marks[it]}`} /> : null}
           </button>

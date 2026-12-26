@@ -21,7 +21,17 @@ function testingOf(root: string): string {
   return whole ? own : path.join(DIST, 'packages/mod/dist/testing.js');
 }
 
-export async function runModTests({ root, files, only, told }: { root: string; files: readonly string[]; only?: string; told: (r: Result) => void }): Promise<Result[]> {
+export async function runModTests({
+  root,
+  files,
+  only,
+  told,
+}: {
+  root: string;
+  files: readonly string[];
+  only?: string;
+  told: (r: Result) => void;
+}): Promise<Result[]> {
   const dir = path.join(root, 'node_modules', '.zwo-test');
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
@@ -31,8 +41,21 @@ export async function runModTests({ root, files, only, told }: { root: string; f
     for (const file of files) {
       const out = path.join(dir, `${path.basename(file).replace(/\W/g, '-')}.mjs`);
       await esbuild.build({
-        ...{ entryPoints: [file], outfile: out, absWorkingDir: root, bundle: true, platform: 'node', format: 'esm', target: 'node20', sourcemap: 'inline', logLevel: 'silent', packages: 'external' },
-        plugins: [{ name: 'zwo-testing', setup: (b) => b.onResolve({ filter: /^@zwosocial\/mod\/testing$/ }, () => ({ path: testing, external: true })) }],
+        ...{
+          entryPoints: [file],
+          outfile: out,
+          absWorkingDir: root,
+          bundle: true,
+          platform: 'node',
+          format: 'esm',
+          target: 'node20',
+          sourcemap: 'inline',
+          logLevel: 'silent',
+          packages: 'external',
+        },
+        plugins: [
+          { name: 'zwo-testing', setup: (b) => b.onResolve({ filter: /^@zwosocial\/mod\/testing$/ }, () => ({ path: testing, external: true })) },
+        ],
       });
       results.push(...(await runFile(root, file, out, only, told)));
     }
@@ -48,7 +71,18 @@ function runFile(root: string, file: string, built: string, only: string | undef
   const node = process.versions.bun ? 'node' : process.execPath;
   const reporter = pathToFileURL(path.join(DIST, 'reporter.mjs')).href;
   const pattern = only && only.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const child = spawn(node, ['--test', '--enable-source-maps', `--test-reporter=${reporter}`, '--test-reporter-destination=stdout', ...(pattern ? [`--test-name-pattern=/${pattern}/i`] : []), built], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, NODE_OPTIONS: '' } });
+  const child = spawn(
+    node,
+    [
+      '--test',
+      '--enable-source-maps',
+      `--test-reporter=${reporter}`,
+      '--test-reporter-destination=stdout',
+      ...(pattern ? [`--test-name-pattern=/${pattern}/i`] : []),
+      built,
+    ],
+    { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, NODE_OPTIONS: '' } },
+  );
   let rest = '';
   const said: string[] = [];
   const hear = (line: string) => {
@@ -67,7 +101,10 @@ function runFile(root: string, file: string, built: string, only: string | undef
     if (it.how === 'failed') {
       const at = placeIn(it.stack ?? '', root);
       r.error = { message: (it.message ?? '').trim(), ...(at ? { spot: at } : {}) };
-      r.console = said.splice(0).slice(-6).map((text, n) => ({ n, level: 'log', text, times: 1, phones: [], who: '' }));
+      r.console = said
+        .splice(0)
+        .slice(-6)
+        .map((text, n) => ({ n, level: 'log', text, times: 1, phones: [], who: '' }));
     }
     results.push(r);
     tell(r);
