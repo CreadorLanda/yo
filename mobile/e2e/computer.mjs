@@ -52,9 +52,11 @@ export class Computer {
     for (let i = 0; i < 100 && !url; i++, await sleep(200)) url = /http:\/\/[^\s]+/.exec(said)?.[0];
     if (!url) throw new Error(`zwo dev did not open:\n${said}`);
     const { origin } = new URL(url);
+    /** While a phone is being used nothing else runs here, so a line that was kept may have been closed long ago. */
+    const ask = (...it) => fetch(...it).catch(() => sleep(300).then(() => fetch(...it)));
     /** What a button of the page of the Studio does. */
     const press = async (name, given = {}) => {
-      const res = await fetch(`${origin}/do/${name}`, { method: 'POST', headers: { 'x-zwo': 'studio', origin }, body: JSON.stringify({ lang: 'en', ...given }) });
+      const res = await ask(`${origin}/do/${name}`, { method: 'POST', headers: { 'x-zwo': 'studio', origin }, body: JSON.stringify({ lang: 'en', ...given }) });
       const body = await res.json();
       if (!res.ok) throw new Error(`${name} in the Studio: ${JSON.stringify(body)}`);
       return body;
@@ -62,7 +64,7 @@ export class Computer {
     /** Everything that the page would know now. */
     const state = async () => {
       const over = new AbortController();
-      const res = await fetch(`${origin}/events`, { signal: over.signal });
+      const res = await ask(`${origin}/events`, { signal: over.signal });
       let words = '';
       try {
         for await (const part of res.body.pipeThrough(new TextDecoderStream())) {

@@ -12,10 +12,13 @@ import (
 
 // The most that a recipe of a filter has. It runs for every frame of a camera.
 const (
-	maxSteps    = 12
+	maxSteps    = 8
 	maxControls = 8
 	maxImages   = 4
-	maxShader   = 64 << 10
+	maxShader   = 16 << 10
+	// Of the strip of a table of colours: squares of n, n of them, in a picture of at most 2048.
+	minTable = 16
+	maxTable = 45
 )
 
 var (
@@ -25,8 +28,14 @@ var (
 	wordShape  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,31}$`)
 	shaderMain = regexp.MustCompile(`\b(?:half4|float4|vec4)\s+main\s*\(\s*(?:float2|vec2)\b`)
 	// What every shader is given (docs/tech/creators.md, 9).
-	given = []string{"size", "time", "seed", "touch"}
+	given = []string{"image", "size", "time", "seed", "touch"}
 )
+
+// wordFor says whether a shader may have something by this name. Two underlines
+// together are kept for the language of the card.
+func wordFor(s string) bool {
+	return wordShape.MatchString(s) && !strings.Contains(s, "__") && !slices.Contains(given, s)
+}
 
 func (c *checker) filter(file string, src []byte) {
 	d := document{c, "filter.shape", file}
@@ -38,7 +47,7 @@ func (c *checker) filter(file string, src []byte) {
 	version, _ := o.fields["version"].whole()
 	if format != "zwo.filter" || version != 1 {
 		d.bad(1, "Um filtro é um ficheiro \"format\": \"zwo.filter\", \"version\": 1.", "A filter is a file with \"format\": \"zwo.filter\", \"version\": 1.",
-			"Começa por \"zwo new filter\".", "Begin with \"zwo new filter\".")
+			"Começa por \"zwo new filter-lut\".", "Begin with \"zwo new filter-lut\".")
 		return
 	}
 	controls := d.controls(o)
@@ -54,7 +63,19 @@ func (c *checker) filter(file string, src []byte) {
 	if n := o.fields["thumbnail"]; !n.empty() {
 		d.picture(n, "thumbnail", nil)
 	}
+	c.faceOf(o.fields["thumbnail"])
 	d.known(o, []string{"format", "version", "steps", "controls", "thumbnail", "$schema"})
+}
+
+// faceOf gives a filter its picture in the gallery: the one that its recipe names,
+// or else the first of its page.
+func (c *checker) faceOf(thumbnail *node) {
+	m := c.manifest
+	if name, _ := thumbnail.text(); ValidPath(name) {
+		m.Cover = name
+	} else if len(m.Screens) > 0 {
+		m.Cover = m.Screens[0]
+	}
 }
 
 func (d document) known(o *object, list []string) {
@@ -97,7 +118,7 @@ func (d document) controls(o *object) []string {
 				named = ok && strings.TrimSpace(s) != "" && len([]rune(s)) <= maxName && !hidden(s, false)
 			}
 		}
-		if !wordShape.MatchString(id) || slices.Contains(ids, id) || slices.Contains(given, id) || !named || !okLow || !okHigh || !okStart || low >= high || start < low || start > high {
+		if !wordFor(id) || slices.Contains(ids, id) || !named || !okLow || !okHigh || !okStart || low >= high || start < low || start > high {
 			d.bad(it.line, "Este controlo não está completo.", "This control is not complete.",
 				`Escreve { "id": "strength", "name": { "pt": "Força", "en": "Strength" }, "min": 0, "max": 1, "start": 0.8 }, com "start" entre os dois.`,
 				`Write { "id": "strength", "name": { "pt": "Força", "en": "Strength" }, "min": 0, "max": 1, "start": 0.8 }, with "start" between the two.`)
@@ -129,7 +150,7 @@ func (d document) step(n *node, controls []string) {
 	it := o.fields[kind]
 	switch kind {
 	case "matrix":
-		d.known(o, []string{"matrix"})
+		d.known(o, []string{"matrix", "with"})
 		list, _ := it.list()
 		ok := len(list) == 20
 		for _, v := range list {
@@ -143,7 +164,7 @@ func (d document) step(n *node, controls []string) {
 		d.known(o, []string{"lut", "with"})
 		d.picture(it, "lut", func(p Picture) {
 			// 64 squares of 64 in a square, or one row of n squares of n.
-			if n := p.Height; (p.Width != 512 || p.Height != 512) && (p.Width != n*n || n < 16 || n > 64) {
+			if n := p.Height; (p.Width != 512 || p.Height != 512) && (p.Width != n*n || n < minTable || n > maxTable) {
 				d.bad(it.line, fmt.Sprintf("Esta tabela de cor tem %d por %d.", p.Width, p.Height), fmt.Sprintf("This colour table is %d by %d.", p.Width, p.Height),
 					"Usa 512 por 512, ou uma tira como 1024 por 32.", "Use 512 by 512, or a strip like 1024 by 32.")
 			}
@@ -152,8 +173,13 @@ func (d document) step(n *node, controls []string) {
 			}
 		})
 	case "shader":
-		d.known(o, []string{"shader", "images", "with"})
-		d.shader(it, o, controls)
+		d.known(o, []string{"shader", "images", "with", "linear"})
+		if n := o.fields["linear"]; !n.empty() {
+			if _, ok := n.value.(bool); !ok {
+				d.bad(n.line, "\"linear\" é true ou false.", "\"linear\" is true or false.", "Usa true só para um shader que soma luz, como um brilho.", "Use true only for a shader that adds light, like a glow.")
+			}
+		}
+		d.shader(it, o)
 	case "picture":
 		d.known(o, []string{"picture", "fit", "blend", "with"})
 		d.picture(it, "picture", nil)
@@ -165,11 +191,12 @@ func (d document) step(n *node, controls []string) {
 			}
 		}
 	}
-	d.with(o.fields["with"], controls)
+	d.with(o.fields["with"], controls, kind == "shader")
 }
 
-// with gives values to a step: numbers, or the name of a control after a $.
-func (d document) with(n *node, controls []string) {
+// with gives values to a step: numbers, or the name of a control after a $. A
+// step that is not a shader only has one, how much of it there is.
+func (d document) with(n *node, controls []string, shader bool) {
 	if n.empty() {
 		return
 	}
@@ -183,7 +210,10 @@ func (d document) with(n *node, controls []string) {
 		number, isNumber := it.number()
 		list, isList := it.list()
 		name, isName := it.text()
-		ok := wordShape.MatchString(k) && !slices.Contains(given, k)
+		ok := wordFor(k)
+		if !shader {
+			ok = k == "amount" && !isList
+		}
 		switch {
 		case isNumber:
 			ok = ok && math.Abs(number) <= 1e6
@@ -199,12 +229,12 @@ func (d document) with(n *node, controls []string) {
 			ok = false
 		}
 		if !ok {
-			d.bad(it.line, fmt.Sprintf("O valor de %q não serve.", clip(k)), fmt.Sprintf("The value of %q does not work.", clip(k)), "Usa um número, até 4 números, ou \"$\" e o id de um controlo.", "Use a number, up to 4 numbers, or \"$\" and the id of a control.")
+			d.bad(it.line, fmt.Sprintf("O valor de %q não serve.", clip(k)), fmt.Sprintf("The value of %q does not work.", clip(k)), "Usa um número, até 4 números, ou \"$\" e o id de um controlo. Fora dos shaders só há \"amount\".", "Use a number, up to 4 numbers, or \"$\" and the id of a control. Outside shaders there is only \"amount\".")
 		}
 	}
 }
 
-func (d document) shader(it *node, o *object, controls []string) {
+func (d document) shader(it *node, o *object) {
 	name, _ := it.text()
 	name = strings.TrimPrefix(name, "./")
 	if !ValidPath(name) || path.Ext(name) != ".sksl" {
@@ -222,8 +252,9 @@ func (d document) shader(it *node, o *object, controls []string) {
 			d.bad(n.line, fmt.Sprintf("\"images\" tem até %d imagens, cada uma com o seu nome no shader.", maxImages), fmt.Sprintf("\"images\" has up to %d pictures, each with its name in the shader.", maxImages), "Por exemplo { \"paper\": \"paper.webp\" }.", "For example { \"paper\": \"paper.webp\" }.")
 			return
 		}
+		values, _ := o.fields["with"].object()
 		for _, k := range images.keys {
-			if !wordShape.MatchString(k) || slices.Contains(given, k) || slices.Contains(controls, k) {
+			if !wordFor(k) || values != nil && slices.Contains(values.keys, k) {
 				d.bad(images.fields[k].line, fmt.Sprintf("%q não serve como nome de uma imagem.", clip(k)), fmt.Sprintf("%q does not work as the name of a picture.", clip(k)), "Usa letras, números e _, e um nome que não esteja em uso.", "Use letters, numbers and _, and a name that is not taken.")
 				continue
 			}

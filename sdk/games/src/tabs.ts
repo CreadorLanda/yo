@@ -79,11 +79,20 @@ export function tabs(name: string | null, person: string, tell: (events: unknown
       events.push(...elect());
       say({ to: from.id, state: [...state], mine: [...own(me.id)], seed, born });
     } else if (to === me.id) {
+      // A tab that is busy with its first picture answers late, and is told of as anybody who comes in.
       people.set(from.id, from);
-      for (const [key, value] of all.mine ?? []) own(from.id).set(key, value);
-      for (const [key, it] of all.state ?? []) write(key, it.value, it.at, it.by);
+      events.push(['in', from]);
+      for (const [key, value] of all.mine ?? []) {
+        own(from.id).set(key, value);
+        events.push(['mine', from.id, key, value]);
+      }
+      for (const [key, it] of all.state ?? []) events.push(...write(key, it.value, it.at, it.by));
       // The room is as old as its oldest tab.
-      if (all.born! < born) [born, seed] = [all.born!, all.seed!];
+      if (all.born! < born) {
+        [born, seed] = [all.born!, all.seed!];
+        events.push(['clock', Date.now() - born]);
+      }
+      events.push(...elect());
     }
     for (const [[kind, ...rest], at] of ops ?? []) {
       if (!people.has(from.id)) break;

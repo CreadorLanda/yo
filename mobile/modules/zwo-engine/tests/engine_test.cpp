@@ -83,7 +83,7 @@ int main() {
   }
   {
     Mod m("for (;;);", {.load = 100});
-    check(m.ends(End::Time, 1s) && m.detail == "100", "so is one that never loads");
+    check(m.ends(End::Time) && m.detail == "100", "so is one that never loads");
   }
   {
     Mod m("throw new Error('no');");

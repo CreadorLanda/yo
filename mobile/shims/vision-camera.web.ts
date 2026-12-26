@@ -15,7 +15,7 @@ const denied = () => ({
 export const useCameraPermission = denied;
 export const useMicrophonePermission = denied;
 
-// Referenced by `components/media/filtered-camera.tsx`, which is never
+// Referenced by `components/lens/lens-camera.tsx`, which is never
 // rendered here because no permission means no camera tree.
 export const Camera = () => null;
 export const useCameraDevice = () => undefined;

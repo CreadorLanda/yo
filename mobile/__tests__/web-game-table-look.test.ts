@@ -50,6 +50,20 @@ describe('the card of a table', () => {
     expect((['in', 'ask', 'pending', 'full', 'closed', 'friends_only', 'declined'] as const).map((can) => cardDoor(card([['nzinga', 0]], can)))).toEqual(['in', 'ask', 'asked', 'no', 'no', 'no', 'no']);
   });
 
+  test('one of a version under test is told apart, and offered only where that very version is on the screen', () => {
+    const test_ = { web: { id: 'trumuno', build: 'beta-1', name: 'Trumuno', seats: 2, channel: 'beta', by: 'Tina' } };
+    const inIt = card([['a', 0]], 'join', { id: 'inIt', ...test_ });
+    const outOfIt = card([['a', 0]], 'testing', { id: 'outOfIt', ...test_ });
+    const everybody = card([['b', 0]], 'join', { id: 'everybody' });
+    expect(cardDoor(outOfIt)).toBe('testing');
+    // Whoever has the one of the gallery is not led to a table of the test, nor the other way.
+    expect(openTableOf([inIt, everybody], 'trumuno')?.id).toBe('everybody');
+    expect(openTableOf([inIt, everybody], 'trumuno', 'beta-1')?.id).toBe('inIt');
+    expect(openTableOf([inIt], 'trumuno', 'beta-2')).toBeUndefined();
+    expect(openTableOf([outOfIt], 'trumuno')).toBeUndefined();
+    expect(openTableOf([outOfIt], 'trumuno', 'beta-1')).toBeUndefined();
+  });
+
   test('in a chat with two tables, the one that waits for somebody is offered', () => {
     const full = card([['a', 0], ['b', 1]], 'join', { id: 'full' });
     const waits = card([['c', 0]], 'join', { id: 'waits' });

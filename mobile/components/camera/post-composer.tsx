@@ -11,16 +11,24 @@ import {
   StyleSheet,
   useWindowDimensions,
   View,
+  type ImageStyle,
+  type StyleProp,
+  type ViewStyle,
 } from 'react-native';
 
 import { DRAG_AWAY } from '@/components/ui/keyboard-away';
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
+import { LensPhoto } from '@/components/lens/lens-photo';
+import { LensPicker } from '@/components/lens/lens-picker';
+import { LensStill } from '@/components/lens/lens-still';
+import { useCanWearVideo } from '@/components/lens/lens-video';
 import { SlideThumb } from '@/components/post/slide-thumb';
 import { Text, TextInput } from '@/components/ui/text';
 import { PanelGround, usePanel, usePanelStyles, type PanelColors } from '@/components/story/story-panel';
 import { CameraColors, Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import type { PostKind, PostVisibility } from '@/data/api/posts';
 import { POST_CAPTION_MAX, POST_MAX_ITEMS, type CapturedItem } from '@/data/camera-modes';
+import { BARE, isBare, type Wear } from '@/data/lens/look';
 import { queuePostPublish } from '@/data/post-store';
 import { useProfile } from '@/data/profile-store';
 import { t } from '@/i18n';
@@ -37,11 +45,14 @@ export function PostComposer({
   kind,
   items,
   onRemove,
+  onWear,
   onBack,
 }: {
   kind: PostKind;
   items: CapturedItem[];
   onRemove: (index: number) => void;
+  /** The filter of one of them. It goes into the file as it is sent. */
+  onWear: (index: number, wear: Wear) => void;
   /** Back to the camera, keeping what was captured. */
   onBack: () => void;
 }) {
@@ -53,6 +64,13 @@ export function PostComposer({
   const [visibility, setVisibility] = useState<PostVisibility>('contacts');
   const [page, setPage] = useState(0);
   const publishLock = useRef(false);
+
+  const at = Math.min(page, items.length - 1);
+  const seen = items[at];
+  const wear = seen?.wear ?? BARE;
+  const canWearVideo = useCanWearVideo();
+  const canWear = seen?.kind === 'image' || (seen?.kind === 'video' && canWearVideo);
+  const [filters, setFilters] = useState(false);
 
   // A post is framed 4:5, as the camera showed it. A reel is tall, so it is
   // shown smaller to leave the caption on screen.
@@ -108,11 +126,7 @@ export function PostComposer({
               >
                 {items.map((item, index) => (
                   <View key={item.uri} style={{ width: slideW, height: slideH }}>
-                    <SlideThumb
-                      uri={item.uri}
-                      kind={item.kind === 'video' ? 'video' : 'image'}
-                      style={[styles.slide, kind === 'reel' && styles.slideReel]}
-                    />
+                    <Slide item={item} seen={index === at} onWornOff={() => onWear(index, BARE)} style={[styles.slide, kind === 'reel' && styles.slideReel]} />
                     {item.kind === 'video' ? (
                       <View style={styles.videoMark}>
                         <Ionicons name="videocam" size={14} color={CameraColors.onStage} />
@@ -132,10 +146,27 @@ export function PostComposer({
                         <Ionicons name="trash-outline" size={18} color={CameraColors.onStage} />
                       </Pressable>
                     ) : null}
+                    {index === at && canWear ? (
+                      <Pressable
+                        onPress={() => setFilters((open) => !open)}
+                        style={[styles.wear, (filters || !isBare(wear)) && styles.wearOn]}
+                        accessibilityRole="button"
+                        accessibilityState={{ expanded: filters }}
+                        accessibilityLabel={t('lens.title')}
+                      >
+                        <Ionicons name="color-filter-outline" size={20} color={CameraColors.onStage} />
+                      </Pressable>
+                    ) : null}
                   </View>
                 ))}
               </ScrollView>
             </View>
+
+            {filters && canWear ? (
+              <View style={styles.filters}>
+                <LensPicker ground="page" uri={seen.uri} kind={seen.kind === 'video' ? 'video' : 'image'} wear={wear} onChange={(next) => onWear(at, next)} />
+              </View>
+            ) : null}
 
             {kind === 'post' ? (
               <View style={styles.pager}>
@@ -213,6 +244,16 @@ export function PostComposer({
   );
 }
 
+/** The one that is looked at follows a finger on the sliders, and the others are still. */
+function Slide({ item, seen, onWornOff, style }: { item: CapturedItem; seen: boolean; onWornOff: () => void; style: StyleProp<ImageStyle & ViewStyle> }) {
+  const kind = item.kind === 'video' ? 'video' : 'image';
+  if (!item.wear || isBare(item.wear)) return <SlideThumb uri={item.uri} kind={kind} style={style} />;
+  if (kind === 'image' && seen) return <LensPhoto uri={item.uri} wear={item.wear} turnedOff={onWornOff} style={[style, CLIPPED]} />;
+  return <LensStill uri={item.uri} kind={kind} wear={item.wear} style={[style, CLIPPED]} />;
+}
+
+const CLIPPED = { overflow: 'hidden' } as const;
+
 function AudienceOption({
   icon,
   label,
@@ -288,6 +329,20 @@ const make = (c: PanelColors) => StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+
+  wear: {
+    position: 'absolute',
+    right: Spacing.md,
+    bottom: Spacing.md,
+    width: Sizes.hitTarget,
+    height: Sizes.hitTarget,
+    borderRadius: Sizes.hitTarget / 2,
+    backgroundColor: CameraColors.scrim,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  wearOn: { backgroundColor: c.main },
+  filters: { paddingTop: Spacing.md },
 
   pager: {
     flexDirection: 'row',

@@ -18,6 +18,7 @@ import { useChatWebTables } from '@/data/play-chat';
 import { isTileOut, TILE_GAP, tileLines } from '@/data/play-list';
 import { COVER_CUT, type WebGame } from '@/data/web-games/model';
 import { openWith } from '@/data/web-games/store';
+import { buildToOpen } from '@/data/web-games/table-game';
 import { openTableOf } from '@/data/web-games/table-look';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { useZoomFrom } from '@/hooks/use-zoom-from';
@@ -114,7 +115,7 @@ function CoverTile({ ref, game, shelf: { w, picture, lines, words }, chatId, top
   const lies = useAnimatedStyle(() => ({ transform: [{ translateY: -22 * (1 - out.value) }, { scale: 1.16 - 0.16 * out.value + 0.03 * pressed.value }] }));
   const me = useCurrentUser()?.id;
   // Somebody waits at it already: a tap goes to them.
-  const table = openTableOf(useChatWebTables(chatId), game.id);
+  const table = openTableOf(useChatWebTables(chatId), game.id, buildToOpen(game));
   const line = table ? tableLine(table, me) : aboutOf(game);
   const lead = table?.people.find((p) => p.user_id !== me);
   return (

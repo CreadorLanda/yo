@@ -6,7 +6,7 @@
 #import "ZwoLensDress.hpp"
 #import "ZwoLensWriter.h"
 #include "pixels.hpp"
-#include "worn.hpp"
+#include "../cpp/worn.hpp"
 
 using namespace zwo::lens;
 

@@ -89,7 +89,7 @@ function Sends({ pack, me }: { pack: ThemePack; me: Me }) {
       const sent = await publishTheme(pack, me.handle, { name: name.trim(), about: { pt: line, en: en.trim() || line }, category }, drawn, (at) => setState({ is: 'sending', at }));
       if (sent.ok) {
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-        setState({ is: 'sent', id: sent.id!, out: sent.version.state === 'public' });
+        setState({ is: 'sent', id: sent.id, out: sent.version.state === 'public' });
         return;
       }
       setState({ is: 'writing' });
