@@ -153,23 +153,20 @@ pub extern "C" fn change(n: usize, kind: u32) {
     }
 }
 
-/// Something of a body that can be touched. In `floats`: where it is in the body, three measures, how round its edges
-/// are, how much it holds on, how much it bounces, and how heavy it is. Answers 0 when there is no such shape.
+/// Something of a body that can be touched. In `floats`: where it is in the body, three measures, how much it holds on,
+/// how much it bounces, and how heavy it is. Answers 0 when there is no such shape.
 #[no_mangle]
 pub extern "C" fn solid(n: usize, body: usize, shape: u32, kinds: u32, meets: u32, ghost: u32, points: usize, corners: usize) -> u32 {
     let (w, f) = (world(), f());
-    let (a, b, c, round) = (f[7], f[8], f[9], f[10]);
+    let (a, b, c) = (f[7], f[8], f[9]);
     let list = || -> Vec<Vector> {
         let from = unsafe { core::slice::from_raw_parts(room_at() as *const f32, points * 3) };
         from.chunks_exact(3).map(|p| Vector::new(p[0], p[1], p[2])).collect()
     };
     let made = match shape {
-        0 if round > 0.0 => ColliderBuilder::round_cuboid(a - round, b - round, c - round, round),
         0 => ColliderBuilder::cuboid(a, b, c),
         1 => ColliderBuilder::ball(a),
-        2 if round > 0.0 => ColliderBuilder::round_cylinder(b - round, a - round, round),
         2 => ColliderBuilder::cylinder(b, a),
-        3 if round > 0.0 => ColliderBuilder::round_cone(b - round, a - round, round),
         3 => ColliderBuilder::cone(b, a),
         4 => ColliderBuilder::capsule_y(b, a),
         5 => match ColliderBuilder::convex_hull(&list()) {
@@ -195,11 +192,11 @@ pub extern "C" fn solid(n: usize, body: usize, shape: u32, kinds: u32, meets: u3
     };
     let made = made
         .position(pose(0))
-        .friction(f[11])
-        .restitution(f[12])
+        .friction(f[10])
+        .restitution(f[11])
         // A ball bounces on whatever it falls on, and a trampoline throws whatever falls on it.
         .restitution_combine_rule(CoefficientCombineRule::Max)
-        .density(f[13])
+        .density(f[12])
         .sensor(ghost > 0)
         .collision_groups(InteractionGroups::new(
             Group::from_bits_truncate(kinds),
@@ -350,12 +347,24 @@ pub extern "C" fn ray(most: f32, kinds: u32, but: usize) -> i32 {
     let ray = Ray::new(vector(0), vector(3));
     match looking(w, kinds, but).cast_ray_and_get_normal(&ray, most, true) {
         Some((handle, hit)) => {
-            f()[0] = hit.time_of_impact;
+            f()[0] = exactly(&w.colliders[handle], &ray, hit.normal).unwrap_or(hit.time_of_impact);
             write(1, hit.normal);
             number(w, handle)
         }
         None => -1,
     }
+}
+/// Where a line meets a post is found by trying nearer and nearer, and is a few millimetres off: enough for whoever stands on
+/// one to be seen trembling. Its flat ends are a plane, and there it can be said exactly.
+fn exactly(it: &Collider, ray: &Ray, normal: Vector) -> Option<f32> {
+    let half = it.shape().as_cylinder()?.half_height;
+    let up = it.rotation() * Vector::new(0.0, 1.0, 0.0);
+    let side = normal.dot(up);
+    let goes = ray.dir.dot(up);
+    if side.abs() < 0.999 || goes.abs() < 1e-4 {
+        return None;
+    }
+    Some(((it.translation() - ray.origin).dot(up) + half * side.signum()) / goes)
 }
 
 /// Somebody who goes that way: an upright body, round at both ends. In `floats`: the middle of it, how far it wants to

@@ -46,7 +46,10 @@ export type Surface =
  */
 export type Part = { shape: BufferGeometry; surface: Surface };
 
-/** What can be touched, in the measures of the piece. A rounded one is smooth to walk along. */
+/**
+ * What can be touched, in the measures of the piece. `at` is the middle of a box and of a ball, and the foot of a post and of a
+ * cone. How `round` a box is says how it is drawn: whoever moves is round already, and goes smoothly along any of them.
+ */
 export type Solid =
   | { kind: 'box'; half: V3; at?: V3; turn?: number; tilt?: [x: number, z: number]; round?: number }
   | { kind: 'ball'; r: number; at?: V3 }

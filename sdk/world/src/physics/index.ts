@@ -97,7 +97,8 @@ export class Physics {
   /** Whose each part is. */
   private readonly whose: number[] = [];
   private readonly partsOf = new Map<number, number[]>();
-  /** The bodies that were awake in the last step, and how they were: 13 numbers for each. */
+  private readonly falls = new Set<number>();
+  /** How many bodies were awake in the last step. */
   awake = 0;
 
   private constructor(private readonly raw: Raw) {
@@ -141,11 +142,13 @@ export class Physics {
     f[9] = how.fast ? 1 : 0;
     this.raw.body(n, kind === 'still' ? 0 : kind === 'moved' ? 1 : 2);
     this.partsOf.set(n, []);
+    if (kind === 'loose') this.falls.add(n);
     return n;
   }
   drop(body: number) {
     for (const part of this.partsOf.get(body) ?? []) this.parts.give(part);
     this.partsOf.delete(body);
+    this.falls.delete(body);
     this.raw.drop_body(body);
     this.bodies.give(body);
   }
@@ -154,6 +157,7 @@ export class Physics {
   }
   /** From falling by itself to being moved, and back. */
   change(body: number, kind: 'still' | 'moved' | 'loose') {
+    this.falls[kind === 'loose' ? 'add' : 'delete'](body);
     this.raw.change(body, kind === 'still' ? 0 : kind === 'moved' ? 1 : 2);
   }
 
@@ -186,14 +190,12 @@ export class Physics {
       middle.z += up.z;
     }
     const f = this.pose(middle, q);
-    f[7] = f[8] = f[9] = f[10] = 0;
+    f[7] = f[8] = f[9] = 0;
     let shape = 0;
     if (solid.kind === 'box') {
-      const half = [solid.half[0] * sx, solid.half[1] * sy, solid.half[2] * sz];
-      f[7] = half[0];
-      f[8] = half[1];
-      f[9] = half[2];
-      f[10] = Math.min((solid.round ?? 0) * Math.min(sx, sy, sz), Math.min(...half) * 0.95);
+      f[7] = solid.half[0] * sx;
+      f[8] = solid.half[1] * sy;
+      f[9] = solid.half[2] * sz;
     } else if (solid.kind === 'ball') {
       shape = 1;
       f[7] = solid.r * Math.min(sx, sy, sz);
@@ -201,12 +203,10 @@ export class Physics {
       shape = solid.kind === 'post' ? 2 : 3;
       f[7] = solid.r * wide;
       f[8] = (solid.high * sy) / 2;
-      // What is seen is never sharp, and an edge that is round is one that nobody hangs on.
-      f[10] = Math.min(0.04, f[7] * 0.3, f[8] * 0.3);
     } else shape = solid.kind === 'hull' ? 5 : 6;
-    f[11] = hold;
-    f[12] = bounce;
-    f[13] = heavy;
+    f[10] = hold;
+    f[11] = bounce;
+    f[12] = heavy;
     return this.added(body, kind, shape, points, corners);
   }
   private added(body: number, kind: number, shape: number, points: number, corners: number): boolean {
@@ -231,10 +231,9 @@ export class Physics {
     f[7] = side;
     f[8] = 1;
     f[9] = side;
-    f[10] = 0;
-    f[11] = 0.8;
-    f[12] = 0;
-    f[13] = 1;
+    f[10] = 0.8;
+    f[11] = 0;
+    f[12] = 1;
     this.added(body, LAND, 7, many, many);
     return body;
   }
@@ -273,8 +272,12 @@ export class Physics {
     f[5] = at.z;
     this.raw.knock(body);
   }
+  loose(body: number) {
+    return this.falls.has(body);
+  }
+  /** In kilos. What does not fall weighs nothing, for whoever would push it. */
   mass(body: number) {
-    return this.raw.mass(body);
+    return this.falls.has(body) ? this.raw.mass(body) : 0;
   }
   rest(body: number) {
     this.raw.rest(body);
