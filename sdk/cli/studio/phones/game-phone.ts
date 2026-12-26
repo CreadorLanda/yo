@@ -1,17 +1,19 @@
-import { gameBridge, OPENS_WITHIN, putInBox, readHeard, restAfter, type Heard, type Hello, type ToGame } from '@/data/web-games/bridge';
+import { gameBridge, joinEvents, OPENS_WITHIN, putInBox, readHeard, restAfter, type Asked, type Heard, type Hello, type ToGame } from '@/data/web-games/bridge';
 import { packPlay, type WebPlay } from '@/data/web-games/model';
 import type { RoomEvent } from '@/data/web-games/room';
 import type { Round } from '../../src/studio/protocol.ts';
-import { asksFor, capsOf, seatsOf } from '../game.ts';
+import { asksFor, capsOf, seatsOf, type What } from '../game.ts';
 import { hands, host, slowDown, touch } from '../host.ts';
 import { hear, type Said } from '../said.ts';
 import { store } from '../store.ts';
 import { submit, top } from './boards.ts';
-import { parsed, readMore, type Ask, type More } from './line.ts';
 import { faceOf, playerId } from './people.ts';
 import { addressOf, Phone, type Got, type Set, type Start } from './phone.ts';
 import { Table } from './table.ts';
 import { lookOf } from './themes.ts';
+
+/** What it asked of the person, by the number that it is answered with. */
+type Ask = { id: number; what: 'join' | 'invite' } | { id: number; what: 'share'; card: unknown };
 
 /** A page of the game, from being given its address to being taken away. */
 type Frame = {
@@ -41,6 +43,8 @@ const PATIENCE = 1200;
  */
 const DRAWS_IN = 90;
 const LOOK_EVERY = 500;
+/** What happened in the room goes to the game this many times a second, as in the app (mobile/data/web-games/at-table.ts). */
+const ROOM_EVERY = 1000 / 60;
 const GOT_STAYS = 7000;
 /** A version that does not ask for the room within this has no room, and its phone gets up from the table. */
 const GETS_UP_AFTER = 4000;
@@ -71,16 +75,17 @@ export class GamePhone extends Phone {
   /** The game said more than the app listens to, and was told so once. */
   private shouted = false;
   private counted = { said: 0, heard: 0 };
+  private happened: RoomEvent[] = [];
 
   constructor(id: number, first: Set, box: Record<string, unknown> = {}, start: Start | null = null) {
     super(id, first, box, start);
     this.clock = setInterval(() => this.look(), LOOK_EVERY);
   }
   protected changed(next: Set, before: Set): void {
-    if (next.theme !== before.theme || next.dark !== before.dark || next.device !== before.device || next.turned !== before.turned) this.tellTheme();
+    if (next.theme !== before.theme || next.dark !== before.dark || next.device !== before.device || next.turned !== before.turned || next.letters !== before.letters) this.tellTheme();
     else if (next.slow !== before.slow) slowDown(this.host, next.slow);
     // What a game is told once, when it opens, needs it to open again.
-    else if (next.lang !== before.lang || next.calm !== before.calm || next.letters !== before.letters) this.again();
+    else if (next.lang !== before.lang || next.calm !== before.calm) this.again();
   }
   protected linked(reached: boolean): void {
     table.link(this.id, this.set.get().net);
@@ -114,7 +119,7 @@ export class GamePhone extends Phone {
     el.src = addressOf(this.host, this.round.folder + this.round.entry);
     const frame: Frame = {
       ...{ el, round: this.round, port: null, began: performance.now() },
-      ...{ bridge: gameBridge((m) => this.heard(frame, m)), painted: false, loads: false, joined: false, waits: [], seen: null },
+      ...{ bridge: gameBridge((m) => this.heard(frame, m), Date.now, { onDropped: () => this.reminds(frame) }), painted: false, loads: false, joined: false, waits: [], seen: null },
     };
     frame.bridge.open();
     this.next = frame;
@@ -170,12 +175,8 @@ export class GamePhone extends Phone {
     // What the probe says is for whoever is making the game, and is not counted as said by it.
     const said = hear(raw);
     if (said) return this.probed(frame, said);
-    const more = readMore(parsed(raw));
-    // What is said to a room is counted by the room.
-    if (more?.type === 'room') return this.toRoom(frame, more.do);
     this.counted.said++;
     frame.bridge.hear(raw);
-    if (more) this.heardMore(frame, more);
     if (!this.shouted && this.counted.said - this.counted.heard > 60) {
       this.shouted = true;
       this.tellsConsole?.({ kind: 'line', level: 'warn', text: 'shouts', about: 'shouts' });
@@ -191,7 +192,7 @@ export class GamePhone extends Phone {
     if (said.level === 'error' && frame === this.next) this.swap(frame);
   }
 
-  private hello(): Omit<Hello, 'start'> & { letters: number; caps: string[]; start?: Start } {
+  private hello(): Hello {
     const { theme, dark, lang, calm, letters } = this.set.get();
     const { start } = this.now.get();
     return {
@@ -207,12 +208,12 @@ export class GamePhone extends Phone {
       store: this.box.get().all,
     };
   }
-  private tell(frame: Frame | null, m: ToGame | { id: number; error: string } | { room: readonly RoomEvent[] }): void {
+  private tell(frame: Frame | null, m: ToGame): void {
     frame?.port?.postMessage(m);
   }
   private tellTheme(): void {
-    const { theme, insets } = this.hello();
-    for (const f of [this.shown, this.next]) this.tell(f, { say: 'theme', hello: { theme, insets } });
+    const { theme, insets, letters } = this.hello();
+    for (const f of [this.shown, this.next]) this.tell(f, { say: 'theme', hello: { theme, insets, letters } });
   }
   private tellWithin(frame: Frame): void {
     frame.el.contentWindow?.postMessage({ studio: 'set', hands: hands.get().here ? 'give' : 'make', loud: this.loud }, '*');
@@ -267,26 +268,31 @@ export class GamePhone extends Phone {
         break;
       }
       case 'share':
-        // How a game made before there were rooms asks for it.
-        this.heardMore(frame, { type: 'ask', id: m.id, what: 'share', card: m.card });
+        if (capsOf().includes('share')) this.asks(frame, { id: m.id, what: 'share', card: m.card });
+        else this.tell(frame, { id: m.id, value: false });
         break;
+      case 'ask':
+        if (m.what) void this.answers(frame, m);
+        else this.tell(frame, { id: m.id, error: 'unknown' });
+        break;
+      case 'room':
+        this.toRoom(frame, m.do as unknown[]);
+        break;
+      case 'progress':
+        frame.loads = m.done < 1;
+        if (frame === this.shown && !frame.painted) this.now.set({ loads: m.done < 1 ? m.done : null });
+        break;
+      case 'exit':
+        if (frame === this.shown) this.leave();
     }
-  }
-  private heardMore(frame: Frame, m: More): void {
-    if (m.type === 'progress') {
-      frame.loads = m.done < 1;
-      if (frame === this.shown && !frame.painted) this.now.set({ loads: m.done < 1 ? m.done : null });
-    } else if (m.type === 'exit') {
-      if (frame === this.shown) this.leave();
-    } else if (m.type === 'ask') void this.answers(frame, m);
   }
 
   // ---- what it asks
 
-  private async answers(frame: Frame, ask: Ask): Promise<void> {
+  private async answers(frame: Frame, ask: { id: number } & Asked): Promise<void> {
     const { id, what } = ask;
     const say = (value: unknown) => this.tell(frame, { id, value });
-    if (!capsOf().includes(what)) return this.tell(frame, { id, error: 'not-allowed' });
+    if (!capsOf().includes(what satisfies What)) return this.tell(frame, { id, error: 'not_allowed' });
     // These need the network, in the app too.
     if (!this.reached && what !== 'player' && what !== 'leave') return this.tell(frame, { id, error: 'offline' });
     switch (what) {
@@ -304,9 +310,9 @@ export class GamePhone extends Phone {
         return say(true);
       case 'join':
         if (table.has(this.id) || together.get().yes || this.now.get().start?.room) return this.join(frame, id);
-        return this.asks(frame, ask);
+        return this.asks(frame, { id, what });
       default:
-        return this.asks(frame, ask);
+        return this.asks(frame, { id, what });
     }
   }
   /** Something that only the person can say yes to. One thing at a time, and somebody who said no is left alone for a while. */
@@ -314,9 +320,9 @@ export class GamePhone extends Phone {
     if (frame === this.next) return void frame.waits.push(ask);
     const { id, what } = ask;
     const free = !this.now.get().asked && Date.now() >= this.refused.until;
-    const play = what === 'share' ? packPlay('game', ask.card) : null;
+    const play = ask.what === 'share' ? packPlay('game', ask.card) : null;
     if (!free || (what === 'share' && !play)) return this.tell(frame, { id, value: false });
-    this.now.set({ asked: play ? { id, what: 'share', play } : { id, what: what as 'join' | 'invite' } });
+    this.now.set({ asked: play ? { id, what: 'share', play } : { id, what: what as Exclude<Ask['what'], 'share'> } });
   }
   /** The person decided on what the game asked. */
   override answer(yes: boolean): WebPlay | null {
@@ -357,9 +363,21 @@ export class GamePhone extends Phone {
   }
   /** Set by whoever tells the others that a table was opened. */
   tellsJoin: (() => void) | null = null;
+  /** What happened since the last frame goes in one message. */
   private fromRoom(events: readonly RoomEvent[]): void {
+    if (!this.happened.length) setTimeout(() => this.tellRoom(), ROOM_EVERY);
+    this.happened.push(...events);
+  }
+  private tellRoom(): void {
+    const events = joinEvents(this.happened.splice(0));
+    if (!events.length) return;
     for (const f of [this.shown, this.next]) if (f?.joined) this.tell(f, { room: events });
     if (events.some((e) => e[0] === 'end')) for (const f of [this.shown, this.next]) if (f) f.joined = false;
+  }
+  /** Something that it did there was not heard, and it believes what is not so. */
+  private reminds(frame: Frame): void {
+    const here = frame.joined && table.here(this.id);
+    if (here) this.tell(frame, { room: [here] });
   }
   private toRoom(frame: Frame, ops: unknown[]): void {
     // While a new version opens there are two pages of the same player, and the newer one speaks.

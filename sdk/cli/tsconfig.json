@@ -18,6 +18,9 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "paths": {
+      "@/data/creations/seal": [
+        "./studio/shims/seal.d.ts"
+      ],
       "@/*": [
         "../../mobile/*"
       ]

@@ -4,10 +4,12 @@ import { THEME_LAYOUT_RANGES } from '@/data/theme-model';
 import { Icon } from '../../icon.tsx';
 import { use } from '../../store.ts';
 import { useWords } from '../../words/index.ts';
-import { side, Tools } from './colours.tsx';
-import { design, put, wornBy } from './design.ts';
+import { Tools } from './colours.tsx';
+import { design, put } from './design.ts';
+import { side } from './find.ts';
 import { SHAPES, type Knob } from './knobs.ts';
 import { Pictures } from './pictures.tsx';
+import { wornBy } from './worn.ts';
 
 /** The shapes and the sizes. They are the same in the light and in the dark. */
 export function Shapes() {

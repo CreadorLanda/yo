@@ -5,16 +5,14 @@ import { Icon } from '../../icon.tsx';
 import { MenuButton } from '../../menu.tsx';
 import { Drop } from '../../dock.tsx';
 import { those } from '../../phones/all.ts';
-import { store, use } from '../../store.ts';
+import { use } from '../../store.ts';
 import { ui } from '../../ui.ts';
 import { useWords } from '../../words/index.ts';
-import { design, hardToRead, hexOf, put, redo, steps, undo, withThrough, wornBy, type Edit, type Hard, type Part, type Worn } from './design.ts';
-import { finding, find } from './find.ts';
+import { design, put, redo, steps, undo, type Edit } from './design.ts';
+import { find, finding, side } from './find.ts';
 import { COLOURS, type Colour } from './knobs.ts';
 import { Pictures } from './pictures.tsx';
-
-/** The side that is being painted: a theme has two, and each has its own colours. */
-export const side = store<{ dark: boolean }>({ dark: false });
+import { hardToRead, hexOf, withThrough, wornBy, type Hard, type Part, type Worn } from './worn.ts';
 
 const isRaw = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 /** Whether the file says it, or the app has its own. */

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { toRgba } from '@/data/color-math';
+import { FLOWS } from './themes.ts';
 
 /**
  * The flowing ground of the app's own themes: the shader of
@@ -73,7 +74,7 @@ export function Liquid(flow: Flow) {
   useEffect(() => {
     if (calm) paint.current?.(0);
   }, [tint, accent, base, dark, calm]);
-  return <canvas ref={at} aria-hidden className="liquid" style={{ background: base }} />;
+  return <canvas ref={at} aria-hidden className="flowing" style={{ background: base }} />;
 }
 
 /** What paints one frame of it, or null where the browser cannot. */
@@ -115,7 +116,7 @@ function painter(canvas: HTMLCanvasElement, flow: () => Flow): ((ms: number) => 
     paint('u_a', tint);
     paint('u_b', accent);
     paint('u_base', base);
-    gl.uniform1f(to.u_mix, dark ? 0.62 : 0.5);
+    gl.uniform1f(to.u_mix, FLOWS[dark ? 'dark' : 'light']);
     gl.uniform1f(to.u_glow, dark ? 0.12 : 0.22);
     gl.uniform2f(to.u_res, w, h);
     gl.uniform1f(to.u_time, FROM + (calm ? 0 : ms));

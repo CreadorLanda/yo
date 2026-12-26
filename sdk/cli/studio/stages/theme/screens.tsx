@@ -8,7 +8,7 @@ import type { Screen } from '../../phones/devices.ts';
 import { Liquid } from '../../phones/liquid.tsx';
 import { colourOf, faceOf, NAMES } from '../../phones/people.ts';
 import { wordsOf, type Words } from '../../words/index.ts';
-import type { Worn } from './design.ts';
+import type { Worn } from './worn.ts';
 import { IONICONS, MATERIAL } from './glyphs.ts';
 import type { Shows } from './theme-phone.ts';
 
@@ -27,10 +27,34 @@ const useHere = () => useContext(Now);
 
 const FAMILIES: Record<string, string> = { inter: 't-inter', nunito: 't-nunito', lora: 't-lora', space: 't-space', jetbrains: 't-jetbrains' };
 
-export function ThemeScreen({ worn, shows, screen, android, lang, calm, letters, go }: { worn: Worn; shows: Shows; screen: Screen; android: boolean; lang: Lang; calm: boolean; letters: number; go: (to: Shows) => void }) {
+export function ThemeScreen({
+  worn,
+  shows,
+  screen,
+  android,
+  lang,
+  calm,
+  letters,
+  go,
+}: {
+  worn: Worn;
+  shows: Shows;
+  screen: Screen;
+  android: boolean;
+  lang: Lang;
+  calm: boolean;
+  letters: number;
+  go: (to: Shows) => void;
+}) {
   const [top, , bottom] = screen.safe;
   const family = FAMILIES[worn.layout.fontFamily];
-  const at = { '--top': `${top}px`, '--bottom': `${bottom}px`, fontFamily: `${family ? `${family}, ` : ''}var(--sans)`, color: worn.colors.text, background: worn.colors.background } as CSSProperties;
+  const at = {
+    '--top': `${top}px`,
+    '--bottom': `${bottom}px`,
+    fontFamily: `${family ? `${family}, ` : ''}var(--sans)`,
+    color: worn.colors.text,
+    background: worn.colors.background,
+  } as CSSProperties;
   const Shown = { chat: Chat, list: List, settings: Settings }[shows];
   return (
     <Now.Provider value={{ worn, w: wordsOf(lang).design.app, calm, letters, android, go }}>
@@ -57,7 +81,9 @@ function SlotIcon({ slot, size, color }: { slot: IconSlot; size: number; color: 
   if (got.kind === 'image') return <img src={got.uri} alt="" style={{ width: px, height: px, objectFit: 'contain' }} />;
   return <Glyph family={got.glyph.family} name={got.glyph.name} size={px} color={color} />;
 }
-const Face = ({ id, size }: { id: number; size: number }) => <img src={faceOf(id)} alt="" style={{ width: size, height: size, borderRadius: size, flex: 'none' }} />;
+const Face = ({ id, size }: { id: number; size: number }) => (
+  <img src={faceOf(id)} alt="" style={{ width: size, height: size, borderRadius: size, flex: 'none' }} />
+);
 
 /**
  * A bar over what scrolls under it: solid, or glass if the theme asks for it.
@@ -66,7 +92,9 @@ const Face = ({ id, size }: { id: number; size: number }) => <img src={faceOf(id
 const glass = ({ layout }: Worn, color: string, android: boolean): CSSProperties => {
   if (!layout.glassChrome) return { background: color };
   const much = Math.max(10, Math.min(100, layout.glassIntensity));
-  return android ? { background: withAlpha(color, 0.84) } : { background: withAlpha(color, 0.72 - (much / 100) * 0.42), backdropFilter: `blur(${much / 4}px) saturate(1.4)` };
+  return android
+    ? { background: withAlpha(color, 0.84) }
+    : { background: withAlpha(color, 0.72 - (much / 100) * 0.42), backdropFilter: `blur(${much / 4}px) saturate(1.4)` };
 };
 
 // ---- a chat
@@ -88,7 +116,11 @@ function Chat() {
   return (
     <>
       <Wallpaper over />
-      <header className="t-header" style={{ ...glass(worn, colors.surface, android), borderBottomColor: colors.divider }} data-is="surface text textSecondary divider">
+      <header
+        className="t-header"
+        style={{ ...glass(worn, colors.surface, android), borderBottomColor: colors.divider }}
+        data-is="surface text textSecondary divider"
+      >
         <button type="button" tabIndex={-1} onClick={() => go('list')} aria-label={w.back}>
           <Glyph name="chevron-back" size={24} color={colors.text} />
         </button>
@@ -104,22 +136,36 @@ function Chat() {
         ))}
       </header>
       <div className="t-thread">
-        {layout.datePillStyle === 'hidden' ? null : (
-          <p className="t-day" style={{ justifyContent: layout.centerDatePills ? 'center' : 'flex-start' }}>
-            <span data-is="datePillBg datePillText" style={{ color: chat.datePillText || colors.textSecondary, background: layout.datePillStyle === 'text' ? 'none' : chat.datePillBg || colors.surface }}>
-              {w.today}
+        <div>
+          {layout.datePillStyle === 'hidden' ? null : (
+            <p className="t-day" style={{ justifyContent: layout.centerDatePills ? 'center' : 'flex-start' }}>
+              <span
+                data-is="datePillBg datePillText"
+                style={{
+                  color: chat.datePillText || colors.textSecondary,
+                  background: layout.datePillStyle === 'text' ? 'none' : chat.datePillBg || colors.surface,
+                }}
+              >
+                {w.today}
+              </span>
+            </p>
+          )}
+          <p className="t-notice">
+            <span
+              data-is="systemBg systemText"
+              style={{
+                color: chat.systemText || colors.textSecondary,
+                background: layout.systemMsgStyle === 'plain' ? 'none' : chat.systemBg || colors.surface,
+              }}
+            >
+              {w.arrived('Weza')}
             </span>
           </p>
-        )}
-        <p className="t-notice">
-          <span data-is="systemBg systemText" style={{ color: chat.systemText || colors.textSecondary, background: layout.systemMsgStyle === 'plain' ? 'none' : chat.systemBg || colors.surface }}>
-            {w.arrived('Weza')}
-          </span>
-        </p>
-        {says.map((m, i) => (
-          <Bubble key={i} says={m} first={says[i - 1]?.by !== m.by} last={says[i + 1]?.by !== m.by} />
-        ))}
-        {layout.showTypingDots ? <Typing /> : null}
+          {says.map((m, i) => (
+            <Bubble key={i} says={m} first={says[i - 1]?.by !== m.by} last={says[i + 1]?.by !== m.by} />
+          ))}
+          {layout.showTypingDots ? <Typing /> : null}
+        </div>
       </div>
       <Composer />
     </>
@@ -134,7 +180,15 @@ function Wallpaper({ over = false }: { over?: boolean }) {
   const moves = layout.wallpaperAnimation;
   return (
     <div className="t-wall" style={{ background: wall }} data-is={over ? 'wallpaper' : 'background'}>
-      {over && chat.wallpaperImage ? <img key={chat.wallpaperImage} src={chat.wallpaperImage} alt="" style={layout.wallpaperBlur ? { filter: 'blur(12px)', transform: 'scale(1.08)' } : undefined} onError={(e) => (e.currentTarget.hidden = true)} /> : null}
+      {over && chat.wallpaperImage ? (
+        <img
+          key={chat.wallpaperImage}
+          src={chat.wallpaperImage}
+          alt=""
+          style={layout.wallpaperBlur ? { filter: 'blur(12px)', transform: 'scale(1.08)' } : undefined}
+          onError={(e) => (e.currentTarget.hidden = true)}
+        />
+      ) : null}
       {moves === 'liquid' ? (
         <Liquid tint={colors.primary} accent={colors.info} base={wall} dark={dark} calm={calm} />
       ) : moves !== 'none' ? (
@@ -157,9 +211,18 @@ function Bubble({ says: { by, text, at, quote, link, reaction, solo }, first, la
   const beside = !mine && layout.avatarPosition !== 'hidden';
   const face = beside ? last ? <Face id={by} size={26} /> : <i style={{ width: 26, flex: 'none' }} /> : null;
   const meta = (
-    <span className={solo ? 't-meta float' : layout.timestampInside ? 't-meta' : 't-meta under'} style={{ color: solo ? chat.datePillText || colors.textSecondary : ink.meta, background: solo ? chat.datePillBg || colors.surface : undefined, fontSize: metrics.metaSize * letters }}>
+    <span
+      className={solo ? 't-meta float' : layout.timestampInside ? 't-meta' : 't-meta under'}
+      style={{
+        color: solo ? chat.datePillText || colors.textSecondary : ink.meta,
+        background: solo ? chat.datePillBg || colors.surface : undefined,
+        fontSize: metrics.metaSize * letters,
+      }}
+    >
       {at}
-      {mine ? <Glyph name="checkmark-done" size={metrics.metaSize * letters + 4} color={solo ? chat.datePillText || colors.textSecondary : ink.text} /> : null}
+      {mine ? (
+        <Glyph name="checkmark-done" size={metrics.metaSize * letters + 4} color={solo ? chat.datePillText || colors.textSecondary : ink.text} />
+      ) : null}
     </span>
   );
   const who = (id: number) => (mine ? ink.text : colourOf(id, dark));
@@ -194,7 +257,10 @@ function Bubble({ says: { by, text, at, quote, link, reaction, solo }, first, la
               </b>
             ) : null}
             {quote ? (
-              <blockquote className={layout.replyStyle} style={layout.replyStyle === 'minimal' ? undefined : { background: ink.fill, borderRadius: Math.max(6, layout.bubbleRadius - 9) }}>
+              <blockquote
+                className={`q-${layout.replyStyle}`}
+                style={layout.replyStyle === 'minimal' ? undefined : { background: ink.fill, borderRadius: Math.max(6, layout.bubbleRadius - 9) }}
+              >
                 {layout.replyStyle === 'bar' ? <i style={{ background: who(quote.by) }} /> : null}
                 <span style={{ fontSize: 13 * letters }}>
                   <b style={{ color: who(quote.by) }}>
@@ -211,7 +277,17 @@ function Bubble({ says: { by, text, at, quote, link, reaction, solo }, first, la
           </div>
         )}
         {reaction ? (
-          <span className="t-reaction" data-is="bubbleTheirs border" style={{ backgroundColor: colors.surfaceElevated, backgroundImage: `linear-gradient(${chat.bubbleTheirs || colors.surface} 0 0)`, borderColor: colors.border, fontSize: 14 * metrics.reactionScale, lineHeight: `${19 * metrics.reactionScale}px` }}>
+          <span
+            className="t-reaction"
+            data-is="bubbleTheirs border"
+            style={{
+              backgroundColor: colors.surfaceElevated,
+              backgroundImage: `linear-gradient(${chat.bubbleTheirs || colors.surface} 0 0)`,
+              borderColor: colors.border,
+              fontSize: 14 * metrics.reactionScale,
+              lineHeight: `${19 * metrics.reactionScale}px`,
+            }}
+          >
             {reaction}
           </span>
         ) : null}
@@ -226,7 +302,12 @@ function Typing() {
   const { colors, chat, layout } = worn;
   return (
     <div className="t-row" style={{ justifyContent: layout.myBubbleSide === 'right' ? 'flex-start' : 'flex-end', marginBottom: 6 }}>
-      <div className="t-typing" data-calm={calm || undefined} data-is="bubbleTheirs textMuted" style={{ background: chat.bubbleTheirs || colors.surface, ...bubbleRadii(layout, false, true, layout.myBubbleSide) }}>
+      <div
+        className="t-typing"
+        data-calm={calm || undefined}
+        data-is="bubbleTheirs textMuted"
+        style={{ background: chat.bubbleTheirs || colors.surface, ...bubbleRadii(layout, false, true, layout.myBubbleSide) }}
+      >
         {[0, 1, 2].map((i) => (
           <i key={i} style={{ background: colors.textMuted, animationDelay: `${i * 160}ms` }} />
         ))}
@@ -242,7 +323,11 @@ function Composer() {
   const [writes, setWrites] = useState(false);
   const field = { background: withAlpha(chat.inputBg || colors.surface, 0.72), backdropFilter: 'blur(10px)' };
   return (
-    <footer className="t-composer" style={layout.composerStyle === 'flat' ? glass(worn, chat.composerBg || colors.surfaceMuted, android) : undefined} data-is={layout.composerStyle === 'flat' ? 'composerBg' : undefined}>
+    <footer
+      className="t-composer"
+      style={layout.composerStyle === 'flat' ? glass(worn, chat.composerBg || colors.surfaceMuted, android) : undefined}
+      data-is={layout.composerStyle === 'flat' ? 'composerBg' : undefined}
+    >
       {layout.attachSide === 'left' ? (
         <span className="t-round" style={field} data-is="inputBg text">
           <Glyph name="add" size={26} color={colors.text} />
@@ -301,7 +386,18 @@ function List() {
     const on = i === 0;
     const icon = bottom ? (on ? colors.primary : colors.textSecondary) : on ? ink : quiet;
     return (
-      <span key={slot} data-on={on || undefined} style={{ color: bottom ? (on ? colors.text : colors.textSecondary) : icon, '--mark': plain || dark ? colors.primary : colors.onPrimary, '--lit': withAlpha(colors.primary, liquid ? 0.2 : 0.14), '--rim': withAlpha(colors.primary, 0.35) } as CSSProperties}>
+      <span
+        key={slot}
+        data-on={on || undefined}
+        style={
+          {
+            color: bottom ? (on ? colors.text : colors.textSecondary) : icon,
+            '--mark': plain || dark ? colors.primary : colors.onPrimary,
+            '--lit': withAlpha(colors.primary, liquid ? 0.2 : 0.14),
+            '--rim': withAlpha(colors.primary, 0.35),
+          } as CSSProperties
+        }
+      >
         {showIcons ? (
           <i>
             <SlotIcon slot={slot} size={20} color={icon} />
@@ -322,7 +418,10 @@ function List() {
       <header className="t-brand" style={{ background: ground, color: ink }} data-is={head}>
         <Face id={1} size={36} />
         <strong>ZwoSocial</strong>
-        <div style={liquid ? { ...glass(worn, colors.surface, android), borderColor: withAlpha(colors.text, 0.12) } : undefined} className={liquid ? 'capsule' : undefined}>
+        <div
+          style={liquid ? { ...glass(worn, colors.surface, android), borderColor: withAlpha(colors.text, 0.12) } : undefined}
+          className={liquid ? 'capsule' : undefined}
+        >
           <b>
             <SlotIcon slot="search" size={22} color={ink} />
           </b>
@@ -345,13 +444,28 @@ function List() {
       <div className="t-list">
         <p className="t-chips">
           {w.chips.map((chip, i) => (
-            <span key={chip} data-is={i ? 'surfaceMuted textSecondary' : 'primary'} style={i ? { background: colors.surfaceMuted, color: colors.textSecondary } : { background: withAlpha(colors.primary, 0.14), color: colors.primary }}>
+            <span
+              key={chip}
+              data-is={i ? 'surfaceMuted textSecondary' : 'primary'}
+              style={
+                i
+                  ? { background: colors.surfaceMuted, color: colors.textSecondary }
+                  : { background: withAlpha(colors.primary, 0.14), color: colors.primary }
+              }
+            >
               {chip}
             </span>
           ))}
         </p>
         {rows.map((r) => (
-          <button key={r.id} type="button" tabIndex={-1} onClick={() => go('chat')} style={{ '--from': `${16 + face + 12}px`, '--line': colors.divider } as CSSProperties} data-is="background text textSecondary textMuted divider">
+          <button
+            key={r.id}
+            type="button"
+            tabIndex={-1}
+            onClick={() => go('chat')}
+            style={{ '--from': `${16 + face + 12}px`, '--line': colors.divider } as CSSProperties}
+            data-is="background text textSecondary textMuted divider"
+          >
             <span className="t-face">
               <Face id={r.id} size={face} />
               {r.group ? (
@@ -380,17 +494,25 @@ function List() {
             </span>
           </button>
         ))}
-        <div className={bottom && liquid ? 't-new high' : 't-new'}>
-          <span data-is="surfaceElevated border primary" style={{ background: colors.surfaceElevated, borderColor: colors.border }}>
-            <Glyph name="people" size={20} color={colors.primary} />
-          </span>
-          <span data-is="primary onPrimary" style={{ background: colors.primary }}>
-            <Glyph name="create-outline" size={24} color={colors.onPrimary} />
-          </span>
-        </div>
+      </div>
+      <div className={!bottom ? 't-new' : liquid ? 't-new high' : 't-new above'}>
+        <span data-is="surfaceElevated border primary" style={{ background: colors.surfaceElevated, borderColor: colors.border }}>
+          <Glyph name="people" size={20} color={colors.primary} />
+        </span>
+        <span data-is="primary onPrimary" style={{ background: colors.primary }}>
+          <Glyph name="create-outline" size={24} color={colors.onPrimary} />
+        </span>
       </div>
       {bottom ? (
-        <nav className={liquid ? 't-tabs bottom liquid' : 't-tabs bottom'} style={liquid ? { ...glass(worn, colors.surface, android), borderColor: colors.border } : { background: colors.surface, borderColor: colors.divider }} data-is="surface divider primary textSecondary">
+        <nav
+          className={liquid ? 't-tabs bottom liquid' : 't-tabs bottom'}
+          style={
+            liquid
+              ? { ...glass(worn, colors.surface, android), borderColor: colors.border }
+              : { background: colors.surface, borderColor: colors.divider }
+          }
+          data-is="surface divider primary textSecondary"
+        >
           {tabs}
         </nav>
       ) : null}
@@ -411,13 +533,19 @@ function Settings() {
       {goes}
     </>
   );
-  const turned = (on: boolean) => <i className="t-switch" data-on={on || undefined} data-is="primary border" style={{ background: on ? colors.primary : colors.border }} />;
+  const turned = (on: boolean) => (
+    <i className="t-switch" data-on={on || undefined} data-is="primary border" style={{ background: on ? colors.primary : colors.border }} />
+  );
   const group = (name: string, rows: [icon: string, says: string, end: ReactNode, danger?: boolean][]) => (
     <section>
       <h4 style={{ color: colors.textSecondary }}>{name}</h4>
       <ul style={card} data-is="surface border text textSecondary divider">
         {rows.map(([icon, says, end, danger]) => (
-          <li key={says} style={{ '--line': colors.divider, color: danger ? colors.danger : colors.text } as CSSProperties} data-is={danger ? 'danger' : undefined}>
+          <li
+            key={says}
+            style={{ '--line': colors.divider, color: danger ? colors.danger : colors.text } as CSSProperties}
+            data-is={danger ? 'danger' : undefined}
+          >
             <Glyph name={icon} size={21} color={danger ? colors.danger : colors.textSecondary} />
             <span style={{ fontSize: 16 * letters }}>{says}</span>
             {end}

@@ -8,11 +8,12 @@ import { store, use } from '../store.ts';
 import { useWords } from '../words/index.ts';
 import type { Stage, Ties } from './stage.ts';
 import { Colours } from './theme/colours.tsx';
-import { design, wornBy } from './theme/design.ts';
+import { design } from './theme/design.ts';
 import { finding, foundAt } from './theme/find.ts';
 import { ThemeScreen } from './theme/screens.tsx';
 import { Shapes } from './theme/shapes.tsx';
 import { ThemePhone } from './theme/theme-phone.ts';
+import { wornBy } from './theme/worn.ts';
 
 /** The app in the theme that is being made. */
 const Inside: Stage['Inside'] = ({ phone }) => {
@@ -35,7 +36,7 @@ const Inside: Stage['Inside'] = ({ phone }) => {
       </div>
     ) : null;
   return (
-    <div className={looks ? 'finds' : undefined} onClickCapture={(e) => foundAt(e.target as Element) && e.stopPropagation()}>
+    <div className={looks ? 'finds' : undefined} onClickCapture={(e) => foundAt(e.target as Element, dark) && e.stopPropagation()}>
       <ThemeScreen worn={worn} shows={shows} screen={phone.screen} android={device !== 'iphone'} lang={lang} calm={calm} letters={letters} go={(at) => it.shows.set({ at })} />
     </div>
   );
@@ -60,8 +61,8 @@ export const theme: Stage = {
     { id: 'page', name: (w) => w.tabs.page, icon: 'image', Inside: Page },
     { id: 'check', name: (w) => w.tabs.check, icon: 'shield', Inside: Check },
   ],
-  // A chat and the list of them, each by day and by night.
-  first: () => 4,
+  // A chat by day and by night and, where there is room for them to be large, the list of chats too.
+  first: () => (innerWidth < 1600 ? 2 : 4),
   can: [],
   touch: false,
 };

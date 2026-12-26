@@ -36,7 +36,8 @@ const app = {
     build.onResolve({ filter: /^react-native$/ }, () => ({ path: path.join(here, 'studio/shims/react-native.ts') }));
   },
 };
-const common = { bundle: true, logLevel: 'info', legalComments: 'none', absWorkingDir: here };
+// The app's own settings of TypeScript stand on a package that only it has installed.
+const common = { bundle: true, logLevel: 'info', logOverride: { 'tsconfig.json': 'silent' }, legalComments: 'none', absWorkingDir: here };
 const node = { ...common, platform: 'node', format: 'esm', target: 'node20', external: ['esbuild'], minifySyntax: true, minifyWhitespace: !watching, plugins: [app], tsconfigRaw: { compilerOptions: { strict: true } } };
 
 const builds = [

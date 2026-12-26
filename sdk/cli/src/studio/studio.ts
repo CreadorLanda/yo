@@ -261,7 +261,7 @@ export class Studio {
       },
       export: async () => ({ ok: await this.export() }),
       net: ({ request }) => fetchFor(this.host.state.manifest, request),
-      theme: ({ file, edits }) => ({ ok: editTheme(this.project, String(file), edits) }),
+      theme: ({ edits }) => ({ ok: editTheme(this.project, this.host.state.manifest?.theme, edits) }),
     };
   }
 

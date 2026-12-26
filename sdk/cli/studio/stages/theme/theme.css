@@ -6,7 +6,7 @@
 .t-glyph { flex: none; display: grid; place-items: center; font-style: normal; font-weight: 400; line-height: 1; letter-spacing: 0; }
 .finds .t-screen [data-is]:hover:not(:has([data-is]:hover)) { outline: 2px solid var(--main); outline-offset: 1px; cursor: crosshair; }
 
-.liquid { position: absolute; inset: 0; width: 100%; height: 100%; }
+.flowing { position: absolute; inset: 0; width: 100%; height: 100%; }
 .t-wall, .t-wall > * { position: absolute; inset: 0; width: 100%; height: 100%; }
 .t-wall > img { object-fit: cover; }
 .t-wall { overflow: hidden; }
@@ -30,7 +30,9 @@
 .t-header strong, .t-header p span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .t-header strong { font-weight: 600; }
 .t-header p span { font-size: 13px; line-height: 18px; }
-.t-thread { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; padding: 12px 12px 8px; }
+/* Backwards, so that it begins at its end, as a chat does. */
+.t-thread { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: none; display: flex; flex-direction: column-reverse; }
+.t-thread > div { padding: 12px 12px 8px; }
 .t-day { display: flex; padding: 8px 0 12px !important; }
 .t-day span { padding: 5px 12px; border-radius: 99px; font-size: 13px; line-height: 18px; font-weight: 600; }
 .t-notice { display: flex; justify-content: center; padding-bottom: 12px !important; }
@@ -44,7 +46,7 @@
 .t-meta.under { float: none; display: flex; justify-content: flex-end; margin: 3px 0 0; }
 .t-meta.float { float: none; vertical-align: 4px; margin: 0; padding: 3px 8px; border-radius: 99px; }
 .t-bubble blockquote { display: flex; align-items: center; gap: 10px; margin: -1px -5px 6px !important; padding: 6px 6px 6px 10px !important; overflow: hidden; }
-.t-bubble blockquote.minimal { margin: 0 0 4px !important; padding: 0 !important; }
+.t-bubble blockquote.q-minimal { margin: 0 0 4px !important; padding: 0 !important; }
 .t-bubble blockquote > i { flex: none; align-self: stretch; width: 3px; border-radius: 3px; }
 .t-bubble blockquote span { display: grid; gap: 1px; line-height: 18px; letter-spacing: 0; font-weight: 400; }
 .t-bubble blockquote b { display: flex; align-items: center; gap: 4px; font-weight: 700; }
@@ -64,7 +66,7 @@
 .t-brand div { display: flex; }
 .t-brand div > * { width: 42px; height: 44px; display: grid; place-items: center; }
 .t-brand .capsule { padding: 0 2px; border: 1px solid; border-radius: 99px; }
-.t-list { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.t-list { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: none; }
 .t-list p.t-chips { display: flex; gap: 8px; padding: 4px 16px 8px; }
 .t-chips span { flex: none; height: 32px; padding: 0 14px; border-radius: 32px; display: grid; place-items: center; font-size: 13px; line-height: 16px; font-weight: 600; }
 .t-list > button { position: relative; width: 100%; min-height: 76px; padding: 12px 16px; display: flex; align-items: center; gap: 12px; text-align: left; }
@@ -79,8 +81,9 @@
 .t-said > span { display: flex; align-items: center; gap: 4px; line-height: 1.34; }
 .t-said em { flex: 1; min-width: 0; padding-right: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .t-said > span > i:last-child:not(.t-glyph) { min-width: 22px; height: 22px; margin: -1px 0; padding: 0 7px; border-radius: 22px; display: grid; place-items: center; font: 700 12px/16px inherit; font-style: normal; font-size: 12px; font-weight: 700; }
-.t-new { position: absolute; right: 16px; bottom: 16px; display: grid; justify-items: center; gap: 12px; }
-.t-new.high { bottom: calc(92px + var(--bottom)); }
+.t-screen > .t-new { position: absolute; right: 16px; bottom: 16px; display: grid; justify-items: center; gap: 12px; }
+.t-screen > .t-new.high { bottom: calc(92px + var(--bottom)); }
+.t-screen > .t-new.above { bottom: calc(80px + var(--bottom)); }
 .t-new span { width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; box-shadow: 0 4px 12px rgb(0 0 0 / 0.12); }
 .t-new span:first-child { width: 44px; height: 44px; border: 1px solid; border-radius: 12px; box-shadow: 0 1px 4px rgb(0 0 0 / 0.06); }
 .t-tabs { flex: none; display: flex; }
@@ -106,7 +109,7 @@
 .t-bar { flex: none; position: relative; display: grid; place-items: center; height: calc(var(--top) + 56px); padding-top: var(--top); border-bottom: 1px solid; }
 .t-bar button { position: absolute; left: 8px; top: calc(var(--top) + 8px); width: 40px; height: 40px; display: grid; place-items: center; }
 .t-bar strong { font-size: 17px; line-height: 22px; font-weight: 600; letter-spacing: -0.2px; }
-.t-set { flex: 1; min-height: 0; overflow: hidden; padding: 16px; display: grid; align-content: start; gap: 24px; }
+.t-set { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: none; padding: 16px; display: grid; align-content: start; gap: 24px; }
 .t-me { display: flex; align-items: center; gap: 16px; padding: 16px; border: 1px solid; border-radius: 14px; }
 .t-me p { flex: 1; }
 .t-me strong { display: block; font-size: 17px; line-height: 22px; font-weight: 600; letter-spacing: -0.2px; }

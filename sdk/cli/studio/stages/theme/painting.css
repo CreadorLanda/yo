@@ -2,14 +2,15 @@
 .painting { display: flex; flex-direction: column; }
 .painting > .scroll { flex: 1; min-height: 0; }
 .painting-tools { padding-left: 14px; }
-.painting-tools .pick { margin-left: 0; }
+.painting-tools .gap { flex: 1; }
 .finds-say { flex: none; margin: 0 12px 8px; padding: 9px 12px; border-radius: var(--r-md); background: var(--tint); color: var(--main-ink); font-weight: 600; display: flex; align-items: center; gap: 9px; }
 .painting section { padding: 10px 0 8px; border-bottom: 1px solid var(--hair); }
 .painting section:last-child { border-bottom: 0; }
 .painting h3 { padding: 0 16px 4px; font-weight: 600; }
 .painting-none { padding: 2px 16px 6px; color: var(--soft); max-width: 52ch; }
-.painting .own .tool, .painting .own.colour .tool { color: var(--faint); }
-.painting .own .tool:hover { color: var(--text); }
+/* Taking a thing out of the file is there for whoever is on it, and does not shout from every row. */
+.painting .own > .tool { opacity: 0; }
+.painting .own:hover > .tool, .painting .own > .tool:focus-visible { opacity: 1; }
 
 .hard { background: var(--warning-tint); }
 .hard > header { display: flex; align-items: center; justify-content: space-between; padding-right: 8px; min-height: 28px; }
@@ -32,7 +33,7 @@
 .colour:hover .hex { background: var(--well); }
 .hex:focus { background: var(--well); color: var(--text); box-shadow: inset 0 0 0 2px var(--main); outline: none; }
 .hex[aria-invalid='true'] { box-shadow: inset 0 0 0 2px var(--danger); }
-.colour > .tool, .knob > .tool { width: 26px; height: 26px; margin-right: 2px; }
+.painting .own > .tool { width: 26px; height: 26px; margin-right: 2px; }
 .colour:not(.own)::after, .knob:not(.own)::after { content: ''; flex: none; width: 28px; }
 
 .picture { display: flex; align-items: center; gap: 11px; height: 40px; padding: 0 44px 0 16px; }
