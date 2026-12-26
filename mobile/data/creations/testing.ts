@@ -14,5 +14,6 @@ export async function joinTest(id: string, code?: string): Promise<void> {
 export async function leaveTest(id: string): Promise<void> {
   await leaveTesting(id);
   dropRuns(id);
-  if (installed(id)?.channel === 'beta') await uninstall(id);
+  const it = installed(id);
+  if (it?.channel === 'beta' && !it.over) await uninstall(id);
 }

@@ -43,11 +43,12 @@ export function gameOf(it: Installed): WebGame | null {
     seats: seatsIn(manifest.permissions, manifest.game.players),
     boards: manifest.game.boards,
     by: it.by.name,
-    ...(it.channel === 'dev' ? { keeps: boxOf(it.id, 'dev') } : {}),
+    ...(it.over ? { keeps: boxOf(it.id, true) } : {}),
   };
 }
 
-const boxOf = (id: string, channel = installed(id)?.channel): string => (channel === 'dev' ? `dev.${id}` : id);
+/** What it keeps while it is tried is not mixed with what the person has in it. */
+const boxOf = (id: string, over = installed(id)?.over): string => (over ? `dev.${id}` : id);
 
 /** One that is not here yet, for its card in a chat: there is a picture and a name, and no page to open. */
 export function pictureOf(item: Item): WebGame {

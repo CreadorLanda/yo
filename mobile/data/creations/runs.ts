@@ -69,7 +69,8 @@ export type Watched = { hear: (m: Probe) => void; end: () => void };
 /** Somebody opened it. Null for anything that is not under test. */
 export function beginRun(id: string): Watched | null {
   const it = installed(id);
-  if (it?.channel !== 'beta') return null;
+  // Whoever looks at it for the team is no tester.
+  if (it?.channel !== 'beta' || it.over) return null;
   let run: Run | null = begun(it.build, Date.now());
   return {
     hear: (m) => {

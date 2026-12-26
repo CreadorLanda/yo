@@ -18,11 +18,12 @@ export const useMade = (id: string) =>
     return mine;
   });
 
-/** What somebody of the team may do. Null for everybody else, and while it is not known. */
-export function useStaff(): { decides: boolean } | null {
-  const { value } = useAsked('staff', async () => {
+/** Whether this person is of the team, and may decide. */
+export const useStaffAsked = () =>
+  useAsked('staff', async () => {
     const raw = await getStaffMe();
     return { decides: isRaw(raw) && (raw.role === 'admin' || raw.role === 'owner') };
   });
-  return value;
-}
+
+/** What somebody of the team may do. Null for everybody else, and while it is not known. */
+export const useStaff = (): { decides: boolean } | null => useStaffAsked().value;

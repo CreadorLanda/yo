@@ -53,11 +53,11 @@ function draw(): void {
   }, DRAWN_MS);
 }
 
-/** Opened, or saved again on the computer. */
-export function putTools(session: string, open: OpenWork, creation: Creation, findings: readonly Finding[]): void {
+/** Opened, or saved again on the computer. `tells`: there is a computer that wants to hear what is said. */
+export function putTools(session: string, open: OpenWork, creation: Creation, findings: readonly Finding[], { tells = true } = {}): void {
   if (now?.session !== session) {
     computer?.stop();
-    computer = tellComputer(session);
+    computer = tells ? tellComputer(session) : null;
     lines = [];
     now = { session, open, creation, findings, lines, errors: 0, seconds: [], opened: null, health: 'fine', fresh: 0 };
     listeners.forEach((l) => l());
