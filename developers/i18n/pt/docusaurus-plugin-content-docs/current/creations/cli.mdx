@@ -306,6 +306,22 @@ zwo help [comando]
 | `--help`, `-h` | a ajuda desse comando |
 | `--version`, `-v` | a versão dele |
 
+## Testes de temas e filtros {#theme-tests}
+
+Um tema ou um filtro também tem testes, sem telemóvel e num instante. Um filtro é desenhado como num telemóvel, e cada ponto tem uma cor:
+
+```ts
+import { expect, test } from 'zwo/test';
+
+test('quanto mais força, mais muda a imagem', async ({ filter }) => {
+  const plain = await filter.plain();
+  const [half, all] = [await filter.draw({ strength: 0.5 }), await filter.draw({ strength: 1 })];
+  expect(all.differs(plain)).toBeGreaterThan(half.differs(plain));
+});
+```
+
+Um tema dá `theme.light` e `theme.dark`, cada um com `.colors`, `.chat` e `.contrast(ink, on)`. Os testes nunca vão no pacote.
+
 ## `zwo.config.json`
 
 O que se constrói antes de enviar. Uma pasta com HTML simples e um manifesto não precisa de nenhum.

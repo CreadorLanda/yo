@@ -306,6 +306,22 @@ zwo help [command]
 | `--help`, `-h` | the help of that command |
 | `--version`, `-v` | its version |
 
+## Tests of themes and filters {#theme-tests}
+
+A theme or a filter has tests too, with no phone and in a moment. A filter is drawn as on a phone, and each point has a colour:
+
+```ts
+import { expect, test } from 'zwo/test';
+
+test('the more strength, the more it changes the picture', async ({ filter }) => {
+  const plain = await filter.plain();
+  const [half, all] = [await filter.draw({ strength: 0.5 }), await filter.draw({ strength: 1 })];
+  expect(all.differs(plain)).toBeGreaterThan(half.differs(plain));
+});
+```
+
+A theme gives `theme.light` and `theme.dark`, each with `.colors`, `.chat` and `.contrast(ink, on)`. Tests never go in the package.
+
 ## `zwo.config.json`
 
 What is built before it is sent. A folder with plain HTML and a manifest needs none.
