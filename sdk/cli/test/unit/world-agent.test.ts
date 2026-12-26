@@ -49,3 +49,14 @@ test('what nobody gets to is said with how much, and put right by its number', a
   expect(h.check({ from: 'a', to: 'b' })).toContain('m across too much');
   expect(h.check({ fix: [1] })).toContain('Nothing is wrong');
 });
+
+test('the air, and where people begin', async () => {
+  const h = await Hands.open(EMPTY);
+  h.air({ look: 'sunset', haze: 0.7, wind: 4, name: 'Aldeia', starts: [{ at: [3, 4], turn: 90 }, { at: [-3, 4] }] });
+  expect(h.doc.sky).toMatchObject({ look: 'sunset', haze: 0.7, wind: 1 });
+  expect(h.doc.name).toBe('Aldeia');
+  expect(h.doc.starts.map((s) => [s.at[0], s.at[2], s.turn])).toEqual([[3, 4, 90], [-3, 4, 0]]);
+  const was = h.text;
+  expect(() => h.air({ look: 'rainy', name: 'x' })).toThrow(/storm/);
+  expect(h.text).toBe(was);
+});
