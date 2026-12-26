@@ -37,6 +37,12 @@ export function activityRoute(t: ActivityTarget): string | null {
     case 'story_comment_reply':
     case 'story_comment_mention':
       return t.story_id ? `/story/${enc(t.story_id)}?comments=1` : null;
+    case 'post_reaction':
+      return t.post_id ? `/post/${enc(t.post_id)}?reactions=1` : null;
+    case 'post_comment':
+    case 'post_comment_reply':
+    case 'post_comment_mention':
+      return t.post_id ? `/post/${enc(t.post_id)}?comments=1` : null;
     case 'channel_comment_reply':
     case 'channel_comment_mention':
       return t.channel_id && t.post_id ? `/channel/${enc(t.channel_id)}?post=${enc(t.post_id)}&comments=1` : null;
@@ -137,14 +143,16 @@ export function isImpersonal(kind: ActivityKind | string): boolean {
   return IMPERSONAL.has(kind);
 }
 
+/** People reacting to what I published: the emoji they left say more than a sign. */
+export const isReaction = (kind: ActivityKind | string): boolean => kind === 'story_reaction' || kind === 'post_reaction';
+
 /** The sign that tells an entry's sort at a glance. */
 export function activityIcon(kind: ActivityKind | string) {
   if (kind.startsWith('live_') || kind === 'channel_live') return 'radio' as const;
   if (kind.startsWith('game_')) return 'game-controller' as const;
-  if (kind.startsWith('story_comment') || kind.startsWith('channel_comment')) return 'chatbubble' as const;
+  if (/^(story|post|channel)_comment/.test(kind)) return 'chatbubble' as const;
+  if (isReaction(kind)) return 'heart' as const;
   switch (kind) {
-    case 'story_reaction':
-      return 'heart' as const;
     case 'story_recap':
       return 'stats-chart' as const;
     case 'story_mention':
@@ -177,6 +185,8 @@ export function activityIcon(kind: ActivityKind | string) {
 const PLURAL = new Set([
   'activity.story_reaction',
   'activity.story_comment',
+  'activity.post_reaction',
+  'activity.post_comment',
   'activity.comment_reply',
   'activity.comment_mention',
   'activity.group_mention',
@@ -232,6 +242,10 @@ function labelKey(
       return 'activity.story_reaction';
     case 'story_comment':
       return 'activity.story_comment';
+    case 'post_reaction':
+      return 'activity.post_reaction';
+    case 'post_comment':
+      return 'activity.post_comment';
     case 'story_recap':
       return 'activity.story_recap';
     case 'story_mention':
@@ -239,9 +253,11 @@ function labelKey(
     case 'story_reshared':
       return 'activity.story_reshared';
     case 'story_comment_reply':
+    case 'post_comment_reply':
     case 'channel_comment_reply':
       return 'activity.comment_reply';
     case 'story_comment_mention':
+    case 'post_comment_mention':
     case 'channel_comment_mention':
       return 'activity.comment_mention';
     case 'channel_post':

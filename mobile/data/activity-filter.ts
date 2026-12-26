@@ -4,7 +4,7 @@ import { kindsOfTopics } from '@/data/notif-topics';
 
 /** What the activity tab can be narrowed to, in the order it is offered. */
 export const ACTIVITY_FILTERS = [
-  'all', 'unread', 'mentions', 'stories', 'channels', 'calls', 'lives', 'games', 'apps', 'chats', 'security',
+  'all', 'unread', 'mentions', 'stories', 'posts', 'channels', 'calls', 'lives', 'games', 'apps', 'chats', 'security',
 ] as const;
 export type ActivityFilter = (typeof ACTIVITY_FILTERS)[number];
 type Group = Exclude<ActivityFilter, 'all' | 'unread'>;
@@ -21,6 +21,10 @@ const GROUPS: Record<ActivityKind, readonly Group[]> = {
   story_mention: ['mentions', 'stories'],
   story_comment_reply: ['mentions', 'stories'],
   story_comment_mention: ['mentions', 'stories'],
+  post_comment_reply: ['mentions', 'posts'],
+  post_comment_mention: ['mentions', 'posts'],
+  post_reaction: ['posts'],
+  post_comment: ['posts'],
   channel_comment_reply: ['mentions', 'channels'],
   channel_comment_mention: ['mentions', 'channels'],
   story_reshared: ['stories'],

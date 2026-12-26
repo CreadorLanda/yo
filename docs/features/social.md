@@ -454,3 +454,26 @@ interface StoryPrivacy {
   hide_story_from: string[];  // user IDs to hide from
 }
 ```
+
+---
+
+## 7. Posts and Reels
+
+Photos, videos and reels that stay on the profile until they are deleted. They
+appear on the author's own profile and, for people who may see them, in the
+details of the chat with that person.
+
+| Choice | Options |
+|--------|---------|
+| **Who can see it** | My contacts, my contacts except…, only share with…, public, close friends. The same list as a story, chosen when publishing |
+| **Comments** | On or off, with or without anonymous comments, readable by everyone who sees the post or by its author alone |
+| **Reactions** | On or off. Up to two emoji per person, on the post and on each comment |
+
+Comments and reactions can be turned on and off after publishing, in the post's
+menu; the audience cannot be changed. The author sees who reacted, and can
+remove any comment. The icon on each of the author's own tiles says who it is
+for.
+
+Reactions and comments reach the author in the Activity tab, one line per post
+("Ana and 3 others reacted to your post"), and as grouped notifications. The
+author can choose to receive less of them in **Settings › Notifications**.

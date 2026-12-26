@@ -102,8 +102,8 @@ import { refreshCollabs } from '@/data/collab-store';
 import { queueStoryPublish, type StoryPublishInput } from '@/data/story-store';
 import { getStoryReshareDefault, loadStoryReshareDefault } from '@/data/story-reshare';
 import { fitStoryOverlay } from '@/data/story-overlay-geometry';
+import { audienceIcon, isForFew } from '@/components/camera/audience-picker';
 import {
-  audienceIcon,
   keepsMoment,
   shareSummary,
   StoryShareStep,
@@ -282,7 +282,7 @@ export function StoryComposer({
   const to = useAlsoTo(
     'stories',
     { kind: 'story', photos: hasVideo ? 0 : onePicture, videos: hasVideo ? 1 : 0 },
-    forwardedSign || share.audience === 'close' || share.audience === 'custom' || share.hideFrom.length > 0,
+    forwardedSign || isForFew(share),
   );
   const [shot, setShot] = useState<{ story: StoryToShoot; done: (uri: string | null) => void } | null>(null);
 

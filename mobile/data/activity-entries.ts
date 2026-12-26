@@ -32,7 +32,7 @@ export type ActivityEntry = {
   people: number;
   /** The last few of them who have a name, newest first. */
   faces: ActivityFace[];
-  /** The emoji they left on a story, the most used first. */
+  /** The emoji they left on a story or a post, the most used first. */
   emojis: { emoji: string; count: number }[];
   /** How my stories did, on a summary. */
   recap?: StoryRecap;
@@ -194,6 +194,8 @@ function sameNews(e: ActivityEntry): string | null {
   const about = {
     story_comment_reply: story_id,
     story_comment_mention: story_id,
+    post_comment_reply: post_id,
+    post_comment_mention: post_id,
     channel_comment_reply: post_id,
     channel_comment_mention: post_id,
     channel_post: channel_id,
@@ -216,7 +218,7 @@ const FOLD_MS = 24 * 60 * 60 * 1000;
 /**
  * One row for what would be several saying the same thing: "Ana and 3 others
  * replied to your comment", "5 missed calls". It stands where the newest was.
- * Reactions and comments on my own stories come together from the server, which
+ * Reactions and comments on my own stories and posts come together from the server, which
  * knows them all; here only what is loaded can be folded.
  */
 export function foldActivity(entries: ActivityEntry[]): ActivityEntry[] {

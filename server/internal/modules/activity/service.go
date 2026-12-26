@@ -117,7 +117,7 @@ func (s *Service) MarkRead(ctx context.Context, userID uuid.UUID, req ReadReques
 		req.IDs = req.IDs[:500]
 	}
 	if req.Kind != "" && !req.All {
-		if err := s.repo.MarkKindRead(ctx, userID, req.Kind, req.ChatID, req.StoryID); err != nil {
+		if err := s.repo.MarkKindRead(ctx, userID, req); err != nil {
 			return err
 		}
 	}
@@ -308,6 +308,9 @@ func pushData(it Item) map[string]string {
 	if it.StoryCommentID != nil {
 		d["story_comment_id"] = itoa(*it.StoryCommentID)
 	}
+	if it.PostCommentID != nil {
+		d["post_comment_id"] = itoa(*it.PostCommentID)
+	}
 	if it.Kind == string(activityfeed.AppEvent) || it.Kind == string(activityfeed.AppExpired) {
 		// Which app, and what a tap opens.
 		d["detail"] = it.Detail
@@ -316,9 +319,9 @@ func pushData(it Item) map[string]string {
 			d[collapseKey] = "app:" + uuid.NewSHA1(uuid.Nil, []byte(it.topic)).String()
 		}
 	}
-	if it.grouped && it.StoryID != nil {
+	if about := it.about(); it.grouped && about != nil {
 		// The newer count takes the place of the older one on the phone.
-		d[collapseKey] = it.Kind + ":" + it.StoryID.String()
+		d[collapseKey] = it.Kind + ":" + about.String()
 	}
 	return d
 }

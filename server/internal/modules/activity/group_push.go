@@ -15,8 +15,8 @@ import (
 const collapseKey = "collapse"
 
 // quietFor is how long a shared entry stays quiet after each push about it:
-// the first reaction to a story buzzes at once, and a story many people react
-// to buzzes less and less instead of once per person. What happens meanwhile is
+// the first reaction to a story buzzes at once, and one many people react to
+// buzzes less and less instead of once per person. What happens meanwhile is
 // told together when the time is up.
 func quietFor(sent int) time.Duration {
 	switch {
@@ -112,7 +112,8 @@ func (g *groupPushes) later(d time.Duration, f func()) {
 // recordShared puts someone's part in a shared entry, shows it and, when it is
 // news, pushes it in its turn.
 func (s *Service) recordShared(ctx context.Context, it activityfeed.Item) {
-	if it.StoryID == nil {
+	_, about := target(it)
+	if about == nil {
 		return
 	}
 	id, news, err := s.repo.Join(ctx, it)
@@ -138,7 +139,7 @@ func (s *Service) recordShared(ctx context.Context, it activityfeed.Item) {
 	if !news || s.push == nil || it.Silent {
 		return
 	}
-	s.pushInTurn(ctx, groupKey{user: it.UserID, story: *it.StoryID, kind: it.Kind}, it, full)
+	s.pushInTurn(ctx, groupKey{user: it.UserID, about: *about, kind: it.Kind}, it, full)
 }
 
 // pushInTurn pushes an entry now, or together with what else comes while it is

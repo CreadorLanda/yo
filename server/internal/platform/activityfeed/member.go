@@ -3,7 +3,7 @@ package activityfeed
 import "github.com/google/uuid"
 
 // Member makes an item one person's part of an entry many people share: one
-// per person told, kind and story ("Ana and 30 others reacted to your story").
+// per person told, kind and story or post ("Ana and 30 others reacted to your story").
 type Member struct {
 	// Key tells people apart, so each counts once. For someone anonymous it is
 	// [StandIn], never their account.

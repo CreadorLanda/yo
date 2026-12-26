@@ -27,6 +27,7 @@ type Item struct {
 	ChannelTitle     string     `json:"channel_title,omitempty"`
 	ChannelAvatar    string     `json:"channel_avatar,omitempty"`
 	PostID           *uuid.UUID `json:"post_id,omitempty"`
+	PostCommentID    *int64     `json:"post_comment_id,omitempty"`
 	ChannelCommentID *uuid.UUID `json:"channel_comment_id,omitempty"`
 	LiveID           *uuid.UUID `json:"live_id,omitempty"`
 	CollabID         *uuid.UUID `json:"collab_id,omitempty"`
@@ -51,6 +52,14 @@ type Item struct {
 	topic   string
 }
 
+// about is the story or the post an entry is about, nil for any other.
+func (it Item) about() *uuid.UUID {
+	if it.PostID != nil {
+		return it.PostID
+	}
+	return it.StoryID
+}
+
 type EmojiCount struct {
 	Emoji string `json:"emoji"`
 	Count int    `json:"count"`
@@ -69,7 +78,8 @@ type ReadRequest struct {
 	IDs  []int64 `json:"ids"`
 	All  bool    `json:"all"`
 	Kind string  `json:"kind"`
-	// ChatID and StoryID narrow Kind to one conversation, or one story.
+	// ChatID, StoryID and PostID narrow Kind to one conversation, story or post.
 	ChatID  *uuid.UUID `json:"chat_id"`
 	StoryID *uuid.UUID `json:"story_id"`
+	PostID  *uuid.UUID `json:"post_id"`
 }

@@ -17,7 +17,7 @@ Contacto: **creadorlanda@gmail.com**
 | **Email** (opcional) | Entrar ou recuperar a conta, se o adicionar. |
 | **Perfil**: nome, username, foto, bio e os outros campos que preencher | Mostrar quem é às pessoas com quem fala e, se o permitir, a quem procurar a sua conta. |
 | **Mensagens e ficheiros que envia** | Entregá-los. As conversas privadas e de grupo são cifradas ponta a ponta no seu telemóvel: o servidor guarda e reencaminha texto cifrado que não consegue ler. |
-| **Stories, publicações em canais e comentários** | Mostrá-los ao público que escolher. Não são cifrados ponta a ponta. |
+| **Stories, posts, reels, publicações em canais, comentários e reações** | Mostrá-los ao público que escolher. Não são cifrados ponta a ponta. |
 | **Chamadas** | Ligar áudio e vídeo através do nosso próprio servidor de média. As chamadas a dois são cifradas ponta a ponta; as de grupo ainda não, e o ecrã da chamada indica-o. |
 | **Localização** | Só quando decide partilhá-la numa conversa, como posição única ou em tempo real durante o tempo que escolher. Vai dentro da mensagem cifrada. A app não lê a sua localização em nenhum outro momento. |
 | **Informação do dispositivo**: plataforma, um identificador gerado para esta instalação e um token de notificações | Manter a sessão iniciada em cada dispositivo e enviar notificações. |

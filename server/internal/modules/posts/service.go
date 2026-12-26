@@ -4,10 +4,14 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/audience"
 )
 
 var (
@@ -21,21 +25,32 @@ var (
 	ErrUnsupportedType = errors.New("unsupported_media_type")
 	ErrReelNeedsVideo  = errors.New("reel_needs_one_video")
 	ErrCaptionTooLong  = errors.New("caption_too_long")
+	// ErrInvalidAudience is an "only share with" list that is empty or came
+	// without visibility custom, a list over audience.MaxList, or someone on one
+	// who has no account.
+	ErrInvalidAudience = errors.New("invalid_post_audience")
+	// ErrNoChange is a request to change what people may do that changes nothing.
+	ErrNoChange = errors.New("no_policy_change")
 )
 
 // store is what the service needs from the database. An interface so the
 // publishing rules can be tested without one.
 type store interface {
 	OwnedMedia(ctx context.Context, owner uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]string, error)
-	Insert(ctx context.Context, author uuid.UUID, kind Kind, caption string, vis Visibility, mediaIDs []uuid.UUID) (uuid.UUID, error)
+	Insert(ctx context.Context, author uuid.UUID, p newPost) (uuid.UUID, error)
 	Get(ctx context.Context, id, viewer uuid.UUID) (row, error)
 	ListByAuthor(ctx context.Context, viewer uuid.UUID, q ListQuery) ([]row, error)
 	MediaFor(ctx context.Context, postIDs []uuid.UUID) (map[uuid.UUID][]Media, error)
+	SetPolicy(ctx context.Context, id, author uuid.UUID, req PolicyRequest) error
 	Delete(ctx context.Context, id, author uuid.UUID) error
+	social
 }
 
 type Service struct {
-	repo store
+	repo     store
+	activity activityfeed.Recorder
+	// telling keeps what is told about one person on one post in order.
+	telling [32]sync.Mutex
 }
 
 func NewService(repo *Repository) *Service {
@@ -53,9 +68,13 @@ func (s *Service) Create(ctx context.Context, author uuid.UUID, req CreateReques
 		vis = VisContacts
 	}
 	switch vis {
-	case VisPublic, VisContacts:
+	case VisPublic, VisContacts, VisClose, VisCustom:
 	default:
 		return Post{}, ErrInvalidVis
+	}
+	allow, hide, ok := audience.Lists(author, vis == VisCustom, req.OnlyShareWith, req.HideFrom)
+	if !ok {
+		return Post{}, ErrInvalidAudience
 	}
 	caption := strings.TrimSpace(req.Caption)
 	// Rejected rather than cut: a caption silently losing its end is worse
@@ -102,7 +121,10 @@ func (s *Service) Create(ctx context.Context, author uuid.UUID, req CreateReques
 		}
 	}
 
-	id, err := s.repo.Insert(ctx, author, req.Kind, caption, vis, ids)
+	id, err := s.repo.Insert(ctx, author, newPost{
+		Kind: req.Kind, Caption: caption, Visibility: vis, Media: ids, Allow: allow, Hide: hide,
+		Policy: req.PolicyRequest.over(Policy{AllowComments: true, AllowReactions: true}),
+	})
 	if err != nil {
 		return Post{}, err
 	}
@@ -117,7 +139,7 @@ func (s *Service) Get(ctx context.Context, id, viewer uuid.UUID) (Post, error) {
 		}
 		return Post{}, err
 	}
-	list, err := s.withMedia(ctx, []row{x}, viewer)
+	list, err := s.fill(ctx, []row{x}, viewer)
 	if err != nil {
 		return Post{}, err
 	}
@@ -143,7 +165,22 @@ func (s *Service) ListByAuthor(ctx context.Context, viewer uuid.UUID, q ListQuer
 	if err != nil {
 		return nil, err
 	}
-	return s.withMedia(ctx, rows, viewer)
+	return s.fill(ctx, rows, viewer)
+}
+
+// SetPolicy lets the author open or close the comments and the reactions of a
+// post that is already out. Anyone else gets "not found".
+func (s *Service) SetPolicy(ctx context.Context, id, author uuid.UUID, req PolicyRequest) (Post, error) {
+	if req.empty() {
+		return Post{}, ErrNoChange
+	}
+	if err := s.repo.SetPolicy(ctx, id, author, req); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Post{}, ErrNotFound
+		}
+		return Post{}, err
+	}
+	return s.Get(ctx, id, author)
 }
 
 func (s *Service) Delete(ctx context.Context, id, author uuid.UUID) error {
@@ -156,7 +193,9 @@ func (s *Service) Delete(ctx context.Context, id, author uuid.UUID) error {
 	return err
 }
 
-func (s *Service) withMedia(ctx context.Context, rows []row, viewer uuid.UUID) ([]Post, error) {
+// fill adds what is kept elsewhere to a page of posts: the slides, and what
+// people left on them. One query for the page each, rather than one per post.
+func (s *Service) fill(ctx context.Context, rows []row, viewer uuid.UUID) ([]Post, error) {
 	ids := make([]uuid.UUID, 0, len(rows))
 	for _, x := range rows {
 		ids = append(ids, x.ID)
@@ -165,15 +204,17 @@ func (s *Service) withMedia(ctx context.Context, rows []row, viewer uuid.UUID) (
 	if err != nil {
 		return nil, err
 	}
+	left, err := s.repo.ReactionsFor(ctx, ids, viewer)
+	if err != nil {
+		return nil, err
+	}
+	comments, err := s.repo.CommentCounts(ctx, ids, viewer)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]Post, 0, len(rows))
 	for _, x := range rows {
-		slides := media[x.ID]
-		if slides == nil {
-			// Empty rather than absent: a client reading `media.length`
-			// should not have to check for null first.
-			slides = []Media{}
-		}
-		out = append(out, Post{
+		p := Post{
 			ID:           x.ID,
 			AuthorID:     x.AuthorID,
 			AuthorName:   x.AuthorName,
@@ -182,10 +223,30 @@ func (s *Service) withMedia(ctx context.Context, rows []row, viewer uuid.UUID) (
 			Kind:         Kind(x.Kind),
 			Caption:      x.Caption,
 			Visibility:   Visibility(x.Visibility),
-			Media:        slides,
+			Media:        media[x.ID],
 			IsOwn:        x.AuthorID == viewer,
 			CreatedAt:    x.CreatedAt,
-		})
+			Policy:       x.Policy,
+			OnlyCount:    x.OnlyCount,
+			HideCount:    x.HideCount,
+			CommentCount: comments[x.ID],
+		}
+		// Off, they are nobody's to see, and are back as they were once on.
+		if x.Policy.AllowReactions {
+			p.Reactions, p.MyReactions = left[x.ID].all, left[x.ID].mine
+		}
+		// Empty rather than absent: a client reading `media.length` should not
+		// have to check for null first.
+		p.Media, p.Reactions, p.MyReactions = some(p.Media), some(p.Reactions), some(p.MyReactions)
+		out = append(out, p)
 	}
 	return out, nil
+}
+
+// some is list, and never null once in JSON.
+func some[T any](list []T) []T {
+	if list == nil {
+		return []T{}
+	}
+	return list
 }

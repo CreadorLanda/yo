@@ -7,6 +7,7 @@ const { inkOn } = await import('../data/ink-on');
 /** Where a story, a post or a live is set up, and what opens over a story to read. None of it has a picture under it. */
 const PANELS = [
   'app/live/setup.tsx',
+  'components/camera/audience-picker.tsx',
   'components/camera/story-share-step.tsx',
   'components/live/live-setup-form.tsx',
   'components/story/anon-inbox.tsx',

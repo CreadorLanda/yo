@@ -17,7 +17,7 @@ export type NotifTopic = {
    */
   fixed?: 'always' | 'group';
 };
-export type NotifSection = { key: 'stories' | 'channels' | 'lives' | 'games' | 'chats' | 'apps'; topics: readonly NotifTopic[] };
+export type NotifSection = { key: 'stories' | 'posts' | 'channels' | 'lives' | 'games' | 'chats' | 'apps'; topics: readonly NotifTopic[] };
 
 export const NOTIF_SECTIONS: readonly NotifSection[] = [
   {
@@ -37,6 +37,15 @@ export const NOTIF_SECTIONS: readonly NotifSection[] = [
         ],
       },
       { key: 'story_recap', icon: 'stats-chart-outline', kinds: ['story_recap'] },
+    ],
+  },
+  {
+    key: 'posts',
+    topics: [
+      { key: 'post_reactions', icon: 'heart-outline', kinds: ['post_reaction'] },
+      { key: 'post_comments', icon: 'chatbubble-outline', kinds: ['post_comment'] },
+      { key: 'post_replies', icon: 'arrow-undo-outline', kinds: ['post_comment_reply'] },
+      { key: 'post_mentions', icon: 'at-outline', kinds: ['post_comment_mention'] },
     ],
   },
   {

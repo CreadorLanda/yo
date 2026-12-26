@@ -138,6 +138,16 @@ describe('the list', () => {
     expect(ids()).toEqual([6, 5, 1]);
   });
 
+  test('posts and reels have a filter, and a comment seen on the post is read', async () => {
+    serve([item(3, 'post_comment', { post_id: 'p' }), item(2, 'post_comment', { post_id: 'q' }), item(1, 'story_comment', { story_id: 's' })]);
+    await store.refreshActivity();
+    await store.setActivityFilter('posts');
+    expect(ids()).toEqual([3, 2]);
+    store.markPostActivityRead('post_comment', 'p');
+    expect(now().entries.map((e) => e.read)).toEqual([true, false]);
+    expect(now().unread).toBe(2);
+  });
+
   test('mentions in groups, which only this device knows, are found too', async () => {
     mentions = [{ chatId: 'g', messageId: 7, senderName: 'Rui', chatTitle: 'Praia', snippet: '@eu', createdAt: '2026-12-25T11:00:00Z', read: false }];
     serve([item(2, 'call_missed'), item(1, 'story_mention', { story_id: 's' })]);
