@@ -561,7 +561,10 @@ and `painted` one second after `ready()` if the game never said it. A game that 
 `player` answers `{ id, name, avatar }`. The id is the first 20 characters of
 base32(SHA-256(`"zwo.player\n" + creation id + "\n" + user id`)): the same person
 has the same one each time and for everybody in the room, another one in each
-game, and nobody gets from it to the account. The picture is a small JPEG in the
+game, and it does not lead to the account by itself. Somebody who took the id of an account out of
+their own app (it is there for the people they share a chat with) could check whether it is the same
+one; making that impossible would take asking the server for each person, and telling it who plays what.
+The picture is a small JPEG in the
 message itself, never an address. Without `profile.basic` the name is "Player" and
 there is no picture. base32 is in capitals, `A` to `Z` and `2` to `7`.
 
