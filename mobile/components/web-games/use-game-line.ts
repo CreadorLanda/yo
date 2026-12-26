@@ -9,7 +9,7 @@ import { ask, may, setGrant, shownTo } from '@/data/creations/grants';
 import { showToast } from '@/data/toast-store';
 import { gameInRoom } from '@/data/web-games/at-table';
 import { readScores, submitScore } from '@/data/web-games/boards';
-import { capsOf, gameBridge, restAfter, type Heard, type Hello } from '@/data/web-games/bridge';
+import { capsOf, gameBridge, restsAfterNo, type Heard, type Hello } from '@/data/web-games/bridge';
 import type { Probe } from '@/data/web-games/probe';
 import { packPlay, type WebGame, type WebPlay } from '@/data/web-games/model';
 import { whoPlays } from '@/data/web-games/shown';
@@ -131,8 +131,9 @@ export function useGameLine({ game, opened, insets, stopped, chatId, canSend, ot
     return () => clearTimeout(late);
   }, [box, keeps]);
   const saving = useRef<ReturnType<typeof setTimeout>>(undefined);
-  /** How many times in a row it asked to send and heard no, and until when it is not heard. */
-  const refused = useRef({ times: 0, until: 0 });
+  /** What it asks for and hears no to: to send, and to play with others. */
+  const [sending] = useState(() => restsAfterNo());
+  const [playing] = useState(() => restsAfterNo());
 
   const caps = capsOf(game, { send: canSend, rooms: !!others });
   const quietUntil = useRef(0);
@@ -164,14 +165,23 @@ export function useGameLine({ game, opened, insets, stopped, chatId, canSend, ot
           quietUntil.current = Date.now() + 4000;
           return false;
         }
-        if (!(await ask(game.id, 'rooms')) || !(await others!.join())) return false;
+        if (!others!.waiting && !playing.mayAsk()) return false;
+        if (!(await ask(game.id, 'rooms')) || !(await others!.join())) {
+          playing.heard(false);
+          return false;
+        }
+        playing.heard(true);
         room.current?.join();
         return true;
       case 'leave':
         room.current?.part();
         return true;
-      case 'invite':
-        return (await ask(game.id, 'rooms')) && others!.invite();
+      case 'invite': {
+        if (!playing.mayAsk()) return false;
+        const yes = (await ask(game.id, 'rooms')) && (await others!.invite());
+        playing.heard(yes);
+        return yes;
+      }
       case 'score':
         return (await ask(game.id, 'leaderboard')) ? submitScore(game, m, chatId) : refuse('not_allowed');
       case 'scores':
@@ -202,7 +212,7 @@ export function useGameLine({ game, opened, insets, stopped, chatId, canSend, ot
         saving.current = setTimeout(box.save, SAVE_AFTER);
         break;
       case 'share': {
-        const play = canSend && !card && Date.now() >= refused.current.until ? packPlay(game.id, m.card) : null;
+        const play = canSend && !card && sending.mayAsk() ? packPlay(game.id, m.card) : null;
         if (play) setCard({ id: m.id, play });
         else frame.current?.say({ id: m.id, value: false });
         break;
@@ -256,6 +266,7 @@ export function useGameLine({ game, opened, insets, stopped, chatId, canSend, ot
     if (wasStopped.current === stopped) return;
     wasStopped.current = stopped;
     line.pause(stopped);
+    room.current?.sleep(stopped);
     frame.current?.say({ say: stopped ? 'pause' : 'resume' });
     if (stopped) box.push();
   }, [stopped, line, box]);
@@ -340,8 +351,7 @@ export function useGameLine({ game, opened, insets, stopped, chatId, canSend, ot
     answer: (sent) => {
       if (card) {
         frame.current?.say({ id: card.id, value: sent });
-        const times = sent ? 0 : refused.current.times + 1;
-        refused.current = { times, until: sent ? 0 : Date.now() + restAfter(times) };
+        sending.heard(sent);
       }
       setCard(null);
     },

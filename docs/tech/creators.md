@@ -594,7 +594,10 @@ changes: a yes in the middle of a call, or another name.
 when the person is on line, on the server too, so that another phone goes on from
 there: `GET` and `PUT /api/creations/:id/save`, `{ data, turn }`. The higher `turn`
 wins: a lower one, or another one with the same, is `409 { error: "older", data, turn }` with
-the one that stays. Without anything kept, `data` is null and `turn` 0. It is kept encrypted on
+the one that stays. Without anything kept, `data` is null and `turn` 0. A phone remembers the `turn`
+that the server last agreed to and which names changed on it since, and sends that `turn` and one more,
+however long it had no network and however much it wrote meanwhile. On `409` it takes what is there, puts on
+top of it only the names that changed on this phone, and sends that. It is kept encrypted on
 disk, but it is not end-to-end encrypted, and the docs say so. Whose it is and of which game is
 written as hashes. It goes after two years without opening the game. Taking a game off one phone
 wipes it there and nowhere else; "Empty" wipes it everywhere. A version under test keeps what it keeps
@@ -618,7 +621,8 @@ The first answers `{ best, rank, new }`: the best one of this person, in the cha
 one, and their place there. The second, `{ board, scope, rows: [{ rank, user_id, name, username,
 avatar, score, me, at }], me, shown }`, with `username` as in 4.7, up to 100 rows, the row of whoever asks even when it
 is further down, and to whom they are shown (`friends`, `everyone` or `nobody`, the choice of
-the games of the tables). `board` may be left out where there is one. What cannot be is `422
+the games of the tables). `board` may be left out where there is one, and only there: with more of them it is refused
+with `no_board`, in the app and in the Studio. What cannot be is `422
 impossible_score`, and a game that did not ask for boards gets `403 not_asked_for`.
 
 ---
@@ -648,8 +652,17 @@ phone that opens the table makes the key. Whoever holds it with the lowest seat 
 each one who arrives, sealed to them with the same sessions as messages
 (`encryptForPeerOrFail`), under the topic `zwo.key`: `{ t: "key", box }` to one, and
 `{ t: "gave", to, kid }` to all. A phone with a seat that has none after a moment asks with
-`{ t: "none" }`. When two were made at once, the one with the lower `kid` stays. In a live the
-moves are as public as the live, everybody has the key, and the table says so.
+`{ t: "none" }`. A box that is not sealed is nobody's.
+
+A key says for which version of the table it was made: in the box go `key`, `gen` (the `version` of the
+table) and `has` (who has it already), and `kid` is made from the first two. When somebody leaves the table
+for good, and not only the network, whoever holds the lowest seat makes a new one, and what is said after
+that does not open with the last. Of several keys the one with the higher `gen` stays, and of two with the
+same the one with the lower `kid`, on every phone and in whatever order they came. A `gen` that the table
+has not reached waits until it does. A phone holds up to six to open with, and a better one always goes in.
+It opens one box at a time from each person, and after one that was of no use it takes longer to look at the next.
+
+In a live the moves are as public as the live, everybody has the key, and the table says so.
 
 ### 6.2 What a game gets
 
@@ -702,7 +715,7 @@ The **host** is whoever sits in the lowest seat that is present. It is not a rol
 the game has to think about: `room.set` works for anybody, and the last one written
 wins. A game that needs one referee lets `room.isHost` run it. When the host
 leaves, the next seat becomes the host, everybody hears `host`, and since every
-phone has all of the state, the new one goes on from there.
+phone has all of the state, the new one goes on from there. `host` is heard with `null` while nobody is sitting.
 
 ### 6.4 Falling and coming back
 
@@ -712,6 +725,11 @@ the host sends what is missing in order, and the game hears `back`. If too much 
 lost it gets the state alone, with `back({ missed: true })`. Meanwhile the games of the
 others keep that player, marked `away`: a phone put down for ten seconds costs its owner
 no turn.
+
+A phone that shows something else is the same: a call over the game, another app in front, or another tab.
+While its game is paused it says nothing in the room and hears nothing, on every platform. After five
+seconds it is `away`, and if it was the host the next seat decides. When the game is seen again it comes
+back as after a fall. A sheet of the app over the game does not pause it when there are others at the table.
 
 Whoever comes back, or only watches, has from the host what they missed. So a host that is not
 our app can leave out or change what somebody who is away said last, and what a watcher is told.
@@ -726,7 +744,7 @@ that shouts is not heard by the others, and does not slow their apps. Only `msg`
 counted: of what is `set`, and of what is `mine`, a packet takes the last value of
 each key, so a game may say where it is in every frame.
 
-What a player sets of their own is up to 8 KB, and a phone sends up to 64 KB a second in all.
+What a player sets of their own is up to 8 KB in all, names included, and the SDKs say so instead of sending more. A phone sends up to 64 KB a second in all.
 `fast` is for up to a thousand letters: more than that goes in the line, as if it were not. From the
 game to the app, messages of a room are up to 240 at once and 240 a second; past that they are not
 heard, and the game is told `here` again.
