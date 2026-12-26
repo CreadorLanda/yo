@@ -155,9 +155,9 @@ void main(){
     for(int l=0;l<2;l++){
       vec2 i=floor(g),o=fract(g)-.5-(vec2(hash(i+3.),hash(i+7.))-.5)*.8;
       float r=hash(i);
-      float big=step(r,.13)*(.3+1.1*pow(hash(i+5.),4.));
+      float big=step(r,.085)*(.16+1.2*pow(hash(i+5.),5.));
       float w=max(fwidth(g.y),.02);
-      c+=vec3(1.,.97,.92)*how.x*big*exp(-dot(o,o)/(w*w*(1.2+2.*hash(i+9.))))*(.72+.28*sin(uTime*(1.4+r*20.)+r*90.))*(1.-a)*smoothstep(.0,.26,h);
+      c+=vec3(1.,.97,.92)*how.x*big*exp(-dot(o,o)/(w*w*(.35+1.1*pow(hash(i+9.),3.))))*(.72+.28*sin(uTime*(1.4+r*20.)+r*90.))*(1.-a)*smoothstep(.0,.26,h);
       g=g*1.73+17.;
     }
     vec3 way=normalize(vec3(.55,.42,.72));

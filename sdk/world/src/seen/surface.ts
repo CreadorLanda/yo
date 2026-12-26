@@ -60,9 +60,14 @@ void main(){
     #else
       c*=1.+(luck-.5)*.07;
     #endif
-    vC=vec4(c,color.a);
     float g=more.w*255.;
     float glow=g>127.5?(g-128.)/127.*GLOWS:g/127.;
+    // Behind a dark window somebody lights a lamp, and not everybody does.
+    if(g>127.5&&dot(c,vec3(.33))<.25){
+      glow*=step(.22,fract(luck*7.3+dot(floor(position*.9),vec3(.37,.61,.23))));
+      c=mix(c,vec3(1.,.6,.24),glow);
+    }
+    vC=vec4(c,color.a);
     vM=vec4(more.z,glow,floor(whole/256.)/16.,fract(mine.w)*1.002);
   #endif
 }`;

@@ -50,7 +50,7 @@ export const SOILS: Record<Kind, Soil> = {
   mud: { colors: [c(0.42, 0.05, 52), c(0.37, 0.046, 46), c(0.47, 0.05, 62)], grass: 0.04, tall: 0.7, flowers: 0, stones: 0.12, shells: 0 },
   moss: { colors: [c(0.56, 0.11, 136), c(0.62, 0.118, 126), c(0.49, 0.09, 145)], grass: 0.45, tall: 0.5, flowers: 0.1, stones: 0.1, shells: 0 },
   flowers: { colors: [c(0.645, 0.122, 128), c(0.71, 0.12, 120), c(0.58, 0.108, 138)], grass: 0.75, tall: 0.95, flowers: 1, stones: 0.03, shells: 0 },
-  tiles: { colors: [c(0.9, 0.022, 86), c(0.86, 0.024, 80), c(0.45, 0.02, 70)], grass: 0, tall: 0, flowers: 0, stones: 0, shells: 0 },
+  tiles: { colors: [c(0.885, 0.028, 84), c(0.85, 0.03, 78), c(0.52, 0.018, 60)], grass: 0, tall: 0, flowers: 0, stones: 0, shells: 0 },
 };
 
 /** Points along the side of one patch of ground, and how many cells away the first ones lose half of theirs. */
@@ -92,9 +92,9 @@ vec3 soil(float k,vec2 p,vec4 n1,vec4 n2,vec4 n3,float near,inout float bump,ino
   vec3 a=uSoil[i],b=uSoil[i+1],d=uSoil[i+2];
   float m=n2.r*.62+n3.r*.38;
   vec3 c=mix(a,b,smoothstep(.36,.64,m));
-  c=mix(c,d,smoothstep(.55,.78,n2.a*.55+n1.a*.45));
+  c=mix(c,d,smoothstep(.55,.8,n2.a*.55+n1.a*.45)*.7);
   if(k<1.5||(k>8.5&&k<10.5)){
-    c*=1.+(n3.g-.5)*.34*near+(n3.r-.5)*.2;
+    c*=1.+(n3.g-.5)*.4*near+(n3.r-.5)*.13;
   }else if(k<2.5){
     float r=sin(dot(p,vec2(5.2,2.3))+n3.r*7.+n2.a*9.);
     c*=1.+r*.035*near;bump+=r*.35*near;
@@ -115,10 +115,11 @@ vec3 soil(float k,vec2 p,vec4 n1,vec4 n2,vec4 n3,float near,inout float bump,ino
     // Small stones laid by hand, white ones and dark ones, in the waves of the pavements by the sea.
     vec4 s=texture(uNoise,p*.42);
     float joint=smoothstep(.02,.16,s.b);
-    float wave=sin(p.x*1.15+sin(p.y*1.15)*1.5);
-    float w=fwidth(wave)+.05;
-    c=mix(c,d,smoothstep(.55-w,.55+w,wave));
-    c*=mix(.72,1.,mix(1.,joint,near))*(1.+(n3.g-.5)*.16);bump+=(joint-1.)*.8*near;
+    float wave=sin(p.x*1.6+sin(p.y*1.6)*1.4+(s.r-.5)*.5);
+    float w=fwidth(wave)*.7+.04;
+    // No two stones have the same white.
+    c=mix(c,d*(1.+(s.a-.5)*.7),smoothstep(.72-w,.72+w,wave)*.86);
+    c*=mix(.7,1.,mix(1.,joint,near))*(1.+(s.r-.5)*.24+(n3.g-.5)*.1);bump+=(joint-1.)*.8*near;
   }
   return c;
 }`;
@@ -163,7 +164,7 @@ void main(){
 
   // What is under this point: the four corners of its cell, with an edge between two kinds that no ruler drew.
   float unit=uLand.z/uLand.w;
-  vec2 warp=(n2.ra-.5)*2.1/max(unit,.6)+(n3.ra-.5)*.85/max(unit,.6);
+  vec2 warp=(n2.ra-.5)*1.05/max(unit,.6)+(n3.ra-.5)*.8/max(unit,.6);
   vec2 q=(p/uLand.z+.5)*uLand.w+warp;
   vec2 i=floor(q),f=q-i;
   f=f*f*(3.-2.*f);
@@ -179,7 +180,7 @@ void main(){
     if(k.w==k.x){w.x+=w.w;w.w=0.;}else if(k.w==k.y){w.y+=w.w;w.w=0.;}else if(k.w==k.z){w.z+=w.w;w.w=0.;}
     w+=(vec4(n3.g,n3.r,1.-n3.g,1.-n3.r)-.5)*.3*step(.001,w);
     float most=max(max(w.x,w.y),max(w.z,w.w));
-    w=max(w-most+.13,0.);w/=w.x+w.y+w.z+w.w;
+    w=max(w-most+.2,0.);w/=w.x+w.y+w.z+w.w;
     alb=vec3(0.);
     for(int j=0;j<4;j++)if(w[j]>.002)alb+=w[j]*soil(k[j],p,n1,n2,n3,near,bump,wet);
     // An edge is worn, and a little darker where one lies over the other.
@@ -228,7 +229,7 @@ void main(){
   float unit=uLand.z/uLand.w;
   vec2 cell=(p/uLand.z+.5)*uLand.w;
   vec4 n2=look(p*.061),n3=look(p*.37);
-  vec2 warp=(n2.ra-.5)*2.1/max(unit,.6)+(n3.ra-.5)*.85/max(unit,.6);
+  vec2 warp=(n2.ra-.5)*1.05/max(unit,.6)+(n3.ra-.5)*.8/max(unit,.6);
   vec2 on=cell+warp;
   float k=kindAt(floor(on+.5));
   vec4 grows=uGrows[int(k+.5)];
@@ -341,7 +342,7 @@ void main(){
   if(deep<-.12)discard;
   vec4 a=texture(uNoise,p*.045+uTime*vec2(.011,.007)),b=texture(uNoise,p*.13-uTime*vec2(.012,.021)),d=texture(uNoise,p*.39+uTime*vec2(-.03,.024));
   float calm=smoothstep(120.,6.,far);
-  vec2 g=(a.ra-.5)*.55+(b.ga-.5)*.42*calm+(d.gr-.5)*.3*calm*calm;
+  vec2 g=(a.ra-.5)*mix(.16,.55,calm)+(b.ga-.5)*.42*calm+(d.gr-.5)*.3*calm*calm;
   float foam=0.;
   for(int i=0;i<8;i++){
     if(uRings[i].w<=0.)continue;
@@ -362,7 +363,7 @@ void main(){
   // The colour of the water: what is under it, and then its own.
   float t=1.-exp(-max(deep,0.)*.62);
   vec3 own=mix(uShallow,uSea,smoothstep(.1,.98,t));
-  own*=1.+(a.r-.5)*.24;
+  own*=1.+(a.r-.5)*.2*calm;
   vec3 light=uSunCol*(.42+.58*s)*max(uSun.y,.25)*.72+ambient(vec3(0.,1.,0.))*.92;
   vec3 c=own*light+own*lamps(vAt,n,.6);
   vec3 r=reflect(-v,n);r.y=abs(r.y);
@@ -802,20 +803,10 @@ function tuftsOf(many: number): InstancedBufferGeometry {
     const at = [(next() - 0.5) * TILE, (next() - 0.5) * TILE, 0.27 + next() * 0.13, next() * 0.98];
     card(next() * 6, at, [1, next(), 0, 0], true);
   }
-  const corners = [
-    [1, 0, 0],
-    [-1, 0, 0],
-    [0, 0.62, 0],
-    [0, -0.62, 0],
-    [0, 0, 1],
-    [0, 0, -1],
-    [0.72, 0.42, 0.72],
-    [-0.72, 0.42, 0.72],
-    [0.72, 0.42, -0.72],
-    [-0.72, 0.42, -0.72],
-  ];
-  const faces = [6, 2, 0, 8, 0, 2, 7, 1, 2, 9, 2, 1, 6, 4, 2, 7, 2, 4, 8, 2, 5, 9, 5, 2, 6, 0, 4, 8, 5, 0, 7, 4, 1, 9, 1, 5];
-  for (let k = 0; k < Math.round(many * 0.2); k++) {
+  // Five sides and a top: nobody sees more of a stone as small as a thumb.
+  const corners = [[0, 0.62, 0], ...Array.from({ length: 5 }, (_, k) => [Math.sin((k / 5) * 6.2832), -0.1, Math.cos((k / 5) * 6.2832)])];
+  const faces = [0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5, 0, 5, 1];
+  for (let k = 0; k < Math.round(many * 0.17); k++) {
     const at = [(next() - 0.5) * TILE, (next() - 0.5) * TILE, 0.025 + next() ** 3 * 0.075, next()];
     const is = [2, next(), 0, 0];
     const [a, e] = [next() * 6, 0.7 + next() * 0.5];

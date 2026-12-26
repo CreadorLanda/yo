@@ -238,18 +238,18 @@ export const LAND: Piece[] = [
   piece('land', 'waterfall', ['Cascata', 'Waterfall'], 'cascata queda água kalandula rocha waterfall falls rock', [5.6, 5.4, 4], { options: { mist: yes(['Névoa', 'Mist'], true) } }, (c, w) => {
     const back = mix(STONE, KIT.clay, 0.12);
     for (const [x, y, z, a, b, d, s] of [[-2.0, 2.0, -0.6, 1.15, 2.75, 1.05, 2], [2.05, 1.85, -0.55, 1.1, 2.55, 1.05, 4], [0, 2.1, -1.3, 1.9, 2.7, 0.9, 6], [-1.35, 0.35, 0.75, 0.75, 0.62, 0.62, 8], [1.45, 0.3, 0.85, 0.8, 0.55, 0.65, 12], [0.35, 0.12, 1.35, 0.42, 0.34, 0.36, 14]])
-      c.add(rock([a, b, d], s, c.n(b > 1 ? 8 : 5, 3)).at(x, y, z), layers(tone(back, s * 0.003), 0.95, 1.4));
+      c.add(rock([a, b, d], s, c.n(b > 1 ? 6 : 4, 3)).at(x, y, z), layers(tone(back, s * 0.003), 0.95, 1.4));
     // Water: strands that fall beside each other, and foam where they come down.
     const water = lch(0.82, 0.07, 205);
     for (let k = 0; k < 5; k++) {
       const x0 = -0.8 + k * 0.4;
       c.add(
         sheet((u, v) => { const o = pow(v, 0.55); return [x0 + (u - 0.5) * (0.52 + 0.1 * sin(v * 7 + k)) + 0.05 * sin(v * 6 + k * 2), 4.66 - 0.05 * k * (k % 2) - 4.6 * pow(max(0, v - 0.06), 1.45), -1.5 + 2.0 * o + 0.08 * sin(u * PI) + (k % 2) * 0.06]; }, c.n(3, 2), c.n(12, 6), 0.03),
-        { color: ([x, y]) => mix(water, KIT.snow, clamp(0.25 + 0.5 * pow(abs(sin(x * 9 + y * 0.4)), 2) + 0.5 * smooth(0.9, 0, y))), sway: ([, y]) => 0.22 * smooth(4.6, 2, y), glow: 0.12, open: 0.95, shine: 0.3 },
-        'leaf',
+        { color: ([x, y]) => mix(water, KIT.snow, clamp(0.25 + 0.5 * pow(abs(sin(x * 9 + y * 0.4)), 2) + 0.5 * smooth(0.9, 0, y))), glow: 0.36, open: 0.95 },
+        'glass',
       );
     }
-    if (w.mist) for (let k = 0; k < c.n(9, 5); k++) c.add(ball([0.3, 0.2, 0.26], c.n(4, 1)).rough(0.05, 0.2, k).at(-0.95 + k * (1.9 / c.n(9, 5)) + 0.1, 0.12 + 0.07 * sin(k * 2), 0.62 + 0.16 * sin(k * 1.7)), { color: KIT.snow, open: 0.96, glow: 0.12 });
+    if (w.mist) for (let k = 0; k < c.n(9, 5); k++) c.add(ball([0.3, 0.2, 0.26], c.n(2, 1)).rough(0.05, 0.2, k).at(-0.95 + k * (1.9 / c.n(9, 5)) + 0.1, 0.12 + 0.07 * sin(k * 2), 0.62 + 0.16 * sin(k * 1.7)), { color: KIT.snow, open: 0.96, glow: 0.12 });
     c.add(lathe([[0, 0.05], [1.3, 0.05], [1.62, 0.03]], c.n(26, 12)).size(1, 1, 0.75).at(0, 0, 0.95), { color: lch(0.75, 0.085, 200), shine: 0.55, open: 1 });
     crown(c, [-2.2, 4.75, -0.6], [0.75, 0.35, 0.6], greens(KIT.leaf, 6), { cards: 14, size: 0.66, sway: 0.3, bare: -0.2 });
     crown(c, [2.2, 4.4, -0.55], [0.65, 0.35, 0.6], greens(KIT.leaf, 2), { cards: 12, size: 0.62, sway: 0.3, bare: -0.2 });

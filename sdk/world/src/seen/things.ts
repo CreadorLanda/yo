@@ -10,8 +10,8 @@ const WAYS: readonly Way[] = ['body', 'leaf', 'glass'];
 const wayOf = (s: Surface): Way => (s === 'leaf' || s === 'glass' ? s : 'body');
 
 /** From how many times its own size away something is drawn with fewer triangles, and from where it is not drawn, by detail. */
-const NEAR = [5, 8, 12, 15];
-const GONE = [70, 110, 160, 210];
+const NEAR = [3.5, 5, 6.5, 8];
+const GONE = [60, 90, 130, 170];
 
 const [M, T, V, S, B, O] = [new Matrix4(), new Matrix4(), new Vector3(), new Sphere(), new Box3(), new Vector4()];
 
