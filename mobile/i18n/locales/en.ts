@@ -2198,6 +2198,7 @@ export default {
     invited_line: '{{name}} invites you',
     see: 'See the invitation',
     comment_wait: 'You have sent many comments already. Try again in an hour.',
+    taken_out: 'The test of {{name}} is over, or you are no longer in it. It left this phone.',
   },
   creations: {
     and: 'and',

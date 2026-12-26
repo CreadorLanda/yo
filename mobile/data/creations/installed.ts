@@ -4,6 +4,7 @@ import { getCurrentUser } from '@/data/auth-store';
 import { isCreationId, isRaw, readAge, readKind, readMaker, readSealed, readWords, RELEASE, type Age, type Kind, type Maker, type Sealed, type Words } from '@/data/creations/model';
 import { isPermission, readHosts, type Permission } from '@/data/creations/permissions';
 import type { Channel } from '@/data/creations/seal';
+import { endSitting } from '@/data/creations/sitting';
 import { dropChatGrant, dropCreation, listChatGrants, listCreations, saveChatGrant, saveCreation } from '@/data/db/creations';
 import { oneLine } from '@/data/plain-words';
 
@@ -162,6 +163,8 @@ export function loadInstalled(): Promise<void> {
 }
 
 export const installed = (id: string): Installed | undefined => work.get(id)?.it ?? all.get(id);
+/** The one that is installed, whatever lies over it. */
+export const installedUnder = (id: string): Installed | undefined => all.get(id);
 export const allInstalled = (): readonly Installed[] => sorted;
 
 export const onInstalled = (listener: () => void): (() => void) => {
@@ -226,8 +229,9 @@ export function putChatGrant(id: string, chatId: string, permission: Permission,
   void (yes === null ? dropChatGrant(who(), id, chatId, permission) : saveChatGrant(who(), { id, chatId, permission, yes, at })).catch(() => {});
 }
 
-/** Sign-out. The rows go with `wipeNotes`. */
+/** Sign-out. The rows go with `wipeNotes`, and nothing that was on its way arrives. */
 export function resetInstalled(): void {
+  endSitting();
   of = null;
   loading = null;
   all = new Map();

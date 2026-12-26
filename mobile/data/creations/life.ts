@@ -2,6 +2,7 @@ import { AppState } from 'react-native';
 
 import { forgetAge } from '@/data/creations/age-store';
 import { resetQuestions } from '@/data/creations/asking';
+import { resetBringing } from '@/data/creations/flow';
 import { forgetDevMode } from '@/data/creations/dev-mode';
 import { resetGallery } from '@/data/creations/gallery';
 import { tellStopped } from '@/data/creations/grants';
@@ -11,8 +12,11 @@ import { refreshOffList, restoreOffList } from '@/data/creations/off-list';
 import { onRunning, stopped } from '@/data/creations/running';
 import { watchRuns } from '@/data/creations/runs';
 import { sweepShelves } from '@/data/creations/shelf';
+import { endSitting } from '@/data/creations/sitting';
+import { stopTrial } from '@/data/creations/theme-trial';
 import { watchThemes } from '@/data/creations/themes';
-import { lookForUpdates } from '@/data/creations/updates';
+import { outOfTest } from '@/data/creations/testing';
+import { lookForUpdates, onOutOfTest } from '@/data/creations/updates';
 import { watchWork } from '@/data/creations/work';
 import { galleryThemes } from '@/data/theme-store';
 import { playCreatorGames } from '@/data/web-games/creators';
@@ -58,17 +62,23 @@ export function startCreations(): () => void {
   const refresh = (since: number) => {
     void refreshOffList();
     const last = readNote(LOOKED);
-    if (typeof last === 'number' && last <= Date.now() && Date.now() - last < since) return;
-    writeNote(LOOKED, Date.now());
-    void lookForUpdates();
+    const ago = typeof last === 'number' && last <= Date.now() ? Date.now() - last : Infinity;
+    if (ago >= since) {
+      writeNote(LOOKED, Date.now());
+      void lookForUpdates();
+    } else if (Date.now() - testsLooked >= JUST_NOW_MS) void lookForUpdates({ tests: true });
+    else return;
+    testsLooked = Date.now();
   };
+  // Of a test, more often: whoever was taken out of it is not to go on with it until tomorrow.
+  let testsLooked = Date.now();
   void (async () => {
     await loadNotes();
     forgetAge();
     forgetDevMode();
     await Promise.all([loadInstalled(), restoreOffList()]);
     if (!on) return;
-    offs.push(watchStops(), watchThemes(), watchWork(), watchRuns());
+    offs.push(watchStops(), watchThemes(), watchWork(), watchRuns(), onOutOfTest(outOfTest));
     const used = new Map<string, string[]>();
     const use = (id: string, hash: string) => used.set(id, [...(used.get(id) ?? []), hash]);
     for (const it of allInstalled()) [it.hash, ...(it.next ? [it.next.hash] : [])].forEach((hash) => use(it.id, hash));
@@ -90,6 +100,9 @@ export function startCreations(): () => void {
 
 /** Sign-out: nothing of this account stays on the phone. */
 export async function resetCreations(): Promise<void> {
+  endSitting();
+  resetBringing();
+  stopTrial();
   resetQuestions();
   resetGallery();
   for (const it of allInstalled()) if (it.kind !== 'theme') tellStopped(it.id);

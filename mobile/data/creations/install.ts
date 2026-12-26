@@ -4,9 +4,9 @@ import { countInstall } from '@/data/api/creations';
 import { ageDoor } from '@/data/creations/age';
 import { declaredAge } from '@/data/creations/age-store';
 import type { Consent } from '@/data/creations/asking';
-import { bringPackage, readSealed, Tampered, Unreachable } from '@/data/creations/files';
+import { bringPackage, readSealed, Stopped, Tampered, Unreachable } from '@/data/creations/files';
 import { tellStopped } from '@/data/creations/grants';
-import { forgetInstalled, installed, putInstalled, type Installed, type Version } from '@/data/creations/installed';
+import { forgetInstalled, installed, installedUnder, putInstalled, type Installed, type Version } from '@/data/creations/installed';
 import { dropKept } from '@/data/creations/kept';
 import { fitsApp, manifestName, readManifest, type Manifest } from '@/data/creations/manifest';
 import type { Creation } from '@/data/creations/model';
@@ -14,6 +14,7 @@ import { creationKeys, offList } from '@/data/creations/off-list';
 import { PERMISSIONS, type Permission } from '@/data/creations/permissions';
 import { isFolderOf, offReason, openSeal, sealFiles, type Channel, type Refusal, type Seal } from '@/data/creations/seal';
 import { dropShelves, shelfOf } from '@/data/creations/shelf';
+import { either, holdAccount } from '@/data/creations/sitting';
 import { thisApp } from '@/data/creations/this-app';
 
 /**
@@ -145,20 +146,27 @@ export class CannotInstall extends Error {
   }
 }
 
-/** The person said yes. Throws `CannotInstall` when it is not to be opened, or `Stopped`. */
+/** The person said yes. Throws `CannotInstall` when it is not to be opened, or `Stopped`, also when it is another person by the time it is here. */
 export async function install(c: Creation, consent: Consent, { channels, over, ...how }: Bring & { channels?: readonly Channel[]; /** Only for as long as its page is open. */ over?: boolean } = {}): Promise<Installed> {
+  const signal = either(holdAccount(), how.signal);
+  const still = () => {
+    if (signal.aborted) throw new Stopped();
+  };
   const seen = await examine(c, channels);
+  still();
   if (!seen.ok) throw new CannotInstall(seen.why, seen.reason);
   const version = versionOf(c, seen);
-  const now = Date.now();
-  const was = installed(c.id);
   try {
-    await bringVersion(c, version, how);
+    await bringVersion(c, version, { ...how, signal });
   } catch (e) {
     if (e instanceof Tampered) throw new CannotInstall('tree');
     if (e instanceof Unreachable) throw new CannotInstall('away');
     throw e;
   }
+  still();
+  const now = Date.now();
+  // Something that only lies over it is no yes to it.
+  const was = over ? installed(c.id) : installedUnder(c.id);
   const it: Installed = {
     ...version,
     id: c.id,
@@ -179,10 +187,13 @@ export async function install(c: Creation, consent: Consent, { channels, over, .
 
 /** It stops, and nothing of it stays: what it kept, its files, and what it was allowed. */
 export async function uninstall(id: string): Promise<void> {
-  const it = installed(id);
+  const it = installedUnder(id);
   if (!it) return;
+  const held = holdAccount();
   tellStopped(id);
   await dropKept(it.kind, id).catch(() => {});
+  // The rows of whoever signed out went with them, and what is here now is of somebody else.
+  if (held.aborted) return;
   forgetInstalled(id);
   dropShelves(id);
 }

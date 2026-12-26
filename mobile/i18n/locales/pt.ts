@@ -2198,6 +2198,7 @@ export default {
     invited_line: '{{name}} convida-te',
     see: 'Ver o convite',
     comment_wait: 'Já mandaste muitos comentários. Tenta outra vez daqui a uma hora.',
+    taken_out: 'O teste de {{name}} acabou, ou já não estás nele. Saiu deste telemóvel.',
   },
   creations: {
     and: 'e',

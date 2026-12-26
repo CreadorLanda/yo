@@ -11,6 +11,7 @@ import { CannotInstall, examine, install, type Cannot } from '@/data/creations/i
 import { installed, type Installed } from '@/data/creations/installed';
 import { readCreation, type Age, type Creation } from '@/data/creations/model';
 import type { Channel } from '@/data/creations/seal';
+import { either, holdAccount } from '@/data/creations/sitting';
 import { appAlert } from '@/data/dialog-store';
 import { t } from '@/i18n';
 
@@ -20,8 +21,11 @@ import { t } from '@/i18n';
  * the page does not undo it, and wherever its button is seen it shows how far it
  * has got.
  */
-type Bringing = { at: number; signal: { aborted: boolean } };
-const bringing = new Map<string, Bringing>();
+/** One at a time for each: a second touch hears of the same one. */
+type Going = { coming: Promise<Installed | null>; stop: { aborted: boolean } };
+const going = new Map<string, Going>();
+/** How much of its files is here, while they come. */
+const bringing = new Map<string, number>();
 const listeners = new Set<() => void>();
 const tell = () => listeners.forEach((l) => l());
 
@@ -30,11 +34,12 @@ const subscribe = (l: () => void) => {
   return () => void listeners.delete(l);
 };
 /** From 0 to 1 while its files come, and null at any other time. */
-export const useBringing = (id: string): number | null => useSyncExternalStore(subscribe, () => bringing.get(id)?.at ?? null, () => null);
+export const useBringing = (id: string): number | null => useSyncExternalStore(subscribe, () => bringing.get(id) ?? null, () => null);
 
+/** Whatever it had got to, a question or a file: nothing of it comes any more. */
 export function stopBringing(id: string): void {
-  const it = bringing.get(id);
-  if (it) it.signal.aborted = true;
+  const it = going.get(id);
+  if (it) it.stop.aborted = true;
 }
 
 /** Why something is off, as the team wrote it. A test that its creator took back has a word of its own on the list. */
@@ -54,45 +59,45 @@ export async function oldEnough(age: Age): Promise<boolean> {
 const nothingToAsk = (c: Creation) => c.kind !== 'game' && !c.permissions.length;
 const NOTHING: Consent = { allowed: [], shown: { picture: true } };
 
-/** One at a time for each: a second touch hears of the same one. */
-const going = new Map<string, Promise<Installed | null>>();
-
-async function begin(c: Creation, channels: readonly Channel[]): Promise<Installed | null> {
-  if (!(await oldEnough(c.age))) {
+async function begin(c: Creation, channels: readonly Channel[], stop: { aborted: boolean }): Promise<Installed | null> {
+  const signal = either(holdAccount(), stop);
+  const enough = async (age: Age) => {
+    const ok = await oldEnough(age);
     // Closed without an answer, there is nothing to say: they know what they did not say.
-    if (declaredAge()) sayCannot(c.name, 'age');
-    return null;
-  }
+    if (!ok && !signal.aborted && declaredAge()) sayCannot(c.name, 'age');
+    return ok && !signal.aborted;
+  };
+  if (!(await enough(c.age))) return null;
   const seen = await examine(c, channels);
+  if (signal.aborted) return null;
   if (!seen.ok) {
     sayCannot(c.name, seen.why, seen.reason);
     return null;
   }
+  // The age that counts is the one that was sealed. The one on its page came with no seal.
+  if (seen.seal.age !== c.age && !(await enough(seen.seal.age))) return null;
   // What it asks for is what was sealed, whatever its page says.
   const consent = nothingToAsk({ ...c, permissions: seen.manifest.permissions }) ? NOTHING : await askedFirst({ ...c, name: seen.manifest.name, permissions: seen.manifest.permissions, network: seen.manifest.network }, seen.seal.channel !== 'public');
-  if (!consent) return null;
-  const mine: Bringing = { at: 0, signal: { aborted: false } };
-  bringing.set(c.id, mine);
-  tell();
+  if (!consent || signal.aborted) return null;
+  const at = (done: number) => {
+    if (signal.aborted) return;
+    bringing.set(c.id, done);
+    tell();
+  };
+  at(0);
   try {
-    const it = await install(c, consent, {
-      channels,
-      signal: mine.signal,
-      onProgress: (at) => {
-        mine.at = at;
-        tell();
-      },
-    });
+    const it = await install(c, consent, { channels, signal, onProgress: at });
     // The knot is tied before the button says something else.
     if (c.kind !== 'game') await new Promise((r) => setTimeout(r, 420));
-    return it;
+    return signal.aborted ? null : it;
   } catch (e) {
-    if (e instanceof Stopped) return null;
+    if (e instanceof Stopped || signal.aborted) return null;
     if (!(e instanceof CannotInstall)) throw e;
     sayCannot(c.name, e.why, e.reason);
     return null;
   } finally {
-    bringing.delete(c.id);
+    // Asked for again after it was stopped, this is no longer the one that is on its way.
+    if (!going.has(c.id) || going.get(c.id)?.stop === stop) bringing.delete(c.id);
     tell();
   }
 }
@@ -100,17 +105,30 @@ async function begin(c: Creation, channels: readonly Channel[]): Promise<Install
 /** Brings a creation to this phone, asking what there is to ask. Null when it did not come to that. */
 export function bringCreation(c: Creation, channels: readonly Channel[] = ['public']): Promise<Installed | null> {
   const already = going.get(c.id);
-  if (already) return already;
-  const mine = begin(c, channels).finally(() => going.delete(c.id));
-  going.set(c.id, mine);
-  return mine;
+  if (already && !already.stop.aborted) return already.coming;
+  const stop = { aborted: false };
+  const coming = begin(c, channels, stop).finally(() => {
+    if (going.get(c.id)?.stop === stop) going.delete(c.id);
+  });
+  going.set(c.id, { coming, stop });
+  return coming;
+}
+
+/** Sign-out: what was on its way was for whoever is leaving. */
+export function resetBringing(): void {
+  for (const it of going.values()) it.stop.aborted = true;
+  going.clear();
+  bringing.clear();
+  tell();
 }
 
 /** The version that this person tests: the one that is here, or the last one there is. It takes the place of the one from the gallery. */
 export async function haveTest(id: string, name: string): Promise<Installed | null> {
   const here = installed(id);
   if (here?.channel === 'beta') return here;
+  const held = holdAccount();
   const c = await getTesting(id).then((raw) => readCreation(raw, getBaseUrl())).catch(() => null);
+  if (held.aborted) return null;
   if (!c) {
     sayCannot(name, 'away');
     return null;
@@ -122,7 +140,9 @@ export async function haveTest(id: string, name: string): Promise<Installed | nu
 export async function haveCreation(id: string, name: string): Promise<Installed | null> {
   const here = installed(id);
   if (here) return here;
+  const held = holdAccount();
   const c = await loadCreation(id);
+  if (held.aborted) return null;
   if (!c) {
     sayCannot(name, 'away');
     return null;
