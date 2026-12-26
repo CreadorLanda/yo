@@ -63,7 +63,8 @@ export function KeptView({ kind, id, onEmptied }: { kind: Kind; id: string; onEm
   );
 }
 
-function One({ name, text }: { name: string; text: string }) {
+/** A name and what is under it, which a touch opens. */
+export function One({ name, text }: { name: string; text: string }) {
   const c = useTable();
   const [open, setOpen] = useState(false);
   return (

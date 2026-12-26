@@ -281,9 +281,9 @@ const mine = new Set<string>();
 export const openedHere = (table: string): boolean => mine.has(table);
 
 /** `game`: one of ours, or `web:` and the id of one that runs in a page. */
-export async function startPlace(kind: PlaceKind, id: string, game: GameId | `web:${string}`): Promise<void> {
+export async function startPlace(kind: PlaceKind, id: string, game: GameId | `web:${string}`, build?: string): Promise<void> {
   const h = places.get(keyOf(kind, id));
-  const p = await openAtPlace(kind, id, game);
+  const p = await openAtPlace(kind, id, game, build);
   if (p.table && isWebTable(p.table)) mine.add((p.table as WebTable).id);
   if (h) set(h, { ...withTable(h.game, p.table), canRun: p.can_run, canSit: p.can_sit });
 }

@@ -177,9 +177,11 @@ export type With = 'chat' | 'friends' | { table: string; watch: boolean };
  * With whom, when a game wants to be played with others. It is the app that asks
  * and never the game, which is told nothing of who there is to choose from.
  */
-export function WithWhom({ name, chat, table, me, busy, visible, onPick, onClose, onGone }: {
+export function WithWhom({ name, test, chat, table, me, busy, visible, onPick, onClose, onGone }: {
   /** The game. */
   name: string;
+  /** The version on the screen is under test. */
+  test: boolean;
   /** The chat it was opened in, where this person may write. */
   chat?: { title: string; avatar?: string; id: string; group: boolean };
   /** A table of this game that is open in that chat already. */
@@ -196,7 +198,7 @@ export function WithWhom({ name, chat, table, me, busy, visible, onPick, onClose
   const others = (table?.people ?? []).filter((p) => p.user_id !== me);
   const lead = others[0];
   return (
-    <PlaySheet visible={visible} onClose={onClose} onGone={onGone} title={t('webgames.with_whom')} note={t('webgames.with_whom_note', { name })}>
+    <PlaySheet visible={visible} onClose={onClose} onGone={onGone} title={t('webgames.with_whom')} note={t(test ? 'webgames.with_whom_test' : 'webgames.with_whom_note', { name })}>
       {table && lead && (door === 'join' || door === 'watch' || door === 'in') ? (
         <Way
           picture={<Avatar uri={lead.avatar} id={lead.user_id} username={lead.username} size={44} />}
