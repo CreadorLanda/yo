@@ -34,3 +34,15 @@ test('a world that is being made changes under whoever plays in it, and they sta
   expect(heightOf(yara.game.land!, 0, 0)).toBeCloseTo(4, 3);
   expect(kiala.sees('Yara')!.at[1]).toBeCloseTo(4, 0);
 });
+
+test('what is only for the editor is not there in the game, nor when it becomes so', async () => {
+  const { phones: [yara], wait } = await play(async ({ open }) => {
+    await open(JSON.parse(writeWorld(world([pad('a', [5, 1, 0], { guide: true }), pad('b', [-5, 1, 0]), { id: 'c', piece: 'coin', at: [0, 5, 0] }]))));
+  }, ['Yara']);
+  await wait(0.2);
+  expect(yara.game.things.map((t) => t.id)).toEqual(['b', 'c']);
+  expect(yara.game.find('a')).toBeUndefined();
+  await yara.game.become(world([pad('a', [5, 1, 0]), pad('b', [-5, 1, 0], { guide: true }), { id: 'c', piece: 'coin', at: [0, 5, 0] }]));
+  await wait(0.2);
+  expect(yara.game.things.map((t) => t.id).sort()).toEqual(['a', 'c']);
+});

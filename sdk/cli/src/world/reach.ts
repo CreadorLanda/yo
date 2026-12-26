@@ -74,7 +74,7 @@ export type Top = { edge: readonly V3[]; middle: V3; r: number; high: number };
 /** The places that somebody can stand on a thing, where it was put. Null when there are none. */
 export function topOf(space: Space, t: Thing): Top | null {
   const made = space.shapes.of(t);
-  if (!made?.solid.length || t.ghost) return null;
+  if (!made?.solid.length || t.ghost || t.guide) return null;
   const [sx, sy, sz] = sizeOf(t);
   const [w, , d] = space.shapes.pieces[t.piece].size;
   const q = turned(t.turn ?? 0, t.tilt);
@@ -294,7 +294,7 @@ export class Reach {
     for (const t of doc.things) {
       const made = shapes.of(t);
       const does = shapes.does(t);
-      if (!made || (!isWay(does) && (!made.solid.length || t.ghost || does.take || GROWS.test(t.piece)))) continue;
+      if (t.guide || !made || (!isWay(does) && (!made.solid.length || t.ghost || does.take || GROWS.test(t.piece)))) continue;
       const [sx, sy, sz] = sizeOf(t);
       const [w, , d] = shapes.pieces[t.piece].size;
       const by = ways(space, t);
@@ -342,7 +342,7 @@ export class Reach {
     // And what is wanted, beside, over and under wherever somebody can be.
     let n = 0;
     for (const t of doc.things) {
-      if (this.there.has(t.id) || !isGoal(shapes.does(t))) continue;
+      if (t.guide || this.there.has(t.id) || !isGoal(shapes.does(t))) continue;
       if (++n % 40 === 0) yield;
       const at = over([[t.at[0], t.at[1] - BODY, t.at[2]]], ways(space, t));
       let l = this.fromGround(at);

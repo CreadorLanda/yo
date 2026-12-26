@@ -33,7 +33,7 @@ import { END, LIGHT, LIT, OUT, SKY } from './glsl.ts';
 import { lookOf, type Look } from './looks.ts';
 import { leafTexture } from './leaves.ts';
 import { noiseTexture } from './noise.ts';
-import { bodySurface, depthSurface, ghostSurface, glassSurface, leafSurface, type Uniforms } from './surface.ts';
+import { bodySurface, depthSurface, fallsSurface, ghostSurface, glassSurface, leafSurface, type Uniforms } from './surface.ts';
 
 /** What stands still is on this layer: its shadow is made once, and not with that of what moves. */
 export const STILL = 1;
@@ -111,6 +111,8 @@ export class WorldLight implements Light {
     this.fields = [field(), field()];
     const wind = 0.62;
     this.shared = {
+      // How high the water of the land is, for what floats over it.
+      uFlood: { value: -1e4 },
       uTime: { value: 0 },
       uWho: { value: new Vector4() },
       uWind: { value: new Vector4(Math.cos(wind), Math.sin(wind), 0.25 + sky.wind * 1.9 * (calm ? 0.45 : 1) + (look === 'storm' ? 0.7 : 0), 0) },
@@ -192,7 +194,7 @@ export class WorldLight implements Light {
   surface(kind: Surface | 'ghost'): ShaderMaterial {
     // Metal and lamps are the same material as walls: how much something shines and glows is in its points.
     const k = kind === 'metal' || kind === 'glow' ? 'body' : kind;
-    return (this.kinds[k] ??= k === 'leaf' ? leafSurface(this.shared, this.smooth) : (k === 'glass' ? glassSurface : k === 'ghost' ? ghostSurface : bodySurface)(this.shared));
+    return (this.kinds[k] ??= k === 'leaf' ? leafSurface(this.shared, this.smooth) : (k === 'falls' ? fallsSurface : k === 'glass' ? glassSurface : k === 'ghost' ? ghostSurface : bodySurface)(this.shared));
   }
   /** What draws the shadow of a surface. */
   shade(kind: Surface): ShaderMaterial {

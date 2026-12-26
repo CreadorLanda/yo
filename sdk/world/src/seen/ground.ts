@@ -151,7 +151,7 @@ void main(){
 const LAND_LOOK = /* glsl */ `
 varying vec3 vAt;
 ${SKY}${OUT}${LIGHT}${LIT}${EDGES}${GROUND}${SOIL}
-uniform float uFloats;
+uniform float uFloats,uBeach;
 void main(){
   vec2 p=vAt.xz;
   if(uFloats>.5&&max(abs(p.x),abs(p.y))>uLand.z*.5)discard;
@@ -189,10 +189,27 @@ void main(){
   }
   // Earth shows where it is steep, and stone where it is steeper.
   float steep=1.-n.y+(n3.r-.5)*.12;
-  vec3 bare=mix(uSoil[12],uSoil[15],smoothstep(.3,.5,steep))*(1.+(texture(uNoise,vec2(p.x+p.y,vAt.y*3.)*.09).r-.5)*.5);
-  alb=mix(alb,bare,smoothstep(.17,.27,steep));
+  float rocky=smoothstep(.17,.27,steep);
+  vec3 bare=vec3(0.);
+  if(rocky>0.){
+    // Rock was laid down in beds, one over the other, and cracks go down through them. It is looked at from its two sides.
+    vec2 two=n.xz*n.xz;two/=two.x+two.y+1e-4;
+    vec4 bed=texture(uNoise,vec2(p.x*.011+p.y*.013,vAt.y*.085+n2.r*.05));
+    vec4 r1=texture(uNoise,vec2(p.y,vAt.y*.55)*.07)*two.x+texture(uNoise,vec2(p.x,vAt.y*.55)*.07)*two.y;
+    vec4 r2=texture(uNoise,vec2(p.y,vAt.y)*.31)*two.x+texture(uNoise,vec2(p.x,vAt.y)*.31)*two.y;
+    float crack=texture(uNoise,vec2(p.y*.16,vAt.y*.021)).b*two.x+texture(uNoise,vec2(p.x*.16,vAt.y*.021)).b*two.y;
+    bare=mix(uSoil[12],mix(uSoil[15],uSoil[13],smoothstep(.42,.66,bed.a)*.75),smoothstep(.26,.46,steep));
+    bare*=(.74+.52*smoothstep(.3,.7,bed.r))*(.8+.42*r1.r)*(.9+.2*r2.g*near+.1*(1.-near));
+    bare*=mix(.62,1.,smoothstep(.0,.09,crack));
+    // Moss where it is not quite upright, and black streaks where water comes down.
+    bare=mix(bare,uSoil[27]*.72,smoothstep(.56,.7,r1.a)*smoothstep(.75,.45,steep)*.7);
+    bare*=1.-.32*smoothstep(.6,.74,texture(uNoise,vec2((p.x+p.y)*.05,vAt.y*.008)).r);
+    bump+=(r2.g-.5)*1.6*near*rocky;
+  }
+  alb=mix(alb,bare,rocky);
   // The beach, and what the water has just left.
-  float over=vAt.y-uWater.x+(n2.r-.5)*.55;
+  // A beach is where the water always was, and not where a flood gets to.
+  float over=vAt.y-uBeach+(n2.r-.5)*.55;
   if(uWater.y>.5){
     alb=mix(alb,mix(uSoil[6],uSoil[7],n3.r),smoothstep(.75,.3,over)*(1.-smoothstep(.24,.36,steep)));
     float damp=smoothstep(.26,.04,vAt.y-uWater.x+(n3.r-.5)*.1);
@@ -409,6 +426,8 @@ export class WorldGround implements Ground {
   private readonly land: Mesh<InstancedBufferGeometry, ShaderMaterial>;
   /** All of the tufts for the tiles that are near, and half of them for the others. */
   private readonly grass: Mesh<InstancedBufferGeometry, ShaderMaterial>[] = [];
+  private wet_ = 0;
+  private flooded = 0;
   private plots: Uint8Array;
   private readonly water: Mesh | null = null;
   private readonly spans: { low: Float32Array; high: Float32Array }[] = [];
@@ -438,6 +457,8 @@ export class WorldGround implements Ground {
     kind.unpackAlignment = 1;
     this.shape = keep(shapeOf(s));
     const wet = from.water ?? -1e3;
+    this.wet_ = this.flooded = wet;
+    light.shared.uFlood.value = wet;
     const deep = keep(new DataTexture(Uint16Array.from(s.heights, (h) => deepAt(h, wet)), n + 1, n + 1, RedFormat, HalfFloatType));
     deep.minFilter = deep.magFilter = LinearFilter;
     deep.unpackAlignment = 2;
@@ -452,6 +473,7 @@ export class WorldGround implements Ground {
       uDeep: { value: deep },
       uLand: { value: new Vector4(s.side, n, from.side, from.cells) },
       uWater: { value: new Vector2(wet, from.water === null ? 0 : 1) },
+      uBeach: { value: wet },
       uSoil: { value: colors },
       uGrows: { value: grows },
       uEye: { value: new Vector3() },
@@ -647,7 +669,7 @@ export class WorldGround implements Ground {
     f.forEach((v, i) => (feet[i] ? v.set(feet[i].x, feet[i].y, feet[i].z, 0.62) : v.set(0, 0, 0, 0)));
     if (this.water) (this.water.material as ShaderMaterial).uniforms.uMiddle = { value: V.set(around.x, 0, around.z).clone() };
     // Whoever walks in the water leaves rings behind.
-    const w = this.from.water;
+    const w = this.from.water === null ? null : this.wet_;
     if (w !== null)
       feet.forEach((p, i) => {
         if (p.y > w - 0.02 || heightOf(this.surface, p.x, p.z) > w - 0.03) return;
@@ -679,6 +701,11 @@ export class WorldGround implements Ground {
   flood(water: number) {
     const { own, surface: s } = this;
     (own.uWater.value as Vector2).x = water;
+    this.wet_ = water;
+    this.light.shared.uFlood.value = water;
+    // How deep it is is known for some metres above and below: a river that rises asks for more of it now and then.
+    if (Math.abs(water - this.flooded) < 4) return;
+    this.flooded = water;
     const deep = own.uDeep.value as DataTexture;
     const low = deep.image.data as Uint16Array;
     for (let i = 0; i < low.length; i++) low[i] = deepAt(s.heights[i], water);

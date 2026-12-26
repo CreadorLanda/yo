@@ -118,7 +118,7 @@ export class Space {
     const t = this.doc.thing(id);
     const made = t && this.shapes.of(t);
     // What is taken or only gone through holds nobody and nothing.
-    if (!t || !made?.solid.length || t.ghost || this.shapes.does(t).take) return;
+    if (!t || !made?.solid.length || t.ghost || t.guide || this.shapes.does(t).take) return;
     const at = poseOf(t);
     const body = physics.body('still', at, at.q);
     for (const s of made.solid) physics.part(body, STILL, s, sizeOf(t));

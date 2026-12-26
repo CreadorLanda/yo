@@ -6,9 +6,9 @@ import { STILL, type WorldLight } from './light.ts';
 import { own } from './surface.ts';
 
 /** The three ways that something is drawn. Metal and lamps go with the walls: how they shine is in their points. */
-type Way = 'body' | 'leaf' | 'glass';
-const WAYS: readonly Way[] = ['body', 'leaf', 'glass'];
-const wayOf = (s: Surface): Way => (s === 'leaf' || s === 'glass' ? s : 'body');
+type Way = 'body' | 'leaf' | 'glass' | 'falls';
+const WAYS: readonly Way[] = ['body', 'leaf', 'glass', 'falls'];
+const wayOf = (s: Surface): Way => (s === 'leaf' || s === 'glass' || s === 'falls' ? s : 'body');
 
 /**
  * From how many times its own size away something is drawn with fewer triangles, by detail: first the shape that was made
@@ -34,14 +34,15 @@ class Pool {
   private corners = 0;
   constructor(light: WorldLight, way: Way | 'ghost', still: boolean) {
     const m = (this.mesh = new BatchedMesh(64, 4096, 12288, light.surface(way)));
-    m.sortObjects = way === 'glass' || way === 'ghost';
+    const seenThrough = way === 'glass' || way === 'ghost' || way === 'falls';
+    m.sortObjects = seenThrough;
     m.frustumCulled = false;
-    if (way !== 'glass' && way !== 'ghost') {
+    if (!seenThrough) {
       m.castShadow = true;
       m.customDepthMaterial = light.shade(way);
     }
     m.layers.set(still ? STILL : 2);
-    m.renderOrder = way === 'glass' ? 30 : way === 'ghost' ? 29 : way === 'leaf' ? -1 : -2;
+    m.renderOrder = way === 'falls' ? 28 : way === 'glass' ? 30 : way === 'ghost' ? 29 : way === 'leaf' ? -1 : -2;
     m.visible = false;
   }
   shape(g: BufferGeometry): number {
@@ -210,6 +211,7 @@ export class WorldThings implements Things {
     const had = form.shapes[level];
     if (had) return had;
     const far = form.shapes[1]!;
+    if (form.way === 'falls') return far;
     // What has few already stays as it is. And what is small, a star or a key, is all outline: it keeps more of it.
     const light = far.getIndex()!.count < 240 * 3;
     return (form.shapes[level] = light && level === 2 ? far : fewer(far, model.r * CELLS[level - 2] * (model.r < 1.2 ? (level === 2 ? 0.55 : 0.78) : 1)));
@@ -232,7 +234,7 @@ export class WorldThings implements Things {
     const ghost = it.there < 1;
     for (const form of it.model.forms) {
       const { way, turns } = form;
-      const pool = this.pool(ghost && way !== 'glass' ? 'ghost' : way, !it.moves && !turns);
+      const pool = this.pool(ghost && way !== 'glass' && way !== 'falls' ? 'ghost' : way, !it.moves && !turns);
       const g = this.shape(form, it.model, it.level);
       if (ghost) whole(g, 'leaf');
       const id = pool.put(pool.shape(g));
@@ -393,7 +395,7 @@ function whole(g: BufferGeometry, surface: Surface): BufferGeometry {
   const n = g.getAttribute('position').count;
   if (!g.getIndex()) g.setIndex(new BufferAttribute(Uint32Array.from({ length: n }, (_, i) => i), 1));
   if (!g.getAttribute('normal')) g.computeVertexNormals();
-  if (surface === 'leaf' && !g.getAttribute('cut')) g.setAttribute('cut', new BufferAttribute(new Uint8Array(n * 4), 4, true));
+  if ((surface === 'leaf' || surface === 'falls') && !g.getAttribute('cut')) g.setAttribute('cut', new BufferAttribute(new Uint8Array(n * 4), 4, true));
   if (g.getAttribute('more')) return g;
   const byte = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 255);
   const [normal, color, tint, sway] = ['normal', 'color', 'tint', 'sway'].map((k) => g.getAttribute(k));

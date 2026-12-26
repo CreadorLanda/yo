@@ -56,6 +56,7 @@ export function atOnce(space: Space, lang: 'pt' | 'en'): Wrong[] {
 
   const checks = new Map<number, Thing>();
   for (const t of doc.things) {
+    if (t.guide) continue;
     const does = shapes.does(t);
     const name = of(pieces, t);
     const n = checkOf(t, pieces);
@@ -161,7 +162,7 @@ export function outOfReach(space: Space, reach: Reach): Wrong[] {
   const { doc, shapes } = space;
   return doc.things.flatMap((t): Wrong[] => {
     const l = reach.lacks.get(t.id);
-    if (!l || reach.there.has(t.id) || !isGoal(shapes.does(t))) return [];
+    if (!l || t.guide || reach.there.has(t.id) || !isGoal(shapes.does(t))) return [];
     const name = of(shapes.pieces, t);
     const [far, up] = [m(l.far), m(l.up)];
     const much: Both = l.up > 0.05 ? (l.far > 0.05 ? { pt: `faltam ${up.pt} para cima e ${far.pt} para lá`, en: `${up.en} up and ${far.en} across are missing` } : { pt: `faltam ${up.pt} para cima`, en: `${up.en} up are missing` }) : l.far > 0.05 ? { pt: `faltam ${far.pt}`, en: `${far.en} are missing` } : { pt: 'está longe de tudo', en: 'it is far from everything' };
@@ -271,6 +272,7 @@ export function* weigh(space: Space): Generator<void, { much: number; at: V3 }> 
   const all: { x: number; z: number; near: number; far: number; r: number }[] = [];
   for (const t of doc.things) {
     if (++k % 12 === 0) yield;
+    if (t.guide) continue;
     const it = heavy(shapes, t);
     all.push({ x: t.at[0], z: t.at[2], near: it.near, far: it.far, r: it.r * Math.max(...sizeOf(t)) });
     const key = `${Math.round(t.at[0] / 24)},${Math.round(t.at[2] / 24)}`;

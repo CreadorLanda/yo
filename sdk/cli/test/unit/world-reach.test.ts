@@ -4,6 +4,7 @@ import { PIECES } from '../../../world/src/pieces/index.ts';
 import { Doc } from '../../src/world/doc.ts';
 import { hangs, hop, isThere, jumps, Reach, topOf } from '../../src/world/reach.ts';
 import { Shapes, Space } from '../../src/world/space.ts';
+import { outOfReach } from '../../src/world/wrong.ts';
 
 const shapes = new Shapes(PIECES);
 const flat = (high: (x: number, z: number) => number = () => 1, water: number | null = 0): Land => {
@@ -119,4 +120,11 @@ describe('what people get to in a world', () => {
     console.log(`4000 things: ${all.toFixed(0)} ms, the longest piece ${longest.toFixed(0)} ms`);
     expect(reach.there.has('c0')).toBe(true);
   }, 60_000);
+});
+
+test('a guide is nothing to stand on, and nothing to get to', async () => {
+  const { space, reach } = await look([pad('a', [0, 1.4, 6], { guide: true }), { id: 'c', piece: 'coin', at: [0, 9, 0], guide: true }]);
+  expect(reach.there.size).toBe(0);
+  expect(outOfReach(space, reach)).toEqual([]);
+  expect(topOf(space, space.doc.things[0])).toBeNull();
 });
