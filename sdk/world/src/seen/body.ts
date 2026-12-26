@@ -390,9 +390,13 @@ function seam(shape: Shape, uv: (p: V3) => readonly [number, number], turn: numb
 /** Puts clothes on, and hair, and gives out one shape. */
 class Tailor {
   private readonly all: { shape: Shape; wear: Wear }[] = [];
-  constructor(readonly near: boolean) {}
+  /** `fine`: how much of the difference between far and near this one gets, 0 to 1. */
+  constructor(
+    readonly near: boolean,
+    private readonly fine = 1,
+  ) {}
   n(near: number, far = max(3, round(near * 0.5))) {
-    return this.near ? near : far;
+    return this.near ? round(lerp(far, near, this.fine)) : far;
   }
   add(shape: Shape, wear: Wear) {
     this.all.push({ shape, wear });
@@ -504,8 +508,8 @@ const BONE_WHITE = lch(0.945, 0.018, 88);
 const DARK = lch(0.29, 0.02, 280);
 
 /** Everybody is made here: what they are, what they have on, and how much of it is seen from where we are. */
-export function makeBody(look: PersonLook, detail: 0 | 1): BufferGeometry {
-  const t = new Tailor(detail === 1);
+export function makeBody(look: PersonLook, detail: 0 | 1, fine = 1): BufferGeometry {
+  const t = new Tailor(detail === 1, fine);
   const c = colorsOf(look);
   head(t, look, c);
   const legs = bottom(t, look, c);

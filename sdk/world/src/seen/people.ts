@@ -1,5 +1,6 @@
 import {
   BatchedMesh,
+  BufferGeometry,
   DataTexture,
   DynamicDrawUsage,
   FloatType,
@@ -305,8 +306,22 @@ const LESS = [
   [7.5, 19],
   [8, 22],
 ];
+/** The nearest shape: as round as it can be with this many triangles. Much hair and a hat leave less for the rest. */
+const MOST = 5200;
+function lighter(look: PersonLook, far: BufferGeometry): BufferGeometry {
+  let it = far;
+  for (const fine of [0.55, 0.38, 0.22]) {
+    it = makeBody(look, 1, fine);
+    if (it.getIndex()!.count <= MOST * 3) return it;
+  }
+  for (const cell of [0.013, 0.018, 0.024]) {
+    const less = fewer(it, cell, 0.8);
+    if (less.getIndex()!.count <= MOST * 3) return less;
+  }
+  return it.getIndex()!.count <= ROOM.corners && it.getAttribute('position').count <= ROOM.points ? it : far;
+}
 /** What a body may have at the most, near and far, so that a change of clothes finds room. */
-const ROOM = { points: 7200, corners: 40500, farPoints: 2400, farCorners: 13500, midPoints: 1900, midCorners: 9600, smallPoints: 1200, smallCorners: 6000 };
+const ROOM = { points: 4200, corners: 17400, farPoints: 2400, farCorners: 13500, midPoints: 1900, midCorners: 9600, smallPoints: 1200, smallCorners: 6000 };
 
 type Eyes = readonly [wide: number, high: number, lash: number, brow: number, freckles: number, mole: number, gap: number, light: number, blush: number];
 /** The eight faces: how large the eyes, the lashes, the brows, freckles, a mark, a gap in the teeth, how light the eyes, the cheeks. */
@@ -456,9 +471,7 @@ export class Crowd implements People {
   wear(it: Person) {
     const { mesh, data } = this;
     const far = makeBody(it.look, 0);
-    let near = makeBody(it.look, 1);
-    // Whoever has on everything that there is does with a little less of it.
-    if (near.getAttribute('position').count > ROOM.points || near.getIndex()!.count > ROOM.corners) near = far;
+    const near = lighter(it.look, far);
     // Two more out of that one, for further away and for the shadows. What does not fit is done with larger cells.
     let mid = fewer(far, 0.034);
     if (mid.getAttribute('position').count > ROOM.midPoints || mid.getIndex()!.count > ROOM.midCorners) mid = fewer(far, 0.06, 0.5);
