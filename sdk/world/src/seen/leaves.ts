@@ -67,20 +67,28 @@ export function leafTexture(): DataTexture {
   const [w, h] = [SIZE * 4, SIZE * 2];
   const data = new Uint8Array(w * h * 4);
   BUNCHES.forEach((kind, t) => {
-    const leaves = bunch(kind).map((l) => ({ ...l, c: Math.cos(l.a), s: Math.sin(l.a) }));
+    const leaves = bunch(kind).map((l) => ({ ...l, c: Math.cos(l.a), s: Math.sin(l.a), full: Math.log(0.5) / Math.log(l.full) }));
     const [ox, oy] = [(t % 4) * SIZE, Math.floor(t / 4) * SIZE];
     for (let j = 0; j < SIZE; j++)
       for (let i = 0; i < SIZE; i++) {
-        const [x, y] = [(i + 0.5) / SIZE, (j + 0.5) / SIZE];
-        let [best, light, which, over] = [-1, 0.5, 0.5, 0];
+        const x = (i + 0.5) / SIZE;
+        const y = (j + 0.5) / SIZE;
+        // So far from every leaf there is nothing to tell apart.
+        let best = -0.08;
+        let light = 0.5;
+        let which = 0.5;
+        let over = 0;
         for (const l of leaves) {
-          const [dx, dy] = [x - l.x, y - l.y];
+          const dx = x - l.x;
+          const dy = y - l.y;
           const u = (dx * l.c + dy * l.s) / l.long;
           const v = -dx * l.s + dy * l.c;
+          const out = Math.max(0, -u, u - 1) * l.long;
+          // Most points are far from most leaves, also at their widest.
+          if (l.wide / 2 - Math.abs(v) - out * 1.5 <= Math.min(best, -0.004)) continue;
           const k = Math.min(1, Math.max(0, u));
           // As wide as half a wave, moved so that it is widest where `full` says.
-          const wave = Math.sin(Math.PI * k ** (Math.log(0.5) / Math.log(l.full))) ** 0.8;
-          const out = Math.max(0, -u, u - 1) * l.long;
+          const wave = Math.sin(Math.PI * k ** l.full) ** 0.8;
           const d = (l.wide / 2) * wave - Math.abs(v) - out * 1.5;
           if (d > best) best = d;
           if (d > -0.004) {
