@@ -89,6 +89,8 @@ export function activityRoute(t: ActivityTarget): string | null {
     case 'creator_closed':
     case 'creator_opened':
       return '/developer';
+    case 'creator_answered':
+      return t.detail ? `/developer/answer?creation=${enc(t.detail)}` : '/developer/answer';
     // Where a sign-in that was not mine is ended.
     case 'new_login':
     case 'credential_changed':
@@ -142,6 +144,7 @@ const IMPERSONAL = new Set<string>([
   'creator_strike',
   'creator_closed',
   'creator_opened',
+  'creator_answered',
 ]);
 
 export function isImpersonal(kind: ActivityKind | string): boolean {
@@ -233,6 +236,7 @@ export function activityLabelKey(
     case 'creator_strike':
     case 'creator_closed':
     case 'creator_opened':
+    case 'creator_answered':
       return `activity.${kind}`;
     case 'new_login':
       return 'activity.new_login';

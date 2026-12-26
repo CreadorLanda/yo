@@ -338,6 +338,7 @@ testers at once. `dev` is for one session (4.6).
 | C | `GET /api/creators/creations/:id` | `Mine` with `versions`, `counts`, `testers`, `errors`, `feedback` totals |
 | C | `POST /api/creators/versions/:build/withdraw` | takes it out of the queue |
 | C | `POST /api/creators/versions/:build/publish` | for one that was approved: at once, also to go back to an older one. `410 files_gone` for one from before the last ten, a week after another took its place |
+| C | `GET`, `POST /api/creators/answers` | what a creator says back to the team, when something was refused, switched off, or their account closed. `POST` `{ creation?, build?, text }`, `text` of 10 to 1,000 letters, → 204. `creation` has to be theirs, also when it is off. `GET` → `{ items: [{ id, creation?, build?, name?, release?, text, created_at, closed_at, answer? }] }`, the newest first, up to 50. Only from the app, and the one pair of routes here that a closed account still has. Up to 3 waiting at once (`409 too_many`) and 5 a day (`429 rate_limited`). What is not theirs is `404`, and `build` needs `creation`. It is kept until a year after the answer, or until the account goes |
 | C | `POST /api/creators/creations/:id/listed` | `{ listed: bool }`: out of the gallery, without switching it off |
 | C | `GET`, `POST /api/creators/creations/:id/testers`, `DELETE …/:user_id` | `POST { username }` invites. Up to 100 testers for each creation |
 | C | `POST /api/creators/creations/:id/invites`, `GET`, `DELETE …/:code` | `{ uses?, days? }` → `{ code, link, uses, expires_at }` |
@@ -414,7 +415,7 @@ A line is what the probe says (5.1): `{ type: "log", level, text, stack?, at? }`
 What moves a cursor or colours a terminal is taken out of it. It is passed on and kept nowhere.
 
 Nobody else can open it: a code that somebody sends you runs nothing on your
-phone. Trying something gives nobody its id, and one that is somebody else's is `409
+phone, and its table (6.6) has nobody else at it. Trying something gives nobody its id, and one that is somebody else's is `409
 id_taken` here too.
 
 ### 4.7 Testers
@@ -459,6 +460,8 @@ Under `/api/admin`, for staff (`RequireStaff`). Moderators read; admins decide.
 | `POST /admin/creations/:id/featured` | `{ featured }` |
 | `GET /admin/creations/reports?state=open\|closed` | `{ items: [{ id, creation, kind, name, build, release, off, gone, item: Item \| null, creator \| null, others, reporter, reason, note, outcome, answer, created_at, closed_at }], total, next }`. `others`: how many more open ones there are about the same thing |
 | `POST /admin/creations/reports/:report/close` | `{ outcome: "nothing" \| "off" \| "strike", note }`. Switching it off answers the other open ones too |
+| `GET /admin/creations/answers?state=open\|closed` | what creators say back, the oldest first while open: `{ items: [{ id, creation?, build?, kind?, name?, release?, off, item: Item \| null, creator, text, created_at, closed_at, answer? }], total, next }` |
+| `POST /admin/creations/answers/:id/close` | `{ note }` of up to 500 letters, which is needed, and which the creator reads. They get the notice `creator.answered` with the id of the creation, `creator_answered` in the Activity. `409 wrong_state` for one that was answered |
 | `POST /admin/creators/:id/strike`, `…/close`, `…/open` | the third strike closes the account and switches off what it made |
 | `POST /admin/creations/:id/on` | `{ build? }`: takes it off that list. What was off by itself stays off, and what has no files any more does not go back to the gallery |
 | `GET /admin/creators?q=` | the accounts, with their strikes |
@@ -572,7 +575,8 @@ In a room each phone says, sealed like the moves, its own person's name for this
 whether the picture may be shown, and nothing of anybody else's. The picture is made by the
 phone that shows it, from the one that the server lets its person see: whoever shows theirs to
 contacts alone shows it to nobody else through a game. Until a phone has said it, the person
-is "Player" to a creator's game, and has their first name in one of ours.
+is "Player" to a creator's game, and has their first name in one of ours. It says it again when it
+changes: a yes in the middle of a call, or another name.
 
 ### 5.4 Progress
 
@@ -582,7 +586,10 @@ there: `GET` and `PUT /api/creations/:id/save`, `{ data, turn }`. The higher `tu
 wins: a lower one, or another one with the same, is `409 { error: "older", data, turn }` with
 the one that stays. Without anything kept, `data` is null and `turn` 0. It is kept encrypted on
 disk, but it is not end-to-end encrypted, and the docs say so. Whose it is and of which game is
-written as hashes. It goes after two years without opening the game. What is new in a version
+written as hashes. It goes after two years without opening the game. Taking a game off one phone
+wipes it there and nowhere else; "Empty" wipes it everywhere. A version under test keeps what it keeps
+apart, on that phone alone: it begins with a copy of what the person had, and a test that breaks it breaks
+nothing else. What is new in a version
 under test works for whoever tests it, here and on the boards.
 
 ### 5.5 Boards
@@ -730,6 +737,23 @@ app never meets a game it cannot draw.
   `play.web.place`; at the table they are the same as always.
 - A play in a message (`web`) may carry `table`: its card is the way in while the table is open.
 
+**A version under test** has tables too, opened from the same places. `POST /api/play/tables`,
+`/chats/:id` and `/places/:kind/:id` take `build`, the version on the screen; without it, it is the
+one of the gallery or, if it was never there, the one that this person tests. `web` then has
+`channel` (`beta` or `dev`) and `by`, the name of who makes it.
+Only whoever may run that version comes in: for a `beta`, its testers and its creator. To anybody
+else at the door the card says `can: "testing"`, and `join`, an invitation and opening one are `403
+test_only`; the app says that it is under test and whom to ask, or shows the invitation that they
+have. It is not on the home page of whoever cannot enter. The table keeps its version until it ends,
+whatever goes to the test after it, and whoever is taken out of the test loses the seat.
+
+Two versions do not play together: a table of a test, one of another test and one of the gallery are
+three tables, in the same chat too. So a **session from a computer** (`dev`), which opens on one
+account alone (4.6), has a table of that account alone. It is there for the game to be in a room and
+for its creator to see what it does in one, with a network that falls or is slow, and the app says so
+at once: to play with friends, it goes to the test. On a computer the Studio has the phones of several
+people. Each time it is saved there is a new table, with the new version.
+
 ---
 
 ## 7. Mods
@@ -837,20 +861,27 @@ and 4 MB for each chat, on the server and on the phone. It takes `message.send`.
 | `{ "m": mod, "n", "a", "x", "k" }` | an action: on what, which, with what, and a word of its own |
 | `{ "m": mod, "ask": true }` | somebody came later, cannot open what is from before, and asks how things are |
 | `{ "m": mod, "u": seq, "s": { } }` | how things were after `seq`: one phone answers, the first that gets there |
+| the same with `"f": 1` | the best that somebody had, as nobody who has it all has answered |
 
 A phone works out how things are by itself, from the first action, and keeps it (`states`, after
-`upto`). It is missing something when what it kept ends before the first entry that it can have. Then
-it asks, and believes the first answer after its question that says how things were at that entry or later: so a
-newcomer can be lied to by whoever answers first, and nobody else can. It looks for the answer in the
-log, so the two need not be there at the same time, and asks again after a day. Meanwhile it goes on
-with what it has, and neither keeps it nor tells it to others.
+`upto`). It also keeps from where on it saw every entry, and which was the last action of each mod that it let go to
+make room. So a mod that does a great deal takes nothing from one that is quiet. It is missing something when what it
+kept ends before an action that it never had, or has no more. Then it asks, and believes the first answer after its
+question that says how things were at that entry or later: so a newcomer can be lied to by whoever answers first, and
+nobody else can. It looks for the answer in the log, so the two need not be there at the same time. Meanwhile it goes
+on with what it has, and neither keeps it nor tells it to others as if it were all.
+
+After ten minutes without an answer nobody is left who has it all, or they are away. Then whoever asked tells the best
+that they have, marked as such, and everybody who is missing something goes on from there, together. When somebody who
+does have it all comes back, their answer takes its place.
 
 An entry that does not open is kept and tried again for three days, less and less often, because the key
 of a group may come a moment after it. Once it opens, everything that was worked out without it is done
-anew: what is kept says which ones were missing. One that came less than 10 minutes ago and is
-still closed keeps a phone from answering.
+anew: what is kept says which ones were missing, and a phone that is missing one does not say that it has it all. One
+that came less than 10 minutes ago and is still closed keeps a phone from answering. All of this counts from when
+the entry came to this phone, and the time of a question is that of the server, so a clock that is wrong changes nothing.
 
-An answer goes in one entry, so a state over 44 KB cannot be told to whoever comes later. The console
+An answer goes in one entry, so a state over 44 KB (in bytes, and an `ã` is two) cannot be told to whoever comes later. The console
 says so. A state goes through JSON after each action, so what JSON cannot say (`Infinity`, a `Map`, a
 date) is the same on every phone. Two releases of a mod whose actions do different things give
 different states in the same chat: whoever changes what an action does gives it another name.
@@ -890,6 +921,10 @@ the runtime and the app's end of the line, with no screen and with a time of its
 ## 8. Themes
 
 A `yo.design` v1 document with its pictures beside it, named by path in the package.
+Everything that it can say is something the app draws, in a chat, in the list and in the Studio alike
+(`mobile/data/chat-wears.ts`, held by a test), and what is written on a colour of it moves as far as
+reading needs. `wallpaperPattern`, `chatHeaderCompact`, `enterSends` and `squircleCorners` are no longer in
+the format: a file that has them opens, and the checks say that they do nothing (`theme.gone`).
 Installing puts it beside the ones that were there; using it is one touch, and going
 back to the one before is another. The themes people already have do not change.
 
@@ -1012,15 +1047,15 @@ when they were used. It is sent as section 4.3 says, as `filtro.<handle>.<name>`
 `zwo` (`sdk/cli`) makes, runs, checks and sends. `zwo dev` opens the **Studio** in
 the browser: up to 8 phones side by side playing together, with any theme, size,
 language, letter size and network, a console, the frames, what is stored, and a code
-to open the same thing on a real phone. `zwo mcp` offers all of it to a coding
-agent.
+to open the same thing on a real phone. A 3D world is made there with the hands
+([worlds.md](worlds.md), 8). `zwo mcp` offers all of it to a coding agent.
 
 | Command | |
 |---|---|
-| `zwo new [template]`, `zwo mod new`, `zwo game new` | starts from something that already runs |
+| `zwo new [template]`, `zwo mod new`, `zwo game new` | starts from something that already runs. A name that is no template makes a 3D world with that name |
 | `zwo dev`, `zwo mod dev`, `zwo game dev [folder]` | the Studio, and the code for the phone |
 | `zwo check [--fix]` | what the server would say; `--fix` squares the icon and photographs a game that has no cover |
-| `zwo test` | `tests/*.test.ts`: a game is played in a browser with as many players as they ask for, and a mod on the phones of `@zwosocial/mod/testing` |
+| `zwo test` | `tests/*.test.ts`: a game is played in a browser with as many players as they ask for, and a mod on the phones of `@zwosocial/mod/testing`. A test that imports `@zwosocial/world/testing` needs no browser either |
 | `zwo build` | writes the package |
 | `zwo login`, `zwo logout`, `zwo whoami` | |
 | `zwo beta`, `zwo submit`, `zwo withdraw` | to the testers; to the review; out of the review |

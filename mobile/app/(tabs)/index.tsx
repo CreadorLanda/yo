@@ -84,7 +84,8 @@ import { useLast } from '@/hooks/use-last';
 import { useTheme } from '@/hooks/use-theme';
 import { handleCallEvent } from '@/data/incoming-call';
 import { handleLiveEvent } from '@/data/live-store';
-import { handleCreationsEvent } from '@/data/creations/off-list';
+import { unreadOf } from '@/data/chat-wears';
+import { handleCreationsEvent } from '@/data/creations/events';
 import { catchUpPlay, handlePlayEvent } from '@/data/play-store';
 import { handleActivityEvent, recordMentionActivity, refreshActivity } from '@/data/activity-store';
 import { handleCollabEvent } from '@/data/collab-store';
@@ -1077,7 +1078,8 @@ function ChatSeparator() {
 type RowPreview = { icon?: PreviewIcon; text: string };
 
 function ChatRow({ chat, onManage }: { chat: ChatPreview; onManage: () => void }) {
-  const { colors, layout, canvas } = useTheme();
+  const { colors, layout, canvas, chat: chrome } = useTheme();
+  const badge = unreadOf(chrome, colors);
   // The theme creator has always offered this knob; the list never read it.
   const avatar = layout.listAvatarSize || Sizes.listAvatar;
   const unread = chat.unreadCount > 0;
@@ -1108,7 +1110,7 @@ function ChatRow({ chat, onManage }: { chat: ChatPreview; onManage: () => void }
           <View style={[styles.groupBadge, { backgroundColor: colors.primary, borderColor: colors.background }]}>
             <Ionicons name="people" size={11} color={colors.onPrimary} />
           </View>
-        ) : chat.online ? (
+        ) : chat.online && layout.showOnlineDot ? (
           <View
             style={[
               styles.onlineDot,
@@ -1164,20 +1166,21 @@ function ChatRow({ chat, onManage }: { chat: ChatPreview; onManage: () => void }
             ) : null}
             {chat.hasMention ? (
               <View
-                style={[styles.unreadBadge, { backgroundColor: colors.primary }]}
+                style={[styles.unreadBadge, { backgroundColor: badge.ground }]}
                 accessibilityLabel={t('chats.mentioned_you')}
               >
-                <Text style={[styles.unreadBadgeText, { color: colors.onPrimary }]}>@</Text>
+                <Text style={[styles.unreadBadgeText, { color: badge.ink }]}>@</Text>
               </View>
             ) : null}
-            {waiting > 0 ? (
+            {/* With none, the bold name says it. */}
+            {waiting > 0 && layout.unreadBadgeStyle !== 'none' ? (
               <View
-                style={[styles.unreadBadge, { backgroundColor: colors.primary }]}
+                style={[layout.unreadBadgeStyle === 'dot' ? styles.unreadDot : styles.unreadBadge, { backgroundColor: badge.ground }]}
                 accessibilityLabel={countParts(chat.counts ?? { messages: chat.unreadCount, stories: 0, calls: 0, total: waiting })
                   .map((p) => t(p.key, { n: p.n }))
                   .join(', ')}
               >
-                <Text style={[styles.unreadBadgeText, { color: colors.onPrimary }]}>{waiting}</Text>
+                {layout.unreadBadgeStyle === 'dot' ? null : <Text style={[styles.unreadBadgeText, { color: badge.ink }]}>{waiting}</Text>}
               </View>
             ) : null}
           </View>
@@ -1254,6 +1257,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  unreadDot: { width: 11, height: 11, borderRadius: Radii.pill, marginHorizontal: 5 },
   unreadBadgeText: {
     ...Typography.micro,
     fontWeight: '700',

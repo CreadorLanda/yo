@@ -4,7 +4,7 @@ import { utf8Decode, utf8Encode } from '@/data/crypto/encoding';
 import { personIn } from '@/data/mods/ids';
 import { firstName } from '@/data/play-model';
 import type { Line, LineEars, Topic } from '@/data/web-games/line';
-import { roomCore, type RoomEnd, type RoomEvent, type RoomPerson } from '@/data/web-games/room';
+import { roomCore, type RoomEnd, type RoomEvent, type RoomLook, type RoomPerson } from '@/data/web-games/room';
 import { opener, openKey, sealer, type TableKey } from '@/data/web-games/sealed';
 import { keyKeeper, readTalk, type KeyTalk } from '@/data/web-games/table-key';
 import { NAMELESS, readCard, type Card } from '@/data/web-games/who';
@@ -35,10 +35,15 @@ export type Session = {
   /** Twenty times a second. */
   tick: () => void;
   look: () => SessionLook;
+  /** All of the room as this phone has it, for whoever makes the game. */
+  sight: () => RoomLook & { me: RoomPerson };
   /** How this person is shown changed. */
   shown: () => void;
   end: (why: RoomEnd) => void;
 };
+
+/** This person before the table has them. */
+const NOBODY_YET = (user_id: string) => ({ user_id, name: '', username: '', avatar: '', seat: Infinity }) as PlayPerson;
 
 /** What one phone may send, before anything of it is opened: opening costs. The room counts again what is in it. */
 const HEARD = { packets: 60, packetsAtOnce: 700, bytes: 192 * 1024, bytesAtOnce: 2 * 1024 * 1024 };
@@ -119,7 +124,7 @@ export function tableSession({ table: first, me, opened = false, everybody = fal
   let over: SessionLook['why'];
   let joined = false;
   const core = roomCore({
-    me: { who: me, person: personOf(mine() ?? ({ user_id: me, name: '', username: '', avatar: '', seat: Infinity } as PlayPerson)) },
+    me: { who: me, person: personOf(mine() ?? NOBODY_YET(me)) },
     wire: {
       send: (data, { to, fast }) => {
         if (keeper.key) for (const bytes of seals.seal(keeper.key, 'room', data)) line.send('zwo.game', bytes, { to, fast });
@@ -406,8 +411,9 @@ export function tableSession({ table: first, me, opened = false, everybody = fal
         here: new Set([me, ...people.filter((p) => p.here).map((p) => p.who)]),
       };
     },
+    sight: () => ({ ...core.look(), me: personOf(mine() ?? NOBODY_YET(me)) }),
     shown() {
-      core.named(me, personOf(mine() ?? ({ user_id: me, name: '', username: '', avatar: '', seat: Infinity } as PlayPerson)));
+      core.named(me, personOf(mine() ?? NOBODY_YET(me)));
       sayCard();
     },
     end: finish,

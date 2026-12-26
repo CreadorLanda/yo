@@ -10,8 +10,8 @@ import { HANDLE, isCreationId } from '@/data/creations/model';
 
 export type OfficialLinkType =
   | 'invite' | 'channel' | 'profile' | 'bot' | 'live' | 'post' | 'story'
-  /** What people make for Zwo (docs/tech/creators.md, 4.5), all under `/z`: one of them, whoever made it, and three codes for whoever makes or tests. */
-  | 'creation' | 'maker' | 'computer' | 'session' | 'trial';
+  /** What people make for Zwo (docs/tech/creators.md, 4.5), all under `/z`: the gallery, one of them, whoever made it, and three codes for whoever makes or tests. */
+  | 'gallery' | 'creation' | 'maker' | 'computer' | 'session' | 'trial';
 
 export type OfficialLink = {
   type: OfficialLinkType;
@@ -136,6 +136,8 @@ function parseMade(parts: string[]): OfficialLink | null {
     const type = MADE_CODES[first.toLowerCase()];
     return type && ID_SHAPE.test(second) ? { type, id: second } : null;
   }
+  // The way back from the page on the web that shows all of it.
+  if (!parts.length) return { type: 'gallery', id: '' };
   if (parts.length !== 1) return null;
   if (first.startsWith('@')) {
     const handle = first.slice(1).toLowerCase();
@@ -146,6 +148,7 @@ function parseMade(parts: string[]): OfficialLink | null {
 }
 
 function pathOf({ type, id }: OfficialLink): string {
+  if (type === 'gallery') return MADE;
   if (type === 'maker') return `${MADE}/@${encodeURIComponent(id)}`;
   if (type === 'creation') return `${MADE}/${encodeURIComponent(id)}`;
   const word = Object.entries(MADE_CODES).find(([, t]) => t === type)?.[0];

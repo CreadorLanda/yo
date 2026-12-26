@@ -10,7 +10,8 @@ export type MediaKind = 'image' | 'video' | 'audio' | 'document' | 'other';
 
 export interface MediaObject {
   id: string;
-  owner_id: string;
+  /** Only its owner is told whose it is. */
+  owner_id?: string;
   kind: MediaKind;
   mime_type: string;
   size_bytes: number;

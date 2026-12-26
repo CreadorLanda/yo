@@ -51,7 +51,9 @@ async function until(what: string, is: () => Promise<boolean>, most = 8000): Pro
 async function opens(name: string): Promise<void> {
   const play = await open(make(name));
   try {
-    const players = await play.players(2, { room: false });
+    // Without a graphics card the light and the ground of a world take the processor many seconds to get ready, for each phone.
+    // Two people in it are what its own test is about, with no screen.
+    const players = await play.players(name === 'world' ? 1 : 2, { room: false });
     await wait(700);
     await quiet(play, name);
     const { findings } = await play.page.studio();

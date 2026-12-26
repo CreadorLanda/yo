@@ -42,9 +42,10 @@ import { skewOf } from './phones/clocks.ts';
   addEventListener(
     'message',
     (e) => {
-      const m = e.data as { studio?: string; hands?: 'give' | 'make'; loud?: boolean; type: Finger; x: number; y: number } | null;
+      const m = e.data as { studio?: string; hands?: 'give' | 'make'; loud?: boolean; type: Finger; x: number; y: number; file?: string; text?: string } | null;
       if (e.source !== app || !m?.studio) return;
       e.stopImmediatePropagation();
+      if (m.studio === 'world') return worldIs(m.file ?? '', m.text ?? '');
       if (m.studio === 'touch')
         return makeTouch(m.type, { clientX: m.x, clientY: m.y, target: document.elementFromPoint(m.x, m.y), pointerId: OTHER });
       if (m.hands) hands = m.hands;
@@ -55,6 +56,24 @@ import { skewOf } from './phones/clocks.ts';
     },
     once,
   );
+
+  /**
+   * A world that is being made while it is played (sdk/world/src/index.ts): the game that opened it hears each change of its
+   * file. What was said before it listened is said to it then.
+   */
+  const worlds = new Map<string, { text?: string; ear?: (next: unknown) => void }>();
+  const worldIs = (file: string, text: string) => {
+    const it = { ...worlds.get(file), text };
+    worlds.set(file, it);
+    it.ear?.(text);
+  };
+  Object.defineProperty(window, 'zwoWorld', {
+    value: (file: string, ear: (next: unknown) => void) => {
+      const { text } = worlds.get(file) ?? {};
+      worlds.set(file, { text, ear });
+      if (text !== undefined) ear(text);
+    },
+  });
 
   // The mouse. What a touch makes afterwards also comes as `mousedown` and `click`, and that is left alone.
   const isMouse = (e: MouseEvent) =>

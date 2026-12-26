@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
-import { allChecked, CHECKS, NOTHING_CHECKED, readQueue, readReports, readReview, waysOf } from '@/data/creations/review-model';
+import { allChecked, CHECKS, NOTHING_CHECKED, readCreators, readGuests, readQueue, readReports, readReview, readTeamNotes, waysOf } from '@/data/creations/review-model';
+import { readNotes } from '@/data/creations/studio-model';
 
 const API = 'https://zwo.example';
 const id = 'ao.exemplo.corrida';
@@ -21,6 +22,7 @@ describe('what waits for the team', () => {
   });
 });
 
+const it0 = (more: object) => readReview({ version, creator, ...more }, API)?.featured;
 describe('one version', () => {
   const raw = {
     ...sealed, version, creator, manifest: { name: 'Corrida' }, findings: [], reports: 2, previous: { ...version, release: '1.1.0', state: 'public' },
@@ -44,6 +46,7 @@ describe('one version', () => {
     expect(other({ kind: 'mod' })).toBeNull();
     expect(readReview({ ...raw, seal: '' }, API)?.creation).toBeNull();
     expect(readReview({ ...raw, version: null }, API)).toBeNull();
+    expect([it0({ featured: true }), it0({}), it0({ featured: 'yes' })]).toEqual([true, false, false]);
   });
 
   test('has no name of its own while nobody wrote one', () => {
@@ -66,5 +69,36 @@ test('what people told of, and what was answered', () => {
   expect(items.length).toBe(2);
   expect(items[0]).toMatchObject({ from: 'ana', reason: 'privacy', note: 'Pede demais', others: 1 });
   expect('outcome' in items[0]).toBe(false);
+  expect(readReports({ items: [{ ...told, item: null, creator: null, gone: true }] }, API).items[0]).toMatchObject({ gone: true, by: null });
+  expect(items[0].gone).toBe(false);
   expect(items[1]).toMatchObject({ item: null, outcome: 'strike', answer: 'Lia o que não devia' });
+});
+
+const uid = '0b1f2c3d-aaaa-4bbb-8ccc-1234567890a1';
+test('the accounts come in parts, and the next part begins after what is here', () => {
+  const page = readCreators({ items: [{ ...creator, strikes: 2, closed_at: '2026-12-25T20:00:00Z', closed_reason: 'Três avisos', created_at: '2026-11-01T10:00:00Z' }, { ...creator, id: 'x' }, null], total: 40 }, 30);
+  expect(page.items).toHaveLength(1);
+  expect(page.items[0]).toMatchObject({ handle: 'exemplo', strikes: 2, closed: true, why: 'Três avisos', made: 4 });
+  // What could not be read is counted too, or the same ones would come again.
+  expect([page.total, page.next]).toEqual([40, '33']);
+  expect(readCreators({ items: [creator], total: 31 }, 30).next).toBeNull();
+  expect(readCreators({ items: [], total: 90 }, 30).next).toBeNull();
+  expect(readCreators('x')).toEqual({ items: [], total: 0, next: null });
+});
+
+test('a guest is somebody by name, and says when they became a creator', () => {
+  const page = readGuests({ items: [{ user_id: uid, username: 'nzinga', name: 'Nzinga', handle: '', created_at: '2026-12-25T20:00:00Z' }, { user_id: uid.replace('1', '2'), username: 'beto', name: '', handle: 'kianda' }, { username: 'x' }], total: 3 });
+  expect(page.items.map((g) => [g.name, g.username, g.handle])).toEqual([['Nzinga', 'nzinga', null], ['beto', 'beto', 'kianda']]);
+});
+
+test('what a creator says to the team, on both sides of it', () => {
+  const raw = { id: uid, creation: id, build: version.build, name: 'Corrida', release: '1.2.0', text: 'Foi engano.\n\nVejam outra vez.', created_at: '2026-12-25T20:00:00Z', closed_at: null };
+  expect(readNotes({ items: [raw, { ...raw, answer: 'Tens razão.', closed_at: '2026-12-26T10:00:00Z' }, { ...raw, text: ' ' }, { id: uid, text: 'Sobre a conta', created_at: '2026-12-25T20:00:00Z' }] })).toMatchObject([
+    { creation: id, name: 'Corrida', release: '1.2.0', open: true },
+    { open: false, answer: 'Tens razão.' },
+    { text: 'Sobre a conta', open: true },
+  ]);
+  const page = readTeamNotes({ items: [{ ...raw, creator, item, off: true }, { ...raw, creator: null }], total: 2, next: 'n' }, API);
+  expect(page).toMatchObject({ total: 2, next: 'n', items: [{ text: 'Foi engano.\n\nVejam outra vez.', off: true, by: { handle: 'exemplo' }, item: { name: 'Corrida' } }] });
+  expect(page.items).toHaveLength(1);
 });

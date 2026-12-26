@@ -39,6 +39,8 @@ export async function keepTrial(): Promise<void> {
   if (!now) return;
   clearTimeout(timer);
   const it = await haveCreation(now.pack.id, now.pack.name);
+  // They went on to try another one, or somebody else is here: it is that one that is worn.
+  if (trial !== now) return;
   if (it) applyTheme(it.id);
   else endThemeTrial();
   set(null);

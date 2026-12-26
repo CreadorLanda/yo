@@ -382,9 +382,12 @@ func (s *Service) openable(ctx context.Context, user, build uuid.UUID) (version,
 	case creations.Public:
 		may, err = s.inside(ctx, user)
 	case creations.Beta:
-		may, err = s.repo.IsTester(ctx, user, v.Creation)
+		// Whoever makes it is in their own test without being asked.
+		if may = v.CreatorID != nil && by.UserID == user; !may {
+			may, err = s.repo.IsTester(ctx, user, v.Creation)
+		}
 	case creations.Dev:
-		may = by.UserID == user
+		may = v.CreatorID != nil && by.UserID == user
 	}
 	if err == nil && !may {
 		err = ErrNotFound
@@ -417,11 +420,21 @@ type Game struct {
 	// Rooms says that it asks to be played with others.
 	Rooms   bool
 	Players creations.Players
+	// Channel is beta or dev for a version under test, and By who makes it.
+	Channel creations.Channel
+	By      string
+}
+
+// underTest is a version that somebody else may open now. One that was switched off
+// is in another state.
+func (s *Service) underTest(v version) bool {
+	return v.Channel != creations.Public && v.State == Testing && v.Kept && v.Sealed.Seal != "" && (v.ExpiresAt == nil || v.ExpiresAt.After(s.now()))
 }
 
 // Game is the one that this person would open: the version in the gallery or,
 // with a build, that very one if it may still be opened by them. It is for the
-// tables (play), which keep the build they began with.
+// tables (play), which keep the build they began with. Only there is it said that
+// a build is under test: whoever asks for it has seen the table that has it.
 func (s *Service) Game(ctx context.Context, user uuid.UUID, id string, build *uuid.UUID) (Game, error) {
 	if build == nil {
 		l, err := s.find(ctx, user, id)
@@ -440,7 +453,10 @@ func (s *Service) Game(ctx context.Context, user uuid.UUID, id string, build *uu
 			build = &t.version.Build
 		}
 	}
-	v, _, err := s.openable(ctx, user, *build)
+	v, by, err := s.openable(ctx, user, *build)
+	if errors.Is(err, ErrNotFound) && v.Creation == id && s.underTest(v) {
+		err = ErrNotTesting
+	}
 	if err != nil {
 		return Game{}, err
 	}
@@ -448,6 +464,9 @@ func (s *Service) Game(ctx context.Context, user uuid.UUID, id string, build *uu
 		return Game{}, ErrNotFound
 	}
 	g := Game{ID: id, Build: v.Build, Release: v.Release, Name: v.Manifest.Name, URL: s.base(v.Kind, id, v.Hash, v.Network, v.Channel != creations.Public), Rooms: v.Manifest.Asks("rooms"), Players: creations.Players{Min: 1, Max: 1}}
+	if v.Channel != creations.Public {
+		g.Channel, g.By = v.Channel, by.Name
+	}
 	if v.Manifest.Players != nil {
 		g.Players = *v.Manifest.Players
 	}

@@ -21,7 +21,8 @@ async function put(it: Installed): Promise<void> {
   const manifest = readManifest(it.manifest, { id: it.id, kind: it.kind, release: it.release, files: files.files, permissions: it.permissions, network: it.network });
   const text = manifest?.mod?.theme ? await files.text(manifest.mod.theme) : null;
   const design = text ? readDesign(text, { id: it.id, name: it.name, by: it.by.name, about: said(it.about, 'en') }) : null;
-  if (!design) return;
+  // Taken away, switched off, or another version of it by now: that is what counts.
+  if (!design || installed(it.id)?.build !== it.build || stopOfId(it.id)) return;
   // A picture that is not in the package would be a hole in the page.
   const pictures = Object.fromEntries(Object.entries(design.pictures).filter(([, path]) => files.has(path)));
   putGalleryTheme({ ...design.pack, gallery: { build: it.build, hash: it.hash, url: it.url, pictures } });

@@ -26,6 +26,18 @@
       ],
       "react-native": [
         "./shims/react-native.ts"
+      ],
+      "three": [
+        "../../world/node_modules/@types/three"
+      ],
+      "three/*": [
+        "../../world/node_modules/@types/three/*"
+      ],
+      "three/addons/*": [
+        "../../world/node_modules/@types/three/examples/jsm/*"
+      ],
+      "@zwosocial/games": [
+        "../../games/src/index.ts"
       ]
     }
   },

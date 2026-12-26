@@ -8,7 +8,7 @@ import { DIST } from './places.ts';
  * without waiting for anything to be downloaded, and one whose `node_modules`
  * was thrown away still builds. What the project has installed always wins.
  */
-export const CARRIED = ['@zwosocial/games', '@zwosocial/mod'] as const;
+export const CARRIED = ['@zwosocial/games', '@zwosocial/mod', '@zwosocial/world'] as const;
 const folderOf = (name: string) => path.join(DIST, 'packages', name.split('/')[1]);
 export const isCarried = (name: string): boolean => existsSync(path.join(folderOf(name), 'package.json'));
 export const carriedFolder = folderOf;
@@ -28,7 +28,7 @@ function answer(exports: Exports | undefined, sub: string): string | null {
 export const carriedModule: Plugin = {
   name: 'zwo-carried',
   setup(build) {
-    build.onResolve({ filter: /^@zwosocial\/(games|mod)(\/|$)/ }, async (args) => {
+    build.onResolve({ filter: /^@zwosocial\/(games|mod|world)(\/|$)/ }, async (args) => {
       if (args.pluginData === 'asked') return null;
       const own = await build.resolve(args.path, { importer: args.importer, kind: args.kind, resolveDir: args.resolveDir, pluginData: 'asked' });
       if (!own.errors.length) return own;

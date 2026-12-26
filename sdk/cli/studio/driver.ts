@@ -131,6 +131,11 @@ const driver: Driver = {
     );
   },
   differs,
+  async world(file, how) {
+    const editor = '/world.js';
+    const { see } = (await import(editor)) as typeof import('./world/index.tsx');
+    return see(file, how);
+  },
   async studio() {
     const { round, problems, findings, manifest, busy } = host.get();
     return { round, problems, findings, manifest, busy };

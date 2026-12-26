@@ -107,7 +107,8 @@ describe('each of ours', () => {
       });
       for (let i = 1; i < seen.length; i++) expect(`${h.id} ${i}: ${seen[i][1] > seen[i - 1][1]}`).toBe(`${h.id} ${i}: true`);
     }
-  });
+    // It draws some hundreds of pictures one point at a time.
+  }, 60_000);
 
   test('at nothing, the ones that only change colour change nothing', () => {
     for (const id of ['clear', 'late', 'earth', 'sea', 'vivid', 'warm', 'cool', 'fade', 'dusk', 'mono', 'noir', 'sepia']) {

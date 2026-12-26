@@ -20,7 +20,7 @@ import { chatIn, messageIn, newKey, personIn } from '@/data/mods/ids';
 import type { ModRef } from '@/data/mods/message';
 import { forgetLoaded, loadMod, type Loaded } from '@/data/mods/package';
 import { follow, type Following } from '@/data/mods/shared-follow';
-import { LOG_LETTERS, LOG_MOST, sharedLog, type Opened, type SharedLog, type Worked } from '@/data/mods/shared-log';
+import { sharedLog, type Mark, type Opened, type SharedLog, type Worked } from '@/data/mods/shared-log';
 import * as phone from '@/data/mods/phone';
 import { clearModLines, modLog } from '@/data/mods/watch';
 import { encryptForChat } from '@/data/outbox';
@@ -188,8 +188,12 @@ function logOf(chat: Here): SharedLog {
         const text = await decryptMessageContent({ content: it.body, chat_id: chat.id, sender_id: it.sender } as never, who, peer);
         return isUnopenedBody(text) || text === it.body ? null : text;
       },
-      kept: async () => (await listShared(who, chat.id)).flatMap((r) => JSON.parse(r.json) as Opened),
-      keep: (list) => void inOrder(LOG, () => saveShared(who, chat.id, list.map((o) => ({ seq: o.seq, id: o.id, json: JSON.stringify(o) })), LOG_MOST, LOG_LETTERS)),
+      kept: async () => {
+        await writing.get(LOG);
+        const { rows, mark } = await listShared(who, chat.id);
+        return { list: rows.map((r) => JSON.parse(r.json) as Opened), mark: mark ? (JSON.parse(mark) as Mark) : null };
+      },
+      keep: (list, from, mark) => void inOrder(LOG, () => saveShared(who, chat.id, list.map((o) => ({ seq: o.seq, id: o.id, json: JSON.stringify(o) })), from, JSON.stringify(mark))),
       later: (f, ms) => void setTimeout(() => logs.get(chat.id) === log && f(), ms),
     },
     (list, opened) => {
@@ -221,7 +225,7 @@ function beginShared(job: Job, chat: Here): Promise<void> {
       const state = await readState(who, chat.id, id);
       return state && { ...(JSON.parse(state.json) as Omit<Worked, 'upto'>), upto: state.upto };
     },
-    save: (now) => void inOrder(id, () => saveState(who, chat.id, id, now && { upto: now.upto, json: JSON.stringify({ states: now.states, without: now.without }) })),
+    save: (now) => void inOrder(id, () => saveState(who, chat.id, id, now && { upto: now.upto, json: JSON.stringify({ states: now.states, without: now.without, partial: now.partial }) })),
     give: (list, from, round) => job.mod.shared(chatIn(id, chat.id), list, from, round),
     handOver: () => job.mod.handOver(),
     person: (u) => personIn(id, u),
@@ -275,6 +279,8 @@ async function start(id: string): Promise<Job | null> {
   const who = account();
   if (!it || it.kind !== 'mod' || stopped(it) || !canRunMods()) return null;
   await goes.get(id);
+  // What the last one kept may still be on its way to the disk.
+  await writing.get(id);
   const [loaded, kept] = await Promise.all([loadMod(it), listKept(who, id).catch(() => ({}))]);
   // It may have been taken away, or changed for another version, while its files were read.
   if (installed(id)?.hash !== it.hash || stopped(it) || account() !== who) return null;
@@ -455,6 +461,8 @@ async function afterwards(id: string, write: () => Promise<void>): Promise<void>
 export function setHere(next: Here | null): void {
   const was = here;
   here = next;
+  if (next) under.set(next.id, next);
+  else under.clear();
   if (!next && was) for (const s of surfaces.filter((x) => x.chat === was.id)) dropSurface(s);
   // A page has its own place under the next chat. A sheet would be over it.
   if (next) for (const s of surfaces.filter((x) => x.kind === 'sheet' && x.chat && x.chat !== next.id)) dropSurface(s);
@@ -464,10 +472,14 @@ export function setHere(next: Here | null): void {
   }
   if (next && next.id !== was?.id) tell();
 }
-/** Only if it is still that one: a chat that closes after the next one opened says nothing of it. */
-export const leaveHere = (id: string): void => {
-  if (here?.id === id) setHere(null);
-};
+/** The chats that are open, one over the other. The mods are in the last one, or in the one under it once that closes. */
+const under = new Map<string, Here>();
+/** A chat that closes after the next one opened says nothing of it. */
+export function leaveHere(id: string): void {
+  under.delete(id);
+  for (const s of surfaces.filter((x) => x.chat === id)) dropSurface(s);
+  if (here?.id === id) setHere([...under.values()].at(-1) ?? null);
+}
 export const modHere = (): Here | null => here;
 /** The mods whose engine is running. */
 export const awake = (): string[] => [...jobs.keys()];
@@ -659,6 +671,7 @@ export async function resetMods(): Promise<void> {
   for (const id of [...jobs.keys()]) end(id);
   surfaces = [];
   here = null;
+  under.clear();
   logs.clear();
   failures.clear();
   offering = NONE;

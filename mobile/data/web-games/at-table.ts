@@ -5,13 +5,17 @@ import { ApiError, getBaseUrl } from '@/data/api/client';
 import { getWebTable, heartbeatTable, isWebTable, joinWebTable, leaveTable, type WebTable } from '@/data/api/play';
 import { getCurrentUser } from '@/data/auth-store';
 import { connection } from '@/data/connection';
+import { onInstalled } from '@/data/creations/installed';
 import { decryptFromPeer, encryptForPeerOrFail, ensurePeerIdentityCurrent } from '@/data/crypto';
 import { refreshChatTables } from '@/data/play-chat';
+import { personIn } from '@/data/mods/ids';
 import { rememberPeople, whoIs } from '@/data/play-people';
 import { alsoAt } from '@/data/play-store';
 import { joinEvents } from '@/data/web-games/bridge';
-import { ownLine, sharedLine } from '@/data/web-games/line';
+import { ownLine, sharedLine, type LineEars } from '@/data/web-games/line';
 import type { RoomEnd, RoomEvent } from '@/data/web-games/room';
+import { roomMeter } from '@/data/web-games/room-meter';
+import { roughLine, type Rough } from '@/data/web-games/rough-line';
 import { tableSession, type Session, type SessionLook } from '@/data/web-games/session';
 import { myCard, smallPicture } from '@/data/web-games/shown';
 
@@ -36,7 +40,8 @@ const BEAT = 15_000;
 const REACH = 3000;
 
 let state: AtWebTable = NOWHERE;
-let at: { id: string; session: Session; own: boolean; stop: () => void } | null = null;
+type At = { id: string; session: Session; own: boolean; rough: ReturnType<typeof roughLine>; meter: ReturnType<typeof roomMeter>; stop: () => void };
+let at: At | null = null;
 let game: ((events: readonly RoomEvent[]) => void) | null = null;
 const listeners = new Set<() => void>();
 
@@ -80,6 +85,13 @@ export function startWebTable(table: WebTable, { opened = false, room }: { opene
   stop();
   const me = getCurrentUser()?.id ?? '';
   rememberPeople(table.people);
+  // They cost next to nothing, and whoever makes the game may open the tools at any moment.
+  const rough = roughLine();
+  const meter = roomMeter();
+  const metered = (hear: LineEars['heard']): LineEars['heard'] => (who, topic, bytes) => {
+    meter.in(bytes.length);
+    hear(who, topic, bytes);
+  };
   let queue: RoomEvent[] = [];
   let frame: ReturnType<typeof setTimeout> | undefined;
   const flush = () => {
@@ -93,7 +105,10 @@ export function startWebTable(table: WebTable, { opened = false, room }: { opene
     me,
     opened,
     everybody: table.origin === 'live',
-    line: (ears) => (room ? sharedLine(room, ears) : ownLine(table.id, ears)),
+    line: rough.over((ears) => {
+      const line = room ? sharedLine(room, { ...ears, heard: metered(ears.heard) }) : ownLine(table.id, { ...ears, heard: metered(ears.heard) });
+      return { ...line, send: (topic, bytes, how) => (meter.out(bytes.length), line.send(topic, bytes, how)) };
+    }),
     sealTo: async (who, text) => {
       const { username } = whoIs(who, state.table?.people ?? []);
       // One who installed the app again has another key, and what is sealed for the old one opens for nobody.
@@ -104,6 +119,7 @@ export function startWebTable(table: WebTable, { opened = false, room }: { opene
     card: () => myCard(table.web.id),
     picture: smallPicture,
     tell: (events) => {
+      for (const e of events) if (e[0] === 'msg') meter.heard(e[1], e[2]);
       queue.push(...events);
       frame ??= setTimeout(flush, FRAME);
     },
@@ -117,11 +133,21 @@ export function startWebTable(table: WebTable, { opened = false, room }: { opene
   const tick = setInterval(session.tick, TICK);
   // A call and a live say by themselves who is there (data/play-place.ts).
   const beat = room ? undefined : setInterval(() => void beatOnce(table.id), BEAT);
+  // In a call the room is there before the person says yes to the game, and a name can be changed in the middle of one.
+  const cardNow = () => JSON.stringify(myCard(table.web.id));
+  let card = cardNow();
+  const unwatch = onInstalled(() => {
+    if (card === (card = cardNow())) return;
+    session.shown();
+  });
   at = {
     id: table.id,
     session,
     own: !room,
+    rough,
+    meter,
     stop: () => {
+      unwatch();
       clearInterval(tick);
       clearInterval(beat);
       clearTimeout(frame);
@@ -211,15 +237,25 @@ export function gameInRoom(hear: (events: readonly RoomEvent[]) => void) {
   return {
     join: () => at?.session.join(),
     part: () => at?.session.part(),
-    do: (ops: unknown) => at?.session.do(ops),
+    do: (ops: unknown) => {
+      if (!at) return;
+      at.meter.did(personIn(state.table!.web.id, getCurrentUser()?.id ?? ''), ops);
+      at.session.do(ops);
+    },
     remind: () => at?.session.remind(),
-    /** The name or the picture that goes with this game changed. */
-    shown: () => at?.session.shown(),
     gone: () => {
       if (game === hear) game = null;
     },
   };
 }
+
+/** The room as this phone has it, for the tools of whoever makes the game. Null when it is in none. */
+export const roomSight = (game: string) =>
+  at && state.table?.web.id === game && !state.ended ? { ...at.session.sight(), ...at.meter.read(), how: at.rough.how } : null;
+export type RoomSight = NonNullable<ReturnType<typeof roomSight>>;
+/** Makes the network of this phone worse, or as it is. Only the room of the game feels it. */
+export const roughen = (how: Rough): void => at?.rough.set(how);
+export const clearWords = (): void => at?.meter.clear();
 
 /** Sign-out. */
 export function resetWebTable(): void {

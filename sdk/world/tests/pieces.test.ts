@@ -1,0 +1,177 @@
+import { expect, setDefaultTimeout, test } from 'bun:test';
+import type { BufferAttribute } from 'three';
+import { readWorld } from '../src/format';
+import { BOTTOMS, FACES, HAIRS, lookFor, readLook, SHOES, TOPS, WEARS, writeLook } from '../src/look';
+import type { Chosen, Made, Option, Piece, Solid } from '../src/piece';
+import { PIECES } from '../src/pieces/index';
+import { makeBody } from '../src/seen/body';
+import { fewer } from '../src/seen/fewer';
+
+// Every piece is made here with every option that it has, and a busy machine takes its time.
+setDefaultTimeout(120_000);
+
+const all = Object.values(PIECES);
+const plain = (p: Piece): Chosen => Object.fromEntries(Object.entries(p.options ?? {}).map(([k, o]) => [k, o.start]));
+/** Each option at its ends, one at a time. */
+function* chosen(p: Piece): Generator<Chosen> {
+  yield plain(p);
+  for (const [k, o] of Object.entries(p.options ?? {}) as [string, Option][]) {
+    const values = o.kind === 'number' ? [o.min, o.max] : o.kind === 'one' ? o.of.map((x) => x.id) : o.kind === 'yes' ? [true, false] : ['', 'ÁGUA 24H! ção', 'W'.repeat(o.most)];
+    for (const v of values) yield { ...plain(p), [k]: v };
+  }
+}
+function bounds(made: Made) {
+  const [lo, hi] = [
+    [1e9, 1e9, 1e9],
+    [-1e9, -1e9, -1e9],
+  ];
+  for (const { shape } of made.parts) {
+    const p = shape.getAttribute('position').array;
+    for (let i = 0; i < p.length; i++) {
+      lo[i % 3] = Math.min(lo[i % 3], p[i]);
+      hi[i % 3] = Math.max(hi[i % 3], p[i]);
+    }
+  }
+  return { lo, hi };
+}
+const triangles = (made: Made) => made.parts.reduce((n, p) => n + p.shape.getIndex()!.count / 3, 0);
+
+test('there are more than a hundred pieces, each with an id of its own and names in both languages', () => {
+  expect(all.length).toBeGreaterThan(100);
+  for (const [id, p] of Object.entries(PIECES)) {
+    expect(p.id).toBe(id);
+    expect(id).toMatch(/^[a-z]+(\.[a-z]+)?$/);
+    for (const name of [p.name.pt, p.name.en]) expect(name.trim().length).toBeGreaterThan(1);
+    expect(p.words?.split(' ').length ?? 0).toBeGreaterThan(3);
+    expect(p.size.every((v) => v > 0)).toBe(true);
+  }
+  expect(new Set(all.map((p) => p.name.pt)).size).toBe(all.length);
+  expect(new Set(all.map((p) => p.name.en)).size).toBe(all.length);
+});
+
+test('every piece can be made with every option, near and far, and all of its numbers are numbers', () => {
+  for (const p of all)
+    for (const c of chosen(p))
+      for (const detail of [1, 0] as const) {
+        const made = p.make(c, detail);
+        const what = `${p.id} ${JSON.stringify(c)} ${detail}`;
+        expect(made.parts.length, what).toBeGreaterThan(0);
+        for (const { shape } of made.parts) {
+          const points = shape.getAttribute('position');
+          expect(points.array.every(Number.isFinite), what).toBe(true);
+          expect((shape.getIndex() as BufferAttribute).array.every((i) => i < points.count), what).toBe(true);
+          for (const name of ['normal', 'color', 'more']) expect(shape.getAttribute(name).count, `${what} ${name}`).toBe(points.count);
+        }
+      }
+});
+
+test('from far away every piece has fewer triangles, and none is heavier than it may be', () => {
+  for (const p of all) {
+    const [near, far] = [triangles(p.make(plain(p), 1)), triangles(p.make(plain(p), 0))];
+    expect(far, p.id).toBeLessThanOrEqual(near);
+    expect(near, p.id).toBeLessThan(12000);
+    expect(far, p.id).toBeLessThan(5500);
+  }
+});
+
+test('a piece is as large as it says', () => {
+  // These go down into the ground, and are measured from there up.
+  const deep = ['rock.arch', 'waterfall', 'post.wires'];
+  for (const p of all) {
+    // Of a gust there are only the places of its mist, and it is as large as where it blows.
+    if (p.id === 'gust') continue;
+    const { lo, hi } = bounds(p.make(plain(p), 1));
+    // What hangs or floats is measured whole, and what stands from the ground.
+    const low = (lo[1] < -0.6 && !deep.includes(p.id)) || hi[1] <= 0.1 ? lo[1] : 0;
+    [hi[0] - lo[0], hi[1] - low, hi[2] - lo[2]].forEach((v, k) => expect(Math.abs(v - p.size[k]), `${p.id} ${'xyz'[k]} is ${v.toFixed(2)}`).toBeLessThan(Math.max(0.2, p.size[k] * 0.1)));
+  }
+});
+
+/** The outermost places of something solid, as far as this test needs them. */
+function reach(s: Solid): number[][] {
+  if (s.kind === 'hull' || s.kind === 'mesh') return Array.from({ length: s.points.length / 3 }, (_, i) => [s.points[i * 3], s.points[i * 3 + 1], s.points[i * 3 + 2]]);
+  const [x, y, z] = s.at ?? [0, 0, 0];
+  if (s.kind === 'ball') return [[x, y + s.r, z], [x, y - s.r, z], [x + s.r, y, z], [x - s.r, y, z], [x, y, z + s.r], [x, y, z - s.r]];
+  if (s.kind === 'box') return [[x, y, z]];
+  return s.kind === 'post' && s.tilt ? [[x, y, z]] : [[x, y, z], [x, y + s.high, z]];
+}
+test('what can be touched is where the piece is seen', () => {
+  for (const p of all)
+    for (const c of chosen(p)) {
+      const made = p.make(c, 1);
+      const { lo, hi } = bounds(made);
+      for (const s of made.solid)
+        for (const at of reach(s))
+          at.forEach((v, k) => {
+            expect(Number.isFinite(v), p.id).toBe(true);
+            expect(v, `${p.id} ${s.kind} ${'xyz'[k]}`).toBeGreaterThan(lo[k] - 0.6);
+            expect(v, `${p.id} ${s.kind} ${'xyz'[k]}`).toBeLessThan(hi[k] + 0.6);
+          });
+    }
+});
+
+test('what a piece does from the beginning is what a world may write', () => {
+  const things = all.map((p, i) => ({ id: `t${i}`, piece: p.id, at: [0, 0, 0], ...(p.does ? { does: p.does } : {}) }));
+  const { findings } = readWorld(JSON.stringify({ format: 'zwo.world', version: 1, name: 'Tudo', things }), PIECES);
+  // A door, a button and a portal each wait for a name that only whoever builds can give them.
+  const odd = findings.filter((f) => !/"(button\.floor|portal)"|does\.(send|button)/.test(`${f.path} ${f.message.en}`));
+  expect(odd.map((f) => `${f.rule} ${f.path} ${f.message.en}`)).toEqual([]);
+});
+
+test('whoever sits or drives has a place for it', () => {
+  for (const p of all) {
+    if (!p.does || !('rides' in p.does)) continue;
+    const { seats, kind } = p.does.rides as { seats: number; kind: string };
+    const spots = p.make(plain(p), 1).spots ?? {};
+    const places = Object.keys(spots).filter((k) => k === 'driver' || k === 'hold' || k.startsWith('seat'));
+    expect(places.length, p.id).toBe(seats);
+    expect(places, p.id).toContain(kind === 'kite' ? 'hold' : 'driver');
+  }
+});
+
+test('with fewer points a thing is still where it was, and as large', () => {
+  for (const p of all) {
+    const far = p.make(plain(p), 0);
+    for (const { shape } of far.parts) {
+      if (shape.getAttribute('cut')) continue;
+      shape.computeBoundingSphere();
+      const r = shape.boundingSphere!.radius;
+      const few = fewer(shape, r * 0.1);
+      expect(few.getIndex()!.count, p.id).toBeLessThanOrEqual(shape.getIndex()!.count);
+      if (!few.getIndex()!.count) continue;
+      few.computeBoundingSphere();
+      expect(Math.abs(few.boundingSphere!.radius - r), p.id).toBeLessThan(r * 0.25);
+      expect(few.getAttribute('position').array.every(Number.isFinite), p.id).toBe(true);
+    }
+  }
+});
+
+test('a look is written in a few letters and comes back the same', () => {
+  for (let k = 0; k < 200; k++) {
+    const look = lookFor(`somebody ${k}`);
+    const text = writeLook(look);
+    expect(text.length).toBeLessThan(60);
+    expect(readLook(text)).toEqual(look);
+    expect(lookFor(`somebody ${k}`)).toEqual(look);
+  }
+  for (const odd of ['', 'x', null, 7, '1.s99h99', '1.s2h3k1f0t2b1o0w0.zzz.FFB90F', '9'.repeat(5000)]) {
+    const look = readLook(odd);
+    expect(readLook(writeLook(look))).toEqual(look);
+  }
+});
+
+test('every body fits in the room that it is given, whatever it wears', () => {
+  const lists = { hair: HAIRS, top: TOPS, bottom: BOTTOMS, shoes: SHOES, wear: WEARS, face: FACES };
+  const plainLook = readLook('');
+  for (const [part, list] of Object.entries(lists))
+    list.forEach((_, i) => {
+      const look = { ...plainLook, [part]: i };
+      for (const detail of [1, 0] as const) {
+        const g = makeBody(look, detail);
+        const what = `${part} ${i} ${detail}`;
+        expect(g.getAttribute('position').array.every(Number.isFinite), what).toBe(true);
+        expect(g.getAttribute('position').count, what).toBeLessThanOrEqual(detail ? 7200 : 2400);
+        expect(g.getIndex()!.count, what).toBeLessThanOrEqual(detail ? 40500 : 13500);
+      }
+    });
+});

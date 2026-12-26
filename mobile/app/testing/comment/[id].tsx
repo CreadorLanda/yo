@@ -16,9 +16,9 @@ import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { ApiError } from '@/data/api/client';
 import { sendFeedback } from '@/data/api/testing';
-import { installed } from '@/data/creations/installed';
+import { installedUnder } from '@/data/creations/installed';
 import { dropShot, shotOf } from '@/data/creations/shot';
-import type { Trial } from '@/data/creations/testing-model';
+import { buildTested, type Trial } from '@/data/creations/testing-model';
 import { phoneParts, thisPhone } from '@/data/this-phone';
 import { showToast } from '@/data/toast-store';
 import { useTest } from '@/hooks/use-testing';
@@ -36,12 +36,12 @@ export default function CommentScreen() {
   if (!test.value) {
     return <PlainScreen title={t('testing.comment')}><AskedNote state={test.state} again={() => void test.again()} title={t('testing.over_title')} body={t('testing.over_body')} /></PlainScreen>;
   }
-  return <Writes trial={test.value} build={installed(id)?.build} />;
+  return <Writes trial={test.value} build={buildTested(test.value, installedUnder(id))} />;
 }
 
 type Picture = { uri: string; /** It goes with the comment: they looked at it and said so, or chose it themselves. */ goes: boolean; seen: boolean };
 
-function Writes({ trial, build }: { trial: Trial; build?: string }) {
+function Writes({ trial, build }: { trial: Trial; build: string }) {
   const c = useTable();
   const { item } = trial;
   const [text, setText] = useState('');
@@ -60,7 +60,7 @@ function Writes({ trial, build }: { trial: Trial; build?: string }) {
     try {
       const form = new FormData();
       form.append('text', text.trim());
-      form.append('build', build ?? trial.build);
+      form.append('build', build);
       form.append('device', JSON.stringify(phoneParts()));
       if (picture?.goes) await joinPicture(form, picture.uri);
       await sendFeedback(item.id, form);

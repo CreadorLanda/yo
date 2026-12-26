@@ -1,5 +1,6 @@
 import type { Placed } from '@/data/mods/host';
-import { beginning, told, unanswered, writeAsk, writeStates, type Opened, type SharedLog, type Worked } from '@/data/mods/shared-log';
+import { bytesOf } from '@/data/mods/bytes';
+import { answers, beginning, told, unanswered, writeAsk, writeStates, type Opened, type SharedLog, type Worked } from '@/data/mods/shared-log';
 
 /**
  * How one mod, on this phone, follows what a chat shares (docs/tech/creators.md, 7.4).
@@ -14,7 +15,7 @@ export type FollowDoors = {
   id: string;
   /** Whoever is signed in. */
   me: string;
-  log: Pick<SharedLog, 'load' | 'sync' | 'of' | 'begins' | 'upto' | 'shut' | 'awaits' | 'tell'>;
+  log: Pick<SharedLog, 'load' | 'sync' | 'of' | 'begins' | 'lost' | 'now' | 'upto' | 'shut' | 'awaits' | 'tell'>;
   read: () => Promise<Worked | null>;
   /** Null: what was kept is of no use any more. */
   save: (it: Worked | null) => void;
@@ -42,14 +43,21 @@ export type Following = {
   whole: () => boolean;
 };
 
-/** An answer goes in one entry, and those have an end. */
+/** An answer goes in one entry, and those have an end. In bytes. */
 const TOLD_MOST = 44 * 1024;
 const ASKS_EVERY = 60_000;
-/** After this long without an answer the question is written again: whoever has it may have looked away. */
-const ASKS_AGAIN = 24 * 3600_000;
+/**
+ * After this long without an answer, whoever asked tells the best that they have, and all go on from there. Somebody who has
+ * it all and comes back later says so, and then everybody goes on from that instead.
+ */
+const NOBODY = 10 * 60_000;
 const ANSWERS_EVERY = 20_000;
+/** Whoever is missing something lets the others speak first. */
+const WEAK_WAITS = 20_000;
 /** For the mod to hand over what it has. */
 const HANDS_OVER = 400;
+/** After so many entries, of any mod, it hands over: the log lets go of old ones, and what they did has to be kept by then. */
+const HANDS_EVERY = 500;
 
 export function follow(d: FollowDoors): Following {
   const now = d.now ?? Date.now;
@@ -66,6 +74,10 @@ export function follow(d: FollowDoors): Following {
   let round = 0;
   let asking = false;
   let askedAt = -Infinity;
+  let waiting = false;
+  let handedAt = 0;
+  /** What the mod worked out while something was missing. */
+  let best: Worked | null = null;
   let answering = false;
   let answeredAt = -Infinity;
   let warned = false;
@@ -73,15 +85,15 @@ export function follow(d: FollowDoors): Following {
   const own = (): Opened[] => d.log.of(d.id);
   /** What everything that this phone has can be done on top of, or null when something before it is missing. */
   function base(): Worked | null {
-    const before = d.log.begins() - 1;
+    const least = Math.max(d.log.begins() - 1, d.log.lost(d.id));
     // One that it was worked out without may have opened since, also while this mod was resting.
     if (kept?.without?.length && own().some((it) => it.entry && kept!.without!.includes(it.seq))) {
       kept = null;
       d.save(null);
     }
-    if (kept && kept.upto >= before) return kept;
-    if (before === 0) return { upto: 0, states: {} };
-    return told(own(), d.me, before);
+    const mine = kept && kept.upto >= least ? kept : least === 0 ? { upto: 0, states: {} } : null;
+    if (mine && !mine.partial) return mine;
+    return told(own(), d.me, least, false) ?? mine ?? told(own(), d.me, least, true);
   }
   /** The mod may be further than what was kept of it, and what it has is as good. */
   const holds = (): boolean => whole && d.log.begins() - 1 <= reached;
@@ -90,6 +102,7 @@ export function follow(d: FollowDoors): Following {
     whole = true;
     reached = d.log.upto();
     stands = from;
+    best = null;
     if (from !== kept && from.upto > 0) {
       kept = from;
       d.save(from);
@@ -104,12 +117,27 @@ export function follow(d: FollowDoors): Following {
     return next ? next.seq - 1 : Math.max(upto, d.log.upto());
   }
 
+  /** Those that did not open and are not in what the mod has. */
+  const without = (upto: number): number[] => [...(stands.without ?? []), ...d.log.shut().filter((seq) => seq > stands.upto && seq <= upto)];
+  /** What this phone has is not all that there was. */
+  const isWeak = (): boolean => !!stands.partial || without(d.log.upto()).length > 0;
+
   function ask(): void {
-    if (asking || now() - askedAt < ASKS_EVERY || !d.mayWrite()) return;
+    if (asking || !d.mayWrite()) return;
     const list = own();
     const last = list.findLast((it) => it.asks && it.by === d.me);
-    const waits = last && !list.some((it) => it.states && it.seq > last.seq);
-    if (waits && now() - last.at < ASKS_AGAIN) return;
+    // One that was answered, or may have been in what is missing here, is of no use any more.
+    if (last && last.seq >= d.log.begins() && !list.some((it) => it.seq > last.seq && answers(it, last.seq))) {
+      const left = last.at + NOBODY - d.log.now();
+      if (left <= 0) return tellBest();
+      if (waiting) return;
+      waiting = true;
+      return d.later(() => {
+        waiting = false;
+        if (!whole) settle();
+      }, left + 1000 + luck() * 30_000);
+    }
+    if (now() - askedAt < ASKS_EVERY) return;
     asking = true;
     askedAt = now();
     void d.log
@@ -122,29 +150,42 @@ export function follow(d: FollowDoors): Following {
       });
   }
 
+  /** Nobody who has it all is there any more. It comes back as an answer to the question of this phone, and of everybody who asks. */
+  function tellBest(): void {
+    if (now() - answeredAt < ANSWERS_EVERY) return;
+    answeredAt = now();
+    d.handOver();
+    d.later(() => {
+      if (whole || !d.mayWrite()) return;
+      const upto = Math.max(d.log.begins() - 1, covers(best?.upto ?? 0));
+      const words = writeStates(d.id, { upto, states: best?.states ?? {}, partial: true });
+      if (bytesOf(words) <= TOLD_MOST) d.log.tell(words).catch(() => {});
+    }, HANDS_OVER);
+  }
+
   /** One phone answers, whichever is first: each one waits a little, and says nothing if somebody else already did. */
   function answer(): void {
     if (answering) return;
     answering = true;
     d.later(
       () => {
-        if (!whole || !unanswered(own(), d.me)) return void (answering = false);
+        if (!whole || !unanswered(own(), isWeak())) return void (answering = false);
         d.handOver();
         d.later(() => {
           answering = false;
-          const question = unanswered(own(), d.me);
+          const question = unanswered(own(), isWeak());
           if (!whole || !question || !d.mayWrite() || d.log.awaits()) return;
-          const is = kept ?? (d.log.begins() === 1 && !own().some((it) => it.entry) ? { upto: 0, states: {} } : null);
+          const is = kept ?? (stands.upto === 0 && !own().some((it) => it.entry) ? stands : null);
           const upto = is ? covers(is.upto) : 0;
           // It did not hand over in time.
           if (!is || upto < question - 1) return answer();
-          const words = writeStates(d.id, upto, is.states);
-          if (words.length > TOLD_MOST) return;
+          const words = writeStates(d.id, { upto, states: is.states, ...(isWeak() ? { partial: true } : {}) });
+          if (bytesOf(words) > TOLD_MOST) return;
           answeredAt = now();
           d.log.tell(words).catch(() => {});
         }, HANDS_OVER);
       },
-      Math.max(0, answeredAt + ANSWERS_EVERY - now()) + 800 + luck() * 4000,
+      Math.max(0, answeredAt + ANSWERS_EVERY - now()) + (isWeak() ? WEAK_WAITS : 0) + 800 + luck() * 4000,
     );
   }
 
@@ -158,7 +199,7 @@ export function follow(d: FollowDoors): Following {
     }
     if (!whole) return ask();
     reached = d.log.upto();
-    if (unanswered(own(), d.me)) answer();
+    if (unanswered(own(), isWeak())) answer();
   }
 
   return {
@@ -178,6 +219,8 @@ export function follow(d: FollowDoors): Following {
       const mine = list.filter((it) => it.id === d.id);
       // What the mod has was worked out without them. What somebody told this phone was not.
       if (opened && mine.some((it) => it.seq > stands.upto || stands.without?.includes(it.seq))) whole = false;
+      // Somebody who has it all is back.
+      if (stands.partial && mine.some((it) => it.states && !it.states.partial)) whole = false;
       if (!holds()) {
         whole = false;
         const from = base();
@@ -190,17 +233,21 @@ export function follow(d: FollowDoors): Following {
         if (placed.length) d.give(placed);
       }
       if (whole && mine.some((it) => it.asks)) answer();
+      if (d.log.upto() - handedAt < HANDS_EVERY) return;
+      handedAt = d.log.upto();
+      d.handOver();
     },
     settle,
     keep(it, of) {
       // What it says may be from before it was given something else.
-      if (!whole || of !== round || !(sure || kept)) return;
+      if (of !== round) return;
       const upto = covers(it.upto);
-      if (kept && upto <= kept.upto) return;
-      const without = [...(stands.without ?? []), ...d.log.shut().filter((seq) => seq > stands.upto && seq <= upto)];
-      kept = { upto, states: it.states, ...(without.length ? { without } : {}) };
+      if (!whole) return void (best = { upto, states: it.states });
+      if (!(sure || kept) || (kept && upto <= kept.upto)) return;
+      const missing = without(upto);
+      kept = { upto, states: it.states, ...(missing.length ? { without: missing } : {}), ...(stands.partial ? { partial: true } : {}) };
       d.save(kept);
-      if (warned || writeStates(d.id, upto, it.states).length <= TOLD_MOST) return;
+      if (warned || bytesOf(writeStates(d.id, kept)) <= TOLD_MOST) return;
       warned = true;
       d.warn('What is shared here is larger than 44 KB, so whoever comes to the chat later cannot be told how things are. Keep less in it.');
     },

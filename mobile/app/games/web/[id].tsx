@@ -1,19 +1,23 @@
 import { useIsFocused } from '@react-navigation/native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { WebGameStage } from '@/components/web-games/stage';
 import { PlayColors } from '@/constants/theme';
+import { getWebTableCard } from '@/data/api/play';
 import { haveCreation, sayCannot } from '@/data/creations/flow';
-import { changeInstalled } from '@/data/creations/installed';
+import { changeInstalled, installed, useInstalled } from '@/data/creations/installed';
 import { isHouse } from '@/data/creations/model';
 import { useStop } from '@/data/creations/running';
+import { useTestTools } from '@/hooks/use-test-tools';
 import { useWatchedGame } from '@/hooks/use-watched-game';
 import { holdOpen, lookForUpdate } from '@/data/creations/updates';
+import { appAlert } from '@/data/dialog-store';
 import { useGameBridge } from '@/data/game-bridge';
 import { showToast } from '@/data/toast-store';
 import { loadWebGames, openedWith, useWebGames, webGame } from '@/data/web-games/store';
+import { gameOfTable } from '@/data/web-games/table-game';
 import { t } from '@/i18n';
 
 /**
@@ -42,6 +46,11 @@ export default function WebGameScreen() {
   const [enter] = useState(() => (table ? { id: table, watch: watch === '1' } : undefined));
   const focused = useIsFocused();
   const stranded = !!chat && !bridge && focused;
+  // It is to close. A call or another page may be over it, and what goes back then is that one: it waits for its turn.
+  const [closes, setCloses] = useState(false);
+  useEffect(() => {
+    if (closes && focused) leave();
+  }, [closes, focused]);
 
   useEffect(() => {
     if (stranded) router.replace(`/chat/${chat}?game=web:${id}${table ? `&table=${table}` : ''}`);
@@ -54,20 +63,35 @@ export default function WebGameScreen() {
     return holdOpen(id);
   }, [ours, id]);
   const stop = useStop(id);
-  const why = stop?.why === 'off' ? 'off' : stop?.why === 'age' ? 'age' : stop ? 'expired' : null;
+  const why = stop?.why === 'ended' ? 'expired' : (stop?.why ?? null);
   const reason = stop?.why === 'off' ? stop.reason : undefined;
-  const name = game?.name ?? id;
+  const name = game?.name ?? installed(id)?.name ?? id;
   useEffect(() => {
     if (!why) return;
-    sayCannot(name, why, reason);
-    leave();
+    // Its creator has the tests off on this phone: nothing is over, and they are told where to turn them on.
+    if (why === 'tests') appAlert(t('creations.state_tests'), t('creations.stop_tests'));
+    else sayCannot(name, why, reason);
+    setCloses(true);
   }, [why, reason, name]);
+  // Taken away while it is open: its test is over, or it was removed or blocked.
+  const it = useInstalled(id);
+  const here = !!it;
+  const had = useRef(here);
+  useEffect(() => {
+    if (had.current && !here && !ours) setCloses(true);
+    had.current = here;
+  }, [here, ours]);
+  // Whoever was taken out of a test hears of it when they open it, and not tomorrow.
+  const tested = it?.channel === 'beta' && !it.over;
+  useEffect(() => {
+    if (tested) void lookForUpdate(id).catch(() => {});
+  }, [tested, id]);
   useEffect(() => {
     if (ours || webGame(id)) return;
-    void haveCreation(id, id).then((it) => {
-      if (!it) leave();
-    });
-  }, [ours, id]);
+    // At a table it is the version of the table that opens, which may be one under test.
+    const its = table ? getWebTableCard(table).then(({ web }) => gameOfTable(web), () => null) : haveCreation(id, id).then(() => webGame(id) ?? null);
+    void its.then((g) => (g ? setGame(g) : setCloses(true)));
+  }, [ours, id, table]);
   useEffect(() => {
     if (!ours) return;
     // From a link to a game that is not there, or with no network to ask.
@@ -75,11 +99,12 @@ export default function WebGameScreen() {
     void loadWebGames().then(() => {
       if (had || webGame(id)) return;
       showToast(t('webgames.no_network'), 'error');
-      leave();
+      setCloses(true);
     });
   }, [ours, id]);
 
   const watched = useWatchedGame(ours ? null : id);
+  useTestTools(ours ? null : id);
   const renew = async () => {
     await (ours ? loadWebGames({ now: true }) : lookForUpdate(id));
     const now = webGame(id);

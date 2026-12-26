@@ -938,13 +938,16 @@ func (p playPages) WebGame(ctx context.Context, user uuid.UUID, id, build string
 		at = &b
 	}
 	g, err := p.made.Game(ctx, user, id, at)
+	if errors.Is(err, creators.ErrNotTesting) {
+		return play.Web{}, play.ErrTestOnly
+	}
 	if errors.Is(err, creators.ErrNotFound) || err == nil && !g.Rooms {
 		return play.Web{}, engine.ErrUnknownGame
 	}
 	if err != nil {
 		return play.Web{}, err
 	}
-	return play.Web{Build: g.Build.String(), Name: g.Name, Seats: g.Players.Max}, nil
+	return play.Web{Build: g.Build.String(), Name: g.Name, Seats: g.Players.Max, Channel: string(g.Channel), By: g.By}, nil
 }
 
 // playSFU keeps a nil *Room a nil interface, as roomSFU does.

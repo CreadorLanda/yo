@@ -17,7 +17,9 @@ function useMarks(): Partial<Record<Tab, 'error' | 'warning'>> {
 
 export function Panel() {
   const w = useWords();
-  const { tab: asked, panel, wide } = use(ui, (u) => u);
+  const { tab: asked, panel: beside, aside, wide, place } = use(ui, (u) => u);
+  const worlds = use(host, (h) => h.worlds.length);
+  const panel = place === 'world' && worlds ? aside : beside;
   const { tabs } = stage();
   // The one that was open may be of another kind of thing.
   const now = tabs.find((t) => t.id === asked) ?? tabs[0];

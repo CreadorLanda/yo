@@ -66,9 +66,9 @@ function Form({ me, onSaved }: { me: Me; onSaved: () => void }) {
       const { id } = await uploadMedia({ uri, mimeType: mimeType ?? 'image/jpeg' });
       await changeCreator({ avatar_media_id: id });
       onSaved();
-    } catch {
+    } catch (e) {
       setPicture(was);
-      showToast(t('gallery.failed'), 'error');
+      showToast(t(e instanceof ApiError && e.code === 'invalid_avatar' ? 'developer.picture_yours' : 'gallery.failed'), 'error', 5000);
     } finally {
       setSending(false);
     }
@@ -88,6 +88,7 @@ function Form({ me, onSaved }: { me: Me; onSaved: () => void }) {
       <TextField label={t('developer.site')} value={site} onChangeText={setSite} maxLength={200} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="exemplo.ao" error={wrongSite ? t('developer.site_wrong') : undefined} />
       <Card><ListRow icon="open-outline" title={t('developer.see_page')} onPress={() => router.push({ pathname: '/gallery/by/[handle]', params: { handle: me.handle } } as Href)} /></Card>
       {me.strikes ? <Text style={[Typography.callout, styles.middle, { color: c.text }]}>{t('developer.strikes', { count: me.strikes })}</Text> : null}
+      {me.strikes ? <View style={styles.way}><TableButton small label={t('developer.answer')} onPress={() => router.push('/developer/answer' as Href)} /></View> : null}
     </PlainScreen>
   );
 }
@@ -96,5 +97,6 @@ const styles = StyleSheet.create({
   head: { alignItems: 'center', gap: Spacing.sm },
   wait: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
   middle: { textAlign: 'center' },
+  way: { alignSelf: 'center' },
   pressed: { opacity: 0.7 },
 });

@@ -10,17 +10,18 @@ import { AskedNote, PlainScreen } from '@/components/gallery/plain-screen';
 import { ThreadNote } from '@/components/gallery/thread-note';
 import { TableButton } from '@/components/play/bits';
 import { useTable } from '@/components/play/table-theme';
+import { sayWrong } from '@/components/review/say-wrong';
 import { StaffGate } from '@/components/review/staff-gate';
 import { WordsSheet } from '@/components/review/words-sheet';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
-import { ApiError } from '@/data/api/client';
 import { REPORT_REASONS } from '@/data/api/creations';
 import { closeReport } from '@/data/api/staff';
 import type { Told } from '@/data/creations/review-model';
 import { sinceOf } from '@/data/creations/say';
 import { showToast } from '@/data/toast-store';
 import { useMore } from '@/hooks/use-more';
+import { useSheetFor } from '@/hooks/use-sheet-for';
 import { askReports, useReports } from '@/hooks/use-review';
 import { getLocale, t } from '@/i18n';
 
@@ -37,7 +38,7 @@ function Reports({ decides }: { decides: boolean }) {
   const { again } = asked;
   useFocusEffect(useCallback(() => void again(), [again]));
   const { busy, more } = useMore(asked, (next) => askReports(state, next));
-  const [answering, setAnswering] = useState<Told | null>(null);
+  const sheet = useSheetFor<Told>();
   return (
     <PlainScreen title={t('review.reports')} onRefresh={() => void again()}>
       <View style={styles.parts} accessibilityRole="radiogroup">
@@ -47,11 +48,11 @@ function Reports({ decides }: { decides: boolean }) {
         <ThreadNote how="empty" title={t(state === 'open' ? 'review.reports_none' : 'review.reports_closed_none')} body={state === 'open' ? t('review.reports_none_body') : undefined} />
       ) : (
         <>
-          {asked.value.items.map((it) => <One key={it.id} it={it} onAnswer={decides && !it.outcome ? () => setAnswering(it) : undefined} />)}
+          {asked.value.items.map((it) => <One key={it.id} it={it} onAnswer={decides && !it.outcome ? () => sheet.open(it) : undefined} />)}
           {asked.value.next ? <TableButton label={t('developer.more')} busy={busy} onPress={() => void more()} /> : null}
         </>
       )}
-      <AnswerSheet it={answering} onClose={() => setAnswering(null)} onDone={() => void again()} />
+      {sheet.it ? <AnswerSheet key={sheet.key} it={sheet.it} visible={sheet.visible} onClose={sheet.close} onDone={() => void again()} /> : null}
     </PlainScreen>
   );
 }
@@ -67,7 +68,7 @@ function One({ it, onAnswer }: { it: Told; onAnswer?: () => void }) {
         <CreationIcon uri={it.item?.icon} name={it.name} size={46} />
         <View style={styles.grow}>
           <Text style={[Typography.h3, { color: c.text }]} numberOfLines={1}>{it.name}</Text>
-          <Text style={[Typography.caption, { color: c.soft }]} numberOfLines={1}>{[it.by?.name, it.release].filter(Boolean).join(' · ')}</Text>
+          <Text style={[Typography.caption, { color: c.soft }]} numberOfLines={1}>{[it.gone ? t('review.maker_gone') : it.by?.name, it.release].filter(Boolean).join(' · ')}</Text>
         </View>
       </View>
       <View style={styles.said}>
@@ -84,7 +85,7 @@ function One({ it, onAnswer }: { it: Told; onAnswer?: () => void }) {
       ) : null}
       <View style={styles.ways}>
         {onAnswer ? <TableButton small tone="main" label={t('review.answer')} onPress={onAnswer} /> : null}
-        {it.build ? <TableButton small label={t('review.see')} onPress={() => router.push({ pathname: '/developer/review/[build]', params: { build: it.build } } as Href)} /> : null}
+        {it.build && !it.gone ? <TableButton small label={t('review.see')} onPress={() => router.push({ pathname: '/developer/review/[build]', params: { build: it.build } } as Href)} /> : null}
       </View>
     </View>
   );
@@ -92,35 +93,35 @@ function One({ it, onAnswer }: { it: Told; onAnswer?: () => void }) {
 
 const OUTCOMES = ['nothing', 'off', 'strike'] as const;
 
-function AnswerSheet({ it, onClose, onDone }: { it: Told | null; onClose: () => void; onDone: () => void }) {
+function AnswerSheet({ it, visible, onClose, onDone }: { it: Told; visible: boolean; onClose: () => void; onDone: () => void }) {
   const c = useTable();
   const [outcome, setOutcome] = useState<(typeof OUTCOMES)[number]>('nothing');
   return (
     <WordsSheet
-      visible={!!it}
+      visible={visible}
       danger={outcome !== 'nothing'}
       needed={outcome !== 'nothing'}
       title={t('review.answer_title')}
+      note={t('review.answer_about', { name: it.name, by: it.by?.name ?? t('review.nobody') })}
       hint={t('review.answer_note')}
       action={t('review.answer')}
       onClose={onClose}
       onDone={async (note) => {
-        if (!it) return false;
         try {
           await closeReport(it.id, { outcome, note });
           showToast(t('review.answered'), 'success');
-          setOutcome('nothing');
           onDone();
           return true;
         } catch (e) {
-          showToast(t(e instanceof ApiError && e.code === 'forbidden' ? 'review.not_yours' : 'gallery.failed'), 'error', 4200);
+          sayWrong(e, 'review.answered_already');
           onDone();
           return false;
         }
       }}
     >
       <Card>
-        {OUTCOMES.map((o) => (
+        {/* There is nobody left to warn once its creator is gone. */}
+        {OUTCOMES.filter((o) => o !== 'strike' || !it.gone).map((o) => (
           <ListRow key={o} title={t(`review.answer_${o}`)} line={o === 'strike' ? t('review.answer_strike_hint') : undefined} onPress={() => setOutcome(o)}>
             <Ionicons name={o === outcome ? 'checkmark-circle' : 'ellipse-outline'} size={23} color={o === outcome ? c.band : c.soft} />
           </ListRow>

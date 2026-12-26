@@ -25,12 +25,14 @@ const (
 	noticeStrike   notice = "creator.strike"
 	noticeClosed   notice = "creator.closed"
 	noticeOpened   notice = "creator.opened"
+	noticeAnswered notice = "creator.answered"
 )
 
 var noticeKinds = map[notice]activityfeed.Kind{
 	noticeApproved: activityfeed.CreationApproved, noticeWaiting: activityfeed.CreationApproved, noticeRefused: activityfeed.CreationRefused,
 	noticeOff: activityfeed.CreationOff, noticeInvite: activityfeed.CreationTestInvite, noticeFeedback: activityfeed.CreationFeedback,
 	noticeError: activityfeed.CreationError, noticeStrike: activityfeed.CreatorStrike, noticeClosed: activityfeed.CreatorClosed, noticeOpened: activityfeed.CreatorOpened,
+	noticeAnswered: activityfeed.CreatorAnswered,
 }
 
 // The words of each. {name} is the creation, {by} its creator and {text} what was
@@ -46,6 +48,7 @@ var noticeWords = map[notice]struct{ title, body Words }{
 	noticeStrike:   {Words{PT: "Uma falta na tua conta de criador", EN: "A strike on your creator account"}, Words{PT: "{text} À terceira, a conta fecha.", EN: "{text} With the third, the account closes."}},
 	noticeClosed:   {Words{PT: "A tua conta de criador foi fechada", EN: "Your creator account was closed"}, Words{PT: "{text}", EN: "{text}"}},
 	noticeOpened:   {Words{PT: "A tua conta de criador está aberta outra vez", EN: "Your creator account is open again"}, Words{PT: "O que criaste voltou ao que era.", EN: "What you made is back as it was."}},
+	noticeAnswered: {Words{PT: "A equipa do Zwo respondeu-te", EN: "The Zwo team answered you"}, Words{PT: "{text}", EN: "{text}"}},
 }
 
 func noticeText(kind notice, locale, name, by, text string) (title, body string) {

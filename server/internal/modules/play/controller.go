@@ -78,7 +78,7 @@ func (c *Controller) DeleteMatch(ctx *gin.Context) {
 
 func (c *Controller) PostTable(ctx *gin.Context) {
 	var req struct {
-		Game   string     `json:"game" binding:"required"`
+		gameRequest
 		Access Access     `json:"access"`
 		ChatID *uuid.UUID `json:"chat_id"`
 	}
@@ -88,7 +88,7 @@ func (c *Controller) PostTable(ctx *gin.Context) {
 	if req.Access == "" {
 		req.Access = AccessFriends
 	}
-	t, err := c.svc.Open(ctx.Request.Context(), middleware.UserIDFrom(ctx), req.Game, req.Access, req.ChatID)
+	t, err := c.svc.OpenBuild(ctx.Request.Context(), middleware.UserIDFrom(ctx), req.Game, req.Build, req.Access, req.ChatID)
 	reply(ctx, t, err)
 }
 
@@ -118,13 +118,15 @@ func (c *Controller) GetPlace(ctx *gin.Context) {
 
 type gameRequest struct {
 	Game string `json:"game" binding:"required"`
+	// Build is the version on the screen of who asks. Without it, the one in the gallery.
+	Build string `json:"build" binding:"max=64"`
 }
 
 func (c *Controller) PostPlace(ctx *gin.Context) {
 	withTable(ctx, func(id, user uuid.UUID) {
 		var req gameRequest
 		if bind(ctx, &req) {
-			p, err := c.svc.OpenAt(ctx.Request.Context(), Origin(ctx.Param("kind")), id, user, req.Game)
+			p, err := c.svc.OpenBuildAt(ctx.Request.Context(), Origin(ctx.Param("kind")), id, user, req.Game, req.Build)
 			reply(ctx, p, err)
 		}
 	})
@@ -144,7 +146,7 @@ func (c *Controller) PostChat(ctx *gin.Context) {
 	withTable(ctx, func(id, user uuid.UUID) {
 		var req gameRequest
 		if bind(ctx, &req) {
-			t, opened, err := c.svc.Meet(ctx.Request.Context(), id, user, req.Game)
+			t, opened, err := c.svc.MeetBuild(ctx.Request.Context(), id, user, req.Game, req.Build)
 			reply(ctx, struct {
 				TableView
 				Opened bool `json:"opened"`
@@ -375,6 +377,7 @@ var statuses = []struct {
 	{ErrConsent, http.StatusForbidden},
 	{ErrFull, http.StatusConflict},
 	{ErrOldBuild, http.StatusConflict},
+	{ErrTestOnly, http.StatusForbidden},
 	{ErrNotEnough, http.StatusConflict},
 	{ErrPlaying, http.StatusConflict},
 	{ErrNotPlaying, http.StatusConflict},

@@ -138,6 +138,8 @@ func (s *Service) Home(ctx context.Context, user uuid.UUID) (Home, error) {
 	if err != nil {
 		return Home{}, err
 	}
+	// Somebody at a version under test is nobody else's news, and there is nothing to do about it here.
+	cards = slices.DeleteFunc(cards, func(c Card) bool { return c.Can == CanTesting })
 	h := Home{Tables: cards, Settings: settings}
 	if h.Current, h.currentWeb, err = s.repo.ReturnTo(ctx, user); err != nil {
 		return Home{}, err
@@ -170,7 +172,15 @@ func (s *Service) cards(ctx context.Context, user uuid.UUID, tables []Table) ([]
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, card(t, people[t.ID], st, user))
+		c := card(t, people[t.ID], st, user)
+		if c.Can != CanIn && c.Can != CanClosed {
+			if closed, err := s.closedTo(ctx, t, user); err != nil {
+				return nil, err
+			} else if closed {
+				c.Can = CanTesting
+			}
+		}
+		out = append(out, c)
 	}
 	return out, nil
 }
@@ -249,7 +259,13 @@ func (s *Service) PatchSettings(ctx context.Context, user uuid.UUID, p SettingsP
 
 // Open starts a table and tells the people who may want to know.
 func (s *Service) Open(ctx context.Context, user uuid.UUID, game string, access Access, chat *uuid.UUID) (TableView, error) {
-	web, err := s.openWeb(ctx, user, game, "")
+	return s.OpenBuild(ctx, user, game, "", access, chat)
+}
+
+// OpenBuild is the same for one version of a game that runs in a page: the one on
+// the screen of who opens it.
+func (s *Service) OpenBuild(ctx context.Context, user uuid.UUID, game, build string, access Access, chat *uuid.UUID) (TableView, error) {
+	web, err := s.openWeb(ctx, user, game, build)
 	if err != nil {
 		return TableView{}, err
 	}
@@ -476,7 +492,19 @@ func (s *Service) Invite(ctx context.Context, id, by uuid.UUID, users []uuid.UUI
 	if err != nil {
 		return err
 	}
-	invited, err := s.repo.Invite(ctx, id, by, users)
+	// Nobody is called to a door that will not open for them.
+	may := make([]uuid.UUID, 0, len(users))
+	for _, u := range users {
+		if closed, err := s.closedTo(ctx, tt.T, u); err != nil {
+			return err
+		} else if !closed {
+			may = append(may, u)
+		}
+	}
+	if len(may) == 0 {
+		return ErrTestOnly
+	}
+	invited, err := s.repo.Invite(ctx, id, by, may)
 	if err != nil {
 		return err
 	}

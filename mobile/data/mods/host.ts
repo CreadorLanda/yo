@@ -8,6 +8,7 @@
  * counted, and nothing opens, sends or asks by itself: only just after the person
  * touched something of the mod. Pure: what the app does is given to it (`Doors`).
  */
+import { bytesOf } from '@/data/mods/bytes';
 import type { Engine, EngineEars, EngineEnd, EngineScript } from '@/data/mods/engine/engine';
 import { makeTree, number, text, type Tree } from '@/data/mods/nodes';
 
@@ -153,6 +154,8 @@ const WHOLE_MOST = 1.2 * 1024 * 1024;
 /** What is kept goes to the disk this often, however often it changes. */
 const KEEPS_EVERY = 400;
 const LOSES_IN = 1000;
+/** Each action copies the whole state, and all of those of a piece have the time of one turn. */
+const ACTIONS_AT_ONCE = 100;
 /** An error, in letters. */
 const FAILED_MOST = 4000;
 /** One of what a chat shares goes in pieces of this, or a chat with much in it would not fit in one. */
@@ -464,7 +467,7 @@ export function startMod(mod: ModScript, runtime: string, start: Start, doors: D
         const { n: what, a: act, x, k } = e;
         if (typeof a !== 'string' || a !== here?.id || typeof what !== 'string' || typeof act !== 'string' || !Array.isArray(x) || typeof k !== 'string' || k.length > 40) return;
         const entry = { n: what.slice(0, 40), a: act.slice(0, 40), x, k };
-        const no = !here.canSend ? 'This person cannot write in this chat.' : !fits(entry, ENTRY_MOST) ? 'An action may carry up to 16 KB.' : !recent(SHARES_WITHIN) ? 'Nobody touched anything of this mod for two minutes, so it changes nothing that is shared.'
+        const no = !here.canSend ? 'This person cannot write in this chat.' : bytesOf(JSON.stringify(entry)) > ENTRY_MOST ? 'An action may carry up to 16 KB.' : !recent(SHARES_WITHIN) ? 'Nobody touched anything of this mod for two minutes, so it changes nothing that is shared.'
           : !shares() ? 'Too many actions: 30 at once, and then 2 a second. The last ones were left out.' : null;
         if (no) {
           log('warn', no);
@@ -505,11 +508,15 @@ export function startMod(mod: ModScript, runtime: string, start: Start, doors: D
 
   /** What was too large to be said at once, as far as it came. */
   let part = { id: 0, text: '' };
+  /** The one that was left out: what is still to come of it is not the beginning of another. */
+  let leftOut = 0;
   function whole(m: Record<string, unknown>): unknown {
     if (typeof m.id !== 'number' || typeof m.text !== 'string') return null;
+    if (m.id === leftOut) return null;
     if (part.id !== m.id) part = { id: m.id, text: '' };
     part.text += m.text;
     if (part.text.length > WHOLE_MOST) {
+      leftOut = m.id;
       part = { id: 0, text: '' };
       log('error', 'Something was larger than 1 MB, and was left out.');
       return null;
@@ -698,7 +705,7 @@ export function startMod(mod: ModScript, runtime: string, start: Start, doors: D
       };
       for (const it of all) {
         const much = JSON.stringify(it).length;
-        if (piece.length && size + much > PIECE) send();
+        if (piece.length && (size + much > PIECE || piece.length === ACTIONS_AT_ONCE)) send();
         piece.push(it);
         size += much;
       }

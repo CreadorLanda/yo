@@ -7,6 +7,7 @@ on:
       - 'sdk/create-zwo/**'
       - 'sdk/games/**'
       - 'sdk/mod/**'
+      - 'sdk/world/**'
       - 'mobile/constants/theme.ts'
       - 'mobile/data/web-games/**'
       - 'mobile/data/mods/**'
@@ -26,6 +27,7 @@ on:
       - 'sdk/create-zwo/**'
       - 'sdk/games/**'
       - 'sdk/mod/**'
+      - 'sdk/world/**'
       - 'mobile/constants/theme.ts'
       - 'mobile/data/web-games/**'
       - 'mobile/data/mods/**'
@@ -64,6 +66,8 @@ jobs:
         working-directory: sdk/games
       - run: bun install --frozen-lockfile
         working-directory: sdk/mod
+      - run: bun install --frozen-lockfile
+        working-directory: sdk/world
       - run: bun install --frozen-lockfile
         working-directory: sdk/cli
       - name: Build, types, tests, weight

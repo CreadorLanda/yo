@@ -28,7 +28,7 @@ Contacto: **creadorlanda@gmail.com**
 | **Resultados nos quadros de um jogo** | Os teus melhores, com o teu nome. Vê-os quem está na conversa de onde jogaste. Quem já tem uma conversa a dois contigo também, jogues de onde jogares, e escolhes se em vez disso os vê toda a gente, ou ninguém. |
 | **Testar para um criador** | Só se aceitares um convite para testar uma coisa. O criador vê o teu nome, a versão que tens, como correu (quantas vezes, quanto tempo, a que velocidade, em que tipo de telemóvel), os erros, e os comentários e imagens que enviares. Dizemos-te isto antes de aceitares, e sair acaba com ele. |
 | **O que um mod partilha numa conversa** | Um voto ou uma lista que toda a gente da conversa vê. É cifrado ponta a ponta como as mensagens: o servidor vê quem escreveu e quando, e não o quê, nem de que mod é. |
-| **Criar para os outros** | Se te tornares criador: o nome, o handle, a imagem e o texto que escolheres, que são públicos, tudo o que envias, e o nome que dás a cada computador por onde entras. Que conta está por trás de um criador não se diz a ninguém. |
+| **Criar para os outros** | Se te tornares criador: o nome, o handle, a imagem e o texto que escolheres, que são públicos, tudo o que envias, o nome que dás a cada computador por onde entras, e o que escreves à nossa equipa, que fica até um ano depois de respondermos. Que conta está por trás de um criador não se diz a ninguém. |
 | **Denúncias** | Quando denuncias uma conversa, as mensagens que escolheres são decifradas no teu telemóvel e enviadas como cópia à equipa de moderação, para as rever. |
 
 Não vendemos os teus dados, não mostramos publicidade e não usamos SDKs de análise ou de publicidade. A app não lê a lista de contactos do telemóvel.

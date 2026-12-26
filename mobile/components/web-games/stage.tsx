@@ -13,6 +13,7 @@ import { TestMark } from '@/components/creations/test-mark';
 import { clamp, coverFrame, letGo } from '@/components/motion/zoom';
 import { useZoomStage, type Stage } from '@/components/motion/zoom-stage';
 import { TableButton } from '@/components/play/bits';
+import { Request } from '@/components/play/table-sheets';
 import { Floating, useTable } from '@/components/play/table-theme';
 import { AboutGame } from '@/components/web-games/about-sheet';
 import { BrokenThread } from '@/components/web-games/broken-thread';
@@ -203,6 +204,12 @@ export function WebGameStage({ game, opened, door, at, chat, enter, onVersion, o
           </Animated.View>
           <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, over]}>
             <Strip name={game.name} mark={mark} sent={said} side={side} height={strip} edge={Math.max(safe.left, safe.right)} stage={stage} onClose={close} onLeave={() => setLeaving(true)} onAbout={() => setAbout(true)} />
+            {/* Somebody at the door, for whoever may open it. One at a time, and all of them in the sheet. */}
+            {side.table?.requests.length && !side.covered ? (
+              <Animated.View key={side.table.requests[0].user_id} entering={FadeInUp.duration(200)} exiting={FadeOut.duration(120)} style={[styles.asker, { top: strip + Spacing.sm }]} accessibilityLiveRegion="polite">
+                <Request table={side.table} asker={side.table.requests[0]} loose />
+              </Animated.View>
+            ) : null}
             {line.trouble ? (
               <TroubleCard name={game.name} by={game.by} trouble={line.trouble} alone={!chat} bottom={safe.bottom} onAgain={line.again} onClose={close} onTell={onTell} />
             ) : null}
@@ -381,6 +388,7 @@ const styles = StyleSheet.create({
   names: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, flexGrow: 1, flexShrink: 1 },
   name: { color: PlayColors.onScrim, flexShrink: 1 },
   pressed: { opacity: 0.7 },
+  asker: { position: 'absolute', left: Spacing.md, right: Spacing.md, maxWidth: 460, alignSelf: 'center' },
   trouble: { position: 'absolute', left: Spacing.md, right: Spacing.md, alignItems: 'center' },
   card: { padding: Spacing.xl, gap: Spacing.sm, width: '100%', maxWidth: 440 },
   ways: { gap: Spacing.sm, marginTop: Spacing.md },

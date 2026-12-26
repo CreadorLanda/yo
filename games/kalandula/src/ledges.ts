@@ -1,0 +1,30 @@
+import type { V3 } from '@zwosocial/world';
+
+/**
+ * Where the way up goes: seven ledges around the river, and between each two of them a stretch of 22 m that climbs 8. It
+ * begins on one side of the falls and ends on the other, at their top. The gorge is made around these numbers.
+ */
+export const LONG = 22;
+export const RISE = 8;
+export const STRETCHES = 6;
+/** How far a ledge goes from its middle, and how high the first one is. */
+export const LEDGE = 2.4;
+export const FIRST = 1.4;
+export const TOP = FIRST + RISE * STRETCHES;
+const STEP = (40 * Math.PI) / 180;
+/** From the middle of the gorge to a ledge. */
+export const AROUND = (LONG / 2 + LEDGE) / Math.sin(STEP / 2);
+
+/** The middle of a ledge. The falls are in the north, and the first ledge is 60 degrees to the west of them. */
+export function ledge(k: number): V3 {
+  const a = -STEP * (1.5 + k);
+  return [Math.sin(a) * AROUND, FIRST + RISE * k, -Math.cos(a) * AROUND];
+}
+
+/** Seconds that the river takes to get to the top. */
+export const LASTS = 150;
+/** How high the river is so many seconds after the start: it waits a little, and then it comes at one pace. */
+export function river(t: number): number {
+  if (t < 12) return -1 + (Math.max(0, t) / 12) * 1.4;
+  return 0.4 + ((Math.min(t, LASTS) - 12) / (LASTS - 12)) * (TOP + 0.4);
+}

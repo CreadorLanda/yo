@@ -286,7 +286,8 @@ export type PlayTable = {
   now: string;
 };
 
-export type PlayCan = 'in' | 'join' | 'ask' | 'pending' | 'declined' | 'full' | 'friends_only' | 'closed';
+/** `testing`: it is for a version under test, and this person is not in the test. */
+export type PlayCan = 'in' | 'join' | 'ask' | 'pending' | 'declined' | 'full' | 'testing' | 'friends_only' | 'closed';
 
 export type PlayCard = {
   id: string;
@@ -303,8 +304,8 @@ export type PlayCard = {
   created_at: string;
 };
 
-/** The game of a table when it runs in a page (#770), as the table began with it. */
-export type WebOfTable = { id: string; build: string; name: string; seats: number };
+/** The game of a table when it runs in a page (#770), as the table began with it. `channel` is of a version under test, and `by` who makes it. */
+export type WebOfTable = { id: string; build: string; name: string; seats: number; channel?: 'beta' | 'dev'; by?: string };
 /** A table for such a game. It never starts: whoever has a seat below its seats plays, and the others watch. */
 export type WebTable = Omit<PlayTable, 'game' | 'match' | 'options'> & { game: string; web: WebOfTable };
 export type WebTableCard = Omit<PlayCard, 'game'> & { game: string; web: WebOfTable };
@@ -356,7 +357,7 @@ export type PlayRanking = {
 
 export type PlayHome = {
   games: PlayGame[];
-  tables: PlayCard[];
+  tables: (PlayCard | WebTableCard)[];
   settings: PlaySettings;
   current?: string;
 };
@@ -377,7 +378,7 @@ const table = (id: string) => `/api/play/tables/${id}`;
 
 /** The games this server offers. One an installed app cannot draw may be held back. */
 export const offeredGames = () => api.get<{ games: string[] }>('/api/play/games');
-export const playHome = () => api.get<PlayHome>('/api/play/home');
+export const playHome = () => api.get<PlayHome>('/api/play/home?web=1');
 export const patchPlaySettings = (patch: Partial<PlaySettings>) =>
   api.patch<PlaySettings>('/api/play/settings', patch);
 export const setPlayFavorite = (game: GameId, on: boolean) =>
@@ -416,8 +417,8 @@ export const reportPerson = (id: string, user: string, reason: PlayReportReason,
 
 export const placeGame = (kind: PlaceKind, id: string) => api.get<PlayPlace>(`/api/play/places/${kind}/${id}?web=1`);
 /** `game`: one of ours, or `web:` and the id of one that runs in a page. */
-export const openAtPlace = (kind: PlaceKind, id: string, game: string) =>
-  api.post<PlayPlace>(`/api/play/places/${kind}/${id}?web=1`, { game });
+export const openAtPlace = (kind: PlaceKind, id: string, game: string, build?: string) =>
+  api.post<PlayPlace>(`/api/play/places/${kind}/${id}?web=1`, { game, build });
 /** Ends the game in a call or a live, for everyone in it. */
 export const closeTable = (id: string) => api.del<void>(table(id));
 
@@ -431,9 +432,10 @@ export const meetInChat = (chatId: string, game: GameId) =>
 const page = (id: string) => `web:${id}`;
 export const isWebTable = (t: object | null | undefined): t is { web: WebOfTable } => typeof (t as { web?: { id?: unknown } } | null | undefined)?.web?.id === 'string';
 
-export const openWebTable = (body: { id: string; access: TableAccess; chat_id?: string }) =>
-  api.post<WebTable>('/api/play/tables', { game: page(body.id), access: body.access, chat_id: body.chat_id });
-export const meetAtWebGame = (chatId: string, id: string) => api.post<WebTable & { opened?: boolean }>(`/api/play/chats/${chatId}`, { game: page(id) });
+/** `build`: the version on the screen, when it is not the one of the gallery. */
+export const openWebTable = (body: { id: string; build?: string; access: TableAccess; chat_id?: string }) =>
+  api.post<WebTable>('/api/play/tables', { game: page(body.id), build: body.build, access: body.access, chat_id: body.chat_id });
+export const meetAtWebGame = (chatId: string, id: string, build?: string) => api.post<WebTable & { opened?: boolean }>(`/api/play/chats/${chatId}`, { game: page(id), build });
 export const getWebTable = (id: string) => api.get<WebTable>(`${table(id)}?web=1`);
 export const getWebTableCard = (id: string) => api.get<WebTableCard>(`${table(id)}/card?web=1`);
 /** `watch`: without wanting a seat. */
