@@ -10,10 +10,7 @@ import (
 // slice is which part of a list is asked for: ?limit= with ?offset= or, as in the
 // app, with ?before= and what the last answer said was next.
 func slice(ctx *gin.Context) (Slice, bool) {
-	after, err := readMoment(ctx.Query("before"))
-	if err == nil && after != nil && uuid.Validate(after.id) != nil {
-		err = ErrInvalid
-	}
+	after, err := readMoment(ctx.Query("before"), isUUID)
 	if err != nil {
 		writeErr(ctx, err)
 		return Slice{}, false

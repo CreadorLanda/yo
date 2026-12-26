@@ -241,7 +241,7 @@ func (r *Repository) Scores(ctx context.Context, user uuid.UUID, id string, b cr
 		), listed AS (
 			SELECT * FROM placed ORDER BY place, created_at, user_id LIMIT $4
 		)
-		SELECT p.place, p.user_id, COALESCE(NULLIF(u.display_name, ''), u.username, ''), COALESCE(u.username, ''), `+contacts.Avatar("u", "$1::uuid")+`, p.score, p.created_at,
+		SELECT p.place, p.user_id, `+name("u")+`, `+username("u", "$1::uuid")+`, `+contacts.Avatar("u", "$1::uuid")+`, p.score, p.created_at,
 		       EXISTS (SELECT 1 FROM listed l WHERE l.user_id = p.user_id)
 		FROM placed p JOIN users u ON u.id = p.user_id
 		WHERE p.user_id = $1 OR p.user_id IN (SELECT user_id FROM listed)

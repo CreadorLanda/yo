@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import path from 'node:path';
 import { DIST } from '../places.ts';
@@ -13,6 +13,8 @@ const FILES: Record<string, [file: string, kind: string]> = {
   '/studio.js': ['studio.js', 'text/javascript; charset=utf-8'],
   '/studio.css': ['studio.css', 'text/css; charset=utf-8'],
 };
+/** The typefaces that a theme can ask for (studio/type.mjs). */
+const TYPE = /^\/(type\/[a-z0-9-]{1,40}\.woff2)$/;
 /** A picture of a phone goes up to be written in the project, and nothing is larger than that. */
 const ASKED_MOST = 24 * 1024 * 1024;
 
@@ -75,14 +77,15 @@ export class Host {
       this.ears.add(res);
       return void res.on('close', () => this.ears.delete(res));
     }
-    const file = FILES[at];
+    const type = TYPE.exec(at)?.[1];
+    const file = FILES[at] ?? (type && existsSync(path.join(DIST, 'studio', type)) ? [type, 'font/woff2'] : undefined);
     if (!file) return void res.writeHead(404).end();
     const frames = this.frames.join(' ');
     res.writeHead(200, {
       'content-type': file[1],
       'cache-control': 'no-store',
       'x-content-type-options': 'nosniff',
-      'content-security-policy': `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: ${frames}; connect-src 'self' ${frames}; frame-src ${frames}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+      'content-security-policy': `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: ${frames}; font-src 'self'; connect-src 'self' ${frames}; frame-src ${frames}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
     });
     res.end(readFileSync(path.join(DIST, 'studio', file[0])));
   }

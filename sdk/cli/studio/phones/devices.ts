@@ -30,7 +30,16 @@ export const DEVICE_IDS = Object.keys(DEVICES) as DeviceId[];
 /** The app's own strip, under the phone's (mobile/components/web-games/stage.tsx). */
 export const STRIP = 48;
 
-export type Screen = { w: number; h: number; dots: number; corner: number; safe: Sides; strip: number; insets: [number, number, number, number]; camera: { x: number; y: number; w: number; h: number } | null };
+export type Screen = {
+  w: number;
+  h: number;
+  dots: number;
+  corner: number;
+  safe: Sides;
+  strip: number;
+  insets: [number, number, number, number];
+  camera: { x: number; y: number; w: number; h: number } | null;
+};
 
 /** A phone as it is held. The insets are those the app tells a game: its strip is the app's, so it counts as taken. */
 export function screenOf(id: DeviceId, turned: boolean): Screen {

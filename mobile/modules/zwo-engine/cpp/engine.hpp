@@ -21,13 +21,13 @@ namespace zwo {
 enum class End {
   /** The app did not need it any more. */
   Stopped,
-  /** Something took longer than it may, or the script never rested. */
+  /** Something took longer than it may, the script never rested, or it said too much ("talk"). */
   Time,
   /** It called itself too deep. */
   Depth,
   /** The script could not be loaded. */
   Load,
-  /** There was no memory for a box, or the engine broke. */
+  /** There was no memory for a box, the engine broke, or the app had more to tell it than there is room for ("full"). */
   Broken,
 };
 
@@ -98,6 +98,8 @@ private:
   int run(Task &);
   /** Counts what a task took, in milliseconds. False when the script never rests. */
   bool rested(double worked);
+  /** Counts what it says to the app, in bytes, before any of it is copied. False when it is too much, and then it stops. */
+  bool spoke(size_t length);
 
   static void on_say(void *, const char *, size_t);
   static void on_drawn(void *, const uint8_t *, size_t);
@@ -114,6 +116,7 @@ private:
   std::deque<Task> tasks_;
   size_t waiting_ = 0;
   bool stopping_ = false;
+  bool full_ = false;
   box *box_ = nullptr;
 
   // Only for the thread of the engine.
@@ -122,6 +125,9 @@ private:
   std::string last_failure_;
   double allowance_;
   Clock::time_point counted_;
+  double words_;
+  Clock::time_point spoke_at_;
+  bool shouted_ = false;
 
   std::atomic<size_t> memory_{0};
   std::atomic<double> busy_{0};

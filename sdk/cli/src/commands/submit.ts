@@ -61,13 +61,32 @@ export function progressLine(run: Run): (s: Sending) => void {
     first ??= { at: Date.now(), sent: s.sent };
     const [took, gone] = [Date.now() - first.at, s.sent - first.sent];
     const left = took > 1500 && gone > 0 ? ((s.total - s.sent) * took) / gone : null;
-    const more = s.waits ? ink.amber(w.send.waits) : ink.soft([w.send.sends(bytes(s.sent, lang), bytes(s.total, lang)), left && left > 1000 && Date.now() - began > 2000 ? w.send.left(seconds(left, lang)) : ''].filter(Boolean).join('  '));
+    const more = s.waits
+      ? ink.amber(w.send.waits)
+      : ink.soft(
+          [
+            w.send.sends(bytes(s.sent, lang), bytes(s.total, lang)),
+            left && left > 1000 && Date.now() - began > 2000 ? w.send.left(seconds(left, lang)) : '',
+          ]
+            .filter(Boolean)
+            .join('  '),
+        );
     out.now(`  ${threadBar(s.sent / s.total, wide, ink)}  ${more}`);
   };
 }
 
 /** Sends it, and answers with the version as the server has it. What it refuses is said like any finding. */
-export async function sendBuilt(run: Run, api: Api, { project, built, channel, notes, told }: { project: Project; built: Built; channel: 'public' | 'beta'; notes?: string; told?: (s: Sending) => void }): Promise<Version> {
+export async function sendBuilt(
+  run: Run,
+  api: Api,
+  {
+    project,
+    built,
+    channel,
+    notes,
+    told,
+  }: { project: Project; built: Built; channel: 'public' | 'beta'; notes?: string; told?: (s: Sending) => void },
+): Promise<Version> {
   const { w, out } = run;
   try {
     const { version } = await send(api, built.files, { creation: String(built.manifest!.id), channel, notes, memory: memoryOf(project.root), told });
@@ -122,7 +141,8 @@ const sending = (channel: 'public' | 'beta') =>
 
     if (!flags.yes) {
       if (!ask) throw new Fail('yes', w.send.needsYes, { why: w.send.needsYesWhy, code: EXIT.misuse });
-      if (!(await agree({ in: process.stdin, out: process.stdout, ink }, channel === 'beta' ? w.send.asks.beta : w.send.asks.submit, w.send.yes))) return EXIT.ok;
+      if (!(await agree({ in: process.stdin, out: process.stdout, ink }, channel === 'beta' ? w.send.asks.beta : w.send.asks.submit, w.send.yes)))
+        return EXIT.ok;
     }
     out.say();
     const notes = typeof flags.notes === 'string' ? flags.notes : undefined;

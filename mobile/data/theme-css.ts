@@ -1,9 +1,5 @@
 import type {
   ChatChrome,
-  ComposerStyle,
-  HeaderStyle,
-  MessageDensity,
-  SendButtonStyle,
   ThemeLayout,
   ThemeTokens,
 } from './theme-model';

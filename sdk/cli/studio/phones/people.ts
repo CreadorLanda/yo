@@ -7,7 +7,8 @@ export const MOST = NAMES.length;
 export const REAL = MOST + 1;
 
 /** Their colour is the one the app gives a name in a group, so it reads on both grounds. */
-export const colourOf = (id: number, dark: boolean): string => (id === REAL ? PlayColors.gold : PersonColors[dark ? 'dark' : 'light'][(id - 1) % MOST]);
+export const colourOf = (id: number, dark: boolean): string =>
+  id === REAL ? PlayColors.gold : PersonColors[dark ? 'dark' : 'light'][(id - 1) % MOST];
 
 /**
  * A face for each person, as the app sends one to a game: a small picture inside

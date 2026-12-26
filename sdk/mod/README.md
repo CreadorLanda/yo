@@ -9,13 +9,13 @@ npx zwo dev      # phones on your screen, and a code for yours
 
 ```tsx
 import { chat, messages } from '@zwosocial/mod/chat';
-import { effects, Text, View } from '@zwosocial/mod/ui';
+import { effects, Name, Text, View } from '@zwosocial/mod/ui';
 
 // A message of your own, drawn by you in the chat.
 messages.defineType('shake', {
   render: ({ from }) => (
     <View style={{ padding: 12 }}>
-      <Text weight="bold">{from.name} shook the chat!</Text>
+      <Text weight="bold"><Name of={from} /> shook the chat!</Text>
     </View>
   ),
   // What is read by whoever does not have the mod.
@@ -59,7 +59,9 @@ function Poll() {
 }
 ```
 
-Each action goes sealed to everybody. Every phone does the same ones in the same order, so they all have the same thing, and there is no server of yours. `by.random()` gives the same number on every phone, and nobody knows it before: use it for draws and decks.
+Each action goes sealed to everybody. Every phone does the same ones in the same order, so they all have the same thing, and there is no server of yours. It takes the permission `message.send`. `by.id` is who did it: look at it in every action, because a phone that is not as it should be can send any of them. `by.random()` gives the same number on every phone, and nobody knows it before: use it for draws and decks.
+
+An action may only use the state, `by` and what it is given. Anything that is not the same on every phone (the time, a name, the language, `Math.random`) goes in as an argument: `votes.vote('funge', chat.me?.name)`.
 
 ## Tests
 

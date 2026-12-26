@@ -221,9 +221,19 @@ DOOR(start) int zwo_start(uint32_t memory_most, uint32_t stack_most) {
   return 0;
 }
 
-/* The runtime first, as a plain script, and then what the creator wrote, as a module. `source` ends in a zero. */
+/* From here on nothing can be made out of text: `eval`, `Function` and the like throw. */
+DOOR(shut) void zwo_shut(void) { ctx->eval_internal = NULL; }
+
+/*
+ * The runtime first, as a plain script, and then what the creator wrote, as a module. `source` ends in a zero.
+ * The module is read whole, then the compiler goes, and only then does its first line run.
+ */
 DOOR(run) int zwo_run(const char *name, const char *source, uint32_t length, uint32_t module) {
-  JSValue got = JS_Eval(ctx, source, length, name, (module ? JS_EVAL_TYPE_MODULE : JS_EVAL_TYPE_GLOBAL) | JS_EVAL_FLAG_STRICT);
+  JSValue got = JS_Eval(ctx, source, length, name, (module ? JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY : JS_EVAL_TYPE_GLOBAL) | JS_EVAL_FLAG_STRICT);
+  if (module && !JS_IsException(got)) {
+    zwo_shut();
+    got = JS_EvalFunction(ctx, got);
+  }
   if (JS_IsException(got)) return fail();
   int bad = finish();
   /* A module that waits for something goes on later. One that failed says so here. */
@@ -231,9 +241,6 @@ DOOR(run) int zwo_run(const char *name, const char *source, uint32_t length, uin
   JS_FreeValue(ctx, got);
   return bad;
 }
-
-/* From here on nothing can be made out of text: `eval`, `Function` and the like throw. */
-DOOR(shut) void zwo_shut(void) { ctx->eval_internal = NULL; }
 
 static int call(JSValue which, int argc, JSValue *argv) {
   JSValue got = JS_Call(ctx, which, JS_UNDEFINED, argc, (JSValueConst *)argv);

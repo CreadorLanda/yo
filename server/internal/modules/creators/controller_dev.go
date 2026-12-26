@@ -74,12 +74,12 @@ func (c *Controller) GetEvents(ctx *gin.Context) {
 		last = ctx.Query("after")
 	}
 	after, _ := strconv.ParseInt(last, 10, 64)
-	events, stop, err := c.svc.Follow(ctx.Request.Context(), creator(ctx), session, after)
+	line, err := c.svc.Follow(ctx.Request.Context(), creator(ctx), session, after)
 	if err != nil {
 		writeErr(ctx, err)
 		return
 	}
-	defer stop()
+	defer line.stop()
 	h := ctx.Writer.Header()
 	h.Set("Content-Type", "text/event-stream; charset=utf-8")
 	h.Set("Cache-Control", "no-store")
@@ -98,17 +98,19 @@ func (c *Controller) GetEvents(ctx *gin.Context) {
 	beat := time.NewTicker(heartbeat)
 	defer beat.Stop()
 	for {
+		events, news, over := line.next()
+		for _, e := range events {
+			if !say("id: %d\nevent: %s\ndata: %s\n\n", e.ID, e.Name, e.Data) {
+				return
+			}
+		}
+		if over {
+			return
+		}
 		select {
 		case <-ctx.Request.Context().Done():
 			return
-		case e, open := <-events:
-			if !open {
-				return
-			}
-			data, err := json.Marshal(e.Data)
-			if err != nil || !say("id: %d\nevent: %s\ndata: %s\n\n", e.ID, e.Name, data) || e.Name == "closed" {
-				return
-			}
+		case <-news:
 		case <-beat.C:
 			// A computer that was signed out in the meantime does not go on listening.
 			if !c.svc.MayFollow(ctx.Request.Context(), ctx.GetHeader("Authorization"), creator(ctx), session) || !say(":\n\n") {

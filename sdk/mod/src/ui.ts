@@ -147,6 +147,12 @@ export const Icon = 'Icon' as unknown as Component<{ name: Icon; size?: number; 
 /** The face of somebody of the chat, from `chat.members` or from a message. */
 export const Avatar = 'Avatar' as unknown as Component<{ of: { id: string; name: string }; size?: number; key?: string | number }>;
 
+/**
+ * The name of somebody, inside a `Text` or by itself. The app writes it, so it is right also when the mod may not know
+ * names (`chat.context`) and `name` is empty: `<Text><Name of={from} /> shook the chat</Text>`.
+ */
+export const Name = 'Name' as unknown as Component<{ of: { id: string; name: string }; key?: string | number }>;
+
 /** From 0 to 1. Without a value, it only says that something is going on. */
 export const Progress = 'Progress' as unknown as Component<{ value?: number; color?: Color; label?: string; style?: Style; key?: string | number }>;
 export const Spinner = 'Spinner' as unknown as Component<{ size?: 'small' | 'large'; key?: string | number }>;
@@ -168,7 +174,10 @@ export const Animated = 'Animated' as unknown as Component<Box & {
   onEnd?: () => void;
 }>;
 
-/** A long list: only what is seen is drawn. */
+/**
+ * A list that scrolls. On the screen there is only what is seen, but each item counts for the 2,000 nodes of a view: of
+ * something longer than a few hundred, show a part, and more when it is asked for.
+ */
 export function List<T>({ items, render, keyOf, empty, ...rest }: {
   items: readonly T[];
   render: (item: T, index: number) => Node;

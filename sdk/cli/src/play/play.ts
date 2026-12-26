@@ -48,11 +48,26 @@ export class Play {
     readonly shown: boolean,
   ) {
     this.page = new Proxy({} as Remote, {
-      get: (_, name: string) => (...given: unknown[]) => tab.value(`zwoDriver.${name}(...${JSON.stringify(given, (_k, v: unknown) => (v === undefined ? null : v))})`),
+      get:
+        (_, name: string) =>
+        (...given: unknown[]) =>
+          tab.value(`zwoDriver.${name}(...${JSON.stringify(given, (_k, v: unknown) => (v === undefined ? null : v))})`),
     });
   }
 
-  static async open({ project, lang, w, show = false, still = false }: { project: Project; lang: Lang; w: Words; show?: boolean; still?: boolean }): Promise<Play> {
+  static async open({
+    project,
+    lang,
+    w,
+    show = false,
+    still = false,
+  }: {
+    project: Project;
+    lang: Lang;
+    w: Words;
+    show?: boolean;
+    still?: boolean;
+  }): Promise<Play> {
     const studio = await Studio.open({ project, lang, w, clean: true, still });
     let browser: Browser | null = null;
     try {
@@ -160,7 +175,10 @@ export class Player {
     if (type === 'start') play.finger ??= id;
     this.last = at ?? this.last;
     if (play.finger === id) {
-      await play.tab.cmd('Input.dispatchTouchEvent', { type: ({ start: 'touchStart', move: 'touchMove', end: 'touchEnd' } as const)[type], touchPoints: at ? [at] : [] });
+      await play.tab.cmd('Input.dispatchTouchEvent', {
+        type: ({ start: 'touchStart', move: 'touchMove', end: 'touchEnd' } as const)[type],
+        touchPoints: at ? [at] : [],
+      });
       if (type === 'end') play.finger = null;
       return;
     }
@@ -195,7 +213,10 @@ export class Player {
     for (let i = 1; i < at.length; i++) far.push(far[i - 1] + Math.hypot(at[i].x - at[i - 1].x, at[i].y - at[i - 1].y));
     const along = (t: number) => {
       const to = t * far.at(-1)!;
-      const i = Math.max(1, far.findIndex((d) => d >= to));
+      const i = Math.max(
+        1,
+        far.findIndex((d) => d >= to),
+      );
       const part = (to - far[i - 1]) / (far[i] - far[i - 1] || 1);
       return { x: at[i - 1].x + (at[i].x - at[i - 1].x) * part, y: at[i - 1].y + (at[i].y - at[i - 1].y) * part };
     };
@@ -244,7 +265,10 @@ export class Player {
     for (const end = Date.now() + within; ; await wait(30)) {
       const got = await this.eval(what);
       if (got) return got;
-      if (Date.now() > end) throw new Waited(`${this.name} waited ${within} ms for ${String(what).replace(/\s+/g, ' ').slice(0, 160)}, and it is still ${JSON.stringify(got)}`);
+      if (Date.now() > end)
+        throw new Waited(
+          `${this.name} waited ${within} ms for ${String(what).replace(/\s+/g, ' ').slice(0, 160)}, and it is still ${JSON.stringify(got)}`,
+        );
     }
   }
   /** Whether something can be seen now, without waiting. */
@@ -318,7 +342,8 @@ export class Player {
   }
   /** Says yes, or no, to what the game asks: to send a card, to open a table, to invite somebody. */
   async answer(yes: boolean): Promise<unknown> {
-    for (const end = Date.now() + PATIENCE; !(await this.says()).asks; await wait(30)) if (Date.now() > end) throw new Waited(`${this.name}: the game asked for nothing`);
+    for (const end = Date.now() + PATIENCE; !(await this.says()).asks; await wait(30))
+      if (Date.now() > end) throw new Waited(`${this.name}: the game asked for nothing`);
     return this.play.page.answer(this.id, yes);
   }
 }

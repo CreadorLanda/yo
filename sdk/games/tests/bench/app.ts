@@ -158,6 +158,7 @@ class Phone {
     const was = host();
     this.in = true;
     this.say({ room: [['here', this.here()]] });
+    for (const after of [500, 1500, 4000]) setTimeout(() => this.in && this.say({ room: [['clock', clock()]] }), after);
     for (const p of phones)
       if (p !== this && p.in) p.arrives([['in', this.person], ...(host() !== was ? [['host', host()!.person.id]] : [])]);
   }

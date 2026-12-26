@@ -41,11 +41,31 @@ export function wayOf(v: Version, w: Words, lang: Lang, now = Date.now()): WaySt
   const { steps, states } = w.status;
   const past = (name: string, at: string | null) => ({ name: at ? `${name}  ${agoOf(at, w, lang, now)}` : name, state: 'done' as const });
   const way: WayStep[] = [past(steps.sent, v.sentAt || null), { name: steps.checked, state: v.state === 'checking' ? 'now' : 'done' }];
-  if (v.channel === 'beta') return [...way, { name: `${states[v.state][0].toUpperCase()}${states[v.state].slice(1)}${v.state === 'testing' && v.expiresAt ? `, ${w.status.until(dayOf(v.expiresAt, lang, now))}` : ''}`, state: v.state === 'testing' ? 'done' : 'broken' }];
-  if (v.state === 'refused') return [...way, { name: `${states.refused[0].toUpperCase()}${states.refused.slice(1)}${v.decidedAt ? `  ${agoOf(v.decidedAt, w, lang, now)}` : ''}`, state: 'broken' }, { name: steps.public, state: 'next' }];
-  if (v.state === 'checking' || v.state === 'review') return [...way, { name: w.status.waiting, state: v.state === 'review' ? 'now' : 'next' }, { name: steps.public, state: 'next' }];
+  if (v.channel === 'beta')
+    return [
+      ...way,
+      {
+        name: `${states[v.state][0].toUpperCase()}${states[v.state].slice(1)}${v.state === 'testing' && v.expiresAt ? `, ${w.status.until(dayOf(v.expiresAt, lang, now))}` : ''}`,
+        state: v.state === 'testing' ? 'done' : 'broken',
+      },
+    ];
+  if (v.state === 'refused')
+    return [
+      ...way,
+      {
+        name: `${states.refused[0].toUpperCase()}${states.refused.slice(1)}${v.decidedAt ? `  ${agoOf(v.decidedAt, w, lang, now)}` : ''}`,
+        state: 'broken',
+      },
+      { name: steps.public, state: 'next' },
+    ];
+  if (v.state === 'checking' || v.state === 'review')
+    return [...way, { name: w.status.waiting, state: v.state === 'review' ? 'now' : 'next' }, { name: steps.public, state: 'next' }];
   // One that asked for nothing new went out without anybody having to look at it first.
-  return [...way, ...(v.decidedAt ? [past(steps.review, v.decidedAt)] : []), v.state === 'public' ? past(steps.public, v.publishedAt) : { name: steps.public, state: 'next' }];
+  return [
+    ...way,
+    ...(v.decidedAt ? [past(steps.review, v.decidedAt)] : []),
+    v.state === 'public' ? past(steps.public, v.publishedAt) : { name: steps.public, state: 'next' },
+  ];
 }
 
 /** The versions to show with their whole way: what is out there, what is on its way, and a refusal that nothing came after. */
@@ -59,5 +79,10 @@ export function shownOf(m: Mine): { live: Version[]; before: Version[] } {
 /** The ones that a creator may put in the gallery: approved ones, and those that were there and whose files are kept. */
 export const publishable = (m: Mine): Version[] =>
   m.versions
-    .filter((v) => v.channel === 'public' && v.kept && (v.state === 'approved' || (v.publishedAt && v.state === 'replaced') || (v.publishedAt && v.state === 'withdrawn')))
+    .filter(
+      (v) =>
+        v.channel === 'public' &&
+        v.kept &&
+        (v.state === 'approved' || (v.publishedAt && v.state === 'replaced') || (v.publishedAt && v.state === 'withdrawn')),
+    )
     .sort((a, b) => byRelease(b.release, a.release));

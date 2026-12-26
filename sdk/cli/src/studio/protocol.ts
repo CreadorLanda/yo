@@ -13,6 +13,10 @@ export type Round = {
   files: number;
   /** From the change being heard to the package being ready. */
   ms: number;
+  /** For a mod: its script, and what is in its folder of pictures and sounds, with the size of each. */
+  mod?: { entry: string; resources: string; files: Record<string, [width: number, height: number]> };
+  /** For a theme: the pictures of the package, which it can put behind a chat or in the place of an icon. */
+  pictures?: string[];
 };
 
 /** The real phone of whoever makes it, on this same project (contract, 4.6). */

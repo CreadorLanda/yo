@@ -8,3 +8,5 @@ static/openapi/
 static/llms.txt
 static/llms-full.txt
 static/md/
+# The projects that scripts/test-code.ts builds from the pages
+.code/

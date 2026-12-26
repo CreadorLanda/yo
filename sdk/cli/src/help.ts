@@ -6,7 +6,7 @@ import type { Run } from './run.ts';
 const GROUPS: readonly (readonly [name: 'make' | 'send' | 'after' | 'more', commands: readonly CommandName[]])[] = [
   ['make', ['new', 'dev', 'check', 'test', 'build']],
   ['send', ['login', 'beta', 'submit']],
-  ['after', ['status', 'publish', 'testers', 'errors', 'feedback', 'stats']],
+  ['after', ['status', 'publish', 'withdraw', 'testers', 'errors', 'feedback', 'stats']],
   ['more', ['mcp', 'whoami', 'logout']],
 ];
 
@@ -23,7 +23,12 @@ export function helpFor(command: CommandName | null, { w, out, me }: Run): strin
     return lines.join('\n');
   }
   const it = w.help.commands[command];
-  lines.push(`  ${ink.bold(`${me} ${command}`)}${it.takes ? ` ${ink.soft(it.takes)}` : ''}`, '', `  ${wrap(it.long ?? it.does, out.width - 4, '  ')}`, '');
+  lines.push(
+    `  ${ink.bold(`${me} ${command}`)}${it.takes ? ` ${ink.soft(it.takes)}` : ''}`,
+    '',
+    `  ${wrap(it.long ?? it.does, out.width - 4, '  ')}`,
+    '',
+  );
   const flags = Object.keys({ ...(COMMANDS[command] as { flags?: object }).flags, json: 1 });
   const said = flags.flatMap((name) => {
     const about = (it.flags as Record<string, string> | undefined)?.[name] ?? (w.help.flags as Record<string, string>)[name];

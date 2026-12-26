@@ -44,6 +44,8 @@ export type Session = {
 const HEARD = { packets: 60, packetsAtOnce: 700, bytes: 192 * 1024, bytesAtOnce: 2 * 1024 * 1024 };
 /** What came before the key did. */
 const WAITING = { most: 300, bytes: 2 * 1024 * 1024, ms: 20_000 };
+/** Whoever only watches cannot ask for the key. Without it for this long, they come in again and are given it as if new. */
+const NO_KEY = 9000;
 /** Nobody was heard for this long. They speak every second, so it may be this phone. */
 const QUIET = 2500;
 const LOOK_AGAIN = 2000;
@@ -310,9 +312,11 @@ export function tableSession({ table: first, me, opened = false, everybody = fal
     });
   };
 
+  let openedAt = 0;
   const line = open({
     open() {
       lineOpen = true;
+      openedAt = time();
       doubted = false;
       keeper.open();
       begin();
@@ -378,6 +382,10 @@ export function tableSession({ table: first, me, opened = false, everybody = fal
       core.tick();
       keeper.tick();
       doubt();
+      if (lineOpen && !keeper.key && mySeat === null && time() - openedAt > NO_KEY && others().some((p) => seatOf(p) !== null && present.has(p.user_id))) {
+        openedAt = time();
+        line.again();
+      }
       const { stage, people } = core.look();
       const now = `${stage} ${people.map((p) => `${p.who} ${p.here}`).join()}`;
       if (now !== was) {

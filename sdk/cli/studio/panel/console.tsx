@@ -51,7 +51,13 @@ export function Console() {
       <div className="tools">
         <label className="field">
           <Icon name="search" size={16} />
-          <input type="search" value={asked} placeholder={w.console.search} aria-label={w.console.search} onChange={(e) => setAsked(e.target.value)} />
+          <input
+            type="search"
+            value={asked}
+            placeholder={w.console.search}
+            aria-label={w.console.search}
+            onChange={(e) => setAsked(e.target.value)}
+          />
         </label>
         {(['error', 'warn', 'log'] as const).map((level) => (
           <button
@@ -66,7 +72,14 @@ export function Console() {
             {counts[level] ? <span>{counts[level] > 999 ? '999+' : counts[level]}</span> : null}
           </button>
         ))}
-        <button type="button" className="tool only" aria-label={w.console.clear} data-tip={w.console.clear} disabled={!rows.length} onClick={clearLines}>
+        <button
+          type="button"
+          className="tool only"
+          aria-label={w.console.clear}
+          data-tip={w.console.clear}
+          disabled={!rows.length}
+          onClick={clearLines}
+        >
           <Icon name="trash" size={17} />
         </button>
       </div>
@@ -80,7 +93,11 @@ export function Console() {
           follows.current = b.scrollHeight - b.scrollTop - b.clientHeight < 24;
         }}
       >
-        {said ? shown.map((row) => <Line key={row.n} row={row} />) : <Empty title={rows.length && wanted ? w.console.none : w.console.empty} more={wanted ? undefined : w.console.emptyMore} />}
+        {said ? (
+          shown.map((row) => <Line key={row.n} row={row} />)
+        ) : (
+          <Empty title={rows.length && wanted ? w.console.none : w.console.empty} more={wanted ? undefined : w.console.emptyMore} />
+        )}
       </div>
     </div>
   );

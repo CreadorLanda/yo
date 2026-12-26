@@ -48,4 +48,14 @@ if (zwo.can('rooms')) {
 }
 
 // For the tests, which ask for it by its name.
-Object.assign(window, { game: { dots, breaks: () => (broken = true), hangs: () => { for (;;); }, room: () => room, start: () => zwo.start } });
+Object.assign(window, {
+  game: {
+    dots,
+    breaks: () => (broken = true),
+    hangs: () => {
+      for (;;);
+    },
+    room: () => room,
+    start: () => zwo.start,
+  },
+});

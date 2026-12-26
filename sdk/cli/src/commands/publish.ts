@@ -46,7 +46,9 @@ export async function withdraw(run: Run): Promise<number> {
   const mine = await speaking(run, base, () => mineOf(api, id));
   const can = (mine?.versions ?? []).filter((v): v is Version => ['review', 'approved', 'testing'].includes(v.state));
   const order = ['review', 'approved', 'testing'];
-  const it = args[0] ? can.find((v) => v.release === args[0] || v.build === args[0]) : can.sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state))[0];
+  const it = args[0]
+    ? can.find((v) => v.release === args[0] || v.build === args[0])
+    : can.sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state))[0];
   if (!it) throw new Fail('nothing', w.publish.nothingOut, { next: 'zwo status' });
   if (it.state === 'testing' && !out.json) out.say(`\n  ${w.publish.takeOutBeta}`);
   if (!(await sure(run, w.publish.takeOut(it.release)))) return EXIT.ok;

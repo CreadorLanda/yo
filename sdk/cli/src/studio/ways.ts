@@ -106,13 +106,17 @@ export class Ways {
     const asking = new AbortController();
     this.asking = asking;
     try {
-      const who = await logIn(base, computerName(), { signal: asking.signal, shown: ({ code, link, seconds }) => host.patch({ login: { code, link, until: Date.now() + seconds * 1000 } }) });
+      const who = await logIn(base, computerName(), {
+        signal: asking.signal,
+        shown: ({ code, link, seconds }) => host.patch({ login: { code, link, until: Date.now() + seconds * 1000 } }),
+      });
       host.patch({ account: { handle: who.handle, name: who.name } });
       return new Api(base, accountOn(base)!.token);
     } catch (e) {
       const w = wordsOf(lang);
       if (e instanceof Refused && e.word === 'denied') throw new Fail('denied', w.login.denied, { code: EXIT.account });
-      if (e instanceof Refused && e.word === 'expired') throw new Fail(asking.signal.aborted ? 'stopped' : 'expired', w.login.late, { code: EXIT.account });
+      if (e instanceof Refused && e.word === 'expired')
+        throw new Fail(asking.signal.aborted ? 'stopped' : 'expired', w.login.late, { code: EXIT.account });
       throw e;
     } finally {
       if (this.asking === asking) {
@@ -181,7 +185,8 @@ export class Ways {
       if (this.session !== session) return;
       // Something that does not build is told over the phones here, and the real one keeps the last that did.
       if (e instanceof Fail && e.id === 'build') return this.device({ step: 'ready' });
-      const why = e instanceof NotTaken ? (e.findings.find((f) => f.level === 'error')?.message[lang] ?? w.send.refused) : failOf(e, this.o.api, w).message;
+      const why =
+        e instanceof NotTaken ? (e.findings.find((f) => f.level === 'error')?.message[lang] ?? w.send.refused) : failOf(e, this.o.api, w).message;
       this.device({ step: 'broke', why });
     } finally {
       this.o.host.patch({ sending: null });
@@ -197,9 +202,20 @@ export class Ways {
     const hash = /\/[gm]\/[^/\s]+\/([0-9a-f]{64})/.exec(stack)?.[1];
     const said: DeviceSaid | null =
       m.type === 'frames'
-        ? { kind: 'frames', fps: Math.round(number(m.fps)), worst: number(m.worst), long: number(m.long), ...(m.memory ? { memory: number(m.memory) } : {}) }
+        ? {
+            kind: 'frames',
+            fps: Math.round(number(m.fps)),
+            worst: number(m.worst),
+            long: number(m.long),
+            ...(m.memory ? { memory: number(m.memory) } : {}),
+          }
         : m.type === 'log'
-          ? { kind: 'line', level: (LEVELS.includes(m.level as string) ? m.level : 'log') as 'log', text: String(m.text ?? '').slice(0, 4096), ...(stack ? { stack, folder: `device:${hash ?? ''}` } : {}) }
+          ? {
+              kind: 'line',
+              level: (LEVELS.includes(m.level as string) ? m.level : 'log') as 'log',
+              text: String(m.text ?? '').slice(0, 4096),
+              ...(stack ? { stack, folder: `device:${hash ?? ''}` } : {}),
+            }
           : null;
     if (!said) return;
     if (!this.o.host.state.device?.seen) this.device({ seen: true });
@@ -310,6 +326,7 @@ export class Ways {
     const { session } = this;
     this.closePhone();
     // A phone that is still on it goes back by itself. Nobody waits for a server that does not answer.
-    if (session) await Promise.race([session.api.ask('DELETE', `/creators/dev/${session.id}`).catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
+    if (session)
+      await Promise.race([session.api.ask('DELETE', `/creators/dev/${session.id}`).catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
   }
 }

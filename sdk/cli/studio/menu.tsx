@@ -15,13 +15,38 @@ export function Keys({ of }: { of: string }) {
   );
 }
 
-export type Item = { id: string; name: string; more?: string; icon?: IconName; mark?: ReactNode; keys?: string; on?: boolean; off?: string; line?: boolean; run(): void };
+export type Item = {
+  id: string;
+  name: string;
+  more?: string;
+  icon?: IconName;
+  mark?: ReactNode;
+  keys?: string;
+  on?: boolean;
+  off?: string;
+  line?: boolean;
+  run(): void;
+};
 
 /**
  * A list that comes out of the button that was touched and goes back into it. The
  * arrows move in it, a letter goes to what begins with it, and Escape closes it.
  */
-export function Menu({ from, items, label, onClose, side = 'up', wide }: { from: HTMLElement; items: Item[]; label: string; onClose: () => void; side?: 'up' | 'down'; wide?: number }) {
+export function Menu({
+  from,
+  items,
+  label,
+  onClose,
+  side = 'up',
+  wide,
+}: {
+  from: HTMLElement;
+  items: Item[];
+  label: string;
+  onClose: () => void;
+  side?: 'up' | 'down';
+  wide?: number;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState<{ left: number; top: number; origin: string } | null>(null);
   useLayoutEffect(() => {
@@ -70,7 +95,14 @@ export function Menu({ from, items, label, onClose, side = 'up', wide }: { from:
     }
   };
   return (
-    <div ref={box} className="menu" role="menu" aria-label={label} onKeyDown={move} style={{ left: at?.left ?? 0, top: at?.top ?? 0, transformOrigin: at?.origin, visibility: at ? undefined : 'hidden', width: wide }}>
+    <div
+      ref={box}
+      className="menu"
+      role="menu"
+      aria-label={label}
+      onKeyDown={move}
+      style={{ left: at?.left ?? 0, top: at?.top ?? 0, transformOrigin: at?.origin, visibility: at ? undefined : 'hidden', width: wide }}
+    >
       {items.map((it) => (
         <button
           key={it.id}
@@ -100,7 +132,25 @@ export function Menu({ from, items, label, onClose, side = 'up', wide }: { from:
 }
 
 /** A button that opens a list. */
-export function MenuButton({ label, className = 'tool', items, children, side, wide, keys, name }: { label: string; className?: string; items: () => Item[]; children: ReactNode; side?: 'up' | 'down'; wide?: number; keys?: string; name?: string }) {
+export function MenuButton({
+  label,
+  className = 'tool',
+  items,
+  children,
+  side,
+  wide,
+  keys,
+  name,
+}: {
+  label: string;
+  className?: string;
+  items: () => Item[];
+  children: ReactNode;
+  side?: 'up' | 'down';
+  wide?: number;
+  keys?: string;
+  name?: string;
+}) {
   const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   return (
@@ -119,7 +169,9 @@ export function MenuButton({ label, className = 'tool', items, children, side, w
       >
         {children}
       </button>
-      {open && button.current ? <Menu from={button.current} items={items()} label={label} onClose={() => setOpen(false)} side={side} wide={wide} /> : null}
+      {open && button.current ? (
+        <Menu from={button.current} items={items()} label={label} onClose={() => setOpen(false)} side={side} wide={wide} />
+      ) : null}
     </>
   );
 }

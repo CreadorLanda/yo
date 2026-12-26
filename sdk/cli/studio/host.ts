@@ -32,7 +32,10 @@ export function hearWords(ear: (word: Word) => void): () => void {
 export function connect(): Promise<void> {
   return new Promise((ready) => {
     const events = new EventSource('/events');
-    const read = <T,>(f: (data: T) => void) => (e: MessageEvent<string>) => f(JSON.parse(e.data) as T);
+    const read =
+      <T>(f: (data: T) => void) =>
+      (e: MessageEvent<string>) =>
+        f(JSON.parse(e.data) as T);
     events.addEventListener(
       'all',
       read<StudioState>((all) => {
@@ -43,8 +46,14 @@ export function connect(): Promise<void> {
         ready();
       }),
     );
-    events.addEventListener('patch', read<Patch>((more) => host.set(more)));
-    events.addEventListener('word', read<Word>((word) => words.forEach((ear) => ear(word))));
+    events.addEventListener(
+      'patch',
+      read<Patch>((more) => host.set(more)),
+    );
+    events.addEventListener(
+      'word',
+      read<Word>((word) => words.forEach((ear) => ear(word))),
+    );
     events.onerror = () => host.set({ here: false });
   });
 }
@@ -62,7 +71,11 @@ export class Refused extends Error {
 
 /** Asks the command line to do something, and brings back what it answers. */
 export async function ask<T = Record<string, unknown>>(action: string, given: object = {}): Promise<T> {
-  const res = await fetch(`/do/${action}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-zwo': 'studio' }, body: JSON.stringify(given) });
+  const res = await fetch(`/do/${action}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-zwo': 'studio' },
+    body: JSON.stringify(given),
+  });
   const body = (await res.json().catch(() => ({}))) as { error?: { message: string; why?: string; next?: string; id?: string } };
   if (!res.ok) throw new Refused(body.error?.message ?? `${action}: ${res.status}`, body.error?.why, body.error?.next, body.error?.id);
   return body as T;

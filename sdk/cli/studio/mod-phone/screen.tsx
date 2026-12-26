@@ -17,7 +17,7 @@ import type { Message } from './line';
 import { address, closeSurface, inMessages, listen, openScreen, pressButton, pressedIn, put, read, runAction, runCommand, say, tell, views, type State, type Surface } from './phone';
 
 const usePhone = (): State => useSyncExternalStore(listen, read, read);
-const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const clock = (at: number, lang: 'pt' | 'en') => new Date(at).toLocaleTimeString(lang === 'pt' ? 'pt-PT' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
 
 /** Something the mod draws, for as long as it is here. */
 function Drawn({ what, style, coming, picture }: { what: What; style?: object; coming?: ReactNode; picture?: object }) {
@@ -50,7 +50,7 @@ function Drawn({ what, style, coming, picture }: { what: What; style?: object; c
       file={address}
       face={(id) => {
         const p = place.people.find((x) => x.id === id);
-        return p ? { id: p.id, uri: p.avatar, username: p.name } : undefined;
+        return p ? { id: p.id, uri: p.avatar, username: p.name, name: p.name } : undefined;
       }}
       word={mod.word}
       still={false}
@@ -244,7 +244,7 @@ function Chat({ hidden }: { hidden: boolean }) {
 const FRAME = 3;
 
 function Bubble({ m, first, onPick }: { m: Message; first: boolean; onPick: () => void }) {
-  const { place, offers, script } = usePhone();
+  const { place, offers, script, look } = usePhone();
   const { colors, chat, metrics } = useTheme();
   const mine = m.from === place.me;
   const from = place.people.find((p) => p.id === m.from);
@@ -281,7 +281,7 @@ function Bubble({ m, first, onPick }: { m: Message; first: boolean; onPick: () =
             <Text style={[Typography.caption, { color: ink.soft }]} numberOfLines={1}>{t('mods.via', { name: script?.name ?? '' })}</Text>
           </View>
         ) : null}
-        <Text style={[Typography.micro, { color: ink.meta }]}>{clock(m.at)}</Text>
+        <Text style={[Typography.micro, { color: ink.meta }]}>{clock(m.at, look.lang)}</Text>
       </View>
     </Pressable>
   );
@@ -364,7 +364,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   hidden: { visibility: 'hidden' } as object,
   over_all: { ...StyleSheet.absoluteFillObject, justifyContent: 'flex-end', zIndex: 20 },
-  head: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, minHeight: 56, paddingHorizontal: Spacing.lg, borderBottomWidth: StyleSheet.hairlineWidth },
+  head: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, minHeight: 'calc(56px + var(--top))', paddingTop: 'var(--top)', paddingHorizontal: Spacing.lg, borderBottomWidth: StyleSheet.hairlineWidth } as object,
   hit: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginHorizontal: -Spacing.sm },
   titles: { flex: 1, alignItems: 'center' },
   thread: { padding: Spacing.md, flexGrow: 1, justifyContent: 'flex-end' },
@@ -375,11 +375,11 @@ const styles = StyleSheet.create({
   via: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4 },
   commands: { borderTopWidth: StyleSheet.hairlineWidth },
   command: { flexDirection: 'row', alignItems: 'baseline', gap: Spacing.md, paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md },
-  composer: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, padding: Spacing.sm },
+  composer: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, padding: Spacing.sm, paddingBottom: 'calc(8px + var(--bottom))' } as object,
   round: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   field: { flex: 1, minHeight: 44, borderRadius: 22, paddingHorizontal: Spacing.lg, justifyContent: 'center' },
   write: { outlineStyle: 'none', paddingVertical: Spacing.sm } as object,
-  plus: { padding: Spacing.lg, gap: Spacing.md, borderTopLeftRadius: Radii.xxl, borderTopRightRadius: Radii.xxl, minHeight: 170 },
+  plus: { padding: Spacing.lg, gap: Spacing.md, borderTopLeftRadius: Radii.xxl, borderTopRightRadius: Radii.xxl, minHeight: 170, paddingBottom: 'calc(16px + var(--bottom))' } as object,
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
   tile: { width: 76, alignItems: 'center', gap: Spacing.xs },
   square: { width: 56, height: 56, borderRadius: Radii.xl, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
@@ -388,15 +388,15 @@ const styles = StyleSheet.create({
   menu: { width: 240, borderRadius: Radii.lg, overflow: 'hidden' },
   menuRow: { flexDirection: 'row', alignItems: 'center', minHeight: 48, paddingHorizontal: Spacing.lg },
   dim: { backgroundColor: 'rgba(0,0,0,0.4)' },
-  sheet: { backdropFilter: 'blur(28px)', maxHeight: '88%', borderTopLeftRadius: Radii.xxl, borderTopRightRadius: Radii.xxl, padding: Spacing.xl, paddingTop: Spacing.md } as object,
+  sheet: { backdropFilter: 'blur(28px)', maxHeight: '88%', borderTopLeftRadius: Radii.xxl, borderTopRightRadius: Radii.xxl, padding: Spacing.xl, paddingTop: Spacing.md, paddingBottom: 'calc(24px + var(--bottom))' } as object,
   grabber: { width: 36, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: Spacing.lg },
   inside: { marginTop: Spacing.lg },
   coming: { height: 120 },
   asked: { marginBottom: Spacing.xl },
   answers: { flexDirection: 'row', gap: Spacing.md },
   answer: { flex: 1, minHeight: Sizes.control, borderRadius: Radii.lg, alignItems: 'center', justifyContent: 'center' },
-  toast: { position: 'absolute', bottom: 84, alignSelf: 'center', maxWidth: '88%', paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md, borderRadius: Radii.pill, zIndex: 30 },
-  over: { position: 'absolute', top: 64, left: Spacing.md, right: Spacing.md, borderRadius: Radii.md, padding: Spacing.md, zIndex: 25 },
+  toast: { position: 'absolute', bottom: 'calc(84px + var(--bottom))', alignSelf: 'center', maxWidth: '88%', paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md, borderRadius: Radii.pill, zIndex: 30 } as object,
+  over: { position: 'absolute', top: 'calc(64px + var(--top))', left: Spacing.md, right: Spacing.md, borderRadius: Radii.md, padding: Spacing.md, zIndex: 25 } as object,
   comes: { animationKeyframes: [{ from: { transform: 'translateX(24px)', opacity: 0 }, to: { transform: 'none', opacity: 1 } }], animationDuration: '180ms', animationTimingFunction: 'cubic-bezier(0.2,0,0,1)' } as object,
   rises: { animationKeyframes: [{ from: { transform: 'translateY(100%)' }, to: { transform: 'none' } }], animationDuration: '260ms', animationTimingFunction: 'cubic-bezier(0.2,0,0,1)' } as object,
 });

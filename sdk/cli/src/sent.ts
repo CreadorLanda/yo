@@ -47,4 +47,3 @@ export function mapsOf(project: Project | null, hash: string | undefined): Maps 
   const maps = new Map(readdirSync(folder).map((f) => [f.replace(/\.map$/, '').replaceAll('__', '/'), readFileSync(path.join(folder, f), 'utf8')]));
   return new Maps(maps, path.relative(project!.root, project!.out).replaceAll('\\', '/') || '.');
 }
-

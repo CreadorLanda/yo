@@ -1,6 +1,10 @@
 import { memo, useEffect, useState } from 'react';
 import { bytes } from '../../src/say.ts';
+import { asksFor, boardsOf } from '../game.ts';
+import { host } from '../host.ts';
 import { Icon } from '../icon.tsx';
+import { scores, top, wipe } from '../phones/boards.ts';
+import { faceOf } from '../phones/people.ts';
 import type { Phone } from '../phones/phone.ts';
 import { use } from '../store.ts';
 import { ui } from '../ui.ts';
@@ -17,8 +21,45 @@ export function Kept() {
     <div className="scroll">
       <Who />
       {one ? <Box key={one.id} phone={one} /> : null}
+      <Boards />
     </div>
   );
+}
+
+/** The boards of the game, as the server would keep them: the best of each person, in the order of the board. */
+function Boards() {
+  const w = useWords();
+  const lang = use(ui, (u) => u.lang);
+  const manifest = use(host, (h) => h.manifest);
+  use(scores, (s) => s.all);
+  const boards = asksFor('leaderboard', manifest) ? boardsOf(manifest) : [];
+  return boards.map((b) => {
+    const lines = top(b.id, 0);
+    return (
+      <section key={b.id} className="board">
+        <header>
+          <h3>{b.name[lang]}</h3>
+          <button type="button" className="tool" disabled={!lines.length} onClick={() => wipe(b.id)}>
+            {w.kept.wipe}
+          </button>
+        </header>
+        {lines.length ? (
+          <ol>
+            {lines.map((l) => (
+              <li key={l.phone}>
+                <span>{l.rank}</span>
+                <img src={faceOf(l.phone)} alt="" />
+                <strong>{l.name}</strong>
+                <output>{l.score.toLocaleString(lang)}</output>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p>{w.kept.noScores}</p>
+        )}
+      </section>
+    );
+  });
 }
 
 function Box({ phone }: { phone: Phone }) {
@@ -116,7 +157,13 @@ const Thing = memo(function Thing({ name, value, onPut }: { name: string; value:
         />
         {wrong ? <small>{w.kept.notJson}</small> : null}
       </dd>
-      <button type="button" className="tool only" aria-label={`${w.kept.remove} ${name}`} data-tip={w.kept.remove} onClick={() => onPut(name, undefined)}>
+      <button
+        type="button"
+        className="tool only"
+        aria-label={`${w.kept.remove} ${name}`}
+        data-tip={w.kept.remove}
+        onClick={() => onPut(name, undefined)}
+      >
         <Icon name="close" size={16} />
       </button>
     </div>
