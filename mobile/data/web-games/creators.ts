@@ -1,4 +1,4 @@
-import { allInstalled, installed, type Installed } from '@/data/creations/installed';
+import { allInstalled, installed, installedUnder, type Installed } from '@/data/creations/installed';
 import { keepsFor } from '@/data/creations/kept';
 import { manifestName, readManifest } from '@/data/creations/manifest';
 import type { Item } from '@/data/creations/model';
@@ -7,7 +7,7 @@ import { sealFiles } from '@/data/creations/seal';
 import { threadOf } from '@/data/creations/thread';
 import { seatsIn, type WebGame } from '@/data/web-games/model';
 import { nameCreatorGames } from '@/data/web-games/names';
-import { alsoPlay, boxText, emptyBox } from '@/data/web-games/store';
+import { alsoPlay, boxText, dropBox, emptyBox } from '@/data/web-games/store';
 
 /**
  * The games of creators that this person said yes to, as web games: in the same
@@ -45,12 +45,13 @@ export function gameOf(it: Installed): WebGame | null {
     by: it.by.name,
     build: it.build,
     ...(it.channel === 'public' ? {} : { channel: it.channel }),
-    ...(it.over ? { keeps: boxOf(it.id, true) } : {}),
+    ...(boxOf(it) === it.id ? {} : { keeps: boxOf(it) }),
   };
 }
 
-/** What it keeps while it is tried is not mixed with what the person has in it. */
-const boxOf = (id: string, over = installed(id)?.over): string => (over ? `dev.${id}` : id);
+/** What it keeps while it is tried, or tested, is not mixed with what the person has in it: a test can break what it finds. */
+const boxOf = (it: Pick<Installed, 'id' | 'channel' | 'over'>): string => (it.over || it.channel === 'dev' ? `dev.${it.id}` : it.channel === 'beta' ? `test.${it.id}` : it.id);
+const boxNow = (id: string): string => boxOf(installed(id) ?? { id, channel: 'public' });
 
 /** One that is not here yet, for its card in a chat: there is a picture and a name, and no page to open. */
 export function pictureOf(item: Item): WebGame {
@@ -86,8 +87,10 @@ function read(): readonly WebGame[] {
 export function playCreatorGames(): void {
   alsoPlay({ all: read, on: onRunning });
   keepsFor('game', {
-    size: async (id) => (boxText(boxOf(id)) === '{}' ? 0 : boxText(boxOf(id)).length),
-    all: async (id) => JSON.parse(boxText(boxOf(id))) as Record<string, unknown>,
-    empty: (id) => emptyBox(boxOf(id)),
+    size: async (id) => (boxText(boxNow(id)) === '{}' ? 0 : boxText(boxNow(id)).length),
+    all: async (id) => JSON.parse(boxText(boxNow(id))) as Record<string, unknown>,
+    empty: (id) => emptyBox(boxNow(id)),
+    // Of the one that is installed, whatever lies over it at that moment.
+    drop: (id) => dropBox(boxOf(installedUnder(id) ?? { id, channel: 'public' })),
   });
 }

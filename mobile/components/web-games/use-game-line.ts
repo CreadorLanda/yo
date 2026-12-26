@@ -114,7 +114,9 @@ export function useGameLine({ game, opened, insets, stopped, chatId, canSend, ot
   const [painted, setPainted] = useState(false);
   const [trouble, setTrouble] = useState<Trouble | null>(null);
   const [card, setCard] = useState<{ id: number; play: WebPlay } | null>(null);
-  const [box] = useState(() => openBox(game.keeps ?? game.id));
+  // Another version may take its place on the same stage, as at a table of one under test, and that one has a box of its own.
+  const its = game.keeps ?? game.id;
+  const box = useMemo(() => openBox(its), [its]);
   const keeps = game.asks.includes('storage');
   const [has, setHas] = useState(!keeps);
   useEffect(() => {

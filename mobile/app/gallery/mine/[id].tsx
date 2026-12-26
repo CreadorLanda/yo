@@ -62,7 +62,7 @@ function Body({ it, onGone }: { it: Installed; onGone: () => void }) {
   const inChats = of('chat');
   const always = [...of('room').filter((p) => !answered(p)), ...of('told', 'touch', 'each')];
   const remove = () =>
-    appAlert(t('gallery.remove_title', { name: it.name }), t(`gallery.remove_body_${it.kind}`), [
+    appAlert(t('gallery.remove_title', { name: it.name }), t(it.kind === 'game' && it.channel === 'beta' ? 'gallery.remove_body_test' : `gallery.remove_body_${it.kind}`), [
       { text: t('common.cancel'), style: 'cancel' },
       {
         text: t('gallery.remove'),
@@ -155,7 +155,7 @@ function Room({ it }: { it: Installed }) {
     };
   }, [it.kind, it.id]);
   const empty = () =>
-    appAlert(t('gallery.empty_kept_title'), t('gallery.empty_kept_body', { name: it.name }), [
+    appAlert(t('gallery.empty_kept_title'), t(it.kind === 'game' && it.channel === 'public' ? 'gallery.empty_kept_body_game' : 'gallery.empty_kept_body', { name: it.name }), [
       { text: t('common.cancel'), style: 'cancel' },
       { text: t('gallery.empty_kept'), style: 'destructive', onPress: () => void emptyKept(it.kind, it.id).then(() => setKept(0), () => showToast(t('gallery.failed'), 'error')) },
     ]);
