@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -38,11 +39,11 @@ func (s *Service) mayKeep(ctx context.Context, user uuid.UUID, id string) error 
 	if _, ok := s.houseGame(id); ok {
 		return nil
 	}
-	m, err := s.playable(ctx, user, id)
+	list, err := s.playable(ctx, user, id)
 	if err != nil {
 		return err
 	}
-	if m.Kind != creations.Game || !m.Asks("storage") {
+	if !slices.ContainsFunc(list, func(m *creations.Manifest) bool { return m.Kind == creations.Game && m.Asks("storage") }) {
 		return ErrNotAsked
 	}
 	return nil

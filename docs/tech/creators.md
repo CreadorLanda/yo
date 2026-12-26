@@ -578,14 +578,19 @@ there: `GET` and `PUT /api/creations/:id/save`, `{ data, turn }`. The higher `tu
 wins: a lower one, or another one with the same, is `409 { error: "older", data, turn }` with
 the one that stays. Without anything kept, `data` is null and `turn` 0. It is kept encrypted on
 disk, but it is not end-to-end encrypted, and the docs say so. Whose it is and of which game is
-written as hashes.
+written as hashes. It goes after two years without opening the game. What is new in a version
+under test works for whoever tests it, here and on the boards.
 
 ### 5.5 Boards
 
 `POST /api/creations/:id/scores` `{ board, score, chat_id? }` and
 `GET …/scores?board=&scope=chat|friends|all&chat_id=`. The manifest says which way
-is better and what is possible; anything outside is refused. The board of a group
-is seen by the group. The one of everybody has only people who chose to be on it.
+is better and what is possible; anything outside is refused, and a result that is
+outside for whoever reads is not on their board. The board of a chat is seen by who is in
+it, whatever they chose. A result that was played from there is also the best one of that
+person anywhere: with `friends`, whoever has an accepted chat of two with them sees it, a
+group in common is not enough; with `all`, everybody, if they chose that. "Who sees me in
+rankings" is that choice: friends, everyone or nobody.
 A phone can lie, and the board says "as told by each phone".
 
 The first answers `{ best, rank, new }`: the best one of this person, in the chat if there is

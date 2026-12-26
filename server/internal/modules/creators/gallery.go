@@ -425,11 +425,19 @@ type Game struct {
 func (s *Service) Game(ctx context.Context, user uuid.UUID, id string, build *uuid.UUID) (Game, error) {
 	if build == nil {
 		l, err := s.find(ctx, user, id)
-		if err != nil {
+		if err != nil && !errors.Is(err, ErrNotFound) {
 			return Game{}, err
 		}
-		if build = l.Build; build == nil {
-			return Game{}, ErrNotFound
+		if build = l.Build; err != nil || build == nil {
+			// What was never in the gallery is there for whoever tests it.
+			t, state, err := s.repo.TestOf(ctx, user, id, s.now())
+			if err != nil {
+				return Game{}, err
+			}
+			if state != "in" {
+				return Game{}, ErrNotFound
+			}
+			build = &t.version.Build
 		}
 	}
 	v, _, err := s.openable(ctx, user, *build)

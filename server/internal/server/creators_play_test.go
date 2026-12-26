@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/creations"
 )
 
 type table struct {
@@ -243,5 +245,89 @@ func TestProgress(t *testing.T) {
 	zuri.call("GET", "/api/creations/"+test+"/save", nil).is(200)
 	if after := kept(); after != before-1 {
 		t.Fatalf("of %d that nobody opened for long there are %d, after one was opened", before, after)
+	}
+}
+
+// Whoever tests a version of a game that is out has two of them, and what is new in the
+// one under test works. It does not change what everybody else has.
+func TestWhatIsNewInATestWorks(t *testing.T) {
+	w := whole(t)
+	ana, admin, zuri, bento := w.maker("Ana"), w.member("admin"), w.person("Zuri", "ios"), w.person("Bento", "ios")
+	id := newID("corrida")
+	points := func(most int) []map[string]any {
+		return []map[string]any{{"id": "points", "name": map[string]string{"pt": "Pontos", "en": "Points"}, "order": "desc", "min": 0, "max": most}}
+	}
+	ana.published(admin, aGame(id, "1.0.0", map[string]any{"permissions": []string{"rooms"}, "leaderboards": []any{}}))
+	ana.send("beta", aGame(id, "1.1.0", map[string]any{"leaderboards": points(1000)}))
+	zuri.call("POST", "/api/testing/invites/"+ana.link(id, nil).Code, nil).is(204)
+	save, scores := "/api/creations/"+id+"/save", "/api/creations/"+id+"/scores"
+	result := func(n float64) map[string]any { return map[string]any{"board": "points", "score": n} }
+	zuri.call("PUT", save, map[string]any{"data": 1, "turn": 1}).is(204)
+	zuri.call("GET", save, nil).is(200)
+	zuri.call("POST", scores, result(5)).is(200)
+	if b := zuri.board(id, "?board=points"); len(b.Rows) != 1 || b.Rows[0].Score != 5 {
+		t.Fatalf("the new board = %+v", b)
+	}
+	bento.call("PUT", save, map[string]any{"data": 1, "turn": 1}).says(403, "not_asked_for")
+	bento.call("POST", scores, result(5)).says(403, "not_asked_for")
+
+	// It comes out, and the next test allows more. Whoever has the one of the gallery sees
+	// only what is possible in it.
+	ana.published(admin, aGame(id, "1.1.0", map[string]any{"leaderboards": points(1000)}))
+	ana.send("beta", aGame(id, "1.2.0", map[string]any{"leaderboards": points(5000)}))
+	w.exec(`INSERT INTO play_settings (user_id, ranking) VALUES ($1, 'everyone')`, zuri.id)
+	zuri.call("POST", scores, result(3000)).is(200)
+	bento.call("POST", scores, result(3000)).says(422, "impossible_score")
+	bento.call("POST", scores, result(900)).is(200)
+	if b := bento.board(id, "?board=points&scope=all"); len(b.Rows) != 1 || b.Rows[0].Score != 900 || b.Rows[0].Rank != 1 {
+		t.Fatalf("a result that only a test allows is on the board of everybody = %+v", b)
+	}
+	if b := zuri.board(id, "?board=points"); len(b.Rows) != 1 || b.Rows[0].Score != 3000 {
+		t.Fatalf("for whoever tests it = %+v", b)
+	}
+	// Whoever leaves the test is back to the one that everybody has.
+	zuri.call("DELETE", "/api/testing/"+id, nil).is(204)
+	zuri.call("POST", scores, result(3000)).says(422, "impossible_score")
+	zuri.call("PUT", save, map[string]any{"data": 2, "turn": 2}).is(204)
+}
+
+// What the page of a permission says: whoever is in the chat sees a result that was
+// played from it, and so does whoever has a chat of two with that person. Nobody else,
+// unless they chose so.
+func TestWhoSeesAResult(t *testing.T) {
+	w := whole(t)
+	ana, admin := w.maker("Ana"), w.member("admin")
+	zuri, bento, kieza, nobody := w.person("Zuri", "ios"), w.person("Bento", "ios"), w.person("Kieza", "ios"), w.person("Fora", "ios")
+	id := newID("corrida")
+	ana.published(admin, aGame(id, "1.0.0", nil))
+	group := w.chat("group", zuri, kieza)
+	w.chat("direct", zuri, bento)
+	w.chat("group", zuri, nobody)
+	zuri.call("POST", "/api/creations/"+id+"/scores", map[string]any{"board": "points", "score": 7, "chat_id": group}).is(200)
+	sees := func(p person, query string) bool {
+		return slices.Contains(p.board(id, "?board=points&"+query).people(), zuri.id)
+	}
+	here := "scope=chat&chat_id=" + group.String()
+	for name, c := range map[string]struct {
+		ranking string
+		who     person
+		query   string
+		want    bool
+	}{
+		"in the group": {"friends", kieza, here, true}, "with a chat of two": {"friends", bento, "scope=friends", true}, "only in another group": {"friends", nobody, "scope=friends", false},
+		"anybody": {"friends", nobody, "scope=all", false}, "anybody, if they chose so": {"everyone", nobody, "scope=all", true},
+		"with a chat of two, if they chose nobody": {"nobody", bento, "scope=friends", false}, "in the group, if they chose nobody": {"nobody", kieza, here, true},
+	} {
+		w.exec(`INSERT INTO play_settings (user_id, ranking) VALUES ($1, $2) ON CONFLICT (user_id) DO UPDATE SET ranking = EXCLUDED.ranking`, zuri.id, c.ranking)
+		if got := sees(c.who, c.query); got != c.want {
+			t.Errorf("%s sees it: %v", name, got)
+		}
+	}
+	nobody.call("GET", "/api/creations/"+id+"/scores?board=points&"+here, nil).says(404, "not_found")
+	// And the words of the permission do not speak of the group alone.
+	for _, lang := range []string{"pt", "en"} {
+		if says := creations.Means("leaderboard").In(lang); strings.Contains(says, "grupo") || strings.Contains(says, "group") {
+			t.Errorf("%s: %s", lang, says)
+		}
 	}
 }
