@@ -689,8 +689,11 @@ describe('what the reviews of the mods found', () => {
   });
 
   test('one that brings the app down is not started again by itself', async () => {
+    // Whatever the one before had begun to learn is over, and wipes its note.
+    await wait(1700);
     rows.notes.set('mod-tries:ao.neto.dice', JSON.stringify({ hash: `ao.neto.dice-${DICE.length}`.padEnd(64, '0'), times: 2 }));
     stop();
+    engines = 0;
     await (await import('../data/creations/notes')).loadNotes();
     putMod('ao.neto.dice', DICE, ['message.send']);
     stop = crew.startMods();

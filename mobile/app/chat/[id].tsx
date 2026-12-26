@@ -4820,6 +4820,7 @@ useEffect(() => {
                         { width: sends.width, backgroundColor: sends.ground ?? withAlpha(chrome.inputBg || colors.surface, 0.9) },
                         pressed && styles.sendBtnPressed,
                       ]}
+                      accessibilityRole="button"
                       accessibilityLabel={t('chat.send')}
                     >
                       <AppIcon slot="send" size={recordPhase === 'locked' ? 18 : sends.ground ? 20 : 24} color={sends.ink} />
