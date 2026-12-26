@@ -109,7 +109,8 @@ A player can `tap`, `hold`, `drag` and press a `key`; wait for something with `s
 every run, so what passes once passes again. `zwo test --show` lets you watch, and what fails leaves a picture in `.zwo/failures`.
 All of it, with a word on each, is in the types of `zwo/test`.
 
-Mods are tested with `node:test` and the phones of `@zwosocial/mod/testing`, which need no browser. `zwo test` runs those too.
+Mods are tested with `node:test` and the phones of `@zwosocial/mod/testing`, which need no browser. `zwo test` runs those too,
+and so it does with the tests of a 3D world that import `@zwosocial/world/testing`. A game may have some of each.
 
 ## Your phone, your testers, the gallery
 

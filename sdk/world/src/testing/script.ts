@@ -15,7 +15,8 @@ const NAMES: Record<string, string> = { '@zwosocial/world': 'world', '@zwosocial
 export async function bundled(file: string): Promise<(n: number, given: Given) => Promise<unknown>> {
   let esbuild: typeof import('esbuild');
   try {
-    esbuild = await import('esbuild');
+    // Of the project, or of the command "zwo" when that is what runs the test.
+    esbuild = await import('esbuild').catch(() => import(process.env.ZWO_ESBUILD ?? 'esbuild'));
   } catch {
     throw new Error('Trying a script takes esbuild: npm install --save-dev esbuild. It comes with the command "zwo" too.');
   }

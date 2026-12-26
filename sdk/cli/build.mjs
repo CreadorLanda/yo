@@ -87,7 +87,7 @@ function copyWhatIsNotOurs() {
 
 /** The SDKs go along, so that a game that was just made runs before anything is downloaded (src/carried.ts). */
 function carrySdks() {
-  for (const name of ['games', 'mod']) {
+  for (const name of ['games', 'mod', 'world']) {
     const from = path.join(here, '..', name);
     if (!existsSync(path.join(from, 'package.json'))) continue;
     const { scripts, files = ['dist'] } = JSON.parse(readFileSync(path.join(from, 'package.json'), 'utf8'));

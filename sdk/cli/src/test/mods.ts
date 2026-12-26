@@ -9,9 +9,9 @@ import type { Told } from './reporter.ts';
 import type { Result } from './run.ts';
 
 /**
- * The tests of a mod: `tests/*.test.ts` with `node:test` and the phones of
- * `@zwosocial/mod/testing`, which need no browser. Node runs them. They are put
- * together first, so that any Node will do and nothing has to be installed.
+ * The tests that need no browser: those of a mod, with the phones of `@zwosocial/mod/testing`, and those of a world,
+ * with the ones of `@zwosocial/world/testing`. They are `tests/*.test.ts` with `node:test`, and Node runs them. They are
+ * put together first, so that any Node will do and nothing has to be installed.
  */
 
 /** The one of the project when all that it needs is there too, and otherwise the one that came with this command. */
@@ -21,7 +21,26 @@ function testingOf(root: string): string {
   return whole ? own : path.join(DIST, 'packages/mod/dist/testing.js');
 }
 
-export async function runModTests({
+/** A test of a world says so by what it imports. The others of a game are played in the browser. */
+export const isOfWorld = (file: string): boolean => /(?:from|import)\s*\(?\s*['"]@zwosocial\/world\/testing['"]/.test(readFileSync(file, 'utf8'));
+
+/**
+ * The phones of a world stand on three.js, which is always the one of the project. When the project has the kit they are used
+ * where they are. When only this command has it they go into the test, and find three.js from there.
+ */
+const worldOf = (root: string): esbuild.Plugin => ({
+  name: 'zwo-world',
+  setup(b) {
+    b.onResolve({ filter: /^@zwosocial\/world\/testing$/ }, () => {
+      const own = path.join(root, 'node_modules/@zwosocial/world/dist/testing.js');
+      if (existsSync(own)) return { path: pathToFileURL(own).href, external: true };
+      const carried = path.join(DIST, 'packages/world/dist/testing.js');
+      return existsSync(carried) ? { path: carried } : { errors: [{ text: 'There is no @zwosocial/world here: npm install @zwosocial/world' }] };
+    });
+  },
+});
+
+export async function runNodeTests({
   root,
   files,
   only,
@@ -54,6 +73,7 @@ export async function runModTests({
           packages: 'external',
         },
         plugins: [
+          worldOf(root),
           { name: 'zwo-testing', setup: (b) => b.onResolve({ filter: /^@zwosocial\/mod\/testing$/ }, () => ({ path: testing, external: true })) },
         ],
       });
@@ -81,7 +101,7 @@ function runFile(root: string, file: string, built: string, only: string | undef
       ...(pattern ? [`--test-name-pattern=/${pattern}/i`] : []),
       built,
     ],
-    { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, NODE_OPTIONS: '' } },
+    { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, NODE_OPTIONS: '', ZWO_ESBUILD: import.meta.resolve('esbuild') } },
   );
   let rest = '';
   const said: string[] = [];
