@@ -12,10 +12,27 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/contacts"
 )
 
-// Entries many people share: one per person told, kind and story.
+// Entries many people share: one per person told, kind and story or post.
 
 // actorsShown is how many of the people in a shared entry are named with it.
 const actorsShown = 3
+
+// target is what a shared entry is about: its column, and which one. Nil when it
+// says neither a story nor a post, and then nobody can share it.
+func target(it activityfeed.Item) (column string, id *uuid.UUID) {
+	if it.PostID != nil {
+		return "post_id", it.PostID
+	}
+	return "story_id", it.StoryID
+}
+
+// commentOf is the comment an entry leads to.
+func commentOf(it activityfeed.Item) *int64 {
+	if it.PostID != nil {
+		return it.PostCommentID
+	}
+	return it.StoryCommentID
+}
 
 // Join puts one person's part in the entry it belongs to, making the entry when
 // it is the first. It returns the entry's id, 0 when there was nothing to
@@ -23,6 +40,7 @@ const actorsShown = 3
 // the top.
 func (r *Repository) Join(ctx context.Context, it activityfeed.Item) (id int64, news bool, err error) {
 	m := it.Member
+	column, about := target(it)
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return 0, false, fmt.Errorf("join activity: %w", err)
@@ -34,19 +52,19 @@ func (r *Repository) Join(ctx context.Context, it activityfeed.Item) (id int64, 
 	if m.Quiet || m.Gone {
 		err = tx.QueryRow(ctx, `
 			SELECT id FROM activity_items
-			WHERE user_id = $1 AND kind = $2 AND story_id = $3 AND grouped
+			WHERE user_id = $1 AND kind = $2 AND `+column+` = $3 AND grouped
 			FOR UPDATE
-		`, it.UserID, string(it.Kind), it.StoryID).Scan(&id)
+		`, it.UserID, string(it.Kind), about).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return 0, false, nil
 		}
 	} else {
 		err = tx.QueryRow(ctx, `
-			INSERT INTO activity_items (user_id, kind, story_id, grouped, people)
+			INSERT INTO activity_items (user_id, kind, `+column+`, grouped, people)
 			VALUES ($1, $2, $3, TRUE, 0)
-			ON CONFLICT (user_id, kind, story_id) WHERE grouped DO UPDATE SET grouped = TRUE
+			ON CONFLICT (user_id, kind, `+column+`) WHERE grouped DO UPDATE SET grouped = TRUE
 			RETURNING id
-		`, it.UserID, string(it.Kind), it.StoryID).Scan(&id)
+		`, it.UserID, string(it.Kind), about).Scan(&id)
 	}
 	if err != nil {
 		return 0, false, fmt.Errorf("join activity: %w", err)
@@ -62,7 +80,7 @@ func (r *Repository) Join(ctx context.Context, it activityfeed.Item) (id int64, 
 		_, err = tx.Exec(ctx, `
 			UPDATE activity_members SET comment_id = $3, detail = $4, preview = $5
 			WHERE item_id = $1 AND member = $2 AND left_at IS NULL
-		`, id, m.Key, it.StoryCommentID, it.Detail, it.Preview)
+		`, id, m.Key, commentOf(it), it.Detail, it.Preview)
 	default:
 		var first bool
 		// clock_timestamp: two people in one transaction's time still have an order.
@@ -73,7 +91,7 @@ func (r *Repository) Join(ctx context.Context, it activityfeed.Item) (id int64, 
 				comment_id = EXCLUDED.comment_id, detail = EXCLUDED.detail, preview = EXCLUDED.preview,
 				left_at = NULL, at = CASE WHEN $7 THEN activity_members.at ELSE EXCLUDED.at END
 			RETURNING xmax = 0
-		`, id, m.Key, it.ActorID, it.StoryCommentID, it.Detail, it.Preview, m.Once).Scan(&first)
+		`, id, m.Key, it.ActorID, commentOf(it), it.Detail, it.Preview, m.Once).Scan(&first)
 		news = first || !m.Once
 	}
 	if err != nil {
@@ -83,7 +101,9 @@ func (r *Repository) Join(ctx context.Context, it activityfeed.Item) (id int64, 
 	// The entry leads with whoever came last.
 	if _, err = tx.Exec(ctx, `
 		UPDATE activity_items a SET
-			actor_id = l.actor_id, story_comment_id = l.comment_id,
+			actor_id = l.actor_id,
+			story_comment_id = CASE WHEN a.post_id IS NULL THEN l.comment_id END,
+			post_comment_id = CASE WHEN a.post_id IS NOT NULL THEN l.comment_id END,
 			detail = COALESCE(l.detail, ''), preview = COALESCE(l.preview, ''),
 			people = (SELECT COUNT(*) FROM activity_members WHERE item_id = $1 AND left_at IS NULL),
 			created_at = CASE WHEN $2 THEN NOW() ELSE a.created_at END,
@@ -181,7 +201,9 @@ type PageRequest struct {
 
 // groupKey is one shared entry of one person.
 type groupKey struct {
-	user, story uuid.UUID
-	topic       string
-	kind        activityfeed.Kind
+	user uuid.UUID
+	// about is the story or the post.
+	about uuid.UUID
+	topic string
+	kind  activityfeed.Kind
 }

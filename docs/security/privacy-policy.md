@@ -17,7 +17,7 @@ Contact: **creadorlanda@gmail.com**
 | **Email address** (optional) | Signing in or recovering the account, if you add one. |
 | **Profile**: name, username, photo, bio and the other profile fields you fill in | Showing who you are to the people you talk to and, where you allow it, to people who search for you. |
 | **Messages and media you send** | Delivering them. Private and group chats are end-to-end encrypted on your device: the server stores and forwards ciphertext it cannot read. |
-| **Stories, channel posts and comments** | Showing them to the audience you choose. These are not end-to-end encrypted. |
+| **Stories, posts, reels, channel posts, comments and reactions** | Showing them to the audience you choose. These are not end-to-end encrypted. |
 | **Calls** | Connecting audio and video through our own media server. One-to-one calls are end-to-end encrypted; group calls are not yet, and the call screen says so. |
 | **Location** | Only when you choose to share it in a chat, as a single position or a live position for the time you pick. It is sent inside the encrypted message. The app does not read your location at any other time. |
 | **Device information**: platform, an identifier generated for this installation and a push notification token | Keeping you signed in on each device and sending notifications. |

@@ -105,6 +105,26 @@ Fontes Suportadas: Spotify, Apple Music, Deezer, Arquivos Locais
 - Segurar: Gravar vídeo
 - Velocidade: 0.3x, 0.5x
 
+### Efeitos
+
+O botão das estrelas, na câmara dos stories e dos reels, abre os efeitos. Em cada um, uma linha de perguntas sobe ao lado da imagem e para numa de cada vez: a câmara aproxima-se, a imagem escurece e sai uma resposta à sorte. No fim, um cartão mostra-as todas juntas.
+
+| Efeito | Perguntas |
+|--------|-------------|
+| A minha próxima vida | Género, idade, altura, peso, profissão, país, relação, inicial do nome |
+| O meu ano | Mês da sorte, viagem, conquista, relação, dinheiro, palavra do ano |
+| A minha identidade secreta | Poder, fraqueza, animal, elemento, época, missão |
+| A minha alma gémea | Inicial do nome, idade, altura, profissão, signo, encontro, mês do encontro |
+
+- Escolher um abre a câmara da frente, que se pode trocar. Um toque grava o tempo que o efeito dura, no máximo meio minuto, e termina sozinho. As respostas são novas de cada vez e não se veem antes de saírem.
+- Nada sobre a pessoa é analisado: não há reconhecimento facial, e as respostas são só sorte.
+- No editor, *Efeitos* tira-o e volta a pô-lo, e *Cortar* corta o efeito juntamente com o clipe. A disposição só aparece sem ele.
+- Um filtro pode estar posto ao mesmo tempo, e pode mudar durante a gravação. Fica na imagem, e o efeito passa por cima dele. Num browser não há efeitos.
+
+O telemóvel grava o que a lente vê com o seu filtro, e sem o efeito. Num telemóvel demasiado fraco para filmar através de um filtro, o filtro é posto no clipe ao enviar (`data/effect-render.ts`), e assim o efeito fica por cima dele nos dois casos. Uma gravação que acaba antes do fim, porque se saiu da app ou porque o telemóvel está cheio, é publicada com o efeito até aí. As palavras estão em `data/effect-words.ts`, o que cada efeito pergunta em `data/effect-decks.ts`, o movimento em simples números em `data/effect-motion.ts`, e as duas imagens transparentes que ele move são desenhadas por `data/effect-sheets.ts`. A câmara e o editor mostram-nas sobre o clipe (`components/camera/effect-stage.tsx`), pelo relógio do leitor que o mostrar (`hooks/use-clip-clock.ts`), e ao publicar o servidor desenha no vídeo as mesmas imagens com os mesmos números (`POST /media/compose`, ver `docs/pt/tech/api.md`). Um servidor que não o consiga fazer responde isso mesmo, e o botão não aparece.
+
+Um efeito novo é mais uma entrada em `effect-decks.ts`, com as suas palavras nas duas línguas.
+
 ### Edição
 
 | Recurso | Descrição |
@@ -200,7 +220,7 @@ reações, comentários, votações e visualizações funcionam como em qualquer
 
 Uma reação ou um comentário na tua story chega-te por notificação e fica no
 separador Atividade, com o emoji usado. Muitas pessoas fazem uma só linha e uma
-só notificação (*Ana e mais 30 pessoas reagiram à tua story*). Abre a story nas
+só notificação (*Ana e mais 30 pessoas reagiram à sua story*). Abre a story nas
 visualizações, onde quem reagiu vem primeiro e se pode escolher um só emoji, ou
 nos comentários. Quando as tuas stories acabam, uma entrada discreta diz como
 correram. O botão na story de outra pessoa mostra o emoji que usaste: um toque

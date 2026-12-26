@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- Os posts e os reels publicados voltam a aparecer: a grelha tinha saído do perfil quando chegaram os Momentos, e só se chegava a eles por um link. Estão no perfil de quem publica e, para quem os pode ver, nos dados da conversa com essa pessoa
+- A fotografia de quem publicou um post segue a escolha de privacidade dessa pessoa, como no resto da app
 - Conversas: a pré-visualização de um link deixa de desaparecer do ecrã de quem envia assim que a mensagem chega ao servidor. O mesmo acontecia à citação de um story e às menções
 - Eliminar a conta também apaga do servidor os ficheiros que ela carregou, e não só os registos.
 - Segurança (#760): o ficheiro de uma mensagem view-once só se descarrega depois de a abrir, e fecha quando a visualização acaba; a foto de um grupo privado deixa de estar disponível a qualquer conta autenticada só porque existe um convite ativo; a capa de um direto segue a mesma regra de quem pode assistir; quem foi removido de um canal privado já não edita comentários antigos; um convite para chamada a dois respeita bloqueios e o período sem contacto; apagar ou substituir a cópia das chaves pede o PIN da conta, na app também; uma falha a cifrar com `MESSAGE_KEY` já não grava o texto em claro; e quem está em modo fantasma não recebe o toque de chamada
@@ -20,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+- Posts e reels com as mesmas opções dos stories: *Os meus contactos*, *Os meus contactos exceto…*, *Partilhar só com…*, *Público* e *Amigos chegados*. Têm agora também comentários, com respostas e reações, e reações com qualquer emoji. Quem publica escolhe se permite comentários, comentários anónimos e reações, se os comentários são privados, e pode mudá-lo mais tarde no menu do post. Precisa da migração 0122 no servidor antes da app
+- Atividade: quem reagiu e quem comentou um post ou um reel, numa só linha por publicação, com o filtro *Posts e reels* e as suas próprias opções em Definições › Notificações
+- Efeitos na câmara dos stories e dos reels: *A minha próxima vida*, *O meu ano*, *A minha identidade secreta* e *A minha alma gémea*. Uma linha de perguntas sobe ao lado da imagem, a câmara aproxima-se de cada uma e a resposta sai à sorte, com um cartão no fim que as junta. Um toque grava o efeito inteiro, com respostas novas de cada vez, e no editor pode ser retirado ou cortado. Pode ter um filtro ao mesmo tempo, também no vídeo publicado. Não há reconhecimento facial. O servidor tem de ser atualizado antes da app e precisa de `ffmpeg`; sem isso o botão não aparece
 - **Criar para o Zwo** (#753, #754). Qualquer pessoa pode fazer jogos, mods, temas e filtros, experimentá-los no próprio telemóvel e pô-los na galeria. O que fazem corre fechado: não vê mensagens nem contactos, e pede licença para o resto. Só numa build nova, porque traz código nativo; o servidor precisa das migrações 0130 a 0141 e de uma chave de assinatura (`docs/pt/tech/deployment.md`, 4.6), e sem ela fica desligado
 - Galeria: jogos, mods, filtros e temas feitos por outras pessoas, com pesquisa, categorias e favoritos. Antes de abrir seja o que for, vês o que vai saber e fazer, e mudas isso quando quiseres em *O que tenho*. Cada pessoa diz o ano em que nasceu, que fica só no telemóvel, e a galeria não mostra o que não é para a idade dela
 - Mods: comandos, botões, mensagens de um tipo novo, páginas e jogos dentro da conversa, feitos por criadores. Pedem licença em cada conversa, dizem sempre "via" e o nome, e quem não tem o mod lê as palavras. Os três primeiros são nossos: Postais, Pares e Verdade ou Consequência
@@ -100,8 +105,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ✏️ Changed (Alterado)
 
+- Dados de uma pessoa ou de um grupo: há uma só linha *Jogo*, que abre a área de jogos. Saem as linhas *Verdade ou mentira* e *Bowling 3D*; os dois jogos continuam nos jogos de cada conversa
 - Os registos do servidor deixam de dizer que jogo ou mod cada endereço abriu. Ninguém, nem o criador, sabe quem usa uma criação: vê só um número, e só aparecem os nomes de quem aceitou testar
-- Textos mais formais em toda a aplicação: em português, a app passa a tratar as pessoas na terceira pessoa, sem gíria e sem supor o género; em inglês, sem contrações. Inclui as notificações, as páginas das ligações partilhadas, os bots oficiais e os jogos Papagaio e Trumuno.
+- Textos mais formais em toda a aplicação: em português, a app passa a tratar as pessoas na terceira pessoa, sem gíria e sem supor o género; em inglês, sem contrações. Inclui as notificações, as páginas das ligações partilhadas, os bots oficiais, os jogos Papagaio e Trumuno, os ecrãs das apps ligadas e das notificações, e a Política de Privacidade.
 - As notificações de chamadas passam a vir ligadas de origem, como as outras. Quem nunca mexeu nas suas notificações fica com elas ligadas (migração 0116); quem desligou mais alguma coisa fica como estava. Desligam-se em *Definições › Notificações*
 - Canais: as publicações seguem o desenho das conversas, com o mesmo fundo, o mesmo menu ao segurar, as reações e os dias a separar, e ocupam a largura toda do ecrã. Quem publica escreve na mesma caixa das conversas e vê logo a publicação no seu sítio, a seguir caminho
 - O indicativo do país deixa de se escrever à mão: escolhe-se numa lista com a bandeira, o nome e o código de todos os países, com pesquisa por nome ou por indicativo. Vale para entrar ou criar conta, para o número antigo ao restaurar e para mudar de número nas Definições, que passa a ter o seu próprio ecrã. Um número colado com o indicativo (`+351…`) escolhe o país sozinho

@@ -126,7 +126,7 @@ class ZwoLensModule : Module() {
 
     View(LensView::class) {
       Name("LensView")
-      Events("onFirstFrame", "onFailed")
+      Events("onFirstFrame", "onFailed", "onTime")
       Prop("lens") { view: LensView, v: String -> view.lens = v }
       Prop("photo") { view: LensView, v: String? -> view.photo = v }
       Prop("video") { view: LensView, v: String? -> view.video = v }
@@ -135,6 +135,7 @@ class ZwoLensModule : Module() {
       Prop("playing") { view: LensView, v: Boolean? -> view.playing = v ?: true }
       Prop("muted") { view: LensView, v: Boolean? -> view.muted = v ?: false }
       Prop("whole") { view: LensView, v: Boolean? -> view.whole = v ?: false }
+      Prop("timed") { view: LensView, v: Boolean? -> view.timed = v ?: false }
       OnViewDidUpdateProps { view: LensView -> view.changed() }
       OnViewDestroys { view: LensView -> view.gone() }
     }

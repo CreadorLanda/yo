@@ -33,6 +33,8 @@ const FAST = 620;
 export function useLensSwipe({ lens, looks, wear, onChange, enabled }: { lens: Lens | null; looks: readonly Look[]; wear: Wear; onChange: (wear: Wear) => void; enabled: boolean }) {
   const boxed = useMemo(() => (lens ? NitroModules.box(lens) : null), [lens]);
   const near = useSharedValue<{ left: Near | null; right: Near | null }>({ left: null, right: null });
+  /** What is seen of the picture, and the picture, which goes out of it on both sides under an effect of the camera. */
+  const room = useSharedValue(1);
   const width = useSharedValue(1);
   const split = useSharedValue(0);
   const side = useSharedValue<-1 | 0 | 1>(0);
@@ -120,7 +122,8 @@ export function useLensSwipe({ lens, looks, wear, onChange, enabled }: { lens: L
         if (it.strange) runOnJS(hold)(it.strange);
         boxed.unbox().bring(it.text, it.files, it.controls);
       }
-      split.value = Math.min(1, Math.max(-1, e.translationX / width.value));
+      const hidden = Math.max(0, (width.value - room.value) / 2);
+      split.value = (now * Math.min(width.value, hidden + Math.abs(e.translationX))) / width.value;
     })
     .onEnd((e) => {
       const it = side.value === 1 ? near.value.left : side.value === -1 ? near.value.right : null;
@@ -152,7 +155,10 @@ export function useLensSwipe({ lens, looks, wear, onChange, enabled }: { lens: L
   return {
     pan,
     hand: { onTouchStart: touch, onTouchMove: touch, onTouchEnd: () => touch(null), onTouchCancel: () => touch(null) },
-    onLayout: (w: number, h: number) => {
+    onRoom: (w: number) => {
+      room.value = Math.max(1, w);
+    },
+    onPicture: (w: number, h: number) => {
       width.value = Math.max(1, w);
       size.current = { width: Math.max(1, w), height: Math.max(1, h) };
     },

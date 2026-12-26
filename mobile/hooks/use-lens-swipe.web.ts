@@ -21,5 +21,5 @@ export function useLensSwipe({ looks, wear, onChange, enabled }: { looks: readon
       went.current = true;
       onChange({ id: beside(looks.map((l) => l.id), wear.id, e.translationX > 0 ? -1 : 1), controls: [], seed: wear.seed || Math.random() });
     });
-  return { pan, hand: {}, onLayout: () => {} };
+  return { pan, hand: {}, onRoom: () => {}, onPicture: () => {} };
 }

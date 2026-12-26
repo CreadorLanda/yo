@@ -7,6 +7,7 @@
  * decide.
  */
 
+import type { EffectTake } from '@/data/effect-decks';
 import type { Wear } from '@/data/lens/look';
 
 /** The bottom bar. Order is the order on screen. */
@@ -50,6 +51,8 @@ export type CapturedItem = {
   boomerang?: boolean;
   /** The filter that goes on it when it is sent. What was filmed through one has it in the file already, and none here. */
   wear?: Wear;
+  /** The effect it was filmed with. It is not in the file: it is drawn in on publishing, over the filter. */
+  effect?: EffectTake;
 };
 
 /** An asset the system's picker handed over. */
@@ -96,6 +99,11 @@ export function readMore(raw: string | undefined): CapturedItem[] {
   }
 }
 
+/** An effect is a video on its own: it is offered where a tap may record one. */
+export function offersEffect(mode: CameraMode, tool: StoryTool = 'camera'): boolean {
+  return mode === 'reel' || (mode === 'story' && (tool === 'camera' || tool === 'handsfree'));
+}
+
 export type ShutterPlan = {
   /** `photo` takes a still; `record` starts or stops a video; `voice` the same for sound. */
   tap: 'photo' | 'record' | 'voice' | 'compose';
@@ -107,7 +115,11 @@ export type ShutterPlan = {
   usesLens: boolean;
 };
 
-export function shutterPlan(mode: CameraMode, tool: StoryTool = 'camera'): ShutterPlan {
+/** With an effect on, a tap records for as long as it takes, `effectSeconds`. */
+export function shutterPlan(mode: CameraMode, tool: StoryTool = 'camera', effectSeconds = 0): ShutterPlan {
+  if (effectSeconds > 0 && offersEffect(mode, tool)) {
+    return { tap: 'record', hold: false, maxSeconds: effectSeconds, usesLens: true };
+  }
   if (mode === 'post') {
     return { tap: 'photo', hold: true, maxSeconds: POST_VIDEO_SECONDS, usesLens: true };
   }

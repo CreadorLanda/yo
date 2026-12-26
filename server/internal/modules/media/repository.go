@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/audience"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/contacts"
 )
 
@@ -367,37 +368,10 @@ func (r *Repository) CanRead(ctx context.Context, id, userID uuid.UUID) (bool, e
 			        )
 			    )
 			    OR EXISTS (
-			      -- Profile posts and reels. The same audience rule as the
-			      -- posts module's own queries: the two must agree, or a post
-			      -- shows up whose pictures will not load (or the reverse).
+			      -- Profile posts and reels, for whoever may see the post.
 			      SELECT 1 FROM post_media pm
 			      JOIN posts p ON p.id = pm.post_id
-			      WHERE pm.media_id = m.id
-			        AND (
-			          p.author_id = $2
-			          OR (
-			            NOT EXISTS (
-			              SELECT 1 FROM blocks b
-			              WHERE (b.blocker_id = $2 AND b.blocked_id = p.author_id)
-			                 OR (b.blocker_id = p.author_id AND b.blocked_id = $2)
-			            )
-			            AND (
-			              p.visibility = 'public'
-			              OR (
-			                p.visibility = 'contacts'
-			                AND EXISTS (
-			                  SELECT 1
-			                  FROM chats c
-			                  JOIN chat_participants author_cp
-			                    ON author_cp.chat_id = c.id AND author_cp.user_id = p.author_id
-			                  JOIN chat_participants viewer_cp
-			                    ON viewer_cp.chat_id = c.id AND viewer_cp.user_id = $2
-			                  WHERE c.type = 'direct' AND c.status = 'active'
-			                )
-			              )
-			            )
-			          )
-			        )
+			      WHERE pm.media_id = m.id AND /*POST*/
 			    )
 			    OR EXISTS (
 			      SELECT 1 FROM channels c
@@ -472,6 +446,9 @@ func (r *Repository) CanRead(ctx context.Context, id, userID uuid.UUID) (bool, e
 	`
 	// The photo rule is shared with every screen that returns an avatar (#626).
 	q = strings.Replace(q, "/*PHOTO*/", contacts.CanSeePhoto("u", "$2"), 1)
+	// And who sees a post is the posts module's own rule: were the two to
+	// differ, a post would show up whose pictures do not load, or the reverse.
+	q = strings.Replace(q, "/*POST*/", audience.Post("p", "$2"), 1)
 	var allowed bool
 	err := r.db.QueryRow(ctx, q, id, userID, inviteFrom(ctx)).Scan(&allowed)
 	return allowed, err

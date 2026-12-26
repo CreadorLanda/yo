@@ -47,7 +47,7 @@ Com o `ffmpeg` instalado (`FFMPEG_PATH`, ou o PATH) o servidor, em segundo plano
 
 Um vídeo encolhido sobre fundo desfocado, ou até seis fotos e vídeos em quadrados ou espalhados, passam a um só vídeo no servidor. Os stories só com fotos são montados no telemóvel e nunca chegam aqui.
 
-`GET /media/compose` responde `{available}`: `false` sem `ffmpeg`, e a app então não oferece disposições para vídeos. Os ficheiros são enviados primeiro como uploads normais (`video/mp4`, `video/quicktime` ou `image/jpeg`, da própria pessoa). `POST /media/compose` diz depois onde fica cada um:
+`GET /media/compose` responde `{available, effects}`: `false` sem `ffmpeg`, e a app então não oferece disposições para vídeos nem efeitos na câmara. Um servidor anterior aos efeitos não responde `effects`. Os ficheiros são enviados primeiro como uploads normais (`video/mp4`, `video/quicktime` ou `image/jpeg`, da própria pessoa). `POST /media/compose` diz depois onde fica cada um:
 
 ```json
 {
@@ -63,6 +63,23 @@ Um vídeo encolhido sobre fundo desfocado, ou até seis fotos e vídeos em quadr
 
 As medidas são píxeis da tela, `cx`/`cy` o meio do item, `rotation` graus no sentido dos ponteiros do relógio e `crop` a parte mostrada, em frações do ficheiro. Os itens são desenhados por ordem. `blur` é o item de que se faz o fundo; sem ele, `color` (`#RRGGBB`). `audio` é o vídeo que se ouve; sem ele o resultado fica mudo. Os clipes mais curtos do que `duration_ms` (no máximo cinco minutos) recomeçam.
 
+`effect` é opcional e é desenhado sobre a imagem já montada, para os efeitos da câmara:
+
+```json
+"effect": {
+  "sheets": ["…", "…"],
+  "zoom": [[1800, 1], [2220, 1.45], [4580, 1.45], [5000, 1]],
+  "focus": { "x": 0.16, "y": 0.42 },
+  "dim": [[1800, 0], [2220, 0.45]],
+  "layers": [
+    { "sheet": 0, "x": 0.09, "w": 0.63, "h": 1.9, "y": [[700, 0.6], [1800, 0.35]],
+      "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }, "from_ms": 0, "fade_ms": 0 }
+  ]
+}
+```
+
+`sheets` são uma a quatro imagens `image/png` da própria pessoa, transparentes, com 24 megapíxeis no máximo cada uma. Uma camada é uma parte de uma delas (`crop`) e o seu lugar (`x`, `w`, `h` e `y`) em frações do quadro, visível a partir de `from_ms` e a aparecer durante `fade_ms`. `y`, `zoom` e `dim` mudam com o tempo: pares de milissegundos e valor, com passagem suave de um para o seguinte e parados antes do primeiro e depois do último. `zoom` (1 a 3) aproxima-se de `focus`, com as camadas incluídas, e `dim` (0 a 1) escurece a imagem por baixo delas. No máximo 24 camadas, 64 pares por valor e dois minutos de vídeo.
+
 A resposta é `202 {id, state}`, e `GET /media/compose/:id` diz como vai: `queued`, `working`, `done` com o objeto `media` pronto, ou `failed`. Faz-se um de cada vez. Os trabalhos são só de quem os pediu, ficam em memória até 30 minutos depois de acabarem e perdem-se num reinício (`404 media_compose_not_found`: pede-se outra vez). Outros erros: `400 media_compose_invalid`, `404 media_not_found` para um ficheiro que não é da pessoa, `429 media_compose_busy`, `501 media_compose_unavailable`. O resultado não leva metadados dos originais, como o sítio onde foram filmados, e tem uma só gama e matriz de cor (BT.709, limitada); os clipes filmados em HDR são convertidos.
 
 
@@ -73,7 +90,28 @@ Um ficheiro grande vai em blocos que continuam depois de uma quebra. `POST /medi
 Limites: `MEDIA_MAX_BYTES` (25 MiB) para tudo, `MEDIA_MAX_VIDEO_BYTES` (150 MiB) para ficheiros de vídeo. Os anexos cifrados dos chats são bytes opacos, por isso ficam no primeiro. A app usa blocos para ficheiros acima de 6 MiB e volta ao pedido único num servidor sem estas rotas.
 
 ### POST /posts
-Corpo: `kind` (`post` ou `reel`), `caption` (até 2200 caracteres), `visibility` (`contacts`, por omissão, ou `public`), `media_ids` (pela ordem dos slides; têm de ser imagens ou vídeos enviados por quem publica). Devolve `201` com o post e a sua `media`. Publicar retira a media do prazo de expiração dos uploads; apagar o último post que a mostra volta a libertá-la.
+Corpo: `kind` (`post` ou `reel`), `caption` (até 2200 caracteres), `media_ids` (pela ordem dos slides; têm de ser imagens ou vídeos enviados por quem publica). Devolve `201` com o post e a sua `media`. Publicar retira a media do prazo de expiração dos uploads; apagar o último post que a mostra volta a libertá-la.
+
+Quem o vê, tal como num story:
+
+| Campo | Significado |
+|-------|-------------|
+| `visibility` | `contacts` (por omissão: pessoas com quem quem publica tem uma conversa a dois ativa), `public`, `close` (os amigos chegados, com a lista tal como está quando o post é lido) ou `custom` |
+| `only_share_with` | Ids de utilizador. Obrigatório com `custom`, e só com ele |
+| `hide_from` | Ids que nunca o veem, seja qual for a visibilidade. Quem estiver nas duas listas não o vê |
+
+No máximo 1000 pessoas em cada lista; quem publica é retirado das duas. O público escolhe-se ao publicar e não muda depois. Um bloqueio em qualquer sentido esconde o post, digam as listas o que disserem. `400 invalid_post_audience` se `custom` vier sem ninguém, se `only_share_with` vier sem `custom` ou se uma lista passar do limite.
+
+O que as pessoas podem fazer, cada um booleano:
+
+| Campo | Por omissão | Significado |
+|-------|-------------|-------------|
+| `allow_comments` | `true` | Quem vê pode comentar |
+| `allow_anonymous_replies` | `false` | Podem comentar sem nome |
+| `comments_private` | `false` | Só o autor os lê todos; as outras pessoas veem as conversas que iniciaram |
+| `allow_reactions` | `true` | Quem vê pode reagir |
+
+O post devolvido traz estes quatro campos e ainda `comment_count` (os comentários que quem pede pode ler), `reactions` (`[{emoji, count}]`, do mais usado para o menos, vazio enquanto as reações estiverem desligadas) e `my_reactions`. O autor recebe também `only_count` e `hide_count`, quantas pessoas há em cada lista, quando há alguma; mais ninguém fica a saber que a lista existe.
 
 ### GET /posts?author=&kind=&before=&limit=
 Uma página da grelha de um autor, do mais recente para o mais antigo. `author` é um id ou `me` (por omissão). Posts que quem pede não pode ver ficam de fora; um bloqueio em qualquer sentido esconde todos.
@@ -82,7 +120,28 @@ Uma página da grelha de um autor, do mais recente para o mais antigo. `author` 
 Um post. `404 post_not_found` se não existir ou não puder ser visto.
 
 ### DELETE /posts/:id
-Só o autor; `204`. Qualquer outra pessoa recebe `404`.
+Só o autor; `204`. Qualquer outra pessoa recebe `404`. Os comentários, as reações e as entradas na Atividade são apagados com ele.
+
+### PATCH /posts/:id/settings
+Só o autor (`404` para qualquer outra pessoa). Um ou mais de `allow_comments`, `allow_anonymous_replies`, `comments_private` e `allow_reactions`; devolve o post. `400 no_policy_change` se não vier nenhum. Desligar não apaga nada: o autor continua a ler os comentários e pode apagá-los, e as reações voltam quando forem permitidas outra vez.
+
+### Reações num post
+
+| Método | Caminho | Notas |
+|---|---|---|
+| `PUT` | `/posts/:id/reactions` | `{reactions: string[]}`: tudo o que quem pede deixa no post, no máximo 2, em vez do que lá estava; `[]` retira-as. Devolve o post. `400 invalid_emoji`, `too_many_reactions`; `403 reactions_disabled` |
+| `GET` | `/posts/:id/reactions` | Só o autor (`403 not_post_author`): `[{user_id, username, display_name, avatar_uri, emojis}]`, de quem reagiu por último para o primeiro |
+
+### Comentários num post
+
+| Método | Caminho | Notas |
+|---|---|---|
+| `GET` | `/posts/:id/comments` | Do mais antigo para o mais recente, numa lista simples com `parent_id`. Só as conversas de quem pede quando os comentários são privados, e nenhum quando estão desligados; o autor lê todos |
+| `POST` | `/posts/:id/comments` | `{body, parent_id?, is_anonymous?}` → `201` com o comentário. Até 500 caracteres; responder a uma resposta fica por baixo do mesmo primeiro comentário. `400 empty_comment`, `comment_too_long`; `403 comments_disabled`, `anonymous_not_allowed`; `404 comment_not_found` |
+| `DELETE` | `/post-comments/:cid` | Quem o escreveu, ou o autor do post. As respostas são apagadas com ele. `204` |
+| `PUT` | `/post-comments/:cid/reactions` | `{reactions: string[]}`, como num post. `204` |
+
+Um comentário tem `id`, `post_id`, `parent_id`, `body`, `author_id`, `author_name`, `author_username`, `author_avatar`, `is_anonymous`, `is_mine`, `created_at`, `reactions` e `my_reactions`. Um comentário anónimo vem sem autor nenhum, também para o autor do post. Um post que quem pede não pode ver responde sempre `404 post_not_found`.
 
 ## Bots
 
@@ -268,12 +327,12 @@ Tudo o que chega por push e não é uma mensagem de conversa: respostas e menç�
 |---|---|---|
 | `GET` | `/activity?cursor=&limit=&kinds=&unread=` | Da mais recente, 30 por página (máx. 50). `cursor` é `0` na primeira página e depois o `next` da página anterior. Devolve `{items, unread, next}`. As apps já lançadas usam `before=<último id>` e nunca recebem `story_recap`. `kinds=a,b` (até 64) e `unread=1` filtram a lista, página a página; o `unread` da resposta continua a contar tudo. |
 | `GET` | `/activity/unread` | `{unread}`. |
-| `POST` | `/activity/read` | `{ids?: number[], all?: bool, kind?, chat_id?, story_id?}`. `kind` marca todas as entradas desse tipo, numa só conversa com `chat_id` ou sobre uma só story com `story_id`: a app envia `call_missed` quando as chamadas perdidas são vistas na lista de chamadas ou na conversa, e `story_reaction` ou `story_comment` quando se abrem as visualizações ou os comentários da story. Só as entradas de quem pede. `204`. |
+| `POST` | `/activity/read` | `{ids?: number[], all?: bool, kind?, chat_id?, story_id?, post_id?}`. `kind` marca todas as entradas desse tipo, numa só conversa com `chat_id`, sobre uma só story com `story_id` ou sobre um só post com `post_id`: a app envia `call_missed` quando as chamadas perdidas são vistas na lista de chamadas ou na conversa, e `story_reaction`, `story_comment`, `post_reaction` ou `post_comment` quando se abre quem reagiu ou os comentários. Só as entradas de quem pede. `204`. |
 | `GET` | `/activity/rules` | `{rules: {<kind>: "quiet" \| "off"}}`: o que a pessoa escolheu receber menos. `quiet` fica na lista sem push, `off` nem é registado. Um tipo que não está lá chega por inteiro. |
 | `PUT` | `/activity/rules` | `{kinds: string[], level: "all" \| "quiet" \| "off"}`, 64 tipos no máximo → o mesmo que o `GET`. Conta a partir daí. `new_login`, `credential_changed`, `app_expired` e `chat_no_contact` não se podem baixar: `400 invalid_rule`, e nada muda. Os interruptores de `/notifications/prefs` continuam a valer para o push. |
 | `PUT` | `/channels/:id/notifications` | `{enabled}`. Se os posts e lives do canal chegam a quem pede. Ligado ao seguir; `409 not_following` caso contrário. Devolve o canal, com o campo `notifications` para quem segue. |
 
-Uma entrada tem `id`, `kind` (`story_mention`, `story_reshared`, `story_reaction`, `story_comment`, `story_recap`, `story_comment_reply`, `story_comment_mention`, `channel_comment_reply`, `channel_comment_mention`, `channel_post`, `channel_live` e, para as stories colaborativas, `story_collab_invite`, `story_collab_accepted`, `story_collab_declined`, `story_collab_contribution`, `story_collab_left`, `story_collab_removed`, `story_collab_ended`), `created_at`, `read`, `actor` (`{id, name, username, avatar_url}`, ou `null` quando é anónimo ou foi o próprio canal a publicar), `preview` (até 140 caracteres; o nome da story nos tipos colaborativos) e os que se aplicam de `story_id`, `story_comment_id`, `channel_id`, `channel_title`, `channel_avatar`, `post_id`, `channel_comment_id`, `live_id`, `collab_id`, `chat_id`, `chat_title` (o nome do grupo, só enquanto quem pede estiver nele), `conversation_id`, `table_id`, `detail`. Ninguém recebe entradas do que fez, e quem recebeu a resposta não é avisado outra vez da menção no mesmo comentário.
+Uma entrada tem `id`, `kind` (`story_mention`, `story_reshared`, `story_reaction`, `story_comment`, `story_recap`, `story_comment_reply`, `story_comment_mention`, `post_reaction`, `post_comment`, `post_comment_reply`, `post_comment_mention`, `channel_comment_reply`, `channel_comment_mention`, `channel_post`, `channel_live` e, para as stories colaborativas, `story_collab_invite`, `story_collab_accepted`, `story_collab_declined`, `story_collab_contribution`, `story_collab_left`, `story_collab_removed`, `story_collab_ended`), `created_at`, `read`, `actor` (`{id, name, username, avatar_url}`, ou `null` quando é anónimo ou foi o próprio canal a publicar), `preview` (até 140 caracteres; o nome da story nos tipos colaborativos) e os que se aplicam de `story_id`, `story_comment_id`, `channel_id`, `channel_title`, `channel_avatar`, `post_id` (um post de um canal ou, nos tipos `post_`, um do perfil), `post_comment_id`, `channel_comment_id`, `live_id`, `collab_id`, `chat_id`, `chat_title` (o nome do grupo, só enquanto quem pede estiver nele), `conversation_id`, `table_id`, `detail`. Ninguém recebe entradas do que fez, e quem recebeu a resposta não é avisado outra vez da menção no mesmo comentário.
 
 | `kind` | `type` do push | Traz |
 |---|---|---|
@@ -288,15 +347,15 @@ Uma entrada tem `id`, `kind` (`story_mention`, `story_reshared`, `story_reaction
 | `new_login` | `new_login` | `preview` é o aparelho |
 | `credential_changed` | `credential_changed` | `detail`: `pin_set`, `pin_changed`, `pin_removed`, `pin_reset`, `email_verified`, `email_removed`, `phone_changed`, `session_revoked`, `sessions_revoked`, `new_login_rejected` |
 
-**Uma entrada para muitas pessoas.** `story_reaction` e `story_comment` são uma entrada por story, reajam ou comentem quantas pessoas for, para a app dizer "Ana e mais 30 pessoas reagiram à tua story". Além dos campos acima trazem:
+**Uma entrada para muitas pessoas.** `story_reaction` e `story_comment` são uma entrada por story, e `post_reaction` e `post_comment` uma por post, reajam ou comentem quantas pessoas for, para a app dizer "Ana e mais 30 pessoas reagiram à tua story". Além dos campos acima trazem:
 
 - `people`: quantas pessoas estão nela (`1` em qualquer outro tipo). Quem reage duas vezes, ou comenta cinco, conta uma. Quem comenta como anónimo conta e nunca é nomeado: não está em `actors`, e `actor` é `null` quando foi o último.
 - `actors`: até três dessas pessoas, da mais recente para a mais antiga. `actor` é a mais recente.
-- `emojis`: `[{emoji, count}]`, do mais usado para o menos, em `story_reaction`. `detail` tem o que `actor` deixou.
-- `preview`: o comentário mais recente, em `story_comment`.
+- `emojis`: `[{emoji, count}]`, do mais usado para o menos, em `story_reaction` e `post_reaction`. `detail` tem o que `actor` deixou.
+- `preview`: o comentário mais recente, em `story_comment` e `post_comment`.
 - `seq`: o lugar da entrada na lista; uma novidade leva-a ao topo. Uma novidade depois de lida volta a pô-la por ler. Trocar de emoji não é novidade, nem retirar a reação ou apagar um comentário: isso só corrige a entrada, que desaparece com a última pessoa.
 
-Os pushes (`data.type = "activity"`) também vão agrupados. O primeiro sai logo; depois a story fica calada 3 minutos, a seguir 10, 30 e 60, e um só push no fim conta tudo o que chegou entretanto, a não ser que a entrada já tenha sido lida. Cada um substitui o anterior no telemóvel (`collapse_key` e `tag` no Android, `apns-collapse-id` no iPhone), por isso há uma notificação por story e por tipo, e não uma por pessoa.
+Os pushes (`data.type = "activity"`) também vão agrupados. O primeiro sai logo; depois a story, ou o post, fica em silêncio 3 minutos, a seguir 10, 30 e 60, e um só push no fim conta tudo o que chegou entretanto, a não ser que a entrada já tenha sido lida. Cada um substitui o anterior no telemóvel (`collapse_key` e `tag` no Android, `apns-collapse-id` no iPhone), por isso há uma notificação por story ou post e por tipo, e não uma por pessoa.
 
 `story_recap` é como correram as stories de quem pede, quando todas acabaram (ou uma vez por dia para quem tem sempre alguma no ar). Chega já lida e nunca gera push. `detail` é JSON, `{stories, views, reactions, comments, emojis}`, e `actor` é quem mais reagiu. Stories com menos de 3 visualizações e mais nada não deixam nenhuma.
 

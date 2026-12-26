@@ -170,6 +170,45 @@ CREATE TABLE stories (
 );
 ```
 
+### Posts e reels
+
+```sql
+CREATE TABLE posts (
+  id                       UUID PRIMARY KEY,
+  author_id                UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind                     TEXT NOT NULL,                 -- post | reel
+  caption                  TEXT NOT NULL DEFAULT '',
+  visibility               TEXT NOT NULL,                 -- public | contacts | close | custom
+  allow_comments           BOOLEAN NOT NULL DEFAULT TRUE,
+  allow_anonymous_replies  BOOLEAN NOT NULL DEFAULT FALSE,
+  comments_private         BOOLEAN NOT NULL DEFAULT FALSE,
+  allow_reactions          BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at               TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE post_audience (                             -- as duas listas de um post
+  post_id  UUID NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  user_id  UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  rule     TEXT NOT NULL,                                -- allow | hide
+  PRIMARY KEY (post_id, user_id)
+);
+
+CREATE TABLE post_comments (
+  id            BIGSERIAL PRIMARY KEY,
+  post_id       UUID NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  author_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  parent_id     BIGINT REFERENCES post_comments(id) ON DELETE CASCADE,  -- um só nível de respostas
+  body          TEXT NOT NULL,                           -- 1 a 500 caracteres
+  is_anonymous  BOOLEAN NOT NULL DEFAULT FALSE,          -- author_id fica guardado e nunca é enviado
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+```
+
+`post_reactions` e `post_comment_reactions` têm uma linha por pessoa e emoji.
+Quem vê um post é uma só expressão SQL, `audience.Post` em
+`internal/platform/audience`, usada pela grelha, pelo post, pelos comentários e
+pelos ficheiros. Os slides estão em `post_media`.
+
 ### Badges
 
 ```sql

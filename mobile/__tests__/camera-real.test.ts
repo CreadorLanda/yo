@@ -107,7 +107,9 @@ test('um telemovel onde o motor nao arranca fica com a camara de sempre', () => 
   expect(camera).toContain('{seen ? <DrawnCamera');
   const plain = camera.slice(camera.indexOf('function PlainCamera'), camera.indexOf('class CameraGuard'));
   expect(plain).toContain('[photoOutput, videoOutput]');
-  expect(plain).toContain('<Camera ');
+  expect(plain).toMatch(/<Camera\s/);
+  // Under an effect it is enlarged, and Android's own surface does not follow.
+  expect(plain).toContain("implementationMode={moves ? 'compatible' : 'performance'}");
 });
 
 test('a foto sai em JPEG e com um endereco que se abre', () => {
@@ -276,6 +278,21 @@ test('o filtro do visor escolhe-se com o dedo e vai tambem no video', () => {
   expect(screen).toContain("onCapture({ uri, kind: 'image', ...(isBare(wear) ? {} : { wear }) })");
   // And on a phone that cannot write it into a video it is not promised: nobody could publish that.
   expect(screen).toContain('...(worn || isBare(wear) || !able ? {} : { wear })');
+});
+
+test('o efeito comeca com o ficheiro, vai com ele e so aparece onde o servidor o desenha', () => {
+  expect(screen).toContain('const effectOffered = drawsEffects && offersEffect(mode, tool)');
+  expect(screen).toContain('{effectOffered && !busy ?');
+  // A lente fica no mesmo sitio da arvore com e sem efeito: nao volta a abrir.
+  expect(screen).toMatch(/<EffectStage take=\{take\} clock=\{clock\}[^>]*>\s*<View[\s\S]*?<LensCamera/);
+  // Com um filtro ao mesmo tempo, e outro a seguir, tambem quando o video acaba antes do fim.
+  expect(screen).toContain('const filterOffered = offersFilter(mode, tool);');
+  expect(screen).toMatch(/const over = \(\) => \{[\s\S]*?restEffect\(\);[\s\S]*?if \(take\) chooseEffect\(take\.id\);\s*\};/);
+  const start = screen.indexOf('recordStart.current = Date.now();');
+  expect(screen.indexOf('effectClock.value = withTiming(effectMs')).toBeGreaterThan(start);
+  expect(screen).toContain('effect: take ?? undefined');
+  // Meio minuto sem ninguem tocar no ecra: nao pode apagar-se.
+  expect(screen).toMatch(/if \(!recording\) return;\s*void activateKeepAwakeAsync\('camera'\)/);
 });
 
 test('a story envia a audiencia escolhida ate ao pedido de publicacao', () => {

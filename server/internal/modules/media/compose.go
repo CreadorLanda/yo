@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"image/color"
+	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -18,8 +19,9 @@ import (
 
 // Several photos and videos, or one shrunk over a blurred background, made
 // into a single video for a story. The app sends the files as ordinary
-// uploads and then where each one goes. The work is slow for a request, so it
-// is a job the app asks about until it is done.
+// uploads and then where each one goes. An effect of the camera is drawn into
+// the video here too: the phone records the plain clip. The work is slow for a
+// request, so it is a job the app asks about until it is done.
 //
 // Jobs live in memory: after a restart the app gets a 404 and asks again.
 
@@ -66,6 +68,39 @@ type ComposeRequest struct {
 	// Audio is the item heard. Absent: no sound.
 	Audio *int          `json:"audio"`
 	Items []ComposeItem `json:"items"`
+	// Effect is drawn over all of it while it plays. Absent: none.
+	Effect *ComposeEffect `json:"effect"`
+}
+
+// ComposeTrack is a value over time: pairs of milliseconds and value.
+type ComposeTrack [][2]float64
+
+// ComposeLayer is a part of one of the effect's pictures and where it is. All
+// but the times are fractions, of the frame or of the picture.
+type ComposeLayer struct {
+	Sheet  int          `json:"sheet"`
+	X      float64      `json:"x"`
+	W      float64      `json:"w"`
+	H      float64      `json:"h"`
+	Y      ComposeTrack `json:"y"`
+	Crop   ComposeCrop  `json:"crop"`
+	FromMs int          `json:"from_ms"`
+	FadeMs int          `json:"fade_ms"`
+}
+
+type ComposeFocus struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+// ComposeEffect is an effect of the camera: see videoprep.Effect.
+type ComposeEffect struct {
+	// Sheets are PNG files, uploaded like the rest.
+	Sheets []uuid.UUID    `json:"sheets"`
+	Layers []ComposeLayer `json:"layers"`
+	Zoom   ComposeTrack   `json:"zoom"`
+	Focus  ComposeFocus   `json:"focus"`
+	Dim    ComposeTrack   `json:"dim"`
 }
 
 type ComposeState string
@@ -109,6 +144,46 @@ func indexOr(i *int) int {
 	return *i
 }
 
+func (t ComposeTrack) track() videoprep.Track {
+	out := make(videoprep.Track, 0, len(t))
+	for _, k := range t {
+		// Kept inside what a duration holds; Validate has the real limit.
+		ms := math.Max(-1e9, math.Min(1e9, k[0]))
+		out = append(out, videoprep.Key{At: time.Duration(ms * float64(time.Millisecond)), Value: k[1]})
+	}
+	return out
+}
+
+// effectFor is the effect with the files of its pictures, the person's own too.
+func (s *Service) effectFor(ctx context.Context, owner uuid.UUID, req ComposeEffect) (*videoprep.Effect, error) {
+	if len(req.Sheets) == 0 || len(req.Sheets) > videoprep.MaxEffectSheets || len(req.Layers) > videoprep.MaxEffectLayers {
+		return nil, ErrComposeInvalid
+	}
+	e := &videoprep.Effect{Zoom: req.Zoom.track(), Dim: req.Dim.track(), FocusX: req.Focus.X, FocusY: req.Focus.Y}
+	for _, id := range req.Sheets {
+		row, path, err := s.ownFile(ctx, owner, id)
+		if err != nil {
+			return nil, err
+		}
+		if row.MimeType != "image/png" {
+			return nil, ErrUnsupported
+		}
+		e.Sheets = append(e.Sheets, path)
+	}
+	const longest = int(24 * time.Hour / time.Millisecond)
+	for _, l := range req.Layers {
+		if max(l.FromMs, -l.FromMs, l.FadeMs, -l.FadeMs) > longest {
+			return nil, ErrComposeInvalid
+		}
+		e.Layers = append(e.Layers, videoprep.Layer{
+			Sheet: l.Sheet, X: l.X, W: l.W, H: l.H, Y: l.Y.track(),
+			CropX: l.Crop.X, CropY: l.Crop.Y, CropW: l.Crop.W, CropH: l.Crop.H,
+			From: time.Duration(l.FromMs) * time.Millisecond, Fade: time.Duration(l.FadeMs) * time.Millisecond,
+		})
+	}
+	return e, nil
+}
+
 // layoutFor turns a request into what gets drawn, with the files behind it.
 // Only the person's own files, and only the two kinds the app sends.
 func (s *Service) layoutFor(ctx context.Context, owner uuid.UUID, req ComposeRequest) (videoprep.Layout, error) {
@@ -146,6 +221,13 @@ func (s *Service) layoutFor(ctx context.Context, owner uuid.UUID, req ComposeReq
 			return l, ErrUnsupported
 		}
 		l.Items = append(l.Items, src)
+	}
+	if req.Effect != nil {
+		e, err := s.effectFor(ctx, owner, *req.Effect)
+		if err != nil {
+			return l, err
+		}
+		l.Effect = e
 	}
 	if err := l.Validate(); err != nil {
 		return l, fmt.Errorf("%w: %w", ErrComposeInvalid, err)

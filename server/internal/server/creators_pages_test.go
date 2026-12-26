@@ -23,7 +23,7 @@ func TestPublicPages(t *testing.T) {
 	page := w.get("/z/"+id, "Accept-Language", "pt-PT").is(200)
 	body := string(page.Raw)
 	for _, want := range []string{
-		`lang="pt"`, "Corrida &amp; &lt;Luanda&gt;", "Chega primeiro", "Jogo", "9&#43;", "Guardar o teu progresso", "Falar com api.exemplo.ao", "O que pode fazer",
+		`lang="pt"`, "Corrida &amp; &lt;Luanda&gt;", "Chega primeiro", "Jogo", "9&#43;", "Guardar o seu progresso", "Falar com api.exemplo.ao", "O que pode fazer",
 		`href="zwosocial://z/` + id + `"`, `href="/z/@` + ana.handle + `"`, `src="/z/` + id + `/picture"`, `/z/` + id + `/picture">`, "Abrir na app",
 	} {
 		if !strings.Contains(body, want) {

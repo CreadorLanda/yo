@@ -10,7 +10,7 @@ import { useStableCallback } from '@/hooks/use-stable-callback';
 import { useWebLens } from '@/hooks/use-web-lens';
 import { t } from '@/i18n';
 
-type Clip = { uri: string; durationMs?: number; worn: boolean; full?: boolean };
+type Clip = { uri: string; durationMs?: number; width?: number; height?: number; worn: boolean; full?: boolean };
 type CameraHandle = { takePhoto: () => Promise<string | null>; startRecording: (filming: { done: (clip: Clip) => void; lost: (why: 'left' | 'full' | 'failed') => void }) => Promise<void>; stopRecording: () => Promise<void>; still: () => Promise<string | null> };
 type Props = {
   front: boolean;
@@ -18,6 +18,7 @@ type Props = {
   onWornOff: () => void;
   micGranted: boolean;
   isActive: boolean;
+  moves?: boolean;
   onReady?: () => void;
   onDeviceAvailability?: (available: boolean) => void;
 };

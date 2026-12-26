@@ -1,13 +1,15 @@
-import { useVideoPlayer, VideoView } from 'expo-video';
-import { useEffect, useState, type ReactNode } from 'react';
-import { AppState, StyleSheet, View } from 'react-native';
+import { useEffect, type ReactNode } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
+import { EffectStage } from '@/components/camera/effect-stage';
+import { LoopingVideo } from '@/components/camera/looping-video';
 import { StoryBackdrop } from '@/components/camera/story-backdrop';
 import { LensPhoto } from '@/components/lens/lens-photo';
 import { LensStill } from '@/components/lens/lens-still';
 import { LensVideo } from '@/components/lens/lens-video';
+import type { EffectTake } from '@/data/effect-decks';
 import type { Wear } from '@/data/lens/look';
 import {
   cellCrop,
@@ -43,6 +45,7 @@ export function StoryCanvas({
   playing,
   silent,
   editable,
+  effect,
   onSpot,
   onCrop,
   onTouch,
@@ -62,6 +65,8 @@ export function StoryCanvas({
   /** A song plays over it: the videos keep quiet. */
   silent: boolean;
   editable: boolean;
+  /** The effect the only video was filmed with, and how much of its start was cut. */
+  effect?: { take: EffectTake; fromMs: number } | null;
   onSpot: (key: string, spot: Spot) => void;
   onCrop: (key: string, crop: CellCrop) => void;
   /** A finger took hold of one: it comes to the front. */
@@ -71,7 +76,7 @@ export function StoryCanvas({
   const loose = layout.template === 'free' || items.length < 2;
   const cells = loose ? [] : gridCells(layout.template, canvas);
   const media = (item: LayoutItem) => (
-    <ItemMedia item={item} alone={items.length === 1} wear={wear} onWornOff={onWornOff} playing={playing} muted={silent || item.key !== heard} />
+    <ItemMedia item={item} alone={items.length === 1} wear={wear} onWornOff={onWornOff} playing={playing} muted={silent || item.key !== heard} effect={effect} />
   );
   const ordered = loose ? resolveLayout(layout, items, canvas).map((p) => p.key) : items.map((it) => it.key);
 
@@ -122,12 +127,32 @@ export function StoryCanvas({
 }
 
 /** `alone`: the one there is, which has the card to itself. Of several photos each is drawn when something changes. */
-function ItemMedia({ item, alone, wear, onWornOff, playing, muted }: { item: LayoutItem; alone: boolean; wear: Wear; onWornOff: () => void; playing: boolean; muted: boolean }) {
+function ItemMedia({
+  item,
+  alone,
+  wear,
+  onWornOff,
+  playing,
+  muted,
+  effect,
+}: {
+  item: LayoutItem;
+  alone: boolean;
+  wear: Wear;
+  onWornOff: () => void;
+  playing: boolean;
+  muted: boolean;
+  effect?: { take: EffectTake; fromMs: number } | null;
+}) {
+  const clock = useSharedValue(0);
   if (item.kind === 'video') {
+    // The effect is over the filter, as it is while it is filmed and in what is sent.
     return (
-      <LensVideo uri={item.uri} wear={wear} turnedOff={onWornOff} playing={playing} muted={muted} style={StyleSheet.absoluteFill}>
-        <LoopingVideo uri={item.uri} playing={playing} muted={muted} />
-      </LensVideo>
+      <EffectStage take={effect?.take ?? null} fromMs={effect?.fromMs} clock={clock}>
+        <LensVideo uri={item.uri} wear={wear} turnedOff={onWornOff} playing={playing} muted={muted} clock={clock} style={StyleSheet.absoluteFill}>
+          <LoopingVideo uri={item.uri} playing={playing} muted={muted} clock={clock} />
+        </LensVideo>
+      </EffectStage>
     );
   }
   return alone ? <LensPhoto uri={item.uri} wear={wear} turnedOff={onWornOff} style={StyleSheet.absoluteFill} /> : <LensStill uri={item.uri} wear={wear} style={StyleSheet.absoluteFill} />;
@@ -326,49 +351,6 @@ function CellItem({
         <Animated.View style={[{ width: w, height: h }, inside]}>{children}</Animated.View>
       </View>
     </GestureDetector>
-  );
-}
-
-/**
- * A clip of the story, looping behind the tools so the person sees what they
- * picked. It has its own sound unless a song was put on it: then the song is
- * what the story sounds like, as in the viewer. Quiet on the share step and
- * while the app is behind something else.
- */
-function LoopingVideo({ uri, playing, muted }: { uri: string; playing: boolean; muted: boolean }) {
-  const player = useVideoPlayer(uri, (p) => {
-    p.loop = true;
-    p.muted = muted;
-  });
-  const [foreground, setForeground] = useState(AppState.currentState === 'active');
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', (s) => setForeground(s === 'active'));
-    return () => sub.remove();
-  }, []);
-
-  useEffect(() => {
-    player.muted = muted;
-  }, [muted, player]);
-
-  useEffect(() => {
-    if (playing && foreground) player.play();
-    else player.pause();
-  }, [playing, foreground, player]);
-
-  return (
-    <VideoView
-      player={player}
-      // The size is said out loud: in a browser a video left to its edges is
-      // drawn as large as its file.
-      style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]}
-      contentFit="cover"
-      nativeControls={false}
-      allowsFullscreen={false}
-      allowsPictureInPicture={false}
-      // A surface of its own cannot be turned or rounded on Android.
-      surfaceType="textureView"
-      pointerEvents="none"
-    />
   );
 }
 

@@ -21,6 +21,7 @@ internal class Player(context: Context, private val stage: Stage, uri: Uri, priv
   private val main = Handler(Looper.getMainLooper())
   private var surface: Surface? = null
   private var ready = false
+  private var told: ((Int, Int, Boolean) -> Unit)? = null
 
   init {
     try {
@@ -38,6 +39,7 @@ internal class Player(context: Context, private val stage: Stage, uri: Uri, priv
         // One frame is seen even when it is not to play.
         if (playing) player.start() else seek(startMs)
         if (endMs > 0) main.post(round)
+        telling.run()
       }
       player.setOnCompletionListener { if (endMs > 0 || startMs > 0) seek(startMs).also { if (playing) player.start() } }
       player.prepareAsync()
@@ -56,11 +58,31 @@ internal class Player(context: Context, private val stage: Stage, uri: Uri, priv
     }
   }
 
+  /** A few times a second, and at once when it stops or goes on. */
+  private val telling = object : Runnable {
+    override fun run() {
+      main.removeCallbacks(this)
+      val told = told ?: return
+      if (!ready) return
+      told(player.currentPosition, if (endMs > 0) endMs else player.duration, player.isPlaying)
+      if (player.isPlaying) main.postDelayed(this, TELL_MS)
+    }
+  }
+
+  /** `to` is given where the video is, where it starts over, and whether it moves. */
+  fun tell(to: ((Int, Int, Boolean) -> Unit)?) {
+    val new = (told == null) != (to == null)
+    told = to
+    if (new) telling.run()
+  }
+
   private fun seek(ms: Int) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) player.seekTo(ms.toLong(), MediaPlayer.SEEK_CLOSEST) else player.seekTo(ms)
 
   fun play(on: Boolean) {
     playing = on
-    if (ready) if (on) player.start() else if (player.isPlaying) player.pause()
+    if (!ready || on == player.isPlaying) return
+    if (on) player.start() else player.pause()
+    telling.run()
   }
 
   fun mute(on: Boolean) = if (on) player.setVolume(0f, 0f) else player.setVolume(1f, 1f)
@@ -68,10 +90,15 @@ internal class Player(context: Context, private val stage: Stage, uri: Uri, priv
   fun end() {
     ready = false
     main.removeCallbacks(round)
+    main.removeCallbacks(telling)
     player.setOnVideoSizeChangedListener(null)
     player.setSurface(null)
     player.release()
     surface?.let(stage::end)
+  }
+
+  private companion object {
+    const val TELL_MS = 200L
   }
 }
 

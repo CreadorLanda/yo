@@ -380,7 +380,7 @@ func (r threadRow) inWords(locale string) string {
 	words := map[string][2]string{
 		"photo": {"Photo", "Foto"}, "video": {"Video", "Vídeo"}, "audio": {"Voice message", "Mensagem de voz"},
 		"file": {"File", "Ficheiro"}, "sticker": {"Sticker", "Sticker"}, "share": {"Shared a post", "Partilhou uma publicação"},
-		"story_mention": {"Mentioned you in their story", "Mencionou-te na story"}, "story_reply": {"Replied to your story", "Respondeu à tua story"},
+		"story_mention": {"Mentioned you in their story", "Fez-lhe uma menção numa story"}, "story_reply": {"Replied to your story", "Respondeu à sua story"},
 	}[r.LastKind]
 	if words[0] == "" {
 		words = [2]string{"New message", "Mensagem nova"}

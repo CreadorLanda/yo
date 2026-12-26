@@ -231,7 +231,7 @@ func TestSharedEntryBuzzesOnce(t *testing.T) {
 		}
 	}
 	join(1)
-	if len(out.got) != 1 || out.got[0].title != last || out.got[0].body != "Reagiu 🔥 à tua story" {
+	if len(out.got) != 1 || out.got[0].title != last || out.got[0].body != "Reagiu 🔥 à sua story" {
 		t.Fatalf("first = %+v", out.got)
 	}
 	join(30)
@@ -239,7 +239,7 @@ func TestSharedEntryBuzzesOnce(t *testing.T) {
 		t.Fatalf("%d pushes and %d waiting after 30 more", len(out.got), len(waits))
 	}
 	waits[0]()
-	if len(out.got) != 2 || out.got[1].title != last+" e mais 30 pessoas" || out.got[1].body != "Reagiram 🔥 à tua story" ||
+	if len(out.got) != 2 || out.got[1].title != last+" e mais 30 pessoas" || out.got[1].body != "Reagiram 🔥 à sua story" ||
 		out.got[1].data["collapse"] != "story_reaction:"+story.String() {
 		t.Fatalf("together = %+v", out.got[1:])
 	}
@@ -307,16 +307,63 @@ func TestSharedPushText(t *testing.T) {
 		lang        string
 		title, body string
 	}{
-		{func() {}, "pt", "Ana e @rui", "Comentaram a tua story: Que lindo"},
+		{func() {}, "pt", "Ana e @rui", "Comentaram a sua story: Que lindo"},
 		{func() {}, "en", "Ana and @rui", "Commented on your story: Que lindo"},
 		{func() { it.People = 31 }, "en", "Ana and 30 others", "Commented on your story: Que lindo"},
 		// One of two is anonymous: counted, never named.
-		{func() { it.People, it.Actors = 2, []Actor{ana} }, "pt", "Ana e mais 1 pessoa", "Comentaram a tua story: Que lindo"},
-		{func() { it.People, it.Actor, it.Actors = 1, nil, nil }, "pt", "Alguém", "Comentou a tua story: Que lindo"},
+		{func() { it.People, it.Actors = 2, []Actor{ana} }, "pt", "Ana e mais 1 pessoa", "Comentaram a sua story: Que lindo"},
+		{func() { it.People, it.Actor, it.Actors = 1, nil, nil }, "pt", "Alguém", "Comentou a sua story: Que lindo"},
 	} {
 		c.change()
 		if title, body := pushText(it, c.lang); title != c.title || body != c.body {
 			t.Errorf("%s: %q / %q, want %q / %q", c.lang, title, body, c.title, c.body)
 		}
+	}
+}
+
+// A profile's post is shared the same way as a story: one entry for each kind,
+// read apart from the ones of other posts, and pushed with words of its own.
+func TestPostEntriesAreShared(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	out := &buzzes{}
+	svc := NewService(NewRepository(pool)).WithNotifier(out).WithLocales(fixedLocale("pt"))
+	me := createUser(t, pool, "po_me_"+uuid.NewString()[:8])
+	ana := createUser(t, pool, "po_a_"+uuid.NewString()[:8])
+	rui := createUser(t, pool, "po_r_"+uuid.NewString()[:8])
+	post, other := uuid.New(), uuid.New()
+	react := func(who, to uuid.UUID, emoji string) activityfeed.Item {
+		return activityfeed.Item{UserID: me, ActorID: &who, Kind: activityfeed.PostReaction, PostID: &to, Detail: emoji,
+			Member: &activityfeed.Member{Key: who, Once: true, Gone: emoji == ""}}
+	}
+	comment := int64(7)
+	svc.Record(ctx, react(ana, post, "🔥"), react(rui, post, "❤️"), react(ana, other, "👏"), activityfeed.Item{
+		UserID: me, ActorID: &rui, Kind: activityfeed.PostComment, PostID: &post, PostCommentID: &comment, Preview: "Que lindo",
+		Member: &activityfeed.Member{Key: rui},
+	})
+	page, err := svc.ListPage(ctx, me, PageRequest{IsCursor: true})
+	if err != nil || len(page.Items) != 3 || page.Unread != 3 {
+		t.Fatalf("list = %v %+v", err, page.Items)
+	}
+	said, shared := page.Items[0], page.Items[2]
+	if shared.People != 2 || *shared.PostID != post || len(shared.Emojis) != 2 || shared.Actor.ID != rui {
+		t.Fatalf("shared = %+v", shared)
+	}
+	if said.PostCommentID == nil || *said.PostCommentID != comment || said.StoryCommentID != nil {
+		t.Fatalf("comment = %+v", said)
+	}
+	if len(out.got) != 3 || out.got[0].body != "Reagiu 🔥 à sua publicação" || out.got[2].body != "Comentou a sua publicação: Que lindo" ||
+		out.got[2].data["post_comment_id"] != "7" || out.got[2].data["collapse"] != "post_comment:"+post.String() {
+		t.Fatalf("pushes = %+v", out.got)
+	}
+	if err := svc.MarkRead(ctx, me, ReadRequest{Kind: string(activityfeed.PostReaction), PostID: &post}); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := svc.Unread(ctx, me); err != nil || n != 2 {
+		t.Fatalf("unread = %d %v, want the other post's and the comment", n, err)
+	}
+	svc.Record(ctx, react(ana, other, ""))
+	if page, _ = svc.ListPage(ctx, me, PageRequest{IsCursor: true}); len(page.Items) != 2 {
+		t.Fatalf("taken back, and left %+v", page.Items)
 	}
 }

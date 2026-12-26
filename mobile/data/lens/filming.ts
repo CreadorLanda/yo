@@ -7,7 +7,7 @@ import type { Ended, Engine, Filmed, Lens } from '@/modules/zwo-lens';
  */
 
 /** `worn`: the filter is in the file already, and must not be put on it again. `full`: it ended because the phone has no more room. */
-export type Clip = { uri: string; durationMs?: number; worn: boolean; full?: boolean };
+export type Clip = { uri: string; durationMs?: number; width?: number; height?: number; worn: boolean; full?: boolean };
 /** Exactly one of the two is called, once, whoever ended it: the person, another app, or the phone. */
 export type Filming = { done: (clip: Clip) => void; lost: (why: Ended) => void };
 
@@ -35,7 +35,7 @@ export async function filmWith({ engine, lens }: { engine: Films; lens: Lens }, 
     if (over) return;
     over = true;
     hearing.remove();
-    if (film) told.done({ uri: film.uri, durationMs: film.durationMs, worn: true, ...(why === 'full' ? { full: true } : {}) });
+    if (film) told.done({ uri: film.uri, durationMs: film.durationMs, width: film.width, height: film.height, worn: true, ...(why === 'full' ? { full: true } : {}) });
     else told.lost(why ?? 'failed');
   };
   const hearing = engine.onEnded(lens, (why, film) => settle(film, why));

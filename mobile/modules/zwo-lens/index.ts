@@ -51,9 +51,13 @@ export type LensViewProps = ViewProps & {
   muted?: boolean;
   /** All of the picture with nothing cut, instead of all of the view covered. */
   whole?: boolean;
+  /** Whoever draws over the video is told of its time by `onTime`: a few times a second, and when it stops or goes on. */
+  timed?: boolean;
   /** Something is on the screen. */
   onFirstFrame?: () => void;
   onFailed?: (event: NativeSyntheticEvent<{ why: string }>) => void;
+  /** In milliseconds. `end`: where it starts over. */
+  onTime?: (event: NativeSyntheticEvent<{ at: number; end: number; playing: boolean }>) => void;
 };
 
 type Native = {

@@ -93,8 +93,9 @@ import { MAX_REACTIONS_PER_ITEM } from '@/data/reactions';
 import { StoryDrawing } from '@/components/story/story-drawing';
 import { parseStoryCaption, storyPositionTranslation } from '@/data/story-composition';
 import { markStoryActivityRead } from '@/data/activity-store';
+import { commentTree } from '@/data/comment-tree';
 import { showToast } from '@/data/toast-store';
-import { busiestReactions, shownReaction, toggleReaction } from '@/data/story-reactions';
+import { busiestReactions, shownReaction, tapReaction } from '@/data/story-reactions';
 import {
   bootstrapStories,
   ensureStory,
@@ -397,38 +398,7 @@ export default function StoryViewerScreen() {
 
   const comments = useMemo(() => {
     if (!story) return [] as StoryComment[];
-
-    const toUI = (c: StoryCommentDTO): StoryComment => ({
-      id: String(c.id),
-      author: c.is_anonymous ? t('stories.anonymous_author') : c.author_name || c.author_username,
-      avatarUri: c.author_avatar,
-      text: c.body,
-      postedAt: relativeCommentTime(c.created_at),
-      isAnonymous: c.is_anonymous,
-      // Comes from the server, which knows the author of an anonymous
-      // comment without telling anyone who it is.
-      isMine: c.is_mine,
-      reactions: c.reactions ?? [],
-      myReactions: c.my_reactions ?? [],
-    });
-
-    // The server sends one flat list with parent_id; the sheet renders a
-    // tree. Nesting here rather than server-side keeps the wire format
-    // simple and means an unmatched parent — a reply whose top comment was
-    // deleted — degrades to a top-level row instead of disappearing.
-    const tops = new Map<string, StoryComment>();
-    for (const c of serverComments) {
-      if (c.parent_id == null) tops.set(String(c.id), { ...toUI(c), replies: [] });
-    }
-    for (const c of serverComments) {
-      if (c.parent_id == null) continue;
-      const parent = tops.get(String(c.parent_id));
-      if (parent) parent.replies = [...(parent.replies ?? []), toUI(c)];
-      else tops.set(String(c.id), toUI(c));
-    }
-
-    const extra = localComments[story.id] ?? [];
-    return [...extra, ...Array.from(tops.values())];
+    return [...(localComments[story.id] ?? []), ...commentTree(serverComments)];
   }, [story, serverComments, localComments]);
 
   /**
@@ -739,16 +709,13 @@ export default function StoryViewerScreen() {
     if (!story) return;
     const mine = story.myReactions ?? [];
     const adding = !mine.includes(emoji);
-    // At the limit a new emoji takes the place of the oldest, so one tap on
-    // the heart always lands instead of being turned away with a toast.
-    const kept = adding && mine.length >= MAX_REACTIONS_PER_ITEM ? mine.slice(mine.length - MAX_REACTIONS_PER_ITEM + 1) : mine;
     if (adding) {
       setReactBurst(emoji);
       setTimeout(() => setReactBurst(null), 700);
     }
     setToast(adding ? t('stories.react_sent') : t('stories.react_removed'));
     setTimeout(() => setToast(null), 1400);
-    void setStoryReactions(story.id, toggleReaction(kept, emoji));
+    void setStoryReactions(story.id, tapReaction(mine, emoji));
   };
 
   /** Write to the story's author in private: their chat, or the blind channel on an anonymous story. */
@@ -1681,7 +1648,7 @@ export default function StoryViewerScreen() {
 
       <CommentsSheet
         visible={commentsOpen}
-        story={story}
+        about={story}
         comments={comments}
         bottomInset={insets.bottom}
         onClose={() => {
@@ -2023,14 +1990,3 @@ const styles = StyleSheet.create({
     paddingVertical: Platform.OS === 'ios' ? 12 : 8,
   },
 });
-
-/** Short relative time for a comment row. */
-function relativeCommentTime(iso: string): string {
-  const diff = Date.now() - new Date(iso).getTime();
-  const m = Math.floor(diff / 60000);
-  if (m < 1) return t('channel.just_now');
-  if (m < 60) return `${m}m`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h`;
-  return `${Math.floor(h / 24)}d`;
-}

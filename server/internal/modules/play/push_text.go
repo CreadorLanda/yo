@@ -40,7 +40,7 @@ var pushWords = map[string]map[pushKind]words{
 	"pt": {
 		pushInvite:       {"{from} enviou-lhe um convite para a mesa", "{game}, e há um lugar para si"},
 		pushRequest:      {"{from} quer entrar na sua mesa", "Aceite o pedido para jogarem {game}"},
-		pushAccepted:     {"Já podes entrar", "{from} reservou-lhe um lugar para {game}"},
+		pushAccepted:     {"Já pode entrar", "{from} reservou-lhe um lugar para {game}"},
 		pushWantedFriend: {"{from} quer jogar {game}", "É um dos seus favoritos. Entre agora"},
 		pushWantedAnyone: {"Há alguém para jogar {game}", "É um dos seus favoritos. Jogue agora"},
 	},

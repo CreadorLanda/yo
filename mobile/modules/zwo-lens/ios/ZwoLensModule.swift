@@ -110,7 +110,7 @@ public final class ZwoLensModule: Module {
 
     View(LensView.self) {
       ViewName("LensView")
-      Events("onFirstFrame", "onFailed")
+      Events("onFirstFrame", "onFailed", "onTime")
       Prop("lens") { (view: LensView, v: String) in view.lens = v }
       Prop("photo") { (view: LensView, v: String?) in view.photo = v }
       Prop("video") { (view: LensView, v: String?) in view.video = v }
@@ -119,6 +119,7 @@ public final class ZwoLensModule: Module {
       Prop("playing") { (view: LensView, v: Bool?) in view.playing = v ?? true }
       Prop("muted") { (view: LensView, v: Bool?) in view.muted = v ?? false }
       Prop("whole") { (view: LensView, v: Bool?) in view.whole = v ?? false }
+      Prop("timed") { (view: LensView, v: Bool?) in view.timed = v ?? false }
       OnViewDidUpdateProps { (view: LensView) in view.changed() }
     }
   }

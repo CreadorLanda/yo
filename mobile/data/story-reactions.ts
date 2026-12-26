@@ -9,7 +9,7 @@
 export type StoryReactionCount = { emoji: string; count: number };
 
 import { EMOJI_CATALOGUE } from './emoji-catalogue';
-import { toggleReactionSet } from './reactions';
+import { MAX_REACTIONS_PER_ITEM, toggleReactionSet } from './reactions';
 
 /**
  * The emoji a reaction may be, mirroring the server's closed set — anything
@@ -61,6 +61,15 @@ export const ALL_REACTIONS: readonly string[] = EMOJI_CATALOGUE.map((item) => it
  */
 export function toggleReaction(current: readonly string[], emoji: string): string[] {
 	return toggleReactionSet(current, emoji) ?? [...current];
+}
+
+/**
+ * What is left after a tap on an emoji. At the limit a new one takes the place
+ * of the oldest, so the tap always lands instead of being turned away.
+ */
+export function tapReaction(current: readonly string[], emoji: string): string[] {
+  const room = current.includes(emoji) ? current : current.slice(Math.max(0, current.length - MAX_REACTIONS_PER_ITEM + 1));
+  return toggleReaction(room, emoji);
 }
 
 /**

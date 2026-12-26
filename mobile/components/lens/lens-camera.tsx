@@ -65,6 +65,8 @@ export const LensCamera = forwardRef<
     /** Pinch position, 0–1. Mapped to this lens's own range here. */
     zoom: number;
     isActive: boolean;
+    /** What is seen is moved and enlarged while it is on the screen, by an effect. */
+    moves?: boolean;
     onReady?: () => void;
     /**
      * Whether this device has a camera at all.
@@ -79,7 +81,7 @@ export const LensCamera = forwardRef<
      */
     onDeviceAvailability?: (available: boolean) => void;
   }
->(function LensCamera({ front, engine, lens, torch, zoom, isActive, micGranted, onReady, onDeviceAvailability }, ref) {
+>(function LensCamera({ front, engine, lens, torch, zoom, isActive, micGranted, moves, onReady, onDeviceAvailability }, ref) {
   const device = useCameraDevice(front ? 'front' : 'back');
   const seen = engine && lens ? { engine, lens } : null;
 
@@ -196,7 +198,7 @@ export const LensCamera = forwardRef<
 
   return (
     <CameraGuard resetKey={treeKey} onFail={() => setFailedKey(treeKey)}>
-      {seen ? <DrawnCamera key={seen.lens.key} {...common} {...seen} /> : <PlainCamera {...common} micGranted={micGranted} videoRef={videoRef} />}
+      {seen ? <DrawnCamera key={seen.lens.key} {...common} {...seen} /> : <PlainCamera {...common} micGranted={micGranted} moves={moves} videoRef={videoRef} />}
     </CameraGuard>
   );
 });
@@ -219,7 +221,7 @@ function DrawnCamera({ engine, lens, photoOutput, onReady, ...props }: Seen & { 
 }
 
 /** The camera with nothing of ours: its own preview, its own photo, its own recorder. */
-function PlainCamera({ photoOutput, micGranted, videoRef, onReady, ...props }: Seen & { micGranted: boolean; videoRef: { current: CameraVideoOutput | null } }) {
+function PlainCamera({ photoOutput, micGranted, moves, videoRef, onReady, ...props }: Seen & { micGranted: boolean; moves?: boolean; videoRef: { current: CameraVideoOutput | null } }) {
   // Audio only once the microphone is actually granted. Configuring a video
   // output with audio the app has no permission for makes the whole camera
   // session fail to configure — the preview never appears, and on some devices
@@ -232,7 +234,18 @@ function PlainCamera({ photoOutput, micGranted, videoRef, onReady, ...props }: S
     };
   }, [videoOutput, videoRef]);
   const outputs = useMemo(() => [photoOutput, videoOutput], [photoOutput, videoOutput]);
-  return <Camera style={StyleSheet.absoluteFill} {...props} outputs={outputs} onPreviewStarted={onReady} resizeMode="cover" />;
+  return (
+    <Camera
+      style={StyleSheet.absoluteFill}
+      {...props}
+      outputs={outputs}
+      // Android's own surface is the lighter one, and it does not follow a view
+      // that is enlarged. The other does, and so does what we draw ourselves.
+      implementationMode={moves ? 'compatible' : 'performance'}
+      onPreviewStarted={onReady}
+      resizeMode="cover"
+    />
+  );
 }
 
 /**

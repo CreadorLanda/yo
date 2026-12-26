@@ -312,6 +312,39 @@ test('a story still to be put together keeps every file, sealed, and one of them
   expect(disk.has(clip.uri) || disk.has(still.uri)).toBe(false);
 });
 
+test('a story filmed with an effect keeps its pictures and its numbers for later', async () => {
+  disk.set('file:///cache/me.mp4', PHOTO);
+  disk.set('file:///cache/line.png', new Uint8Array([1, 2]));
+  disk.set('file:///cache/parts.png', new Uint8Array([3, 4]));
+  const render = {
+    width: 720,
+    height: 1280,
+    duration_ms: 4000,
+    items: [],
+    effect: { layers: [], zoom: [[0, 1]] as [number, number][], focus: { x: 0.2, y: 0.4 }, dim: [[0, 0]] as [number, number][] },
+    sources: [
+      { uri: 'file:///cache/me.mp4', kind: 'video' as const, durationMs: 4000 },
+      { uri: 'file:///cache/line.png', kind: 'sheet' as const },
+      { uri: 'file:///cache/parts.png', kind: 'sheet' as const },
+    ],
+  };
+  const saved = await drafts.saveStoryDraft({ kind: 'video', caption: 'x', localMediaUri: 'file:///cache/me.mp4', render });
+  // The phone empties its cache whenever it needs the room.
+  for (const { uri } of render.sources) disk.delete(uri);
+  drafts.resetStoryDrafts();
+  await drafts.bootstrapStoryDrafts();
+  expect(await drafts.postStoryDraft(saved!.id)).toBe('started');
+  const job = queued[queued.length - 1] as unknown as { input: { render: typeof render }; onPublished: (shared: Promise<void>) => void };
+  const { effect, sources } = job.input.render;
+  expect(effect).toEqual(render.effect);
+  expect(sources.map((s) => s.kind)).toEqual(['video', 'sheet', 'sheet']);
+  expect(sources.slice(1).every((s) => s.uri.endsWith('.png'))).toBe(true);
+  expect(sources.map((s) => [...disk.get(s.uri)!])).toEqual([[...PHOTO], [1, 2], [3, 4]]);
+  job.onPublished(Promise.resolve());
+  await tick();
+  await tick();
+});
+
 test('the picture of its words for other apps is sealed too, and outlives the post here', async () => {
   disk.set('file:///cache/e.jpg', PHOTO);
   disk.set('file:///cache/words.png', new Uint8Array([7, 7, 7]));

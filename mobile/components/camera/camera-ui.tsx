@@ -37,7 +37,7 @@ export function RoundBtn({
   icon: keyof typeof Ionicons.glyphMap;
   onPress: () => void;
   active?: boolean;
-  /** For whoever cannot see the icon. */
+  /** What it does, for whoever cannot see the icon. */
   label?: string;
 }) {
   return (

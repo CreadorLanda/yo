@@ -7,8 +7,8 @@
  * their places from `resolveLayout`, so what is on screen is what comes out.
  */
 
+import type { ComposeEffect, ComposeRequest } from '@/data/api/compose';
 import type { Wear } from '@/data/lens/look';
-import type { ComposeRequest } from '@/data/api/compose';
 
 export type Size = { width: number; height: number };
 
@@ -353,13 +353,15 @@ export function layoutDurationMs(items: readonly LayoutItem[]): number {
 }
 
 /**
- * A story with a video that does not simply fill the screen: the files and
- * where each goes, for the server to make into one video.
+ * A story with a video that does not simply fill the screen, or with an effect
+ * of the camera on it: the files and where each goes, for the server to make
+ * into one video.
  */
-export type StoryRender = Omit<ComposeRequest, 'items'> & {
+export type StoryRender = Omit<ComposeRequest, 'items' | 'effect'> & {
   items: Omit<ComposeRequest['items'][number], 'media_id'>[];
-  /** One file per item, in the same order. */
-  sources: { uri: string; kind: 'image' | 'video'; durationMs?: number; /** The filter that goes on a video as it is sent. A photo has it already. */ wear?: Wear }[];
+  effect?: Omit<ComposeEffect, 'sheets'>;
+  /** One file per item, in the same order, and then the sheets of the effect. */
+  sources: { uri: string; kind: 'image' | 'video' | 'sheet'; durationMs?: number; /** The filter that goes on a video as it is sent. A photo has it already. */ wear?: Wear }[];
 };
 
 /** What the editor shows, as numbers for the server. `silent` when a song plays over it. */

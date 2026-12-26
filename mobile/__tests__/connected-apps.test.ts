@@ -94,7 +94,7 @@ describe('in the activity tab', () => {
     const pr = { app: 'github', name: 'GitHub', event: 'pull_request', where: 'acme/site' };
     expect(line(item(1, 0, pr, { people: 2 }))).toBe('GitHub tem 2 pull requests novos em acme/site');
     expect(line(item(1, 0, { ...pr, where: '' }))).toBe('GitHub tem novidades');
-    expect(line(item(1, 0, { ...mail, event: 'teleported' }, { people: 3 }))).toBe('Gmail tem novidades para ti (3)');
+    expect(line(item(1, 0, { ...mail, event: 'teleported' }, { people: 3 }))).toBe('Gmail tem novidades para si (3)');
     expect(line(item(1, 0, { app: 'gmail', name: 'Gmail' }, { kind: 'app_expired', people: 2 }))).toStartWith('Gmail deixou de estar ligado');
     expect(line(item(1, 0, mail, { kind: 'app_expired' }))).toStartWith('Gmail parou um dos avisos');
     expect(fromServer(item(1, 0, mail), 'Anónimo')).toMatchObject({ people: 1, faces: [], app: { app: 'gmail' } });
@@ -102,9 +102,9 @@ describe('in the activity tab', () => {
 
   test('what went to another app says what it was, and why not', () => {
     const out = (event: string, what: string, reason = '') => ({ app: 'instagram', name: 'Instagram', event, what, reason });
-    expect(line(item(1, 0, out('shared', 'story')))).toBe('Instagram publicou a tua story');
-    expect(line(item(1, 0, out('shared', 'reel'), { people: 3 }))).toBe('Instagram publicou 3 reels teus');
-    expect(line(item(1, 0, out('share_failed', 'post', 'mixed')))).toBe('Instagram não publicou o teu post');
+    expect(line(item(1, 0, out('shared', 'story')))).toBe('Instagram publicou a sua story');
+    expect(line(item(1, 0, out('shared', 'reel'), { people: 3 }))).toBe('Instagram publicou 3 reels seus');
+    expect(line(item(1, 0, out('share_failed', 'post', 'mixed')))).toBe('Instagram não publicou o seu post');
     expect(line(item(1, 0, out('share_failed', 'teleport')), en)).toBe('Instagram did not post your post');
     const e = fromServer(item(1, 0, out('share_failed', 'story', 'video_story')), 'Anónimo');
     expect(e.app?.reason).toBe('video_story');

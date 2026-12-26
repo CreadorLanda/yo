@@ -254,6 +254,31 @@ export const CameraColors = {
 } as const;
 
 /**
+ * What an effect of the camera draws over a video (data/effect-sheets). One
+ * look in every theme: it is part of the video, and whoever watches may have
+ * another. The words are on grounds of their own, since what is behind them
+ * can be anything.
+ */
+export const EffectColors = {
+  line: Palette.neutral[0],
+  /** A stop still to come, and the ground of its label. */
+  ground: 'rgba(11,11,16,0.72)',
+  onGround: Palette.neutral[0],
+  /** A stop that was answered, and the ring it stops in. */
+  lit: Palette.brand[600],
+  onLit: Palette.neutral[0],
+  ring: Palette.brand[400],
+  answer: Palette.neutral[0],
+  onAnswer: Palette.neutral[900],
+  card: 'rgba(11,11,16,0.82)',
+  cardTitle: Palette.brand[300],
+  cardLabel: Palette.neutral[300],
+  shadow: 'rgba(0,0,0,0.45)',
+  /** Over the video while an answer comes out. The server darkens to the same. */
+  shade: '#000000',
+} as const;
+
+/**
  * Verification badges. Each kind keeps one look in every theme — a badge
  * that changed colour with the theme would stop being recognisable, which is
  * the whole job of a badge. Same hues as the admin panel.

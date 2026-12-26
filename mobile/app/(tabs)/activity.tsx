@@ -15,7 +15,7 @@ import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import { activityTitle, type ActivityEntry, type StoryRecap } from '@/data/activity-entries';
 import { ACTIVITY_FILTERS, filterId, type OwnFilter } from '@/data/activity-filter';
 import { loadOwnFilters, OWN_FILTERS_MAX, useOwnFilters } from '@/data/activity-filters';
-import { activityIcon, activityLabelKey, activityLink, activityRoute } from '@/data/activity-route';
+import { activityIcon, activityLabelKey, activityLink, activityRoute, isReaction } from '@/data/activity-route';
 import { refreshActivityRules } from '@/data/activity-rules';
 import {
   loadMoreActivity,
@@ -200,7 +200,7 @@ function Row({ entry, onPress, onLongPress }: { entry: ActivityEntry; onPress: (
   // Many reactions: which emoji, and how many of each. One is in the line.
   const preview = entry.recap
     ? recapLine(entry.recap)
-    : kind === 'story_reaction'
+    : isReaction(kind)
       ? people > 1
         ? emojis.slice(0, 5).map((e) => `${e.emoji} ${e.count}`).join('   ')
         : ''
@@ -226,7 +226,7 @@ function Row({ entry, onPress, onLongPress }: { entry: ActivityEntry; onPress: (
       ) : entry.name ? (
         <View>
           <Faces entry={entry} />
-          {kind === 'story_reaction' && emojis[0] ? (
+          {isReaction(kind) && emojis[0] ? (
             // The emoji itself: a heart here would say something they did not.
             <Text style={styles.badgeEmoji}>{emojis[0].emoji}</Text>
           ) : (

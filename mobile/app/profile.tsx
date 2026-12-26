@@ -11,6 +11,7 @@ import { LensPicker } from '@/components/lens/lens-picker';
 import { LensStill } from '@/components/lens/lens-still';
 import { Avatar } from '@/components/ui/avatar';
 import { MomentGrid } from '@/components/profile/moment-grid';
+import { PostGrid } from '@/components/profile/post-grid';
 import { profileShareUrl } from '@/data/profile-share';
 import { ProfileShareSheet } from '@/components/profile/profile-share-sheet';
 import { SavedStories } from '@/components/profile/saved-stories';
@@ -208,6 +209,7 @@ export default function ProfileScreen() {
 
             <SavedStories />
 
+            <PostGrid author="me" />
             <MomentGrid author="me" />
           </>
         )}

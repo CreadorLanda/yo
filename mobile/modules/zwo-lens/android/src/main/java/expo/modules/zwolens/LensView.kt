@@ -16,6 +16,7 @@ import expo.modules.kotlin.views.ExpoView
 internal class LensView(context: Context, appContext: AppContext) : ExpoView(context, appContext), TextureView.SurfaceTextureListener {
   private val onFirstFrame by EventDispatcher<Unit>()
   private val onFailed by EventDispatcher<Map<String, String>>()
+  private val onTime by EventDispatcher<Map<String, Any>>()
 
   private val picture = TextureView(context).also {
     it.isOpaque = false
@@ -33,6 +34,7 @@ internal class LensView(context: Context, appContext: AppContext) : ExpoView(con
   var playing = true
   var muted = false
   var whole = false
+  var timed = false
 
   private var stage: Stage? = null
   private var player: Player? = null
@@ -66,7 +68,10 @@ internal class LensView(context: Context, appContext: AppContext) : ExpoView(con
     }
     player?.play(playing && isAttachedToWindow)
     player?.mute(muted)
+    player?.tell(if (timed) ::tell else null)
   }
+
+  private fun tell(at: Int, end: Int, playing: Boolean) = onTime(mapOf("at" to at, "end" to end, "playing" to playing))
 
   private fun leave() {
     player?.end()

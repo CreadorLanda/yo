@@ -626,7 +626,7 @@ With `ffmpeg` installed (`FFMPEG_PATH`, else the PATH) the server, in the backgr
 
 One shrunk video over a blurred background, or up to six photos and videos in a grid or scattered, become a single video on the server. Stories with only photos are put together on the phone and never come here.
 
-`GET /media/compose` answers `{available}`: `false` without `ffmpeg`, and the app then offers no layouts for videos. The files go up first as ordinary uploads (`video/mp4`, `video/quicktime` or `image/jpeg`, the caller's own). `POST /media/compose` then says where each one goes:
+`GET /media/compose` answers `{available, effects}`: `false` without `ffmpeg`, and the app then offers no layouts for videos and no effects in the camera. `effects` is missing from a server older than them. The files go up first as ordinary uploads (`video/mp4`, `video/quicktime` or `image/jpeg`, the caller's own). `POST /media/compose` then says where each one goes:
 
 ```json
 {
@@ -641,6 +641,23 @@ One shrunk video over a blurred background, or up to six photos and videos in a 
 ```
 
 Sizes are canvas pixels, `cx`/`cy` the middle of the item, `rotation` degrees clockwise and `crop` the part shown, as fractions of the file. Items are drawn in order. `blur` is the item the background is made of; without it, `color` (`#RRGGBB`). `audio` is the video heard; without it the result is silent. Clips shorter than `duration_ms` (at most five minutes) start over.
+
+`effect` is optional and is drawn over the finished picture, for the effects of the camera:
+
+```json
+"effect": {
+  "sheets": ["…", "…"],
+  "zoom": [[1800, 1], [2220, 1.45], [4580, 1.45], [5000, 1]],
+  "focus": { "x": 0.16, "y": 0.42 },
+  "dim": [[1800, 0], [2220, 0.45]],
+  "layers": [
+    { "sheet": 0, "x": 0.09, "w": 0.63, "h": 1.9, "y": [[700, 0.6], [1800, 0.35]],
+      "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }, "from_ms": 0, "fade_ms": 0 }
+  ]
+}
+```
+
+`sheets` are one to four `image/png` files of the caller's own, see-through, at most 24 megapixels each. A layer is a part of one of them (`crop`), its place (`x`, `w`, `h` and `y`) as fractions of the frame, seen from `from_ms` on and fading in over `fade_ms`. `y`, `zoom` and `dim` change over time: pairs of milliseconds and value, eased from one to the next and still before the first and after the last. `zoom` (1 to 3) moves in on `focus`, layers included, and `dim` (0 to 1) darkens the picture under them. At most 24 layers, 64 pairs for each value and two minutes of video.
 
 The answer is `202 {id, state}`, and `GET /media/compose/:id` tells how it goes: `queued`, `working`, `done` with the finished `media` object, or `failed`. One is made at a time. Jobs are the caller's alone, live in memory for 30 minutes after they end and are lost on a restart (`404 media_compose_not_found`: ask again). Other errors: `400 media_compose_invalid`, `404 media_not_found` for a file that is not the caller's, `429 media_compose_busy`, `501 media_compose_unavailable`. The result carries no metadata from the originals, such as where they were filmed, and one range and matrix of colour (BT.709, limited); clips filmed in HDR are converted.
 
@@ -662,10 +679,29 @@ Size limits: `MEDIA_MAX_BYTES` (25 MiB) for everything, `MEDIA_MAX_VIDEO_BYTES` 
 }
 ```
 
-`kind` is `post` or `reel`. `visibility` is `contacts` (default: people the
-author has an active direct chat with) or `public`. `caption` is at most 2200
-characters. `media_ids` are in slide order and must be image or video objects
-the caller uploaded.
+`kind` is `post` or `reel`. `caption` is at most 2200 characters. `media_ids`
+are in slide order and must be image or video objects the caller uploaded.
+
+Who sees it, as with a story:
+
+| Field | Meaning |
+|-------|---------|
+| `visibility` | `contacts` (default: people the author has an active direct chat with), `public`, `close` (the author's close friends, as the list stands when it is read) or `custom` |
+| `only_share_with` | User ids. Required with `custom`, and allowed only with it |
+| `hide_from` | User ids that never see it, whatever the visibility. Someone on both lists does not see it |
+
+At most 1000 people in each list. The author is taken out of both. The audience
+is set when the post is published and does not change afterwards. A block in
+either direction hides the post, whatever the lists say.
+
+What people may do, each a boolean:
+
+| Field | Default | Meaning |
+|-------|---------|---------|
+| `allow_comments` | `true` | People who see it can comment |
+| `allow_anonymous_replies` | `false` | They can comment without their name |
+| `comments_private` | `false` | Only the author reads all of them; everyone else sees the threads they started |
+| `allow_reactions` | `true` | People who see it can react |
 
 Returns `201` with the post:
 
@@ -683,9 +719,21 @@ Returns `201` with the post:
     { "id": "…", "kind": "video", "url": "/api/media/…/file", "duration_ms": 8200 }
   ],
   "is_own": true,
-  "created_at": "2026-11-11T20:00:00Z"
+  "created_at": "2026-11-11T20:00:00Z",
+  "allow_comments": true,
+  "allow_anonymous_replies": false,
+  "comments_private": false,
+  "allow_reactions": true,
+  "comment_count": 0,
+  "reactions": [],
+  "my_reactions": []
 }
 ```
+
+`comment_count` counts the comments the caller may read. `reactions` is
+`[{emoji, count}]`, the most used first, and empty while reactions are off.
+The author also gets `only_count` and `hide_count`, how many people are on each
+list, when there are any; nobody else learns that a list exists.
 
 Publishing takes the media off the upload deadline, so it is kept for as long
 as a post shows it. Deleting the last post that shows it releases it again.
@@ -697,6 +745,7 @@ as a post shows it. Deleting the last post that shows it releases it again.
 | `reel_needs_one_video` | 400 | A reel is exactly one video |
 | `unsupported_media_type` | 400 | Not an image or a video |
 | `caption_too_long` | 400 | Over 2200 characters |
+| `invalid_post_audience` | 400 | `custom` with nobody, `only_share_with` without `custom`, or over 1000 people in a list |
 | `media_not_owned` | 403 | An id the caller did not upload, or already expired |
 
 #### GET /posts?author=&kind=&before=&limit=
@@ -714,7 +763,38 @@ see it.
 
 #### DELETE /posts/:id
 
-Author only; `204`. Anyone else gets `404`.
+Author only; `204`. Anyone else gets `404`. Its comments, reactions and
+activity entries go with it.
+
+#### PATCH /posts/:id/settings
+
+Author only (`404` for anyone else). Any of `allow_comments`,
+`allow_anonymous_replies`, `comments_private` and `allow_reactions`; returns the
+post. `400 no_policy_change` with none of them. Turning something off deletes
+nothing: the author still reads the comments and can delete them, and reactions
+come back when they are allowed again.
+
+#### Reactions on a post
+
+| Method | Path | Notes |
+|---|---|---|
+| `PUT` | `/posts/:id/reactions` | `{reactions: string[]}`: everything the caller leaves on it, at most 2, in place of what was there; `[]` takes them back. Returns the post. `400 invalid_emoji`, `too_many_reactions`; `403 reactions_disabled` |
+| `GET` | `/posts/:id/reactions` | Author only (`403 not_post_author`): `[{user_id, username, display_name, avatar_uri, emojis}]`, the last to react first |
+
+#### Comments on a post
+
+| Method | Path | Notes |
+|---|---|---|
+| `GET` | `/posts/:id/comments` | Oldest first, a flat list with `parent_id`. The caller's own threads when comments are private, and none when they are off; the author reads them all |
+| `POST` | `/posts/:id/comments` | `{body, parent_id?, is_anonymous?}` → `201` with the comment. Up to 500 characters; a reply to a reply goes under the same first comment. `400 empty_comment`, `comment_too_long`; `403 comments_disabled`, `anonymous_not_allowed`; `404 comment_not_found` |
+| `DELETE` | `/post-comments/:cid` | Its author, or the post's. The replies go with it. `204` |
+| `PUT` | `/post-comments/:cid/reactions` | `{reactions: string[]}`, as on a post. `204` |
+
+A comment has `id`, `post_id`, `parent_id`, `body`, `author_id`, `author_name`,
+`author_username`, `author_avatar`, `is_anonymous`, `is_mine`, `created_at`,
+`reactions` and `my_reactions`. An anonymous one comes with no author at all,
+for the post's author too. A post the caller may not see answers
+`404 post_not_found` everywhere.
 
 ---
 
@@ -995,12 +1075,12 @@ Everything that is pushed and is not a chat message: replies and mentions, news 
 |---|---|---|
 | `GET` | `/activity?cursor=&limit=&kinds=&unread=` | Newest first, 30 a page (max 50). `cursor` is `0` for the first page and then the `next` of the page before. Returns `{items, unread, next}`. Released apps page with `before=<last id>` instead, and never get `story_recap`. `kinds=a,b` (64 at most) and `unread=1` narrow the list, page by page; `unread` in the answer still counts everything. |
 | `GET` | `/activity/unread` | `{unread}`. |
-| `POST` | `/activity/read` | `{ids?: number[], all?: bool, kind?, chat_id?, story_id?}`. `kind` reads every entry of that kind, in one chat with `chat_id` or about one story with `story_id`: the app sends `call_missed` when the missed calls are seen in the call list or in their chat, and `story_reaction` or `story_comment` when the story's viewers or comments are opened. Only the caller's own entries. `204`. |
+| `POST` | `/activity/read` | `{ids?: number[], all?: bool, kind?, chat_id?, story_id?, post_id?}`. `kind` reads every entry of that kind, in one chat with `chat_id`, about one story with `story_id` or about one post with `post_id`: the app sends `call_missed` when the missed calls are seen in the call list or in their chat, and `story_reaction`, `story_comment`, `post_reaction` or `post_comment` when who reacted or the comments are opened. Only the caller's own entries. `204`. |
 | `GET` | `/activity/rules` | `{rules: {<kind>: "quiet" \| "off"}}`: what the person chose to get less of. `quiet` stays in the list without a push, `off` is not recorded at all. A kind that is not there arrives in full. |
 | `PUT` | `/activity/rules` | `{kinds: string[], level: "all" \| "quiet" \| "off"}`, 64 kinds at most → the same as `GET`. It counts from then on. `new_login`, `credential_changed`, `app_expired` and `chat_no_contact` cannot be turned down: `400 invalid_rule`, and nothing changes. The switches in `/notifications/prefs` still apply to the push. |
 | `PUT` | `/channels/:id/notifications` | `{enabled}`. Whether the channel's posts and lives reach the caller. On when following; `409 not_following` otherwise. Returns the channel, whose `notifications` field is set for followers. |
 
-An item has `id`, `kind` (`story_mention`, `story_reshared`, `story_reaction`, `story_comment`, `story_recap`, `story_comment_reply`, `story_comment_mention`, `channel_comment_reply`, `channel_comment_mention`, `channel_post`, `channel_live`, and for collaborative stories `story_collab_invite`, `story_collab_accepted`, `story_collab_declined`, `story_collab_contribution`, `story_collab_left`, `story_collab_removed`, `story_collab_ended`), `created_at`, `read`, `actor` (`{id, name, username, avatar_url}`, or `null` when anonymous or when the channel itself posted), `preview` (up to 140 characters; a collab's name for the collab kinds) and whichever of `story_id`, `story_comment_id`, `channel_id`, `channel_title`, `channel_avatar`, `post_id`, `channel_comment_id`, `live_id`, `collab_id`, `chat_id`, `chat_title` (a group's name, only while the caller is in it), `conversation_id`, `table_id`, `detail` apply. Nobody gets an entry for their own doing, and someone replied to is not told again about a mention in the same comment.
+An item has `id`, `kind` (`story_mention`, `story_reshared`, `story_reaction`, `story_comment`, `story_recap`, `story_comment_reply`, `story_comment_mention`, `post_reaction`, `post_comment`, `post_comment_reply`, `post_comment_mention`, `channel_comment_reply`, `channel_comment_mention`, `channel_post`, `channel_live`, and for collaborative stories `story_collab_invite`, `story_collab_accepted`, `story_collab_declined`, `story_collab_contribution`, `story_collab_left`, `story_collab_removed`, `story_collab_ended`), `created_at`, `read`, `actor` (`{id, name, username, avatar_url}`, or `null` when anonymous or when the channel itself posted), `preview` (up to 140 characters; a collab's name for the collab kinds) and whichever of `story_id`, `story_comment_id`, `channel_id`, `channel_title`, `channel_avatar`, `post_id` (a channel's post, or one on a profile for the `post_` kinds), `post_comment_id`, `channel_comment_id`, `live_id`, `collab_id`, `chat_id`, `chat_title` (a group's name, only while the caller is in it), `conversation_id`, `table_id`, `detail` apply. Nobody gets an entry for their own doing, and someone replied to is not told again about a mention in the same comment.
 
 | `kind` | Push `type` | Carries |
 |---|---|---|
@@ -1015,15 +1095,15 @@ An item has `id`, `kind` (`story_mention`, `story_reshared`, `story_reaction`, `
 | `new_login` | `new_login` | `preview` is the device |
 | `credential_changed` | `credential_changed` | `detail`: `pin_set`, `pin_changed`, `pin_removed`, `pin_reset`, `email_verified`, `email_removed`, `phone_changed`, `session_revoked`, `sessions_revoked`, `new_login_rejected` |
 
-**One entry for many people.** `story_reaction` and `story_comment` are one entry per story, however many people react or comment, so the app says "Ana and 30 others reacted to your story". Besides the fields above they carry:
+**One entry for many people.** `story_reaction` and `story_comment` are one entry per story, and `post_reaction` and `post_comment` one per post, however many people react or comment, so the app says "Ana and 30 others reacted to your story". Besides the fields above they carry:
 
 - `people`: how many people are in it (`1` for any other kind). Someone who reacts twice, or comments five times, is one. An anonymous commenter is counted and never named: they are not in `actors`, and `actor` is `null` when they were the last.
 - `actors`: up to three of them, the latest first. `actor` is the latest.
-- `emojis`: `[{emoji, count}]`, the most used first, for `story_reaction`. `detail` holds what `actor` left.
-- `preview`: the latest comment, for `story_comment`.
+- `emojis`: `[{emoji, count}]`, the most used first, for `story_reaction` and `post_reaction`. `detail` holds what `actor` left.
+- `preview`: the latest comment, for `story_comment` and `post_comment`.
 - `seq`: where the entry stands in the list, which news moves to the top. News after the entry was read makes it unread again. A changed emoji is not news, nor is taking a reaction back or deleting a comment: those only correct the entry, and it goes away with the last person in it.
 
-Their pushes (`data.type = "activity"`) are grouped too. The first one goes at once; after it the story stays quiet for 3 minutes, then 10, 30 and 60, and one push at the end tells all that came meanwhile, unless the entry was read by then. Each replaces the one before it on the phone (`collapse_key` and `tag` on Android, `apns-collapse-id` on iPhone), so there is one notification per story and kind, not one per person.
+Their pushes (`data.type = "activity"`) are grouped too. The first one goes at once; after it the story or post stays quiet for 3 minutes, then 10, 30 and 60, and one push at the end tells all that came meanwhile, unless the entry was read by then. Each replaces the one before it on the phone (`collapse_key` and `tag` on Android, `apns-collapse-id` on iPhone), so there is one notification per story or post and kind, not one per person.
 
 `story_recap` is how the caller's stories did, once all of them ended (or once a day for someone who always has one up). It arrives read and is never pushed. `detail` is JSON, `{stories, views, reactions, comments, emojis}`, and `actor` is whoever reacted the most. Stories with fewer than 3 views and nothing else leave none.
 

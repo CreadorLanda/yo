@@ -9,6 +9,7 @@ import UIKit
 final class LensView: ExpoView {
   let onFirstFrame = EventDispatcher()
   let onFailed = EventDispatcher()
+  let onTime = EventDispatcher()
 
   var lens: String?
   var photo: String?
@@ -18,6 +19,7 @@ final class LensView: ExpoView {
   var playing = true
   var muted = false
   var whole = false
+  var timed = false
 
   private let picture = MetalView()
   private var stage: ZwoLensStage?
@@ -77,7 +79,12 @@ final class LensView: ExpoView {
       }
     }
     player?.mute(muted)
+    player?.told = timed ? tell : nil
     player?.play(playing && window != nil)
+  }
+
+  private lazy var tell: (Double, Double, Bool) -> Void = { [weak self] at, end, playing in
+    self?.onTime(["at": at, "end": end, "playing": playing])
   }
 
   private func leave() {
@@ -129,6 +136,9 @@ private final class LensPlayer {
   private var link: CADisplayLink?
   private var ending: NSObjectProtocol?
   private var watching: NSKeyValueObservation?
+  private var telling: Any?
+  /** Where the video is and where it starts over, in milliseconds, and whether it moves: a few times a second, and when it stops or goes on. */
+  var told: ((Double, Double, Bool) -> Void)?
   private var playing = false
 
   init(stage: ZwoLensStage, url: URL, startMs: Double, endMs: Double, failed: @escaping (String) -> Void) {
@@ -157,6 +167,11 @@ private final class LensPlayer {
     }
     player.replaceCurrentItem(with: item)
     if from != .zero { player.seek(to: from, toleranceBefore: .zero, toleranceAfter: .zero) }
+    telling = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 5), queue: .main) { [weak self, weak item] time in
+      guard let self, let item, let told = self.told else { return }
+      let end = endMs > 0 ? endMs : CMTimeGetSeconds(item.duration) * 1000
+      if end.isFinite { told(CMTimeGetSeconds(time) * 1000, end, self.player.rate > 0) }
+    }
     let link = CADisplayLink(target: Beat { [weak self] at in self?.look(at) }, selector: #selector(Beat.now))
     link.preferredFramesPerSecond = 30
     link.add(to: .main, forMode: .common)
@@ -187,6 +202,9 @@ private final class LensPlayer {
 
   func end() {
     link?.invalidate()
+    // Kept past its player, the system calls it an error.
+    if let telling { player.removeTimeObserver(telling) }
+    telling = nil
     player.pause()
     player.replaceCurrentItem(with: nil)
     watching?.invalidate()
