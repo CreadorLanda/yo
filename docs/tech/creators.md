@@ -692,7 +692,7 @@ each key, so a game may say where it is in every frame.
 
 What a player sets of their own is up to 8 KB, and a phone sends up to 64 KB a second in all.
 `fast` is for up to a thousand letters: more than that goes in the line, as if it were not. From the
-game to the app, messages of a room are up to 120 at once and 70 a second; past that they are not
+game to the app, messages of a room are up to 240 at once and 240 a second; past that they are not
 heard, and the game is told `here` again.
 
 ### 6.6 The table
