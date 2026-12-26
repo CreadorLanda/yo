@@ -1,7 +1,7 @@
 import { afterAll, expect, test } from 'bun:test';
 import path from 'node:path';
 import { Checker } from '../../src/check.ts';
-import { packed, readFolder, type Package } from '../../src/files.ts';
+import { packed, readFolder, withoutAside, type Package } from '../../src/files.ts';
 import { templates } from '../../src/templates.ts';
 
 /** What the check says of a filter that only a graphics card can know. It wants `bun run build` first, for Skia. */
@@ -10,7 +10,7 @@ afterAll(() => checker.close());
 
 const folderOf = (name: string) => templates().find((t) => t.name === name)!.folder;
 async function filter(name: string, change: Record<string, (was: string) => string> = {}): Promise<Package> {
-  const files = await readFolder(folderOf(name));
+  const files = withoutAside(await readFolder(folderOf(name)));
   files.delete('template.json');
   files.delete('_gitignore');
   const put = (at: string, text: string) => files.set(at, packed(at, new TextEncoder().encode(text)));
