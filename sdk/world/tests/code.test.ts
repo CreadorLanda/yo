@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Button, World } from '../src/api';
-import { play, type Script } from '../src/testing';
+import { play, type Phone, type Script } from '../src/testing';
 
 /** Section 5 of the contract: what a script may say, and what of it the other phone sees. */
 const far = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
