@@ -116,7 +116,8 @@ export class ModPhone extends Phone {
   }
   private look(): Look {
     const { theme, dark, lang, letters, calm } = this.set.get();
-    return { theme, dark, lang, letters, calm };
+    const [top, , bottom] = this.screen.safe;
+    return { theme, dark, lang, letters, calm, safe: [top, bottom] };
   }
   private async script(round: Round): Promise<Script> {
     const { manifest } = host.get();

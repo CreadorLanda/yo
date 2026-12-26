@@ -98,7 +98,7 @@ export const pt = {
   enter: 'Voltar ao jogo',
   watch: 'Passar a ver',
   play: 'Voltar a jogar',
-  reload: 'Abrir o jogo de novo',
+  reload: 'Abrir de novo',
   slow: 'Telemóvel lento',
   slows: { '1': 'Como este computador', '4': '4 vezes mais lento', '6': '6 vezes mais lento' } as Record<string, string>,
   photo: 'Fotografia',
@@ -156,7 +156,7 @@ export const pt = {
     search: 'Procurar',
     clear: 'Limpar',
     empty: 'Nada por dizer',
-    emptyMore: 'O que o jogo escrever com console.log aparece aqui, com a linha onde foi escrito.',
+    emptyMore: 'O que escreveres com console.log aparece aqui, com a linha onde está.',
     none: 'Nada com essas palavras.',
     levels: { error: 'Erros', warn: 'Avisos', log: 'Resto' },
     copied: 'Copiado',
@@ -185,12 +185,12 @@ export const pt = {
 
   kept: {
     empty: 'Ainda não guardou nada',
-    emptyMore: 'O que o jogo guardar com zwo.storage aparece aqui, e podes mudá-lo.',
+    emptyMore: 'O que ficar guardado neste telemóvel aparece aqui, e podes mudá-lo.',
     of: (used: string) => `${used} de 64 KB`,
     wipe: 'Apagar tudo',
     remove: 'Apagar',
     notJson: 'Isto não é JSON. As palavras vão entre aspas.',
-    needsReload: 'O jogo lê isto quando abre. Abre-o de novo para o veres.',
+    needsReload: 'Isto é lido ao abrir. Abre de novo para o veres.',
   },
 
   room: {

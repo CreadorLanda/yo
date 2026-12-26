@@ -96,7 +96,7 @@ export const en: Words = {
   enter: 'Back to the game',
   watch: 'Only watch',
   play: 'Play again',
-  reload: 'Open the game again',
+  reload: 'Open again',
   slow: 'Slow phone',
   slows: { '1': 'Like this computer', '4': '4 times slower', '6': '6 times slower' },
   photo: 'Picture',
@@ -152,7 +152,7 @@ export const en: Words = {
     search: 'Search',
     clear: 'Clear',
     empty: 'Nothing said',
-    emptyMore: 'What the game writes with console.log shows here, with the line it was written on.',
+    emptyMore: 'What you write with console.log shows here, with the line it is on.',
     none: 'Nothing with those words.',
     levels: { error: 'Errors', warn: 'Warnings', log: 'The rest' },
     copied: 'Copied',
@@ -181,12 +181,12 @@ export const en: Words = {
 
   kept: {
     empty: 'Nothing kept yet',
-    emptyMore: 'What the game keeps with zwo.storage shows here, and you can change it.',
+    emptyMore: 'What is kept on this phone shows here, and you can change it.',
     of: (used) => `${used} of 64 KB`,
     wipe: 'Empty it',
     remove: 'Remove',
     notJson: 'This is not JSON. Words go between quotes.',
-    needsReload: 'The game reads this when it opens. Open it again to see it.',
+    needsReload: 'This is read when it opens. Open again to see it.',
   },
 
   room: {
