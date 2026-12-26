@@ -139,7 +139,7 @@ func TestNoticesHaveBothLanguages(t *testing.T) {
 			}
 		}
 	}
-	if title, body := noticeText(noticeStrike, "pt", "", "", "Copiou o jogo"); title != "Uma falta na tua conta de criador" || body != "Copiou o jogo. À terceira, a conta fecha." {
+	if title, body := noticeText(noticeStrike, "pt", "", "", "Copiou o jogo"); title != "Um aviso na sua conta de criador" || body != "Copiou o jogo. Ao terceiro, a conta fecha." {
 		t.Errorf("a strike = %s / %s", title, body)
 	}
 	// What a creator called something is not an order to the words around it.

@@ -223,7 +223,7 @@ func (f *fields) words(n *node, name string, most int, need, lines bool) string 
 		f.n.add(Error, "manifest.letters", f.path, n.line,
 			Text{fmt.Sprintf("%q tem caracteres que não se veem, ou que mudam o sentido do texto à volta.", f.in+name),
 				fmt.Sprintf("%q has characters that do not show, or that turn around the text next to them.", f.in+name)},
-			Text{"Apaga o texto e volta a escrevê-lo à mão, sem o colar de outro sítio.",
+			Text{"Apague o texto e volte a escrevê-lo à mão, sem o colar de outro sítio.",
 				"Delete the text and type it again, without pasting it from somewhere else."})
 	default:
 		return s
@@ -262,7 +262,7 @@ func (f *fields) oneOf(name string, list []string, need bool) string {
 }
 
 func (f *fields) not(level Level, name string, line int, was string, list []string) {
-	pt := fmt.Sprintf("%q não pode ser %q. Escolhe entre: %s.", f.in+name, clip(was), strings.Join(list, ", "))
+	pt := fmt.Sprintf("%q não pode ser %q. Escolha entre: %s.", f.in+name, clip(was), strings.Join(list, ", "))
 	en := fmt.Sprintf("%q cannot be %q. Choose one of: %s.", f.in+name, clip(was), strings.Join(list, ", "))
 	if near := nearest(was, list); near != "" {
 		pt, en = pt+fmt.Sprintf(" Querias dizer %q?", near), en+fmt.Sprintf(" Did you mean %q?", near)
@@ -332,7 +332,7 @@ func (f *fields) rest() {
 		if slices.Contains(f.known, k) || strings.HasPrefix(k, "$") {
 			continue
 		}
-		fix := Text{"Podes apagá-lo.", "You can delete it."}
+		fix := Text{"Pode apagá-lo.", "You can delete it."}
 		if near := nearest(k, f.known); near != "" && f.of.fields[near] == nil {
 			fix = Text{fmt.Sprintf("Querias dizer %q?", near), fmt.Sprintf("Did you mean %q?", near)}
 		}
@@ -393,12 +393,12 @@ func readManifest(n *notes, file string, src []byte, opt Options) *Manifest {
 
 func badJSON(n *notes, file string, err *jsonError) {
 	message := Text{"Este ficheiro não é JSON válido a partir daqui.", "From here on, this file is not valid JSON."}
-	fix := Text{"Procura uma vírgula a mais ou a menos, ou aspas por fechar, nesta linha ou na de cima.",
+	fix := Text{"Procure uma vírgula a mais ou a menos, ou aspas por fechar, nesta linha ou na de cima.",
 		"Look for a comma too many or too few, or quotes left open, on this line or the one above."}
 	switch {
 	case errors.Is(err, errTwice):
 		message = Text{fmt.Sprintf("O campo %q está duas vezes.", clip(err.name)), fmt.Sprintf("The field %q is there twice.", clip(err.name))}
-		fix = Text{"Deixa só um.", "Leave only one."}
+		fix = Text{"Deixe só um.", "Leave only one."}
 	case errors.Is(err, errDeep):
 		message = Text{"Há listas dentro de listas a mais.", "There are too many lists inside lists."}
 		fix = Text{"Simplifica o ficheiro.", "Make the file simpler."}
@@ -500,14 +500,14 @@ func (f *fields) asks(m *Manifest) {
 		case s == "chat.read":
 			f.n.add(Error, "permission.chat_read", f.path, it.line,
 				Text{"Nesta versão nada do que é publicado lê conversas.", "In this version nothing that is published reads chats."},
-				Text{`Tira "chat.read". Para agir sobre uma mensagem, usa "message.selected": a pessoa toca nela e o mod recebe só essa.`,
+				Text{`Tire "chat.read". Para agir sobre uma mensagem, use "message.selected": a pessoa toca nela e o mod recebe só essa.`,
 					`Take "chat.read" out. To act on a message, use "message.selected": the person touches it, and the mod gets only that one.`})
 		case !ok:
 			f.unknownPermission(s, it.line, m.Kind)
 		case !slices.Contains(p.Kinds, m.Kind):
 			f.n.add(Error, "permission.kind", f.path, it.line,
 				Text{fmt.Sprintf("%q não existe para %s.", s, kindName(m.Kind).PT), fmt.Sprintf("%q does not exist for %s.", s, kindName(m.Kind).EN)},
-				Text{"Tira-a da lista.", "Take it out of the list."})
+				Text{"Tire-a da lista.", "Take it out of the list."})
 		case slices.Contains(m.Permissions, s):
 			// Twice is once.
 		default:
@@ -534,15 +534,15 @@ func (f *fields) asks(m *Manifest) {
 	case len(hosts) > 0 && !asked && (m.Kind == Game || m.Kind == Mod):
 		f.n.add(Error, "network.permission", f.path, line,
 			Text{`Há sites em "network", e a permissão "network" não está na lista de "permissions".`, `There are sites in "network", and the permission "network" is not in "permissions".`},
-			Text{`Junta "network" a "permissions", ou esvazia a lista de sites.`, `Add "network" to "permissions", or empty the list of sites.`})
+			Text{`Junte "network" a "permissions", ou esvazie a lista de sites.`, `Add "network" to "permissions", or empty the list of sites.`})
 	case len(hosts) > 0 && !asked:
 		f.n.add(Error, "network.permission", f.path, line,
 			Text{fmt.Sprintf("A rede não existe para %s.", kindName(m.Kind).PT), fmt.Sprintf("There is no network for %s.", kindName(m.Kind).EN)},
-			Text{`Apaga o que está em "network".`, `Delete what is in "network".`})
+			Text{`Apague o que está em "network".`, `Delete what is in "network".`})
 	case len(hosts) == 0 && asked:
 		f.n.add(Error, "network.empty", f.path, line,
 			Text{`Pede a permissão "network" e não diz com que sites fala.`, `It asks for the permission "network" and does not say which sites it talks to.`},
-			Text{`Escreve os sites em "network", ou tira a permissão. Quanto menos pedires, mais gente diz que sim.`,
+			Text{`Escreva os sites em "network", ou tire a permissão. Quanto menos pedir, mais gente diz que sim.`,
 				`Write the sites in "network", or take the permission out. The less you ask for, the more people say yes.`})
 	}
 	if m.Permissions == nil {
@@ -560,9 +560,9 @@ func (f *fields) unknownPermission(s string, line int, kind Kind) {
 			names = append(names, p.Name)
 		}
 	}
-	fix := Text{"Tira-a da lista. Estas existem: " + strings.Join(names, ", ") + ".", "Take it out of the list. These exist: " + strings.Join(names, ", ") + "."}
+	fix := Text{"Tire-a da lista. Estas existem: " + strings.Join(names, ", ") + ".", "Take it out of the list. These exist: " + strings.Join(names, ", ") + "."}
 	if len(names) == 0 {
-		fix = Text{fmt.Sprintf("Não há permissões para %s: deixa a lista vazia.", kindName(kind).PT), fmt.Sprintf("There are no permissions for %s: leave the list empty.", kindName(kind).EN)}
+		fix = Text{fmt.Sprintf("Não há permissões para %s: deixe a lista vazia.", kindName(kind).PT), fmt.Sprintf("There are no permissions for %s: leave the list empty.", kindName(kind).EN)}
 	} else if near := nearest(s, names); near != "" {
 		fix = Text{fmt.Sprintf("Querias dizer %q?", near), fmt.Sprintf("Did you mean %q?", near)}
 	}
@@ -698,7 +698,7 @@ func (f *fields) boards(m *Manifest) {
 	case !asked && len(list) > 0:
 		f.n.add(Error, "manifest.leaderboards", f.path, f.of.fields["leaderboards"].line,
 			Text{`Tem quadros, e não pede a permissão "leaderboard".`, `It has boards, and does not ask for the permission "leaderboard".`},
-			Text{`Junta "leaderboard" a "permissions".`, `Add "leaderboard" to "permissions".`})
+			Text{`Junte "leaderboard" a "permissions".`, `Add "leaderboard" to "permissions".`})
 	}
 }
 
@@ -715,7 +715,7 @@ func (f *fields) experimental(d Module, line int, public bool) {
 	f.n.add(level, "module.experimental", f.path, line,
 		Text{fmt.Sprintf("O módulo %s (%s) é experimental: pode mudar de uma versão da app para a seguinte, por isso pode ir para quem testa e não para a galeria.", d.Module, d.Version),
 			fmt.Sprintf("The module %s (%s) is experimental: it may change from one version of the app to the next, so it can go to testers and not to the gallery.", d.Module, d.Version)},
-		Text{"Usa-o para experimentar, e envia para a galeria quando o módulo estiver na versão 1.", "Use it to try things, and send it to the gallery when the module is at version 1."})
+		Text{"Use-o para experimentar, e envie para a galeria quando o módulo estiver na versão 1.", "Use it to try things, and send it to the gallery when the module is at version 1."})
 }
 
 func (f *fields) mod(m *Manifest, public bool) {
@@ -791,33 +791,33 @@ func (f *fields) mod(m *Manifest, public bool) {
 // help is what to write in each field, for whoever left it out or got it wrong.
 var help = map[string]Text{
 	"format":          {`O manifesto de um jogo é zwo-game.json com "format": "zwo.game". O de um mod, tema ou filtro é zwo-mod.json com "format": "zwo.mod".`, `The manifest of a game is zwo-game.json with "format": "zwo.game". The one of a mod, theme or filter is zwo-mod.json with "format": "zwo.mod".`},
-	"kind":            {`Usa "mod", "theme" ou "filter".`, `Use "mod", "theme" or "filter".`},
-	"id":              {`Usa um nome teu ao contrário, com pontos, como "ao.exemplo.corrida": 2 a 5 partes de letras minúsculas, números e -, com 5 a 64 caracteres. Não muda depois de publicares.`, `Use a name of yours backwards, with dots, like "ao.exemplo.corrida": 2 to 5 parts of small letters, numbers and -, with 5 to 64 characters. It does not change after you publish.`},
-	"release":         {`Escreve três números com pontos, como "1.0.0". Cada versão enviada tem de ser maior do que a publicada.`, `Write three numbers with dots, like "1.0.0". Each version you send has to be higher than the published one.`},
-	"name":            {`Escreve o nome que as pessoas vão ver, com até 40 caracteres.`, `Write the name that people will see, up to 40 characters.`},
-	"about":           {`Diz numa frase o que há para fazer, nas duas línguas: { "pt": "Chega primeiro à Marginal.", "en": "Be first to the Marginal." }. Até 80 caracteres cada.`, `Say in one sentence what there is to do, in both languages: { "pt": "Chega primeiro à Marginal.", "en": "Be first to the Marginal." }. Up to 80 characters each.`},
-	"description":     {`Escreve { "pt": …, "en": … }, com até 2000 caracteres cada, ou apaga o campo.`, `Write { "pt": …, "en": … }, up to 2000 characters each, or delete the field.`},
-	"news":            {`Escreve { "pt": …, "en": … }, com o que mudou nesta versão, até 500 caracteres cada, ou apaga o campo.`, `Write { "pt": …, "en": … }, with what changed in this version, up to 500 characters each, or delete the field.`},
-	"category":        {`Escolhe a que melhor diz o que é. É onde as pessoas o vão procurar.`, `Choose the one that best says what it is. It is where people will look for it.`},
+	"kind":            {`Use "mod", "theme" ou "filter".`, `Use "mod", "theme" or "filter".`},
+	"id":              {`Use um nome seu ao contrário, com pontos, como "ao.exemplo.corrida": 2 a 5 partes de letras minúsculas, números e -, com 5 a 64 caracteres. Não muda depois de publicar.`, `Use a name of yours backwards, with dots, like "ao.exemplo.corrida": 2 to 5 parts of small letters, numbers and -, with 5 to 64 characters. It does not change after you publish.`},
+	"release":         {`Escreva três números com pontos, como "1.0.0". Cada versão enviada tem de ser maior do que a publicada.`, `Write three numbers with dots, like "1.0.0". Each version you send has to be higher than the published one.`},
+	"name":            {`Escreva o nome que as pessoas vão ver, com até 40 caracteres.`, `Write the name that people will see, up to 40 characters.`},
+	"about":           {`Diga numa frase o que há para fazer, nas duas línguas: { "pt": "Chega primeiro à Marginal.", "en": "Be first to the Marginal." }. Até 80 caracteres cada.`, `Say in one sentence what there is to do, in both languages: { "pt": "Chega primeiro à Marginal.", "en": "Be first to the Marginal." }. Up to 80 characters each.`},
+	"description":     {`Escreva { "pt": …, "en": … }, com até 2000 caracteres cada, ou apague o campo.`, `Write { "pt": …, "en": … }, up to 2000 characters each, or delete the field.`},
+	"news":            {`Escreva { "pt": …, "en": … }, com o que mudou nesta versão, até 500 caracteres cada, ou apague o campo.`, `Write { "pt": …, "en": … }, with what changed in this version, up to 500 characters each, or delete the field.`},
+	"category":        {`Escolha a que melhor diz o que é. É onde as pessoas o vão procurar.`, `Choose the one that best says what it is. It is where people will look for it.`},
 	"tags":            {`São até 8 palavras curtas para a pesquisa, como ["corrida", "luanda"].`, `Up to 8 short words for the search, like ["race", "luanda"].`},
-	"icon":            {`Põe um PNG ou WebP quadrado, de 256 a 1024 pontos, no pacote, e escreve aqui o caminho: "icon.png".`, `Put a square PNG or WebP, 256 to 1024 pixels, in the package, and write its path here: "icon.png".`},
+	"icon":            {`Ponha um PNG ou WebP quadrado, de 256 a 1024 pontos, no pacote, e escreva aqui o caminho: "icon.png".`, `Put a square PNG or WebP, 256 to 1024 pixels, in the package, and write its path here: "icon.png".`},
 	"screens":         {`São até 6 caminhos de imagens do pacote.`, `Up to 6 paths of pictures of the package.`},
-	"permissions":     {`É uma lista, como ["storage", "share"]. Sem nada para pedir, deixa [].`, `It is a list, like ["storage", "share"]. With nothing to ask for, leave [].`},
+	"permissions":     {`É uma lista, como ["storage", "share"]. Sem nada para pedir, deixe [].`, `It is a list, like ["storage", "share"]. With nothing to ask for, leave [].`},
 	"network":         {`São nomes de sites sem https:// nem caminhos, como "api.exemplo.ao". Até 10.`, `Names of sites without https:// or paths, like "api.example.com". Up to 10.`},
-	"age_rating":      {`Usa "4+", "9+", "13+" ou "16+". Quem é mais novo do que isso não o vê.`, `Use "4+", "9+", "13+" or "16+". Whoever is younger does not see it.`},
-	"min_app_version": {`Escreve três números com pontos, como "1.4.0", ou apaga o campo.`, `Write three numbers with dots, like "1.4.0", or delete the field.`},
+	"age_rating":      {`Use "4+", "9+", "13+" ou "16+". Quem é mais novo do que isso não o vê.`, `Use "4+", "9+", "13+" or "16+". Whoever is younger does not see it.`},
+	"min_app_version": {`Escreva três números com pontos, como "1.4.0", ou apague o campo.`, `Write three numbers with dots, like "1.4.0", or delete the field.`},
 	"locales":         {`É uma lista de línguas, como ["pt", "en"].`, `It is a list of languages, like ["pt", "en"].`},
-	"entry":           {`Escreve a página que abre o jogo: "index.html".`, `Write the page that opens the game: "index.html".`},
+	"entry":           {`Escreva a página que abre o jogo: "index.html".`, `Write the page that opens the game: "index.html".`},
 	"engine":          {`Só serve para dizer às pessoas com que foi feito.`, `It only tells people what it was made with.`},
-	"orientation":     {`Usa "portrait" (ao alto), "landscape" (deitado) ou "any".`, `Use "portrait", "landscape" or "any".`},
-	"cover":           {`Põe no pacote uma imagem ao alto, de 9 por 19,5 (por exemplo 1080 por 2340), e escreve aqui o caminho: "cover.webp".`, `Put a tall picture in the package, 9 by 19.5 (for example 1080 by 2340), and write its path here: "cover.webp".`},
+	"orientation":     {`Use "portrait" (ao alto), "landscape" (deitado) ou "any".`, `Use "portrait", "landscape" or "any".`},
+	"cover":           {`Ponha no pacote uma imagem ao alto, de 9 por 19,5 (por exemplo 1080 por 2340), e escreva aqui o caminho: "cover.webp".`, `Put a tall picture in the package, 9 by 19.5 (for example 1080 by 2340), and write its path here: "cover.webp".`},
 	"line":            {`São pontos em milésimos da largura e da altura da capa, como [[500, 800], [480, 500]]. Sem ela, a app desenha uma sua.`, `Points in thousandths of the width and height of the cover, like [[500, 800], [480, 500]]. Without it the app draws one of its own.`},
-	"players":         {`Escreve quantas pessoas jogam: { "min": 1, "max": 8 }. O máximo é 8.`, `Write how many people play: { "min": 1, "max": 8 }. The most is 8.`},
+	"players":         {`Escreva quantas pessoas jogam: { "min": 1, "max": 8 }. O máximo é 8.`, `Write how many people play: { "min": 1, "max": 8 }. The most is 8.`},
 	"leaderboards":    {`Um quadro escreve-se assim: { "id": "best", "name": { "pt": "Melhor tempo", "en": "Best time" }, "order": "asc", "unit": "ms", "min": 10000, "max": 600000 }.`, `A board is written like this: { "id": "best", "name": { "pt": "Melhor tempo", "en": "Best time" }, "order": "asc", "unit": "ms", "min": 10000, "max": 600000 }.`},
-	"script":          {`Escreve "script": { "entry": "main.js" }. Se só são cores e imagens, é um tema: "kind": "theme".`, `Write "script": { "entry": "main.js" }. If it is only colours and pictures, it is a theme: "kind": "theme".`},
+	"script":          {`Escreva "script": { "entry": "main.js" }. Se só são cores e imagens, é um tema: "kind": "theme".`, `Write "script": { "entry": "main.js" }. If it is only colours and pictures, it is a theme: "kind": "theme".`},
 	"resources":       {`É a pasta das imagens e sons, como "resources/".`, `It is the folder of the pictures and sounds, like "resources/".`},
-	"dependencies":    {`Não precisas de o escrever à mão: "zwo build" escreve-o por ti.`, `You do not have to write it by hand: "zwo build" writes it for you.`},
-	"bot":             {`Escreve o nome de um bot teu, como "corrida_bot", ou null.`, `Write the name of a bot of yours, like "race_bot", or null.`},
+	"dependencies":    {`Não precisa de o escrever à mão: "zwo build" escreve-o por si.`, `You do not have to write it by hand: "zwo build" writes it for you.`},
+	"bot":             {`Escreva o nome de um bot seu, como "corrida_bot", ou null.`, `Write the name of a bot of yours, like "race_bot", or null.`},
 	"theme":           {`Num tema, "theme" é o caminho do ficheiro yo.design: "resources/theme.yo.json".`, `In a theme, "theme" is the path of the yo.design file: "resources/theme.yo.json".`},
 	"filter":          {`Num filtro, "filter" é o caminho da receita: "filter.json".`, `In a filter, "filter" is the path of the recipe: "filter.json".`},
 }

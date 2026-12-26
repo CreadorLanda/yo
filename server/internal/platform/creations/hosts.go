@@ -55,7 +55,7 @@ func CheckHost(raw string) (string, *Text) {
 	case under(host, insideNames):
 		return no(fmt.Sprintf("%q não está na internet: fica na rede de casa ou no próprio telemóvel.", shown), fmt.Sprintf("%q is not on the internet: it is in the network of a home, or in the phone itself.", shown))
 	case under(host, ownHosts):
-		return no(fmt.Sprintf("%q é do Zwo. O que precisas do Zwo vem pelo SDK.", shown), fmt.Sprintf("%q belongs to Zwo. What you need from Zwo comes through the SDK.", shown))
+		return no(fmt.Sprintf("%q é do Zwo. O que precisa do Zwo vem pelo SDK.", shown), fmt.Sprintf("%q belongs to Zwo. What you need from Zwo comes through the SDK.", shown))
 	}
 	if name := tracker(host); name != "" {
 		return no(fmt.Sprintf("%q serve para seguir pessoas ou mostrar anúncios (%s), e isso não entra no Zwo.", shown, name), fmt.Sprintf("%q is there to follow people or to show ads (%s), and that does not come into Zwo.", shown, name))
