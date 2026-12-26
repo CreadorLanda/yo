@@ -162,3 +162,26 @@ test('several saves close together are heard as one, also in a folder that is ne
   expect(times).toBe(1);
   ear.close();
 });
+
+describe('a mod', () => {
+  const mod = (main: string) =>
+    folder({
+      'zwo.config.json': '{ "build": { "entry": "src/main.tsx", "public": "public", "out": "dist" } }',
+      'public/zwo-mod.json': JSON.stringify({ format: 'zwo.mod', version: 1, id: 'ao.exemplo.recado', release: '1.0.0', name: 'Recado', script: { entry: 'main.js' } }),
+      'src/main.tsx': main,
+    });
+  const modules = async (main: string) => {
+    const builder = builderOf(openProject(mod(main), '/', w), {}, w);
+    const { files } = await builder.build();
+    await builder.close();
+    const manifest = JSON.parse(Buffer.from(files.get('zwo-mod.json')!.read()).toString()) as { dependencies?: { module: string }[] };
+    return { asked: manifest.dependencies?.map((d) => d.module), script: Buffer.from(files.get('main.js')!.read()).toString() };
+  };
+
+  test('says the modules that it uses, and not the one that JSX turns into', async () => {
+    const { asked, script } = await modules("import { chat } from '@zwosocial/mod/chat';\nimport { Text } from '@zwosocial/mod/ui';\nchat.type(() => <Text>Olá</Text>);\n");
+    expect(asked).toEqual(['@zwosocial/mod/chat', '@zwosocial/mod/ui']);
+    // It is still asked for in the script, and the app has it.
+    expect(script).toContain('@zwosocial/mod/jsx-runtime');
+  });
+});
