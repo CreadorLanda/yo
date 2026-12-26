@@ -102,6 +102,21 @@ async function tryRefresh(): Promise<boolean> {
   }
 }
 
+/**
+ * A 401 about what was typed, not about the session: a wrong account PIN or
+ * code. Renewing the session and sending it again would spend a second
+ * attempt on one mistake.
+ */
+const TYPED_WRONG = new Set(['invalid_pin', 'invalid_code', 'code_expired']);
+
+async function typedWrong(res: Response): Promise<boolean> {
+  try {
+    return TYPED_WRONG.has(((await res.clone().json()) as { error?: string }).error ?? '');
+  } catch {
+    return false;
+  }
+}
+
 /** One refresh at a time, shared by everyone who finds the token expired. */
 function refreshShared(): Promise<boolean> {
   inFlightRefresh ??= tryRefresh().finally(() => {
@@ -153,7 +168,7 @@ async function requestResponse(path: string, opts: RequestOpts = {}): Promise<Re
   };
 
   let res = await send();
-  if (res.status === 401 && auth) {
+  if (res.status === 401 && auth && !(await typedWrong(res))) {
     const refreshed = await refreshShared();
     if (refreshed) {
       const access = await SecureStore.getItemAsync(ACCESS_KEY);

@@ -225,7 +225,7 @@ func keysLimitRouter(lim *KeysFetchLimiter, caller uuid.UUID) *gin.Engine {
 		ctx.Next()
 	})
 	hit := func(c *gin.Context) {
-		limited, retry := lim.Check(c.Request.Context(), UserIDFrom(c), c.Param("username"))
+		limited, retry := lim.Check(c.Request.Context(), UserIDFrom(c), c.Param("username"), false)
 		if limited {
 			secs := int(retry.Seconds())
 			if secs < 1 {
@@ -333,22 +333,38 @@ func TestKeysFetchLimiterDoesNotShareCountsAcrossCallers(t *testing.T) {
 	}
 }
 
-func TestKeysFetchLimiterCapsTargetAcrossCallers(t *testing.T) {
+func TestKeysFetchLimiterSparesOneTimeKeysOfABusyTarget(t *testing.T) {
 	lim := NewKeysFetchLimiter(nil)
-	ok := 0
-	for i := 0; i < int(keysFetchTargetMax)+5; i++ {
-		r := keysLimitRouter(lim, uuid.New())
-		got := getKeys(r, "popular")
-		if got.Code == 200 {
-			ok++
-			continue
-		}
-		if got.Code != http.StatusTooManyRequests {
-			t.Fatalf("target fetch %d: %d", i, got.Code)
+	ctx := context.Background()
+	for i := 1; i <= int(keysFetchTargetMax); i++ {
+		if lim.SpareOneTimeKeys(ctx, "popular") {
+			t.Fatalf("bundle %d already without a one-time key, ceiling is %d", i, keysFetchTargetMax)
 		}
 	}
-	if ok != int(keysFetchTargetMax) {
-		t.Fatalf("target allowed %d fetches, ceiling is %d", ok, keysFetchTargetMax)
+	if !lim.SpareOneTimeKeys(ctx, "@Popular") {
+		t.Fatal("past the ceiling the one-time keys are still handed out")
+	}
+	if limited, _ := lim.Check(ctx, uuid.New(), "popular", false); limited {
+		t.Fatal("a busy target must not be out of reach")
+	}
+}
+
+func TestKeysFetchLimiterKnownPeopleHaveTheirOwnCeiling(t *testing.T) {
+	lim := NewKeysFetchLimiter(nil)
+	ctx, caller := context.Background(), uuid.New()
+	for i := range 3 * int(keysFetchCallerMax) {
+		if limited, _ := lim.Check(ctx, caller, "member"+strconv.Itoa(i), true); limited {
+			t.Fatalf("member %d of a group refused", i+1)
+		}
+	}
+	if limited, _ := lim.Check(ctx, caller, "stranger", false); limited {
+		t.Fatal("people in common chats counted against strangers")
+	}
+	for range keysFetchPairMax {
+		lim.Check(ctx, caller, "someone", true)
+	}
+	if limited, _ := lim.Check(ctx, caller, "someone", true); !limited {
+		t.Fatal("the ceiling for one person must hold for people one knows too")
 	}
 }
 

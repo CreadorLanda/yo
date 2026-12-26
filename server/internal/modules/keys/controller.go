@@ -80,14 +80,16 @@ func (c *Controller) GetMyCount(ctx *gin.Context) {
 // Consumes one OTK as part of the response. The rate limit runs first so
 // a burst cannot drain the target's one-time keys.
 func (c *Controller) GetBundle(ctx *gin.Context) {
-	if !enforceLookupLimit(ctx, c.keysLimit) {
+	if !c.enforceLookupLimit(ctx, c.keysLimit) {
 		return
 	}
-	b, err := c.svc.BundleByUsername(ctx.Request.Context(), middleware.UserIDFrom(ctx), ctx.Param("username"))
+	spare := func(username string) bool { return c.keysLimit.SpareOneTimeKeys(ctx.Request.Context(), username) }
+	b, err := c.svc.BundleByUsername(ctx.Request.Context(), middleware.UserIDFrom(ctx), ctx.Param("username"), spare)
 	if err != nil {
 		writeLookupErr(ctx, err)
 		return
 	}
+	b.IdentityKey = identityFor(ctx, b.IdentityKey)
 	ctx.JSON(http.StatusOK, b)
 }
 
@@ -117,7 +119,7 @@ func writeLookupErr(ctx *gin.Context, err error) {
 }
 
 func (c *Controller) GetIdentity(ctx *gin.Context) {
-	if !enforceLookupLimit(ctx, c.identityLimit) {
+	if !c.enforceLookupLimit(ctx, c.identityLimit) {
 		return
 	}
 	id, err := c.svc.IdentityByUsername(ctx.Request.Context(), middleware.UserIDFrom(ctx), ctx.Param("username"))
@@ -125,14 +127,17 @@ func (c *Controller) GetIdentity(ctx *gin.Context) {
 		writeLookupErr(ctx, err)
 		return
 	}
+	id.IdentityKey = identityFor(ctx, id.IdentityKey)
 	ctx.JSON(http.StatusOK, id)
 }
 
-func enforceLookupLimit(ctx *gin.Context, lim *middleware.KeysFetchLimiter) bool {
+func (c *Controller) enforceLookupLimit(ctx *gin.Context, lim *middleware.KeysFetchLimiter) bool {
 	if lim == nil {
 		return true
 	}
-	limited, retry := lim.Check(ctx.Request.Context(), middleware.UserIDFrom(ctx), ctx.Param("username"))
+	caller, username := middleware.UserIDFrom(ctx), ctx.Param("username")
+	known := c.svc.SharesChatWith(ctx.Request.Context(), caller, username)
+	limited, retry := lim.Check(ctx.Request.Context(), caller, username, known)
 	if !limited {
 		return true
 	}

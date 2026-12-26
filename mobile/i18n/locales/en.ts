@@ -273,6 +273,7 @@ export default {
     reminder_dismiss: 'Dismiss',
     pin_gate_title: 'Enter your account PIN',
     pin_gate_subtitle: 'Confirm it is you before ending sessions.',
+    pin_gate_confirm: 'Confirm it is you to continue.',
   },
   sessions: {
     title: 'Active sessions',
@@ -1063,6 +1064,7 @@ export default {
     e2ee_blocked_server: 'The server could not set up encryption for this conversation. If this keeps happening the app may be newer than the server.',
     e2ee_blocked_title: 'Not sent',
     e2ee_blocked_peer_has_no_keys: 'This person\u2019s app has not set up encryption yet. The message was not sent, because sending it would mean sending it unencrypted.',
+    e2ee_blocked_peer_outdated: 'This person still has an older version of the app, which cannot confirm its encryption keys. The message was not sent. Ask them to update the app and open it once.',
     e2ee_blocked_peer_unknown: 'This conversation is missing the details needed to encrypt. Try reopening it from your chat list.',
     e2ee_blocked_offline: 'Could not reach the server to set up encryption. Check your connection and try again \u2014 nothing was sent.',
     e2ee_blocked_local_keys_missing: 'This device\u2019s encryption keys are missing. Sign out and back in to create new ones.',

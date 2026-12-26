@@ -3,8 +3,7 @@ import { withoutExpired } from '@/data/message-sync';
 import { parsePayload, type MediaJob } from '@/data/outbox-media';
 import { tickStatus } from '@/data/receipts';
 
-import { closeDB, DB_NAME, getDB } from './index';
-import { clearDatabaseKey } from './key';
+import { destroyDB, getDB } from './index';
 
 /**
  * Local message history.
@@ -547,17 +546,5 @@ export async function wipeLocalHistory(): Promise<void> {
   } catch {
     /* database already gone or never opened */
   }
-  await closeDB();
-  try {
-    const FileSystem = await import('expo-file-system/legacy');
-    const base = FileSystem.documentDirectory;
-    if (base) {
-      for (const suffix of ['', '-wal', '-shm', '-journal']) {
-        await FileSystem.deleteAsync(`${base}${DB_NAME}${suffix}`, { idempotent: true }).catch(() => {});
-      }
-    }
-  } catch {
-    /* best effort: without the key the file is unreadable anyway */
-  }
-  await clearDatabaseKey();
+  await destroyDB();
 }

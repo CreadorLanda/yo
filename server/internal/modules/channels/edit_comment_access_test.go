@@ -51,13 +51,15 @@ func TestRemovedMemberCannotEditOldComment(t *testing.T) {
 	}
 }
 
-func TestUnfollowedPublicChannelCannotEditComment(t *testing.T) {
+// Commenting on a public channel does not take following it, so correcting
+// the comment does not either.
+func TestCommentingWithoutFollowingCanStillEdit(t *testing.T) {
 	pool := testDB(t)
 	ctx := context.Background()
 	broadcast := &recordingBroadcaster{}
 	svc := NewService(NewRepository(pool)).WithBroadcaster(broadcast)
-	owner := createUser(t, pool, "unf_owner_"+uuid.NewString()[:8])
-	member := createUser(t, pool, "unf_member_"+uuid.NewString()[:8])
+	owner := createUser(t, pool, "pub_owner_"+uuid.NewString()[:8])
+	passer := createUser(t, pool, "pub_passer_"+uuid.NewString()[:8])
 
 	ch, err := svc.Create(ctx, owner, CreateChannelRequest{
 		Name: "Open", Handle: "open_" + uuid.NewString()[:8],
@@ -65,23 +67,19 @@ func TestUnfollowedPublicChannelCannotEditComment(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	join(t, svc, ch.ID, member)
 	post, err := svc.CreatePost(ctx, ch.ID, owner, CreatePostRequest{Text: "hello"})
 	if err != nil {
 		t.Fatalf("CreatePost: %v", err)
 	}
-	named, err := svc.Comment(ctx, post.ID, member, CommentRequest{Text: "mine"})
+	named, err := svc.Comment(ctx, post.ID, passer, CommentRequest{Text: "mien"})
 	if err != nil {
 		t.Fatalf("Comment: %v", err)
 	}
-	if _, err := svc.Unfollow(ctx, ch.ID, member); err != nil {
-		t.Fatalf("Unfollow: %v", err)
+	edit, err := svc.EditComment(ctx, named.ID, passer, EditCommentRequest{Text: "mine"})
+	if err != nil || edit.Text != "mine" {
+		t.Fatalf("EditComment = %#v, %v", edit, err)
 	}
-	broadcast.typ = ""
-	if _, err := svc.EditComment(ctx, named.ID, member, EditCommentRequest{Text: "edited"}); err == nil {
-		t.Fatal("someone who left the channel edited a comment")
-	}
-	if broadcast.typ == "channel.comment.edited" {
-		t.Fatal("an edit after leaving was announced")
+	if broadcast.typ != "channel.comment.edited" {
+		t.Fatalf("announced %q, want the edit", broadcast.typ)
 	}
 }

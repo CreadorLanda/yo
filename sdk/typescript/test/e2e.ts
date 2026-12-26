@@ -54,7 +54,7 @@ const signedIn = await call<{ user: { id: string }; tokens: { access_token: stri
 const jwt = signedIn.tokens.access_token;
 const personKeys: KeyServer = {
   uploadKeys: (b: UploadKeysRequest) => call('PUT', '/users/me/keys', b, jwt),
-  bundle: (u: string) => call<PreKeyBundle>('GET', `/users/by-username/${encodeURIComponent(u)}/keys`, undefined, jwt),
+  bundle: (u: string) => call<PreKeyBundle>('GET', `/users/by-username/${encodeURIComponent(u)}/keys?identity=signed`, undefined, jwt),
   fetchSenderKeys: (chatId: string) => call('GET', `/groups/${chatId}/sender-keys`, undefined, jwt),
   publishSenderKeys: async (chatId, epoch, entries) => {
     await call('POST', `/groups/${chatId}/sender-keys`, { epoch, entries }, jwt);

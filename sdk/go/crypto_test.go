@@ -373,3 +373,71 @@ func TestReplyEncoding(t *testing.T) {
 		t.Fatalf("interactive: %s", enc)
 	}
 }
+
+func TestGroupKeyOpensAfterManyDirectMessages(t *testing.T) {
+	ctx := context.Background()
+	s := &fakeServer{bundles: map[string]UploadKeysRequest{}}
+	ana, bot := party(t, s, "ana-id", "ana"), party(t, s, "bot-id", "helper_bot")
+	members := []Member{{"ana-id", "ana"}, {"bot-id", "helper_bot"}}
+	env, err := ana.EncryptForGroup(ctx, "g1", "grupo", 1, members)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 80 {
+		m, err := ana.Encrypt(ctx, "bot-id", "m", "helper_bot")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := bot.Decrypt("ana-id", m); err != nil {
+			t.Fatalf("direct %d: %v", i, err)
+		}
+	}
+	if got, err := bot.DecryptGroup(ctx, "g1", env); err != nil || got != "grupo" {
+		t.Fatalf("group: %q %v", got, err)
+	}
+}
+
+func TestARestartedSessionIsReadHoweverMuchWasSaidBefore(t *testing.T) {
+	ctx := context.Background()
+	s := &fakeServer{bundles: map[string]UploadKeysRequest{}}
+	store := NewMemoryStore()
+	ana := NewE2EE(store, "ana-id", partyServer{s, "ana-id", "ana"})
+	if err := ana.PublishKeys(ctx); err != nil {
+		t.Fatal(err)
+	}
+	bot := party(t, s, "bot-id", "helper_bot")
+	var late string
+	for i := range 80 {
+		m, err := ana.Encrypt(ctx, "bot-id", "m", "helper_bot")
+		if err != nil {
+			t.Fatal(err)
+		}
+		late = m
+		if i < 79 {
+			if _, err := bot.Decrypt("ana-id", m); err != nil {
+				t.Fatalf("direct %d: %v", i, err)
+			}
+		}
+	}
+	// The same identity, with the session gone: counters start at zero again.
+	if err := store.Delete("session:bot-id"); err != nil {
+		t.Fatal(err)
+	}
+	again, err := ana.Encrypt(ctx, "bot-id", "de novo", "helper_bot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := bot.Decrypt("ana-id", again); err != nil || got != "de novo" {
+		t.Fatalf("new root: %q %v", got, err)
+	}
+	if got, err := bot.Decrypt("ana-id", late); err != nil || got != "m" {
+		t.Fatalf("late, under the old root: %q %v", got, err)
+	}
+	next, _ := ana.Encrypt(ctx, "bot-id", "e mais", "")
+	if got, err := bot.Decrypt("ana-id", next); err != nil || got != "e mais" {
+		t.Fatalf("next: %q %v", got, err)
+	}
+	if _, err := bot.Decrypt("ana-id", again); !errors.Is(err, ErrDecrypt) {
+		t.Fatal("replay accepted")
+	}
+}

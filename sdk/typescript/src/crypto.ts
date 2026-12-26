@@ -414,6 +414,11 @@ export class E2EE {
 
   /** Decrypt a pairwise envelope from `peerUserId`. Throws DecryptError when it cannot. */
   decrypt(peerUserId: string, content: string): Promise<string> {
+    return this.open(peerUserId, content, true);
+  }
+
+  /** `live`: refuse what was opened before, or is far behind what was. */
+  private open(peerUserId: string, content: string, live: boolean): Promise<string> {
     return this.lock(this.sessionKey(peerUserId), async () => {
       if (!content.startsWith(ENVELOPE)) throw new DecryptError('not an envelope');
       const rest = content.slice(ENVELOPE.length);
@@ -444,10 +449,12 @@ export class E2EE {
       }
       if (!s) throw new DecryptError('no session with this sender');
 
-      let opened = openDirect(body, fromB64url(s.rootKey), h);
+      let openedWith = s.rootKey;
+      let opened = openDirect(body, fromB64url(openedWith), h);
       for (const old of s.pastRoots ?? []) {
         if (opened) break;
         opened = openDirect(body, fromB64url(old), h);
+        if (opened) openedWith = old;
       }
       if (!opened && h.ek && h.ik) {
         // The sender may have re-keyed: prove the new root on this very
@@ -457,12 +464,14 @@ export class E2EE {
           opened = openDirect(body, candidate, h);
           if (opened) {
             const root = toB64url(candidate);
+            openedWith = root;
             s = {
               peerUserId,
               peerIdentityPublic: h.ik,
               rootKey: root,
               sendN: s.sendN,
               recvN: s.recvN,
+              recvWindows: s.recvWindows,
               establishedAt: new Date().toISOString(),
               pastRoots: [s.rootKey, ...(s.pastRoots ?? [])].filter((r) => r !== root).slice(0, PAST_ROOT_RETAIN),
             };
@@ -470,11 +479,16 @@ export class E2EE {
         }
       }
       if (!opened) throw new DecryptError('cannot decrypt');
-      const senderIk = h.ik || s.peerIdentityPublic;
-      const windows = { ...(s.recvWindows ?? {}) };
+      // Counters start over with a new root. One window for all of them would
+      // refuse the new root's first messages after a late one under the old.
+      const scope = (root: string) => `${h.ik || s!.peerIdentityPublic}|${fingerprint(fromB64url(root)).slice(0, 12)}`;
+      const windows = Object.fromEntries(
+        [s.rootKey, ...(s.pastRoots ?? [])].map(scope).flatMap((k) => (s!.recvWindows?.[k] ? [[k, s!.recvWindows[k]]] : [])),
+      );
+      const at = scope(openedWith);
       const fp = fingerprint(body);
-      if (!canAcceptCounter(windows[senderIk], h.n, fp)) throw new DecryptError('replay rejected');
-      windows[senderIk] = rememberCounter(windows[senderIk], h.n, fp);
+      if (canAcceptCounter(windows[at], h.n, fp)) windows[at] = rememberCounter(windows[at], h.n, fp);
+      else if (live) throw new DecryptError('replay rejected');
       s.recvWindows = windows;
       s.handshake = undefined;
       if (h.n >= s.recvN) s.recvN = h.n + 1;
@@ -534,7 +548,9 @@ export class E2EE {
       const key = this.groupKey(chatId, k.user_id, k.epoch);
       if (await this.store.get(key)) continue;
       try {
-        const opened = await this.decrypt(k.user_id, k.ciphertext);
+        // Not live: the server keeps it, and many direct messages from the
+        // same person may have been opened since it was sealed.
+        const opened = await this.open(k.user_id, k.ciphertext, false);
         await this.store.set(key, { chatId, epoch: k.epoch, key: opened, sendN: 0 } satisfies GroupKey);
       } catch {
         // Not sealed to a session we hold; skip it.
