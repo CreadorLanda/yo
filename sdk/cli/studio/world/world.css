@@ -10,9 +10,18 @@
 .w-drawer { position: absolute; left: 12px; top: 12px; bottom: 12px; width: var(--shelf); border-radius: var(--r-xl); display: flex; flex-direction: column; overflow: hidden; animation: w-left 0.32s var(--settle); }
 @keyframes w-left { from { opacity: 0; transform: translateX(-14px); } }
 .w-modes { flex: none; display: flex; gap: 2px; margin: 8px 8px 0; padding: 3px; border-radius: 13px; background: var(--well); }
+.w-modes svg { display: none; }
 .w-modes button { flex: 1 1 auto; height: 32px; border-radius: 10px; display: flex; align-items: center; justify-content: center; gap: 6px; font-weight: 500; color: var(--soft); transition: color 0.12s, background-color 0.16s; }
 .w-modes button:hover { color: var(--text); }
 .w-modes button[aria-selected='true'] { background: var(--raised); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); }
+.w-games { display: grid; gap: 6px; }
+.w-games button { display: flex; align-items: center; gap: 11px; padding: 10px 11px; border-radius: 12px; background: var(--well); text-align: left; line-height: 17px; color: var(--soft); transition: background-color 0.12s; }
+.w-games button:hover { background: var(--hover); }
+.w-games svg { flex: none; color: var(--main-ink); }
+.w-games strong { display: block; color: var(--text); font-weight: 600; }
+.w-rules { display: grid; gap: 7px; justify-items: stretch; }
+.w-rules > .tool { justify-self: start; }
+.w-dot { display: inline-block; width: 11px; height: 11px; margin-right: 2px; border-radius: 50%; vertical-align: -1px; box-shadow: 0 0 0 1px var(--line); }
 .w-search { flex: none; display: flex; align-items: center; gap: 8px; margin: 8px 8px 0; padding: 0 11px; height: 36px; border-radius: var(--r-md); background: var(--well); color: var(--soft); }
 .w-search:focus-within { box-shadow: 0 0 0 2px var(--main); }
 .w-search input { flex: 1; min-width: 0; border: 0; background: none; color: var(--text); user-select: text; appearance: none; }
@@ -192,6 +201,7 @@
   .w-tile { font-size: 13px; line-height: 16px; }
   .w-tile > span { width: 80px; height: 74px; }
   .w-tile i { width: 80px; height: 80px; }
+  .w-modes svg { display: block; }
   .w-groups button { font-size: 13px; padding: 0 9px; }
   .w-soils button { font-size: 12px; line-height: 14px; }
 }

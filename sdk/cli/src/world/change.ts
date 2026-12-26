@@ -1,4 +1,4 @@
-import type { Land, Sky, Thing, WorldFile } from '../../../world/src/format.ts';
+import type { Land, Rules, Sky, Thing, WorldFile } from '../../../world/src/format.ts';
 import type { V3 } from '../../../world/src/piece.ts';
 
 /**
@@ -9,7 +9,7 @@ import type { V3 } from '../../../world/src/piece.ts';
 
 export type Start = { at: V3; turn: number };
 /** What a world has beside its ground and its things. */
-export type Rest = { name: string; sky: Sky; starts: readonly Start[] };
+export type Rest = { name: string; sky: Sky; starts: readonly Start[]; rules?: Rules };
 /** Points of the ground, from the first column and row to the last ones, both inside. */
 export type Rect = readonly [i0: number, j0: number, i1: number, j1: number];
 
@@ -120,7 +120,7 @@ function thingsBetween(a: readonly Thing[], b: readonly Thing[]): Change[] {
   return out;
 }
 
-const REST = ['name', 'sky', 'starts'] as const;
+const REST = ['name', 'sky', 'starts', 'rules'] as const;
 /** What has to be done to `a` for it to be `b`, in this order. */
 export function between(a: WorldFile, b: WorldFile): Change[] {
   const out = groundBetween(a.land, b.land);
@@ -172,5 +172,10 @@ export function merged(base: WorldFile, mine: WorldFile, theirs: WorldFile): Wor
       if (m.paint[i] !== b.paint[i]) land.paint[i] = m.paint[i];
     }
   }
-  return { name: pick(base.name, mine.name, theirs.name), sky: pick(base.sky, mine.sky, theirs.sky), starts: pick(base.starts, mine.starts, theirs.starts), land, things };
+  const rules: Record<string, unknown> = {};
+  for (const k of new Set([...Object.keys(mine.rules ?? {}), ...Object.keys(theirs.rules ?? {})]) as Set<keyof Rules>) {
+    const v = pick<unknown>(base.rules?.[k], mine.rules?.[k], theirs.rules?.[k]);
+    if (v !== undefined) rules[k] = v;
+  }
+  return { ...(Object.keys(rules).length ? { rules: rules as Rules } : {}), name: pick(base.name, mine.name, theirs.name), sky: pick(base.sky, mine.sky, theirs.sky), starts: pick(base.starts, mine.starts, theirs.starts), land, things };
 }

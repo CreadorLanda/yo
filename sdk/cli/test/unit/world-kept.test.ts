@@ -135,3 +135,18 @@ describe('what is not understood', () => {
     }
   });
 });
+
+describe('the rules', () => {
+  test('sentences that are not known stay, and those that are are changed', () => {
+    const doc = open(file({ rules: { wins: { who: 'most' }, tide: { every: 30 }, lives: { n: 3, colour: 'coral' } } }, [coin]));
+    // What the one coin gives is what counts, though nobody wrote it.
+    expect(doc.rules).toEqual({ wins: { who: 'most', of: 'moedas' }, lives: { n: 3 } });
+    doc.setRules({ lives: { n: 5 } });
+    expect(said(doc).rules).toEqual({ wins: { who: 'most' }, tide: { every: 30 }, lives: { n: 5, colour: 'coral' } });
+    doc.setRules({ lives: undefined });
+    expect(said(doc).rules).toEqual({ wins: { who: 'most' }, tide: { every: 30 } });
+    doc.undo();
+    doc.outside(doc.text.replace('"every": 30', '"every": 20').replace('"most"', '"last"'));
+    expect(doc.rules).toEqual({ wins: { who: 'last' }, lives: { n: 5 } });
+  });
+});

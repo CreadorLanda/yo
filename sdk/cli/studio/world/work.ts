@@ -19,7 +19,7 @@ import { World3 } from './scene.ts';
 
 /** The table with the clay on it: the world that is open, what is in the hand, and what is known of it. */
 
-export type Mode = 'things' | 'ground' | 'air';
+export type Mode = 'things' | 'ground' | 'air' | 'rules';
 export type Brush = { tool: Tool | 'paint' | 'sow'; r: number; much: number; kind: Ground; mix: Mix };
 export type Work = {
   file: string | null;

@@ -1,5 +1,6 @@
-import { MOST, readWorld, writeWorld, type Finding, type Land, type Sky, type Thing, type WorldFile } from '../../../world/src/format.ts';
+import { MOST, readWorld, writeWorld, type Finding, type Land, type Rules, type Sky, type Thing, type WorldFile } from '../../../world/src/format.ts';
 import type { V3 } from '../../../world/src/piece.ts';
+import { PIECES } from '../../../world/src/pieces/index.ts';
 import { between, cutOut, differs, merged, putIn, same, type Change, type Rect, type Rest, type Start } from './change.ts';
 import { asksFirst, Kept } from './kept.ts';
 
@@ -22,6 +23,7 @@ export type StepName =
   | 'water'
   | 'land'
   | 'air'
+  | 'rules'
   | 'start'
   | 'fix'
   | 'outside';
@@ -79,6 +81,16 @@ export function tidy(t: Thing): Thing {
   return out as unknown as Thing;
 }
 
+/**
+ * What the rules count may come from the pieces themselves, as a coin gives its own. For the rest nothing is asked of them: a
+ * piece that this kit does not have is still a thing that somebody put there.
+ */
+function read(text: string) {
+  const it = readWorld(text);
+  if (text.includes('"rules"')) it.world.rules = readWorld(text, PIECES).world.rules;
+  return it;
+}
+
 /** The first thing that is wrong with a text when it is no world at all, and nothing can be made of it. */
 const BROKEN = ['json.broken', 'file.big', 'file.kind'];
 
@@ -118,7 +130,7 @@ export class Doc {
     private readonly luck: () => number = Math.random,
   ) {
     this.disk = text;
-    const { world, findings } = readWorld(text);
+    const { world, findings } = read(text);
     this.broken = findings.find((f) => BROKEN.includes(f.rule)) ?? null;
     this.take(world);
     this.asks = asksFirst(findings);
@@ -134,7 +146,7 @@ export class Doc {
   private take(world: WorldFile) {
     this.list = [...world.things];
     this.places = null;
-    this.rest = { name: world.name, sky: world.sky, starts: world.starts };
+    this.rest = { name: world.name, sky: world.sky, starts: world.starts, rules: world.rules };
     this.ground = world.land;
   }
 
@@ -151,6 +163,14 @@ export class Doc {
   }
   get sky(): Sky {
     return this.rest.sky;
+  }
+  get rules(): Rules | undefined {
+    return this.rest.rules;
+  }
+  /** Changes some of the sentences that say how it is played. Undefined takes one away. */
+  setRules(more: Partial<Rules>): void {
+    const next = Object.fromEntries(Object.entries({ ...this.rest.rules, ...more }).filter(([, v]) => v !== undefined)) as Rules;
+    this.set({ rules: Object.keys(next).length ? next : undefined }, 'rules');
   }
   get starts(): readonly Start[] {
     return this.rest.starts;
@@ -486,7 +506,7 @@ export class Doc {
    */
   outside(text: string): boolean {
     if (text === this.disk && !this.broken) return false;
-    const { world: theirs, findings } = readWorld(text);
+    const { world: theirs, findings } = read(text);
     this.broken = findings.find((f) => BROKEN.includes(f.rule)) ?? null;
     if (this.broken) {
       this.tell({});
@@ -497,7 +517,7 @@ export class Doc {
     while (this.depth) this.end();
     const mine = this.world;
     const waits = this.text !== this.disk;
-    const next = waits ? merged(readWorld(this.disk).world, mine, theirs) : theirs;
+    const next = waits ? merged(read(this.disk).world, mine, theirs) : theirs;
     this.disk = text;
     this.kept = new Kept(text, theirs, this.kept ?? undefined);
     this.written = null;

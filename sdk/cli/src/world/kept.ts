@@ -14,7 +14,7 @@ const has = (v: Any, k: string) => Object.prototype.hasOwnProperty.call(v, k);
 const isPlace = (v: unknown) => Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number' && Number.isFinite(n));
 
 /** Where only a part is understood, taking all of that part away leaves the rest. */
-const IN_PARTS = ['does', 'with'];
+const IN_PARTS = ['does', 'with', 'rules'];
 
 /** `raw` with what is another one in `now` since it was read as `read`. */
 function woven(now: Any, read: Any, raw: Any): Any {
@@ -129,12 +129,14 @@ export class Kept {
     if (has(rest, 'name')) out.push(`  "name": ${line(rest.name)}`);
     if (has(rest, 'land')) out.push(`  "land": ${isAny(rest.land) ? landOf(rest.land, now.land, read.land, raw.land) : line(rest.land)}`);
     if (has(rest, 'sky')) out.push(`  "sky": ${line(rest.sky)}`);
-    for (const k of Object.keys(rest)) if (!['format', 'version', 'name', 'land', 'sky'].includes(k)) out.push(`  ${JSON.stringify(k)}: ${line(rest[k])}`);
+    for (const k of Object.keys(rest)) if (!['format', 'version', 'name', 'land', 'sky', 'rules'].includes(k)) out.push(`  ${JSON.stringify(k)}: ${line(rest[k])}`);
     const list = (name: string, of: unknown[]) => {
       if (of.length) out.push(`  "${name}": [\n${of.map((v) => `    ${line(v)}`).join(',\n')}\n  ]`);
       else if (has(this.odd, name) || Array.isArray(raw[name])) out.push(`  "${name}": ${line(this.odd[name] ?? [])}`);
     };
     list('starts', starts);
+    if (isAny(rest.rules)) out.push(`  "rules": {\n${Object.entries(rest.rules).map(([k, v]) => `    ${JSON.stringify(k)}: ${line(v)}`).join(',\n')}\n  }`);
+    else if (has(rest, 'rules')) out.push(`  "rules": ${line(rest.rules)}`);
     list('things', things);
     return `{\n${out.join(',\n')}\n}\n`;
   }

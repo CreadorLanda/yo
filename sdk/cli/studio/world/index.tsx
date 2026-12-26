@@ -6,6 +6,7 @@ import { Problem } from './problem.tsx';
 import { use } from '../store.ts';
 import { say as toast, ui } from '../ui.ts';
 import { AirPanel } from './air.tsx';
+import { RulesPanel } from './rules.tsx';
 import { Card } from './card.tsx';
 import { chooseAll, copyChosen, flipClock, give, goTo, groupChosen, lockChosen, removeChosen, seeAll, step, take } from './does.ts';
 import { GroundPanel } from './ground.tsx';
@@ -25,6 +26,7 @@ const MODES: readonly { id: Mode; icon: IconName; keys: string }[] = [
   { id: 'things', icon: 'cube', keys: '1' },
   { id: 'ground', icon: 'brush', keys: '2' },
   { id: 'air', icon: 'weather', keys: '3' },
+  { id: 'rules', icon: 'trophy', keys: '4' },
 ];
 
 /** The place where a world is made with the hands. */
@@ -240,7 +242,7 @@ export default function World() {
                 </button>
               ))}
             </div>
-            {mode === 'things' ? <Shelf hand={hand} /> : mode === 'ground' ? <GroundPanel /> : <AirPanel />}
+            {mode === 'things' ? <Shelf hand={hand} /> : mode === 'ground' ? <GroundPanel /> : mode === 'air' ? <AirPanel /> : <RulesPanel />}
           </div>
           <Card />
           <Strip onPlay={() => void play(canvas.current!, game.current!)} onOpen={(f) => void open(f)} />
@@ -422,6 +424,7 @@ function press(e: KeyboardEvent, hand: Hand | null, canvas: HTMLCanvasElement, g
     case 'Digit1':
     case 'Digit2':
     case 'Digit3':
+    case 'Digit4':
       if (e.shiftKey) return false;
       work.set({ mode: MODES[Number(e.code.slice(5)) - 1].id, armed: null });
       return true;
