@@ -341,7 +341,10 @@ assert.equal(kiala.sees('Yara').get('moedas'), 1);
 `play` takes the script of the game (each phone has a copy of its own, put together with esbuild), a world file, or a function that
 is given `open`. A phone can `go`, `push`, `stop`, `jump`, `press`, `button`, `say`, `play`, lose its network with `falls`, and
 `leaves`. What it was told is in `read` (words), `heard` (sounds), `said`, `points`, `offers` (the button beside the thumb) and
-`buttons`. Many can be played at once, each in a function that waits for itself: they all wait in the same time. `joins('Zuri')` is somebody who comes in the middle, and with `{ watch: true }` somebody who only watches.
+`buttons`. Many can be played at once, each in a function that waits for itself: they all wait in the same time. `through('via')`
+goes over the things with that tag, in the order of the file: it jumps where the ground ends, waits for what moves and goes on after
+a fall, so a course is played from end to end wherever its things are. `joins('Zuri')` is somebody who comes in the middle, and with
+`{ watch: true }` somebody who only watches.
 
 ---
 
@@ -380,7 +383,7 @@ the jump of the kit), `wrong.ts` (what does not work, and what puts it right), t
 ## 9. For an agent
 
 `zwo mcp` has the same hands: `world_look` (the ground as heights and kinds, and every thing with its place), `world_see` (a picture
-from a side), `world_pieces`, `world_change` (put, change and take away many at once), `world_ground`, `world_air` and `world_check`
+from a side), `world_pieces`, `world_change` (put, change and take away many at once, and the rules of 4.1), `world_ground`, `world_air` and `world_check`
 (what is wrong, what is got to, and putting it right by its number). They are `sdk/cli/src/world/agent.ts`, on the functions of the
 editor. What has no height stands by itself on what is there. Each call is written at once, so a person with the Studio open sees
 it happen, and has one step to undo for each.

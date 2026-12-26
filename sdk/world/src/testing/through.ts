@@ -65,7 +65,12 @@ export async function through(p: Legs, which: string, wait: (seconds: number) =>
     const far = Math.hypot(dx, dz) || 1;
     const [x, z] = [at[0] + (dx / far) * 0.75, at[2] + (dz / far) * 0.75];
     const ends = !game.physics.ray({ x, y: at[1] + 0.6, z }, { x: 0, y: -1, z: 0 }, 1.5, LAND | (SOLID & ~LOOSE));
-    if (ground && ends) {
+    const up = to.at[1] - at[1];
+    if (ground && up > 0.4 && up < HIGH && nearest(to, at, 0.1).far < 1.4) {
+      // It is over there and higher, with ground all the way: up on it before one is under it.
+      p.go(goal, 'run', 0.2);
+      p.jump(0.45);
+    } else if (ground && ends) {
       const reach = nearest(to, at, 0.1).far < LEAP + Math.max(0, at[1] - to.at[1]) * 0.4 && to.at[1] - at[1] < HIGH;
       if (reach) {
         p.go(goal, 'run', 0.2);
