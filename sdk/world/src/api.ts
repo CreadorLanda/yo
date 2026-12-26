@@ -76,7 +76,9 @@ export interface Person {
   readonly riding: Thing | null;
 
   /** Something of theirs that everybody sees, like points. Without a value, 0. */
-  get(name: string): number;
+  get(name: string, other?: number): number;
+  get(name: string, other: string): string;
+  get(name: string, other: boolean): boolean;
   get<T extends Value>(name: string, other: T): T;
   set(name: string, value: Value | undefined): void;
   /** One more, or so many. */
@@ -259,7 +261,9 @@ export interface World {
   on(event: 'value', name: string, hear: (value: Value | undefined) => void): Stop;
 
   /** Something of the world that everybody sees, and that is there for whoever comes later. Before the world begins, `set` says how it starts. */
-  get(name: string): number;
+  get(name: string, other?: number): number;
+  get(name: string, other: string): string;
+  get(name: string, other: boolean): boolean;
   get<T extends Value>(name: string, other: T): T;
   set(name: string, value: Value | undefined): void;
   /** One more of a value of the world, or so many. */

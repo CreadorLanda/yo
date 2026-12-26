@@ -66,6 +66,7 @@ export class Item implements Thing {
   leapt = false;
   private lap = 0;
   gone = false;
+  lingers = 0;
   /** Kilos in each cubic metre: what floats is lighter than water. */
   density = 1000;
   /** When it was last heard hitting something, and until when a button is not pressed again. */

@@ -98,7 +98,9 @@ export class Somebody implements Person {
   get riding(): Thing | null {
     return this.game.byId(this.kept.r?.[0]) ?? null;
   }
-  get(name: string): number;
+  get(name: string, other?: number): number;
+  get(name: string, other: string): string;
+  get(name: string, other: boolean): boolean;
   get<T extends Value>(name: string, other: T): T;
   get(name: string, other: Value = 0): Value {
     return this.kept.v?.[name] ?? other;

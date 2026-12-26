@@ -114,6 +114,16 @@ export class Eyes implements Camera {
     this.yaw += across;
     this.pitch = clamp(this.pitch + down, this.mode === 'first' ? -70 : -22, this.mode === 'first' ? 70 : 72);
   }
+  /** Nearer or further, by a wheel. */
+  nearer(much: number) {
+    this.far = clamp(this.far * (1 + much * 0.12), 2.2, 14);
+  }
+  /** In front of somebody, to see their face. */
+  front(turn: number) {
+    this.yaw = turn + 172;
+    this.pitch = 8;
+    this.touched = 0;
+  }
   /** Behind somebody at once: they were put somewhere else. */
   behind(s: Subject) {
     this.yaw = s.turn;

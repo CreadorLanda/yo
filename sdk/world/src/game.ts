@@ -183,6 +183,10 @@ export class Game implements World {
     for (const e of this.ears) if (e.event === 'press' && e.which !== null && this.matches(item, e.which)) return true;
     return false;
   }
+  /** Those whose picture is another one each time. */
+  get living(): Iterable<Item> {
+    return this.live;
+  }
   byId(id: string | undefined) {
     return id === undefined ? undefined : this.named.get(id);
   }
@@ -383,7 +387,9 @@ export class Game implements World {
     const { time, physics } = this;
     for (const it of this.live) {
       it.step(time);
-      if (!it.lives) this.live.delete(it);
+      // A few steps more, so that the last of what it did is seen too.
+      if (it.lives) it.lingers = 8;
+      else if (--it.lingers <= 0) this.live.delete(it);
     }
     this.riding.step();
     this.loose.before();
@@ -839,6 +845,14 @@ export class Game implements World {
     this.act = null;
     this.lookAround();
   }
+  /** A finger touched the picture, along this line: what can be pressed there is pressed, if they are beside it. */
+  tapped(from: Three, way: Three) {
+    const w = this.me.walker;
+    if (!w || this.me.isOut) return;
+    const hit = this.physics.ray(from, way, 40, SOLID | GHOST);
+    const it = hit && this.bodies.get(hit.body);
+    if (it && (this.isPressed(it) || it.what.button) && it.from(w.at) < REACH + 0.9) this.press(this.me, it);
+  }
   private sitting(it: Item) {
     return [...this.all_.values()].some((p) => p.kept.s === it.id);
   }
@@ -1217,7 +1231,9 @@ export class Game implements World {
 
   // ---- values of the world
 
-  get(name: string): number;
+  get(name: string, other?: number): number;
+  get(name: string, other: string): string;
+  get(name: string, other: boolean): boolean;
   get<T extends Value>(name: string, other: T): T;
   get(name: string, other: Value = 0): Value {
     return this.shared.get<Value>(`w.${name}`) ?? other;
