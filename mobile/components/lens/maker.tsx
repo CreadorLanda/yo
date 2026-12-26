@@ -121,7 +121,7 @@ export function Maker({ start, onClose, onKeep, foot, extra }: {
       <StatusBar style="light" />
       <View style={styles.bar}>
         <Round icon="close" label={t('common.close')} onPress={() => onClose(changed)} />
-        <Round icon="arrow-undo" label={t('lens.back')} onPress={back} off={!before.length} />
+        {foot ? null : <Round icon="arrow-undo" label={t('lens.back')} onPress={back} off={!before.length} />}
         <View style={styles.grow} />
         {extra}
         {foot ? null : (
@@ -152,9 +152,9 @@ export function Maker({ start, onClose, onKeep, foot, extra }: {
           </Animated.View>
         ) : null}
         <View style={styles.sources}>
-          <Round icon="images-outline" label={t('lens.from_photo')} onPress={() => void pick('library')} />
-          <Round icon="camera-outline" label={t('lens.from_camera')} onPress={() => void pick('camera')} />
-          <Round icon="repeat-outline" label={t('lens.from_sample')} onPress={() => void another()} />
+          <Round over icon="images-outline" label={t('lens.from_photo')} onPress={() => void pick('library')} />
+          <Round over icon="camera-outline" label={t('lens.from_camera')} onPress={() => void pick('camera')} />
+          <Round over icon="repeat-outline" label={t('lens.from_sample')} onPress={() => void another()} />
         </View>
         {tool === 'curve' && !foot ? (
           <Animated.View entering={FadeIn.duration(Times.leave)} exiting={FadeOut.duration(Times.fade)} style={styles.curve} pointerEvents="box-none">
@@ -228,9 +228,10 @@ export function Maker({ start, onClose, onKeep, foot, extra }: {
   );
 }
 
-export function Round({ icon, label, onPress, off = false }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; off?: boolean }) {
+/** `over`: it lies over a picture, and is dark to be seen there. */
+export function Round({ icon, label, onPress, off = false, over = false }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; off?: boolean; over?: boolean }) {
   return (
-    <Pressable onPress={onPress} disabled={off} hitSlop={2} style={({ pressed }) => [styles.round, (pressed || off) && { opacity: off ? 0.35 : 0.6 }]} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: off }}>
+    <Pressable onPress={onPress} disabled={off} hitSlop={2} style={({ pressed }) => [styles.round, !over && styles.onBar, (pressed || off) && { opacity: off ? 0.35 : 0.6 }]} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: off }}>
       <Ionicons name={icon} size={21} color={CameraColors.onStage} />
     </Pressable>
   );
@@ -254,8 +255,10 @@ function Dial({ icon, label, at, on, ink, onPress }: { icon: keyof typeof Ionico
               strokeWidth={RING}
               strokeLinecap="round"
               fill="none"
-              strokeDasharray={`${Math.abs(at) * round} ${round}`}
-              transform={`rotate(-90 ${DIAL / 2} ${DIAL / 2})${at < 0 ? ` translate(0 ${DIAL}) scale(1 -1) rotate(180 ${DIAL / 2} ${DIAL / 2})` : ''}`}
+              strokeDasharray={`${Math.abs(at) * round} ${round - Math.abs(at) * round}`}
+              // Less goes to the left of the top, as more goes to the right of it.
+              strokeDashoffset={at < 0 ? -at * round : 0}
+              transform={`rotate(-90 ${DIAL / 2} ${DIAL / 2})`}
             />
           ) : null}
         </Svg>
@@ -273,6 +276,7 @@ const styles = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingHorizontal: Spacing.md, minHeight: 56 },
   grow: { flex: 1 },
   round: { width: Sizes.hitTarget, height: Sizes.hitTarget, borderRadius: Sizes.hitTarget / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: CameraColors.control },
+  onBar: { backgroundColor: CameraColors.hairline },
   keep: { minHeight: 40, paddingHorizontal: Spacing.xl, borderRadius: Radii.pill, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.75 },
   off: { opacity: 0.4 },

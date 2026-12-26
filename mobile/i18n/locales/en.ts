@@ -3309,6 +3309,7 @@ export default {
     publish: 'Publish to the gallery',
     publish_again: 'Publish the new version',
     publish_title: 'Publish filter',
+    publish_first_body: 'It is the name that shows on your filter. It takes a minute.',
     publish_picture: 'The picture that shows it in the gallery',
     publish_mine: 'The photo is mine, and everyone in the gallery may see it.',
     publish_line_hint: 'What it does to photos, in one line.',

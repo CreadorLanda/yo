@@ -156,7 +156,7 @@ float2 person(float3 p, float who) {
   r = least(r, float2(ball(q - float3(0.178, 0.075, 0.375), 0.088), 5.0));
   float lid = max(ball(q - float3(0.178, 0.077, 0.372), 0.097), -(p.y - 0.13 + (q.x - 0.178) * (q.x - 0.178) * 3.0));
   r = least(r, float2(smin(lid, head, 0.02), 1.0 + who));
-  r = least(r, float2(min(pill(q, float3(0.1, 0.236, 0.452), float3(0.19, 0.262, 0.42), 0.0155), pill(q, float3(0.19, 0.262, 0.42), float3(0.285, 0.222, 0.36), 0.0135)), 6.0));
+  r = least(r, float2(min(min(pill(q, float3(0.102, 0.262, 0.448), float3(0.155, 0.286, 0.43), 0.0145), pill(q, float3(0.155, 0.286, 0.43), float3(0.215, 0.285, 0.4), 0.014)), pill(q, float3(0.215, 0.285, 0.4), float3(0.278, 0.252, 0.355), 0.0125)), 6.0));
   if (who < 0.5) {
     // Hair, round and full.
     float3 h = p - float3(0, 0.36, -0.13);

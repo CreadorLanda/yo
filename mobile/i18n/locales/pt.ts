@@ -3309,6 +3309,7 @@ export default {
     publish: 'Publicar na galeria',
     publish_again: 'Publicar a nova versão',
     publish_title: 'Publicar filtro',
+    publish_first_body: 'É o nome que aparece no teu filtro. Demora um minuto.',
     publish_picture: 'A imagem que o mostra na galeria',
     publish_mine: 'A foto é minha, e pode ser vista por toda a gente na galeria.',
     publish_line_hint: 'O que faz às fotos, numa linha.',

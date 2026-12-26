@@ -43,7 +43,7 @@ export default function PublishFilterScreen() {
   if (me && !me.closed) return <Sends made={made} me={me} />;
   return (
     <PlainScreen title={title}>
-      <ThreadNote how="empty" title={t(me ? 'themes.publish_closed' : 'themes.publish_first')} body={me ? me.closed?.reason : t('themes.publish_first_body')}>
+      <ThreadNote how="empty" title={t(me ? 'themes.publish_closed' : 'themes.publish_first')} body={me ? me.closed?.reason : t('lens.publish_first_body')}>
         {me ? null : <TableButton tone="main" label={t('themes.publish_first_go')} onPress={() => router.push({ pathname: '/developer/join', params: { next: `/filter/publish?id=${id}` } } as Href)} />}
       </ThreadNote>
     </PlainScreen>
