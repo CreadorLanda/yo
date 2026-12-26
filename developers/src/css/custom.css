@@ -67,7 +67,14 @@
   --search-local-input-active-border-color: var(--ifm-color-primary);
 }
 
-[data-theme='dark'] {
+/* As exact as the rule of the theme that it goes over. */
+html[data-theme='dark'] {
+  --ifm-background-color: var(--ground);
+  --ifm-background-surface-color: var(--surface);
+  --ifm-toc-border-color: transparent;
+  --ifm-toc-link-color: var(--soft);
+  --ifm-table-stripe-background: transparent;
+  --ifm-hover-overlay: var(--press);
   --ifm-color-primary: #9680ff;
   --ifm-color-primary-dark: #7a5cff;
   --ifm-color-primary-darker: #5b3df5;
@@ -113,7 +120,12 @@ body {
 .navbar__logo {
   height: 1.75rem;
 }
+.navbar__brand {
+  min-width: 0;
+}
 .navbar__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: 650;
   letter-spacing: -0.01em;
 }
