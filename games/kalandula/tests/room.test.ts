@@ -1,8 +1,14 @@
-import { expect, test } from 'bun:test';
+import { beforeEach, expect, test } from 'bun:test';
 import type { World } from '@zwosocial/world';
 import { play, type Phone } from '@zwosocial/world/testing';
 import { ledge, STRETCHES } from '../src/ledges';
 import { runs } from './runs';
+
+/** The same luck each time, or a way that fails could never be seen again. SEED=7 is another one. */
+beforeEach(() => {
+  let s = Number(process.env.SEED ?? 1);
+  Math.random = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 2 ** 32;
+});
 
 const MAIN = `${import.meta.dirname}/../src/main.ts`;
 const NAMES = ['Yara', 'Kiala', 'Nzinga', 'Tomás', 'Weza', 'Luena', 'Bento', 'Zola'];
