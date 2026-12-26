@@ -32,15 +32,15 @@ Permissão: `leaderboard`. As tabelas estão em `zwo-game.json`:
 ```
 
 ```ts
-const meu = await zwo.leaderboard.submit({ score: 1200 });          // { best, rank }, ou null
-const primeiros = await zwo.leaderboard.top({ limit: 10 });              // [{ rank, name, score, me }]
+const meu = await zwo.leaderboard.submit({ score: 1200, board: 'best' });   // { best, rank }, ou null
+const primeiros = await zwo.leaderboard.top({ board: 'best', limit: 10 });  // [{ rank, name, score, me }]
 await zwo.leaderboard.submit({ score: 31_400, board: 'tempo' });
 const amigos = await zwo.leaderboard.top({ board: 'tempo', scope: 'friends' });
 ```
 
 - `order`: `desc` quando mais é melhor, `asc` quando menos é que é.
 - `min` e `max` dizem o que é possível no teu jogo, e são os dois precisos. O que fica de fora é recusado, por isso faz a conta: quanto faria alguém perfeito?
-- Até 8 tabelas.
+- Até 8 tabelas. Com uma só, `board` pode faltar. Com mais, diz qual: sem isso o resultado é recusado.
 - Sem `scope`, é a tabela da conversa de onde o jogo foi aberto. As outras são `friends` e `all`. Cada pessoa escolhe quem a vê lá.
 
 Um telemóvel pode mentir, e uma tabela sem servidor teu não tem como o saber. É por isso que a tabela que interessa é a da conversa: as pessoas conhecem-se.

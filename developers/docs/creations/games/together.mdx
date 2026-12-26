@@ -108,7 +108,7 @@ room.random('round 3');   // the same luck on every phone
 room.isHost;              // one phone, for what only one can decide
 ```
 
-Most of what you would send is not needed. "It begins in three seconds" is a time in the room. The cards of the round are `room.random`. When the host leaves there is another one, and `host` says so: that is why what matters is in `room.set`, and not in a variable of the host.
+Most of what you would send is not needed. "It begins in three seconds" is a time in the room. The cards of the round are `room.random`. When the host leaves there is another one, and `host` says so (`null` while nobody is sitting): that is why what matters is in `room.set`, and not in a variable of the host.
 
 ## Turns
 
@@ -125,9 +125,9 @@ room.on('turn', (player) => console.log(player?.name));
 
 ## People fall
 
-On a phone the network falls: a tunnel, a call, another app. Their seat is kept for 45 seconds.
+On a phone the network falls in a tunnel, a call comes in front of the game, somebody opens another app. After five seconds they are away, and their seat is kept for 45.
 
-- **`player.away`**: their network fell. Show them faded, and go on.
+- **`player.away`**: their network fell, or they are looking at something else. Show them faded, and go on. If it was the host, there is another one.
 - **`leave`**: they are gone for good.
 - **`back`**: it was you. What you missed comes by itself. With `missed: true` some messages were lost, and what is in the room is right.
 - **`end`**: the room is over for you, and `why` says why.
@@ -140,7 +140,7 @@ In the Studio, press **F** for a phone to fall for ten seconds, and **N** to cha
 | | |
 |---|---|
 | Seats | 8, and 16 people in all |
-| `room.set` | 64 KB for the whole room |
+| `room.set` | 64 KB for the whole room, 16 KB each |
 | `room.me.set` | 8 KB of each person |
 | `room.send` | 16 KB each, 60 a second |
 
@@ -155,9 +155,10 @@ test('whoever touches first gets the point, and both see it', async ({ play }) =
   const [yara, kiluanji] = await play(2, { lang: 'en' });
   await yara.see(() => document.body.style.background === 'rgb(47, 168, 79)', { within: 10_000 });
   await yara.tap('50%', '50%');
-  expect(await kiluanji.see('text=Yara')).toContain('Yara');
-  const { state } = (await kiluanji.room())!;
-  expect(state.winner).toBeTruthy();
+  // Before it there are two names and their points. Now there is only the one who won.
+  await kiluanji.see(() => document.querySelector('h1')!.textContent === 'Yara');
+  const { mine } = (await kiluanji.room())!;
+  expect(Object.values(mine)).toContain({ points: 1 });
 });
 ```
 

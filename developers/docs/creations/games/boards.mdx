@@ -32,15 +32,15 @@ Permission: `leaderboard`. The boards are in `zwo-game.json`:
 ```
 
 ```ts
-const mine = await zwo.leaderboard.submit({ score: 1200 });          // { best, rank }, or null
-const first = await zwo.leaderboard.top({ limit: 10 });              // [{ rank, name, score, me }]
+const mine = await zwo.leaderboard.submit({ score: 1200, board: 'best' });   // { best, rank }, or null
+const first = await zwo.leaderboard.top({ board: 'best', limit: 10 });  // [{ rank, name, score, me }]
 await zwo.leaderboard.submit({ score: 31_400, board: 'time' });
 const friends = await zwo.leaderboard.top({ board: 'time', scope: 'friends' });
 ```
 
 - `order`: `desc` when more is better, `asc` when less is.
 - `min` and `max` say what is possible in your game, and both are needed. What is outside is refused, so do the sum: what would somebody perfect make?
-- Up to 8 boards.
+- Up to 8 boards. With only one, `board` may be left out. With more, say which: without it the result is refused.
 - Without a `scope` it is the board of the chat that the game was opened from. `friends` and `all` are the others. People choose who sees them there.
 
 A phone can lie, and a board with no server of yours has no way to know. That is why the board of a chat is the one that matters: people know each other.

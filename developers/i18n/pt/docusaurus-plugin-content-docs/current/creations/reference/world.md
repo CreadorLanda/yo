@@ -107,6 +107,14 @@ One at random. With the same luck it is the same one.
 function anyLook(next?: () => number): PersonLook;
 ```
 
+### isLook {#islook}
+
+Whether it is a look at all: what goes to an account, to a game or to another phone is this and nothing else.
+
+```ts
+const isLook: (v: unknown) => v is string;
+```
+
 ### lookFor {#lookfor}
 
 The look of somebody who has not chosen one: out of their id, so that it is always the same and nobody is the same as somebody else.
@@ -394,6 +402,8 @@ interface Person {
   high: number;
   size: number;
   look: PersonLook;
+  /** A small picture of their face, as they made it, ready for an `<img>`. Empty in a test, where nothing is drawn. */
+  portrait(): Promise<string>;
 }
 ```
 

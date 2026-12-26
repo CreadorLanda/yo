@@ -157,7 +157,7 @@ function keys(lang: Lang): string {
   const w = lang === 'pt' ? studioPt : studioEn;
   const source = readFileSync(join(REPO, 'sdk/cli/studio/actions.ts'), 'utf8');
   const names: Record<string, string> = {
-    palette: w.palette.ask, place: `${w.phones} / ${w.world}`, device: w.onPhone, send: w.send, add: w.addPhone, drop: w.dropPhone, everyone: w.everyone,
+    palette: w.palette.ask, character: w.character, place: `${w.phones} / ${w.world}`, device: w.onPhone, send: w.send, add: w.addPhone, drop: w.dropPhone, everyone: w.everyone,
     dark: `${w.light} / ${w.dark}`, theme: w.theme, size: w.size, turn: w.turn, lang: w.lang, letters: w.letters, calm: w.calm, net: w.net, fall: w.fall, ring: w.ring,
     leave: w.leave, watch: w.watch, export: w.exportAgain, reload: w.reload, sound: w.sound.all, find: w.design.find, undo: w.design.undo, redo: w.design.redo,
     panel: w.showPanel, 'studio-dark': `${w.studio}: ${w.light.toLowerCase()} / ${w.dark.toLowerCase()}`, 'studio-lang': 'Português / English',
