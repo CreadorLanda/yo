@@ -204,7 +204,7 @@ test('the nearest word', () => {
 const played = (rules: unknown, things: unknown[] = [{ piece: 'coin', at: [0, 0, 0] }, { piece: 'gate.finish', at: [9, 0, 0] }]) => readWorld(JSON.stringify({ format: 'zwo.world', version: 1, rules, things }), PIECES);
 
 test('the rules of a game are read in sentences, and written as they were', () => {
-  const all = { wins: { who: 'most', of: 'moedas' }, round: { lasts: 90, count: 5, least: 2, rest: 10 }, lives: { n: 2 }, back: { to: 'start' }, teams: { colors: ['mint', '#FF7A59'] }, podium: false };
+  const all = { wins: { who: 'most', of: 'moedas' }, round: { lasts: 90, count: 5, least: 2, rest: 10 }, lives: { n: 2 }, back: { to: 'start' }, water: { is: 'fall' }, teams: { colors: ['mint', '#FF7A59'] }, podium: false };
   const { world, findings } = played(all);
   expect(findings).toEqual([]);
   expect(world.rules).toEqual(all as never);
@@ -217,9 +217,9 @@ test('the rules of a game are read in sentences, and written as they were', () =
 test('one sentence is enough, and `true` is the usual measures', () => {
   const race = played({ wins: { who: 'first' } });
   expect(race.findings).toEqual([]);
-  expect(inFull(race.world.rules!)).toEqual({ wins: { who: 'first', of: undefined }, round: { lasts: 120, count: 3, least: 1, rest: 7 }, lives: null, back: 'check', teams: null, podium: true });
+  expect(inFull(race.world.rules!)).toEqual({ wins: { who: 'first', of: undefined }, round: { lasts: 120, count: 3, least: 1, rest: 7 }, lives: null, back: 'check', water: 'swim', teams: null, podium: true });
   expect(inFull(played({ wins: { who: 'last' } }).world.rules!)).toMatchObject({ round: { lasts: 0 }, lives: 1 });
-  expect(played({ lives: true, teams: true, back: true }).world.rules).toEqual({ lives: { n: 3 }, back: { to: 'check' }, teams: { colors: ['coral', 'sea'] } });
+  expect(played({ lives: true, teams: true, back: true, water: true }).world.rules).toEqual({ lives: { n: 3 }, back: { to: 'check' }, water: { is: 'fall' }, teams: { colors: ['coral', 'sea'] } });
   // One thing is given here, so it is that one.
   expect(played({ wins: { who: 'most' } }).world.rules?.wins).toEqual({ who: 'most', of: 'moedas' });
   expect(played({ wins: false, lives: false }).world.rules).toBeUndefined();
