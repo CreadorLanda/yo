@@ -162,7 +162,7 @@ They can also be typed loosely: `/issue the send button disappears`, `/pr my-bra
 
 **Before it can run**
 
-1. The server needs the connected-apps module, `COMPOSIO_API_KEY` and `COMPOSIO_AUTH_CONFIG_GITHUB` (an auth config that uses Composio-managed OAuth).
+1. The server needs the connected-apps module, `COMPOSIO_API_KEY`. The server finds or makes the auth config for GitHub by itself; `COMPOSIO_AUTH_CONFIG_GITHUB` picks another.
 2. The bot's account must be **verified**: the server lets only verified bots use people's accounts.
 
 It keeps no GitHub token. Each action goes to `POST /api/bot/v1/integrations/github/execute` with the person it is for, and the server runs it with that person's linked account if they let the bot in.

@@ -5,11 +5,19 @@ import { resetChatStore } from './chat-store';
 import { resetIncomingCall } from './incoming-call';
 import { resetBlocks } from './block-store';
 import { resetCloseFriends } from './close-friends-store';
+import { resetActivityFilters } from './activity-filters';
+import { resetActivityRules } from './activity-rules';
 import { resetActivity } from './activity-store';
+import { resetConnections } from './connections-store';
+import { resetInbox } from './inbox-store';
+import { resetChannelOutbox } from '@/data/channel-outbox';
+import { resetInboxOutbox } from './inbox-outbox';
 import { resetLives } from './live-store';
 import { leaveMedia } from './play-media';
 import { resetPlay } from './play-store';
 import { resetMentionStore } from './mention-store';
+import { resetNotifChoices } from './notif-only';
+import { resetOutbox } from './outbox';
 import { resetNoContact } from './no-contact';
 import { unregisterPushWithServer } from './push';
 import { resetDialogs } from './dialog-store';
@@ -19,6 +27,7 @@ import { clearE2EEState } from './crypto';
 import { wipeLocalHistory } from './db/messages';
 import { forgetEmojis } from './emoji-recents';
 import { resetFilterStore } from './filter-store';
+import { resetIntro } from './intro-store';
 import { resetGroupStore } from './group-store';
 import { clearMediaCache } from './media-cache';
 import { resetStickerStore } from './sticker-store';
@@ -29,6 +38,7 @@ import { resetStoryDrafts } from './story-drafts';
 import { resetStoryReshare } from './story-reshare';
 import { resetStoryStore } from './story-store';
 import { resetThreads } from './thread-cache';
+import { resetThreadSync } from './thread-sync';
 import { resetBowling } from './bowling/store';
 import { resetGifConsent } from './gif/consent';
 import { resetMyGifs } from './gif/my-gifs';
@@ -61,6 +71,7 @@ export async function resetAllStores(): Promise<void> {
     ['call', endCall],
     ['live location', stopAllLiveShares],
     ['dialogs', resetDialogs],
+    ['intro cards', resetIntro],
     ['incoming call', resetIncomingCall],
     ['lives', resetLives],
     ['game table media', leaveMedia],
@@ -69,10 +80,19 @@ export async function resetAllStores(): Promise<void> {
     ['no-contact', resetNoContact],
     ['blocks', resetBlocks],
     ['close friends', resetCloseFriends],
+    ['outbox', resetOutbox],
     ['chats', resetChatStore],
     ['mentions', resetMentionStore],
     ['activity', resetActivity],
+    ['notification choices', resetNotifChoices],
+    ['activity filters', resetActivityFilters],
+    ['activity choices', resetActivityRules],
+    ['connected apps', resetConnections],
+    ['messages from other apps', resetInbox],
+    ['answers to other apps', resetInboxOutbox],
+    ['posts on their way to channels', resetChannelOutbox],
     ['threads', resetThreads],
+    ['thread sync', resetThreadSync],
     ['chat prefs', resetChatPrefsCache],
     ['locks', relockAll],
     ['app-lock', resetAppLock],

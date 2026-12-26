@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
@@ -77,6 +78,8 @@ type Service struct {
 	chats    DirectChatOpener
 	push     Notifier
 	activity activityfeed.Recorder
+	// telling keeps what is told about one person on one story in order.
+	telling [32]sync.Mutex
 
 	broadcaster Broadcaster
 	locales     Locales
@@ -496,7 +499,8 @@ func (s *Service) Delete(ctx context.Context, id, author uuid.UUID) error {
 // keeps the numbers it draws the server's numbers rather than its own guess
 // at what its tap did.
 func (s *Service) React(ctx context.Context, id, user uuid.UUID, req ReactRequest) (Story, error) {
-	if _, err := s.Get(ctx, id, user); err != nil {
+	story, err := s.Get(ctx, id, user)
+	if err != nil {
 		return Story{}, err
 	}
 	emojis, err := requestedReactions(req)
@@ -505,6 +509,10 @@ func (s *Service) React(ctx context.Context, id, user uuid.UUID, req ReactReques
 	}
 	if err := s.repo.SetReactions(ctx, id, user, emojis); err != nil {
 		return Story{}, err
+	}
+	// Off the request, like a comment's.
+	if !story.IsOwn && s.activity != nil {
+		go s.reactionActivity(context.WithoutCancel(ctx), id, user)
 	}
 	return s.Get(ctx, id, user)
 }

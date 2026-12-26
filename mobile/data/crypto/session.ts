@@ -20,14 +20,8 @@ import {
   peekOtkSecret,
   retiredKeySets,
 } from './device-keys';
-import { dhPublicOf, parsePublishedIdentity, verifySpkSignature } from './identity';
-import {
-  canAcceptCounter,
-  envelopeFingerprint,
-  rememberCounter,
-  replayWindowOf,
-  type ReplayWindow,
-} from './replay';
+import { dhPublicOf, parsePublishedIdentity, sameDhIdentity, verifySpkSignature } from './identity';
+import { envelopeFingerprint, firstOpening } from './replay';
 import { mergeSession } from './key-backup';
 import { b64urlToBytes, bytesToB64url, utf8Decode, utf8Encode } from './encoding';
 import { deleteSecret, getSecret, setSecret } from '@/data/db/secrets';
@@ -49,11 +43,10 @@ export type SessionRecord = {
   sendN: number;
   recvN: number;
   /**
-   * Counters already opened, keyed by sender identity (`ik`). Both sides
-   * count from zero, so one window for the session would treat our own
-   * history as a replay of the peer's.
+   * The peer came back with another identity and wrote first, so the session
+   * already follows the new one. Kept until the chat has said so.
    */
-  recvWindows?: Record<string, ReplayWindow>;
+  identityChanged?: boolean;
   establishedAt: string;
   /**
    * The handshake the peer needs in order to derive this same root.
@@ -372,6 +365,9 @@ async function newInitiatorSession(peerUserId: string, peerUsername: string): Pr
   }
 
   const bundle: PreKeyBundle = await bundleForUsername(peerUsername);
+  // An app from before the signed identity. Told apart from a signature that
+  // does not verify: this one goes away when they update.
+  if (!parsePublishedIdentity(bundle.identity_key)) throw new Error('peer_outdated');
   if (
     !verifySpkSignature(
       bundle.identity_key,
@@ -635,7 +631,8 @@ async function decryptFromPeerLocked(
     return '[encrypted message — missing keys]';
   }
 
-  let opened = openDirect(body, b64urlToBytes(session.rootKey), header);
+  let openedWith = session.rootKey;
+  let opened = openDirect(body, b64urlToBytes(openedWith), header);
 
   // Then anything this conversation used before. Our own older messages were
   // encrypted under whichever root was current at the time, and adopting the
@@ -643,7 +640,10 @@ async function decryptFromPeerLocked(
   if (!opened) {
     for (const old of session.pastRoots ?? []) {
       opened = openDirect(body, b64urlToBytes(old), header);
-      if (opened) break;
+      if (opened) {
+        openedWith = old;
+        break;
+      }
     }
   }
 
@@ -677,17 +677,21 @@ async function decryptFromPeerLocked(
       const superseded = [session.rootKey, ...(session.pastRoots ?? [])]
         .filter((r) => r !== root)
         .slice(0, PAST_ROOT_RETAIN);
+      openedWith = root;
+      // An envelope names only the X25519 half. From the same person, the
+      // whole identity already known is worth more.
+      const same = sameDhIdentity(header.ik, session.peerIdentityPublic);
       session = {
         peerUserId,
-        peerIdentityPublic: header.ik,
+        peerIdentityPublic: same ? session.peerIdentityPublic : header.ik,
+        ...(same && !session.identityChanged ? {} : { identityChanged: true }),
         rootKey: root,
         // Carry the send counter forward. Resetting it would reuse nonces
         // under the new root only if it were also reused for sending, but
         // more practically it makes our next message collide with one the
         // peer has already seen at that index.
         sendN: session.sendN,
-        recvN: 0,
-        recvWindows: {},
+        recvN: session.recvN,
         establishedAt: new Date().toISOString(),
         pastRoots: superseded,
       };
@@ -700,11 +704,11 @@ async function decryptFromPeerLocked(
     return '[encrypted message — cannot decrypt]';
   }
 
-  const senderIk = header.ik || session.peerIdentityPublic;
-  const windows = { ...(session.recvWindows ?? {}) };
-  const window = replayWindowOf(windows[senderIk]);
-  const fingerprint = envelopeFingerprint(body);
-  const fresh = canAcceptCounter(window, header.n, fingerprint);
+  // One window per sender: both sides count from zero, so a shared one would
+  // take our own history for a replay of the peer's.
+  const root = envelopeFingerprint(b64urlToBytes(openedWith)).slice(0, 12);
+  const senderIk = (header.ik || session.peerIdentityPublic).slice(0, 12);
+  const fresh = await firstOpening(`direct.${peerUserId}.${senderIk}.${root}`, header.n, body);
   if (!fresh && !opts?.history) {
     return '[encrypted message — replay rejected]';
   }
@@ -717,10 +721,8 @@ async function decryptFromPeerLocked(
     dirty = true;
   }
 
-  if (fresh) {
-    windows[senderIk] = rememberCounter(window, header.n, fingerprint);
-    session.recvWindows = windows;
-    if (header.n >= session.recvN) session.recvN = header.n + 1;
+  if (header.n >= session.recvN) {
+    session.recvN = header.n + 1;
     dirty = true;
   }
   if (dirty) {
@@ -743,8 +745,9 @@ async function decryptFromPeerLocked(
  * because encryption keeps succeeding. The receiver just sees "missing
  * keys" forever while the sender believes the thread is healthy.
  *
- * Returns true when a stale session was discarded, so callers can tell the
- * difference between "checked, fine" and "the peer's identity changed".
+ * Returns true when the peer's identity changed, so callers can tell the
+ * difference between that and "checked, fine": a stale session was discarded,
+ * or the peer wrote first with the new identity and the session follows it.
  */
 export async function ensurePeerIdentityCurrent(
   peerUserId: string,
@@ -763,23 +766,39 @@ export async function ensurePeerIdentityCurrent(
     return false;
   }
 
-  if (identitiesMatch(current, session.peerIdentityPublic)) return false;
-  await clearSession(peerUserId);
-  return true;
+  if (!identitiesMatch(current, session.peerIdentityPublic)) {
+    await clearSession(peerUserId);
+    return true;
+  }
+  return withPeerSendLock(peerUserId, async (assertActive) => {
+    const kept = await loadSession(peerUserId);
+    if (!kept) return false;
+    const changed = !!kept.identityChanged;
+    const learned = !parsePublishedIdentity(kept.peerIdentityPublic) && !!parsePublishedIdentity(current);
+    if (changed || learned) {
+      if (learned) kept.peerIdentityPublic = current;
+      delete kept.identityChanged;
+      assertActive();
+      await saveSession(kept);
+    }
+    return changed;
+  });
 }
 
-/** Same published identity, including the Ed25519 half when both sides have one. */
+/**
+ * Same published identity, including the Ed25519 half when both have one.
+ *
+ * Without it there is nothing to compare: a session from before the signing
+ * key, or one the peer started, knows only the X25519 half. Those are most of
+ * the conversations people have, and calling them changed dropped a session
+ * that worked and raised a warning about nobody.
+ */
 function identitiesMatch(current: string, stored: string): boolean {
   if (current === stored) return true;
-  const curDh = dhPublicOf(current);
-  const oldDh = dhPublicOf(stored);
-  if (!curDh || !oldDh || bytesToB64url(curDh) !== bytesToB64url(oldDh)) return false;
+  if (!sameDhIdentity(current, stored)) return false;
   const cur = parsePublishedIdentity(current);
   const old = parsePublishedIdentity(stored);
-  if (cur && old) return bytesToB64url(cur.signPublic) === bytesToB64url(old.signPublic);
-  // Published form changed (legacy X25519 vs composite): treat as a change
-  // so the next handshake verifies the signed pre-key.
-  return false;
+  return !cur || !old || bytesToB64url(cur.signPublic) === bytesToB64url(old.signPublic);
 }
 
 /**
@@ -830,6 +849,8 @@ export class E2EEUnavailable extends Error {
   constructor(
     readonly reason:
       | 'peer_has_no_keys'
+      // Their app publishes no signed identity yet. Only they can fix it.
+      | 'peer_outdated'
       | 'peer_unknown'
       | 'offline'
       | 'local_keys_missing'
@@ -889,6 +910,7 @@ function classify(err: unknown): E2EEUnavailable['reason'] {
   const msg = err instanceof Error ? err.message : '';
   if (msg === 'local_keys_missing') return 'local_keys_missing';
   if (msg === 'session_missing') return 'peer_unknown';
+  if (msg === 'peer_outdated') return 'peer_outdated';
   if (err instanceof ApiError) {
     // 404 is the peer having published nothing yet — an old client, or an
     // account that has not opened the app since key publishing existed.

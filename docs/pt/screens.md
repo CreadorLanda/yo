@@ -44,6 +44,19 @@
 
 ---
 
+## Boas-vindas e novidades ✅
+
+Uma folha de cartões que se abre por cima da lista de conversas. Cada um tem um desenho próprio, um título, duas ou três linhas e, em alguns, um botão que leva ao que explica.
+
+- **Boas-vindas**: para uma conta com menos de 7 dias. O que há na app, a privacidade, os stories, os jogos, o PIN da conta.
+- **Novidades**: para todos os outros, só os cartões que ainda não viram, no máximo cinco.
+- Cada conta vê um cartão uma vez por aparelho, e é fechar a folha que conta como visto. As duas voltam a abrir-se em *Definições › Ajuda*.
+- Nunca por cima do bloqueio da app, de uma chamada a tocar, de uma pergunta ou de outra folha, nem quando a app foi aberta para ir a outro sítio.
+
+Para anunciar algo, ver `mobile/data/intro-cards.ts` e [design-system.md, 5.8](../tech/design-system.md).
+
+---
+
 ## Tela de Chats (Início) ✅
 
 ### Elementos
@@ -93,6 +106,7 @@
 - Conta
 - Privacidade
 - Notificações
+  - Notificações específicas: em cada categoria, todas, apenas das pessoas, grupos, canais ou jogos escolhidos, ou nenhuma
 - Tema
 - Armazenamento
 - Ajuda

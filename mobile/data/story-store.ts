@@ -20,6 +20,7 @@ import {
   type StoryVisibility,
 } from '@/data/api/stories';
 import { refreshMoments } from '@/data/moment-store';
+import { shareOut } from '@/data/share-out';
 import type { Story } from '@/data/mock';
 import { groupCollabs } from '@/data/story-collab';
 import { storyRequest } from '@/data/story-request';
@@ -41,8 +42,8 @@ let lastError: string | null = null;
 const failedJobs = new Map<string, StoryPublishInput>();
 /** What a caller wants to hear back about a publish; kept across a retry. */
 type PublishHooks = {
-  /** After the server confirmed it. */
-  onPublished?: () => void;
+  /** After the server confirmed it. `shared` ends once the other apps it goes to were told. */
+  onPublished?: (shared: Promise<void>) => void;
   /** After the upload or the POST failed. */
   onFailed?: (localId: string) => void;
 };
@@ -146,6 +147,8 @@ export type StoryPublishInput = {
   resharedFromName?: string;
   /** Let the people this story mentions reshare it. Absent: the account default. */
   allowMentionReshare?: boolean;
+  /** Other apps it goes to once it is posted here (#337). */
+  shareOut?: import('./share-out').ShareOut;
   /** Display fields for optimistic card. */
   authorName?: string;
   authorUsername?: string;
@@ -456,9 +459,12 @@ export function retryStoryPublish(localId: string): boolean {
 async function runPublish(localId: string, input: StoryPublishInput): Promise<void> {
   try {
     let mediaUrl: string | undefined;
+    let mediaId: string | undefined;
     if (input.render) {
       showToast(t('stories.composing'), 'info', 0);
-      mediaUrl = (await renderStory(input.render)).url;
+      const made = await renderStory(input.render);
+      mediaUrl = made.url;
+      mediaId = made.id;
       showToast(sendingLabel(input), 'info', 0);
     } else if (
       input.localMediaUri &&
@@ -487,6 +493,7 @@ async function runPublish(localId: string, input: StoryPublishInput): Promise<vo
         durationMs: input.audioDurationMs,
       });
       mediaUrl = up.url;
+      mediaId = up.id;
     }
     // The track is its own upload, never mixed into the picture or video.
     let musicUrl: string | undefined;
@@ -515,8 +522,11 @@ async function runPublish(localId: string, input: StoryPublishInput): Promise<vo
     // Only here, after createStory resolved: this is the server's confirmation.
     const hooks = publishedHooks.get(localId);
     publishedHooks.delete(localId);
+    const shared = input.shareOut
+      ? shareOut(input.shareOut, { kind: 'story', mediaIds: mediaId ? [mediaId] : [] })
+      : Promise.resolve();
     try {
-      hooks?.onPublished?.();
+      hooks?.onPublished?.(shared);
     } catch {
       /* the story is posted; a hook failing must not report it as failed */
     }

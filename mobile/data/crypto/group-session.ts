@@ -10,13 +10,7 @@ import { getSecret, setSecret } from '@/data/db/secrets';
 import { mirrorGroupKey } from '@/data/push-keys';
 
 import { b64urlToBytes, bytesToB64url, utf8Decode, utf8Encode } from './encoding';
-import {
-  canAcceptCounter,
-  envelopeFingerprint,
-  rememberCounter,
-  replayWindowOf,
-  type ReplayWindow,
-} from './replay';
+import { firstOpening } from './replay';
 import { takeRequestSlot } from './key-request-policy';
 import {
   E2EEUnavailable,
@@ -57,8 +51,6 @@ type GroupKeyRecord = {
   key: string;
   /** Our send counter under this key. */
   sendN: number;
-  /** Counters already opened from this sender at this epoch. */
-  recvWindow?: ReplayWindow;
   /**
    * Members this key was sealed to. Absent on keys made before it was kept,
    * which are then offered to everyone once.
@@ -429,8 +421,9 @@ export async function syncGroupKeys(chatId: string): Promise<number> {
     let key: string;
     try {
       // Sealed with the pairwise session, so opening it is an ordinary
-      // direct-message decrypt.
-      key = await decryptFromPeer(k.user_id, k.ciphertext);
+      // direct-message decrypt. Read from where the server keeps it, which can
+      // be long after the direct messages that came later: not a live message.
+      key = await decryptFromPeer(k.user_id, k.ciphertext, { history: true });
     } catch {
       continue;
     }
@@ -469,20 +462,15 @@ export async function decryptFromGroup(
   const rec = await loadKey(chatId, header.s, header.e);
   if (!rec) return null;
 
+  const body = b64urlToBytes(rest.slice(dot + 1));
   const opened = nacl.secretbox.open(
-    b64urlToBytes(rest.slice(dot + 1)),
+    body,
     nonceFromCounter(header.n),
     messageKey(b64urlToBytes(rec.key), header.n),
   );
   if (!opened) return null;
-  const window = replayWindowOf(rec.recvWindow);
-  const fingerprint = envelopeFingerprint(b64urlToBytes(rest.slice(dot + 1)));
-  const fresh = canAcceptCounter(window, header.n, fingerprint);
+  const fresh = await firstOpening(`group.${chatId}.${header.s}.${header.e}`, header.n, body);
   if (!fresh && !opts?.history) return null;
-  if (fresh) {
-    rec.recvWindow = rememberCounter(window, header.n, fingerprint);
-    await saveKey(header.s, rec);
-  }
   // Keys saved before the notification extension existed are copied for it the
   // first time a message under them is read (#477).
   mirrorGroupKey(chatId, header.s, header.e, rec.key);

@@ -196,6 +196,16 @@ POST   /api/stories                       {..., "collab_id": "<id>"}
 Cada parte é uma story normal com `collab_id` e a lista `collab`, por isso
 reações, comentários, votações e visualizações funcionam como em qualquer story.
 
+### Quem reagiu e comentou
+
+Uma reação ou um comentário na tua story chega-te por notificação e fica no
+separador Atividade, com o emoji usado. Muitas pessoas fazem uma só linha e uma
+só notificação (*Ana e mais 30 pessoas reagiram à tua story*). Abre a story nas
+visualizações, onde quem reagiu vem primeiro e se pode escolher um só emoji, ou
+nos comentários. Quando as tuas stories acabam, uma entrada discreta diz como
+correram. O botão na story de outra pessoa mostra o emoji que usaste: um toque
+retira-o, um toque longo escolhe outro.
+
 ### Repartilhar uma menção (#655)
 
 Quando uma story te nomeia, num autocolante de menção ou com um @utilizador
