@@ -128,3 +128,162 @@ func TestTheWireOfATable(t *testing.T) {
 		}
 	}
 }
+
+// A version under test has tables too, for whoever may run it. The others are told
+// that it is under test and by whom it is made, and nothing of it opens for them.
+func TestATableForAVersionUnderTest(t *testing.T) {
+	w := whole(t)
+	ana := w.maker("Ana")
+	bia, caio, dina := w.person("Bia", "android"), w.person("Caio", "ios"), w.person("Dina", "web")
+	chat := w.chat("group", ana.person, bia, caio, dina)
+	w.chat("direct", ana.person, bia)
+	w.chat("direct", ana.person, caio)
+	id := newID("corrida")
+	first := ana.send("beta", aGame(id, "0.1.0", nil))
+	build := first.Version.Build.String()
+	invite := func(p person) {
+		ana.cli("POST", "/api/creators/creations/"+id+"/testers", map[string]string{"username": p.name}).is(204)
+	}
+	invite(bia)
+	invite(caio)
+	bia.call("POST", "/api/testing/"+id+"/accept", nil).is(204)
+
+	meet := "/api/play/chats/" + chat.String() + "?web=1"
+	game := map[string]string{"game": "web:" + id, "build": build}
+	// It is not in the gallery, so without saying which version there is none. Whoever was only invited is not in yet.
+	bia.call("POST", meet, map[string]string{"game": "web:" + id}).says(400, "unknown_game")
+	for _, who := range []person{caio, dina} {
+		who.call("POST", meet, game).says(403, "test_only")
+		who.call("POST", "/api/play/tables", game).says(403, "test_only")
+	}
+	bia.call("POST", meet, map[string]string{"game": "web:" + newID("outra"), "build": build}).says(400, "unknown_game")
+	bia.call("POST", meet, map[string]string{"game": "web:" + id, "build": uuid.NewString()}).says(400, "unknown_game")
+
+	var at struct {
+		aTable
+		Web struct{ Build, Channel, By, Name string } `json:"web"`
+	}
+	bia.call("POST", meet, game).is(200).into(&at)
+	if !at.Opened || at.Web.Build != build || at.Web.Channel != "beta" || at.Web.By != "Ana" {
+		t.Fatalf("the table = %+v", at)
+	}
+	table := "/api/play/tables/" + at.ID.String()
+	// Whoever makes it sits down without being a tester of theirs.
+	ana.person.call("POST", table+"/join", nil).is(200)
+	var c whole1
+	ana.person.call("GET", "/api/creations/"+id+"?build="+build, nil).is(200).into(&c)
+	if c.Seal == "" {
+		t.Fatal("its creator has no seal for it")
+	}
+
+	door := func(p person) string {
+		t.Helper()
+		var in struct {
+			Tables []struct {
+				Can string
+				Web struct{ Channel, By, Name string }
+			}
+		}
+		p.call("GET", meet, nil).is(200).into(&in)
+		var card struct{ Can string }
+		p.call("GET", table+"/card?web=1", nil).is(200).into(&card)
+		if len(in.Tables) != 1 || in.Tables[0].Can != card.Can || in.Tables[0].Web.Name != "Corrida" || in.Tables[0].Web.By != "Ana" {
+			t.Fatalf("what is seen of it = %+v and %+v", in, card)
+		}
+		return card.Can
+	}
+	for who, can := range map[*person]string{&bia: "in", &caio: "testing", &dina: "testing"} {
+		if got := door(*who); got != can {
+			t.Errorf("%s: %s", who.name, got)
+		}
+	}
+	for _, who := range []person{caio, dina} {
+		who.call("POST", table+"/join", nil).says(403, "test_only")
+		who.call("GET", table+"/wire", nil).says(404, "not_at_table")
+		who.call("GET", "/api/creations/"+id+"?build="+build, nil).says(404, "not_found")
+	}
+	// Nobody is called to a door that will not open for them.
+	ana.person.call("POST", table+"/invite", map[string]any{"user_ids": []uuid.UUID{caio.id}}).says(403, "test_only")
+	if n := w.one(`SELECT COUNT(*) FROM activity_items WHERE user_id = $1 AND kind = 'game_invite'`, caio.id); n != 0 {
+		t.Fatalf("they were called %d times", n)
+	}
+	caio.call("POST", "/api/testing/"+id+"/accept", nil).is(204)
+	if got := door(caio); got != "join" {
+		t.Fatalf("in the test, and at the door: %s", got)
+	}
+
+	// Another version goes to the test. Whoever is at the table goes on with theirs, and whoever comes gets that one.
+	second := ana.send("beta", aGame(id, "0.2.0", nil))
+	caio.call("POST", table+"/join", nil).is(200)
+	caio.call("GET", "/api/creations/"+id+"?build="+build, nil).is(200)
+	// With the new one on the screen it is another table, in the same chat.
+	var other struct {
+		aTable
+		Web struct{ Build string } `json:"web"`
+	}
+	bia.call("POST", meet, map[string]string{"game": "web:" + id, "build": second.Version.Build.String()}).is(200).into(&other)
+	if other.ID == at.ID || !other.Opened || other.Web.Build != second.Version.Build.String() {
+		t.Fatalf("met at %+v", other)
+	}
+
+	// Taken out of the test, there is no seat to keep.
+	w.exec(`DELETE FROM creation_testers WHERE creation_id = $1 AND user_id = $2`, id, caio.id)
+	caio.call("POST", table+"/heartbeat", nil).says(404, "not_at_table")
+
+	// In the gallery, the table of the test and the one of everybody are not the same one.
+	ana.published(w.member("admin"), aGame(id, "1.0.0", nil))
+	dina.call("POST", meet, map[string]string{"game": "web:" + id}).is(200).into(&other)
+	if !other.Opened {
+		t.Fatal("whoever has it from the gallery was put at a table of the test")
+	}
+}
+
+// What is on the computer of whoever makes it opens on their phone alone, and so
+// does its table.
+func TestATableForWhatIsOnTheComputer(t *testing.T) {
+	w := whole(t)
+	ana, bento := w.maker("Ana"), w.maker("Bento")
+	chat := w.chat("direct", ana.person, bento.person)
+	var s struct{ Session string }
+	ana.cli("POST", "/api/creators/dev", map[string]string{"kind": "game", "name": "Corrida"}).is(201).into(&s)
+	id := newID("corrida")
+	turn := func(release string) string {
+		p := aGame(id, release, nil)
+		b := ana.begin("dev", p, map[string]any{"session": s.Session})
+		ana.put(b, p)
+		var out sent
+		ana.finish(b).is(200).into(&out)
+		return out.Version.Build.String()
+	}
+	build := turn("0.0.1")
+	game := map[string]string{"game": "web:" + id, "build": build}
+	bento.person.call("POST", "/api/play/tables", game).says(403, "test_only")
+	var at struct {
+		aTable
+		Web struct{ Build, Channel, By string } `json:"web"`
+	}
+	ana.person.call("POST", "/api/play/chats/"+chat.String()+"?web=1", game).is(200).into(&at)
+	if at.Web.Channel != "dev" || at.Web.By != "Ana" || at.Web.Build != build {
+		t.Fatalf("the table = %+v", at)
+	}
+	table := "/api/play/tables/" + at.ID.String()
+	bento.person.call("POST", table+"/join", nil).says(403, "test_only")
+	// The same creation in the test lets nobody into the one of the computer: two versions do not play together.
+	ana.send("beta", aGame(id, "0.1.0", nil))
+	ana.cli("POST", "/api/creators/creations/"+id+"/testers", map[string]string{"username": bento.person.name}).is(204)
+	bento.person.call("POST", "/api/testing/"+id+"/accept", nil).is(204)
+	bento.person.call("POST", table+"/join", nil).says(403, "test_only")
+	var card struct{ Can string }
+	bento.person.call("GET", table+"/card?web=1", nil).is(200).into(&card)
+	if card.Can != "testing" {
+		t.Fatalf("at the door: %s", card.Can)
+	}
+	// Saved again, the one that is open goes on until whoever makes it opens the new one.
+	next := turn("0.0.2")
+	ana.person.call("POST", table+"/heartbeat", nil).is(200)
+	ana.person.call("POST", "/api/play/tables", map[string]string{"game": "web:" + id, "build": next}).is(200).into(&at)
+	if at.Web.Build != next {
+		t.Fatalf("the next one = %+v", at)
+	}
+	ana.person.call("GET", table+"?web=1", nil).says(404, "no_table")
+}

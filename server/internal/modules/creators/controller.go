@@ -67,7 +67,7 @@ var statuses = map[error]int{
 	ErrHandle: http.StatusBadRequest, ErrHandleTaken: http.StatusConflict, ErrTerms: http.StatusConflict, ErrAvatar: http.StatusBadRequest,
 	ErrToken: http.StatusUnauthorized, ErrDenied: http.StatusForbidden, ErrExpired: http.StatusGone, ErrTooMany: http.StatusConflict,
 	ErrTaken: http.StatusConflict, ErrKind: http.StatusConflict, ErrBusy: http.StatusConflict, ErrStorage: http.StatusInsufficientStorage,
-	ErrState: http.StatusConflict, ErrFilesGone: http.StatusGone, ErrOffForGood: http.StatusConflict, ErrTestingOff: http.StatusForbidden,
+	ErrState: http.StatusConflict, ErrFilesGone: http.StatusGone, ErrOffForGood: http.StatusConflict, ErrTestingOff: http.StatusForbidden, ErrNotTesting: http.StatusForbidden,
 	ErrNotAsked: http.StatusForbidden, ErrImpossible: http.StatusUnprocessableEntity, ErrTooBig: http.StatusRequestEntityTooLarge, ErrReasonNeeded: http.StatusBadRequest,
 
 	packstore.ErrTooMuch: http.StatusRequestEntityTooLarge, packstore.ErrHash: http.StatusUnprocessableEntity, packstore.ErrDisk: http.StatusInsufficientStorage,

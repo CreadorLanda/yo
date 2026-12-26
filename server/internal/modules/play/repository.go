@@ -62,14 +62,15 @@ func apart(a, b string) string {
 }
 
 const tableColumns = `t.id, t.host_id, t.game, t.access, t.origin, t.chat_id, t.place_id, t.status, t.state, t.options,
-	t.version, t.deadline, t.created_at, t.closed_at, t.web_build, t.web_name, t.web_seats`
+	t.version, t.deadline, t.created_at, t.closed_at, t.web_build, t.web_name, t.web_seats, t.web_channel, t.web_by`
 
 func scanTable(row pgx.Row) (Table, error) {
 	var t Table
 	var build, name *string
 	var seats *int
+	var channel, by string
 	err := row.Scan(&t.ID, &t.HostID, &t.Game, &t.Access, &t.Origin, &t.ChatID, &t.PlaceID, &t.Status, &t.State, &t.Options,
-		&t.Version, &t.Deadline, &t.CreatedAt, &t.ClosedAt, &build, &name, &seats)
+		&t.Version, &t.Deadline, &t.CreatedAt, &t.ClosedAt, &build, &name, &seats, &channel, &by)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Table{}, ErrNoTable
 	}
@@ -77,7 +78,7 @@ func scanTable(row pgx.Row) (Table, error) {
 		return Table{}, fmt.Errorf("read table: %w", err)
 	}
 	if build != nil && name != nil && seats != nil {
-		t.Web = &Web{ID: strings.TrimPrefix(t.Game, webPrefix), Build: *build, Name: *name, Seats: *seats}
+		t.Web = &Web{ID: strings.TrimPrefix(t.Game, webPrefix), Build: *build, Name: *name, Seats: *seats, Channel: channel, By: by}
 	}
 	return t, nil
 }
@@ -478,15 +479,16 @@ func (r *Repository) Create(ctx context.Context, t Table, people []Person) (uuid
 func create(ctx context.Context, tx pgx.Tx, t Table, people []Person) (uuid.UUID, error) {
 	var id uuid.UUID
 	var build, name, seats any
+	var channel, by string
 	if t.Web != nil {
-		build, name, seats = t.Web.Build, t.Web.Name, t.Web.Seats
+		build, name, seats, channel, by = t.Web.Build, t.Web.Name, t.Web.Seats, t.Web.Channel, t.Web.By
 	}
 	err := tx.QueryRow(ctx, `
-		INSERT INTO play_tables (host_id, game, access, origin, chat_id, place_id, status, state, deadline, web_build, web_name, web_seats)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11, $12)
+		INSERT INTO play_tables (host_id, game, access, origin, chat_id, place_id, status, state, deadline, web_build, web_name, web_seats, web_channel, web_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11, $12, $13, $14)
 		ON CONFLICT (place_id) WHERE closed_at IS NULL AND place_id IS NOT NULL DO NOTHING
 		RETURNING id`,
-		t.HostID, t.Game, t.Access, t.Origin, t.ChatID, t.PlaceID, t.Status, jsonOrNil(t.State), t.Deadline, build, name, seats).Scan(&id)
+		t.HostID, t.Game, t.Access, t.Origin, t.ChatID, t.PlaceID, t.Status, jsonOrNil(t.State), t.Deadline, build, name, seats, channel, by).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return uuid.Nil, errPlaceTaken
 	}

@@ -194,12 +194,14 @@ type TableView struct {
 
 // What someone who is not at a table can do about it.
 const (
-	CanIn          = "in"
-	CanJoin        = "join"
-	CanAsk         = "ask"
-	CanPending     = "pending"
-	CanDeclined    = "declined"
-	CanFull        = "full"
+	CanIn       = "in"
+	CanJoin     = "join"
+	CanAsk      = "ask"
+	CanPending  = "pending"
+	CanDeclined = "declined"
+	CanFull     = "full"
+	// CanTesting: it is for a version under test, and this person is not in the test.
+	CanTesting     = "testing"
 	CanFriendsOnly = "friends_only"
 	CanClosed      = "closed"
 )
