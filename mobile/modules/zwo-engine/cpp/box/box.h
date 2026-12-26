@@ -74,11 +74,11 @@ void w2c_zwo_drop(w2c_zwo*, u32);
 /* export: 'start' */
 u32 w2c_zwo_start(w2c_zwo*, u32, u32);
 
-/* export: 'run' */
-u32 w2c_zwo_run(w2c_zwo*, u32, u32, u32, u32);
-
 /* export: 'shut' */
 void w2c_zwo_shut(w2c_zwo*);
+
+/* export: 'run' */
+u32 w2c_zwo_run(w2c_zwo*, u32, u32, u32, u32);
 
 /* export: 'tell' */
 u32 w2c_zwo_tell(w2c_zwo*, u32, u32);

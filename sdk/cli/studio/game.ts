@@ -1,3 +1,4 @@
+import { capsOf as appCaps, NEEDS } from '@/data/web-games/bridge';
 import type { Lang, Manifest } from '../src/types.ts';
 import { host } from './host.ts';
 import { MOST } from './phones/people.ts';
@@ -16,10 +17,10 @@ export function seatsOf(m: Manifest | null = now()): number {
   return asksFor('rooms', m) ? Math.min(MOST, Math.max(1, Math.floor(max) || 1)) : 1;
 }
 
-/** The permission that each thing a game asks about takes (contract, 5.2). */
-const TAKES = { player: 'profile.basic', share: 'share', invite: 'rooms', score: 'leaderboard', scores: 'leaderboard', join: 'rooms', leave: 'rooms' } as const;
-export type What = keyof typeof TAKES;
-export const capsOf = (m: Manifest | null = now()): What[] => (Object.keys(TAKES) as What[]).filter((it) => asksFor(TAKES[it], m));
+export type What = keyof typeof NEEDS;
+/** What it can ask for here, as the app works it out. There is always a chat to send to, and there may be others to play with. */
+export const capsOf = (m: Manifest | null = now()): What[] =>
+  appCaps({ asks: listOf(m?.permissions), seats: seatsOf(m), boards: boardsOf(m) }, { send: true, rooms: true });
 
 export type Board = { id: string; name: Record<Lang, string>; order: 'asc' | 'desc'; min: number; max: number };
 export function boardsOf(m: Manifest | null = now()): Board[] {
@@ -29,6 +30,14 @@ export function boardsOf(m: Manifest | null = now()): Board[] {
     if (typeof id !== 'string') return [];
     const { pt, en } = (typeof name === 'object' && name !== null ? name : {}) as Record<string, unknown>;
     const called = (v: unknown) => (typeof v === 'string' && v ? v : id);
-    return [{ id, name: { pt: called(pt), en: called(en) }, order: order === 'asc' ? 'asc' : 'desc', min: typeof min === 'number' ? min : -Infinity, max: typeof max === 'number' ? max : Infinity }];
+    return [
+      {
+        id,
+        name: { pt: called(pt), en: called(en) },
+        order: order === 'asc' ? 'asc' : 'desc',
+        min: typeof min === 'number' ? min : -Infinity,
+        max: typeof max === 'number' ? max : Infinity,
+      },
+    ];
   });
 }

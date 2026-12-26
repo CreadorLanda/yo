@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "zwo dev",
     "check": "zwo check",
+    "test": "zwo test",
     "types": "tsc"
   },
   "dependencies": {

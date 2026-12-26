@@ -59,7 +59,9 @@ export async function choose(terminal: Terminal, question: string, choices: read
     else if (key.name === 'up' || text === 'k') at = (at + choices.length - 1) % choices.length;
     else if (text && number >= 1 && number <= choices.length) at = number - 1;
     else if (/^\p{L}$/u.test(text)) {
-      const next = [...choices.keys()].map((i) => (at + 1 + i) % choices.length).find((i) => choices[i].name.toLowerCase().startsWith(text.toLowerCase()));
+      const next = [...choices.keys()]
+        .map((i) => (at + 1 + i) % choices.length)
+        .find((i) => choices[i].name.toLowerCase().startsWith(text.toLowerCase()));
       if (next !== undefined) at = next;
     }
     draw(true);
@@ -70,7 +72,11 @@ export async function choose(terminal: Terminal, question: string, choices: read
 }
 
 /** A line of words. Enter alone takes what is suggested. */
-export async function write(terminal: Terminal, question: string, { suggested = '', wrong }: { suggested?: string; wrong?: (text: string) => string | null } = {}): Promise<string> {
+export async function write(
+  terminal: Terminal,
+  question: string,
+  { suggested = '', wrong }: { suggested?: string; wrong?: (text: string) => string | null } = {},
+): Promise<string> {
   const { out, ink } = terminal;
   let text = '';
   let said = '';

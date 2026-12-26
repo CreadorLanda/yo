@@ -14,9 +14,10 @@ import { oneLine } from '@/data/plain-words';
  * Read once when the app starts, and then answered from memory: whether a mod
  * may do something is asked many times a second.
  *
- * What is open from the computer of whoever makes it (`channel: 'dev'`) lies over
- * the one that is installed, if there is one, and is written nowhere: it lasts
- * until it is closed, or the app is, and then the other one is there as it was.
+ * What is open from the computer of whoever makes it, or to be looked at by the
+ * team (`over`), lies over the one that is installed, if there is one, and is
+ * written nowhere: it lasts until it is closed, or the app is, and then the
+ * other one is there as it was.
  */
 
 /** One version of a creation, as it was sealed. */
@@ -57,6 +58,8 @@ export type Installed = Version & {
   /** What was asked once, on installing or when it was first needed. What is asked in each chat is apart. */
   grants: Partial<Record<Permission, Grant>>;
   shown: Shown;
+  /** It only lies over what is installed, for as long as its page is open. */
+  over?: true;
   /** A newer version. `ready`: its files are here, and it waits for this one not to be in use, or for a yes. */
   next?: Version & { news?: Words; ready: boolean };
 };
@@ -65,7 +68,7 @@ export type ChatGrant = Grant & { chatId: string; permission: Permission };
 
 let all = new Map<string, Installed>();
 let inChats = new Map<string, ChatGrant[]>();
-/** From a computer. */
+/** What lies over them. */
 let work = new Map<string, { it: Installed; inChats: readonly ChatGrant[] }>();
 /** In the order they were last used. Another list each time something changes. */
 let sorted: readonly Installed[] = [];
@@ -171,7 +174,7 @@ export const useInstalled = (id: string): Installed | undefined => useSyncExtern
 export function putInstalled(it: Installed): void {
   const account = who();
   if (!account) return;
-  if (it.channel === 'dev') {
+  if (it.over) {
     work.set(it.id, { it, inChats: work.get(it.id)?.inChats ?? [] });
     tell();
     return;
@@ -189,7 +192,7 @@ export function changeInstalled(id: string, change: (it: Installed) => Installed
   return next;
 }
 
-/** The one from a computer is closed. */
+/** The one that lay over it is closed. */
 export function forgetWork(id: string): void {
   if (work.delete(id)) tell();
 }

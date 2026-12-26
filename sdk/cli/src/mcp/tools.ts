@@ -8,11 +8,12 @@ import { connect, speaking } from '../commands/with-account.ts';
 import { Out } from '../out.ts';
 import type { LineSaid, PhoneSays, PhoneSet, RoomSeen } from '../play/driver.ts';
 import { Play, Player, type At } from '../play/play.ts';
-import { openProject, readManifest, rootOf, type Project } from '../project.ts';
+import { MOD_FILE, openProject, readManifest, rootOf, type Project } from '../project.ts';
 import type { Run } from '../run.ts';
 import { bytes } from '../say.ts';
 import { mineOf } from '../server.ts';
 import { templates } from '../templates.ts';
+import { runModTests } from '../test/mods.ts';
 import { runTests, testFiles } from '../test/run.ts';
 import type { Finding, Manifest, Problem } from '../types.ts';
 import { shownOf, wayOf } from '../way.ts';
@@ -26,8 +27,13 @@ const LINES = 60;
 const phone = { type: 'integer', minimum: 1, maximum: PHONES, description: 'Which phone, from 1. Without it, the first.' };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-const lineOf = (l: LineSaid) => `${l.level === 'log' ? '' : `${l.level} `}[${l.phones.join(',')}] ${l.text}${l.times > 1 ? ` (${l.times} times)` : ''}${l.at ? `  at ${l.at.file}:${l.at.line}` : ''}`;
-const problemOf = (p: Problem) => [`${p.file ? `${p.file}:${p.line}:${p.column}: ` : ''}${p.text}`, ...(p.around ?? []).map((l) => `${l.line === p.line ? '>' : ' '} ${l.line}  ${l.text}`)].join('\n');
+const lineOf = (l: LineSaid) =>
+  `${l.level === 'log' ? '' : `${l.level} `}[${l.phones.join(',')}] ${l.text}${l.times > 1 ? ` (${l.times} times)` : ''}${l.at ? `  at ${l.at.file}:${l.at.line}` : ''}`;
+const problemOf = (p: Problem) =>
+  [
+    `${p.file ? `${p.file}:${p.line}:${p.column}: ` : ''}${p.text}`,
+    ...(p.around ?? []).map((l) => `${l.line === p.line ? '>' : ' '} ${l.line}  ${l.text}`),
+  ].join('\n');
 const findingOf = (f: Finding, project: Project) => `${f.level} ${placeOf(f, project)}: ${f.message.en} ${f.fix.en}`;
 
 /** One phone, in one line: only what is not as it usually is. */
@@ -42,7 +48,23 @@ function stateOf(p: PhoneSays): string {
     net !== 'good' && `network ${net}`,
     slow > 1 && `${slow}x slower`,
   ].filter(Boolean);
-  const how = !p.open ? 'left the game' : p.trouble === 'late' ? 'never showed a picture' : p.trouble === 'stuck' ? 'stopped answering' : !p.painted ? 'opening' : p.asks ? `asks the person ${{ share: `to send ${JSON.stringify(p.asks.card).slice(0, 200)}`, join: 'to come into a room', invite: 'to invite somebody' }[p.asks.what]}` : p.call ? 'a call is over it' : p.fallen ? 'fell from the network' : p.watches ? 'watches' : 'playing';
+  const how = !p.open
+    ? 'left the game'
+    : p.trouble === 'late'
+      ? 'never showed a picture'
+      : p.trouble === 'stuck'
+        ? 'stopped answering'
+        : !p.painted
+          ? 'opening'
+          : p.asks
+            ? `asks the person ${{ share: `to send ${JSON.stringify(p.asks.card).slice(0, 200)}`, join: 'to come into a room', invite: 'to invite somebody' }[p.asks.what]}`
+            : p.call
+              ? 'a call is over it'
+              : p.fallen
+                ? 'fell from the network'
+                : p.watches
+                  ? 'watches'
+                  : 'playing';
   return `${p.id} ${p.name}: ${how} (${on.join(', ')})`;
 }
 
@@ -131,16 +153,22 @@ export class Desk {
     // As a JPEG: it is a tenth of the PNG, and nobody measures points in it.
     await play.fit();
     const clip = id === undefined ? undefined : await play.page.where(id);
-    const data = await play.tab.shot({ format: 'jpeg', quality: 82, ...(clip ? { clip: { x: clip.x, y: clip.y, width: clip.width, height: clip.height, scale: 1 } } : {}) });
+    const data = await play.tab.shot({
+      format: 'jpeg',
+      quality: 82,
+      ...(clip ? { clip: { x: clip.x, y: clip.y, width: clip.width, height: clip.height, scale: 1 } } : {}),
+    });
     return { type: 'image', data: data.toString('base64'), mimeType: 'image/jpeg' };
   }
 
   tools(): Tool[] {
-    const act = (f: (p: Player, given: Record<string, unknown>) => Promise<string>, picture = false) => async (given: Record<string, unknown>) => {
-      const p = await this.one(given);
-      const words = await f(p, given);
-      return this.tell(this.play!, words, picture || given.look ? [await this.pictureOf(this.play!, p.id)] : []);
-    };
+    const act =
+      (f: (p: Player, given: Record<string, unknown>) => Promise<string>, picture = false) =>
+      async (given: Record<string, unknown>) => {
+        const p = await this.one(given);
+        const words = await f(p, given);
+        return this.tell(this.play!, words, picture || given.look ? [await this.pictureOf(this.play!, p.id)] : []);
+      };
     const look = { type: 'boolean', description: 'Also answer with a picture of that phone afterwards.' };
     return [
       {
@@ -149,7 +177,10 @@ export class Desk {
         description: 'Lists what a new project can start from. Use it before new_project.',
         input: { type: 'object', properties: {} },
         looks: true,
-        run: async () => templates().map((t) => `${t.name} (${t.kind}${t.engine ? `, ${t.engine}` : ''}): ${t.about.en}`).join('\n'),
+        run: async () =>
+          templates()
+            .map((t) => `${t.name} (${t.kind}${t.engine ? `, ${t.engine}` : ''}): ${t.about.en}`)
+            .join('\n'),
       },
       {
         name: 'new_project',
@@ -157,7 +188,11 @@ export class Desk {
         description: 'Makes a folder with a project that already runs, and works on it from here on. Then edit its files and look at it.',
         input: {
           type: 'object',
-          properties: { template: { type: 'string', description: 'A name from "templates".' }, name: { type: 'string', description: 'What it is called, up to 40 letters.' }, folder: { type: 'string', description: 'Where. Without it, a folder with its name.' } },
+          properties: {
+            template: { type: 'string', description: 'A name from "templates".' },
+            name: { type: 'string', description: 'What it is called, up to 40 letters.' },
+            folder: { type: 'string', description: 'Where. Without it, a folder with its name.' },
+          },
           required: ['template', 'name'],
         },
         run: async ({ template, name, folder }) => {
@@ -165,9 +200,21 @@ export class Desk {
           const quiet = new Out(true, { write: () => true });
           let made: { folder?: string } = {};
           quiet.answer = (v: object) => void (made = v as typeof made);
-          await create({ ...this.run, out: quiet, cwd: this.o.folder, args: [String(template)], flags: { name: String(name), open: false, yes: true, ...(folder ? { in: String(folder) } : {}) } });
+          await create({
+            ...this.run,
+            out: quiet,
+            cwd: this.o.folder,
+            args: [String(template)],
+            flags: { name: String(name), open: false, yes: true, ...(folder ? { in: String(folder) } : {}) },
+          });
           this.project = openProject(made.folder, '/', this.run.w);
-          return `Made in ${made.folder}. Its files: ${[...new Set(readdirSync(made.folder!, { recursive: true }).map(String).filter((f) => !/node_modules|^\.|\.(webp|png)$/.test(f) && /\.\w+$/.test(f)))].join(', ')}`;
+          return `Made in ${made.folder}. Its files: ${[
+            ...new Set(
+              readdirSync(made.folder!, { recursive: true })
+                .map(String)
+                .filter((f) => !/node_modules|^\.|\.(webp|png)$/.test(f) && /\.\w+$/.test(f)),
+            ),
+          ].join(', ')}`;
         },
       },
       {
@@ -193,7 +240,11 @@ export class Desk {
           properties: {
             count: { type: 'integer', minimum: 1, maximum: PHONES, description: 'How many phones there are.' },
             phone,
-            theme: { type: 'string', description: 'A theme of the app: official-default, official-liquid, coral-dawn, ocean-glass, paper-minimal, midnight-ink, sunset-blvd…' },
+            theme: {
+              type: 'string',
+              description:
+                'A theme of the app: official-default, official-liquid, coral-dawn, ocean-glass, paper-minimal, midnight-ink, sunset-blvd…',
+            },
             dark: { type: 'boolean' },
             device: { type: 'string', enum: ['small', 'common', 'iphone', 'tablet'], description: 'small is 360x640, what many people have.' },
             turned: { type: 'boolean', description: 'Lying on its side.' },
@@ -220,7 +271,8 @@ export class Desk {
       {
         name: 'look',
         title: 'Look',
-        description: 'A picture of one phone, or of all of them side by side without "phone". Use it after each change: what the game looks like cannot be known from its code.',
+        description:
+          'A picture of one phone, or of all of them side by side without "phone". Use it after each change: what the game looks like cannot be known from its code.',
         input: { type: 'object', properties: { phone: { ...phone, description: 'Which phone. Without it, all of them.' } } },
         looks: true,
         run: async ({ phone: id }) => {
@@ -232,8 +284,19 @@ export class Desk {
       {
         name: 'tap',
         title: 'Tap',
-        description: 'Touches a phone: something on the page ("what": a CSS selector, or "text=Play") or a place (x and y in the points of the phone). "ms" keeps the finger down.',
-        input: { type: 'object', properties: { phone, what: { type: 'string' }, x: { type: 'number' }, y: { type: 'number' }, ms: { type: 'integer', minimum: 1, maximum: 10_000 }, look } },
+        description:
+          'Touches a phone: something on the page ("what": a CSS selector, or "text=Play") or a place (x and y in the points of the phone). "ms" keeps the finger down.',
+        input: {
+          type: 'object',
+          properties: {
+            phone,
+            what: { type: 'string' },
+            x: { type: 'number' },
+            y: { type: 'number' },
+            ms: { type: 'integer', minimum: 1, maximum: 10_000 },
+            look,
+          },
+        },
         run: act(async (p, { what, x, y, ms }) => {
           if (what !== undefined) await p.tap(String(what));
           else if (x === undefined || y === undefined) throw new Error('Say "what", or "x" and "y".');
@@ -246,10 +309,20 @@ export class Desk {
         name: 'drag',
         title: 'Drag',
         description: 'Moves a finger through points on a phone, in the points of its screen: [[180, 500], [180, 200]].',
-        input: { type: 'object', properties: { phone, points: { type: 'array', items: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 }, description: 'At least two.' }, ms: { type: 'integer', minimum: 16, maximum: 10_000, description: 'How long it takes. 250 without it.' }, look }, required: ['points'] },
+        input: {
+          type: 'object',
+          properties: {
+            phone,
+            points: { type: 'array', items: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 }, description: 'At least two.' },
+            ms: { type: 'integer', minimum: 16, maximum: 10_000, description: 'How long it takes. 250 without it.' },
+            look,
+          },
+          required: ['points'],
+        },
         run: act(async (p, { points, ms }) => {
           const all = points as [At, At][];
-          if (all.length < 2 || !all.every((it) => Array.isArray(it) && it.length === 2 && it.every((v) => typeof v === 'number'))) throw new Error('"points" is a list of at least two [x, y].');
+          if (all.length < 2 || !all.every((it) => Array.isArray(it) && it.length === 2 && it.every((v) => typeof v === 'number')))
+            throw new Error('"points" is a list of at least two [x, y].');
           await p.drag(all, ms as number | undefined);
           await wait(120);
           return `Dragged on ${p.name}'s phone.`;
@@ -258,8 +331,13 @@ export class Desk {
       {
         name: 'press_key',
         title: 'Press a key',
-        description: 'Presses a key in the game, for games that are also played in a browser: "ArrowLeft", "a", " ". Phones have no keyboard, so a game cannot need one.',
-        input: { type: 'object', properties: { phone, key: { type: 'string' }, ms: { type: 'integer', minimum: 1, maximum: 10_000 }, look }, required: ['key'] },
+        description:
+          'Presses a key in the game, for games that are also played in a browser: "ArrowLeft", "a", " ". Phones have no keyboard, so a game cannot need one.',
+        input: {
+          type: 'object',
+          properties: { phone, key: { type: 'string' }, ms: { type: 'integer', minimum: 1, maximum: 10_000 }, look },
+          required: ['key'],
+        },
         run: act(async (p, { key, ms }) => {
           await p.key(String(key), ms as number | undefined);
           return `Pressed ${JSON.stringify(key)} on ${p.name}'s phone.`;
@@ -268,8 +346,18 @@ export class Desk {
       {
         name: 'wait_for',
         title: 'Wait for',
-        description: 'Waits until something can be seen on a phone ("what": a CSS selector or "text=…"), or until a JavaScript expression in the game is true ("js").',
-        input: { type: 'object', properties: { phone, what: { type: 'string' }, js: { type: 'string' }, ms: { type: 'integer', minimum: 1, maximum: 60_000, description: 'At most this long. 5000 without it.' }, look } },
+        description:
+          'Waits until something can be seen on a phone ("what": a CSS selector or "text=…"), or until a JavaScript expression in the game is true ("js").',
+        input: {
+          type: 'object',
+          properties: {
+            phone,
+            what: { type: 'string' },
+            js: { type: 'string' },
+            ms: { type: 'integer', minimum: 1, maximum: 60_000, description: 'At most this long. 5000 without it.' },
+            look,
+          },
+        },
         looks: true,
         run: act(async (p, { what, js, ms }) => {
           const within = (ms as number | undefined) ?? 5000;
@@ -285,8 +373,13 @@ export class Desk {
       {
         name: 'run_js',
         title: 'Run JavaScript in the game',
-        description: 'Answers with what a JavaScript expression is worth in the page of the game, on one phone. To read what cannot be seen, or to bring the game to a certain moment.',
-        input: { type: 'object', properties: { phone, js: { type: 'string', description: 'An expression. It may be a promise.' }, look }, required: ['js'] },
+        description:
+          'Answers with what a JavaScript expression is worth in the page of the game, on one phone. To read what cannot be seen, or to bring the game to a certain moment.',
+        input: {
+          type: 'object',
+          properties: { phone, js: { type: 'string', description: 'An expression. It may be a promise.' }, look },
+          required: ['js'],
+        },
         run: act(async (p, { js }) => {
           const got = JSON.stringify(await p.eval(`() => (${String(js)})`));
           return got === undefined ? 'undefined' : got.length > 8000 ? `${got.slice(0, 8000)}… (${got.length} letters)` : got;
@@ -295,28 +388,46 @@ export class Desk {
       {
         name: 'console',
         title: 'Console',
-        description: 'What the game wrote with console.log, its errors and what the closed page stopped, each with the file and line of the project. Errors that are new are told with every other answer too.',
-        input: { type: 'object', properties: { phone: { ...phone, description: 'Of which phone. Without it, of all.' }, words: { type: 'string', description: 'Only lines with these words.' }, errors: { type: 'boolean', description: 'Only errors and warnings.' } } },
+        description:
+          'What the game wrote with console.log, its errors and what the closed page stopped, each with the file and line of the project. Errors that are new are told with every other answer too.',
+        input: {
+          type: 'object',
+          properties: {
+            phone: { ...phone, description: 'Of which phone. Without it, of all.' },
+            words: { type: 'string', description: 'Only lines with these words.' },
+            errors: { type: 'boolean', description: 'Only errors and warnings.' },
+          },
+        },
         looks: true,
         run: async ({ phone: id, words, errors }) => {
           const play = await this.table();
           const all = (await play.page.lines()).filter(
-            (l) => (id === undefined || l.phones.includes(id as number)) && (!errors || l.level === 'error' || l.level === 'warn') && (!words || l.text.toLowerCase().includes(String(words).toLowerCase())),
+            (l) =>
+              (id === undefined || l.phones.includes(id as number)) &&
+              (!errors || l.level === 'error' || l.level === 'warn') &&
+              (!words || l.text.toLowerCase().includes(String(words).toLowerCase())),
           );
           this.seen = Math.max(this.seen, all.at(-1)?.n ?? 0);
           const last = all.slice(-LINES);
-          return text(last.length ? `${all.length > last.length ? `The last ${last.length} of ${all.length}:\n` : ''}${last.map(lineOf).join('\n')}` : 'Nothing.');
+          return text(
+            last.length
+              ? `${all.length > last.length ? `The last ${last.length} of ${all.length}:\n` : ''}${last.map(lineOf).join('\n')}`
+              : 'Nothing.',
+          );
         },
       },
       {
         name: 'room',
         title: 'Room',
-        description: 'What a phone knows of the room: who is there, who decides (the host), the state and what each player set. Compare two phones to see whether they agree.',
+        description:
+          'What a phone knows of the room: who is there, who decides (the host), the state and what each player set. Compare two phones to see whether they agree.',
         input: { type: 'object', properties: { phone } },
         looks: true,
         run: act(async (p) => {
           const room = await p.room();
-          return room ? roomOf(room) : `${p.name} is in no room. A game goes into one with zwo.rooms.join(), and its manifest needs the permission "rooms".`;
+          return room
+            ? roomOf(room)
+            : `${p.name} is in no room. A game goes into one with zwo.rooms.join(), and its manifest needs the permission "rooms".`;
         }),
       },
       {
@@ -326,7 +437,13 @@ export class Desk {
           'What happens to people while they play: "fall" loses the network for "ms", "ring" is a call that comes in and "hang_up" ends it, "leave" goes back to the chat, "enter" opens the game again at the table where the others are ("data": from a card that somebody sent), "reload" opens it anew, "watch" and "play" change who has a seat, "yes" and "no" answer what the game asked of the person.',
         input: {
           type: 'object',
-          properties: { phone, what: { type: 'string', enum: ['fall', 'ring', 'hang_up', 'leave', 'enter', 'reload', 'watch', 'play', 'yes', 'no'] }, ms: { type: 'integer', minimum: 100, maximum: 120_000, description: 'For "fall". 10000 without it.' }, data: { description: 'For "enter": what comes in zwo.start.data.' }, look },
+          properties: {
+            phone,
+            what: { type: 'string', enum: ['fall', 'ring', 'hang_up', 'leave', 'enter', 'reload', 'watch', 'play', 'yes', 'no'] },
+            ms: { type: 'integer', minimum: 100, maximum: 120_000, description: 'For "fall". 10000 without it.' },
+            data: { description: 'For "enter": what comes in zwo.start.data.' },
+            look,
+          },
           required: ['what'],
         },
         run: act(async (p, { what, ms, data }) => {
@@ -350,7 +467,8 @@ export class Desk {
       {
         name: 'kept',
         title: 'What is kept',
-        description: 'What the game keeps on a phone with zwo.storage. Give "set" to change it ({ "level": 9 }, null takes one out): the game reads it when it opens, so follow with happen "reload".',
+        description:
+          'What the game keeps on a phone with zwo.storage. Give "set" to change it ({ "level": 9 }, null takes one out): the game reads it when it opens, so follow with happen "reload".',
         input: { type: 'object', properties: { phone, set: { type: 'object' } } },
         run: act(async (p, { set }) => {
           for (const [key, value] of Object.entries((set as object | undefined) ?? {})) await this.play!.page.keep(p.id, key, value ?? undefined);
@@ -360,20 +478,30 @@ export class Desk {
       {
         name: 'frames',
         title: 'Frames',
-        description: 'How it runs: frames a second, the worst wait between two, memory, and how long it took to open. Slow the phones with "phones" (slow: 4) to see it as on a cheap Android. Watches for "ms" first.',
+        description:
+          'How it runs: frames a second, the worst wait between two, memory, and how long it took to open. Slow the phones with "phones" (slow: 4) to see it as on a cheap Android. Watches for "ms" first.',
         input: { type: 'object', properties: { ms: { type: 'integer', minimum: 500, maximum: 30_000, description: '2500 without it.' } } },
         looks: true,
         run: async ({ ms }) => {
           const play = await this.table();
           await wait((ms as number | undefined) ?? 2500);
           const all = await play.page.phones();
-          return this.tell(play, all.map((p) => `${p.id} ${p.name}: ${p.frames ? `${p.frames.fps} a second, worst wait ${Math.round(p.frames.worst)} ms, ${p.frames.long} over 50 ms${p.frames.memory ? `, ${bytes(p.frames.memory, 'en')}` : ''}` : 'nothing drawn yet'}, opened in ${p.openedIn ?? '?'} ms${p.set.slow > 1 ? `, ${p.set.slow}x slower` : ''}`).join('\n'));
+          return this.tell(
+            play,
+            all
+              .map(
+                (p) =>
+                  `${p.id} ${p.name}: ${p.frames ? `${p.frames.fps} a second, worst wait ${Math.round(p.frames.worst)} ms, ${p.frames.long} over 50 ms${p.frames.memory ? `, ${bytes(p.frames.memory, 'en')}` : ''}` : 'nothing drawn yet'}, opened in ${p.openedIn ?? '?'} ms${p.set.slow > 1 ? `, ${p.set.slow}x slower` : ''}`,
+              )
+              .join('\n'),
+          );
         },
       },
       {
         name: 'check',
         title: 'Check',
-        description: 'What the server would say if it were sent now: what would have it refused (error), what a reviewer will look at (warning) and what would be better (hint), each with how to fix it. Use it before saying that something is ready.',
+        description:
+          'What the server would say if it were sent now: what would have it refused (error), what a reviewer will look at (warning) and what would be better (hint), each with how to fix it. Use it before saying that something is ready.',
         input: { type: 'object', properties: {} },
         looks: true,
         run: async () => {
@@ -384,21 +512,35 @@ export class Desk {
       {
         name: 'run_tests',
         title: 'Run the tests',
-        description: 'Plays tests/*.test.ts, each with the phones it asks for. A failure says what was expected, the line, what broke in the game, and shows the phones. How to write them is in the resource zwo://types/test.',
-        input: { type: 'object', properties: { only: { type: 'string', description: 'Only the tests with these words in their name.' }, update: { type: 'boolean', description: 'Keep the pictures again.' } } },
+        description:
+          'Plays tests/*.test.ts, each with the phones it asks for. A failure says what was expected, the line, what broke in the game, and shows the phones. How to write them is in the resource zwo://types/test.',
+        input: {
+          type: 'object',
+          properties: {
+            only: { type: 'string', description: 'Only the tests with these words in their name.' },
+            update: { type: 'boolean', description: 'Keep the pictures again.' },
+          },
+        },
         run: async ({ only, update }) => {
           const play = await this.table();
           const root = this.project!.root;
           const files = testFiles(root, []);
           if (!files.length) return 'There are no tests yet. They go in tests/, with a name that ends in .test.ts.';
+          const isMod = path.basename(this.project!.manifest) === MOD_FILE;
           const count = (await play.page.phones()).length;
           const content: Content[] = [];
-          const results = await runTests(play, { root, files, only: only as string | undefined, update: !!update, w: this.run.w, told: () => {} });
+          const how = { root, files, only: only as string | undefined, told: () => {} };
+          const results = isMod ? await runModTests(how) : await runTests(play, { ...how, update: !!update, w: this.run.w });
           const failed = results.filter((r) => r.how === 'failed');
-          const said = results.map((r) => `${r.how} ${r.file}: ${r.name}${r.error ? `\n  ${r.error.message}${r.error.spot ? `\n  at ${r.error.spot.file}:${r.error.spot.line}` : ''}${(r.console ?? []).map((l) => `\n  ${lineOf(l)}`).join('')}` : ''}`);
+          const said = results.map(
+            (r) =>
+              `${r.how} ${r.file}: ${r.name}${r.error ? `\n  ${r.error.message}${r.error.spot ? `\n  at ${r.error.spot.file}:${r.error.spot.line}` : ''}${(r.console ?? []).map((l) => `\n  ${lineOf(l)}`).join('')}` : ''}`,
+          );
           content.push({ type: 'text', text: said.join('\n') });
-          for (const r of failed.slice(0, 2)) if (r.picture) content.push({ type: 'image', data: readFileSync(r.picture).toString('base64'), mimeType: 'image/png' });
-          // The tests leave their phones as they were at the end of the last one.
+          for (const r of failed.slice(0, 2))
+            if (r.picture) content.push({ type: 'image', data: readFileSync(r.picture).toString('base64'), mimeType: 'image/png' });
+          // The tests of a mod have phones of their own. The others leave these as they were at the end of the last one.
+          if (isMod) return { content, isError: failed.length > 0 };
           await play.page.reset();
           await play.page.phones(count || 1);
           return { content, isError: failed.length > 0 };
@@ -407,7 +549,8 @@ export class Desk {
       {
         name: 'review',
         title: 'How the review goes',
-        description: 'Where each version that was sent is: with the testers, waiting for a person of the team, refused (and why), in the gallery. Needs the person to have signed in with "zwo login".',
+        description:
+          'Where each version that was sent is: with the testers, waiting for a person of the team, refused (and why), in the gallery. Needs the person to have signed in with "zwo login".',
         input: { type: 'object', properties: {} },
         looks: true,
         run: async () => {
@@ -419,7 +562,12 @@ export class Desk {
           const { w, lang } = this.run;
           return [
             ...(mine.off ? [`Switched off by the team: ${mine.offReason}`] : []),
-            ...live.map((v) => `${v.release} (${v.channel}): ${wayOf(v, w, lang).map((s) => `${{ done: '+', now: '>', broken: 'x', next: '-' }[s.state]} ${s.name}`).join(', ')}${v.reason ? `. ${v.reason}` : ''}`),
+            ...live.map(
+              (v) =>
+                `${v.release} (${v.channel}): ${wayOf(v, w, lang)
+                  .map((s) => `${{ done: '+', now: '>', broken: 'x', next: '-' }[s.state]} ${s.name}`)
+                  .join(', ')}${v.reason ? `. ${v.reason}` : ''}`,
+            ),
             ...before.map((v) => `${v.release}: ${v.state}${v.reason ? `. ${v.reason}` : ''}`),
             `${mine.counts.users} people have it, ${mine.counts.testers} test it, ${mine.counts.errors} errors were told. See them with: npx zwo errors`,
           ].join('\n');
@@ -428,7 +576,8 @@ export class Desk {
       {
         name: 'send_to_testers',
         title: 'Send to the testers',
-        description: 'Sends the project as it is now to the people who test it. They get it at once. It only works when the person started this server with --yes, and otherwise answers with the command for them to type.',
+        description:
+          'Sends the project as it is now to the people who test it. They get it at once. It only works when the person started this server with --yes, and otherwise answers with the command for them to type.',
         input: { type: 'object', properties: { notes: { type: 'string', description: 'What there is to try, for the testers to read.' } } },
         run: async ({ notes }) => {
           const { findings, project, built } = await this.found({ maps: true });
@@ -437,14 +586,17 @@ export class Desk {
           if (!this.o.yes) return `Only the person can send. Tell them what there is to try, and to type: cd ${project.root} && npx zwo beta`;
           const { api, base } = connect(this.run);
           const quiet = { ...this.run, out: new Out(true, { write: () => true }) };
-          const version = await speaking(this.run, base, () => sendBuilt(quiet, api, { project, built, channel: 'beta', notes: notes as string | undefined }));
+          const version = await speaking(this.run, base, () =>
+            sendBuilt(quiet, api, { project, built, channel: 'beta', notes: notes as string | undefined }),
+          );
           return `The testers have ${version.release}. To invite somebody, the person types: npx zwo testers link`;
         },
       },
       {
         name: 'submit',
         title: 'What would be sent to the review',
-        description: 'Shows what would go to the review and the command for it. Only the person can send it: tell them what there is, and give them the command.',
+        description:
+          'Shows what would go to the review and the command for it. Only the person can send it: tell them what there is, and give them the command.',
         input: { type: 'object', properties: {} },
         looks: true,
         run: async () => {
@@ -454,7 +606,9 @@ export class Desk {
           return [
             `${String(m.name)} ${String(m.release)} (${String(m.id)}), ${built.files.size} files, ${bytes(report.size, 'en')}.`,
             `It asks for: ${(m.permissions as string[] | undefined)?.join(', ') || 'nothing'}.`,
-            errors.length ? `It would be refused:\n${errors.map((f) => findingOf(f, project)).join('\n')}` : `The person sends it with: cd ${project.root} && npx zwo submit`,
+            errors.length
+              ? `It would be refused:\n${errors.map((f) => findingOf(f, project)).join('\n')}`
+              : `The person sends it with: cd ${project.root} && npx zwo submit`,
           ].join('\n');
         },
       },

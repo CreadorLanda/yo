@@ -15,14 +15,18 @@ export type Ear = { ready: Promise<void>; close(): void };
  *
  * Linux has no way of hearing a whole tree, so there each folder has an ear.
  */
-export function watchTree(root: string, { quiet, most = quiet * 20, skip = [], changed }: { quiet: number; most?: number; skip?: readonly string[]; changed: () => void }): Ear {
+export function watchTree(
+  root: string,
+  { quiet, most = quiet * 20, skip = [], changed }: { quiet: number; most?: number; skip?: readonly string[]; changed: () => void },
+): Ear {
   const ears = new Map<string, FSWatcher>();
   const whole = process.platform === 'darwin' || process.platform === 'win32';
   let timer: ReturnType<typeof setTimeout> | undefined;
   let since = 0;
   let closed = false;
 
-  const out = (full: string) => skip.some((s) => full === s || full.startsWith(s + path.sep)) || full.split(path.sep).some((part) => SKIPPED.has(part));
+  const out = (full: string) =>
+    skip.some((s) => full === s || full.startsWith(s + path.sep)) || full.split(path.sep).some((part) => SKIPPED.has(part));
   const heard = () => {
     since ||= Date.now();
     clearTimeout(timer);

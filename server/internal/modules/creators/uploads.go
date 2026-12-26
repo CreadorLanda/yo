@@ -356,7 +356,7 @@ func (s *Service) accept(ctx context.Context, c Creator, u upload, report creati
 		if turn, err = s.repo.AddTurn(ctx, &v, report.Files, func(until time.Time) error { v.ExpiresAt = &until; return s.seal(&v, c.Handle, report.Files) }, s.secrets.nameGone("id", m.ID)); err == nil {
 			s.folders.forget(m.ID)
 			s.tell(c.UserID, "creators.dev", map[string]any{"type": "creators.dev", "session": u.SessionID, "turn": turn, "kind": m.Kind, "name": m.Name})
-			s.sessions.publish(*u.SessionID, Event{Name: "turn", Data: map[string]any{"turn": turn}})
+			s.sessions.publish(*u.SessionID, "turn", map[string]any{"turn": turn})
 		}
 		return v, err
 	}

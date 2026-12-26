@@ -1,5 +1,5 @@
 import { chat, messages, type Chat } from '@zwosocial/mod/chat';
-import { Animated, haptic, Row, t, Text, toast, View } from '@zwosocial/mod/ui';
+import { Animated, haptic, Name, Row, t, Text, toast, View } from '@zwosocial/mod/ui';
 
 import { read, roll, total, type Roll } from './dice';
 
@@ -27,7 +27,7 @@ messages.defineType<Roll>('roll', {
         ))}
       </Row>
       <Text kind="caption">
-        {from.name} · {data.faces.length}d{data.sides}
+        <Name of={from} /> · {data.faces.length}d{data.sides}
         {data.faces.length > 1 ? ` · ${total(data)}` : ''}
       </Text>
     </View>

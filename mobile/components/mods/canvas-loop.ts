@@ -84,3 +84,24 @@ export function useCanvasLoop(node: number, { width, height, paused, turn, touch
     view.touch(node, 'onTouch', finger);
   });
 }
+
+const HELD_MS = 420;
+const HELD_STILL = 10;
+/** A finger that stays where it was put. A canvas takes every touch for itself, so it has to say this one too. */
+export function useHold(hold: (() => void) | undefined): (kind: Finger['kind'], x: number, y: number) => void {
+  const from = useRef<{ x: number; y: number; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const forget = () => {
+    if (from.current) clearTimeout(from.current.timer);
+    from.current = null;
+  };
+  useEffect(() => forget, []);
+  return useStableCallback((kind, x, y) => {
+    if (!hold) return;
+    if (kind === 'down') {
+      const again = from.current !== null;
+      forget();
+      // A second finger is playing, and not holding.
+      if (!again) from.current = { x, y, timer: setTimeout(() => { from.current = null; hold(); }, HELD_MS) };
+    } else if (kind !== 'move' || (from.current && Math.hypot(x - from.current.x, y - from.current.y) > HELD_STILL)) forget();
+  });
+}

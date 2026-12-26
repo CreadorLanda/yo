@@ -15,6 +15,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { looks } from './tools/looks.mjs';
 
 const here = import.meta.dirname;
 const { version } = JSON.parse(readFileSync(path.join(here, 'package.json'), 'utf8'));
@@ -28,6 +29,8 @@ const LICENCE = `/*! @zwosocial/games ${version} MIT */`;
 const COPIES = {
   '../godot/addons/zwo/web/zwo-engine.js': 'engine.js',
   '../unity/WebGLTemplates~/Zwo/zwo-engine.js': 'engine.js',
+  '../godot/addons/zwo/looks.json': 'looks.json',
+  '../unity/Editor/looks.json': 'looks.json',
   'examples/pirilampos/zwo.js': 'zwo.js',
   'examples/pirilampos/zwo-alone.js': 'zwo-alone.js',
 };
@@ -42,8 +45,8 @@ export async function pack(entry, format, name) {
     target: OLDEST,
     // Chrome knew `a?.b` from version 80 on. Until 91 it took `a?.(...b)` wrong, and nothing here is called like that.
     supported: { 'optional-chain': true, 'nullish-coalescing': true },
-    // Names that only this package says to itself.
-    mangleProps: /^(ask|hear|look|over|own|tell|tracks|who)$/,
+    // Names that only this package says to itself. What engines call is called by its name.
+    ...(entry === 'engine.ts' ? {} : { mangleProps: /^(ask|hear|look|over|own|tell|tracks|who)$/ }),
     external: ['./alone.js'],
     banner: { js: LICENCE },
     legalComments: 'none',
@@ -66,8 +69,9 @@ export const all = async () => ({
 
 if (process.argv[1] === import.meta.filename) {
   const files = await all();
+  const kept = { ...files, 'looks.json': await looks(await pack('colors.ts', 'esm')) };
   const stale = Object.keys(COPIES).filter((to) => {
-    const [file, text] = [path.join(here, to), files[COPIES[to]]];
+    const [file, text] = [path.join(here, to), kept[COPIES[to]]];
     return text && existsSync(path.dirname(file)) && (!existsSync(file) || readFileSync(file, 'utf8') !== text);
   });
   if (process.argv.includes('--check')) {
@@ -83,7 +87,7 @@ if (process.argv[1] === import.meta.filename) {
       writeFileSync(path.join(dist, name), text);
       console.log(`${name}: ${(Buffer.byteLength(text) / 1024).toFixed(1)} KB`);
     }
-    for (const to of stale) writeFileSync(path.join(here, to), files[COPIES[to]]);
+    for (const to of stale) writeFileSync(path.join(here, to), kept[COPIES[to]]);
     const tsc = createRequire(import.meta.url).resolve('typescript/bin/tsc');
     execFileSync(
       process.execPath,

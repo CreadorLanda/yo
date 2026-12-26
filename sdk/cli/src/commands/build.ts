@@ -11,9 +11,13 @@ import { sayFindings } from './say-findings.ts';
 import { sayProblems } from './say-problems.ts';
 
 /** Puts a project together as it goes to the server: small, and without anything of this computer in it. */
-export async function buildFor({ args, cwd, w, out }: Run, { asked = args[0], maps = false }: { asked?: string; maps?: boolean } = {}): Promise<{ project: Project; built: Built }> {
+export async function buildFor(
+  { args, cwd, w, out }: Run,
+  { asked = args[0], maps = false }: { asked?: string; maps?: boolean } = {},
+): Promise<{ project: Project; built: Built }> {
   const project = openProject(asked, cwd, w);
-  if (project.how === 'run' && !existsSync(project.out)) throw new Fail('build.none', w.project.notExported(path.relative(cwd, project.out) || '.'), { why: w.project.exportWith(project.run!) });
+  if (project.how === 'run' && !existsSync(project.out))
+    throw new Fail('build.none', w.project.notExported(path.relative(cwd, project.out) || '.'), { why: w.project.exportWith(project.run!) });
   const builder = builderOf(project, { maps }, w);
   try {
     const built = await builder.build();
@@ -44,7 +48,16 @@ export async function build(run: Run): Promise<number> {
   }
   const errors = findings.filter((f) => f.level === 'error').length;
   const where = path.relative(cwd, to) || '.';
-  out.answer({ ok: !errors, id: built.manifest!.id, release: built.manifest!.release, out: to, hash: treeHash(built.files.values()), size: weightOf(built.files.values()), files: built.files.size, findings });
+  out.answer({
+    ok: !errors,
+    id: built.manifest!.id,
+    release: built.manifest!.release,
+    out: to,
+    hash: treeHash(built.files.values()),
+    size: weightOf(built.files.values()),
+    files: built.files.size,
+    findings,
+  });
   out.say(`\n  ${out.ink.bold(String(built.manifest!.name ?? ''))} ${String(built.manifest!.release ?? '')}`);
   out.say(`  ${where}  ${out.ink.soft(`${w.build.files(built.files.size)}, ${bytes(weightOf(built.files.values()), lang)}`)}`);
   if (findings.length) sayFindings(findings, run, { project });

@@ -93,7 +93,17 @@ let folder = '';
 export function begin(): void {
   each((phone) => {
     phone.tellsConsole = (said: Said) => {
-      if (said.kind === 'line') put({ level: said.level, text: said.text, from: [phone.id], stack: said.stack, folder: said.folder, about: said.about, what: said.what, near: said.near });
+      if (said.kind === 'line')
+        put({
+          level: said.level,
+          text: said.text,
+          from: [phone.id],
+          stack: said.stack,
+          folder: said.folder,
+          about: said.about,
+          what: said.what,
+          near: said.near,
+        });
     };
     return () => (phone.tellsConsole = null);
   });

@@ -145,7 +145,9 @@ type Profile struct {
 // OwnProfile is the same as whoever it is about sees it.
 type OwnProfile struct {
 	Profile
-	Strikes      int    `json:"strikes"`
+	Strikes int `json:"strikes"`
+	// Team is for the command line: the ids of the team are theirs to use.
+	Team         bool   `json:"team,omitempty"`
 	Closed       bool   `json:"closed"`
 	ClosedReason string `json:"closed_reason,omitempty"`
 }
@@ -159,7 +161,7 @@ func (c Creator) profile() Profile {
 }
 
 func (c Creator) own() OwnProfile {
-	return OwnProfile{Profile: c.profile(), Strikes: c.Strikes, Closed: c.ClosedAt != nil, ClosedReason: c.ClosedReason}
+	return OwnProfile{Profile: c.profile(), Strikes: c.Strikes, Team: c.Staff, Closed: c.ClosedAt != nil, ClosedReason: c.ClosedReason}
 }
 
 func (c Creator) maker() Maker {

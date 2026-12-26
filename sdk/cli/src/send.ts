@@ -52,7 +52,12 @@ function piece(f: Packed, from: number, long: number): Uint8Array {
 }
 
 /** Sends one file from where the server has it, and goes on after the line falls. */
-async function sendFile(api: Api, id: string, f: Packed, { most, moved, waits }: { most: number; moved: (n: number) => void; waits: (yes: boolean) => void }): Promise<void> {
+async function sendFile(
+  api: Api,
+  id: string,
+  f: Packed,
+  { most, moved, waits }: { most: number; moved: (n: number) => void; waits: (yes: boolean) => void },
+): Promise<void> {
   let at = 0;
   let long = Math.min(FIRST, most);
   let failed = 0;
@@ -63,7 +68,10 @@ async function sendFile(api: Api, id: string, f: Packed, { most, moved, waits }:
   while (at < f.size) {
     const began = Date.now();
     try {
-      const { body } = await api.ask('PUT', `/creators/uploads/${id}/files/${f.sha256}?offset=${at}`, { bytes: piece(f, at, long), within: BLOCK_WITHIN });
+      const { body } = await api.ask('PUT', `/creators/uploads/${id}/files/${f.sha256}?offset=${at}`, {
+        bytes: piece(f, at, long),
+        within: BLOCK_WITHIN,
+      });
       const received = Number(objectOf(body).received);
       if (!Number.isFinite(received) || received < 0) throw new Unreached('no answer to a block');
       moved(received - at);
@@ -103,7 +111,14 @@ async function sendFile(api: Api, id: string, f: Packed, { most, moved, waits }:
 export async function send(
   api: Api,
   files: Package,
-  { creation, channel, notes, session, memory, told = () => {} }: { creation: string; channel: Channel; notes?: string; session?: string; memory?: Memory; told?: (s: Sending) => void },
+  {
+    creation,
+    channel,
+    notes,
+    session,
+    memory,
+    told = () => {},
+  }: { creation: string; channel: Channel; notes?: string; session?: string; memory?: Memory; told?: (s: Sending) => void },
 ): Promise<{ version: Version; findings: Finding[] }> {
   const hash = treeHash(files.values());
   const key = `${channel}\0${hash}\0${notes ?? ''}\0${session ?? ''}`;
@@ -150,7 +165,8 @@ export async function send(
     try {
       return { done: await finish(id, lost) };
     } catch (e) {
-      if (e instanceof Refused && e.word === 'incomplete' && Array.isArray(e.body.missing)) return { missing: e.body.missing.filter((h): h is string => typeof h === 'string') };
+      if (e instanceof Refused && e.word === 'incomplete' && Array.isArray(e.body.missing))
+        return { missing: e.body.missing.filter((h): h is string => typeof h === 'string') };
       if (e instanceof Refused && e.word === 'refused') {
         memory?.set(null);
         throw new NotTaken(readFindings(e.body.findings));
@@ -166,7 +182,9 @@ export async function send(
   let missing: string[] = [];
   const begin = async () => {
     const list = [...files.values()].map(({ path, sha256, size }) => ({ path, sha256, size }));
-    const said = objectOf(await api.post('/creators/uploads', { channel, files: list, ...(notes ? { notes } : {}), ...(session ? { session } : {}) }, { tries: 4 }));
+    const said = objectOf(
+      await api.post('/creators/uploads', { channel, files: list, ...(notes ? { notes } : {}), ...(session ? { session } : {}) }, { tries: 4 }),
+    );
     id = String(said.id);
     missing = Array.isArray(said.missing) ? said.missing.filter((h): h is string => typeof h === 'string') : [];
     most = Math.min(most, Math.max(LEAST, Number(said.block) || most));

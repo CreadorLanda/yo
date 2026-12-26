@@ -24,7 +24,7 @@ import { endThemeTrial, tryTheme, useThemeTrial } from '@/data/theme-store';
 import { showToast } from '@/data/toast-store';
 import { getLocale, t } from '@/i18n';
 
-type Props = { open: OpenWork; work: Work };
+type Props = { open: OpenWork; work: Pick<Work, 'findings'> };
 
 const CHATS_SHOWN = 5;
 
@@ -38,8 +38,8 @@ function Page({ open, work, children }: Props & { children: ReactNode }) {
         <CreationIcon uri={it.icon} name={it.name} size={72} />
         <View style={styles.names}>
           <Text style={[Typography.h1, { color: c.text }]} accessibilityRole="header">{it.name}</Text>
-          <Text style={[Typography.callout, { color: c.soft }]}>{`${it.release} · ${t('developer.session_turn', { turn: open.turn })}`}</Text>
-          <TestMark work />
+          <Text style={[Typography.callout, { color: c.soft }]}>{it.channel === 'dev' ? `${it.release} · ${t('developer.session_turn', { turn: open.turn })}` : it.release}</Text>
+          <View style={styles.mark}><TestMark work={it.channel === 'dev'} /></View>
         </View>
       </View>
       {children}
@@ -146,6 +146,7 @@ export function FilterWork(props: Props) {
 const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: Spacing.lg },
   names: { flex: 1, gap: 4 },
+  mark: { flexDirection: 'row' },
   panel: { borderRadius: Radii.xxl, padding: Spacing.lg, gap: Spacing.md },
   pair: { flexDirection: 'row', gap: Spacing.md },
   scene: { borderRadius: Radii.xl, overflow: 'hidden' },

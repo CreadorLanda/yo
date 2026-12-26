@@ -40,6 +40,7 @@ export function h(type: Kind, props: Props | null, ...children: Node[]): Element
 }
 
 type Hook = { value?: unknown; deps?: readonly unknown[]; stop?: (() => void) | void; set?: (v: unknown) => void };
+type Effect = { inst: Inst; hook: Hook; run: () => void | (() => void) };
 type Inst = {
   view: View;
   parent: Inst | null;
@@ -54,6 +55,8 @@ type Inst = {
   /** For what the app draws: the children it was last told of. */
   told: number[];
   hooks: Hook[] | null;
+  /** Effects of this drawing. They wait for those of what is inside. */
+  fresh: Effect[];
   dirty: boolean;
   gone: boolean;
   readers?: Set<Inst>;
@@ -69,7 +72,7 @@ let current: Inst | null = null;
 let at = 0;
 const views = new Map<number, View>();
 let dirty: Inst[] = [];
-let effects: { inst: Inst; hook: Hook; run: () => void | (() => void) }[] = [];
+let effects: Effect[] = [];
 
 const same = (a: Props, b: Props): boolean => {
   const keys = Object.keys(a);
@@ -122,7 +125,7 @@ function mount(parent: Inst, slot: string, node: Element | string): Inst {
     view, parent, slot, type,
     depth: parent.depth + 1,
     props: typeof node === 'string' ? { text: node } : node.props,
-    kids: [], id: -1, told: [], hooks: null, dirty: false, gone: false,
+    kids: [], id: -1, told: [], hooks: null, fresh: [], dirty: false, gone: false,
   };
   if (inst.depth > 200) throw new RangeError('These components are inside each other 200 times. Does one of them draw itself?');
   if (isDrawn(type)) {
@@ -131,7 +134,12 @@ function mount(parent: Inst, slot: string, node: Element | string): Inst {
     view.nodes.set(inst.id, inst);
     view.ops.push(['+', inst.id, type, plain(inst.props)]);
   }
-  draw(inst);
+  try {
+    draw(inst);
+  } catch (e) {
+    undo(inst);
+    throw e;
+  }
   return inst;
 }
 
@@ -147,6 +155,13 @@ function unmount(inst: Inst, told: number[] | null): void {
   for (const kid of inst.kids) unmount(kid, inst.id > 0 ? null : told);
 }
 
+/** Takes away what was begun and will not be shown, because something beside it threw. */
+function undo(inst: Inst): void {
+  const gone: number[] = [];
+  unmount(inst, gone);
+  if (gone.length) inst.view.ops.push(['-', gone]);
+}
+
 /** What an instance draws, from its props and, for a component, from its hooks. */
 function draw(inst: Inst): void {
   inst.dirty = false;
@@ -156,6 +171,7 @@ function draw(inst: Inst): void {
     const [was, wasAt] = [current, at];
     current = inst;
     at = 0;
+    inst.fresh = [];
     const before = inst.hooks?.length;
     inst.hooks ??= [];
     try {
@@ -167,6 +183,30 @@ function draw(inst: Inst): void {
     }
   } else node = props.children as Node;
   if (type !== '#') place(inst, node);
+  if (inst.fresh.length) {
+    effects.push(...inst.fresh);
+    inst.fresh = [];
+  }
+}
+
+/** Said once for each place, or a list would fill the console. */
+const told = new Set<string>();
+function once(inst: Inst, key: string, words: string): void {
+  let by: Inst | null = inst;
+  while (by && typeof by.type !== 'function') by = by.parent;
+  const name = (by && typeof by.type === 'function' && by.type.name) || '';
+  const mark = `${name} ${key}`;
+  if (told.has(mark) || told.size > 200) return;
+  told.add(mark);
+  log('warn', name ? `In <${name}>: ${words}` : words);
+}
+/** Only the first ones: a key or a text may be anything. */
+const short = (words: string): string => (words.length > 40 ? `${words.slice(0, 40)}…` : words);
+/** Whether words that are put here are seen: the nearest thing that the app draws has to be a text. */
+function holdsWords(inst: Inst): boolean {
+  let over: Inst | null = inst;
+  while (over && over.id < 0) over = over.parent;
+  return over?.type === 'Text';
 }
 
 /** Makes the children of an instance be these. */
@@ -175,14 +215,32 @@ function place(inst: Inst, node: Node): void {
   const old = new Map(inst.kids.map((k) => [k.slot, k]));
   const gone: number[] = [];
   const kids: Inst[] = [];
-  for (const { slot, node: it } of next) {
-    const was = old.get(slot);
-    const type = typeof it === 'string' ? '#' : it.type;
-    if (was && was.type === type) {
-      old.delete(slot);
-      patch(was, typeof it === 'string' ? { text: it } : it.props);
-      kids.push(was);
-    } else kids.push(mount(inst, slot, it));
+  const born: Inst[] = [];
+  const taken = new Set<string>();
+  try {
+    for (const { slot: wanted, node: it } of next) {
+      let slot = wanted;
+      if (taken.has(slot)) {
+        once(inst, slot, `two children have the same key, "${short(slot.slice(slot.lastIndexOf('.=') + 2))}". Give each one a key of its own, or what is kept in one goes to the other.`);
+        for (let n = 2; taken.has(slot); n++) slot = `${wanted} ${n}`;
+      }
+      taken.add(slot);
+      const was = old.get(slot);
+      const type = typeof it === 'string' ? '#' : it.type;
+      if (type === '#' && (it as string).trim() && !holdsWords(inst)) once(inst, 'words', `"${short((it as string).trim())}" is not seen. Words go inside <Text>.`);
+      if (was && was.type === type) {
+        old.delete(slot);
+        patch(was, typeof it === 'string' ? { text: it } : it.props);
+        kids.push(was);
+      } else {
+        const kid = mount(inst, slot, it);
+        born.push(kid);
+        kids.push(kid);
+      }
+    }
+  } catch (e) {
+    for (const kid of born) undo(kid);
+    throw e;
   }
   for (const it of old.values()) unmount(it, gone);
   inst.kids = kids;
@@ -262,12 +320,15 @@ export function flush(): void {
         broke(inst.view, inst, e);
       }
     }
-    const todo = effects;
+    // Everything that was is cleaned before anything new begins, so that two that share something do not undo each other.
+    const todo = effects.filter((it) => !it.inst.gone);
     effects = [];
-    for (const { inst, hook, run } of todo) {
-      if (inst.gone) continue;
+    for (const { hook } of todo) {
       if (hook.stop) safely(hook.stop);
       hook.stop = undefined;
+    }
+    for (const { inst, hook, run } of todo) {
+      if (inst.gone) continue;
       const stop = safely(run);
       hook.stop = typeof stop === 'function' ? stop : undefined;
     }
@@ -283,7 +344,7 @@ atTheEnd(flush);
 export function openView(id: number, node: Node): void {
   closeView(id);
   const view = { id, ops: [], nodes: new Map(), size: 0 } as unknown as View;
-  view.root = { view, parent: null, depth: 0, slot: '', type: Fragment, props: { children: node }, kids: [], id: 0, told: [], hooks: null, dirty: false, gone: false };
+  view.root = { view, parent: null, depth: 0, slot: '', type: Fragment, props: { children: node }, kids: [], id: 0, told: [], hooks: null, fresh: [], dirty: false, gone: false };
   views.set(id, view);
   try {
     draw(view.root);
@@ -381,13 +442,13 @@ export function useMemo<T>(make: () => T, deps: readonly unknown[]): T {
 
 export const useCallback = <F extends (...args: never[]) => unknown>(f: F, deps: readonly unknown[]): F => useMemo(() => f, deps);
 
-/** Runs after what was drawn went to the screen. What it returns runs before the next time, and at the end. */
+/** Runs after everything was drawn, that of what is inside first. What it returns runs before the next time, and at the end. */
 export function useEffect(run: () => void | (() => void), deps?: readonly unknown[]): void {
   const inst = current!;
   const h = hook();
   if (deps && sameList(h.deps, deps)) return;
   h.deps = deps;
-  effects.push({ inst, hook: h, run });
+  inst.fresh.push({ inst, hook: h, run });
 }
 
 export function createContext<T>(initial: T): Context<T> {

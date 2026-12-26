@@ -7,7 +7,8 @@ import { hands, host } from '../host.ts';
 import { change, phones, those } from '../phones/all.ts';
 import { Icon } from '../icon.tsx';
 import { faceOf, REAL } from '../phones/people.ts';
-import { Phone } from '../phones/phone.ts';
+import { GamePhone } from '../phones/game-phone.ts';
+import type { Phone } from '../phones/phone.ts';
 import { use } from '../store.ts';
 import { ui } from '../ui.ts';
 import { useWords } from '../words/index.ts';
@@ -35,7 +36,15 @@ export function Frames() {
         <h3>{w.slow}</h3>
         <div className="pick" role="radiogroup" aria-label={w.slow}>
           {SLOWS.map((n) => (
-            <button key={n} type="button" role="radio" aria-checked={slow === n} disabled={!canTouch && n > 1} data-tip={w.slows[String(n)]} onClick={() => those().length && change({ slow: n })}>
+            <button
+              key={n}
+              type="button"
+              role="radio"
+              aria-checked={slow === n}
+              disabled={!canTouch && n > 1}
+              data-tip={w.slows[String(n)]}
+              onClick={() => those().length && change({ slow: n })}
+            >
               {n === 1 ? '1×' : `${n}×`}
             </button>
           ))}
@@ -86,7 +95,12 @@ const Film = memo(function Film({ id, name, opened: openedIn, alone }: { id: num
           <p>{w.frames.still}</p>
         )}
       </header>
-      <svg viewBox={`-2 -8 ${W + 12} ${H + 16}`} className="film-line" role="img" aria-label={last ? `${last.fps} ${w.frames.perSecond}` : w.frames.still}>
+      <svg
+        viewBox={`-2 -8 ${W + 12} ${H + 16}`}
+        className="film-line"
+        role="img"
+        aria-label={last ? `${last.fps} ${w.frames.perSecond}` : w.frames.still}
+      >
         {[60, 30].map((fps) => (
           <g key={fps}>
             <path d={`M20 ${H * (1 - fps / 60)}H${W}`} stroke="var(--hair)" strokeWidth={1} vectorEffect="non-scaling-stroke" />
@@ -99,12 +113,21 @@ const Film = memo(function Film({ id, name, opened: openedIn, alone }: { id: num
           <g transform="translate(20 0)" fill="none" strokeLinecap="round" strokeLinejoin="round">
             <path d={line.d} stroke="var(--gold-under)" strokeWidth={4.4} />
             <path d={line.d} stroke={PlayColors.gold} strokeWidth={2.6} />
-            <rect x={line.end.x - 4} y={line.end.y - 4} width={8} height={8} rx={1.3} transform={`rotate(45 ${line.end.x} ${line.end.y})`} fill={PlayColors.gold} stroke={PlayColors.goldInk} />
+            <rect
+              x={line.end.x - 4}
+              y={line.end.y - 4}
+              width={8}
+              height={8}
+              rx={1.3}
+              transform={`rotate(45 ${line.end.x} ${line.end.y})`}
+              fill={PlayColors.gold}
+              stroke={PlayColors.goldInk}
+            />
           </g>
         ) : null}
       </svg>
       <dl className="facts">
-        <div data-tip={w.frames.openedMore(Phone.OPENS_WITHIN / 1000)}>
+        <div data-tip={w.frames.openedMore(GamePhone.OPENS_WITHIN / 1000)}>
           <dt>{w.frames.opened}</dt>
           <dd>{openedIn === null ? '–' : inSeconds(openedIn, lang)}</dd>
         </div>

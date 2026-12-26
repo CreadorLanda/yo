@@ -28,12 +28,24 @@ export class NoChrome extends Error {}
  * here the only page is the one of whoever is making it.
  */
 const DRAWS = ['--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'];
-const HEADLESS = ['--headless=new', '--hide-scrollbars', '--mute-audio', '--use-gl=angle', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'];
+const HEADLESS = [
+  '--headless=new',
+  '--hide-scrollbars',
+  '--mute-audio',
+  '--use-gl=angle',
+  '--disable-background-timer-throttling',
+  '--disable-renderer-backgrounding',
+  '--disable-backgrounding-occluded-windows',
+];
 const QUIET = [
   '--no-first-run',
   '--no-default-browser-check',
   '--disable-sync',
   '--disable-component-update',
+  // This window is for one page of this computer, and has nothing to ask of anybody else.
+  '--disable-background-networking',
+  '--disable-domain-reliability',
+  '--no-pings',
   '--disable-default-apps',
   '--disable-extensions',
   '--disable-features=Translate,MediaRouter,OptimizationHints',
@@ -129,7 +141,17 @@ export class Browser {
     const own = window ? [`--app=${window}`] : [...HEADLESS, ...drawn];
     const child = spawn(
       bin,
-      ['--remote-debugging-pipe', `--user-data-dir=${dir}`, `--window-size=${size.width},${size.height}`, ...QUIET, ...DRAWS, ...bare, ...own, ...flags, ...(window ? [] : ['about:blank'])],
+      [
+        '--remote-debugging-pipe',
+        `--user-data-dir=${dir}`,
+        `--window-size=${size.width},${size.height}`,
+        ...QUIET,
+        ...DRAWS,
+        ...bare,
+        ...own,
+        ...flags,
+        ...(window ? [] : ['about:blank']),
+      ],
       { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] },
     );
     child.on('error', () => {});
@@ -190,7 +212,10 @@ export class Browser {
 
   async close(): Promise<void> {
     if (!this.over) {
-      await atMost(1500, this.send('Browser.close').catch(() => {}));
+      await atMost(
+        1500,
+        this.send('Browser.close').catch(() => {}),
+      );
       await atMost(1500, this.closed);
       this.child.kill();
       await atMost(2000, this.closed);
@@ -202,7 +227,10 @@ export class Browser {
 
 const hostOf = (url: string): string => (URL.canParse(url) ? new URL(url).hostname : '');
 
-type Evaluated = { result: { value?: unknown; description?: string }; exceptionDetails?: { text: string; exception?: { description?: string; value?: unknown } } };
+type Evaluated = {
+  result: { value?: unknown; description?: string };
+  exceptionDetails?: { text: string; exception?: { description?: string; value?: unknown } };
+};
 
 /** One page, and the frames in it that have a process of their own. */
 export class Tab {
@@ -240,7 +268,8 @@ export class Tab {
     } else if (method === 'Target.detachedFromTarget') {
       for (const [t, { session }] of this.targets) if (session === params.sessionId) this.targets.delete(t);
     }
-    if (sessionId && (sessionId === this.sessionId || [...this.targets.values()].some((t) => t.session === sessionId))) for (const ear of this.ears.get(method) ?? []) ear(params, sessionId);
+    if (sessionId && (sessionId === this.sessionId || [...this.targets.values()].some((t) => t.session === sessionId)))
+      for (const ear of this.ears.get(method) ?? []) ear(params, sessionId);
   }
   /** The session of the frame whose page came from a host. A page that is being opened anew is there twice for a moment, and the last one counts. */
   frame(host: string): string | undefined {
@@ -264,7 +293,11 @@ export class Tab {
   async value(expression: string, { frame, gesture = false }: { frame?: string; gesture?: boolean } = {}): Promise<unknown> {
     const session = frame === undefined ? this.sessionId : this.frame(frame);
     if (!session) throw new Error(`There is no frame from ${frame}`);
-    const { result, exceptionDetails: wrong } = await this.browser.send<Evaluated>('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: gesture }, session);
+    const { result, exceptionDetails: wrong } = await this.browser.send<Evaluated>(
+      'Runtime.evaluate',
+      { expression, awaitPromise: true, returnByValue: true, userGesture: gesture },
+      session,
+    );
     if (wrong) throw new Error(wrong.exception?.description ?? String(wrong.exception?.value ?? wrong.text));
     return result.value;
   }
@@ -273,8 +306,20 @@ export class Tab {
     return (await this.value(`(${f})(...${JSON.stringify(given)})`)) as R;
   }
 
-  async shot({ clip, format = 'png', quality }: { clip?: { x: number; y: number; width: number; height: number; scale: number }; format?: 'png' | 'jpeg' | 'webp'; quality?: number } = {}): Promise<Buffer> {
-    const { data } = await this.cmd<{ data: string }>('Page.captureScreenshot', { format, ...(quality ? { quality } : {}), ...(clip ? { clip } : {}) });
+  async shot({
+    clip,
+    format = 'png',
+    quality,
+  }: {
+    clip?: { x: number; y: number; width: number; height: number; scale: number };
+    format?: 'png' | 'jpeg' | 'webp';
+    quality?: number;
+  } = {}): Promise<Buffer> {
+    const { data } = await this.cmd<{ data: string }>('Page.captureScreenshot', {
+      format,
+      ...(quality ? { quality } : {}),
+      ...(clip ? { clip } : {}),
+    });
     return Buffer.from(data, 'base64');
   }
 

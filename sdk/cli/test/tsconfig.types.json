@@ -3,6 +3,9 @@
   "compilerOptions": {
     "noUnusedParameters": false,
     "paths": {
+      "@/data/creations/seal": [
+        "../studio/shims/seal.d.ts"
+      ],
       "@/data/play-theme": [
         "../studio/shims/play-theme.d.ts"
       ],

@@ -10,7 +10,15 @@ describe('where something was written', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'zwo-maps-'));
     writeFileSync(path.join(dir, 'a.ts'), "import { boom } from './b';\n\nexport function start(): void {\n  boom(1);\n}\nstart();\n");
     writeFileSync(path.join(dir, 'b.ts'), '// what breaks\nexport const boom = (n: number) => {\n  throw new Error(`broke ${n}`);\n};\n');
-    const { outputFiles } = await esbuild.build({ entryPoints: ['a.ts'], absWorkingDir: dir, bundle: true, minify: true, write: false, sourcemap: 'external', outdir: path.join(dir, 'dist') });
+    const { outputFiles } = await esbuild.build({
+      entryPoints: ['a.ts'],
+      absWorkingDir: dir,
+      bundle: true,
+      minify: true,
+      write: false,
+      sourcemap: 'external',
+      outdir: path.join(dir, 'dist'),
+    });
     rmSync(dir, { recursive: true });
     const text = (end: string) => outputFiles.find((f) => f.path.endsWith(end))!.text;
     const maps = new Maps(new Map([['a.js', text('.map')]]), 'dist');
@@ -31,7 +39,11 @@ describe('where something was written', () => {
 });
 
 test('the stack of each browser', () => {
-  expect(readStack('TypeError: x is not a function\n    at Ship.move (http://p1.localhost:1/g/a/b/main.js:10:5)\n    at async http://p1.localhost:1/g/a/b/main.js:20:7\n    at new Foo (http://h/m.js:1:2)')).toEqual([
+  expect(
+    readStack(
+      'TypeError: x is not a function\n    at Ship.move (http://p1.localhost:1/g/a/b/main.js:10:5)\n    at async http://p1.localhost:1/g/a/b/main.js:20:7\n    at new Foo (http://h/m.js:1:2)',
+    ),
+  ).toEqual([
     { name: 'Ship.move', at: 'http://p1.localhost:1/g/a/b/main.js', line: 10, column: 5 },
     { at: 'http://p1.localhost:1/g/a/b/main.js', line: 20, column: 7 },
     { name: 'Foo', at: 'http://h/m.js', line: 1, column: 2 },

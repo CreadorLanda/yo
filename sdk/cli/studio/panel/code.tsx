@@ -1,5 +1,15 @@
 /** A few lines of somebody's code, with the one that matters marked and the place in it pointed at. */
-export function Code({ lines, line, column, length = 0 }: { lines: readonly { line: number; text: string }[]; line: number; column?: number; length?: number }) {
+export function Code({
+  lines,
+  line,
+  column,
+  length = 0,
+}: {
+  lines: readonly { line: number; text: string }[];
+  line: number;
+  column?: number;
+  length?: number;
+}) {
   // What they are all moved in by says nothing here, and takes room from the rest.
   const least = Math.min(...lines.filter((l) => l.text.trim()).map((l) => /^\s*/.exec(l.text)![0].length));
   const wide = String(lines.at(-1)?.line ?? 0).length;

@@ -164,7 +164,7 @@ const styles = StyleSheet.create({
   covered: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, borderRadius: Radii.xl, padding: Spacing.md },
   lid: { width: 46, height: 62, borderRadius: Radii.md, alignItems: 'center', justifyContent: 'center' },
   shown: { borderRadius: Radii.xl, padding: Spacing.md, gap: Spacing.md },
-  picture: { alignSelf: 'center', height: 340, maxWidth: '100%', borderRadius: Radii.lg },
+  picture: { alignSelf: 'center', height: 288, maxWidth: '100%', borderRadius: Radii.lg },
   goes: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingHorizontal: Spacing.xs },
   ways: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
 });

@@ -13,7 +13,21 @@ const LIGHT = 0.16;
  * The thread of the platform over the cover of a game: from where it begins to
  * the knot where it ends. While something is on its way a light runs along it.
  */
-export function Thread({ line, w, h, runs = false, knot = true, draws = false }: { line: Line; w: number; h: number; runs?: boolean; knot?: boolean; draws?: boolean }) {
+export function Thread({
+  line,
+  w,
+  h,
+  runs = false,
+  knot = true,
+  draws = false,
+}: {
+  line: Line;
+  w: number;
+  h: number;
+  runs?: boolean;
+  knot?: boolean;
+  draws?: boolean;
+}) {
   const { d, length, end } = useMemo(() => drawnLine(line, w, h), [line, w, h]);
   const thick = Math.max(LEAST, w * THICK);
   const gold = useRef<SVGGElement>(null);
@@ -47,7 +61,16 @@ export function Thread({ line, w, h, runs = false, knot = true, draws = false }:
         <path d={d} stroke={PlayColors.goldInk} strokeOpacity={0.35} strokeWidth={thick * 1.6} strokeDasharray={`${gap} ${gap}`} />
         <path d={d} stroke={PlayColors.gold} strokeWidth={thick} strokeDasharray={`${gap} ${gap}`} />
       </g>
-      {runs ? <path ref={light} d={d} stroke={PlayColors.cardPaper} strokeWidth={thick * 0.62} strokeDasharray={`${length * LIGHT} ${length * 3}`} opacity={0} /> : null}
+      {runs ? (
+        <path
+          ref={light}
+          d={d}
+          stroke={PlayColors.cardPaper}
+          strokeWidth={thick * 0.62}
+          strokeDasharray={`${length * LIGHT} ${length * 3}`}
+          opacity={0}
+        />
+      ) : null}
       {knot ? (
         <rect
           x={end.x - size / 2}

@@ -68,6 +68,7 @@ export function useWatchedGame(id: string | null) {
   return {
     onProbe,
     onTrouble,
-    ...(channel === 'dev' ? { mark: 'work' as const, fresh, onPainted } : channel === 'beta' ? { mark: 'test' as const } : { onTell }),
+    ...(it.over ? { fresh, onPainted } : {}),
+    ...(channel === 'dev' ? { mark: 'work' as const } : channel === 'beta' ? { mark: 'test' as const } : { onTell }),
   };
 }

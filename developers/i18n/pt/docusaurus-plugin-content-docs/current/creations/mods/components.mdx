@@ -1,0 +1,185 @@
+---
+description: 'Todas as peças com que um mod desenha, cada uma com o código e uma imagem: palavras, caixas, botões, campos, imagens, ícones, cores e estilo.'
+title: Todas as peças
+---
+
+{/* with everywhere: import { Avatar, Button, Card, Choice, Divider, Icon, Image, Input, Progress, Row, Slider, Spacer, Spinner, Switch, Text, View } from '@zwosocial/mod/ui'; */}
+
+# Todas as peças
+
+Vêm todas de `@zwosocial/mod/ui`. À esquerda está o que escreves, e à direita o que a app desenha, no tema violeta dela. Noutro tema, o mesmo código tem outras cores e outros cantos.
+
+## Palavras
+
+<Seen name="ui-text" alt="Cinco linhas de texto: um título, um subtítulo, uma linha com duas palavras a negrito em violeta, uma etiqueta pequena e uma legenda cinzenta.">
+
+```tsx
+<View style={{ gap: 6 }}>
+  <Text kind="title">Kizomba na sexta</Text>
+  <Text kind="heading">Às oito, em casa da Yara</Text>
+  <Text>
+    Cada um traz <Text weight="bold" color="primary">uma bebida</Text>.
+  </Text>
+  <Text kind="label">Quem vem</Text>
+  <Text kind="caption">11 pessoas disseram que sim</Text>
+</View>
+```
+
+</Seen>
+
+`kind` dá o tamanho e o peso que a app usa para isso. `size`, `weight`, `color`, `align`, `italic`, `underline` e `strike` mudam-no, e `lines={2}` corta o que for mais comprido com reticências. Um `Text` dentro de outro continua na mesma linha.
+
+## Caixas
+
+<Seen name="ui-card" alt="Um cartão com duas linhas. Em cada uma há uma imagem redonda com uma inicial, um nome, e um valor à direita, um a verde e outro a vermelho, com um traço fino entre elas.">
+
+```tsx
+<Card>
+  <Row>
+    <Avatar of={{ id: 'yara', name: 'Yara' }} size={34} />
+    <Text style={{ flex: 1 }}>Yara</Text>
+    <Text weight="bold" color="success">+1500 Kz</Text>
+  </Row>
+  <Divider />
+  <Row>
+    <Avatar of={{ id: 'kiala', name: 'Kiala' }} size={34} />
+    <Text style={{ flex: 1 }}>Kiala</Text>
+    <Text weight="bold" color="danger">−1500 Kz</Text>
+  </Row>
+</Card>
+```
+
+</Seen>
+
+Uma `View` põe as coisas umas por baixo das outras. Uma `Row` põe-nas lado a lado, ao centro, com algum espaço entre elas. Um `Card` é uma superfície da app, com os cantos dela. As três aceitam `onPress`. Um `Avatar` é a cara de alguém da conversa: dá-lhe um membro, ou o `from` de uma mensagem. `Spacer` afasta o que tem à volta.
+
+## Botões
+
+<Seen name="ui-button" alt="Quatro botões uns por baixo dos outros: um cheio de violeta, um cinzento com um ícone, um que são só palavras violeta, e um vermelho claro.">
+
+```tsx
+<View style={{ gap: 10 }}>
+  <Button kind="main" label="Entrar" onPress={() => {}} />
+  <Button icon="shuffle" label="Tirar outra" onPress={() => {}} />
+  <Button kind="quiet" label="Hoje não" onPress={() => {}} />
+  <Button kind="danger" label="Limpar a lista" onPress={() => {}} />
+</View>
+```
+
+</Seen>
+
+Um só `main` em cada sítio: o que há para fazer ali. `busy` põe-no a rodar enquanto alguma coisa vai a caminho, e não se consegue tocar duas vezes.
+
+<Seen name="ui-button-busy" alt="Dois botões: um com uma rodinha a girar antes da palavra “A enviar”, e outro esbatido, em que não se pode tocar.">
+
+```tsx
+<View style={{ gap: 10 }}>
+  <Button kind="main" label="A enviar" busy onPress={() => {}} />
+  <Button label="Ainda não há ninguém" disabled onPress={() => {}} />
+</View>
+```
+
+</Seen>
+
+## Campos
+
+<Seen name="ui-input" alt="Três campos. O primeiro tem uma etiqueta e palavras cinzentas de exemplo, o segundo mostra um erro a vermelho por baixo, e o terceiro é mais alto, com três linhas.">
+
+```tsx
+<View style={{ gap: 16 }}>
+  <Input label="O quê" placeholder="Pão e fiambre" />
+  <Input label="Quanto" kind="decimal" start="12,5,0" error="Escreve um valor, como 1500 ou 12,50" />
+  <Input label="Mais alguma coisa" lines={3} max={200} />
+</View>
+```
+
+</Seen>
+
+Com `value` e `onChange`, o campo mostra o que disseres. Sem `value`, guarda as suas próprias palavras, e `start` é com o que começa. `kind` escolhe o teclado: `text`, `number`, `decimal`, `phone` ou `email`. `onSubmit` ouve a tecla que termina.
+
+<Seen name="ui-choices" alt="Um interruptor ligado, com uma linha a explicá-lo, uma barra um pouco depois do meio, e três escolhas lado a lado com a segunda marcada.">
+
+```tsx
+<View style={{ gap: 20 }}>
+  <Switch label="Avisar a conversa" hint="Quando alguém ganha" value onChange={() => {}} />
+  <Slider label="Cartas: 6" min={2} max={10} step={1} value={6} />
+  <Choice
+    label="Dificuldade"
+    value="fair"
+    options={[{ value: 'easy', label: 'Fácil' }, { value: 'fair', label: 'Justa' }, { value: 'hard', label: 'Difícil' }]}
+  />
+</View>
+```
+
+</Seen>
+
+Um `Slider` conta cada passo em `onChange`, e uma vez em `onEnd`, quando o dedo o larga: envia ou guarda aí. Um `Choice` é para duas a cinco palavras curtas.
+
+## Imagens
+
+<Seen name="ui-image" alt="Uma imagem larga com cantos redondos: uma criança pendurada num papagaio ao fim da tarde. Por baixo, uma fila de cinco ícones.">
+
+```tsx
+<View style={{ gap: 14 }}>
+  <Image src="kites.webp" label="Uma criança pendurada num papagaio" style={{ width: '100%', aspectRatio: 1.6, radius: 14 }} />
+  <Row style={{ justify: 'between' }}>
+    <Icon name="heart" color="danger" />
+    <Icon name="trophy" color="warning" />
+    <Icon name="people" />
+    <Icon name="time" color="textSecondary" />
+    <Icon name="rocket" color="primary" />
+  </Row>
+</View>
+```
+
+</Seen>
+
+`src` é um ficheiro de `public/resources/`, ou uma foto que [a pessoa deu](phone.mdx#uma-foto-uma-gravação-uma-posição). Um endereço da internet não serve: quem guarda essa imagem ficava a saber quem abriu a conversa. `fit` é `cover`, `contain` ou `fill`. Há [cerca de 150 ícones](../reference/mod.md#icon), e o teu editor mostra a lista.
+
+## Esperar
+
+<Seen name="ui-waiting" alt="Uma barra cheia até dois terços, uma barra sem quantidade, e uma rodinha.">
+
+```tsx
+<View style={{ gap: 18 }}>
+  <Progress value={0.66} label="4 de 6" />
+  <Progress />
+  <Spinner />
+</View>
+```
+
+</Seen>
+
+## Cores
+
+<Seen name="ui-colors" alt="Dez amostras redondas, com os nomes das cores do tema por baixo.">
+
+```tsx
+<Row style={{ wrap: true, gap: 14 }}>
+  {(['primary', 'primary/20', 'text', 'textSecondary', 'textMuted', 'surfaceMuted', 'success', 'warning', 'danger', 'info'] as const).map((name) => (
+    <View key={name} style={{ align: 'center', width: 74, gap: 4 }}>
+      <View style={{ width: 34, height: 34, radius: 17, background: name, border: 1 }} />
+      <Text size={11} lines={1}>{name}</Text>
+    </View>
+  ))}
+</Row>
+```
+
+</Seen>
+
+Usa os nomes do tema, e o que fizeres fica bem em todos. Uma parte a seguir a uma barra torna a cor mais leve: `primary/20` é um quinto dela. `#rrggbb` existe para o que tem cor própria, como uma bandeira ou uma peça de um jogo. O que se escreve em cima de `primary` é `onPrimary`.
+
+## Estilo
+
+| | |
+|---|---|
+| Como ficam as coisas | `direction`, `wrap`, `gap`, `align`, `justify`, `alignSelf`, `flex` |
+| Espaço | `padding`, `paddingX`, `paddingTop`… e `margin`, da mesma maneira |
+| Tamanho | `width`, `height`, `minWidth`, `maxHeight`…, em pontos ou como `'50%'`, e `aspectRatio` |
+| Por cima das outras | `position: 'absolute'`, com `top`, `bottom`, `left`, `right` |
+| Aspeto | `background`, `radius`, `border`, `borderColor`, `opacity`, `clip` |
+| Deslocado | `x`, `y`, `scale`, `rotate` |
+
+Uma folha tem as suas próprias margens. Um ecrã não tem nenhumas: começa-o com `<View style={{ flex: 1, padding: 16, gap: 16 }}>`. O que não está nesta lista fica de fora sem aviso: `fontSize` é o `size` de um `Text`, e não há sombras.
+
+**A seguir:** [uma coisa que a conversa toda partilha](shared.mdx).

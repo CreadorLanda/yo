@@ -5,6 +5,8 @@
  *   node tools/pictures.mjs            all of them
  *   node tools/pictures.mjs canvas     one
  *
+ * The ones of engines take a game that was exported already: BUILD=/where/it/is node tools/pictures.mjs godot
+ *
  * Packages that a template needs (phaser, three) are looked for in MODULES, or beside this file.
  */
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -153,6 +155,20 @@ const PLAYS = {
     },
     square: { on: [900, 1710], at: [398, 750], side: 392 },
   },
+  godot: {
+    built: true,
+    async cover({ press, release, sleep }) {
+      await press();
+      await sleep(900);
+      await release();
+      await sleep(450);
+      await press();
+      await sleep(620);
+    },
+    // What is above it are the words of the game, which are not taken along.
+    above: 130,
+    square: { on: [390, 700], at: [118, 398], side: 176 },
+  },
   pirilampos: {
     in: path.join(import.meta.dirname, '../examples/pirilampos'),
     watch: true,
@@ -225,10 +241,14 @@ const only = process.argv.slice(2);
 const chrome = await openChrome(['--site-per-process', '--force-device-scale-factor=2']);
 const dir = mkdtempSync(path.join(tmpdir(), 'zwo-pictures-'));
 try {
-  for (const [name, { in: whole, seed, watch, cover, icon = cover, square }] of Object.entries(PLAYS)) {
-    if (only.length && !only.includes(name)) continue;
+  for (const [name, { in: whole, built, seed, watch, cover, icon = cover, square, above = 0 }] of Object.entries(PLAYS)) {
+    if (only.length ? !only.includes(name) : built) continue;
     const modules = process.env.MODULES ? [process.env.MODULES] : [];
-    const files = whole ? folder(whole) : await put(make(name, path.join(dir, name)), { minify: false, modules });
+    const files = built
+      ? folder(process.env.BUILD)
+      : whole
+        ? folder(whole)
+        : await put(make(name, path.join(dir, name)), { minify: false, modules });
     // What the game keeps to itself is needed here, to play it well.
     if (files['main.js'])
       files['main.js'] = files['main.js']
@@ -251,6 +271,15 @@ try {
         await sleep(200);
         return { page, png: await page.shot() };
       }
+      if (built) {
+        await page.go(at.app);
+        while (!(await page.run(() => app.phones[0].said.some((m) => m.type === 'painted')))) await sleep(50);
+        await sleep(400);
+        const mouse = (type) => () =>
+          page.cmd('Input.dispatchMouseEvent', { type, x: width / 2, y: height * 0.7, button: 'left', clickCount: 1 });
+        await play({ press: mouse('mousePressed'), release: mouse('mouseReleased'), page, sleep });
+        return { page, png: await page.shot() };
+      }
       await page.cmd('Page.addScriptToEvaluateOnNewDocument', { source: `(${still})(${seed})` });
       await page.go(`${at.plain}?theme=light&color=5B3DF5&lang=pt`);
       await sleep(400);
@@ -268,10 +297,11 @@ try {
       return { page, png: await page.shot() };
     };
     const to = whole ?? path.join(TEMPLATES, name, name === 'godot' || name === 'unity' ? 'zwo' : 'public');
-    const tall = await shot(cover, 390, 845);
+    const tall = await shot(cover, 390, 845 + above);
+    const from = above / (845 + above);
     writeFileSync(
       path.join(to, 'cover.webp'),
-      Buffer.from(await as(tall.page, tall.png, { w: 1, h: 1, to: [720, 1560], type: 'image/webp' }), 'base64'),
+      Buffer.from(await as(tall.page, tall.png, { y: from, w: 1, h: 1 - from, to: [720, 1560], type: 'image/webp' }), 'base64'),
     );
     tall.page.at.close();
     await tall.page.close();

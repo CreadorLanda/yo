@@ -1,0 +1,74 @@
+{
+  "format": "zwo.filter",
+  "version": 1,
+  "steps": [
+    {
+      "matrix": [
+        1.05,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0.95,
+        0,
+        0.02,
+        0,
+        0,
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "lut": "strip.png"
+    },
+    {
+      "shader": "soft.sksl",
+      "with": {
+        "wide": 1
+      }
+    },
+    {
+      "shader": "glow.sksl",
+      "linear": true,
+      "with": {
+        "colour": [
+          0.4,
+          0.6,
+          1
+        ],
+        "amount": 0.3
+      }
+    },
+    {
+      "shader": "paper.sksl",
+      "images": {
+        "paper": "paper.png"
+      },
+      "with": {
+        "amount": 0.4
+      }
+    },
+    {
+      "picture": "frame.png",
+      "blend": "over"
+    },
+    {
+      "lut": "square.png",
+      "with": {
+        "amount": 0.5
+      }
+    },
+    {
+      "shader": "given.sksl"
+    }
+  ],
+  "controls": []
+}
