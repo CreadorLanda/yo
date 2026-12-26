@@ -272,7 +272,8 @@ Moves: `wave`, `cheer`, `dance`, `clap`, `point`, `laugh`, `cry`, `bow`, `sleep`
 What a person looks like is a short text, `look` (`sdk/world/src/look.ts`): skin, hair and its colour, face, top, bottom,
 shoes, something on the head, two colours and a number for the back of a shirt. `1.s2h3k1f0t2b1o0w0n10.5B3DF5.FFB90F` is
 version 1, a letter for each part (`s` skin, `h` hair, `k` its colour, `f` face, `t` top, `b` bottom, `o` shoes, `w` what is
-worn, `n` the number, which may be missing) and the colours. What cannot be read becomes what a person has when nothing is
+worn, `n` the number, which may be missing) and the colours. `e` (glasses), `m` (beard),
+`j` (earrings) and `c` (build) came later and are only there when they are not 0: a text without them means none. What cannot be read becomes what a person has when nothing is
 said, and never an error. Without one it comes out of their id, so that nobody is the same as somebody else.
 
 They make it once, in Zwo (`games/espelho`, opened from their profile and from "O que tenho"), and are that one in every 3D

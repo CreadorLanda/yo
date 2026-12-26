@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry } from 'three';
-import { KIT, Shape, abs, atan2, ball, clamp, cos, curve, floor, hoop, hypot, lerp, lch, luck, max, min, mix, openness, plate, pow, round, sin, skies, smooth, sqrt, star, tone, tube, type Lab } from '../clay.ts';
-import { HAIR_COLORS, SKINS, type PersonLook } from '../look.ts';
+import { abs, atan2, ball, clamp, cos, curve, floor, hoop, hypot, KIT, lch, lerp, luck, max, min, mix, openness, plate, pow, round, Shape, sheet, sin, skies, smooth, sqrt, star, tone, tube, type Lab } from '../clay.ts';
+import { HAIR_COLORS, MOVED, SKINS, type PersonLook } from '../look.ts';
 import type { V3 } from '../piece.ts';
 import { hexToLab, screen } from './color.ts';
 
@@ -141,15 +141,20 @@ const armBones =
     if (t < S.upper + 0.06) return blend(BONE.upper + a, BONE.fore + a, smooth(S.upper - 0.05, S.upper + 0.05, t));
     return blend(BONE.fore + a, BONE.hand + a, smooth(S.upper + S.fore - 0.02, S.upper + S.fore + 0.018, t));
   };
-const legBones =
-  (side: 0 | 1) =>
-  ([, y]: V3): Weights => {
-    const l = side * RIGHT_LEG;
-    if (y > S.hipY - 0.12) return blend(BONE.thigh + l, BONE.root, smooth(S.hipY - 0.01, S.hipY + 0.06, y));
-    const t = S.hipY - y;
-    if (t < S.thigh + 0.07) return blend(BONE.thigh + l, BONE.shin + l, smooth(S.thigh - 0.055, S.thigh + 0.055, t));
-    return blend(BONE.shin + l, BONE.foot + l, smooth(S.hipY - S.ankle - 0.03, S.hipY - S.ankle + 0.02, t));
+/** What goes with the legs, for whoever makes them wider. */
+const LEGS = new Set<Bones>();
+const LEG_BONES = ([0, 1] as const).map((side) => {
+  const bones = ([, y]: V3): Weights => {
+      const l = side * RIGHT_LEG;
+      if (y > S.hipY - 0.12) return blend(BONE.thigh + l, BONE.root, smooth(S.hipY - 0.01, S.hipY + 0.06, y));
+      const t = S.hipY - y;
+      if (t < S.thigh + 0.07) return blend(BONE.thigh + l, BONE.shin + l, smooth(S.thigh - 0.055, S.thigh + 0.055, t));
+      return blend(BONE.shin + l, BONE.foot + l, smooth(S.hipY - S.ankle - 0.03, S.hipY - S.ankle + 0.02, t));
   };
+  LEGS.add(bones);
+  return bones;
+});
+const legBones = (side: 0 | 1): Bones => LEG_BONES[side];
 const footBones =
   (side: 0 | 1) =>
   ([, y, z]: V3): Weights => {
@@ -446,6 +451,29 @@ class Tailor {
   get size() {
     return this.all.length;
   }
+  /** Slender, round or broad: clothes and body together, so that nothing that fitted stops fitting. The bones stay where they are. */
+  shape({ chest, waist, hips, limbs }: Build) {
+    for (const { shape, wear } of this.all) {
+      if (wear.bones === BONE.head) continue;
+      const leg = LEGS.has(wear.bones);
+      shape.each((x, y, z) => {
+        // Around the middle, up to the neck, which is everybody's own.
+        const k = lerp(y < 0.72 ? lerp(hips, waist, smooth(0.58, 0.72, y)) : lerp(waist, chest, smooth(0.72, 0.92, y)), 1, smooth(0.985, 1.045, y));
+        if (wear.free) {
+          // An arm is as much further out as the chest is wider, and its hand is a hand.
+          const at = Math.sign(x) * S.shoulderX;
+          const m = lerp(1, limbs, smooth(S.shoulderY - S.upper - S.fore, S.shoulderY - S.upper - S.fore + 0.08, y));
+          return [at * (1 + (chest - 1) * 0.55) + (x - at) * m, y, z * m];
+        }
+        if (!leg) return [x * k, y, z * k];
+        // A leg is wider around itself, and where it comes into the hips it goes with them.
+        const at = Math.sign(x) * S.hipX;
+        const m = lerp(1, limbs, smooth(0.09, 0.2, y));
+        const up = smooth(0.42, 0.56, y);
+        return [lerp(at + (x - at) * m, x * k, up), y, z * lerp(m, k, up)];
+      });
+    }
+  }
   done(): BufferGeometry {
     const uvs = this.all.map(({ shape, wear }) => (wear.uv && wear.turn ? seam(shape, wear.uv, wear.turn) : null));
     const count = this.all.reduce((n, a) => n + a.shape.count, 0);
@@ -533,6 +561,9 @@ export function colorsOf(look: PersonLook): Colors {
 const BONE_WHITE = lch(0.945, 0.018, 88);
 const DARK = lch(0.29, 0.02, 280);
 
+/** How much wider a body is than the one that all are made from: its shoulders, its waist, its hips, and its arms and legs. */
+type Build = { chest: number; waist: number; hips: number; limbs: number };
+const BUILD: readonly (Build | undefined)[] = [undefined, { chest: 0.93, waist: 0.88, hips: 0.91, limbs: 0.87 }, { chest: 1.08, waist: 1.2, hips: 1.13, limbs: 1.13 }, { chest: 1.14, waist: 1.06, hips: 1.04, limbs: 1.12 }];
 /** Everybody is made here: what they are, what they have on, and how much of it is seen from where we are. `only`: the head on its shoulders. */
 export function makeBody(look: PersonLook, detail: 0 | 1, fine = 1, only?: 'head'): BufferGeometry {
   const t = new Tailor(detail === 1, fine);
@@ -540,13 +571,15 @@ export function makeBody(look: PersonLook, detail: 0 | 1, fine = 1, only?: 'head
   head(t, look, c);
   if (!only) shoes(t, look, c, bottom(t, look, c));
   top(t, look, c);
+  const build = BUILD[look.build ?? 0];
+  if (build) t.shape(build);
   return t.done();
 }
 
 function head(t: Tailor, look: PersonLook, c: Colors) {
   const H = BONE.head;
   const skin = c.skin;
-  const sink = under(look.hair);
+  const sink = under(look.wear === 17 ? 0 : look.hair);
   const warm = (k: number) => tone(skin, -0.05 * k, 1 + 0.35 * k, -8 * k);
   t.add(
     ball(1, t.n(6, 4)).each((x, y, z) => sink(skull(x, y, z))),
@@ -571,8 +604,126 @@ function head(t: Tailor, look: PersonLook, c: Colors) {
     { color: skin, bones: trunkBones },
   );
   const from = t.size;
-  const high = hair(t, look, c);
-  wear(t, look, c, high, from);
+  // A hijab covers the hair, the ears and the neck.
+  const veiled = look.wear === 17;
+  if (veiled) hijab(t, c);
+  else wear(t, look, c, hair(t, look, c), from);
+  beard(t, look, c);
+  glasses(t, look, c);
+  if (!veiled && look.wear !== 14) earrings(t, look, c);
+}
+
+/** On the skin of the face, so far to the side and so far under the middle of the head. */
+const onFace = (x: number, y: number, out: number): V3 => {
+  const el = Math.asin(clamp(y / 0.232, -1, 1));
+  return around((Math.asin(clamp(x / (0.216 * cos(el)), -1, 1)) * 180) / PI, (el * 180) / PI, out);
+};
+
+function glasses(t: Tailor, look: PersonLook, c: Colors) {
+  const kind = look.glasses || MOVED[look.wear];
+  if (!kind) return;
+  const sun = kind === 2;
+  const frame = sun ? DARK : c.main;
+  const hard = (color: Lab, shine: number): Wear => ({ color, is: IS.hard, of: shine, bones: BONE.head });
+  const [ex, ey] = [0.086, C - 0.012];
+  for (const s of [-1, 1]) {
+    // Square ones are as round ones, pushed out into their corners.
+    const square = (x: number, y: number) => 1 + 0.17 * pow(abs(sin(2 * atan2(y, x))), 2);
+    const g = sun
+      ? ball([0.068, 0.05, 0.014], t.n(4, 2)).each((x, y, q) => [x, y * (y > 0 ? 0.86 : 1), q - x * x * 1.6])
+      : hoop(0.06, 0.0085, t.n(20, 12), t.n(6, 4)).tip(90).each((x, y, q) => (kind === 3 ? [x * square(x, y), y * square(x, y) * 0.8, q - x * x * 1.2] : [x, y, q - x * x * 1.2]));
+    t.add(g.turn(s * 15).at(s * ex, ey, 0.217), hard(frame, sun ? 170 : 120));
+    // The arms go over the ears and down behind them.
+    t.add(tube(curve<V3>([[s * 0.142, ey + 0.012, 0.188], [s * 0.212, ey + 0.016, 0.1], [s * 0.23, ey + 0.013, 0.0], [s * 0.214, ey - 0.012, -0.045], [s * 0.19, ey - 0.04, -0.07]], t.n(6, 3)), 0.0075, t.n(5, 4)), hard(frame, 120));
+  }
+  t.add(tube([[-0.03, ey + 0.006, 0.226], [0, ey + 0.014, 0.23], [0.03, ey + 0.006, 0.226]], 0.0075, t.n(5, 4)), hard(frame, 120));
+}
+
+function beard(t: Tailor, look: PersonLook, c: Colors) {
+  const kind = look.beard ?? 0;
+  if (!kind) return;
+  const own: Omit<Wear, 'color'> = { is: IS.hair, of: HAIR.curl, bones: BONE.head, uv: ([x, y]) => [x, y] };
+  const stubble = kind === 3;
+  const color = stubble ? mix(c.skin, c.hair, 0.5) : c.hair;
+  // Under the nose, over the mouth, and down a little at its corners.
+  if (kind !== 2)
+    for (const s of [-1, 1])
+      t.add(
+        tube(curve<V3>([onFace(s * 0.002, -0.09, 0.004), onFace(s * 0.024, -0.09, 0.006), onFace(s * 0.044, -0.1, 0.004), onFace(s * 0.056, -0.116, 0)], t.n(6, 4)), (u) => (stubble ? 0.006 : 0.0105) * sin(PI * (0.3 + 0.62 * u)), t.n(7, 5), { flat: stubble ? 0.5 : 0.8 }),
+        { ...own, color },
+      );
+  if (kind === 1) return;
+  // From one ear to the other along the jaw, or only on the chin. The mouth stays free.
+  const chin = kind === 2;
+  const wide = chin ? 24 : 97;
+  const upper: [number, number][] = chin ? [[0, -47], [14, -47], [24, -60]] : [[0, -45], [15, -44], [27, -31], [48, -22], [72, -9], [97, 4]];
+  const lower: [number, number][] = chin ? [[0, -84], [14, -80], [24, -66]] : [[0, -86], [40, -74], [70, -52], [97, -26]];
+  const line = (l: [number, number][], az: number) => {
+    let i = 0;
+    while (i < l.length - 2 && az > l[i + 1][0]) i++;
+    return lerp(l[i][1], l[i + 1][1], clamp((az - l[i][0]) / (l[i + 1][0] - l[i][0])));
+  };
+  const thick = [0, 0, 0.03, 0.005, 0.017, 0.034][kind];
+  const [a, b] = [t.n(chin ? 10 : 30, chin ? 6 : 16), t.n(7, 4)];
+  t.add(
+    sheet(
+      (u, v) => {
+        const az = lerp(wide, -wide, u);
+        const el = lerp(line(upper, abs(az)), line(lower, abs(az)), v);
+        // Thin where it begins, and longest under the chin.
+        const edge = min(smooth(0, 0.22, v), smooth(0, 0.22, 1 - v), smooth(0, 0.1, u), smooth(0, 0.1, 1 - u));
+        const long = stubble ? 1 : lerp(0.55, 1, smooth(75, 15, abs(az))) * (kind === 5 ? 1 + 0.9 * smooth(0.35, 0.8, v) * smooth(50, 10, abs(az)) : 1);
+        return around(az, el, lerp(-0.006, thick * long, edge));
+      },
+      a,
+      b,
+    ),
+    { ...own, color },
+  );
+}
+
+function earrings(t: Tailor, look: PersonLook, c: Colors) {
+  const gold: Wear = { color: lch(0.84, 0.14, 86), is: IS.hard, of: 225, bones: BONE.head };
+  for (const s of [-1, 1]) {
+    const lobe: V3 = [s * 0.219, C - 0.056, 0.004];
+    if (look.earrings === 1) t.add(hoop(0.026, 0.0055, t.n(16, 9), t.n(5, 4)).tip(90).turn(90 - s * 14).at(lobe[0] + s * 0.006, lobe[1] - 0.022, lobe[2]), gold);
+    else if (look.earrings === 2) t.add(ball(0.0115, t.n(3, 1)).at(lobe[0] + s * 0.004, lobe[1] + 0.004, lobe[2]), gold);
+    else if (look.earrings === 3)
+      for (const [k, color] of [c.main, c.other, c.main].entries()) t.add(ball([0.011 + k * 0.002, 0.0095 + k * 0.002, 0.011 + k * 0.002], t.n(2, 1)).at(lobe[0] + s * (0.006 + k * 0.002), lobe[1] - 0.006 - k * 0.022, lobe[2]), { color, is: IS.hard, of: 120, bones: BONE.head });
+  }
+}
+
+/** One cloth around the head and under the chin, that falls on the shoulders, and a band of the other colour at the forehead. */
+function hijab(t: Tailor, c: Colors) {
+  const cloth = (color: Lab, bones: Bones = BONE.head): Wear => ({ color, is: IS.cloth, bones, uv: ([x, y, z]) => [atan2(x, z) * 0.2, y], turn: TURN * 0.2 });
+  // Around the face: over the forehead, beside the eyes, and in under the chin.
+  const open: [number, number][] = [[0, 34], [20, 33], [36, 26], [48, 12], [56, -8], [63, -34], [70, -66]];
+  const line = (az: number) => {
+    const q = turned(az);
+    let i = 0;
+    while (i < open.length - 2 && q > open[i + 1][0]) i++;
+    return lerp(open[i][1], open[i + 1][1], clamp((q - open[i][0]) / (open[i + 1][0] - open[i][0])));
+  };
+  t.add(cap((az) => (turned(az) < 44 ? 0.013 : 0.001), t.n(44, 22), t.n(8, 4), (az) => line(az) + lerp(-5, 7, smooth(36, 48, turned(az)))), cloth(c.other));
+  t.add(cap((az, v) => 0.021 + 0.012 * smooth(0.5, 1, v) * smooth(90, 180, turned(az)), t.n(44, 22), t.n(10, 5), line), cloth(c.main));
+  // Under the chin, around the neck, and out over the shoulders and the chest.
+  const rows: Ring[] = [
+    [0.93, 0.176, 0.142, 0.008],
+    [0.925, 0.185, 0.15, 0.008],
+    [0.95, 0.184, 0.149, 0.006],
+    [0.985, 0.168, 0.138, 0.004],
+    [1.02, 0.138, 0.126, 0.006],
+    [1.048, 0.126, 0.114, 0.004],
+    [1.075, 0.133, 0.11, 0],
+    [1.1, 0.134, 0.104, -0.01],
+    // From here on it is inside the head, so that nothing opens when somebody looks up.
+    [1.14, 0.124, 0.088, -0.022],
+  ];
+  const drape = rings(rows, t.n(30, 16), 1).each((x, y, z) => {
+    const k = 1 + 0.02 * smooth(1.05, 0.95, y) * sin(atan2(x, z) * 7 + y * 40);
+    return [x * k, y - 0.05 * smooth(1.0, 0.92, y) * smooth(-0.05, 0.12, z), z * k];
+  });
+  t.add(drape, cloth(tone(c.main, -0.015), (p) => blend(BONE.chest, BONE.head, smooth(1.0, 1.1, p[1]))));
 }
 
 const HATS = new Set([1, 2, 3, 4, 14]);
@@ -998,23 +1149,6 @@ function wear(t: Tailor, look: PersonLook, c: Colors, high: High, from: number) 
       t.add(cap((az, v) => 0.024 + 0.05 * smooth(0.3, 1, v) + 0.0025 * sin(az * 0.7), t.n(40, 18), t.n(8, 4), line), { ...cloth(c.main), is: IS.print, of: PRINT.knit });
       t.add(cap((az, v) => 0.036 * (1 - smooth(0.16, 0.24, v)) + 0.003 * sin(az * 0.7), t.n(40, 18), t.n(9, 5), line), { ...cloth(c.other), is: IS.print, of: PRINT.knit });
       t.add(ball(0.052, t.n(4, 2)).rough(0.014, 0.02, 5).at(0, C + 0.33, -0.01), { color: c.other, is: IS.hair, of: HAIR.curl, bones: (p) => blend(H, BONE.hairTop, 0.7 * smooth(C + 0.28, C + 0.36, p[1])) });
-      return;
-    }
-    case 5:
-    case 6: {
-      const sun = look.wear === 6;
-      const frame = sun ? DARK : c.main;
-      const [ex, ey] = [0.086, C - 0.012];
-      for (const s of [-1, 1]) {
-        const z = 0.217;
-        const g = sun
-          ? ball([0.068, 0.05, 0.014], t.n(4, 2)).each((x, y, q) => [x, y * (y > 0 ? 0.86 : 1), q - x * x * 1.6])
-          : hoop(0.06, 0.0085, t.n(20, 10), t.n(6, 4)).tip(90).each((x, y, q) => [x, y, q - x * x * 1.2]);
-        t.add(g.turn(s * 15).at(s * ex, ey, z), hard(frame, sun ? 170 : 120));
-        const arm = tube(curve<V3>([[s * 0.142, ey + 0.012, 0.188], [s * 0.212, ey + 0.016, 0.1], [s * 0.23, ey + 0.013, 0.0], [s * 0.214, ey - 0.012, -0.045], [s * 0.19, ey - 0.04, -0.07]], t.n(6, 3)), 0.0075, t.n(5, 4));
-        t.add(arm, hard(frame, 120));
-      }
-      t.add(tube([[-0.03, ey + 0.006, 0.226], [0, ey + 0.014, 0.23], [0.03, ey + 0.006, 0.226]], 0.0075, t.n(5, 4)), hard(frame, 120));
       return;
     }
     case 7: {
@@ -1575,18 +1709,20 @@ function top(t: Tailor, look: PersonLook, c: Colors) {
       return;
     }
     case 9: {
-      t.add(shell(low(0.6), 1.0, loose(0.003), n, k), { ...plain(BONE_WHITE), ...trunk });
+      t.add(shell(low(0.6), 1.0, (y) => loose(0.003)(y) - 0.012 * smooth(0.8, 0.95, y), n, k), { ...plain(BONE_WHITE), ...trunk });
       collar(tone(BONE_WHITE, -0.05), 0.009, 1.046);
       // Open in front: the same shell with its middle left out.
       const coat = shell(low(0.57), 1.02, loose(0.03, 0.006), t.n(30, 16), k, [0.6]);
       coat.i = coat.i.filter((_, q, all) => {
-        const o = floor(q / 3) * 3;
-        const m = [0, 1, 2].reduce((sum, e) => sum + coat.p[all[o + e] * 3], 0) / 3;
-        const z = [0, 1, 2].reduce((sum, e) => sum + coat.p[all[o + e] * 3 + 2], 0) / 3;
+        // Two triangles at a time, or the edge would be a saw.
+        const o = floor(q / 6) * 6;
+        const six = [0, 1, 2, 3, 4, 5].filter((e) => o + e < all.length);
+        const m = six.reduce((sum, e) => sum + coat.p[all[o + e] * 3], 0) / six.length;
+        const z = six.reduce((sum, e) => sum + coat.p[all[o + e] * 3 + 2], 0) / six.length;
         return !(z > 0.02 && abs(m) < 0.045);
       });
       t.add(coat, { ...plain(([x, y, z]) => (y < 0.6 ? c.other : z > 0.05 && abs(x) < 0.066 ? tone(c.main, -0.06) : c.main)), ...trunk });
-      for (const s of [-1, 1]) t.add(tube(Array.from({ length: t.n(9, 5) }, (_, q): V3 => { const y = lerp(low(0.572), 1.0, q / (t.n(9, 5) - 1)); return [s * 0.052, y, girth(y)[1] + girth(y)[2] + loose(0.03, 0.006)(y) - 0.006]; }), 0.0095, t.n(5, 4)), { ...plain(tone(c.main, -0.08)), bones: trunkBones });
+      for (const s of [-1, 1]) t.add(tube(Array.from({ length: t.n(9, 5) }, (_, q): V3 => { const y = lerp(low(0.572), 1.0, q / (t.n(9, 5) - 1)); return [s * (t.near ? 0.052 : 0.061), y, girth(y)[1] + girth(y)[2] + loose(0.03, 0.006)(y) - 0.006]; }), 0.0095, t.n(5, 4)), { ...plain(tone(c.main, -0.08)), bones: trunkBones });
       sleeves(S.upper + S.fore - 0.012, 0.064, 0.044, plain(([, y]) => (y < S.shoulderY - S.upper - S.fore + 0.045 ? c.other : c.main)), 0.003, S.upper + S.fore - 0.045);
       t.add(tube(curve<V3>([[0.05, 1.0, 0.082], [0.075, 1.036, 0.02], [0.06, 1.05, -0.055], [0, 1.052, -0.08], [-0.06, 1.05, -0.055], [-0.075, 1.036, 0.02], [-0.05, 1.0, 0.082]], t.n(14, 7)), 0.019, t.n(6, 4), { flat: 1.35 }), { ...plain(c.other), bones: trunkBones });
       arms(t, c, S.upper + S.fore - 0.06);

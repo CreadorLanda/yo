@@ -29,7 +29,7 @@ let store: Store;
 let times = 0;
 const opensAgain = async () => void (store = (await import(`../data/character/store?${++times}`)) as Store);
 const settled = () => new Promise((r) => setTimeout(r, 5));
-const A = '1.s2h7k1f3t8b0o4w5n10.D9553F.F1E7D2';
+const A = '1.s2h7k1f3t8b0o4w4n10.D9553F.F1E7D2';
 const B = '1.s1h3k0f1t2b2o1w0n7.0587AC.F6D56B';
 const FACE = 'data:image/webp;base64,AAAA';
 
@@ -56,7 +56,7 @@ test('a look is a version, choices and two colours, and nothing else gets by', (
 
 test('what a newer app wrote is drawn without what is not known, and written back as it came', () => {
   // A hair, a hat and two letters that are not here yet.
-  const newer = '1.s2h222k1f3t8b0o4w99n10e4m1.D9553F.F1E7D2';
+  const newer = '1.s2h222k1f3t8b0o4w99n10x4y1.D9553F.F1E7D2';
   const it = readLook(newer);
   expect([it.hair, it.wear, it.top]).toEqual([1, 0, 8]);
   expect(writeLook(it)).toBe(newer);
@@ -67,7 +67,7 @@ test('what a newer app wrote is drawn without what is not known, and written bac
   expect(writeLook({ ...it, hair: 5 })).toBe(newer.replace('h222', 'h5'));
   // One at random over them: what is not known here stays.
   const { newer: kept } = withChoice(it, anyLook(() => 0.5));
-  expect(Object.keys(kept ?? {}).sort()).toEqual(['e', 'm']);
+  expect(Object.keys(kept ?? {}).sort()).toEqual(['x', 'y']);
   // However much somebody writes, it is a look.
   const most = `1.${[...'abcdegijlmpqruvx'].map((l) => `${l}999`).join('')}.D9553F.F1E7D2`;
   expect(isLook(most)).toBe(true);

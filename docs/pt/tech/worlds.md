@@ -229,7 +229,8 @@ Gestos: `wave`, `cheer`, `dance`, `clap`, `point`, `laugh`, `cry`, `bow`, `sleep
 O aspeto de uma pessoa é um texto curto, `look` (`sdk/world/src/look.ts`): pele, cabelo e a cor dele, cara, parte de cima, parte de baixo,
 sapatos, alguma coisa na cabeça, duas cores e um número para as costas de uma camisola. `1.s2h3k1f0t2b1o0w0n10.5B3DF5.FFB90F` é a
 versão 1, uma letra para cada parte (`s` pele, `h` cabelo, `k` a cor dele, `f` cara, `t` cima, `b` baixo, `o` sapatos, `w` o que se
-usa, `n` o número, que pode faltar) e as cores. O que não se consegue ler fica como o que uma pessoa tem quando não se diz
+usa, `n` o número, que pode faltar) e as cores. `e` (óculos), `m` (barba),
+`j` (brincos) e `c` (corpo) vieram depois e só lá estão quando não são 0: um texto sem elas quer dizer nenhum. O que não se consegue ler fica como o que uma pessoa tem quando não se diz
 nada, e nunca é um erro. Sem ele, sai do id da pessoa, para que ninguém seja igual a outro.
 
 Faz-se uma vez, no Zwo (`games/espelho`, que se abre do perfil e de "O que tenho"), e é-se esse em todos os jogos

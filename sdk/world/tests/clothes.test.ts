@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { BOTTOMS, HAIRS, readLook, SHOES, TOPS, WEARS } from '../src/look';
+import { BOTTOMS, BUILDS, HAIRS, readLook, SHOES, TOPS, WEARS } from '../src/look';
 import { hairline, IS, makeBody } from '../src/seen/body';
 import { looksAt, RAYS } from './heads';
 import { torn } from './tears';
@@ -19,6 +19,14 @@ test('whatever is worn above goes with whatever is worn below: nothing comes thr
         expect(all.reduce((x, y) => x + y), `${a.en} and ${b.en}, size ${1 - detail}: ${all.join(' ')}`).toBeLessThanOrEqual(14);
       }
 }, 120_000);
+
+test('slender, round or broad, what is worn still fits', () => {
+  for (const build of BUILDS.keys())
+    for (const [top, bottom] of [[0, 3], [1, 2], [2, 8], [6, 4], [9, 3], [11, 8], [12, 6]]) {
+      const all = torn(makeBody({ ...plain, top, bottom, build }, 1, 0.55), upTo(0.62, 0.7, 0.01), { reach: 0.13 });
+      expect(all.reduce((x, y) => x + y), `${BUILDS[build].en}, ${TOPS[top].en} and ${BOTTOMS[bottom].en}: ${all.join(' ')}`).toBeLessThanOrEqual(14);
+    }
+});
 
 test('trousers go into a boot and over a shoe', () => {
   for (const [shoes, a] of SHOES.entries())

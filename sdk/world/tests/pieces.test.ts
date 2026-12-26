@@ -4,10 +4,11 @@ import type { BufferGeometry } from 'three';
 import { expect, setDefaultTimeout, test } from 'bun:test';
 import type { BufferAttribute } from 'three';
 import { readWorld } from '../src/format';
-import { BOTTOMS, FACES, HAIRS, lookFor, readLook, SHOES, TOPS, WEARS, writeLook } from '../src/look';
+import { BEARDS, BOTTOMS, BUILDS, EARRINGS, GLASSES, FACES, HAIRS, lookFor, readLook, SHOES, TOPS, WEARS, writeLook } from '../src/look';
 import type { Chosen, Made, Option, Piece, Solid } from '../src/piece';
 import { PIECES } from '../src/pieces/index';
-import { makeBody } from '../src/seen/body';
+import { IS, makeBody } from '../src/seen/body';
+import { looksAt } from './heads';
 import { bodiesOf, ROOM, WHOLE } from '../src/seen/people';
 import { LONGER, NEAR, SMALL } from '../src/seen/things';
 import { fewer } from '../src/seen/fewer';
@@ -189,10 +190,34 @@ test('a look is written in a few letters and comes back the same', () => {
   }
 });
 
+test('what came later is said only by those who have it, and glasses are no longer in the place of a hat', () => {
+  const old = '1.s2h3k1f0t2b1o0w5n10.D9553F.F1E7D2';
+  expect(readLook(old)).toMatchObject({ glasses: 1, wear: 0 });
+  expect(writeLook(readLook(old))).toBe('1.s2h3k1f0t2b1o0w0n10e1.D9553F.F1E7D2');
+  // A text from before says nothing of a beard, whoever the rest is taken from.
+  const or = { ...readLook(''), beard: 4, build: 2 };
+  expect(readLook('1.s2h3.D9553F.F1E7D2', or)).not.toHaveProperty('beard');
+  expect(writeLook({ ...readLook(''), glasses: 2, wear: 1, beard: 0 })).toMatch(/w1e2\./);
+  // Who never chose is the same person as before, and has no beard.
+  expect(writeLook(lookFor('id7'))).toBe('1.s0h18k0f0t11b0o3w0n20.DC7533.21374E');
+  for (let k = 0; k < 300; k++) expect(lookFor(`id${k}`).beard ?? lookFor(`id${k}`).build ?? 0).toBe(0);
+});
+
+test('a beard leaves the mouth free, and a hijab the whole face', () => {
+  const mouth = [-0.03, 0, 0.03].flatMap((x) => [-0.121, -0.13].map((y) => ({ az: (Math.asin(x / 0.19) * 180) / Math.PI, el: (Math.asin(y / 0.232) * 180) / Math.PI })));
+  const eyes = [-0.086, 0.086].map((x) => ({ az: (Math.asin(x / 0.216) * 180) / Math.PI, el: 0 }));
+  const free = (more: object) => {
+    const [whole] = bodiesOf({ ...readLook(''), ...more });
+    return looksAt(whole, [...mouth, ...eyes]).every((hit) => hit?.is === IS.face);
+  };
+  for (const beard of BEARDS.keys()) expect(free({ beard }), BEARDS[beard].en).toBe(true);
+  expect(free({ wear: 17 })).toBe(true);
+});
+
 const sizeOf = (g: BufferGeometry) => [g.getAttribute('position').count, g.getIndex()!.count];
 
 test('every body fits in the room that it is given, whatever it wears, and all at once', () => {
-  const lists = { hair: HAIRS, top: TOPS, bottom: BOTTOMS, shoes: SHOES, wear: WEARS, face: FACES };
+  const lists = { hair: HAIRS, top: TOPS, bottom: BOTTOMS, shoes: SHOES, wear: WEARS, face: FACES, glasses: GLASSES, beard: BEARDS, earrings: EARRINGS, build: BUILDS };
   const plainLook = readLook('');
   for (const detail of [1, 0] as const) {
     const most = detail ? [WHOLE.points, WHOLE.corners] : [ROOM.farPoints, ROOM.farCorners];
@@ -209,7 +234,8 @@ test('every body fits in the room that it is given, whatever it wears, and all a
     const rest = largest(TOPS.flatMap((_, top) => BOTTOMS.map((_, bottom) => ({ top, bottom, shoes: 4 }))));
     const shoes = largest(SHOES.map((_, i) => ({ shoes: i })));
     const boots = of({ shoes: 4 }, 'boots');
-    for (const k of [0, 1]) expect(head[k] + rest[k] + Math.max(0, shoes[k] - boots[k]) - none[k], `${detail} ${k}`).toBeLessThanOrEqual(most[k]);
+    const more = [{ glasses: 1 }, { beard: 5 }, { earrings: 3 }].map((l) => of(l, JSON.stringify(l))).reduce((a, b) => [a[0] + b[0] - none[0], a[1] + b[1] - none[1]], [0, 0]);
+    for (const k of [0, 1]) expect(more[k] + head[k] + rest[k] + Math.max(0, shoes[k] - boots[k]) - none[k], `${detail} ${k}`).toBeLessThanOrEqual(most[k]);
   }
 }, 120_000);
 
@@ -233,7 +259,7 @@ test('a print goes round the back of somebody as it does in front, from any dist
 });
 
 test('the four sizes of whoever wears the most fit too, and nothing that somebody else sends is too much', () => {
-  for (const text of ['1.s1h11k0f0t9b8o4w3n1.0587AC.F6D56B', '1.s1h9k0f0t13b8o4w4n1.0587AC.F6D56B', '1.s1h7k0f0t8b9o6w5n1.0587AC.F6D56B', '1.s1h11k0f0t13b8o6w12n1.0587AC.F6D56B']) {
+  for (const text of ['1.s1h11k0f0t9b8o4w3n1.0587AC.F6D56B', '1.s1h9k0f0t13b8o4w4n1.0587AC.F6D56B', '1.s1h7k0f0t8b9o6w5n1.0587AC.F6D56B', '1.s1h11k0f0t13b8o6w12n1.0587AC.F6D56B', '1.s1h12k0f0t9b8o4w14n1e1m5j3c2.0587AC.F6D56B']) {
     const all = bodiesOf(readLook(text)).map(sizeOf);
     const room = [[ROOM.points, ROOM.corners], [ROOM.farPoints, ROOM.farCorners], [ROOM.midPoints, ROOM.midCorners], [ROOM.smallPoints, ROOM.smallCorners]];
     all.forEach(([p, c], i) => {

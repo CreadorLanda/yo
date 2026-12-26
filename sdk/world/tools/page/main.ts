@@ -4,7 +4,7 @@ import type { Piece } from '../../src/piece.ts';
 import { PIECES } from '../../src/pieces/index.ts';
 import { makeLight } from '../../src/seen/light.ts';
 import { makePeople } from '../../src/seen/people.ts';
-import { anyLook, readLook, writeLook, HAIRS, TOPS, BOTTOMS, SHOES, WEARS, FACES, SKINS, PAIRS, type PersonLook } from '../../src/look.ts';
+import { anyLook, readLook, writeLook, HAIRS, TOPS, BEARDS, BOTTOMS, BUILDS, EARRINGS, GLASSES, SHOES, WEARS, FACES, SKINS, PAIRS, type PersonLook } from '../../src/look.ts';
 import type { Doing, Mood, Move, Now } from '../../src/seen.ts';
 import { place } from './place.ts';
 import { makeEffects } from '../../src/seen/effects.ts';
@@ -198,7 +198,7 @@ else if (what === 'looks') {
   answer = crowd(cells, near);
 } else if (what === 'pairs') {
   // Two lists together, one down and one across: `pairs top,bottom`, `pairs hair,wear`. `--a 2,5` and `--b 0,3` choose out of them.
-  const lists = { hair: HAIRS, top: TOPS, bottom: BOTTOMS, shoes: SHOES, wear: WEARS, face: FACES } as const;
+  const lists = { hair: HAIRS, top: TOPS, bottom: BOTTOMS, shoes: SHOES, wear: WEARS, face: FACES, glasses: GLASSES, beard: BEARDS, earrings: EARRINGS, build: BUILDS, skin: SKINS } as const;
   const [a, b] = (which || 'top,bottom').split(',') as (keyof typeof lists)[];
   const some = (k: keyof typeof lists, given: string | null) => given?.split(',').map(Number) ?? lists[k].map((_, i) => i);
   const base = readLook(q.get('base') ?? '1.s3h1k0f0t0b0o1w0n10.D9553F.F6D56B');
