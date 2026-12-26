@@ -2,12 +2,14 @@ import { describe, expect, test } from 'bun:test';
 
 import type { MessageDTO } from '@/data/api/messages';
 import {
+  fetchMissed,
   isSealedBody,
   isUnopenedBody,
   mergeThread,
   reusableBody,
   sameThread,
   staleCachedIds,
+  withNewerFromDisk,
   withoutExpired,
 } from '@/data/message-sync';
 
@@ -116,4 +118,18 @@ test('isUnopenedBody is only a failed decrypt, not an envelope still to open', (
   expect(isUnopenedBody('soc1.abc')).toBe(false);
   expect(isUnopenedBody('soc1g.abc')).toBe(false);
   expect(isUnopenedBody('hello')).toBe(false);
+});
+
+test('withNewerFromDisk adds what a push stored, before what is still being sent', () => {
+  const on = [{ id: '1' }, { id: '2' }, { id: 'tmp_a' }];
+  expect(withNewerFromDisk(on, [{ id: '2' }, { id: '3' }]).map((m) => m.id)).toEqual(['1', '2', '3', 'tmp_a']);
+  // Nothing newer: the same list, so nothing is drawn again.
+  expect(withNewerFromDisk(on, [{ id: '1' }])).toBe(on);
+});
+
+test('fetchMissed walks forward and leaves no hole when it stops early', async () => {
+  const all = Array.from({ length: 9 }, (_, i) => dto(i + 1));
+  const list = async (after = 0) => all.filter((m) => m.id > after).slice(0, 3).reverse();
+  expect((await fetchMissed(list, 2, 3)).map((m) => m.id)).toEqual([3, 4, 5, 6, 7, 8, 9]);
+  expect((await fetchMissed(list, 2, 3, 2)).map((m) => m.id)).toEqual([3, 4, 5, 6, 7, 8]);
 });

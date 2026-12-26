@@ -1,0 +1,14 @@
+{
+  "$schema": "https://nitro.margelo.com/nitro.schema.json",
+  "cxxNamespace": ["zwolens"],
+  "ios": { "iosModuleName": "ZwoLens" },
+  "android": { "androidNamespace": ["zwolens"], "androidCxxLibName": "ZwoLens" },
+  "autolinking": {
+    "Lens": { "all": { "language": "c++", "implementationClassName": "HybridLens" } },
+    "LensCamera": {
+      "ios": { "language": "swift", "implementationClassName": "HybridLensCamera" },
+      "android": { "language": "kotlin", "implementationClassName": "HybridLensCamera" }
+    }
+  },
+  "ignorePaths": ["**/node_modules"]
+}

@@ -1,0 +1,17 @@
+{
+  "format": "zwo.mod",
+  "version": 1,
+  "id": "{{id}}",
+  "kind": "mod",
+  "release": "1.0.0",
+  "name": "{{name}}",
+  "about": { "pt": "Lança dados com /dado 2d6.", "en": "Rolls dice with /dice 2d6." },
+  "category": "messages",
+  "icon": "icon.png",
+  "script": { "entry": "main.js" },
+  "permissions": ["message.send"],
+  "network": [],
+  "age_rating": "4+",
+  "locales": ["pt", "en"],
+  "bot": null
+}

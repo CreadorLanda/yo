@@ -170,6 +170,45 @@ CREATE TABLE stories (
 );
 ```
 
+### Posts e reels
+
+```sql
+CREATE TABLE posts (
+  id                       UUID PRIMARY KEY,
+  author_id                UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind                     TEXT NOT NULL,                 -- post | reel
+  caption                  TEXT NOT NULL DEFAULT '',
+  visibility               TEXT NOT NULL,                 -- public | contacts | close | custom
+  allow_comments           BOOLEAN NOT NULL DEFAULT TRUE,
+  allow_anonymous_replies  BOOLEAN NOT NULL DEFAULT FALSE,
+  comments_private         BOOLEAN NOT NULL DEFAULT FALSE,
+  allow_reactions          BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at               TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE post_audience (                             -- as duas listas de um post
+  post_id  UUID NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  user_id  UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  rule     TEXT NOT NULL,                                -- allow | hide
+  PRIMARY KEY (post_id, user_id)
+);
+
+CREATE TABLE post_comments (
+  id            BIGSERIAL PRIMARY KEY,
+  post_id       UUID NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  author_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  parent_id     BIGINT REFERENCES post_comments(id) ON DELETE CASCADE,  -- um só nível de respostas
+  body          TEXT NOT NULL,                           -- 1 a 500 caracteres
+  is_anonymous  BOOLEAN NOT NULL DEFAULT FALSE,          -- author_id fica guardado e nunca é enviado
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+```
+
+`post_reactions` e `post_comment_reactions` têm uma linha por pessoa e emoji.
+Quem vê um post é uma só expressão SQL, `audience.Post` em
+`internal/platform/audience`, usada pela grelha, pelo post, pelos comentários e
+pelos ficheiros. Os slides estão em `post_media`.
+
 ### Badges
 
 ```sql
@@ -189,7 +228,38 @@ CREATE TABLE user_badges (
 );
 ```
 
+### O que os criadores fazem (#753, #754)
 
+Migrações `0130` a `0137`. Os ficheiros estão no disco, pelo seu hash (`PACKAGES_DIR`, `internal/platform/packstore`); estas tabelas dizem o que são.
+
+| Tabela | Guarda |
+|---|---|
+| `creators` | uma conta que faz coisas: um handle, um nome, faltas. À parte da conta, que nada de público de um criador diz qual é |
+| `creators_invited` | quem pode tornar-se um enquanto isso não é para toda a gente |
+| `creator_computers`, `creator_logins` | linhas de comandos com sessão (só o hash do token), e as que pedem para entrar, durante dez minutos |
+| `creations` | cada criação: de quem é, que versão está na galeria, como se mostra, e quantas pessoas lhe disseram que sim. Uma linha sem criador é um jogo da equipa |
+| `creation_versions`, `creation_files` | o que foi enviado: estado, manifesto, avisos, selo, e o hash de cada ficheiro. Sem referência a `creations`, porque o que só se experimenta ainda não é de ninguém. `state_at` é desde quando está nesse estado, por um trigger, e é daí que se conta o que se deita fora passado um tempo |
+| `creation_uploads`, `creation_upload_files`, `creation_sessions` | o que vem a caminho, e as pastas abertas num telemóvel, durante um dia |
+| `creation_off`, `creation_off_seq` | o que nenhum telemóvel corre mais, e o número dessa lista. Fica quando um criador sai |
+| `creator_answers` | o que um criador escreveu à equipa, sobre uma criação, uma versão ou a conta, e a resposta. Desaparece um ano depois da resposta, ou com a conta |
+| `creation_favorites`, `creation_blocks`, `creator_blocks`, `creation_reports` | o que alguém marcou, escondeu ou contou à equipa. Uma denúncia fica quando a criação se foi com a conta do criador |
+| `creation_testers`, `creation_invites`, `creation_runs`, `creation_errors`, `creation_feedback` | testes: quem disse que sim a um, e como correu. Um erro de uma versão da galeria não diz nada de quem foi |
+| `creation_scores` | o melhor resultado de uma pessoa num quadro, por conversa e no total |
+| `creation_saves` | o progresso. A pessoa e o jogo são hashes com chave e os dados vão cifrados, com chaves feitas a partir de `MESSAGE_KEY` |
+| `creator_names_gone` | hashes dos handles e ids de quem saiu, escritos por triggers quando uma linha se vai. Mais ninguém fica com eles |
+| `chat_shared`, `chat_shared_last` | as entradas seladas que os mods de uma conversa partilham, e o último número dado em cada uma |
+
+**Não há nenhuma tabela de quem tem o quê.** O número em `creations.users` sobe uma vez por pessoa em 30 dias, por um hash com chave que vive no Redis. O que nomeia uma pessoa é o que ela própria fez: um favorito, uma denúncia, um resultado num quadro, um sim a um teste.
+
+Uma versão de uma criação é `public`, uma espera em `review` e uma está com quem testa, seguras por índices únicos parciais façam dois pedidos o que fizerem ao mesmo tempo. O que segura mais de uma coisa pega nelas por esta ordem: o criador, a criação, as versões, o número da lista do que está desligado.
+
+O que o tempo leva (`creators.Sweeper`): pedidos de entrada, envios, sessões e convites que acabaram; testes ao fim de 90 dias; os ficheiros de uma versão que não é das últimas dez, e ao fim de 30 dias os do que foi recusado, retirado ou acabou (180 para o que foi desligado); como correu, ao fim de 90 dias, erros ao fim de 180, comentários e denúncias fechadas ao fim de um ano, progresso em que ninguém tocou em dois anos; e depois cada ficheiro no disco de que nenhuma linha fala. `chat_shared` sai ao fim de 180 dias (`retention`).
+
+**À mesa** (`0138`, `0139`). Um jogo numa página joga-se nas mesas do módulo `play`, onde `play_tables.game` é
+`web:<id>`. `web_build`, `web_name` e `web_seats` são aquilo com que a mesa começou: uma versão nova não muda nada a quem está a jogar, e os
+ficheiros dessa versão ficam enquanto houver uma mesa aberta com ela. `web_channel` está vazio na galeria e nos jogos da equipa, é `beta` numa
+versão em teste e `dev` numa que está num computador, e `web_by` é quem a faz. `play_people.watching` é quem veio só
+ver, e a quem não se dá um lugar que fique livre.
 
 ---
 
@@ -203,6 +273,8 @@ CREATE TABLE user_badges (
 | `presence:{user_id}`     | string   | 60 s   | Online / heartbeat                       |
 | `typing:{chat_id}`       | set      | 5 s    | Utilizadores a escrever                  |
 | `rl:{ip}:{action}`       | counter  | janela | Rate limit                               |
+| `mark:yes:{hash}`        | string   | 30 dias | Alguém disse que sim a uma criação, para contar uma vez. O hash tem chave e não diz nem quem nem o quê |
+| `count:{o quê}:{quem}`   | counter  | janela | O que criadores, quem testa e mods podem fazer num espaço de tempo |
 
 ### Streams (filas)
 

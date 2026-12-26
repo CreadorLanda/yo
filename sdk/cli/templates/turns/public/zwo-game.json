@@ -1,0 +1,19 @@
+{
+  "format": "zwo.game",
+  "version": 1,
+  "id": "{{id}}",
+  "release": "1.0.0",
+  "name": "{{name}}",
+  "about": { "pt": "Semeia, e fica com o que apanhares.", "en": "Sow, and keep what you catch." },
+  "category": "puzzle",
+  "icon": "icon.webp",
+  "entry": "index.html",
+  "engine": "web",
+  "orientation": "any",
+  "cover": "cover.webp",
+  "players": { "min": 1, "max": 2 },
+  "permissions": ["profile.basic", "rooms", "storage"],
+  "network": [],
+  "age_rating": "4+",
+  "locales": ["pt", "en"]
+}

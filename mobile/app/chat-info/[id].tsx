@@ -1,6 +1,7 @@
 import { BotBadge } from '@/components/bots/bot-badge';
 import { ChatBotsSection } from '@/components/bots/chat-bots-section';
 import { MomentGrid } from '@/components/profile/moment-grid';
+import { PostGrid } from '@/components/profile/post-grid';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { Avatar } from '@/components/ui/avatar';
@@ -41,6 +42,7 @@ import {
   setGroupMemberRole,
   type GroupDTO,
 } from '@/data/api/groups';
+import { identityForUsername } from '@/data/api/keys';
 import { GroupPickerSheet } from '@/components/chat/group-picker-sheet';
 import { ForwardPicker } from '@/components/chat/forward-picker';
 import { ProfileShareSheet } from '@/components/profile/profile-share-sheet';
@@ -90,7 +92,6 @@ import { refreshGroup, useGroup } from '@/data/group-store';
 import { clearMediaCache, formatBytes, mediaCacheSize } from '@/data/media-cache';
 import { mapApiMessage } from '@/data/message-map';
 import { type ChatPreview, type Message } from '@/data/mock';
-import { getGameBridge } from '@/data/game-bridge';
 import { displayChatName } from '@/data/chat-identity';
 import { block, blockedAmong, refreshBlocks, useBlocked } from '@/data/block-store';
 import { blockedGroupNoticeKey } from '@/data/group-membership-policy';
@@ -368,7 +369,13 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
         const local = await getIdentityPublic();
         if (!local || cancelled) return;
         const session = await loadSession(apiChat.peer_user_id!);
-        const digits = safetyNumber(local, session?.peerIdentityPublic);
+        // No session right after their identity changed, which is when the
+        // number is looked for: the one they publish now, then.
+        const theirs =
+          session?.peerIdentityPublic ??
+          (apiChat.peer_username ? (await identityForUsername(apiChat.peer_username)).identity_key : undefined);
+        if (!theirs) return;
+        const digits = safetyNumber(local, theirs);
         if (!cancelled) setSafetyDigits(digits);
       } catch {
         /* keys not ready */
@@ -377,7 +384,7 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
     return () => {
       cancelled = true;
     };
-  }, [apiChat?.peer_user_id]);
+  }, [apiChat?.peer_user_id, apiChat?.peer_username]);
 
   // Measured from disk rather than guessed from the message count, which
   // bore no relation to what media was actually cached.
@@ -950,19 +957,7 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
             label={t('game.row')}
             subtitle={t('game.row_hint')}
             colors={colors}
-            onPress={() => router.push(`/chat/${chat.id}?game=1`)}
-          />
-          <Divider colors={colors} />
-          <Row
-            icon="bowling-ball-outline"
-            label={t('bowling.row')}
-            subtitle={t('bowling.row_hint')}
-            colors={colors}
-            onPress={() =>
-              // The match runs on the chat's messages: straight to the lane when
-              // that chat is open underneath, through it otherwise.
-              router.push(getGameBridge(chat.id) ? `/games/bowling?chat=${chat.id}` : `/chat/${chat.id}?game=bowling`)
-            }
+            onPress={() => router.push('/play')}
           />
           <Divider colors={colors} />
           <Row
@@ -1001,10 +996,13 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
           </Section>
         ) : null}
 
-        {/* Their moments, as far as they let me see them. Drawn only when
-            there is at least one. */}
+        {/* Their posts and moments, as far as they let me see them. Each is
+            drawn only when there is at least one. */}
         {!isGroup && apiChat?.peer_user_id && !apiChat.peer_is_bot ? (
-          <MomentGrid author={apiChat.peer_user_id} />
+          <>
+            <PostGrid author={apiChat.peer_user_id} />
+            <MomentGrid author={apiChat.peer_user_id} />
+          </>
         ) : null}
 
         {/* Media preview */}
@@ -1091,6 +1089,14 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
             }
             colors={colors}
             onPress={showSafetyNumber}
+          />
+          <Divider colors={colors} />
+          <Row
+            icon="logo-whatsapp"
+            label={t('wa_import.row')}
+            subtitle={t('wa_import.chat_row_hint')}
+            colors={colors}
+            onPress={() => router.push(`/whatsapp-import?chat=${id}`)}
           />
           <Divider colors={colors} />
           <Row

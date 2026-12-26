@@ -182,9 +182,12 @@ POST /api/stickers/export
 ### How it works
 
 - While a message is being written, the sender's device reads the first link's page and shows a card above the composer: thumbnail, site, title and description. The **X** sends the message without it.
-- The card travels **inside the end-to-end encrypted message**, next to the text. The server never learns the message had a link, and the receiver never fetches the page to draw the card.
+- The card travels **inside the end-to-end encrypted message**, next to the text. The server never learns which link it is, and the receiver never fetches the page to draw the card. When the card is added after sending, the server can tell that the message has a link, but not which one.
 - The thumbnail is shrunk on the sender's device to a small JPEG (at most 32 KB) and sent as a data URI.
-- A send never waits for a page: if the card is still loading, the message goes without it.
+- A send never waits for a page. If the card is still being made, the message goes at once and says so, and everyone sees a placeholder where the card will be. The sender's device finishes the card and puts it in the message; the placeholder becomes the card without anyone being notified again and without the message showing as edited.
+- When the page has no card, the sender's device says that too and the placeholder goes. It also goes on its own 20 seconds after the message was sent. A card that arrives later still shows.
+- A card that could not be added (no connection, app closed) is added the next time the sender opens the chat, within 24 hours of the message.
+- The receiver keeps the words it already read and takes only the card, and only when the card is for the link in those words. Changing what a message says is an edit, and shows as one.
 - No card is built in chats with **Confirm before opening links**, since reading the page would be opening it. Editing a message keeps its card while the link stays in the text.
 - Tapping the card opens the link in the in-app browser (see the in-app browser, #348); on Android the page starts loading on press-in.
 
@@ -203,6 +206,18 @@ A text message without a card is the text itself. With a card, the plaintext sea
 ```
 
 A receiving device checks the card before showing it: only `http(s)` URLs, a title is required, lengths are capped, and the image must be a small inline JPEG, PNG or WebP. Notifications, the chat list, reports and bots read only `text`.
+
+A message whose card is on the way carries `wait` in place of `preview`:
+
+```json
+{"zl1": {"text": "see https://example.com", "wait": 1}}
+```
+
+The same message with its card is sealed again and sent to `PUT /chats/:id/messages/:message_id/card` (see [`api.md`](../tech/api.md)). An app from before this shows the text first and the card when it comes.
+
+### In channels
+
+Channel posts are not end-to-end encrypted, so the card is stored on the post. It is still made by the author's device: neither the server nor the followers read the page. The thumbnail is uploaded like the channel's other pictures, and a card never names a picture on another site. Editing the link of a post makes a new card, and a card shows only while its link is the one in the text.
 
 ---
 
@@ -264,6 +279,27 @@ There is no *Forward* for what would arrive empty or was not meant to leave:
 messages with a view limit (not even their caption, which is not copied either), deleted messages, files
 still being sent, and locations, contacts, polls, events, games, nudges and
 winks. In a selection, those stay and the rest go.
+
+### Sending From Another App
+
+*Send to… › ZwoSocial*, in any other app, opens a list like the *Forward* one,
+with what was shared at the top and a field for a caption or a message. Up to
+five chats and the story can be ticked together.
+
+- **Chats:** photos, videos, documents, text and links, up to 30 files. Each
+  file is uploaded once, whatever the number of chats, and goes end-to-end
+  encrypted like any other. The limit is the chat's own, 25 MB: a longer video
+  is made smaller first, a larger document is named and stays behind.
+- **Story:** opens the story editor with up to 6 photos and videos, 3 of them
+  videos, or with the text. Nothing is published before it is confirmed there.
+- **Stickers:** when every file can be one, the list also offers to make
+  stickers of them.
+- **A conversation exported from WhatsApp** opens its import instead.
+- A chat request not yet accepted, and a group that does not take that kind of
+  message, are shown and cannot be ticked.
+
+On an iPhone this works for a file opened or copied to ZwoSocial from the share
+sheet. See [the app's documentation](../tech/mobile-rn.md#receiving-from-other-apps).
 
 ---
 
@@ -384,3 +420,25 @@ The tray has a GIF tab between emojis and stickers.
 - **Links from elsewhere are never loaded.** Only the provider's own file addresses, over https. A link to another place would tell its owner the reader's network address, so it stays as text. The same goes for photos, videos, voice notes, stickers and documents: a file inside a message is only ever asked of our own server. An app from before this shows the link as text too.
 - **Reduced motion.** With it on, a GIF stands still until it is opened.
 - A GIF from the search cannot be forwarded to a story, which would be a copy.
+
+---
+
+## 16. Group Events (#336)
+
+"+" → Event, in a group. An event has a name, a day and time in a time zone, how long it lasts, whether it repeats (every day, week or month), a reminder, a place, a description, and a call: the group's own, or a link.
+
+- **The card** shows when it is on the reader's clock, how many said *Going*, *Maybe* and *No*, and the reader's own answer. A second tap takes the answer back. Whoever makes the event is going.
+- **From 5 minutes before** it starts until it ends, the card says so and has a button into the call.
+- **Reminders** go to whoever said *Going* or *Maybe*: one before it starts, if the event has one, and one when it starts. They are entries in the Activity tab too.
+- **Without a network**, an event waits in the outbox like a text, and an answer shows at once and is sent later, also after the app is closed.
+- **Your calendar.** Tapping the card gives *Add to my calendar* (the phone's own form, filled in; the app does not read the calendar) and *Share as a file*, an `.ics` made on the phone with everything in it.
+- **A calendar link.** *Settings → Events in your calendar* gives a private address that Google Calendar, Apple Calendar or Outlook can follow. It can be changed or turned off, which ends the old one.
+- Deleting the message for everyone cancels the event. An answer is for all the times a repeating event happens. A forwarded event is a copy: it can go into a calendar, but nobody counts its answers.
+
+### What the server knows
+
+The event is a message like any other, end-to-end encrypted: its name, place, description and link are never readable by the server. Next to the message the app sends in the clear only what reminders need: start, end, time zone, how it repeats and how long before to remind. The server also keeps who answered what, to count and to remind.
+
+That is why a reminder says "An event starts in 30 min" with the group's name, and an entry from the calendar link says "ZwoSocial event": the server has nothing more to say. The `.ics` made on the phone does have the name.
+
+Others in the group get the numbers, not who answered what.

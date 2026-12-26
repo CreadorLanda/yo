@@ -38,6 +38,8 @@ import {
   useStoriesLoading,
 } from '@/data/story-store';
 import { useZoomFrom } from '@/hooks/use-zoom-from';
+import { TabTitle, useTabRoom } from '@/components/ui/tab-title';
+import { tabScrolled } from '@/data/tab-scroll';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
@@ -71,6 +73,7 @@ export default function StoriesScreen() {
   const fresh = useMemo(() => others.filter((s) => !s.isViewed), [others]);
   const seen = useMemo(() => others.filter((s) => s.isViewed), [others]);
 
+  const room = useTabRoom();
   return (
     <View style={styles.scene}>
       <View style={[styles.safe, { backgroundColor: canvas }]}>
@@ -81,6 +84,8 @@ export default function StoriesScreen() {
           columnWrapperStyle={styles.gridRow}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.list}
+          onScroll={(e) => tabScrolled('stories', e.nativeEvent.contentOffset.y)}
+          scrollEventThrottle={32}
           refreshing={loading}
           onRefresh={() => {
             refreshStories().catch(() => {});
@@ -88,6 +93,7 @@ export default function StoriesScreen() {
           }}
           ListHeaderComponent={
             <View style={styles.headerBlock}>
+              <TabTitle title={t('tabs.stories')} />
               {/* Pulse header */}
               <Animated.View entering={FadeInDown.duration(420).springify()}>
                 <View style={styles.pulseHead}>
@@ -221,6 +227,7 @@ export default function StoriesScreen() {
           }}
           style={({ pressed }) => [
             styles.fab,
+            { bottom: room + Spacing.lg },
             {
               backgroundColor: colors.primary,
             },
@@ -644,8 +651,7 @@ const styles = StyleSheet.create({
   collabBadgeText: { ...Typography.micro, fontSize: 10, lineHeight: 12, fontWeight: '700' },
   safe: { flex: 1 },
   list: {
-    paddingBottom: 110,
-    paddingTop: Spacing.sm,
+    paddingBottom: 200,
   },
   headerBlock: {
     paddingBottom: Spacing.md,

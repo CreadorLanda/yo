@@ -1,0 +1,53 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "noUnusedParameters": false,
+    "jsx": "react-jsx",
+    "lib": [
+      "ES2023",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "types": [],
+    "verbatimModuleSyntax": false,
+    "noUnusedLocals": true,
+    "paths": {
+      "canvaskit-wasm": [
+        "../node_modules/canvaskit-wasm"
+      ],
+      "@/data/creations/seal": [
+        "./shims/seal.d.ts"
+      ],
+      "@/data/play-theme": [
+        "./shims/play-theme.d.ts"
+      ],
+      "@/data/mock": [
+        "./shims/mock.d.ts"
+      ],
+      "@/*": [
+        "../../../mobile/*"
+      ],
+      "react-native": [
+        "./shims/react-native.ts"
+      ],
+      "three": [
+        "../../world/node_modules/@types/three"
+      ],
+      "three/*": [
+        "../../world/node_modules/@types/three/*"
+      ],
+      "three/addons/*": [
+        "../../world/node_modules/@types/three/examples/jsm/*"
+      ],
+      "@zwosocial/games": [
+        "../../games/src/index.ts"
+      ]
+    }
+  },
+  "include": [
+    "."
+  ],
+  "exclude": [
+    "mod-phone"
+  ]
+}

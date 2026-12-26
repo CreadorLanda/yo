@@ -1,0 +1,59 @@
+---
+description: 'Um jogo corre numa página com os seus ficheiros e mais nada. O que funciona, o que não funciona, o que usar em vez disso, e como falar com um servidor teu.'
+title: O que a página pode fazer
+---
+
+# O que a página pode fazer
+
+Um jogo corre numa página fechada: tem os seus ficheiros, e mais nada. É por isso que as pessoas abrem um jogo de quem não conhecem sem terem de pensar nisso, e é por isso que há tão pouco para lhes perguntar.
+
+O Studio fecha a página com as mesmas regras da app, por isso o que lá funciona funciona no telemóvel. O que não passa aparece na consola.
+
+## O que funciona
+
+WebGL e WebGL 2, WebAssembly (a partir do Chrome 97 e do iOS 16), workers, som depois de um toque, letras e imagens da tua pasta, comandos e teclados, e `fetch` dos teus próprios ficheiros.
+
+## O que não funciona, e o que fazer
+
+| | Em vez disso |
+|---|---|
+| `localStorage`, cookies, IndexedDB | `zwo.storage` |
+| Scripts, letras, imagens de outro site | Copia os ficheiros para a tua pasta, se a licença deixar |
+| `eval`, `new Function` | Quase todas as bibliotecas têm uma versão sem isso. O `zwo check` diz onde está |
+| Páginas dentro da página (`<iframe>`), janelas, links para fora | Nada. Um jogo não leva as pessoas para outro sítio |
+| Formulários para um servidor, pagamentos, anúncios | Nada. [As regras](../rules.mdx) também não os deixam |
+| `alert`, `confirm`, `prompt` | Desenha os teus: dentro da app pareciam a app a falar |
+| Inclinar o telemóvel, a área de transferência, Bluetooth | Nada |
+| Câmara, microfone, posição | Nada, num jogo. [Um mod](../mods/phone.mdx) pode pedir uma foto, uma gravação, uma posição |
+| Memória partilhada e threads de WebAssembly | Exporta sem threads. No Godot e no Unity, as nossas ferramentas tratam disso |
+| Google Analytics e parecidos | [Os erros dos teus testadores e como corre](../testers.mdx), e quantas pessoas o usam, vêm de nós |
+
+## Um servidor teu
+
+Pede `network`, e diz com quem falas:
+
+```json
+"permissions": ["network"],
+"network": ["api.example.com"]
+```
+
+{/* with: export {}; */}
+
+```ts
+const resposta = await fetch('https://api.example.com/levels');
+const niveis: unknown = await resposta.json();
+```
+
+- Só `https://` e `wss://`, até 10 nomes, escritos um a um: nada de `*.example.com`.
+- O teu servidor tem de deixar entrar a página: `Access-Control-Allow-Origin: *`. A página de um jogo não tem endereço próprio.
+- As pessoas leem os nomes antes de jogar. Um nome novo passa outra vez [pela revisão](../publishing.mdx).
+- Diz na descrição o que vai para lá. Nunca envies o que alguém escreve, nem quem é, sem o dizeres.
+- Escreve o jogo de maneira que abra sem rede: é assim que muita gente o vai abrir.
+
+Para jogar com amigos não precisas de servidor: é para isso que há [salas](together.mdx).
+
+## Telemóveis velhos
+
+Os telemóveis mais velhos que correm o Zwo têm a web view do **Chrome 83** ou do **Safari 15.1**. Lá uma página fechada não corre WebAssembly, por isso o que é feito com ele (um mundo 3D de `@zwosocial/world`, Godot, Unity) precisa do **Chrome 97** ou do **iOS 16**: um mundo diz à pessoa o que atualizar. O `zwo dev` e o `zwo build` escrevem JavaScript para esses, mas não trazem o que o próprio browser não tem: `Array.prototype.at`, `structuredClone` e `replaceAll` são de depois. O Studio corre no teu Chrome, que é novo, por isso experimenta o jogo também num telemóvel barato.
+
+**A seguir:** [pô-lo a correr nesse telemóvel](performance.mdx).

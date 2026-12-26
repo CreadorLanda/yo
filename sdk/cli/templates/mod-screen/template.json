@@ -1,0 +1,6 @@
+{
+  "kind": "mod",
+  "title": { "pt": "Um ecrã para o grupo", "en": "A page for the group" },
+  "about": { "pt": "Contas do grupo: quem pagou, quem deve, igual em todos os telemóveis.", "en": "The money of a group: who paid, who owes, the same on every phone." },
+  "order": 3
+}

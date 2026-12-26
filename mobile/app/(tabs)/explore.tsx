@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import Animated, { FadeInDown, FadeInRight } from 'react-native-reanimated';
 
+import { GalleryDoor } from '@/components/gallery/gallery-door';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FollowButton, formatCount } from '@/components/ui/follow-button';
 import { DRAG_AWAY } from '@/components/ui/keyboard-away';
@@ -23,6 +24,8 @@ import { Radii, Shadows, Spacing, Typography } from '@/constants/theme';
 import { useCurrentUser } from '@/data/auth-store';
 import { bootstrapChannels, useChannels } from '@/data/channel-store';
 import { CHANNEL_CATEGORIES, type Channel, type ChannelCategory } from '@/data/mock';
+import { TabTitle, useTabRoom } from '@/components/ui/tab-title';
+import { tabScrolled } from '@/data/tab-scroll';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
@@ -81,6 +84,7 @@ export default function DiscoverScreen() {
     [channels, featured],
   );
 
+  const room = useTabRoom();
   return (
     <View style={styles.scene}>
       <View style={[styles.container, { backgroundColor: canvas }]}>
@@ -95,15 +99,14 @@ export default function DiscoverScreen() {
           )}
           contentContainerStyle={[styles.list, channels.length === 0 && styles.emptyList]}
           showsVerticalScrollIndicator={false}
+          onScroll={(e) => tabScrolled('explore', e.nativeEvent.contentOffset.y)}
+          scrollEventThrottle={32}
           keyboardShouldPersistTaps="handled"
           ListHeaderComponent={
             <View style={styles.headerBlock}>
               {/* Title */}
               <Animated.View entering={FadeInDown.duration(380)} style={styles.titleBlock}>
-                <Text style={[styles.kicker, { color: colors.primary }]}>
-                  {t('discover.explore_vibe')}
-                </Text>
-                <Text style={[styles.title, { color: colors.text }]}>{t('discover.title')}</Text>
+                <TabTitle title={t('tabs.discover')} inset={0} />
                 <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
                   {t('discover.subtitle')}
                 </Text>
@@ -204,6 +207,7 @@ export default function DiscoverScreen() {
                 </View>
                 <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
               </Pressable>
+              {query || category !== 'all' ? null : <GalleryDoor title={t('gallery.title')} body={t('gallery.door_body')} />}
 
               {/* Featured hero */}
               {featured ? (
@@ -258,6 +262,7 @@ export default function DiscoverScreen() {
           }}
           style={({ pressed }) => [
             styles.fab,
+            { bottom: room + Spacing.lg },
             {
               backgroundColor: colors.primary,
             },
@@ -441,19 +446,12 @@ const styles = StyleSheet.create({
   botsHint: { ...Typography.caption },
   scene: { flex: 1 },
   container: { flex: 1 },
-  list: { paddingBottom: Spacing.xxxl, paddingHorizontal: Spacing.xl, gap: Spacing.md },
+  list: { paddingBottom: 180, paddingHorizontal: Spacing.lg, gap: Spacing.md },
   // Only grows the list; the horizontal padding stays on `list` so an empty
   // filter result keeps the header's margins instead of snapping to the edges.
   emptyList: { flexGrow: 1 },
   headerBlock: { gap: Spacing.md, paddingBottom: Spacing.sm },
-  titleBlock: { gap: 4, paddingTop: Spacing.sm },
-  kicker: {
-    ...Typography.micro,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-  },
-  title: { ...Typography.h1, letterSpacing: -0.5 },
+  titleBlock: { gap: 0 },
   subtitle: { ...Typography.body, lineHeight: 21 },
   searchField: {
     flexDirection: 'row',

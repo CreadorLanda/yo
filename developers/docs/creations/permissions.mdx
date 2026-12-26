@@ -1,0 +1,87 @@
+---
+description: 'Everything a creation can ask for, what the person reads, when they are asked, and how to ask so that they say yes.'
+title: Permissions
+---
+
+# Permissions
+
+A creation begins with nothing: it opens, it draws, and it knows nobody. Whatever else it needs is in `permissions`, in its manifest, and a person says yes or no.
+
+```json
+"permissions": ["message.send", "chat.effects"]
+```
+
+## All of them
+
+{/* made: permissions. Change it in the code, and run "bun run gen:made". */}
+
+| Permission | For | What the person reads | When they are asked |
+|---|---|---|---|
+| `profile.basic` | games, mods | **Know your name, and see your picture and your character.** As you chose them for it. Never your number. | On installing, or on the first opening |
+| `storage` | games | **Keep your progress.** Only what you do here. Wipe it whenever you want. | Never: it is only said |
+| `storage.local` | mods | **Keep things on this phone.** In a space of its own, which you can empty. | Never: it is only said |
+| `share` | games | **Put a card in the chat.** You are the one who sends it, each time. | Every time |
+| `rooms` | games | **Play with other people.** Before you join, you see with whom. | When it first joins a room |
+| `leaderboard` | games | **Put your results on the boards of the game.** People in the chat you play from always see them. So do people you already chat with one to one, and you change that in Who sees me in rankings. | On installing, or on the first opening |
+| `network` | games, mods | **Talk to the internet.** With api.example.com. What it knows of you can go there. | On installing, or on the first opening, and it is off until the person turns it on |
+| `chat.context` | mods | **Know the name of the chat and of who is in it.** It does not read what is written there. | The first time in each chat |
+| `message.send` | mods | **Send messages for you.** They carry its name, so everybody knows. | The first time in each chat |
+| `message.selected` | mods | **See the message you touch.** Only that one, and only when you pick it there. | Their own touch is the answer |
+| `message.compose` | mods | **See what you write before you send it.** It can change your words. It does not see what is already in the chat. | On installing, or on the first opening, and it is off until the person turns it on |
+| `chat.effects` | mods | **Make effects and sounds in the chat.** They last a moment and do not cover what you read. | On installing, or on the first opening |
+| `app.screens` | mods | **Have screens of its own in the app.** You open them, from the list of mods. | On installing, or on the first opening |
+| `media.camera` | mods | **Ask you for a photo.** You take it, each time. It sees nothing else of the camera. | Every time |
+| `media.mic` | mods | **Ask you for a recording.** You record it, each time. It hears nothing else. | Every time |
+| `location` | mods | **Ask you where you are.** Once, when you say yes. It does not follow you. | Every time |
+
+{/* made ends */}
+
+Themes and filters ask for nothing.
+
+## What the person sees
+
+**Before the first time**, one page of the app: the name, who made it, the age it is for, and what it will be able to do, in the words of the table. What is off until they turn it on is set apart. They touch the button, and it opens.
+
+**When the time comes**, a small sheet over what they are doing: "In this chat, it wants to: send messages for you". The first time in each chat, or each time, as the table says.
+
+**Afterwards**, everything can be changed, in **What I have**. So a yes of yesterday can be a no today.
+
+## What nobody can ask for
+
+- **Reading a chat.** `chat.read` does not exist, and the check refuses it. What there is: [the one message that a person touches](mods/command.mdx#an-action-on-a-message).
+- **The contacts, the number, the list of chats, the files of the phone.** Not even with the person's yes.
+- **The camera or the microphone left on.** One photo, one recording, that the person makes.
+
+## How to get a yes
+
+1. **Ask for less.** Each line on that page is a reason to go away. The commonest mistake is `network` for something that could be in the package.
+2. **Ask at the right moment.** What is asked when it is needed gets a yes: the camera, after touching "Take a photo". Never when opening.
+3. **Say why, before.** One line beside the button: "To put your face on the kite".
+4. **Go on without it.** A no gives you an error or `null`, and never a closed app. Show the rest, and leave the button there for whoever changes their mind.
+
+```tsx
+import type { Chat } from '@zwosocial/mod/chat';
+import { Button, t, toast } from '@zwosocial/mod/ui';
+
+const Invite = ({ here }: { here: Chat }) => (
+  <Button
+    icon="send"
+    label={t({ pt: 'Enviar o convite', en: 'Send the invite' })}
+    onPress={async () => {
+      try {
+        await here.send(t({ pt: 'Funge no sábado?', en: 'Funge on Saturday?' }));
+      } catch {
+        toast(t({ pt: 'Sem o teu sim, fica contigo.', en: 'Without your yes, it stays with you.' }));
+      }
+    }}
+  />
+);
+```
+
+Try the no: [in a test](mods/testing.mdx) with `denied`, and in the Studio in the tab **The mod**, under **What the person allowed**.
+
+## When a new version asks for more
+
+It stays aside until the person sees what is new and says yes, and until then they go on with the one they have. And [a person of the team looks at it](publishing.mdx) before. Take out what you no longer use: that never waits for anybody.
+
+**Next:** [publish it](publishing.mdx).

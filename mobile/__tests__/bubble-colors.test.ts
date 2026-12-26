@@ -27,13 +27,12 @@ const contrast = (a: RGB, b: RGB) => {
   return (x + 0.05) / (y + 0.05);
 };
 
-/** The pack's own values, and the store's smoke, read from the source: the store needs the app. */
+/** The pack's own values, and the smoke of a true black, read from the source. */
 const packs = await Bun.file('data/theme-packs.ts').text();
-const store = await Bun.file('data/theme-store.ts').text();
 const liquid = packs.slice(packs.indexOf("bubbleMine: 'rgba(103"), packs.indexOf('unreadBadge', packs.indexOf("bubbleMine: 'rgba(91")));
 const [dark, light] = [liquid.slice(0, liquid.indexOf('light: {')), liquid.slice(liquid.indexOf('light: {'))];
 const value = (src: string, key: string) => new RegExp(`${key}: '([^']+)'`).exec(src)![1];
-const smoke = /bubble: '([^']+)'/.exec(store)![1];
+const smoke = /LIQUID_SMOKE = \{ bubble: '([^']+)'/.exec(packs)![1];
 
 /** The palest and the darkest the flow gets behind a bubble. */
 const DARK_GROUND: RGB[] = [[11, 9, 20], [150, 110, 255]];

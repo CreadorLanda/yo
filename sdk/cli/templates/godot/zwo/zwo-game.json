@@ -1,0 +1,20 @@
+{
+  "format": "zwo.game",
+  "version": 1,
+  "id": "{{id}}",
+  "release": "1.0.0",
+  "name": "{{name}}",
+  "about": { "pt": "Chega primeiro ao fim dos montes.", "en": "Be first at the end of the hills." },
+  "category": "racing",
+  "icon": "icon.webp",
+  "entry": "index.html",
+  "engine": "godot",
+  "orientation": "any",
+  "cover": "cover.webp",
+  "players": { "min": 1, "max": 8 },
+  "leaderboards": [{ "id": "time", "name": { "pt": "Melhor tempo", "en": "Best time" }, "order": "asc", "unit": "ms", "min": 10000, "max": 600000 }],
+  "permissions": ["profile.basic", "rooms", "storage", "share", "leaderboard"],
+  "network": [],
+  "age_rating": "4+",
+  "locales": ["pt", "en"]
+}

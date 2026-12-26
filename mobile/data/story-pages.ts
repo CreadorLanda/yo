@@ -36,7 +36,7 @@ export function landing(stories: readonly Told[], run: StoryRun, left: Record<st
  * can grow or shrink before it without anything on the glass moving. Null when
  * that one is no longer in the list.
  */
-export function placesFor(runs: readonly StoryRun[], at: { key: string; place: number }): number[] | null {
+export function placesFor(runs: readonly { key: string }[], at: { key: string; place: number }): number[] | null {
   const here = runs.findIndex((r) => r.key === at.key);
   return here < 0 ? null : runs.map((_, i) => at.place + i - here);
 }

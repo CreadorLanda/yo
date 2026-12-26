@@ -13,6 +13,8 @@ import (
 // fakeStore keeps posts in memory. `owned` is what OwnedMedia answers, which
 // is the part every publishing rule turns on.
 type fakeStore struct {
+	social
+	last     newPost
 	owned    map[uuid.UUID]string
 	posts    map[uuid.UUID]row
 	slides   map[uuid.UUID][]uuid.UUID
@@ -43,11 +45,24 @@ func (f *fakeStore) OwnedMedia(_ context.Context, _ uuid.UUID, ids []uuid.UUID) 
 	return out, nil
 }
 
-func (f *fakeStore) Insert(_ context.Context, author uuid.UUID, kind Kind, caption string, vis Visibility, mediaIDs []uuid.UUID) (uuid.UUID, error) {
+func (f *fakeStore) Insert(_ context.Context, author uuid.UUID, p newPost) (uuid.UUID, error) {
 	id := uuid.New()
-	f.posts[id] = row{ID: id, AuthorID: author, Kind: string(kind), Caption: caption, Visibility: string(vis)}
-	f.slides[id] = mediaIDs
+	f.last = p
+	f.posts[id] = row{ID: id, AuthorID: author, Kind: string(p.Kind), Caption: p.Caption, Visibility: string(p.Visibility), Policy: p.Policy}
+	f.slides[id] = p.Media
 	return id, nil
+}
+
+func (f *fakeStore) SetPolicy(context.Context, uuid.UUID, uuid.UUID, PolicyRequest) error {
+	return pgx.ErrNoRows
+}
+
+func (f *fakeStore) ReactionsFor(context.Context, []uuid.UUID, uuid.UUID) (map[uuid.UUID]left, error) {
+	return nil, nil
+}
+
+func (f *fakeStore) CommentCounts(context.Context, []uuid.UUID, uuid.UUID) (map[uuid.UUID]int, error) {
+	return nil, nil
 }
 
 func (f *fakeStore) Get(_ context.Context, id, _ uuid.UUID) (row, error) {
@@ -130,9 +145,12 @@ func TestCreateRejects(t *testing.T) {
 		want error
 	}{
 		{"unknown kind", CreateRequest{Kind: "story", MediaIDs: []uuid.UUID{image}}, ErrInvalidKind},
-		// 'close' is a story audience with no list behind it; a permanent
-		// post must not accept an audience that shows it to nobody.
-		{"close audience", CreateRequest{Kind: KindPost, Visibility: "close", MediaIDs: []uuid.UUID{image}}, ErrInvalidVis},
+		{"unknown audience", CreateRequest{Kind: KindPost, Visibility: "friends", MediaIDs: []uuid.UUID{image}}, ErrInvalidVis},
+		{"only these people, and none", CreateRequest{Kind: KindPost, Visibility: VisCustom, MediaIDs: []uuid.UUID{image}}, ErrInvalidAudience},
+		// Dropping the list would show it to every contact.
+		{"a list without only these people", CreateRequest{
+			Kind: KindPost, OnlyShareWith: []uuid.UUID{uuid.New()}, MediaIDs: []uuid.UUID{image},
+		}, ErrInvalidAudience},
 		{"no media", CreateRequest{Kind: KindPost}, ErrNeedMedia},
 		{"too many slides", CreateRequest{Kind: KindPost, MediaIDs: eleven}, ErrTooManyMedia},
 		{"same slide twice", CreateRequest{Kind: KindPost, MediaIDs: []uuid.UUID{image, image}}, ErrDuplicateMedia},
@@ -155,6 +173,29 @@ func TestCreateRejects(t *testing.T) {
 	}
 	if len(f.posts) != 0 {
 		t.Fatalf("%d rejected posts were stored", len(f.posts))
+	}
+}
+
+// What a request leaves out takes the default, so an app from before these
+// settings publishes as it always did.
+func TestCreateDefaults(t *testing.T) {
+	f := newFake()
+	svc := &Service{repo: f}
+	yes, no := true, false
+	for _, tc := range []struct {
+		name string
+		req  PolicyRequest
+		want Policy
+	}{
+		{"nothing said", PolicyRequest{}, Policy{AllowComments: true, AllowReactions: true}},
+		{"all said", PolicyRequest{&no, &yes, &yes, &no}, Policy{AllowAnonymousReplies: true, CommentsPrivate: true}},
+	} {
+		post, err := svc.Create(context.Background(), uuid.New(), CreateRequest{
+			Kind: KindPost, MediaIDs: []uuid.UUID{f.media("image")}, PolicyRequest: tc.req,
+		})
+		if err != nil || f.last.Policy != tc.want || post.Policy != tc.want {
+			t.Errorf("%s: %+v %v, want %+v", tc.name, post.Policy, err, tc.want)
+		}
 	}
 }
 

@@ -20,7 +20,8 @@ export type BotDTO = {
   verified: boolean;
   /** The kind of badge. Absent on servers before badges: read `verified`. */
   verification?: Verification;
-  owner_id: string;
+  /** Only its owner is told whose it is. */
+  owner_id?: string;
   created_at: string;
   /** A suspended bot cannot sign in (#343). `rate_limit` is the owner's to lift. */
   suspended?: boolean;

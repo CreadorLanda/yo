@@ -12,7 +12,7 @@ const DARK = '#050609';
  */
 export function storyRoute(os: string, zoom: string | undefined) {
   const base = { headerShown: false, gestureEnabled: false } as const;
-  if (os === 'android') {
+  if (os === 'android' || (os === 'web' && zoom)) {
     return {
       ...base,
       presentation: 'transparentModal' as const,

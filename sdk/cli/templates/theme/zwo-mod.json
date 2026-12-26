@@ -1,0 +1,17 @@
+{
+  "format": "zwo.mod",
+  "version": 1,
+  "id": "{{id}}",
+  "kind": "theme",
+  "release": "1.0.0",
+  "name": "{{name}}",
+  "about": { "pt": "A sombra de uma mangueira, de dia e de noite.", "en": "The shade of a mango tree, by day and by night." },
+  "category": "colorful",
+  "icon": "icon.png",
+  "theme": "resources/theme.yo.json",
+  "permissions": [],
+  "network": [],
+  "age_rating": "4+",
+  "locales": ["pt", "en"],
+  "bot": null
+}

@@ -20,7 +20,7 @@ type Controller struct {
 }
 
 func NewController(svc *Service, cfg config.Config) *Controller {
-	return &Controller{svc: svc, devCodes: cfg.DevCodes}
+	return &Controller{svc: svc, devCodes: cfg.Env == "dev" && cfg.DevCodes}
 }
 
 func (c *Controller) PostStart(ctx *gin.Context) {

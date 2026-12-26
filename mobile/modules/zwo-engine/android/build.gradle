@@ -1,0 +1,43 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+apply from: '../nitrogen/generated/android/ZwoEngine+autolinking.gradle'
+
+group = 'app.zwosocial'
+version = '1.0.0'
+
+def architectures() {
+  def value = rootProject.properties.get('reactNativeArchitectures')
+  return value ? value.split(',') : ['armeabi-v7a', 'x86', 'x86_64', 'arm64-v8a']
+}
+
+android {
+  namespace "expo.modules.zwoengine"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+    externalNativeBuild {
+      cmake {
+        cppFlags '-frtti -fexceptions -fstack-protector-all'
+        arguments '-DANDROID_STL=c++_shared', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
+        abiFilters(*architectures())
+      }
+    }
+  }
+  externalNativeBuild {
+    cmake { path 'CMakeLists.txt' }
+  }
+  buildFeatures {
+    prefab true
+  }
+  packagingOptions {
+    excludes = ['**/libc++_shared.so', '**/libfbjni.so', '**/libjsi.so', '**/libreactnative.so', '**/libNitroModules.so', '**/libhermes.so', 'META-INF/**']
+  }
+}
+
+dependencies {
+  implementation 'com.facebook.react:react-native:+'
+  implementation project(':react-native-nitro-modules')
+}

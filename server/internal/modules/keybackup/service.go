@@ -23,6 +23,11 @@ var (
 	ErrBadToken      = errors.New("keybackup: bad write token")
 	// ErrWiped: that was the last attempt, and the backup is gone.
 	ErrWiped = errors.New("keybackup: wiped after too many attempts")
+	// ErrPinRequired / ErrInvalidPin / ErrPinLocked are the account PIN
+	// refusals for destroying or replacing a backup.
+	ErrPinRequired = errors.New("pin_required")
+	ErrInvalidPin  = errors.New("invalid_pin")
+	ErrPinLocked   = errors.New("pin_locked")
 )
 
 // MaxBlobBytes bounds the sealed keys: sessions and group keys for thousands

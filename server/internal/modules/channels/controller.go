@@ -330,7 +330,7 @@ func writeErr(ctx *gin.Context, err error) {
 		errors.Is(err, ErrInvalidGame), errors.Is(err, ErrInvalidParent),
 		errors.Is(err, ErrInvalidEmoji), errors.Is(err, ErrTooManyReactions),
 		errors.Is(err, ErrInvalidRole), errors.Is(err, ErrCannotDemote),
-		errors.Is(err, ErrSelfRole):
+		errors.Is(err, ErrSelfRole), errors.Is(err, ErrInvalidCard):
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	default:
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "internal_error"})
@@ -417,6 +417,25 @@ func (c *Controller) PatchPost(ctx *gin.Context) {
 	}
 	if err := c.svc.EditPost(ctx.Request.Context(), postID,
 		middleware.UserIDFrom(ctx), req.Text); err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.Status(http.StatusNoContent)
+}
+
+// PutPostCard — PUT /channel-posts/:postId/link-preview
+func (c *Controller) PutPostCard(ctx *gin.Context) {
+	postID, err := uuid.Parse(ctx.Param("postId"))
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_id"})
+		return
+	}
+	var card LinkCard
+	if err := ctx.ShouldBindJSON(&card); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_payload"})
+		return
+	}
+	if err := c.svc.SetPostCard(ctx.Request.Context(), postID, middleware.UserIDFrom(ctx), card); err != nil {
 		writeErr(ctx, err)
 		return
 	}

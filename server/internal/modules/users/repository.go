@@ -36,7 +36,7 @@ const userColumns = `id, username, display_name,
 	username_public, created_at, email, (email_verified_at IS NOT NULL) AS email_verified,
 	last_seen_visibility, photo_visibility, read_receipts,
 	ghost_mode, ghost_mode_started_at, ghost_mode_expires_at,
-	ghost_mode_last_activated_at, story_mention_reshare,
+	ghost_mode_last_activated_at, story_mention_reshare, COALESCE(look, '') AS look, look_turn,
 	-- A bot's badge is kept on its bots row; a person's here.
 	COALESCE((SELECT b.verification FROM bots b WHERE b.user_id = users.id), users.verification) AS verification`
 
@@ -53,7 +53,7 @@ func scanUserAt(row pgx.Row, now time.Time) (*User, error) {
 		&u.Email, &u.EmailVerified,
 		&u.LastSeenVisibility, &u.PhotoVisibility, &u.ReadReceipts,
 		&u.GhostMode, &u.GhostModeStartedAt, &u.GhostModeExpiresAt,
-		&u.GhostModeLastActivatedAt, &u.StoryMentionReshare, &u.Verification,
+		&u.GhostModeLastActivatedAt, &u.StoryMentionReshare, &u.Look, &u.LookTurn, &u.Verification,
 	); err != nil {
 		return nil, err
 	}
@@ -127,16 +127,40 @@ func (r *Repository) Patch(ctx context.Context, id uuid.UUID, p PatchRequest) (*
 	if p.StoryMentionReshare != nil {
 		add("story_mention_reshare", *p.StoryMentionReshare)
 	}
+	if p.Look != nil {
+		var look any
+		if *p.Look != "" {
+			look = *p.Look
+		}
+		add("look", look)
+		if p.LookTurn != nil {
+			add("look_turn", *p.LookTurn)
+		} else {
+			setters = append(setters, "look_turn = look_turn + 1")
+		}
+	}
 	if len(setters) == 0 {
 		return r.ByID(ctx, id)
 	}
 	setters = append(setters, "updated_at = NOW()")
 	args = append(args, id)
-	q := fmt.Sprintf(
-		`UPDATE users SET %s WHERE id = $%d RETURNING %s`,
-		strings.Join(setters, ", "), len(args), userColumns,
-	)
-	return scanUser(r.db.QueryRow(ctx, q, args...))
+	where := fmt.Sprintf("id = $%d", len(args))
+	if p.LookTurn != nil {
+		args = append(args, *p.LookTurn)
+		where += fmt.Sprintf(" AND look_turn < $%d", len(args))
+	}
+	u, err := scanUser(r.db.QueryRow(ctx, fmt.Sprintf(
+		`UPDATE users SET %s WHERE %s RETURNING %s`,
+		strings.Join(setters, ", "), where, userColumns,
+	), args...))
+	if p.LookTurn == nil || !IsNoRows(err) {
+		return u, err
+	}
+	// The account is gone, or another phone took that turn.
+	if u, err = r.ByID(ctx, id); err != nil {
+		return nil, err
+	}
+	return nil, &OlderLook{Look: u.Look, Turn: u.LookTurn}
 }
 
 // KeepAvatarMedia takes an uploaded photo off the relay deadline, so it stays

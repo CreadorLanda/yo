@@ -1,0 +1,147 @@
+---
+description: 'A race, coins against the clock, the last one standing: rounds, lives, teams and a podium, chosen in the editor with no code, and what each one writes in the file.'
+title: Who wins, with no code
+---
+
+# Who wins, with no code
+
+A world becomes a game when somebody can win. That is one choice in the editor. With it come the count, the clock, the rounds, the winner said on every screen and the podium.
+
+Press **World** at the top of the Studio, and then **Rules**, or the key **4**.
+
+<Shot name="world-rules" alt="The editor with the panel Rules open beside an island full of coins. It says: It is won by who has more of moedas. Each round lasts 90 s, after a count of 3. Who falls comes back at the last checkpoint. Who falls in the water swims. At the end the first three go up on the podium." />
+
+The game is written there as somebody would say it. What is in violet can be another thing: click it. The phones change at once, and begin another round.
+
+## Begin from a game that is whole
+
+| You want | Type | The world is in |
+|---|---|---|
+| An obstacle course in the sky. The first at the finish wins | `npx zwo new world-course` | `src/percurso.world.json` |
+| Coins against the clock. Who has more wins | `npx zwo new world-coins` | `src/moedas.world.json` |
+| Eight buggies on a road. The first at the finish wins | `npx zwo new world-race` | `src/corrida.world.json` |
+| A village to be in with friends. Nobody wins, until you say who | `npx zwo new world-village` | `src/aldeia.world.json` |
+
+`npx zwo new my-island` gives the island of [the first page](first.mdx), in `src/ilha.world.json`: it is a race to the finish. `npx zwo new world-empty` gives a beach with nothing on it, in `src/mundo.world.json`.
+
+Already have a project? At the bottom of the editor, click the name of the world, and **New world**: the same ones are there.
+
+<Shot name="world-begins" alt="The window New world, with small pictures. Under Empty: Flat, Beach and Hills. Under A game already, for you to make your own: Island, Obstacle course, Coins, Race and Village." />
+
+## Who wins
+
+A world with no rules shows four games to begin with. Choose one.
+
+<Shot name="world-rules-none" alt="The village with the panel Rules, which has four choices: Race, Collecting, Last one standing and Holding on." />
+
+| It is won by | In the file | The world needs |
+|---|---|---|
+| who gets to the finish first | `"wins": { "who": "first" }` | the piece **Finish**, or a thing with **Is the finish** |
+| who has more | `"wins": { "who": "most", "of": "moedas" }` | things that give it. A coin gives `moedas` |
+| who has less | `"wins": { "who": "fewest", "of": "moedas" }` | the same |
+| the last one standing | `"wins": { "who": "last" }` | somewhere to fall: water, the sky, or a thing that **Hurts** |
+| who goes longest without falling | `"wins": { "who": "longest" }` | the same. On an island, change also the water: see below |
+| nobody | `"wins": { "who": "nobody" }` | nothing. There are rounds, and that is all |
+
+When something is missing, the editor says so at the bottom, and `npx zwo check` does too: *Who arrives first wins, and there is nowhere to arrive.*
+
+**What counts is one thing only.** A coin gives `moedas`, a gem `joias`, a star `estrelas`. If coins are what counts, a star is worth nothing until its card says that it gives `moedas`, and how many. The editor sees it, and does it with one click.
+
+## The other sentences
+
+| In the panel | In the file | If you say nothing |
+|---|---|---|
+| Each round lasts **120 s** | `"round": { "lasts": 120 }` | 120 s. With the last one standing, and with nobody, it goes on until it is decided, which is `0` |
+| after a count of **3** | `"round": { "count": 3 }` | 3, and nobody walks before it ends. From 0 to 10 |
+| It takes **2** people to begin | `"round": { "least": 2 }` | 1. Up to 8 |
+| and the next one comes **7 s** after the end | `"round": { "rest": 7 }` | 7 s |
+| Each person has **3** lives | `"lives": { "n": 3 }` | nobody is out for falling. With the last one standing, one life |
+| Who falls comes back **at the last checkpoint** | `"back": { "to": "check" }` | that. The other is `"start"`, at the beginning |
+| Who falls in the water **loses a life**, or **goes back** | `"water": { "is": "fall" }` | with lives, or the last one standing, that. With the others they swim, which is `"swim"` |
+| There are two teams, **coral** and **sea** | `"teams": { "colors": ["coral", "sea"] }` | each one for themselves |
+| At the end the first three **are only said** | `"podium": false` | they go up on the podium |
+
+What goes together in `round` is in one line: `"round": { "lasts": 90, "least": 2 }`.
+
+<Shot name="world-rules-more" alt="The panel Rules with two more sentences: Each person has 3 lives. With none, they wait for the next round. There are two teams, coral and sea. What each one has counts for theirs." />
+
+- **Lives.** Falling and being hurt take one. A **Heart** gives one back. Who has none left watches the others until the next round.
+- **Teams.** The kit makes them, as even as it can, and dresses each person in the colour of theirs. What everybody in a team has is added up, also what somebody gave before leaving. In who goes longest, it is what each one has on average, so that a large team does not win for being large.
+- **Two who have as much** share the place.
+- **Who comes in the middle** plays at once. With lives, with the last one standing and with who goes longest, they watch until the next round.
+- **In each round** the coins are there again, the doors are shut, and cars, balls and crates are back in their places.
+
+## The file
+
+It is one part of the world file, beside `things`. This turns the island into coins against the clock:
+
+```json title="src/ilha.world.json" project="coins-first" called="Coin run"
+"rules": {
+  "wins": { "who": "most", "of": "moedas" },
+  "round": { "lasts": 60 }
+}
+```
+
+The code of the game stays as `zwo new` wrote it, and says nothing about winning:
+
+```ts title="src/main.ts" project="coins-first"
+import { open } from '@zwosocial/world';
+import ilha from './ilha.world.json';
+
+await open(ilha, { together: true });
+```
+
+## Three games to try
+
+**A race where the sea sends you back.** On the island, *who gets to the finish first*, and *Who falls in the water* **goes back**.
+
+```json
+"rules": { "wins": { "who": "first" }, "water": { "is": "fall" } }
+```
+
+**Three lives over the lava.** Put a wide thing under a course, give it **Hurts**, and scatter one or two hearts.
+
+```json
+"rules": { "wins": { "who": "last" }, "lives": { "n": 3 } }
+```
+
+**Two teams, one minute.** Four people make it good, so wait for them.
+
+```json
+"rules": {
+  "wins": { "who": "most", "of": "moedas" },
+  "round": { "lasts": 60, "least": 4 },
+  "teams": { "colors": ["sun", "night"] }
+}
+```
+
+## A test of it
+
+The people of a test play by the same rules. `npx zwo test` runs this in a moment:
+
+```ts title="tests/ilha.test.ts" project="coins-first"
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { play } from '@zwosocial/world/testing';
+
+test('who takes a coin wins over who takes none', async () => {
+  const { phones: [yara, kiala], until, wait } = await play('src/main.ts', ['Yara', 'Kiala'], { lang: 'en' });
+  const round = yara.world.rounds();
+  await until(() => round.state === 'playing', 20, 'The count');
+
+  const [coin] = yara.world.all('coin');
+  yara.me.put(coin.at);
+  await until(() => yara.get('moedas') === 1, 5, 'The coin');
+
+  await until(() => round.state === 'over', 90, 'The end');
+  await wait(1); // What one phone knows reaches the other a moment later.
+  assert.ok(yara.read.some((words) => words.startsWith('You won')));
+  assert.ok(kiala.read.some((words) => words.startsWith('Yara won')));
+});
+```
+
+## When you want more than this
+
+What happens at the beginning of a round, points that mean something else, a winner of your own: that is a few lines of code, on top of these rules and not in their place. `world.rounds()` is the round that you made here. [Rounds, in code](rounds.mdx).
+
+**Next:** [what things do](doing.mdx).

@@ -168,6 +168,8 @@ export const PlayColors = {
   goldInk: '#1B1026',
   /** The shadow a pulled cloth throws on what it covers. */
   clothShade: '#0E0A18',
+  /** Of each seat, the same that a game gets for it (sdk/games/src/colors.ts): the face on the strip and the piece in the game are of one person. */
+  seats: ['#7856E5', '#FE9E0E', '#599EFE', '#F85102', '#139987', '#E864C5', '#41CE84', '#A3503A'],
   /** What cards are printed on, and pale letters on cloth. */
   cardPaper: '#FFFCF6',
   /** The dark that Maka's knot, the black pieces and the outlines share. */
@@ -252,6 +254,31 @@ export const CameraColors = {
 } as const;
 
 /**
+ * What an effect of the camera draws over a video (data/effect-sheets). One
+ * look in every theme: it is part of the video, and whoever watches may have
+ * another. The words are on grounds of their own, since what is behind them
+ * can be anything.
+ */
+export const EffectColors = {
+  line: Palette.neutral[0],
+  /** A stop still to come, and the ground of its label. */
+  ground: 'rgba(11,11,16,0.72)',
+  onGround: Palette.neutral[0],
+  /** A stop that was answered, and the ring it stops in. */
+  lit: Palette.brand[600],
+  onLit: Palette.neutral[0],
+  ring: Palette.brand[400],
+  answer: Palette.neutral[0],
+  onAnswer: Palette.neutral[900],
+  card: 'rgba(11,11,16,0.82)',
+  cardTitle: Palette.brand[300],
+  cardLabel: Palette.neutral[300],
+  shadow: 'rgba(0,0,0,0.45)',
+  /** Over the video while an answer comes out. The server darkens to the same. */
+  shade: '#000000',
+} as const;
+
+/**
  * Verification badges. Each kind keeps one look in every theme — a badge
  * that changed colour with the theme would stop being recognisable, which is
  * the whole job of a badge. Same hues as the admin panel.
@@ -263,6 +290,30 @@ export const BadgeHues = {
   brand: { from: '#F59E0B', to: '#FCD34D', rim: '#FFF1B8', ink: '#2A1D00' },
   institution: { from: '#0FA37F', to: '#2DD4BF', rim: '#B5F5E3', ink: '#04302A' },
   official: { from: '#7C5CFF', to: '#A391FF', rim: '#38BDF8', ink: '#FFFFFF' },
+} as const;
+
+/**
+ * The cards that introduce the app and what is new in it (components/intro).
+ * Each card has a colour of its own, the same in every theme, like a badge:
+ * `from` is also the ground of its button, with `ink` on it at 4.5:1 or more.
+ */
+export const IntroHues = {
+  hello: { from: Palette.brand[600], to: Palette.brand[400], ink: Palette.neutral[0] },
+  private: { from: '#0A7C60', to: '#2DD4BF', ink: Palette.neutral[0] },
+  stories: { from: '#CF2068', to: '#FF9A62', ink: Palette.neutral[0] },
+  play: { from: '#FFB90F', to: '#FFE08A', ink: '#1B1026' },
+  safe: { from: '#1D5FE0', to: '#38BDF8', ink: Palette.neutral[0] },
+  layout: { from: '#8B35D6', to: '#FF7AC6', ink: Palette.neutral[0] },
+  gif: { from: '#BF3F0B', to: '#FFB26B', ink: Palette.neutral[0] },
+  seals: { from: '#1F6BEB', to: BadgeHues.verified.to, ink: Palette.neutral[0] },
+} as const;
+
+/** The little pictures drawn on those cards: a sky and its light, two hills, a figure. */
+export const IntroPictures = {
+  dusk: { sky: '#5B3DF5', glow: '#FF8F6B', sun: '#FFE1A8', far: '#7A2F8F', near: '#3A1D5C' },
+  sea: { sky: '#0EA5E9', glow: '#BDF0FF', sun: '#FFFFFF', far: '#1287B8', near: '#0B4F78' },
+  field: { sky: '#FFC94D', glow: '#FFF0C2', sun: '#FF7A45', far: '#3FA66B', near: '#1F6B4A' },
+  person: { sky: '#FF6FA5', glow: '#FFD0E2', skin: '#6E3A20', hair: '#1B1026', cloth: '#FFB90F' },
 } as const;
 
 /**
@@ -311,11 +362,15 @@ export const Radii = {
  * negative, which system faces need at display sizes to stop looking loose.
  */
 export const Typography = {
+  /** The name of a tab, at the top of it: the first thing that is seen. */
+  title: { fontSize: 34, lineHeight: 41, fontWeight: '800' as const, letterSpacing: -0.9 },
   display: { fontSize: 30, lineHeight: 36, fontWeight: '700' as const, letterSpacing: -0.6 },
   h1: { fontSize: 26, lineHeight: 32, fontWeight: '700' as const, letterSpacing: -0.5 },
   h2: { fontSize: 21, lineHeight: 26, fontWeight: '700' as const, letterSpacing: -0.3 },
   h3: { fontSize: 17, lineHeight: 22, fontWeight: '600' as const, letterSpacing: -0.2 },
   body: { fontSize: 16, lineHeight: 22, fontWeight: '400' as const },
+  /** Who a row is about. */
+  name: { fontSize: 17, lineHeight: 22, fontWeight: '700' as const, letterSpacing: -0.2 },
   bodyStrong: { fontSize: 16, lineHeight: 22, fontWeight: '600' as const },
   /** Secondary lines in rows: message previews, settings values. */
   callout: { fontSize: 15, lineHeight: 20, fontWeight: '400' as const },
@@ -334,15 +389,17 @@ export const Sizes = {
   /** Primary buttons and single-line text fields. */
   control: 52,
   /** Avatar in a conversation or contact list row. */
-  listAvatar: 52,
+  listAvatar: 56,
   /** Avatar in a screen header. */
-  headerAvatar: 36,
+  headerAvatar: 44,
   /** Bottom navigation bar, excluding the home-indicator inset. */
   tabBar: 64,
 } as const;
 
 /** Elevation, kept soft: product UI should separate layers, not float them. */
 export const Shadows = {
+  /** What floats over a list: wide and soft, so that it stands off the page and draws no edge. */
+  float: { boxShadow: '0px 6px 24px rgba(16, 18, 32, 0.14), 0px 1px 3px rgba(16, 18, 32, 0.08)' },
   sm: {
     shadowColor: '#000',
     shadowOpacity: 0.06,

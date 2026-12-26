@@ -30,8 +30,8 @@ chave E2EE.
 
 | Tipo               | Duração                  | Para quê                                     |
 |--------------------|--------------------------|----------------------------------------------|
-| Identity key       | Longa, por dispositivo   | Fixa a identidade do dispositivo             |
-| Signed pre-key     | Enviada por dispositivo  | Permite abrir sessão contigo offline         |
+| Identity key       | Longa, por dispositivo   | X25519 para o DH, mais uma chave Ed25519 que assina a SPK. Publicada como `identity_key` = X25519 \|\| Ed25519. Esta chave Ed25519 não é a da galeria (#753). |
+| Signed pre-key     | Enviada por dispositivo  | Permite abrir sessão contigo offline. O iniciador recusa o handshake se a assinatura Ed25519 não verificar. |
 | One-time pre-keys  | Em lote, uso único       | Consumidas ao abrir sessão                   |
 | Chave de grupo     | Por grupo e época        | Distribuição em leque após troca emparelhada |
 
@@ -68,7 +68,8 @@ telemóvel novo abra as mensagens antigas.
   isso uma cópia da base de dados não tem a parte nem forma de testar um PIN.
 - **O selo.** `HKDF-SHA256(pin_key ‖ server_key)` é a chave de uma secretbox
   sobre a identidade, a pre-key assinada, as one-time keys, todas as sessões
-  diretas e todas as chaves de grupo. O servidor guarda só os bytes selados.
+  diretas, todas as chaves de grupo e a chave de cada conversa importada. O
+  servidor guarda só os bytes selados.
 - **Tentativas contadas.** Três PINs errados não custam nada; a partir daí cada
   um espera mais (1 h, 6 h, 24 h, 3 d e depois 7 d). O décimo PIN errado
   seguido apaga a cópia. A espera é verificada antes do PIN, e a contagem é
@@ -82,6 +83,38 @@ telemóvel novo abra as mensagens antigas.
 - **Contra o que não protege:** quem tiver a base de dados e o
   `KEY_BACKUP_SECRET` pode testar o milhão de PINs fora do servidor. Perder ou
   mudar o `KEY_BACKUP_SECRET` torna todas as cópias impossíveis de abrir.
+
+### Conversas importadas do WhatsApp
+
+É possível trazer uma conversa exportada do WhatsApp (#771). A exportação é lida
+no telemóvel; o servidor recebe uma cópia selada, para que perder o telemóvel não
+seja perder a conversa.
+
+- **Uma chave por importação**, 32 bytes aleatórios, criada no telemóvel. Fica lá
+  e só viaja dentro da [cópia das chaves com PIN](#cópia-das-chaves-com-pin). Sem
+  essa cópia, a importação só abre neste telemóvel, e o ecrã de importação
+  indica-o.
+- **O texto** é repartido, comprimido e selado com XSalsa20-Poly1305. Cada parte
+  leva o id da importação e o seu lugar: se o servidor trocar ou reordenar as
+  partes, a cópia não abre. Quem está na conversa, o nome e as datas ficam num
+  cabeçalho selado.
+- **As fotografias, os áudios e os documentos** são cifrados um a um, como
+  qualquer ficheiro de uma conversa, com uma chave própria que só está escrita nas
+  partes seladas.
+- **O que o servidor continua a ver:** que uma conta tem uma importação e quando
+  foi feita, quantas partes e ficheiros tem, os tamanhos, e que ficheiros são seus.
+- **Só quem importa a vê.** Mais ninguém na conversa recebe as mensagens
+  importadas.
+
+Antes de as mensagens importadas aparecerem numa conversa a dois, é perguntado à
+outra pessoa se a conversa é dela. Num grupo, é pedida a autorização de um admin;
+um admin que importa não pede a ninguém. O pedido é uma mensagem normal, cifrada
+ponta a ponta (`import_request`), com até oito linhas da conversa, que num grupo
+todos os membros podem ler; os nomes que quem importa usa no WhatsApp não vão nele. A resposta, sim ou não, fica
+no servidor em claro, como um voto de sondagem sem o texto. A regra é cumprida
+pela app de quem importa, e não pelo servidor, que não consegue ler uma importação
+nem, por isso, saber para que serve: uma app modificada poderia mostrar ao seu
+dono uma importação que ninguém confirmou. Mostrá-la-ia apenas ao seu dono.
 
 ### O que esta construção não te dá
 
@@ -184,6 +217,7 @@ modelo de ameaças estão em [decisions/0002](../../decisions/0002-bots-and-e2ee
 Dizemos em voz alta para ninguém ser apanhado de surpresa:
 
 - **Metadados.** O servidor vê quem fala com quem e quando. Mitigações estilo sealed-sender estão no seguimento.
+- **Quando é um evento de grupo.** O início, o fim, o fuso horário, a repetição, o lembrete e a resposta de cada pessoa vão às claras, para o servidor poder lembrar (#336). De que se trata o evento vai cifrado.
 - **Média das chamadas de grupo.** As chamadas de grupo ainda não usam E2EE do LiveKit. O SFU pode aceder ao áudio e vídeo; a app agora avisa disso no ecrã da chamada.
 - **Um dispositivo comprometido enquanto desbloqueado.** Quem tem o telefone desbloqueado pode ler tudo; SQLCipher não defende disso.
 - **Dados em repouso no servidor.** Tokens push estão em texto simples. O `MESSAGE_KEY` do servidor é um segredo de ambiente, não uma chave gerida por KMS/Vault, e o servidor consegue ler dados protegidos apenas por ela. A encriptação de disco do host e os backups cifrados não foram verificados.

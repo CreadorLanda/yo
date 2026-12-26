@@ -1,0 +1,103 @@
+---
+description: 'Um tipo de mensagem teu: o que leva, como se desenha e o que acontece em cada telemóvel quando chega.'
+title: Uma mensagem
+---
+
+# Uma mensagem tua
+
+Um mod pode juntar à conversa um tipo de mensagem novo. És tu que dizes o que ela leva, como se desenha, e o que lê quem não tem o mod.
+
+```sh
+npx zwo new mod-message
+```
+
+Põe isto em `src/main.tsx`:
+
+```tsx title="src/main.tsx" project="invite" called="Convites"
+import { chat, messages } from '@zwosocial/mod/chat';
+import { effects, Icon, Name, Row, t, Text, View } from '@zwosocial/mod/ui';
+
+/** O que viaja dentro da mensagem. */
+type Convite = { what: string };
+
+messages.defineType<Convite>('invite', {
+  // Como se vê, para quem tem o mod.
+  render: ({ data, from, mine }) => (
+    <Row style={{ gap: 12 }}>
+      <Icon name="restaurant" size={28} color="primary" />
+      <View style={{ flex: 1 }}>
+        <Text weight="bold">{data.what}</Text>
+        <Text kind="caption">{mine ? t({ pt: 'Convidaste toda a gente', en: 'You invited everybody' }) : <><Name of={from} /> {t({ pt: 'convida-te', en: 'invites you' })}</>}</Text>
+      </View>
+    </Row>
+  ),
+  // O que lê quem não o tem.
+  words: ({ what }) => ({ pt: `Convite: ${what}`, en: `You are invited: ${what}` }),
+  // Uma vez em cada telemóvel, quando chega.
+  onReceive: ({ mine }) => {
+    if (!mine) effects.confetti();
+  },
+});
+
+// /convite funge no sábado
+chat.commands.register('convite', { about: { pt: 'Convida a conversa', en: 'Invites the chat' } }, ({ chat: here, text }) =>
+  here.send({ type: 'invite', data: { what: text.trim() || 'Funge' } satisfies Convite }),
+);
+```
+
+Pede duas coisas, e di-lo em `public/zwo-mod.json`:
+
+```json title="public/zwo-mod.json" project="invite"
+"permissions": ["message.send", "chat.effects"]
+```
+
+Grava, e escreve `/convite funge no sábado` num dos telemóveis do Studio.
+
+<Phone name="invite" alt="Uma conversa com uma mensagem que tem um ícone, as palavras “Funge no sábado” a negrito e “Yara convida-te” por baixo. No fundo diz “via Convites”.">Quem não tem o mod lê “Convite: Funge no sábado”, e ao lado do nome dele está “Instalar”</Phone>
+
+## O que é cada parte
+
+| | |
+|---|---|
+| `data` | Tudo o que o JSON sabe dizer, até 16 KB. Vai cifrado dentro da mensagem, e depois já não muda |
+| `render` | Corre no telemóvel de cada pessoa, no tema e na língua dela. Recebe `data`, `from`, `mine`, `at` e `id` |
+| `words` | O que se lê na notificação, na lista de conversas, e por quem não tem o mod. Sem isto, lê-se o nome do mod |
+| `onReceive` | Corre uma vez em cada telemóvel, quando a mensagem chega e a conversa está aberta, também no de quem a enviou. É o sítio para um efeito, um som ou um toque |
+
+Uma mensagem volta a desenhar-se sempre que muda alguma coisa que ela usa: o tema, a língua, um estado seu (`useState`) ou [algo que a conversa partilha](shared.mdx). Por isso pode estar viva: uma votação que vai contando, um tabuleiro onde se joga.
+
+## Os dados vêm de outro telemóvel
+
+O que está em `data` foi escrito pelo mod de outra pessoa, e um telemóvel mexido pode enviar o que quiser. Olha para o que veio antes de o usares, como fazes com o que chega de uma rede:
+
+```tsx
+import { messages } from '@zwosocial/mod/chat';
+import { Text } from '@zwosocial/mod/ui';
+
+messages.defineType<{ stars: number }>('nota', {
+  render: ({ data }) => {
+    const stars = Math.min(5, Math.max(0, Math.round(Number(data.stars) || 0)));
+    return <Text>{'★'.repeat(stars) + '☆'.repeat(5 - stars)}</Text>;
+  },
+  words: ({ stars }) => `${stars}/5`,
+});
+```
+
+Se `render` falhar, a mensagem mostra as palavras, e a consola diz onde foi.
+
+## De quem é o nome
+
+`<Name of={from} />` escreve o nome de alguém, sozinho ou dentro de um `Text`. É a app que o escreve, por isso está certo mesmo quando o teu mod não pode saber quem é: `from.name` fica vazio até a pessoa dizer que sim a `chat.context`. Se só queres mostrar um nome, usa `Name`, e não pedes nada.
+
+## Quando a mudares, mais tarde
+
+Uma mensagem enviada na semana passada tem os dados da semana passada. Continua a saber ler a forma antiga quando deres uma nova a `data`. Se tirares um tipo, as mensagens antigas desse tipo voltam a ser só palavras.
+
+## Números
+
+- Até 12 tipos em cada mod. Um nome tem até 32 letras: `a-z`, `0-9`, `-` e `_`.
+- Um mod só envia nos 15 segundos a seguir a um toque em alguma coisa sua: um comando, um botão, um ecrã. Pode enviar 5 mensagens de seguida, e depois uma a cada 5 segundos.
+- **Tem a largura do balão:** 70% do telemóvel, e nunca mais de 300 pontos. Num telemóvel com 360 são 252. O que for mais largo é cortado: usa `flex: 1` e `'100%'`, e não um número.
+- Um desenho com mais de 460 pontos de altura é cortado. Se precisas de mais espaço, abre [um ecrã](page.mdx).
+
+**A seguir:** [um comando](command.mdx), e as outras portas de entrada.

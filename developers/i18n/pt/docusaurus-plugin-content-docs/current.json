@@ -18,5 +18,33 @@
   "sidebar.docs.category.API": {
     "message": "API",
     "description": "The label for category 'API' in sidebar 'docs'"
+  },
+  "sidebar.creations.category.3D worlds": {
+    "message": "Mundos 3D",
+    "description": "The label for category '3D worlds' in sidebar 'creations'"
+  },
+  "sidebar.creations.category.Web games": {
+    "message": "Jogos web",
+    "description": "The label for category 'Web games' in sidebar 'creations'"
+  },
+  "sidebar.creations.category.Mods": {
+    "message": "Mods",
+    "description": "The label for category 'Mods' in sidebar 'creations'"
+  },
+  "sidebar.creations.category.Themes and filters": {
+    "message": "Temas e filtros",
+    "description": "The label for category 'Themes and filters' in sidebar 'creations'"
+  },
+  "sidebar.creations.category.Tools": {
+    "message": "Ferramentas",
+    "description": "The label for category 'Tools' in sidebar 'creations'"
+  },
+  "sidebar.creations.category.Out to people": {
+    "message": "Chegar às pessoas",
+    "description": "The label for category 'Out to people' in sidebar 'creations'"
+  },
+  "sidebar.creations.category.Reference": {
+    "message": "Referência",
+    "description": "The label for category 'Reference' in sidebar 'creations'"
   }
 }

@@ -1,0 +1,11 @@
+{
+  "format": "zwo.filter",
+  "version": 1,
+  "steps": [
+    {
+      "picture": "frame.webp",
+      "fit": "cover"
+    }
+  ],
+  "controls": []
+}

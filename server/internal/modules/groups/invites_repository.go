@@ -102,7 +102,20 @@ func (r *Repository) PreviewInvite(ctx context.Context, code string, viewer uuid
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, ErrInviteNotFound
 	}
-	return p, err
+	if err != nil {
+		return p, err
+	}
+	// Proof of the code, so the photo can be fetched afterwards by id. The
+	// media rule still requires this invite to be live.
+	if _, err := r.db.Exec(ctx, `
+		INSERT INTO group_invite_avatar_grants (user_id, chat_id, invite_code)
+		VALUES ($1, $2, $3)
+		ON CONFLICT (user_id, chat_id) DO UPDATE SET
+		    invite_code = EXCLUDED.invite_code, granted_at = NOW()
+	`, viewer, p.GroupID, code); err != nil {
+		return InvitePreview{}, err
+	}
+	return p, nil
 }
 
 // JoinViaInvite adds the user as a plain member who reads only from now on.

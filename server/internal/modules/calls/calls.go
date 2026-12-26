@@ -110,7 +110,7 @@ type Ringer interface {
 	Ring(ctx context.Context, chatID, caller uuid.UUID, callerName, mode string)
 	// RingUsers reaches a named few — the people just pulled into a call,
 	// who may not be in the chat at all.
-	RingUsers(ctx context.Context, chatID uuid.UUID, users []uuid.UUID, callerName, mode string)
+	RingUsers(ctx context.Context, chatID, caller uuid.UUID, users []uuid.UUID, callerName, mode string)
 	// Stopped tells the phones still ringing that there is nothing left to
 	// answer. Without it a caller who gives up leaves the other phone ringing
 	// for the full 45 seconds, and answering lands in an empty room.
@@ -198,6 +198,70 @@ func (s *Service) blocked(ctx context.Context, chatID, userID uuid.UUID) bool {
 	return err == nil && yes
 }
 
+// blockedByCallPeers reports whether this person must stay out of a
+// one-to-one call because they are blocked with, or in a cooldown against,
+// anyone already on that call. Group calls stay open: one member's block is
+// not a reason to keep someone out of a room.
+//
+// Fail closed: a lookup error is treated as a block.
+func (s *Service) blockedByCallPeers(ctx context.Context, chatID, callID, userID uuid.UUID) bool {
+	if s.blocks == nil || s.log == nil {
+		return false
+	}
+	members, err := s.chats.MemberIDs(ctx, chatID)
+	if err != nil {
+		return true
+	}
+	if len(members) != 2 {
+		return false
+	}
+	others, err := s.log.Invited(ctx, callID)
+	if err != nil {
+		return true
+	}
+	for _, other := range others {
+		if other == userID {
+			continue
+		}
+		yes, err := s.blocks.EitherWay(ctx, userID, other)
+		if err != nil || yes {
+			return true
+		}
+	}
+	return false
+}
+
+// Invite pulls people into a running call. On a one-to-one call the invitee
+// is checked against every current participant, not only the person inviting.
+func (s *Service) Invite(ctx context.Context, chatID, actor uuid.UUID, userIDs []uuid.UUID) ([]uuid.UUID, string, error) {
+	if s.log == nil {
+		return nil, "", ErrCallsDisabled
+	}
+	callID, running, _ := s.log.Running(ctx, chatID)
+	if !running {
+		return nil, "", ErrNotAllowed
+	}
+	if ok, _ := s.log.MayJoin(ctx, callID, actor); !ok {
+		return nil, "", ErrNotAllowed
+	}
+	for _, invitee := range userIDs {
+		if s.blockedByCallPeers(ctx, chatID, callID, invitee) {
+			return nil, "", ErrNotAllowed
+		}
+	}
+	added, err := s.log.Invite(ctx, callID, userIDs)
+	if err != nil {
+		return nil, "", err
+	}
+	mode := "voice"
+	if len(added) > 0 {
+		if m, err := s.log.ModeOf(ctx, callID); err == nil && m != "" {
+			mode = m
+		}
+	}
+	return added, mode, nil
+}
+
 // Grant is what the client needs to join.
 type Grant struct {
 	// URL of the SFU. Sent per request rather than compiled into the app so
@@ -274,6 +338,11 @@ func (s *Service) TokenFor(ctx context.Context, chatID, userID uuid.UUID, ring b
 	if s.blocked(ctx, chatID, userID) {
 		return Grant{}, ErrNotAllowed
 	}
+	// A guest pulled into a one-to-one call is not in the chat, so PeerOf
+	// cannot see them. Check every current participant of that call instead.
+	if haveCall && s.blockedByCallPeers(ctx, chatID, callID, userID) {
+		return Grant{}, ErrNotAllowed
+	}
 
 	name, err := s.users.DisplayName(ctx, userID)
 	if err != nil || name == "" {
@@ -287,6 +356,12 @@ func (s *Service) TokenFor(ctx context.Context, chatID, userID uuid.UUID, ring b
 			id, created, err := s.log.Start(ctx, chatID, userID, mode, members)
 			if err == nil {
 				callID, haveCall = id, true
+				if s.blockedByCallPeers(ctx, chatID, callID, userID) {
+					if created {
+						_ = s.log.End(ctx, callID)
+					}
+					return Grant{}, ErrNotAllowed
+				}
 				if created && s.trace != nil {
 					// Only on a genuinely new call. Start joins an existing one
 					// when the group is already talking, and a second row would
@@ -552,23 +627,17 @@ func (c *Controller) PostInvite(ctx *gin.Context) {
 	userID := middleware.UserIDFrom(ctx)
 
 	// Only someone already in the call may widen it. Otherwise an outsider who
-	// learned a chat id could add themselves.
-	if c.svc.log == nil {
+	// learned a chat id could add themselves. Blocks and cooldowns against
+	// every current participant of a one-to-one call are enforced in Invite.
+	added, mode, err := c.svc.Invite(ctx.Request.Context(), chatID, userID, req.UserIDs)
+	switch {
+	case errors.Is(err, ErrCallsDisabled):
 		ctx.JSON(http.StatusServiceUnavailable, gin.H{"error": ErrCallsDisabled.Error()})
 		return
-	}
-	callID, running, _ := c.svc.log.Running(ctx.Request.Context(), chatID)
-	if !running {
+	case errors.Is(err, ErrNotAllowed):
 		ctx.JSON(http.StatusNotFound, gin.H{"error": "no_call_running"})
 		return
-	}
-	if ok, _ := c.svc.log.MayJoin(ctx.Request.Context(), callID, userID); !ok {
-		ctx.JSON(http.StatusNotFound, gin.H{"error": "no_call_running"})
-		return
-	}
-
-	added, err := c.svc.log.Invite(ctx.Request.Context(), callID, req.UserIDs)
-	if err != nil {
+	case err != nil:
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "internal"})
 		return
 	}
@@ -577,13 +646,7 @@ func (c *Controller) PostInvite(ctx *gin.Context) {
 	// call must not have their phone ring again.
 	if len(added) > 0 && c.svc.ring != nil {
 		name, _ := c.svc.users.DisplayName(ctx.Request.Context(), userID)
-		// The mode of the call they are joining, not a guess. Ringing a video
-		// call as voice put them on the wrong screen before a frame arrived.
-		mode, err := c.svc.log.ModeOf(ctx.Request.Context(), callID)
-		if err != nil || mode == "" {
-			mode = "voice"
-		}
-		c.svc.ring.RingUsers(ctx.Request.Context(), chatID, added, name, mode)
+		c.svc.ring.RingUsers(ctx.Request.Context(), chatID, userID, added, name, mode)
 	}
 
 	ctx.JSON(http.StatusOK, gin.H{"invited": len(added)})

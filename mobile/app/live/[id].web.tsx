@@ -6,10 +6,12 @@ import {
   Track,
   type RemoteParticipant,
   type RemoteTrack,
+  type LocalVideoTrack,
 } from 'livekit-client';
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
+import { OnAirPanel, useOnAirPanel } from '@/components/lens/on-air-panel';
 import { LIVE_RED } from '@/components/live/live-overlay';
 import { LiveGround, useLiveLook } from '@/components/live/live-parts';
 import { formatDuration, LiveToolsSheet, Stat } from '@/components/live/live-tools-sheet';
@@ -49,9 +51,11 @@ import { refreshRunningLives, useLiveViewers } from '@/data/live-store';
 import { availableMedia } from '@/data/media-devices';
 import { isTableGame } from '@/data/play-list';
 import { useRoomFaces } from '@/data/play-media';
-import { refreshPlace, startPlace, usePlace, usePlaceKeeper } from '@/data/play-place';
+import { gameAt, refreshPlace, startPlace, usePlace, usePlaceKeeper } from '@/data/play-place';
+import { buildToOpen } from '@/data/web-games/table-game';
 import { playingElsewhere } from '@/data/play-store';
 import { showToast } from '@/data/toast-store';
+import { useTrackLens } from '@/hooks/use-track-lens';
 import { t } from '@/i18n';
 
 /**
@@ -118,7 +122,7 @@ export default function LiveScreen() {
   usePlaceKeeper('live', liveId, !!liveId, playingElsewhere);
   const place = usePlace('live', liveId);
   const faces = useRoomFaces(mediaRoom);
-  const inGame = !!place?.table;
+  const inGame = !!gameAt(place);
   const plain = useLiveLook(false);
   useEffect(() => {
     if (liveId) void refreshPlace('live', liveId, publisher);
@@ -400,6 +404,11 @@ export default function LiveScreen() {
     }
   };
 
+  // What is worn goes on the picture before it is sent.
+  const [camTrack, setCamTrack] = useState<LocalVideoTrack | null>(null);
+  useTrackLens(camTrack);
+  const filters = useOnAirPanel();
+
   const toggleCamera = async () => {
     const next = !camOn;
     if (next && blockedByCall()) return;
@@ -408,6 +417,7 @@ export default function LiveScreen() {
       setCamOn(next);
       const pub = roomRef.current?.localParticipant.getTrackPublication(Track.Source.Camera);
       if (next && pub?.track && previewEl.current) pub.track.attach(previewEl.current);
+      setCamTrack(next ? ((pub?.track as LocalVideoTrack | undefined) ?? null) : null);
     } catch {
       appAlert(t('call.camera_failed_title'), t('call.camera_failed_body'));
     }
@@ -580,12 +590,13 @@ export default function LiveScreen() {
         </div>
         {isHost ? <div className="zwo-timer">{formatDuration(elapsed)}</div> : null}
 
-        {inGame ? (
+        {place && inGame ? (
           <div className="zwo-live-game">
             <PlaceTable
               place={place}
               me={me ?? ''}
               media={faces}
+              room={mediaRoom}
               leastFaces={84}
               onMyFace={publisher && live.mode !== 'voice' ? () => void toggleCamera() : undefined}
             />
@@ -627,14 +638,14 @@ export default function LiveScreen() {
           ))}
         </div>
 
-        <div className="zwo-rail">
+        <div className="zwo-rail" style={filters.open && camOn && !inGame ? { display: 'none' } : undefined}>
           {moderator ? (
             <button className="zwo-icon" aria-label={t('live.tools')} title={t('live.tools')} onClick={() => setTools(true)}>
               <Ionicons name="people" size={22} color={ink} />
               {requests ? <i className="zwo-rail-badge">{requests}</i> : null}
             </button>
           ) : null}
-          {place?.canRun && !place.table ? (
+          {place?.canRun && !gameAt(place) ? (
             <GamesButton ref={gamesButton} size={54} expanded={picking} onPress={() => setPicking(true)} />
           ) : null}
           {publisher ? (
@@ -653,6 +664,11 @@ export default function LiveScreen() {
               >
                 <Ionicons name={camOn ? 'videocam' : 'videocam-off'} size={22} color={camOn ? ink : '#FFF'} />
               </button>
+              {camOn && !inGame ? (
+                <button className="zwo-icon" aria-label={t('lens.title')} aria-expanded={filters.open} onClick={filters.toggle}>
+                  <Ionicons name="color-filter-outline" size={22} color={ink} />
+                </button>
+              ) : null}
             </>
           ) : null}
           {!isHost ? (
@@ -677,6 +693,11 @@ export default function LiveScreen() {
           </span>
         ))}
 
+        {filters.open && camOn && !inGame ? (
+          <div style={{ position: 'absolute', left: 0, right: 0, bottom: 72, zIndex: 6 }}>
+            <OnAirPanel onClose={filters.close} />
+          </div>
+        ) : null}
         <div className="zwo-live-bottom">
           <input
             className="zwo-input"
@@ -703,6 +724,10 @@ export default function LiveScreen() {
         truths={false}
         place="live"
         onClose={() => setPicking(false)}
+        onPage={(game) => {
+          setPicking(false);
+          void startPlace('live', liveId, `web:${game.id}`, buildToOpen(game)).catch((e) => showToast(playError(e), 'error'));
+        }}
         onPick={(game) => {
           setPicking(false);
           if (isTableGame(game)) void startPlace('live', liveId, game).catch((e) => showToast(playError(e), 'error'));
@@ -726,7 +751,7 @@ export default function LiveScreen() {
 // Plain CSS because the stage is DOM: video elements, a native <input>, and a
 // keyframe animation that has no equivalent in StyleSheet.
 const CSS = `
-.zwo-live-stage{position:relative;height:100dvh;width:min(100vw,calc(100dvh*9/16));background:#000;overflow:hidden;font-family:system-ui}
+.zwo-live-stage{isolation:isolate;position:relative;height:100dvh;width:min(100vw,calc(100dvh*9/16));background:#000;overflow:hidden;font-family:system-ui}
 @media (min-width:700px){.zwo-live-stage{border-radius:16px;height:min(100dvh,900px);width:min(100vw,calc(min(100dvh,900px)*9/16))}}
 .zwo-live-media{position:absolute;inset:0;display:grid;grid-template-columns:1fr;grid-auto-rows:1fr;background:#0B0C10}
 .zwo-live-media:has(.zwo-tile:nth-of-type(3)){grid-template-columns:1fr 1fr}

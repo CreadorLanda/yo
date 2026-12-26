@@ -62,6 +62,9 @@ const (
 	TargetUser    TargetType = "user"
 	TargetChannel TargetType = "channel"
 	TargetBot     TargetType = "bot"
+	// What the creators module writes in the same record.
+	TargetCreator  TargetType = "creator"
+	TargetCreation TargetType = "creation"
 )
 
 // Me is the signed-in team member.
