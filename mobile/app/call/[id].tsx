@@ -54,6 +54,7 @@ import { appAlert } from '@/data/dialog-store';
 import { isTableGame } from '@/data/play-list';
 import { useRoomFaces } from '@/data/play-media';
 import { gameAt, startPlace, usePlace } from '@/data/play-place';
+import { buildToOpen } from '@/data/web-games/table-game';
 import type { GameKind } from '@/data/play-theme';
 import { useProfile } from '@/data/profile-store';
 import { showToast } from '@/data/toast-store';
@@ -473,7 +474,7 @@ function CallStage({
       onClose={() => setPicking(false)}
       onPage={(game) => {
         setPicking(false);
-        void startPlace('call', chatId, `web:${game.id}`).catch((e) => showToast(playError(e), 'error'));
+        void startPlace('call', chatId, `web:${game.id}`, buildToOpen(game)).catch((e) => showToast(playError(e), 'error'));
       }}
     />
     <PeoplePicker

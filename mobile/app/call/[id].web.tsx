@@ -33,6 +33,7 @@ import { appAlert } from '@/data/dialog-store';
 import { isTableGame } from '@/data/play-list';
 import { useRoomFaces } from '@/data/play-media';
 import { gameAt, startPlace, usePlace, usePlaceKeeper } from '@/data/play-place';
+import { buildToOpen } from '@/data/web-games/table-game';
 import { playingElsewhere } from '@/data/play-store';
 import { showToast } from '@/data/toast-store';
 import { useTheme } from '@/hooks/use-theme';
@@ -464,7 +465,7 @@ export default function CallScreen() {
         onClose={() => setPicking(false)}
         onPage={(game) => {
           setPicking(false);
-          void startPlace('call', id, `web:${game.id}`).catch((e) => showToast(playError(e), 'error'));
+          void startPlace('call', id, `web:${game.id}`, buildToOpen(game)).catch((e) => showToast(playError(e), 'error'));
         }}
         onPick={(game) => {
           setPicking(false);

@@ -12,6 +12,7 @@ import { gameOf } from '@/data/web-games/creators';
 import { t } from '@/i18n';
 
 const NOWHERE: readonly string[] = [];
+const NOTHING = () => {};
 
 /** A game from the computer, or one that the team looks at, on the very stage that it will have. */
 export function GameWork({ open, again }: { open: OpenWork; again: () => void }) {
@@ -36,6 +37,8 @@ export function GameWork({ open, again }: { open: OpenWork; again: () => void })
       fresh={tools?.fresh}
       onProbe={(m) => hearProbe(it.id, m)}
       onPainted={(ms) => tellPainted(it.id, ms)}
+      // The table of a version from the computer is of its creator alone, and keeps this very one.
+      onVersion={it.channel === 'dev' ? NOTHING : undefined}
       onRenew={async () => again()}
       onClosed={goBack}
     />

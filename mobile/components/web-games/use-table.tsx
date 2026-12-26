@@ -15,7 +15,7 @@ import { dismissPlayNotice, usePlay } from '@/data/play-store';
 import { showToast } from '@/data/toast-store';
 import { enterWebTable, getWebTableState, leaveWebTable, startWebTable, useAtWebTable } from '@/data/web-games/at-table';
 import type { WebGame, WebPlay } from '@/data/web-games/model';
-import { gameOfTable, isOfTable } from '@/data/web-games/table-game';
+import { buildToOpen, gameOfTable, isOfTable } from '@/data/web-games/table-game';
 import { newsOf, openTableOf, peopleAt, type News, type Someone } from '@/data/web-games/table-look';
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import { t } from '@/i18n';
@@ -70,6 +70,7 @@ export function useStageTable({ game, chat, send, enter, onVersion }: {
   const [failed, setFailed] = useState(false);
   /** The table whose host was asked to let this person in. */
   const [door, setDoor] = useState<string | null>(null);
+  const told = useRef(false);
   const waiting = useRef<{ entering?: Promise<boolean>; whom?: (yes: boolean) => void; door?: (yes: boolean) => void; invited?: { yes: boolean; done: (yes: boolean) => void } }>({});
 
   /** The page that everybody there runs. */
@@ -106,13 +107,22 @@ export function useStageTable({ game, chat, send, enter, onVersion }: {
       w.entering = undefined;
       return came;
     }
-    if (table) return true;
+    if (table && isOfTable(game, table.web)) return true;
     if (w.whom || w.door) return false;
+    // From a computer it opens on this phone alone, so there is nobody to choose.
+    if (game.channel === 'dev') return sit(alone);
     setSheet('whom');
     return new Promise((done) => {
       w.whom = done;
     });
   });
+  const sayAlone = () => showToast(t('webgames.dev_alone'), 'info');
+  const alone = async (): Promise<boolean> => {
+    startWebTable(await openWebTable({ id: game.id, build: game.build, access: 'friends' }), { opened: true });
+    if (!told.current) sayAlone();
+    told.current = true;
+    return true;
+  };
   const decided = (yes: boolean) => {
     const { whom } = waiting.current;
     waiting.current.whom = undefined;
@@ -123,6 +133,10 @@ export function useStageTable({ game, chat, send, enter, onVersion }: {
       new Promise<boolean>((done) => {
         waiting.current.invited = { yes: false, done };
       });
+    if (table?.web.channel === 'dev') {
+      sayAlone();
+      return Promise.resolve(false);
+    }
     if (table) {
       setSheet('invite');
       return ask();
@@ -140,14 +154,14 @@ export function useStageTable({ game, chat, send, enter, onVersion }: {
         return going;
       }
       if (who === 'chat') {
-        const { opened, ...its } = await meetAtWebGame(chat!.id, game.id);
+        const { opened, ...its } = await meetAtWebGame(chat!.id, game.id, buildToOpen(game));
         startWebTable(its, { opened });
         if (!(await sameVersion(its.web))) return false;
         // Somebody may have opened one meanwhile, and then the chat knows.
         if (opened) send?.({ id: game.id, table: its.id });
         return true;
       }
-      const its = await openWebTable({ id: game.id, access: 'friends' });
+      const its = await openWebTable({ id: game.id, build: buildToOpen(game), access: 'friends' });
       startWebTable(its, { opened: true });
       return sameVersion(its.web);
     });
@@ -268,7 +282,7 @@ export function useStageTable({ game, chat, send, enter, onVersion }: {
     return () => void Promise.resolve(deactivateKeepAwake('web-table')).catch(() => {});
   }, [sits]);
 
-  const open = openTableOf(useChatWebTables(chat?.id), game.id);
+  const open = openTableOf(useChatWebTables(chat?.id), game.id, buildToOpen(game));
   const gone = () => {
     const next = then.current;
     then.current = null;
@@ -287,6 +301,7 @@ export function useStageTable({ game, chat, send, enter, onVersion }: {
       <>
         <WithWhom
           name={game.name}
+          test={game.channel === 'beta'}
           chat={send ? chat : undefined}
           table={open}
           me={me}
@@ -311,8 +326,9 @@ export function useStageTable({ game, chat, send, enter, onVersion }: {
               onClose={() => setSheet((s) => (s === 'people' ? null : s))}
               onGone={gone}
               onInvite={() => {
-                then.current = 'invite';
                 setSheet(null);
+                if (table.web.channel === 'dev') return sayAlone();
+                then.current = 'invite';
               }}
               onLeave={() => {
                 setSheet(null);
