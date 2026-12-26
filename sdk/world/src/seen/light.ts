@@ -31,6 +31,7 @@ import type { Detail, Lamp, Light, Theme } from '../seen.ts';
 import { hexToLab, KIT, linear, mix, type KitColor, type Lab } from './color.ts';
 import { END, LIGHT, LIT, OUT, SKY } from './glsl.ts';
 import { lookOf, type Look } from './looks.ts';
+import { leafTexture } from './leaves.ts';
 import { noiseTexture } from './noise.ts';
 import { bodySurface, depthSurface, ghostSurface, glassSurface, leafSurface, type Uniforms } from './surface.ts';
 
@@ -64,6 +65,7 @@ export class WorldLight implements Light {
   readonly is: Look;
   readonly shared: Uniforms;
   readonly calm: boolean;
+  private readonly soft: boolean;
   private readonly kinds: Partial<Record<Surface | 'ghost' | 'depth' | 'swaying', ShaderMaterial>> = {};
   private readonly dressed: Material[] = [];
   private readonly near: DirectionalLight;
@@ -89,6 +91,7 @@ export class WorldLight implements Light {
   ) {
     const is = (this.is = lookOf(look, theme, sky));
     this.calm = calm;
+    this.soft = !!gl.getContextAttributes().antialias;
     gl.shadowMap.enabled = true;
     gl.shadowMap.type = PCFShadowMap;
     const point = (to: Vector3, high: number) => {
@@ -125,6 +128,7 @@ export class WorldLight implements Light {
       uHaze: { value: new Vector4(...is.haze, 0) },
       uMood: { value: new Vector4(is.dark || look === 'sunset' || look === 'storm' ? 1 : 0, is.lamps, is.shade, is.through) },
       uNoise: { value: noiseTexture() },
+      uLeaves: { value: leafTexture() },
       uNear: { value: null },
       uFar: { value: null },
       uNearAt: { value: new Matrix4() },
@@ -186,7 +190,7 @@ export class WorldLight implements Light {
   surface(kind: Surface | 'ghost'): ShaderMaterial {
     // Metal and lamps are the same material as walls: how much something shines and glows is in its points.
     const k = kind === 'metal' || kind === 'glow' ? 'body' : kind;
-    return (this.kinds[k] ??= (k === 'leaf' ? leafSurface : k === 'glass' ? glassSurface : k === 'ghost' ? ghostSurface : bodySurface)(this.shared));
+    return (this.kinds[k] ??= k === 'leaf' ? leafSurface(this.shared, this.soft) : (k === 'glass' ? glassSurface : k === 'ghost' ? ghostSurface : bodySurface)(this.shared));
   }
   /** What draws the shadow of a surface. */
   shade(kind: Surface): ShaderMaterial {
@@ -359,7 +363,7 @@ export class WorldLight implements Light {
 
   drop() {
     for (const m of [...Object.values(this.kinds), ...this.dressed]) m?.dispose();
-    (this.shared.uNoise.value as DataTexture).dispose();
+    for (const t of ['uNoise', 'uLeaves']) (this.shared[t].value as DataTexture).dispose();
     for (const f of this.fields) f.dispose();
     for (const l of [this.near, this.far]) l.shadow.dispose();
     this.halos.geometry.dispose();

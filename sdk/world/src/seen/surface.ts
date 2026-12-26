@@ -12,6 +12,10 @@ export const own = (seed: number, there: number, bright: number) =>
 
 const POINTS = /* glsl */ `
 attribute vec4 color,more;
+#ifdef SWAYS
+  attribute vec4 cut;
+  varying vec4 vCut;
+#endif
 uniform vec4 uOwn;
 #include <batching_pars_vertex>
 ${WIND}
@@ -39,6 +43,7 @@ void main(){
   vec3 big=vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2]));
   vec4 at=place*vec4(position,1.);
   #ifdef SWAYS
+    vCut=vec4(cut.xy,floor(cut.z*255.+.5),cut.w);
     if(more.y>0.)at.xyz+=blow(at.xyz,more.y*more.y*sqrt(big.y),luck);
   #endif
   gl_Position=projectionMatrix*viewMatrix*at;
@@ -88,21 +93,37 @@ void main(){
 ${END}
 }`;
 
+/** A bunch of leaves is cut out of its card by how far inside a leaf each point is. */
+const CUT = /* glsl */ `
+varying vec4 vCut;
+uniform sampler2D uLeaves;
+vec4 bunch(out float a){
+  vec4 t=texture(uLeaves,(vec2(mod(vCut.z,4.),floor(vCut.z*.25))+vCut.xy*.94+.03)*vec2(.25,.5));
+  // From far away the thin parts would be lost, and the tree with them.
+  float w=fwidth(t.r);
+  float far=length(fwidth(vCut.xy))*128.;
+  a=clamp((t.r-.5+.035*log2(max(far,1.)))/max(w,.02)+.5,0.,1.);
+  return t;
+}`;
+
 const LEAF = /* glsl */ `
+${CUT}
 ${LOOKED}
 void main(){
+  float there=1.;
+  vec4 leaf=vec4(.5);
+  if(vCut.w>.5){
+    leaf=bunch(there);
+    if(there<ALONE)discard;
+  }
   vec3 n=normalize(vN),v=cameraPosition-vAt;
   float far=length(v);v/=far;
   vec3 alb=vC.rgb;
-  float tuft=vM.x*smoothstep(70.,14.,far);
-  if(tuft>.01){
-    // A head of leaves is not one skin: each patch of it looks its own way and has its own green.
-    vec3 b=abs(n);
-    vec2 g=b.y>b.x&&b.y>b.z?vIn.xz:(b.x>b.z?vIn.zy:vIn.xy);
-    vec4 t=texture(uNoise,g*.34),q=texture(uNoise,g*.21+.37);
-    alb*=1.+tuft*((t.b-.42)*.62+(q.g-.5)*.5);
-    n=normalize(n+vec3(q.g-.5,t.g-.32,q.b-.45)*1.15*tuft);
-  }else alb*=1.+brush(vIn,n)*.14;
+  if(vCut.w>.5){
+    float near=smoothstep(60.,16.,far);
+    alb*=1.+near*((leaf.g-.52)*1.25+(leaf.b-.5)*.26);
+    alb.rb*=1.+(leaf.b-.5)*vec2(.22,-.1)*near;
+  }else alb*=1.+brush(vIn,n)*mix(.14,.5,vM.x);
   float s;
   vec3 c=lit(alb,n,v,vAt,vC.a,0.,uEdge*.55,s);
   // Light that comes through from the other side is yellower and more of a green.
@@ -111,7 +132,7 @@ void main(){
   c=mix(c,alb*2.1+.06,vM.y);
   c+=(alb+.12)*vM.z*.6;
   c=air(c,vAt);
-  gl_FragColor=vec4(soften(c),1.);
+  gl_FragColor=vec4(soften(c),there);
 ${END}
 }`;
 
@@ -161,10 +182,12 @@ export const ghostSurface = (shared: Uniforms) =>
     transparent: true,
     side: FrontSide,
   });
-export const leafSurface = (shared: Uniforms) =>
+/** `soft` is whether the picture has several looks at each point, for the edges of the leaves. */
+export const leafSurface = (shared: Uniforms, soft = true) =>
   new ShaderMaterial({
     uniforms: { ...shared, ...plain() },
-    defines: { ...glows, SWAYS: '' },
+    alphaToCoverage: soft,
+    defines: { ...glows, SWAYS: '', ALONE: soft ? '.02' : '.5' },
     vertexShader: withMood(POINTS),
     fragmentShader: LEAF,
     side: DoubleSide,
@@ -187,5 +210,5 @@ export const depthSurface = (shared: Uniforms, sways: boolean) =>
     uniforms: { ...shared, ...plain() },
     defines: { DEPTH: '', ...(sways ? { SWAYS: '' } : {}) },
     vertexShader: POINTS,
-    fragmentShader: 'void main(){gl_FragColor=vec4(1.);}',
+    fragmentShader: sways ? `${CUT}void main(){float a=1.;if(vCut.w>.5)bunch(a);if(a<.5)discard;gl_FragColor=vec4(1.);}` : 'void main(){gl_FragColor=vec4(1.);}',
   });

@@ -195,6 +195,7 @@ export class WorldThings implements Things {
     for (const { way, near, far } of it.model.shapes) {
       const pool = this.pool(ghost && way !== 'glass' ? 'ghost' : way, !it.moves);
       const g = it.close || !far ? near : far;
+      if (ghost) whole(g, 'leaf');
       const id = pool.put(pool.shape(g));
       pool.mesh.setMatrixAt(id, it.at);
       if (it.hidden) pool.mesh.setVisibleAt(id, false);
@@ -267,8 +268,8 @@ function whole(g: BufferGeometry, surface: Surface): BufferGeometry {
   const n = g.getAttribute('position').count;
   if (!g.getIndex()) g.setIndex(new BufferAttribute(Uint32Array.from({ length: n }, (_, i) => i), 1));
   if (!g.getAttribute('normal')) g.computeVertexNormals();
-  const more = g.getAttribute('more');
-  if (more) return g;
+  if (surface === 'leaf' && !g.getAttribute('cut')) g.setAttribute('cut', new BufferAttribute(new Uint8Array(n * 4), 4, true));
+  if (g.getAttribute('more')) return g;
   const byte = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 255);
   const [normal, color, tint, sway] = ['normal', 'color', 'tint', 'sway'].map((k) => g.getAttribute(k));
   const [N, C, W] = [new Int8Array(n * 4), new Uint8Array(n * 4).fill(255), new Uint8Array(n * 4)];
@@ -282,7 +283,7 @@ function whole(g: BufferGeometry, surface: Surface): BufferGeometry {
     }
     W.set([byte(tint ? tint.getX(i) : color ? 0 : 1), byte(sway?.getX(i) ?? 0), surface === 'metal' ? 220 : 0, surface === 'glow' ? 127 : 0], i * 4);
   }
-  for (const k of Object.keys(g.attributes)) if (k !== 'position') g.deleteAttribute(k);
+  for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'cut') g.deleteAttribute(k);
   g.setAttribute('normal', new BufferAttribute(N, 4, true));
   g.setAttribute('color', new BufferAttribute(C, 4, true));
   g.setAttribute('more', new BufferAttribute(W, 4, true));
@@ -293,7 +294,7 @@ function whole(g: BufferGeometry, surface: Surface): BufferGeometry {
 function join(all: BufferGeometry[]): BufferGeometry {
   if (all.length === 1) return all[0];
   const g = all[0].clone();
-  for (const name of ['position', 'normal', 'color', 'more']) {
+  for (const name of ['position', 'normal', 'color', 'more', ...(all[0].getAttribute('cut') ? ['cut'] : [])]) {
     const from = all.map((x) => x.getAttribute(name) as BufferAttribute);
     const Kind = from[0].array.constructor as Float32ArrayConstructor;
     const out = new Kind(from.reduce((n, a) => n + a.array.length, 0));
