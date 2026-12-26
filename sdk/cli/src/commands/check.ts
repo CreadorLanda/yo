@@ -6,6 +6,7 @@ import { apiOf } from '../account.ts';
 import { builderOf } from '../build.ts';
 import { NoChrome } from '../chrome/browser.ts';
 import { mend } from '../mend.ts';
+import { lookAtOpening } from '../opens.ts';
 import type { Run } from '../run.ts';
 import { teamOn } from '../server.ts';
 import type { Finding } from '../types.ts';
@@ -28,13 +29,13 @@ export async function findingsOf(
   built: Awaited<ReturnType<typeof buildFor>>['built'];
 }> {
   const { project, built } = await buildFor(run, how);
-  const worlds = await lookAtWorlds(project);
+  const ours = [...(await lookAtWorlds(project)), ...(await lookAtOpening(project, built.manifest))];
   const checker = new Checker();
   const as = { team: await teamOn(apiOf(run.flags.api, run.w), built.manifest?.id), public: how.public };
   try {
     const report = await checker.check(built.kind, built.files, as);
     if (project.how !== 'build' || !report.findings.some((f) => f.line && !f.path.endsWith('.json')))
-      return { findings: [...report.findings, ...worlds], report, project, built };
+      return { findings: [...report.findings, ...ours], report, project, built };
     const builder = builderOf(project, { dev: true }, run.w);
     const open = await builder.build();
     await builder.close();
@@ -49,7 +50,7 @@ export async function findingsOf(
       const library = spot && libraryOf(spot.file);
       return library ? { ...f, library } : spot ? { ...f, spot } : f;
     });
-    return { findings: [...findings, ...worlds], report, project, built };
+    return { findings: [...findings, ...ours], report, project, built };
   } finally {
     await checker.close();
   }

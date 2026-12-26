@@ -49,11 +49,14 @@ export async function runNodeTests({
   files,
   only,
   told,
+  most,
 }: {
   root: string;
   files: readonly string[];
   only?: string;
   told: (r: Result) => void;
+  /** In milliseconds, how long one file may take. As long as it needs, when it is not said. */
+  most?: number;
 }): Promise<Result[]> {
   const dir = path.join(root, 'node_modules', '.zwo-test');
   rmSync(dir, { recursive: true, force: true });
@@ -81,7 +84,7 @@ export async function runNodeTests({
           { name: 'zwo-testing', setup: (b) => b.onResolve({ filter: /^@zwosocial\/mod\/testing$/ }, () => ({ path: testing, external: true })) },
         ],
       });
-      const had = await runFile(root, file, out, only, told);
+      const had = await runFile(root, file, out, only, told, most);
       // With "only" it may have others.
       if (!had.length && !only) {
         had.push(noTestIn(path.relative(root, file).replaceAll('\\', '/')));
@@ -95,7 +98,7 @@ export async function runNodeTests({
   return results;
 }
 
-function runFile(root: string, file: string, built: string, only: string | undefined, tell: (r: Result) => void): Promise<Result[]> {
+function runFile(root: string, file: string, built: string, only: string | undefined, tell: (r: Result) => void, most?: number): Promise<Result[]> {
   const results: Result[] = [];
   const where = path.relative(root, file).replaceAll('\\', '/');
   const node = process.versions.bun ? 'node' : process.execPath;
@@ -108,6 +111,7 @@ function runFile(root: string, file: string, built: string, only: string | undef
       '--enable-source-maps',
       `--test-reporter=${reporter}`,
       '--test-reporter-destination=stdout',
+      ...(most ? [`--test-timeout=${most}`] : []),
       ...(pattern ? [`--test-name-pattern=/${pattern}/i`] : []),
       built,
     ],
