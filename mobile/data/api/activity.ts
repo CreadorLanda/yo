@@ -116,3 +116,16 @@ export function markActivityRead(body: {
 }) {
   return api.post<void>('/api/activity/read', body);
 }
+
+/** How much of one kind of activity I get: in the tab and as a push, only in the tab, or not at all. */
+export type ActivityLevel = 'all' | 'quiet' | 'off';
+/** What is not there is at 'all'. */
+export type ActivityRulesDTO = { rules: Partial<Record<ServerActivityKind, Exclude<ActivityLevel, 'all'>>> };
+
+export function getActivityRules() {
+  return api.get<ActivityRulesDTO>('/api/activity/rules');
+}
+
+export function putActivityRules(kinds: ServerActivityKind[], level: ActivityLevel) {
+  return api.put<ActivityRulesDTO>('/api/activity/rules', { kinds, level });
+}

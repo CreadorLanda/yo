@@ -82,6 +82,19 @@ const (
 	AppExpired Kind = "app_expired"
 )
 
+// Kinds is every one of them.
+var Kinds = []Kind{
+	StoryMention, StoryReshared, StoryReaction, StoryComment,
+	StoryRecap, StoryCommentReply, StoryCommentMention, ChannelCommentReply,
+	ChannelCommentMention, ChannelPost, ChannelLive, StoryCollabInvite,
+	StoryCollabAccepted, StoryCollabDeclined, StoryCollabContribution, StoryCollabLeft,
+	StoryCollabRemoved, StoryCollabEnded, StoryCollabExpiring, LiveStarted,
+	LiveInvite, LiveCohostInvite, GameInvite, GameRequest,
+	GameAccepted, GameWanted, GameWantedAnyone, CallMissed,
+	ChatAccepted, ChatNoContact, AnonInvite, NewLogin,
+	CredentialChanged, AppEvent, AppExpired,
+}
+
 // AppDetail is the detail of an entry about a connected app.
 type AppDetail struct {
 	App  string `json:"app"`

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 import { foldActivity, fromLocal, fromServer, mergeActivity, type ActivityEntry } from './activity-entries';
-import { filterQuery, inFilter, type ActivityFilter } from './activity-filter';
+import { filterQuery, inFilter, type AnyFilter } from './activity-filter';
 import {
   activityUnread,
   listActivity,
@@ -27,7 +27,7 @@ import { t } from '@/i18n';
 type State = {
   /** What the filter lets through. */
   entries: ActivityEntry[];
-  filter: ActivityFilter;
+  filter: AnyFilter;
   /** Of everything, whatever the filter. */
   unread: number;
   loading: boolean;
@@ -41,7 +41,7 @@ const NONE: Pages = { items: [], more: true };
 
 let server: Pages = NONE;
 let serverUnread = 0;
-let filter: ActivityFilter = 'all';
+let filter: AnyFilter = 'all';
 /** The filter's own pages; null when it lets everything through. */
 let narrowed: Pages | null = null;
 /** Read from the unread list: they stay in it until it is asked for again, not to jump away under the finger. */
@@ -81,6 +81,9 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
+/** The one in use now. */
+export const activityFilter = (): AnyFilter => filter;
+
 export function useActivity(): State {
   return useSyncExternalStore(subscribe, () => state, () => state);
 }
@@ -90,6 +93,13 @@ const pagesOf = (page: ActivityPageDTO): Pages => ({
   items: page.items, next: page.next, more: page.items.length >= PAGE,
 });
 
+/** A page of what a filter lets through, when any of it is on the server. */
+async function ask(of: AnyFilter, after?: { next?: number; lastId: number }): Promise<ActivityPageDTO> {
+  const only = filterQuery(of);
+  if (only.kinds?.length === 0) return { items: [], unread: serverUnread };
+  return listActivity(after, only);
+}
+
 /** First page from the server, plus the device's own entries. */
 export async function refreshActivity(): Promise<void> {
   busy++;
@@ -98,7 +108,7 @@ export async function refreshActivity(): Promise<void> {
   try {
     const [page, some, rows] = await Promise.all([
       listActivity().catch(() => null),
-      asked === 'all' ? null : listActivity(undefined, filterQuery(asked)).catch(() => null),
+      asked === 'all' ? null : ask(asked).catch(() => null),
       listMentionActivity().catch(() => null),
     ]);
     if (page) {
@@ -117,7 +127,7 @@ export async function refreshActivity(): Promise<void> {
 }
 
 /** Narrow the list. What is here already shows at once, and the server's own list follows. */
-export async function setActivityFilter(to: ActivityFilter): Promise<void> {
+export async function setActivityFilter(to: AnyFilter): Promise<void> {
   if (to === filter) return;
   filter = to;
   opened.clear();
@@ -129,7 +139,7 @@ export async function setActivityFilter(to: ActivityFilter): Promise<void> {
   busy++;
   rebuild();
   try {
-    const page = await listActivity(undefined, filterQuery(to));
+    const page = await ask(to);
     if (filter === to) {
       narrowed = pagesOf(page);
       serverUnread = page.unread;
@@ -150,7 +160,7 @@ export async function loadMoreActivity(): Promise<void> {
   const asked = filter;
   try {
     const last = { next: from.next, lastId: from.items[from.items.length - 1].id };
-    const page = await listActivity(last, filterQuery(asked));
+    const page = await ask(asked, last);
     if (filter !== asked) return;
     const now = narrowed ?? server;
     const known = new Set(now.items.map((it) => it.id));

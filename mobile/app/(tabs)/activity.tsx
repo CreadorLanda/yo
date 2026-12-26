@@ -1,8 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 
+import { ActivityFilterSheet } from '@/components/activity/filter-sheet';
+import { LevelSheet, type Choosing } from '@/components/activity/level-sheet';
 import { AppLogo } from '@/components/connections/app-logo';
 import { Avatar } from '@/components/ui/avatar';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -10,8 +13,10 @@ import { FilterChip, FilterRow } from '@/components/ui/filter-chips';
 import { Text } from '@/components/ui/text';
 import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import { activityTitle, type ActivityEntry, type StoryRecap } from '@/data/activity-entries';
-import { ACTIVITY_FILTERS } from '@/data/activity-filter';
+import { ACTIVITY_FILTERS, filterId, type OwnFilter } from '@/data/activity-filter';
+import { loadOwnFilters, OWN_FILTERS_MAX, useOwnFilters } from '@/data/activity-filters';
 import { activityIcon, activityLabelKey, activityLink, activityRoute } from '@/data/activity-route';
+import { refreshActivityRules } from '@/data/activity-rules';
 import {
   loadMoreActivity,
   markAllActivityRead,
@@ -20,6 +25,7 @@ import {
   setActivityFilter,
   useActivity,
 } from '@/data/activity-store';
+import { topicOf } from '@/data/notif-topics';
 import { gameNameKey } from '@/data/play-model';
 import { useCurrentUser } from '@/data/auth-store';
 import { openElsewhere } from '@/data/browser';
@@ -37,19 +43,31 @@ import { getLocale, t } from '@/i18n';
  *
  * What many people did about one thing is one row: "Ana and 30 others reacted
  * to your story", with their faces and the emoji they used. The row on top
- * narrows it to what is unread, to mentions, to stories and so on.
+ * narrows it to what is unread, to mentions, to stories and so on, or to what
+ * the person put in a filter of their own. Held, an entry asks how much of its
+ * kind is wanted: all, only here, or nothing.
  */
 export default function ActivityScreen() {
   const { colors, canvas } = useTheme();
   const { entries, filter, unread, loading } = useActivity();
   const narrowed = filter !== 'all';
+  const own = useOwnFilters();
+  const [editing, setEditing] = useState<OwnFilter | 'new' | null>(null);
+  const [choosing, setChoosing] = useState<Choosing | null>(null);
   const user = useCurrentUser();
 
   useFocusEffect(
     useCallback(() => {
       void refreshActivity();
+      void refreshActivityRules();
     }, []),
   );
+
+  // Opened straight here, from a notification, the tab is up before whose it is.
+  const id = user?.id;
+  useEffect(() => {
+    if (id) void loadOwnFilters();
+  }, [id]);
 
   // The missed calls are among them, and have a badge of their own above.
   const readAll = () => {
@@ -68,6 +86,14 @@ export default function ActivityScreen() {
     if (route) router.push(route as never);
   };
 
+  /** Held: how much of this is wanted from now on. */
+  const hold = (entry: ActivityEntry) => {
+    const topic = topicOf(entry.target.kind);
+    if (!topic) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    setChoosing({ title: t(`notif_topics.${topic.key}`), topics: [topic] });
+  };
+
   return (
     <View style={styles.scene}>
       <View style={[styles.container, { backgroundColor: canvas }]}>
@@ -81,11 +107,22 @@ export default function ActivityScreen() {
                 onPress={() => void setActivityFilter(f)}
               />
             ))}
+            {own.map((f) => (
+              <FilterChip
+                key={f.id}
+                label={f.name}
+                active={f.id === filterId(filter)}
+                onPress={() => void setActivityFilter(f)}
+                onLongPress={() => setEditing(f)}
+              />
+            ))}
+            {own.length < OWN_FILTERS_MAX ? <RoundChip icon="add" label={t('notif_topics.filter_new')} onPress={() => setEditing('new')} /> : null}
+            <RoundChip icon="options-outline" label={t('notif_topics.title')} onPress={() => router.push('/notification-choices')} />
           </FilterRow>
         ) : null}
         <FlatList
           // Another filter is another list, from its top.
-          key={filter}
+          key={filterId(filter)}
           data={entries}
           keyExtractor={(e) => e.key}
           onEndReached={() => void loadMoreActivity()}
@@ -116,21 +153,37 @@ export default function ActivityScreen() {
                   filter === 'unread'
                     ? t('activity.empty_unread_hint')
                     : narrowed
-                      ? t('activity.empty_filter_hint', { filter: t(`activity.filter_${filter}`) })
+                      ? t('activity.empty_filter_hint', { filter: typeof filter === 'string' ? t(`activity.filter_${filter}`) : filter.name })
                       : t('activity.empty_hint')
                 }
               />
             )
           }
           contentContainerStyle={entries.length === 0 ? styles.emptyContent : undefined}
-          renderItem={({ item }) => <Row entry={item} onPress={() => open(item)} />}
+          renderItem={({ item }) => <Row entry={item} onPress={() => open(item)} onLongPress={() => hold(item)} />}
         />
       </View>
+      <ActivityFilterSheet editing={editing} onClose={() => setEditing(null)} />
+      <LevelSheet choosing={choosing} onClose={() => setChoosing(null)} more />
     </View>
   );
 }
 
-function Row({ entry, onPress }: { entry: ActivityEntry; onPress: () => void }) {
+function RoundChip({ icon, label, onPress }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void }) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [styles.round, { backgroundColor: colors.surfaceMuted }, pressed && { opacity: 0.7 }]}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+    >
+      <Ionicons name={icon} size={18} color={colors.textSecondary} />
+    </Pressable>
+  );
+}
+
+function Row({ entry, onPress, onLongPress }: { entry: ActivityEntry; onPress: () => void; onLongPress: () => void }) {
   const { colors } = useTheme();
   const { kind, detail } = entry.target;
   const { people, emojis } = entry;
@@ -156,6 +209,9 @@ function Row({ entry, onPress }: { entry: ActivityEntry; onPress: () => void }) 
   return (
     <Pressable
       onPress={onPress}
+      onLongPress={onLongPress}
+      delayLongPress={320}
+      accessibilityHint={t('notif_topics.hold_hint')}
       style={({ pressed }) => [
         styles.row,
         !entry.read && { backgroundColor: withAlpha(colors.primary, 0.08) },
@@ -235,6 +291,7 @@ const FACE = 36;
 
 const styles = StyleSheet.create({
   scene: { flex: 1 },
+  round: { width: 32, height: 32, borderRadius: Radii.pill, alignItems: 'center', justifyContent: 'center' },
   container: { flex: 1 },
   emptyContent: { flexGrow: 1, justifyContent: 'center' },
   header: {

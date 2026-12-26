@@ -1,6 +1,7 @@
 package activity
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -24,6 +25,8 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	g.GET("", c.GetList)
 	g.GET("/unread", c.GetUnread)
 	g.POST("/read", c.PostRead)
+	g.GET("/rules", c.GetRules)
+	g.PUT("/rules", c.PutRules)
 }
 
 // GetList: GET /activity?cursor=<next>&limit=<n>, narrowed with
@@ -81,4 +84,36 @@ func (c *Controller) PostRead(ctx *gin.Context) {
 		return
 	}
 	ctx.Status(http.StatusNoContent)
+}
+
+// GetRules: GET /activity/rules → {rules: {<kind>: "quiet" | "off"}}. A kind that
+// is not there reaches the person in full.
+func (c *Controller) GetRules(ctx *gin.Context) {
+	rules, err := c.svc.Rules(ctx.Request.Context(), middleware.UserIDFrom(ctx))
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "internal_error"})
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{"rules": rules})
+}
+
+// PutRules: PUT /activity/rules {kinds: [...], level: "all" | "quiet" | "off"}.
+func (c *Controller) PutRules(ctx *gin.Context) {
+	var req struct {
+		Kinds []string `json:"kinds"`
+		Level Level    `json:"level"`
+	}
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
+		return
+	}
+	rules, err := c.svc.SetRules(ctx.Request.Context(), middleware.UserIDFrom(ctx), req.Kinds, req.Level)
+	switch {
+	case errors.Is(err, ErrInvalidRule):
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	case err != nil:
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "internal_error"})
+	default:
+		ctx.JSON(http.StatusOK, gin.H{"rules": rules})
+	}
 }

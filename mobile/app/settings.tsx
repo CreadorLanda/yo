@@ -934,6 +934,12 @@ export default function SettingsScreen() {
                 thumbColor="#FFFFFF"
               />
             }
+          />
+          <Row
+            icon="options-outline"
+            label={t('notif_topics.title')}
+            below={<Text style={[styles.rowHint, { color: colors.textSecondary }]}>{t('notif_topics.row_hint')}</Text>}
+            onPress={() => router.push('/notification-choices')}
             last
           />
         </Group>

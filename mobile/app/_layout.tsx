@@ -374,6 +374,7 @@ function App() {
             <Stack.Screen name="bots/audit" options={{ headerShown: false }} />
             <Stack.Screen name="inbox/index" options={{ headerShown: false }} />
             <Stack.Screen name="inbox/[id]" options={{ headerShown: false }} />
+            <Stack.Screen name="notification-choices" options={{ headerShown: false }} />
             <Stack.Screen name="connections/index" options={{ headerShown: false }} />
             <Stack.Screen name="connections/[app]" options={{ headerShown: false }} />
             <Stack.Screen name="connections/callback" options={{ headerShown: false }} />

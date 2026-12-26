@@ -121,9 +121,10 @@ func (s *Service) MarkRead(ctx context.Context, userID uuid.UUID, req ReadReques
 
 // Record stores each item, shows it live and pushes it. Nobody is told about
 // what they did themselves. Failures are logged, never returned: activity
-// must not fail the comment or post that caused it.
+// must not fail the comment or post that caused it. What each person chose not
+// to be told ([Level]) is left out here, whoever caused it.
 func (s *Service) Record(ctx context.Context, items ...activityfeed.Item) {
-	for _, it := range items {
+	for _, it := range s.chosen(ctx, items) {
 		if it.ActorID != nil && *it.ActorID == it.UserID {
 			continue
 		}

@@ -155,7 +155,7 @@ func (s *Service) pushInTurn(ctx context.Context, key groupKey, it activityfeed.
 }
 
 // pushWaiting tells together what came while a shared entry was quiet. Nothing
-// when it was seen meanwhile, or everyone took it back.
+// when it was seen meanwhile, everyone took it back, or it is not wanted anymore.
 func (s *Service) pushWaiting(key groupKey, it activityfeed.Item, id int64) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -166,7 +166,7 @@ func (s *Service) pushWaiting(key groupKey, it activityfeed.Item, id int64) {
 		}
 	}
 	full, err := s.repo.One(ctx, id)
-	send := err == nil && !full.Read && full.People > 0
+	send := err == nil && !full.Read && full.People > 0 && !s.silenced(ctx, it)
 	s.groups.due(key, s.now(), send)
 	if send {
 		s.pushItem(ctx, it, full)

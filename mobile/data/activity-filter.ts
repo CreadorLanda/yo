@@ -1,5 +1,6 @@
 import type { ActivityKind } from '@/data/activity-route';
 import type { ServerActivityKind } from '@/data/api/activity';
+import { kindsOfTopics } from '@/data/notif-topics';
 
 /** What the activity tab can be narrowed to, in the order it is offered. */
 export const ACTIVITY_FILTERS = [
@@ -7,6 +8,12 @@ export const ACTIVITY_FILTERS = [
 ] as const;
 export type ActivityFilter = (typeof ACTIVITY_FILTERS)[number];
 type Group = Exclude<ActivityFilter, 'all' | 'unread'>;
+
+/** One made by the person: a name, and which things are in it (see notif-topics). */
+export type OwnFilter = { id: string; name: string; topics: string[] };
+export type AnyFilter = ActivityFilter | OwnFilter;
+
+export const filterId = (filter: AnyFilter): string => (typeof filter === 'string' ? filter : filter.id);
 
 /** Where each kind is found. A mention in a story is looked for in both places. */
 const GROUPS: Record<ActivityKind, readonly Group[]> = {
@@ -49,18 +56,21 @@ const GROUPS: Record<ActivityKind, readonly Group[]> = {
 };
 
 /** Whether an entry belongs in the list. */
-export function inFilter(filter: ActivityFilter, e: { kind: string; read: boolean }): boolean {
+export function inFilter(filter: AnyFilter, e: { kind: string; read: boolean }): boolean {
   if (filter === 'all') return true;
   if (filter === 'unread') return !e.read;
+  if (typeof filter !== 'string') return (kindsOfTopics(filter.topics) as string[]).includes(e.kind);
   return !!GROUPS[e.kind as ActivityKind]?.includes(filter);
 }
 
-/** What to ask the server for. Group mentions are only on this device. */
-export function filterQuery(filter: ActivityFilter): { kinds?: ServerActivityKind[]; unread?: boolean } {
+/**
+ * What to ask the server for. Group mentions are only on this device: a filter
+ * with nothing else in it has no kinds to ask about.
+ */
+export function filterQuery(filter: AnyFilter): { kinds?: ServerActivityKind[]; unread?: boolean } {
   if (filter === 'all') return {};
   if (filter === 'unread') return { unread: true };
-  const kinds = (Object.keys(GROUPS) as ActivityKind[]).filter(
-    (k): k is ServerActivityKind => k !== 'group_mention' && GROUPS[k].includes(filter),
-  );
-  return { kinds };
+  const kinds =
+    typeof filter === 'string' ? (Object.keys(GROUPS) as ActivityKind[]).filter((k) => GROUPS[k].includes(filter)) : kindsOfTopics(filter.topics);
+  return { kinds: kinds.filter((k): k is ServerActivityKind => k !== 'group_mention') };
 }
