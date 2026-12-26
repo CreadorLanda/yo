@@ -47,6 +47,7 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/rooms"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/stickers"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/stories"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/terms"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/users"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/webgames"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
@@ -391,6 +392,7 @@ func New(cfg config.Config) (*Server, error) {
 	).WithBlocks(callBlocks{blocks: blocksRepo, chats: msgRepo}).WithPrivacy(msgRepo).WithContacts(msgRepo))
 	calls.Register(authed, callsCtl)
 	blocks.Register(authed, blocksCtl)
+	terms.Register(authed, terms.NewController(terms.NewService(terms.NewRepository(pg))))
 
 	// Discover channels + posts.
 	channelsRepo := channels.NewRepository(pg)
