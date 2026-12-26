@@ -560,6 +560,22 @@ In a game, nobody waits for the network to see their own move. `foresee` (`data/
 
 ---
 
+## 5.8 Introduction cards
+
+`IntroHues` and `IntroPictures` in `constants/theme.ts`, drawn by [`components/intro/`](../../mobile/components/intro). The welcome and what is new are one sheet whose cards go by with the finger. A card has a colour of its own, the same in every theme, like a badge: `from` is the ground of its button and `ink` the words on it (4.5:1 or more, kept by `__tests__/intro-cards.test.ts`), and `from` → `to` colour its drawing and the wash at the top of the sheet.
+
+A scene is a few things laid out on a stage of 320 by 216, back to front. Each says how `near` it is, and what is nearer moves more with the finger and floats more. Everything stands still when the phone asks for reduced motion.
+
+To announce something new:
+
+1. Put a card at the top of `NEWS` in `data/intro-cards.ts`, with an id never used before.
+2. Write `intro.news.<id>.title`, `.body` and, if it leads somewhere, `.go`, in both languages.
+3. Draw `news.<id>` in `components/intro/scenes.tsx`, with the pieces in `drawings.ts` or the app's own.
+
+Only announce what every server has turned on: a card about something that is not there is worse than none.
+
+---
+
 ## 6. Component recipes
 
 These are *examples* showing how tokens compose. Implement once in `mobile/components/ui/`.

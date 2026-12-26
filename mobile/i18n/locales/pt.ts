@@ -3495,6 +3495,8 @@ export default {
     clear_cache: 'Limpar cache',
     clear_cache_confirm: 'Limpar {{size}} de multimédia em cache? As tuas mensagens ficam intactas.',
     help_faq: 'Perguntas frequentes',
+    help_welcome: 'Conhecer o Zwo',
+    help_news: 'Novidades',
     help_contact: 'Contactar o suporte',
     about_version: 'Versão',
     about_terms: 'Termos e Política de Privacidade',
@@ -3738,6 +3740,67 @@ export default {
     squircle: 'Cantos squircle',
     preview_theirs: 'Uau — adorei este tema ✨',
     preview_mine: 'Ficou louco, né?',
+  },
+  intro: {
+    next: 'Continuar',
+    skip: 'Saltar',
+    of: 'Cartão {{n}} de {{total}}',
+    welcome: {
+      done: 'Começar',
+      hello: {
+        chip: 'Olá, {{name}}',
+        title: 'Boas-vindas ao Zwo',
+        body: 'Mensagens, chamadas, stories, canais e jogos numa só aplicação. Conheça o essencial em menos de um minuto.',
+      },
+      private: {
+        chip: 'Privacidade',
+        title: 'As suas conversas são privadas',
+        body: 'As mensagens e as chamadas a dois são cifradas de ponta a ponta: só quem participa na conversa as pode ler ou ouvir. Nem a Zwo tem acesso.',
+      },
+      stories: {
+        chip: 'Stories',
+        title: 'Partilhe apenas com quem desejar',
+        body: 'Publique um momento para os seus contactos ou só para os amigos chegados. Os stories desaparecem ao fim do tempo que escolher.',
+      },
+      play: {
+        chip: 'Jogos',
+        title: 'Jogue sem sair da conversa',
+        body: 'Maka, xadrez, damas e 4 em linha com os seus amigos, com voz e vídeo à volta da mesa.',
+      },
+      safe: {
+        chip: 'Segurança',
+        title: 'Proteja a sua conta',
+        body: 'Defina um PIN da conta. Será pedido, além do código por SMS, sempre que alguém tentar entrar num dispositivo novo.',
+        go: 'Definir o PIN',
+      },
+    },
+    news: {
+      chip: 'Novidade',
+      done: 'Concluir',
+      ranking: {
+        title: 'Ranking dos jogos',
+        body: 'No Maka, xadrez, damas e 4 em linha, cada partida conta para os seus pontos, nível e vitórias seguidas. Escolha quem pode ver a sua posição.',
+        go: 'Ver o ranking',
+      },
+      layout: {
+        title: 'Até seis fotografias num só story',
+        body: 'Com a Disposição, reúna fotografias e vídeos em grelha ou espalhados, com fundo desfocado ou de cor.',
+        go: 'Criar um story',
+      },
+      gif: {
+        title: 'GIF nas conversas',
+        body: 'O painel dos emojis tem agora um separador de GIF. Os do seu telemóvel são enviados com movimento e cifrados, tal como uma fotografia.',
+      },
+      seals: {
+        title: 'Saiba com quem está a falar',
+        body: 'Pessoas, marcas e instituições confirmadas pela equipa Zwo têm um selo próprio. Toque num selo para conhecer o seu significado.',
+      },
+      keys: {
+        title: 'Leve consigo as mensagens antigas',
+        body: 'Crie uma cópia das chaves, protegida por um PIN que só quem o cria conhece, e volte a ler as mensagens anteriores num telemóvel novo.',
+        go: 'Criar uma cópia',
+      },
+    },
   },
   badges: {
     how: 'Cada selo é atribuído pela equipa Zwo depois de confirmar quem está por trás da conta.',

@@ -3495,6 +3495,8 @@ export default {
     clear_cache: 'Clear cache',
     clear_cache_confirm: 'Clear {{size}} of cached media? Your messages stay safe.',
     help_faq: 'FAQ',
+    help_welcome: 'Discover Zwo',
+    help_news: 'What is new',
     help_contact: 'Contact support',
     about_version: 'Version',
     about_terms: 'Terms & Privacy Policy',
@@ -3737,6 +3739,67 @@ export default {
     squircle: 'Squircle corners',
     preview_theirs: 'Hey — love this theme ✨',
     preview_mine: 'Looks wild, right?',
+  },
+  intro: {
+    next: 'Continue',
+    skip: 'Skip',
+    of: 'Card {{n}} of {{total}}',
+    welcome: {
+      done: 'Get started',
+      hello: {
+        chip: 'Hello, {{name}}',
+        title: 'Welcome to Zwo',
+        body: 'Messages, calls, stories, channels and games in a single app. Discover the essentials in under a minute.',
+      },
+      private: {
+        chip: 'Privacy',
+        title: 'Your conversations are private',
+        body: 'Messages and one-to-one calls are end-to-end encrypted: only those taking part can read or hear them. Zwo has no access either.',
+      },
+      stories: {
+        chip: 'Stories',
+        title: 'Share only with those you choose',
+        body: 'Post a moment for your contacts or only for your close friends. Stories disappear after the time you select.',
+      },
+      play: {
+        chip: 'Games',
+        title: 'Play without leaving the chat',
+        body: 'Maka, chess, checkers and 4 in a row with your friends, with voice and video around the table.',
+      },
+      safe: {
+        chip: 'Security',
+        title: 'Protect your account',
+        body: 'Set an account PIN. It will be requested, in addition to the SMS code, whenever someone tries to sign in on a new device.',
+        go: 'Set the PIN',
+      },
+    },
+    news: {
+      chip: 'New',
+      done: 'Done',
+      ranking: {
+        title: 'Game rankings',
+        body: 'In Maka, chess, checkers and 4 in a row, every match counts towards your points, level and winning streak. Choose who can see your position.',
+        go: 'View the ranking',
+      },
+      layout: {
+        title: 'Up to six photos in one story',
+        body: 'With Layout, combine photos and videos in a grid or scattered, over a blurred or coloured background.',
+        go: 'Create a story',
+      },
+      gif: {
+        title: 'GIFs in conversations',
+        body: 'The emoji panel now has a GIF tab. Those on your phone are sent moving and encrypted, just like a photo.',
+      },
+      seals: {
+        title: 'Know who you are talking to',
+        body: 'People, brands and institutions confirmed by the Zwo team carry a badge of their own. Tap a badge to learn what it means.',
+      },
+      keys: {
+        title: 'Your earlier messages come with you',
+        body: 'Create a copy of your keys, protected by a PIN that only you know, and read your earlier messages again on a new phone.',
+        go: 'Create a copy',
+      },
+    },
   },
   badges: {
     how: 'Each badge is given by the Zwo team after confirming who is behind the account.',

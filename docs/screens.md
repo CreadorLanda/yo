@@ -44,6 +44,19 @@
 
 ---
 
+## Welcome and what's new ✅
+
+A sheet of cards that come up over the chat list. Each has a drawing of its own, a title, two or three lines and, on some, a button that leads to what it explains.
+
+- **Welcome**: for an account less than 7 days old. What is in the app, privacy, stories, games, the account PIN.
+- **What's new**: for everybody else, only the cards they have not seen, at most five.
+- Each account sees a card once per device, and closing the sheet is what counts as seen. Both open again from *Settings › Help*.
+- Never over the app lock, a ringing call, a question or another sheet, nor when the app was opened to go somewhere else.
+
+To announce something, see `mobile/data/intro-cards.ts` and [design-system.md, 5.8](tech/design-system.md).
+
+---
+
 ## Chats Screen (Home) ✅
 
 ### Elements
