@@ -32,7 +32,7 @@ var forComputers = []string{
 }
 
 // What anybody may ask, with a token or without one.
-var forAnybody = regexp.MustCompile(`^(GET /(z|m|g|_zwo|a|i|c|b|l|p|s|u|\.well-known)(/|$)|GET /api/(health|ready|live)|POST /api/auth/|GET /api/creations/(revoked|keys)$|POST /api/creators/login(/poll)?$)`)
+var forAnybody = regexp.MustCompile(`^(GET /(z|m|g|_zwo|a|i|c|b|l|p|s|u|\.well-known)(/|$)|GET /api/(health|ready|live)|POST /api/auth/|(GET|HEAD) /api/integrations/shared/|GET /api/creations/(revoked|keys)$|POST /api/creators/login(/poll)?$)`)
 
 func TestTheTokenOfAComputerOpensNothingElse(t *testing.T) {
 	w := whole(t)
