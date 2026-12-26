@@ -33,7 +33,7 @@ import { lch, linear, mix, tone, type Lab } from './color.ts';
 import { EDGES, END, LIGHT, LIT, OUT, SKY, WIND } from './glsl.ts';
 import type { WorldLight } from './light.ts';
 import { luck } from './noise.ts';
-import type { Uniforms } from './surface.ts';
+import { CUT_OUT, type Uniforms } from './surface.ts';
 
 /** Two colours that go into each other, and a third one here and there; how thick the grass grows, how high, and what else lies there. */
 type Soil = { colors: [Lab, Lab, Lab]; grass: number; tall: number; flowers: number; stones: number; shells: number };
@@ -344,9 +344,12 @@ void main(){
   float deep=mix(9.,uWater.x-texture(uDeep,u).r,inside);
   float under=inside*texture(uShape,u).a;
   if(deep<-.12)discard;
-  vec4 a=texture(uNoise,p*.045+uTime*vec2(.011,.007)),b=texture(uNoise,p*.13-uTime*vec2(.012,.021)),d=texture(uNoise,p*.39+uTime*vec2(-.03,.024));
+  // Waves are long across the wind and short along it, and others cross them, or from one side there would be none.
+  vec2 o=vec2(dot(p,uWind.xy),dot(p,vec2(-uWind.y,uWind.x)));
+  vec2 o2=vec2(dot(o,vec2(.42,.907)),dot(o,vec2(-.907,.42)));
+  vec4 a=texture(uNoise,o*vec2(.052,.024)-uTime*vec2(.012,.002)),b=mix(texture(uNoise,o*vec2(.17,.066)-uTime*vec2(.03,.006)),texture(uNoise,o2*vec2(.21,.07)-uTime*vec2(.026,-.004)),.5),d=texture(uNoise,o*vec2(.44,.2)-uTime*vec2(.05,-.02));
   float calm=smoothstep(120.,6.,far);
-  vec2 g=(a.ra-.5)*mix(.16,.55,calm)+(b.ga-.5)*.42*calm+(d.gr-.5)*.3*calm*calm;
+  vec2 g=(a.ra-.5)*mix(.1,.26,calm)+(b.ga-.5)*mix(.13,.62,calm)+(d.gr-.5)*.36*calm*calm;
   float foam=0.;
   for(int i=0;i<8;i++){
     if(uRings[i].w<=0.)continue;
@@ -361,8 +364,10 @@ void main(){
   }
   g*=.34*mix(1.,1.9,clamp(uWind.z-.6,0.,1.));
   vec3 n=normalize(vec3(g.x,1.,g.y));
+  // What is far is seen so flat that a wave would throw half of the sky about.
+  vec3 m=normalize(vec3(g.x,mix(1.,2.6,smoothstep(8.,60.,far)),g.y));
   float s=sunny(vAt,vec3(0.,1.,0.));
-  float f=1.-clamp(dot(n,v),0.,1.);
+  float f=1.-clamp(dot(m,v),0.,1.);
   float fres=.03+.97*pow(f,4.6);
   // The colour of the water: what is under it, and then its own.
   float t=1.-exp(-max(deep,0.)*.62);
@@ -370,7 +375,7 @@ void main(){
   own*=1.+(a.r-.5)*.2*calm;
   vec3 light=uSunCol*(.42+.58*s)*max(uSun.y,.25)*.72+ambient(vec3(0.,1.,0.))*.92;
   vec3 c=own*light+own*lamps(vAt,n,.6);
-  vec3 r=reflect(-v,n);r.y=abs(r.y);
+  vec3 r=reflect(-v,m);r.y=abs(r.y);
   c=mix(c,sky(r),fres*.82);
   // Light that goes through a small wave.
   c+=uShallow*uSunCol*(pow(clamp(dot(-v,uSun),0.,1.),4.)*.22*b.g*s*uMood.w);
@@ -697,6 +702,7 @@ export class WorldGround implements Ground {
         fragmentShader: GRASS_LOOK,
         side: DoubleSide,
         alphaToCoverage: soft,
+        ...CUT_OUT,
         defines: { ALONE: soft ? '.02' : '.5' },
       });
     for (const most of [1, 0.5]) {

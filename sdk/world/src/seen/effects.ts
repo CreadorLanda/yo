@@ -189,7 +189,7 @@ export class WorldEffects implements Effects {
     for (const one of KINDS[kind]) {
       const flat = one.form === 'ring' || one.form === 'burst';
       const many = flat ? one.many : Math.max(1, Math.round(one.many * much * (calm ? 0.45 : 1)));
-      const size = Math.sqrt(much);
+      const size = Math.min(1.5, Math.sqrt(much));
       for (let k = 0; k < many; k++) {
         const i = this.next++ % MOST;
         const a = Math.random() * Math.PI * 2;
@@ -453,6 +453,8 @@ void main(){
     a=max(a,smoothstep(.2,.1,length(q-vec2(-.4,.42)))*.95*(1.-pop));
     col=mix(col,sky(reflect(-normalize(cameraPosition-vAt),n)),.3);
   }
+  // Nobody has their eyes in a cloud of dust.
+  if(form<.5)a*=smoothstep(1.6,4.5,length(cameraPosition-vAt))*.8;
   if(a<=.004)discard;
   col=air(col,vAt);
   gl_FragColor=vec4(soften(col),1.);
