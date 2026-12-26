@@ -1,7 +1,5 @@
 import { useSyncExternalStore } from 'react';
 
-import { onShared, takeShared } from '@/modules/shared-files';
-
 import { fileNameOf } from './incoming-sticker-files';
 import { holdsChatAt, type Picked } from './whatsapp/files';
 import { looksExported } from './whatsapp/parse';
@@ -30,26 +28,26 @@ export function useIncomingImport(): Picked[] | null {
   );
 }
 
-/** A .zip can be stickers too (#586): what is inside says which. */
+export const importWaits = () => waiting !== null;
+
+const isZip = (name: string) => /\.zip(\?.*)?$/i.test(name);
+
+/** A .zip can be anything: what is inside says whether it is a conversation. */
 export function takeOpenedExport(url: string): boolean {
-  if (!/^file:\/\/.*\.zip(\?.*)?$/i.test(url)) return false;
+  if (!/^file:\/\//i.test(url) || !isZip(url)) return false;
   const name = fileNameOf(url);
   if (!looksExported(name) && !holdsChatAt(url)) return false;
   setIncomingImport([{ name, uri: url }]);
   return true;
 }
 
-let stop: (() => void) | null = null;
-
-/** Take what is shared with the app from now on, and what it was opened with. */
-export function startReceivingExports(show: () => void): void {
-  const take = async () => {
-    const shared = await takeShared();
-    if (!shared?.files.length) return;
-    setIncomingImport(shared.files.map((f) => ({ name: f.name, uri: f.uri })));
-    show();
-  };
-  stop?.();
-  stop = onShared(() => void take());
-  void take();
+/**
+ * Whether what another app shared is an exported conversation, and not
+ * something to send to somebody. On Android it can be the text and each of its
+ * files, all together.
+ */
+export function takeSharedExport(files: Picked[]): boolean {
+  if (!files.some((f) => looksExported(f.name) || (isZip(f.name) && holdsChatAt(f.uri)))) return false;
+  setIncomingImport(files.map(({ name, uri }) => ({ name, uri })));
+  return true;
 }

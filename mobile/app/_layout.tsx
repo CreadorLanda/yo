@@ -38,6 +38,7 @@ import { bootstrapAppLock, noteBackgrounded, noteForegrounded } from '@/data/app
 import * as Linking from 'expo-linking';
 import { endCall } from '@/data/active-call';
 import { bootstrapAuth, dropEndedSession, getCurrentUser } from '@/data/auth-store';
+import { whenAppEntered } from '@/data/app-entered';
 import { appAlert } from '@/data/dialog-store';
 import { onSessionEnded } from '@/data/session-ended';
 import { useStartedUnlocked } from '@/data/phone-lock';
@@ -45,7 +46,7 @@ import { officialLinkRoute, routeForUrl } from '@/data/official-link-route';
 import { installCallTeardownGuard } from '@/data/call-teardown';
 import { ensureKeysPublished } from '@/data/crypto';
 import { runImports, syncImports } from '@/data/imports-store';
-import { startReceivingExports } from '@/data/incoming-imports';
+import { startReceivingShares } from '@/data/incoming-share';
 import { resumeLiveShares } from '@/data/live-location';
 import { setRingCanceller, setVoipEnder } from '@/data/incoming-call';
 import { enterApp, leaveToOnboarding } from '@/data/navigation';
@@ -139,6 +140,18 @@ function App() {
   // async handlers; swallow only that noise, leave real rejections alone (#304).
   useEffect(() => installCallTeardownGuard(), []);
 
+  // Something shared from another app: it opens on top of the chat list, once
+  // there is one. With nobody signed in it is dropped with whatever else waited.
+  useEffect(
+    () =>
+      startReceivingShares(
+        () => void whenAppEntered(() => router.navigate('/share')),
+        () => appAlert(t('share_in.nothing_title'), t('share_in.nothing_body')),
+        () => void whenAppEntered(() => router.push('/whatsapp-import')),
+      ),
+    [],
+  );
+
   useEffect(() => {
     let mounted = true;
     // The stored theme decides what every screen below is painted with, so it
@@ -180,7 +193,6 @@ function App() {
           void resumeLiveShares();
           // What was imported on another phone, and what is still to be sent.
           void syncImports();
-          startReceivingExports(() => router.push('/whatsapp-import'));
         } else {
           // Send signed-out users to onboarding explicitly rather than
           // relying on the anchor to resolve "/". A standalone build opens
@@ -324,6 +336,7 @@ function App() {
             <Stack.Screen name="whatsapp-import/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="sessions" options={{ headerShown: false }} />
             <Stack.Screen name="blocked" options={{ headerShown: false }} />
+            <Stack.Screen name="share" options={{ headerShown: false, animation: 'slide_from_bottom' }} />
             <Stack.Screen name="stickers/index" options={{ headerShown: false }} />
             <Stack.Screen name="winks/new" options={{ headerShown: false }} />
             <Stack.Screen name="calls" options={{ headerShown: false }} />

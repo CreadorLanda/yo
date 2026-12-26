@@ -1,19 +1,27 @@
 import { takeOpenedExport } from '@/data/incoming-imports';
-import { addIncomingStickerFile, isStickerFileUrl } from '@/data/incoming-sticker-files';
+import { receiveOpened } from '@/data/incoming-share';
+import { addIncomingStickerFile, isStickerPackUrl } from '@/data/incoming-sticker-files';
 
 /**
  * Runs for every URL the system opens the app with, before the router sees it.
  *
- * A sticker file opened from Files, Safari or another app (#586) arrives as a
- * `file://` path that matches no screen: keep it for the import screen and send
- * the router there. Every other URL goes through untouched.
+ * A file opened with ZwoSocial from Files, Photos, Safari or another app
+ * arrives as a `file://` path that matches no screen. A sticker pack (#586)
+ * goes to its import, and so does a conversation exported from WhatsApp (#771).
+ * Anything else is something to send, and the screen that asks where opens once
+ * the app is in (`startReceivingShares`), because the chat list clears what was
+ * opened before it. Every other URL goes through untouched.
  */
-export function redirectSystemPath({ path }: { path: string; initial: boolean }): string {
-  // A conversation exported from WhatsApp comes the same way (#771).
-  if (takeOpenedExport(path)) return '/whatsapp-import';
-  if (isStickerFileUrl(path)) {
+export function redirectSystemPath({ path, initial }: { path: string; initial: boolean }): string {
+  if (takeOpenedExport(path)) return initial ? '/' : '/whatsapp-import';
+  if (isStickerPackUrl(path)) {
     addIncomingStickerFile(path);
     return '/stickers';
+  }
+  if (/^file:\/\//i.test(path)) {
+    receiveOpened(path);
+    // Nothing for the router to open: the app stays where it is.
+    return initial ? '/' : '';
   }
   return path;
 }

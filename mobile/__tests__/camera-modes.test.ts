@@ -9,6 +9,7 @@ import {
   parseCameraMode,
   POST_MAX_ITEMS,
   postRoomLeft,
+  readMore,
   shutterPlan,
   storyDurationSec,
 } from '../data/camera-modes';
@@ -160,4 +161,19 @@ test('um post publica os ids da media, pela ordem dos slides', async () => {
   expect(store).toContain('failedJobs.set(localId, input)');
   const reset = await Bun.file('data/reset.ts').text();
   expect(reset).toContain("['posts', resetPostStore]");
+});
+
+test('o que veio com a primeira fotografia de outra app é lido, e o que não presta não é nada', () => {
+  const more = [
+    { uri: 'file:///b.mp4', kind: 'video', durationMs: 4000, width: 720, height: 1280 },
+    { uri: 'file:///c.jpg', kind: 'image', durationMs: 0 },
+    { uri: '', kind: 'image' },
+    { uri: 'file:///d.pdf', kind: 'document' },
+    null,
+  ];
+  expect(readMore(JSON.stringify(more)).map((it) => [it.uri, it.kind, it.durationMs, it.fromLibrary])).toEqual([
+    ['file:///b.mp4', 'video', 4000, true],
+    ['file:///c.jpg', 'image', undefined, true],
+  ]);
+  for (const bad of [undefined, '', '{', '{"uri":"x"}', 'null']) expect(readMore(bad)).toEqual([]);
 });

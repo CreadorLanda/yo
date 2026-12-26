@@ -32,6 +32,7 @@ import {
   type PendingSend,
 } from '@/data/db/messages';
 import { isDefinitiveFailure, nextToSend, retryDelayMs } from '@/data/outbox-policy';
+import { uploadOnce } from '@/data/shared-upload';
 import { onRealtimeOpen } from '@/data/realtime-keeper';
 
 /**
@@ -229,14 +230,16 @@ async function attemptSend(next: PendingSend): Promise<OutboxEvent> {
         // retry that uploaded again would need a new key and orphan the file.
         uploaded = job.uploaded;
         if (!uploaded) {
-          const up = await uploadEncryptedMedia({
-            uri: job.uri,
-            name: job.name,
-            mimeType: job.mimeType,
-            width: job.width,
-            height: job.height,
-            durationMs: job.durationMs,
-          });
+          const up = await uploadOnce(job.shared, () =>
+            uploadEncryptedMedia({
+              uri: job.uri,
+              name: job.name,
+              mimeType: job.mimeType,
+              width: job.width,
+              height: job.height,
+              durationMs: job.durationMs,
+            }),
+          );
           uploaded = { id: up.object.id, url: up.object.url, sizeBytes: up.object.size_bytes, key: up.key };
           if (unsaved.has(next.id)) job.uploaded = uploaded;
           else await saveUploadedMedia(next.id, uploaded);

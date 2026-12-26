@@ -58,9 +58,10 @@ function storyItem(source: CapturedItem, screen: Size): StoryItem {
  * `item` is what the camera or the library gave; more can be added from the
  * library. A video that does not simply fill the screen has to be put
  * together by the server, so where the server cannot, videos stay as they
- * always were and only photos can be laid out.
+ * always were and only photos can be laid out. `more` came with it from another
+ * app and is laid out beside it from the start.
  */
-export function useStoryLayout(item: CapturedItem | null, screen: Size) {
+export function useStoryLayout(item: CapturedItem | null, screen: Size, more: readonly CapturedItem[] = []) {
   const [items, setItems] = useState<StoryItem[]>(() =>
     item && item.kind !== 'audio' ? [storyItem(item, screen)] : [],
   );
@@ -181,10 +182,13 @@ export function useStoryLayout(item: CapturedItem | null, screen: Size) {
       orderedSelection: true,
     });
     if (picked.canceled || picked.assets.length === 0) return 'none';
+    return place(picked.assets.slice(0, room).map(fromLibrary), server);
+  };
+
+  const place = async (chosen: CapturedItem[], server: boolean): Promise<'added' | 'none'> => {
     setAdding(true);
     try {
       let videos = items.filter((it) => it.kind === 'video').length;
-      const chosen = picked.assets.slice(0, room).map(fromLibrary);
       const kept = chosen.filter((it) => it.kind !== 'video' || (server && ++videos <= MAX_LAYOUT_VIDEOS));
       if (kept.length < chosen.length) {
         appAlert(t('stories.layout'), t('stories.layout_max_videos', { max: MAX_LAYOUT_VIDEOS }));
@@ -197,6 +201,17 @@ export function useStoryLayout(item: CapturedItem | null, screen: Size) {
       setAdding(false);
     }
   };
+  // Once, and after asking what the server can do when there is a video.
+  const waitingMore = useRef(more);
+  useEffect(() => {
+    const chosen = waitingMore.current.slice(0, MAX_LAYOUT_ITEMS - 1);
+    waitingMore.current = [];
+    if (chosen.length === 0) return;
+    const withVideo = item?.kind === 'video' || chosen.some((it) => it.kind === 'video');
+    void (withVideo ? canRender() : Promise.resolve(false)).then((yes) => place(chosen, yes));
+    // What it opens with, and nothing that changes later.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const remove = (key: string) => {
     if (items.length > 1) put(items.filter((it) => it.key !== key));
   };

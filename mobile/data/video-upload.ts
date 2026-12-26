@@ -29,16 +29,24 @@ function sizeOf(uri: string): number | null {
 
 export async function prepareVideo(
   uri: string,
-  opts: { startMs?: number; endMs?: number; spanMs: number },
+  opts: {
+    startMs?: number;
+    endMs?: number;
+    spanMs: number;
+    /** For a chat: a file up to this many bytes goes as it is, and a larger one comes out below it. */
+    onlyAbove?: number;
+  },
 ): Promise<PreparedVideo> {
   const cutting = opts.startMs != null && opts.endMs != null;
-  if (!cutting && !needsCompression(sizeOf(uri), opts.spanMs)) return { uri: untagged(uri) };
+  const size = sizeOf(uri);
+  const asItIs = opts.onlyAbove != null ? size != null && size <= opts.onlyAbove : !needsCompression(size, opts.spanMs);
+  if (!cutting && asItIs) return { uri: untagged(uri) };
   const uncut = () => ({ uri: cutting ? uri : untagged(uri) });
   try {
     const { MediaToolkit } = await import('react-native-media-toolkit');
     const out = await MediaToolkit.compressVideo(uri, {
       ...(cutting ? { startTime: Math.round(opts.startMs as number), endTime: Math.round(opts.endMs as number) } : {}),
-      targetSizeInMB: targetSizeMB(opts.spanMs),
+      targetSizeInMB: targetSizeMB(opts.spanMs, opts.onlyAbove),
       minResolution: 540,
     });
     if (!out?.uri) return uncut();

@@ -18,10 +18,16 @@ const SLACK = 1.15;
 
 const MB = 1_000_000;
 
-/** The size to encode towards for a stretch of `spanMs`, never above the cap. */
-export function targetSizeMB(spanMs: number): number {
+/**
+ * The size to encode towards for a stretch of `spanMs`, never above the cap.
+ * With a ceiling in bytes it stays a tenth below it, because an encoder only
+ * comes near what it is asked for, and an unknown length takes all of that.
+ */
+export function targetSizeMB(spanMs: number, ceilingBytes?: number): number {
   const mb = (Math.max(0, spanMs) / 1000) * (TARGET_BPS / 8) / MB;
-  return Math.min(MAX_VIDEO_MB, Math.max(2, Math.ceil(mb)));
+  const cap = ceilingBytes == null ? MAX_VIDEO_MB : Math.min(MAX_VIDEO_MB, Math.floor((ceilingBytes * 0.9) / MB));
+  if (ceilingBytes != null && spanMs <= 0) return cap;
+  return Math.min(cap, Math.max(2, Math.ceil(mb)));
 }
 
 /**

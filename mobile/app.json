@@ -43,8 +43,21 @@
               "public.png",
               "public.jpeg"
             ]
+          },
+          {
+            "CFBundleTypeName": "File to send",
+            "CFBundleTypeRole": "Viewer",
+            "LSHandlerRank": "Alternate",
+            "LSItemContentTypes": [
+              "public.image",
+              "public.movie",
+              "public.audio",
+              "public.data",
+              "public.content"
+            ]
           }
         ],
+        "LSSupportsOpeningDocumentsInPlace": false,
         "UTImportedTypeDeclarations": [
           {
             "UTTypeIdentifier": "app.zwosocial.wastickers",
@@ -95,16 +108,12 @@
         {
           "action": "SEND",
           "category": ["DEFAULT"],
-          "data": [{ "mimeType": "application/zip" }, { "mimeType": "application/x-zip-compressed" }]
+          "data": [{ "mimeType": "*/*" }]
         },
         {
           "action": "SEND_MULTIPLE",
           "category": ["DEFAULT"],
-          "data": [
-            { "mimeType": "text/*" },
-            { "mimeType": "application/zip" },
-            { "mimeType": "application/x-zip-compressed" }
-          ]
+          "data": [{ "mimeType": "*/*" }]
         }
       ]
     },

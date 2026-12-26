@@ -25,6 +25,8 @@ export type MediaJob = {
   /** Only for documents: what the bubble shows. */
   doc?: { ext: string; sizeLabel: string };
   uploaded?: { id: string; url: string; sizeBytes: number; key: MediaKey };
+  /** The same in every chat that gets this file, so that it goes up once (`uploadOnce`). */
+  shared?: string;
 };
 
 export type OutboxPayload = {
