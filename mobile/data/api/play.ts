@@ -357,7 +357,7 @@ export type PlayRanking = {
 
 export type PlayHome = {
   games: PlayGame[];
-  tables: PlayCard[];
+  tables: (PlayCard | WebTableCard)[];
   settings: PlaySettings;
   current?: string;
 };
@@ -378,7 +378,7 @@ const table = (id: string) => `/api/play/tables/${id}`;
 
 /** The games this server offers. One an installed app cannot draw may be held back. */
 export const offeredGames = () => api.get<{ games: string[] }>('/api/play/games');
-export const playHome = () => api.get<PlayHome>('/api/play/home');
+export const playHome = () => api.get<PlayHome>('/api/play/home?web=1');
 export const patchPlaySettings = (patch: Partial<PlaySettings>) =>
   api.patch<PlaySettings>('/api/play/settings', patch);
 export const setPlayFavorite = (game: GameId, on: boolean) =>

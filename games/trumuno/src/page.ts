@@ -21,6 +21,9 @@ import {
   turnOf,
   winner,
   type Duel,
+  AIMS,
+  clockOf,
+  HELD,
 } from './duel';
 import { weave } from './letters';
 import { LEVELS } from './levels';
@@ -46,6 +49,7 @@ const SAY = {
       lost: 'Fora',
       short: 'Faltou força',
       goat: 'Foi no cabrito',
+      late: 'Passou o tempo',
     },
     aim: { goal: 'Golo', bend: 'Em arco', corner: 'No canto', first: 'À primeira', post: 'No poste', tyre: 'No pneu' },
     goal: 'GoLo',
@@ -93,6 +97,7 @@ const SAY = {
       lost: 'Out',
       short: 'Too soft',
       goat: 'Hit the goat',
+      late: 'Time is up',
     },
     aim: { goal: 'Goal', bend: 'Bent it', corner: 'Top corner', first: 'First try', post: 'Off the post', tyre: 'Through it' },
     goal: 'GoAL',
@@ -642,6 +647,9 @@ async function open() {
     rested = true,
     behind = 0,
     both = 0,
+    /** How long this try was aimed at here, and how long ago it began, in seconds. */
+    aimed = 0,
+    began = 0,
     told = -1,
     hidesTurn = 0;
   /** Of a try, with what comes before it: a phone that is still at the last one is not taken for this one. */
@@ -704,12 +712,57 @@ async function open() {
     $('over').setAttribute('inert', '');
   };
 
+  const clock = (left: number | null) => {
+    const el = $('clock'),
+      now = left === null ? '' : String(left);
+    if (now && el.textContent !== now) {
+      el.textContent = now;
+      if (mode === 'mine' && left! <= 3) zwo.haptic('light');
+    }
+    el.classList.toggle('on', left !== null);
+    el.classList.toggle('last', left !== null && left <= 3);
+  };
+  /** Nobody shot in time. */
+  const late = () => {
+    drop();
+    clock(null);
+    since = 0;
+    stage = 1;
+    sound.oh();
+    setAt('miss');
+    word(say.why.late);
+  };
+  /** Whoever shoots counts, and tells the others when it is to be seen. */
+  const count = (dt: number) => {
+    if (!duel || rested || tryNo(duel) !== showing) {
+      clock(null);
+      return;
+    }
+    const at = root.dataset.at,
+      p = someone(turnOf(duel));
+    if (mode === 'mine') {
+      if (at === 'aim' && m.phase === 'aim') aimed += dt;
+      const left = at === 'aim' ? clockOf(aimed) : null;
+      clock(left);
+      room!.me.set('left', left);
+      if (at === 'aim' && aimed >= AIMS) late();
+      return;
+    }
+    const left = p?.get<number | null>('left', null);
+    clock(at === 'watch' && typeof left === 'number' && left >= 0 && left <= AIMS ? Math.round(left) : null);
+    // Whoever fell is waited for, and their seat is not kept for ever.
+    if (!p || p.away) return;
+    began += dt;
+    if (began > HELD && !room!.me.watching) room!.set('duel', played(duel, 0));
+  };
   const tellLines = () => room?.me.set('try', { n: showing, lines: pack(level, 0, m.drawn).lines });
   /** The next try, on every phone. */
   const turn = () => {
     const id = turnOf(duel!)!,
       mine = id === room!.me.id && !room!.me.watching;
     showing = tryNo(duel!);
+    aimed = began = 0;
+    clock(null);
     rested = false;
     behind = 0;
     tries = 0;
@@ -730,6 +783,7 @@ async function open() {
     rested = true;
     word('');
     const got = root.dataset.at === 'goal' ? caps.filter(Boolean).length : 0;
+    clock(null);
     setAt('rest');
     // Whoever drew it says what it was. The last decimal may be another one on another phone.
     if (mode === 'mine' && duel && tryNo(duel) === showing) room!.set('duel', played(duel, got));
@@ -828,6 +882,11 @@ async function open() {
       return;
     }
     behind += dt;
+    // It was over there with no ball in the air: the time was up.
+    if (root.dataset.at === 'watch' && m.phase === 'aim' && duel.got[duel.got.length - 1] === 0) {
+      late();
+      return;
+    }
     // What is on is seen to its end, unless there is nothing on.
     if (rested || showing < 0 || behind > (root.dataset.at === 'watch' ? 0.7 : 5)) {
       if (next === -2) ended();
@@ -867,6 +926,7 @@ async function open() {
     showing = -1;
     uncard();
     pill('');
+    clock(null);
     board();
     if (mode === 'mine' || mode === 'theirs') begin(LEVELS[open0 - 1], 'cut');
   };
@@ -974,6 +1034,7 @@ async function open() {
     since += dt;
     const t = view.film.time * dt;
     two(dt);
+    if (room) count(dt);
     if (mode === 'theirs') follow(t);
     else shown.step(t);
     if (mode === 'mine' && !rested) {

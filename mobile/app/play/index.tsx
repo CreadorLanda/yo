@@ -16,12 +16,13 @@ import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 import { Text } from '@/components/ui/text';
 import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import { ApiError } from '@/data/api/client';
-import type { GameId, PlayCard, PlayGame, PlaySettings } from '@/data/api/play';
+import { isWebTable, type GameId, type PlayCard, type PlayGame, type PlaySettings, type WebTableCard } from '@/data/api/play';
 import { foldLineKey, SHARES_UNTIL, TILE_GAP } from '@/data/play-list';
 import { doorKey, forTwo, GAME_PLAYERS, gameNameKey, gameWord } from '@/data/play-model';
 import { useOffered } from '@/data/play-offered';
 import { changePlaySettings, getPlay, refreshPlayHome, sitDown, toggleFavorite, usePlay } from '@/data/play-store';
 import { showToast } from '@/data/toast-store';
+import { cardDoor, seated } from '@/data/web-games/table-look';
 import { useSettledPage } from '@/hooks/use-settled-page';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
@@ -228,13 +229,19 @@ function Poster({ game, style, onPress, onBell }: { game: PlayGame; style: Style
   );
 }
 
-function TableRow({ card, guard }: { card: PlayCard; guard: ReturnType<typeof useStrangerRules>['guard'] }) {
+function TableRow({ card, guard }: { card: PlayCard | WebTableCard; guard: ReturnType<typeof useStrangerRules>['guard'] }) {
   const { colors } = useTheme();
   const [busy, setBusy] = useState(false);
   const host = card.people.find((p) => p.user_id === card.host_id) ?? card.people[0];
+  const page = isWebTable(card) ? (card as WebTableCard) : null;
   const open = card.can === 'join' || card.can === 'in';
   const act = () =>
     guard(async () => {
+      // Its own page asks what there is to ask, and says why when it does not open.
+      if (page) {
+        router.push({ pathname: '/games/web/[id]', params: { id: page.web.id, table: page.id } });
+        return;
+      }
       if (!open && card.can !== 'ask') {
         router.push(`/play/${card.id}`);
         return;
@@ -247,6 +254,7 @@ function TableRow({ card, guard }: { card: PlayCard; guard: ReturnType<typeof us
         setBusy(false);
       }
     }, card);
+  const at = page ? { count: seated(page), max: page.web.seats } : { count: card.people.length, max: card.max_people };
   return (
     <View style={styles.row}>
       <View style={[styles.faces, { width: 44 + 20 * (Math.min(3, card.people.length) - 1) }]}>
@@ -261,7 +269,7 @@ function TableRow({ card, guard }: { card: PlayCard; guard: ReturnType<typeof us
           {t('play.table_of', { name: host?.name || host?.username || '' })}
         </Text>
         <Text style={[Typography.caption, { color: colors.textSecondary }]} numberOfLines={1}>
-          {t(gameNameKey(card.game))} · {t('play.at_table', { count: card.people.length, max: card.max_people })}
+          {page?.web.name ?? t(gameNameKey(card.game))} · {t('play.at_table', at)}
           {card.status === 'playing' ? ` · ${t('play.playing_now')}` : ''}
         </Text>
       </View>
@@ -276,7 +284,7 @@ function TableRow({ card, guard }: { card: PlayCard; guard: ReturnType<typeof us
         accessibilityRole="button"
       >
         <Text style={[Typography.label, { color: open ? colors.onPrimary : colors.text }]}>
-          {t(doorKey(card))}
+          {t(page && cardDoor(page) === 'watch' ? 'webgames.watch' : doorKey(card))}
         </Text>
       </Pressable>
     </View>
