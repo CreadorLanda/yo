@@ -1,0 +1,12 @@
+{
+  "kind": "filter",
+  "title": {
+    "pt": "Um filtro de cor",
+    "en": "A filter of colour"
+  },
+  "about": {
+    "pt": "Uma tabela de cores muda a fotografia inteira. Faz-se em qualquer editor de fotos, sem programar.",
+    "en": "A table of colours changes the whole photo. Made in any photo editor, with no programming."
+  },
+  "order": 1
+}

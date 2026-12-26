@@ -24,6 +24,7 @@
         "@react-navigation/native": "^7.1.8",
         "@shopify/react-native-skia": "2.2.12",
         "babel-preset-expo": "~54.0.10",
+        "canvaskit-wasm": "0.40.0",
         "expo": "~54.0.36",
         "expo-alternate-app-icons": "^8.0.0",
         "expo-asset": "~12.0.13",

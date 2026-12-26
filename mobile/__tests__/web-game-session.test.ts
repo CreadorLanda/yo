@@ -1,113 +1,11 @@
-/** Phones at one table, with everything but LiveKit and the server: the key, the seals, who is there, and the room. */
 import { describe, expect, test } from 'bun:test';
 import nacl from 'tweetnacl';
 
-import type { PlayPerson, WebTable } from '@/data/api/play';
+import { utf8Encode } from '@/data/crypto/encoding';
 import { personIn } from '@/data/mods/ids';
-import type { Line, LineEars, Topic } from '@/data/web-games/line';
-import type { RoomEvent } from '@/data/web-games/room';
-import { tableSession, type Session } from '@/data/web-games/session';
-import type { Card } from '@/data/web-games/who';
+import { makeKey, opener, type TableKey } from '@/data/web-games/sealed';
 
-import { Game, luck } from './support/room-net';
-
-type Phone = { who: string; session: Session; game: Game; ears: LineEars; up: boolean; online: boolean; shown: Card; changes: number };
-
-function world(seed: number, { game = 'trumuno', origin = 'table', seats = 2 }: { game?: string; origin?: WebTable['origin']; seats?: number } = {}) {
-  const dice = luck(seed);
-  let t = 1_700_000_000_000;
-  let n = 0;
-  const jobs: { at: number; n: number; run: () => void }[] = [];
-  const after = (ms: number, run: () => void) => void jobs.push({ at: t + ms, n: n++, run });
-  const phones: Phone[] = [];
-  /** Every byte that the server passed on. */
-  const passed: { from: string; topic: Topic; bytes: Uint8Array; to?: readonly string[] }[] = [];
-  const net = { delay: 60, jitter: 20, /** What is lost on the way. */ loses: (_: { from: string; topic: Topic; to?: readonly string[] }) => false };
-  const person = (who: string, seat: number, watching = false): PlayPerson =>
-    ({ user_id: who, name: `${who[0].toUpperCase()}${who.slice(1)} Silva`, username: who, avatar: who === 'beto' ? 'https://x/beto.jpg' : '', seat, wins: 0, media_ok: true, ready: false, friend: true, watching });
-  let table = {
-    id: 'table-1', host_id: 'nzinga', game: `web:${game}`, web: { id: game, build: 'b', name: 'Trumuno', seats }, access: 'friends', origin, status: 'lobby', from_chat: true,
-    version: 1, people: [], requests: [], can_run: false, media_open: true, min_players: 1, max_players: seats, now: '',
-  } as unknown as WebTable;
-  /** The server says who sits where, and everybody at the table hears of it. */
-  const sit = (people: [who: string, seat: number][]) => {
-    table = { ...table, version: table.version + 1, people: people.map(([who, seat]) => person(who, seat)).sort((a, b) => a.seat - b.seat) };
-    const next = table;
-    for (const p of phones) after(dice.between(5, 150), () => p.session.update(next));
-  };
-  const alive = (p: Phone) => p.up && p.online;
-  const carry = (from: Phone, topic: Topic, bytes: Uint8Array, how: { to?: readonly string[]; fast?: boolean } = {}) => {
-    if (!alive(from)) return;
-    if (net.loses({ from: from.who, topic, to: how.to })) return;
-    passed.push({ from: from.who, topic, bytes, to: how.to });
-    for (const to of phones) if (to !== from && to.up && (!how.to || how.to.includes(to.who))) after(net.delay + (how.fast ? dice.between(0, net.jitter) : 0), () => alive(to) && to.ears.heard(from.who, topic, bytes));
-  };
-  const connect = (p: Phone) => {
-    p.up = true;
-    for (const other of phones) if (other !== p && other.up) {
-      p.ears.came(other.who);
-      after(dice.between(5, 80), () => other.up && p.up && other.ears.came(p.who));
-    }
-    p.ears.open();
-  };
-  const cut = (p: Phone, notices: number) => {
-    p.up = false;
-    after(notices, () => !p.up && p.ears.fell());
-    for (const other of phones) if (other !== p) after(notices + 300, () => !p.up && other.ears.went(p.who));
-  };
-  const add = (who: string, { opened = false, shown = { name: who, picture: true }, everybody = false, slow = 0 }: { opened?: boolean; shown?: Card; everybody?: boolean; /** How long its line takes to open, in ms. */ slow?: number } = {}) => {
-    const phone = { who, up: false, online: true, shown, changes: 0, game: new Game(() => t) } as Phone;
-    phones.push(phone);
-    phone.session = tableSession({
-      table, me: who, opened, everybody,
-      line: (ears): Line => {
-        phone.ears = ears;
-        after(slow + dice.between(100, 400), () => connect(phone));
-        return {
-          send: (topic, bytes, how) => carry(phone, topic, bytes, how),
-          again: () => {
-            cut(phone, 0);
-            after(300, () => connect(phone));
-          },
-          close: () => cut(phone, 0),
-        };
-      },
-      // The sessions of messages, as far as this goes: only the one it is for can open it, and knows who it is from.
-      sealTo: async (to, text) => Buffer.from(JSON.stringify([who, to, Buffer.from(text).toString('base64')])).toString('base64'),
-      openFrom: async (from, box) => {
-        const [by, to, text] = JSON.parse(Buffer.from(box, 'base64').toString()) as string[];
-        if (to !== who || by !== from) throw new Error('not for me');
-        return Buffer.from(text, 'base64').toString();
-      },
-      card: () => phone.shown,
-      picture: async (url) => `data:image/jpeg;base64,${Buffer.from(url).toString('base64')}`,
-      tell: (events: readonly RoomEvent[]) => phone.game.hear(events),
-      changed: () => phone.changes++,
-      reachable: async () => phone.online,
-      now: () => t,
-      random: dice.next,
-    });
-    return phone;
-  };
-  const run = async (ms: number) => {
-    const end = t + ms;
-    while (t < end) {
-      t += 50;
-      for (const job of jobs.filter((j) => j.at <= t).sort((a, b) => a.at - b.at || a.n - b.n)) {
-        jobs.splice(jobs.indexOf(job), 1);
-        job.run();
-      }
-      for (const p of phones) p.session.tick();
-      for (let i = 0; i < 6; i++) await Promise.resolve();
-    }
-  };
-  const did = (p: Phone, ...ops: unknown[][]) => {
-    for (const op of ops) p.game.did(op);
-    p.session.do(ops);
-  };
-  return { add, sit, run, did, net, phones, passed, connect, cut, dice, after, table: () => table };
-}
-const said = (p: Phone) => p.game.heard.map((m) => m.data);
+import { said, world, type Phone } from './support/table-world';
 
 describe('a table on a few phones', () => {
   test('two play and a third watches, and the server saw nothing of it', async () => {
@@ -369,5 +267,121 @@ describe('a table on a few phones', () => {
     w.sit([['nzinga', 0]]);
     await w.run(500);
     expect(a.game.people.size).toBe(1);
+  });
+
+  /** One at the table gives a key that they chose to one person alone, in a box that opens. */
+  const give = (from: Phone, to: Phone, k: TableKey) => {
+    const text = JSON.stringify({ zwo: 'table-key', table: 'table-1', key: Buffer.from(k.key).toString('base64url'), gen: k.gen, has: ['nzinga', 'beto', 'mal'] });
+    const box = Buffer.from(JSON.stringify([from.who, to.who, Buffer.from(text).toString('base64')])).toString('base64');
+    to.ears.heard(from.who, 'zwo.key', utf8Encode(JSON.stringify({ t: 'key', box })));
+  };
+
+  test('one at the table hands out keys, the others go on hearing each other, and once that one is out nothing opens for them', async () => {
+    const w = world(5, { seats: 3 });
+    w.sit([['nzinga', 0], ['beto', 1], ['mal', 2]]);
+    const [a, b, m] = [w.add('nzinga', { opened: true }), w.add('beto'), w.add('mal')];
+    for (const p of [a, b, m]) p.session.join();
+    await w.run(3500);
+    const gen = w.table().version;
+    const keys = Array.from({ length: 3000 }, () => makeKey(gen)).sort((x, y) => (x.kid < y.kid ? -1 : 1)).slice(0, 14).reverse();
+    for (const [i, k] of keys.entries()) {
+      give(m, i % 2 ? a : b, k);
+      await w.run(400);
+    }
+    await w.run(60_000);
+    w.did(a, ['msg', 'one'], ['set', 'round', 9]);
+    w.did(b, ['msg', 'two']);
+    await w.run(3000);
+    expect(said(b)).toContain('one');
+    expect(said(a)).toContain('two');
+
+    m.session.end('removed');
+    w.sit([['nzinga', 0], ['beto', 1]]);
+    await w.run(5000);
+    const from = w.passed.length;
+    w.did(a, ['msg', 'three']);
+    await w.run(3000);
+    expect(said(b)).toContain('three');
+    // They still have all of theirs, and hear all that goes by.
+    const open = opener({ table: 'table-1' });
+    const heard = w.passed.slice(from).filter((x) => x.topic === 'zwo.game');
+    expect(heard.length).toBeGreaterThan(0);
+    for (const x of heard) for (const k of keys) if (open.kidOf(x.bytes) === k.kid) expect(open.open(x.from, k, x.bytes)).toBeNull();
+    expect(heard.some((x) => keys.some((k) => k.kid === open.kidOf(x.bytes)))).toBe(false);
+  });
+
+  test('somebody comes and goes while two play, and nothing of what they say is lost', async () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const w = world(seed);
+      w.sit([['nzinga', 0], ['beto', 1], ['tina', 2]]);
+      const [a, b] = [w.add('nzinga', { opened: true }), w.add('beto')];
+      const c = w.add('tina');
+      for (const p of [a, b, c]) p.session.join();
+      await w.run(3500);
+      c.session.end('left');
+      w.sit([['nzinga', 0], ['beto', 1]]);
+      for (let i = 0; i < 40; i++) {
+        w.did(i % 2 ? a : b, ['msg', i]);
+        await w.run(100);
+      }
+      await w.run(3000);
+      expect(said(b), `seed ${seed}`).toEqual(Array.from({ length: 20 }, (_, i) => 2 * i + 1));
+      expect(said(a), `seed ${seed}`).toEqual(Array.from({ length: 20 }, (_, i) => 2 * i));
+      for (const p of [a, b]) expect(p.game.away.size).toBe(0);
+    }
+  });
+
+  test('something is over the game of the host: the next one goes on, and the host is back where the others are', async () => {
+    const w = world(11);
+    w.sit([['nzinga', 0], ['beto', 1]]);
+    const [a, b] = [w.add('nzinga', { opened: true }), w.add('beto')];
+    for (const p of [a, b]) p.session.join();
+    await w.run(3500);
+    expect(b.game.host).toBe(personIn('trumuno', 'nzinga'));
+    // For a moment nothing happens to anybody.
+    a.session.sleep(true);
+    await w.run(2000);
+    a.session.sleep(false);
+    await w.run(2000);
+    expect([a.game.host, b.game.host, b.game.away.size]).toEqual([personIn('trumuno', 'nzinga'), personIn('trumuno', 'nzinga'), 0]);
+
+    a.session.sleep(true);
+    const from = w.passed.length;
+    await w.run(9000);
+    expect(w.passed.slice(from).filter((x) => x.from === 'nzinga' && x.topic === 'zwo.game')).toEqual([]);
+    expect([...b.game.away]).toEqual([personIn('trumuno', 'nzinga')]);
+    expect(b.game.host).toBe(personIn('trumuno', 'beto'));
+    w.did(b, ['set', 'round', 5]);
+    await w.run(1000);
+    expect(a.game.state).toEqual({});
+    expect(a.session.look()).toEqual({ stage: 'in', here: new Set(['nzinga', 'beto']) });
+    a.session.sleep(false);
+    await w.run(3000);
+    expect(a.game.state).toEqual({ round: 5 });
+    expect(b.game.away.size).toBe(0);
+    expect(a.game.host).toBe(b.game.host);
+    expect(a.session.look().stage).toBe('in');
+  });
+
+  test('a seat that came while this phone was on its way in: it comes in again, and can send', async () => {
+    const w = world(12);
+    w.sit([['nzinga', 0], ['beto', 1]]);
+    const [a, b] = [w.add('nzinga', { opened: true }), w.add('beto')];
+    for (const p of [a, b]) p.session.join();
+    // The server let him in as somebody who watches, and what it said of his seat came too early.
+    b.may = false;
+    w.net.loses = ({ from }) => from === 'beto' && !b.may;
+    const again = b.ears.open;
+    let times = 0;
+    b.ears.open = () => {
+      times++;
+      b.may = times > 1;
+      again();
+    };
+    await w.run(9000);
+    expect(times).toBe(2);
+    w.did(b, ['msg', 'here']);
+    await w.run(1000);
+    expect(said(a)).toEqual(['here']);
   });
 });

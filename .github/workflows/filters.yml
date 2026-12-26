@@ -1,0 +1,145 @@
+# The filters on what draws them: the same recipe has to give the same picture on a phone, in a browser and
+# in React Native Skia, and what is filmed, exported and sent in a call has to be whole.
+#
+# The app itself is built and opened by app-proof.yml. This looks inside the module (mobile/modules/zwo-lens).
+name: Filters
+
+on:
+  pull_request:
+    paths:
+      - 'mobile/modules/zwo-lens/**'
+      - 'mobile/data/lens/**'
+      - 'mobile/data/creations/filter.ts'
+      - 'mobile/assets/lens/**'
+      - 'mobile/patches/**'
+      - '.github/workflows/filters.yml'
+  push:
+    branches: [backend/web-games]
+    paths:
+      - 'mobile/modules/zwo-lens/**'
+      - 'mobile/data/lens/**'
+      - 'mobile/data/creations/filter.ts'
+      - 'mobile/assets/lens/**'
+      - 'mobile/patches/**'
+      - '.github/workflows/filters.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: filters-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The C++ of the phones, on Mesa's software card, beside CanvasKit and React Native Skia.
+  core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: latest }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq clang libegl-dev libgles-dev libgl-dev libegl-mesa0 libgles2 libfreetype-dev libfontconfig-dev
+      - uses: actions/cache@v4
+        with:
+          path: |
+            lens-core/skia.tar.gz
+            lens-core/headers.tar.gz
+          key: lens-skia-${{ hashFiles('mobile/modules/zwo-lens/tests/build.sh') }}
+      - run: mobile/modules/zwo-lens/tests/build.sh lens-core
+      - run: ../../../../lens-core/core_test
+        working-directory: mobile/modules/zwo-lens/tests
+      - run: bun install --frozen-lockfile
+        working-directory: mobile
+      - run: bun modules/zwo-lens/tests/same.ts ../lens-core
+        working-directory: mobile
+
+  # A video that is known goes in, and what comes out is measured. So are the frames of a call.
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: latest }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Room for the emulator
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
+      - working-directory: mobile
+        run: |
+          node scripts/exclude-dev-client.js
+          bun install
+          bunx expo prebuild --platform android --no-install
+      - working-directory: mobile/android
+        run: ./gradlew --console=plain -PreactNativeArchitectures=x86_64 :zwo-lens:assembleDebugAndroidTest
+      - name: Let the emulator use the processor
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: default
+          arch: x86_64
+          cores: 4
+          ram-size: 4096M
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none
+          working-directory: mobile/android
+          script: ./gradlew --console=plain -PreactNativeArchitectures=x86_64 :zwo-lens:connectedDebugAndroidTest
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: filters-android, path: mobile/modules/zwo-lens/android/build/reports/androidTests, retention-days: 7, if-no-files-found: ignore }
+
+  # The same tests on Metal, in the simulator.
+  iphone:
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: latest }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Xcode
+        run: |
+          ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 | xargs -I{} sudo xcode-select -s {}
+          xcodebuild -version
+      - uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/CocoaPods
+          key: filters-pods-${{ hashFiles('mobile/bun.lock') }}
+      - working-directory: mobile
+        run: |
+          node scripts/exclude-dev-client.js
+          bun install
+          bunx expo prebuild --platform ios --no-install
+      # Expo links a pod that is not there yet, so this one goes in before it, with its tests.
+      - name: The pod with its tests
+        working-directory: mobile/ios
+        run: |
+          python3 - <<'PY'
+          text = open('Podfile').read()
+          mine = """  %w[ExpoModulesCore react-native-skia livekit-react-native-webrtc WebRTC-SDK].each { |it| current_target_definition.set_use_modular_headers_for_pod(it, true) }
+            pod 'ZwoLensKit', :path => '../modules/zwo-lens', :testspecs => ['Tests'], :modular_headers => true
+          """
+          assert 'use_expo_modules!' in text
+          open('Podfile', 'w').write(text.replace('  use_expo_modules!', mine + '  use_expo_modules!', 1))
+          PY
+          pod install
+      - name: Tests
+        working-directory: mobile/ios
+        run: |
+          set -o pipefail
+          name=$(basename *.xcworkspace .xcworkspace)
+          phone=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print(next(d['udid'] for r in sorted(json.load(sys.stdin)['devices'].items(), reverse=True) for d in r[1] if d['name'].startswith('iPhone')))")
+          xcodebuild test -workspace "$name.xcworkspace" -scheme ZwoLensKit -sdk iphonesimulator -destination "id=$phone" \
+            -derivedDataPath build ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO 2>&1 | tee "$RUNNER_TEMP/tests.log" | grep -E "error:|Test Case|Test Suite|\*\*|Executed" | tail -n 200
+      - if: failure()
+        run: |
+          grep -nE 'error[: ]|failed|FAILED' "$RUNNER_TEMP/tests.log" | head -80

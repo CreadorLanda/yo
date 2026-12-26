@@ -45,7 +45,7 @@ What you are making decides what is there:
 | a game | the game, with the app around it | console, frames, room, kept, page, check |
 | a mod | a chat with the mod in it | console, effort, what the mod offers, kept, page, check |
 | a theme | a chat, the list of chats and the settings, wearing it | colours, shapes, page, check |
-| a filter | where a filter is seen: your own phone | check, page |
+| a filter | the camera of the app with it on: sample pictures, a picture of yours, or the camera of this computer | controls, check, page |
 
 A theme is painted right there. Touch a colour to change it, or press **I** and touch the thing on the phone whose colour you
 want. What can hardly be read is said, with the nearest colour that can. Each change goes into your file, and only there:
@@ -64,6 +64,9 @@ want. What can hardly be read is said, with the nearest colour that can. Each ch
 | `godot` | a game made in Godot |
 | `mod-message`, `mod-command`, `mod-screen`, `mod-game` | what a mod can be |
 | `theme` | colours, shapes and pictures |
+| `filter-lut` | a table of colours, made in any photo editor |
+| `filter-shader` | a program for the graphics card, that follows the finger |
+| `filter-frame` | a frame that is the right size on any photo or video |
 
 `npm create zwo` does the same as `npx zwo new`.
 

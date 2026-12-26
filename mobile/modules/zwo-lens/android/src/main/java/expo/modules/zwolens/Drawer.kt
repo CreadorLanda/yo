@@ -47,7 +47,10 @@ internal class Drawer private constructor(private var handle: Long) {
     }
 
     /** `budget`: how many milliseconds of the card a frame may take, or 0 for what nobody waits for. */
-    fun make(lens: String, budget: Float) = Drawer(open(lens, budget))
+    /** How many times slower than a phone this one may be. Only the tests say so: an emulated card would have every filter taken off. */
+    @Volatile var patience = 1
+
+    fun make(lens: String, budget: Float) = Drawer(open(lens, budget * patience))
 
     /** The same as in cpp/drawer.hpp. */
     const val SEEN = 16f

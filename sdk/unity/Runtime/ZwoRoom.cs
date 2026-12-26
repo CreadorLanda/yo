@@ -15,6 +15,8 @@ namespace Zwo
     {
         /// <summary>Of a message or a value, as JSON.</summary>
         private const int Most = 16384;
+        /// <summary>Of all that one player sets of their own, names included.</summary>
+        private const int MostOwn = 8192;
         /// <summary>What was set here may be on its way to the app for this long, in ms.</summary>
         private const double OnItsWay = 1000;
         /// <summary>Messages that came before the game was listening.</summary>
@@ -24,11 +26,11 @@ namespace Zwo
         public event Action<ZwoPlayer> OnPlayerJoined;
         /// <summary>Somebody left for good.</summary>
         public event Action<ZwoPlayer> OnPlayerLeft;
-        /// <summary>Somebody's network fell, or they are back: look at <see cref="ZwoPlayer.Away"/>.</summary>
+        /// <summary>Somebody's network fell or their phone is showing something else, or they are back: look at <see cref="ZwoPlayer.Away"/>.</summary>
         public event Action<ZwoPlayer> OnPlayerAway;
         /// <summary>Somebody sat down, or got up to watch.</summary>
         public event Action<ZwoPlayer> OnSeatChanged;
-        /// <summary>There is another host.</summary>
+        /// <summary>There is another host, and null while nobody is sitting.</summary>
         public event Action<ZwoPlayer> OnHostChanged;
         /// <summary>Somebody sent this with <see cref="Send"/>. It comes from another phone: look at it before you use it.</summary>
         public event Action<ZwoPlayer, ZwoData> OnMessage;
@@ -182,6 +184,15 @@ namespace Zwo
             var text = Json.Sorted(plain);
             var name = (shared ? "set" : "mine") + key;
             if (!May(where) || !Fits(text, where) || (said.TryGetValue(name, out var before) && before == text)) return;
+            if (!shared && plain != null)
+            {
+                var size = key.Length + text.Length + Me.Own.Keys.Where(it => it != key).Sum(it => it.Length + Json.Write(Me.Own[it]).Length);
+                if (size > MostOwn)
+                {
+                    Debug.LogWarning($"Zwo: {where} did nothing: with it, what is yours would be {size} characters, and {MostOwn} is the most. For more there is room.Set.");
+                    return;
+                }
+            }
             said[name] = text;
             Keep(shared ? state : Me.Own, key, plain);
             if (shared) wrote[key] = (text, Now());
@@ -278,7 +289,7 @@ namespace Zwo
                         if (At(1) is double time) zero = time - Now();
                         break;
                     case "back": OnBack?.Invoke(Json.Object(At(1)).At("missed") is true); break;
-                    case "slow": Debug.LogWarning("Zwo: dropped, for at most 60 messages go in a second. For where things are, use room.Me.Set."); break;
+                    case "slow": Debug.LogWarning("Zwo: dropped, for at most 60 messages go in a second, and 64 KB fit in the room. For where things are, use room.Me.Set."); break;
                     case "end": End(At(1) as string); break;
                 }
             }
@@ -296,8 +307,7 @@ namespace Zwo
             if (next == Host) return;
             if (Host != null) Host.IsHost = false;
             Host = next;
-            if (next == null) return;
-            next.IsHost = true;
+            if (next != null) next.IsHost = true;
             OnHostChanged?.Invoke(next);
         }
 

@@ -36,6 +36,7 @@ import { LiveSetupForm } from '@/components/live/live-setup-form';
 import { LensCamera, type CameraHandle } from '@/components/lens/lens-camera';
 import { LensName } from '@/components/lens/lens-name';
 import { LensSliders } from '@/components/lens/lens-sliders';
+import { LensStill } from '@/components/lens/lens-still';
 import { LensStrip } from '@/components/lens/lens-strip';
 import { SlideThumb } from '@/components/post/slide-thumb';
 import { Text } from '@/components/ui/text';
@@ -210,7 +211,10 @@ export function CameraCapture({
       orderedSelection: true,
     });
     if (result.canceled || result.assets.length === 0) return;
-    onLibrary(await Promise.all(result.assets.slice(0, request.limit).map((a) => portablePhoto(fromLibrary(a)))));
+    const picked = await Promise.all(result.assets.slice(0, request.limit).map((a) => portablePhoto(fromLibrary(a))));
+    // The filter that is on goes with them, as it does with a photo that is taken.
+    const wears = (item: CapturedItem) => filterOffered && !isBare(wear) && (item.kind === 'image' || able !== null);
+    onLibrary(picked.map((item) => (wears(item) ? { ...item, wear: { ...wear, seed: Math.random() } } : item)));
   };
 
   const waitForCameraHandle = async (
@@ -491,7 +495,7 @@ export function CameraCapture({
             ) : null}
             {filterOffered && !busy ? (
               <RoundBtn
-                onPress={() => (engine === 'none' ? appAlert(t('lens.title'), t('lens.not_here')) : setFilterOpen((open) => (open ? null : 'row')))}
+                onPress={() => (engine === 'none' && Platform.OS !== 'web' ? appAlert(t('lens.title'), t('lens.not_here')) : setFilterOpen((open) => (open ? null : 'row')))}
                 icon="color-filter-outline"
                 active={!!filterOpen || !isBare(wear)}
                 label={t('lens.title')}
@@ -679,13 +683,15 @@ const Viewfinder = memo(
 
     return (
       <GestureDetector gesture={Gesture.Race(pinch, swipe.pan)}>
-        <View style={StyleSheet.absoluteFill} onLayout={(e) => swipe.onLayout(e.nativeEvent.layout.width)}>
+        <View style={StyleSheet.absoluteFill} {...swipe.hand} onLayout={(e) => swipe.onLayout(e.nativeEvent.layout.width, e.nativeEvent.layout.height)}>
           {asking ? null : (
             <LensCamera
               ref={ref}
               front={frontCamera}
               engine={engine}
               lens={lens}
+              wear={wear}
+              onWornOff={() => onWear(BARE)}
               micGranted={micGranted}
               /* `flash` was once state nothing read: the button toggled its own
                  icon and no light came on. */
@@ -871,7 +877,7 @@ function Tray({
             accessibilityRole="button"
             accessibilityLabel={t('camera.remove_item', { n: index + 1 })}
           >
-            <SlideThumb uri={item.uri} kind={item.kind === 'video' ? 'video' : 'image'} style={styles.trayThumb} />
+            {item.wear ? <LensStill uri={item.uri} kind={item.kind === 'video' ? 'video' : 'image'} wear={item.wear} style={[styles.trayThumb, { overflow: 'hidden' }]} /> : <SlideThumb uri={item.uri} kind={item.kind === 'video' ? 'video' : 'image'} style={styles.trayThumb} />}
             <View style={styles.trayRemove}>
               <Ionicons name="close" size={12} color={CameraColors.onStage} />
             </View>

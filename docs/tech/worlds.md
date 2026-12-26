@@ -32,7 +32,7 @@ world, so that a jump that looks possible is possible; a game may change them fo
 `something.world.json`. The editor of the Studio writes it, a person can read it, and an
 agent can change it. `readWorld(json)` (`sdk/world/src/format.ts`) turns anything into a world
 that is safe to open and a list of what was wrong, with the line and how to put it right. The
-Studio, `zwo check` and the game use the same function.
+Studio, its tools for agents and the game use the same function. `zwo check` does not look at worlds.
 
 ```json
 {
@@ -94,7 +94,7 @@ exists once for the graphics card however many there are of it. A game brings it
 
 The interface is in `sdk/world/src/piece.ts`. Groups: `nature`, `land` (rocks, islands, bridges),
 `houses`, `street`, `play` (what games are made of: pads, bars, springs, gates), `things` (what is
-carried, taken or kicked), `light`, `water`, `rides`. The kit has 118 of them (`sdk/world/src/pieces/`).
+carried, taken or kicked), `light`, `water`, `rides`. The kit has undefined of them (`sdk/world/src/pieces/`).
 
 A piece is written with `clay.ts`, which knows only round shapes (`ball`, `lathe`, `tube`, `slab`, `sheet`, `rock`…) and
 paints each one with a colour, how much of the colour of the thing goes over it, how much the wind moves it, how much it
@@ -215,6 +215,8 @@ later. `world.water()` is how high it is now.
 
 `world.record()` writes down how you go. Its `stop()` gives a short text to keep, and `world.ghost(text)` runs beside you as you were.
 Nobody else sees it.
+
+`world.audio` is where a game puts the sounds that it makes itself: `null` until the first touch, and the kit hushes it in a pause.
 
 ### 5.2 People
 

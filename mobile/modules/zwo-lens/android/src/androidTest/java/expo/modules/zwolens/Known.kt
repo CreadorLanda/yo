@@ -25,6 +25,12 @@ internal object Known {
   val context get() = InstrumentationRegistry.getInstrumentation().targetContext
   private val own get() = InstrumentationRegistry.getInstrumentation().context
 
+  /** Holds what a lens wears, as JavaScript does in the app. Without somebody who does, it is gone before anything draws with it. */
+  fun hold(lens: String): Long = Drawer.watch(lens) {}
+
+  /** Of a card that is drawn by a processor, beside one of a phone (`Drawer.patience`). */
+  const val SLOW = 100
+
   val RED = intArrayOf(200, 40, 20)
   val GREEN = intArrayOf(20, 180, 60)
   val BLUE = intArrayOf(30, 50, 220)

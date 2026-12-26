@@ -3,7 +3,7 @@ description: 'Every piece that a mod draws with, each with its code and a pictur
 title: Every piece
 ---
 
-{/* with everywhere: import { Avatar, Button, Card, Choice, Divider, Icon, Image, Input, Progress, Row, Slider, Spacer, Spinner, Switch, Text, View } from '@zwosocial/mod/ui'; */}
+{/* with everywhere: import { Avatar, Button, Card, Choice, Divider, Icon, Image, Input, Name, Progress, Row, Slider, Spacer, Spinner, Switch, Text, View } from '@zwosocial/mod/ui'; */}
 
 # Every piece
 
@@ -51,7 +51,7 @@ All of them come from `@zwosocial/mod/ui`. On the left is what you write, and on
 
 </Seen>
 
-A `View` puts things one under the other. A `Row` puts them side by side, centred, with some room between. A `Card` is a surface of the app, with its corners. All three take `onPress`. An `Avatar` is the face of somebody of the chat: give it a member, or the `from` of a message. `Spacer` pushes what is around it apart.
+A `View` puts things one under the other. A `Row` puts them side by side, centred, with some room between. A `Card` is a surface of the app, with its corners. All three take `onPress`. An `Avatar` is the face of somebody of the chat, and `<Name of={…} />` their name: give them a member, or the `from` of a message. The app draws both, so they need no permission. `Spacer` pushes what is around it apart.
 
 ## Buttons
 
@@ -138,17 +138,18 @@ A `Slider` tells every step in `onChange`, and once in `onEnd`, when the finger 
 
 ## Waiting
 
-<Seen name="ui-waiting" alt="A bar filled to two thirds, a bar with no amount, and a small wheel.">
+<Seen name="ui-waiting" alt="A bar filled to two thirds in violet, and under it a small wheel.">
 
 ```tsx
 <View style={{ gap: 18 }}>
   <Progress value={0.66} label="4 of 6" />
-  <Progress />
   <Spinner />
 </View>
 ```
 
 </Seen>
+
+The `label` of a `Progress` is for whoever has the screen read to them. Without a `value` it is a wheel, like the `Spinner`.
 
 ## Colours
 

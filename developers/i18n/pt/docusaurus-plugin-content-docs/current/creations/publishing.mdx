@@ -1,0 +1,104 @@
+---
+description: 'Da tua pasta à galeria: a conta, enviar, o que acontece depois, versões, voltar a uma antiga, e ser desligada.'
+title: Publicar
+---
+
+# Publicar
+
+Três comandos. Esta página diz o que acontece em cada um.
+
+```sh
+npx zwo login
+npx zwo check
+npx zwo submit
+```
+
+:::note
+Por agora, os criadores entram por convite. Se a app diz **Por convite, por agora**, podes fazer tudo e vê-lo nos telemóveis do Studio. O que espera é o teu telemóvel e a galeria.
+:::
+
+## 1. A tua conta
+
+No telemóvel, no Zwo: **Definições**, **Criar para o Zwo**, **Ser criador**. Escolhes:
+
+- **um nome**, que aparece por baixo de cada coisa que fazes;
+- **o teu endereço**, como `yara-faz`: 3 a 30 letras, números e traços. Está em cada versão que assinas, e não muda.
+
+Depois o computador: `npx zwo login` mostra um código, apontas-lhe a câmara do telemóvel, e dizes que sim. Não se escreve nada secreto. O computador pode enviar versões e ver como estão. Nunca vê conversas nem contactos. Para o tirar: **Definições, Criar para o Zwo, Computadores**, ou `npx zwo logout`.
+
+## 2. O que é preciso
+
+- **Um nome**, até 40 letras, que não seja marca de ninguém.
+- **Uma frase sobre ela**, até 80 letras, em português e em inglês. Diz o que há para fazer: "Chega primeiro à Marginal."
+- **Um ícone**: quadrado, PNG ou WebP, de 256 a 1024 pontos. Vê-se muito pequeno: uma coisa só, e nada escrito.
+- **Uma capa**, para um jogo: ao alto, de 9 por 19,5, com 540 de largura pelo menos. Para o resto, até 6 imagens em `screens`.
+- **Uma idade**: `4+`, `9+`, `13+` ou `16+`.
+
+Está tudo no manifesto. [Todos os campos](reference/manifest.md).
+
+```sh
+npx zwo check
+```
+
+Diz o que o servidor diria, com o mesmo código: o que tem de mudar, o que uma pessoa vai ver, e o que ficava melhor. `npx zwo check --fix` faz o ícone quadrado e tira uma fotografia para a capa quando não há. [Todas as regras, e o que fazer](checks.mdx).
+
+## 3. Enviar
+
+```sh
+npx zwo submit
+```
+
+Mostra o que as pessoas vão ler, o que é novo desde a última versão, e pergunta uma vez. Envia só os ficheiros que mudaram, e se a rede cair continua de onde estava. No Studio é o botão **Enviar**.
+
+## 4. O que acontece então
+
+| | |
+|---|---|
+| **A verificação** | O servidor olha para todos os ficheiros, logo ali. Se alguma coisa tem de mudar, di-lo, e nada foi enviado |
+| **Uma pessoa** | Alguém da equipa abre-a, num telemóvel, e vê se faz o que diz |
+| **A galeria** | Toda a gente a encontra, e tem uma página só dela |
+
+A primeira versão é sempre vista por uma pessoa. E as seguintes, quando pedem mais permissões ou sites, mudam de nome, de bot ou de idade, ou têm alguma coisa nova que a verificação mandou ver. As outras vão direitas à galeria, depois da verificação. De vez em quando vemos uma dessas também.
+
+```sh
+npx zwo status --watch
+```
+
+A resposta também chega ao teu telemóvel. Se for um não, estão lá as palavras de quem a viu: corrige isso, sobe o número da versão, e envia outra vez. Um não não te custa nada.
+
+O que se vê: se abre e faz o que promete, se pede só o que usa, se a idade está certa, se o nome, as imagens e as palavras dizem a verdade, se não engana, assusta nem magoa ninguém, e se é tua. [As regras](rules.mdx).
+
+## Versões
+
+`release` são três números: `1.0.0`. Cada versão que envias é mais alta do que a anterior. O que mudou vai em `news`, no manifesto, e as pessoas leem-no.
+
+Quem tem a tua criação recebe a versão nova sozinha, a não ser que ela peça mais: aí vê o que é novo, e escolhe.
+
+**Voltar atrás.** Alguma coisa partiu na 1.3.0, e há pessoas a usá-la agora:
+
+```sh
+npx zwo publish 1.2.0
+```
+
+Demora um segundo, e ninguém tem de a ver outra vez. Guardam-se as últimas dez versões que estiveram na galeria.
+
+**Mudar de ideias.** `npx zwo withdraw` tira uma versão da fila.
+
+**Sair da galeria.** No telemóvel, na página da tua criação, desliga **Mostrar na galeria**. Quem a tem continua a usá-la.
+
+## Como está a correr
+
+```sh
+npx zwo stats
+npx zwo errors
+```
+
+Vês quantas pessoas lhe disseram que sim, e nunca quem. Os erros são os dos [teus testadores](testers.mdx), e os que alguém escolheu enviar-te.
+
+## Se a equipa a desligar
+
+Acontece quando uma coisa magoa pessoas, ou não é o que dizia ser. Deixa de abrir logo nos telemóveis que têm rede, e nos outros assim que a tiverem. Recebes um aviso com a razão, e podes responder-lhe.
+
+Quebrar as regras também conta: cada vez é um aviso, e com o terceiro fecha-se a conta de criador, com o que ela fez.
+
+**A seguir:** [deixa algumas pessoas experimentarem primeiro](testers.mdx).

@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { Camera, useCamera, useCameraDevice, usePhotoOutput, useVideoOutput, type CameraDevice, type CameraPhotoOutput, type CameraVideoOutput } from 'react-native-vision-camera';
 
 import { CameraColors } from '@/constants/theme';
+import type { Wear } from '@/data/lens/look';
 import { fileUri } from '@/data/photo-file';
 import { FILM_BPS } from '@/data/video-compress';
 import type { Engine, Lens } from '@/modules/zwo-lens';
@@ -58,6 +59,9 @@ export const LensCamera = forwardRef<
     front: boolean;
     engine: Engine | null;
     lens: Lens | null;
+    /** For the browser, which has no lens of ours and draws by itself (lens-camera.web.tsx). */
+    wear?: Wear;
+    onWornOff?: () => void;
     micGranted: boolean;
     torch: boolean;
     /** Pinch position, 0–1. Mapped to this lens's own range here. */

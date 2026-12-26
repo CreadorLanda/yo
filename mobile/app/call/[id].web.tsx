@@ -7,11 +7,13 @@ import {
   type RoomOptions,
   Track,
   type RemoteParticipant,
+  type LocalVideoTrack,
 } from 'livekit-client';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { OnAirPanel, useOnAirPanel } from '@/components/lens/on-air-panel';
 import { CALL_RED } from '@/components/call/call-ui';
 import { LiveBackdrop, LiveGround, useLiveLook } from '@/components/live/live-parts';
 import { playError } from '@/components/play/consent';
@@ -37,6 +39,7 @@ import { buildToOpen } from '@/data/web-games/table-game';
 import { playingElsewhere } from '@/data/play-store';
 import { showToast } from '@/data/toast-store';
 import { useTheme } from '@/hooks/use-theme';
+import { useTrackLens } from '@/hooks/use-track-lens';
 import { t } from '@/i18n';
 
 /**
@@ -268,6 +271,11 @@ export default function CallScreen() {
     setMicOn(next);
   };
 
+  // What is worn goes on the picture before it is sent.
+  const [camTrack, setCamTrack] = useState<LocalVideoTrack | null>(null);
+  useTrackLens(camTrack);
+  const filters = useOnAirPanel();
+
   const toggleCamera = async () => {
     const next = !camOn;
     try {
@@ -275,6 +283,7 @@ export default function CallScreen() {
       setCamOn(next);
       const pub = roomRef.current?.localParticipant.getTrackPublication(Track.Source.Camera);
       if (next && pub?.track && localEl.current) pub.track.attach(localEl.current);
+      setCamTrack(next ? ((pub?.track as LocalVideoTrack | undefined) ?? null) : null);
     } catch {
       appAlert(t('call.camera_failed_title'), t('call.camera_failed_body'));
     }
@@ -287,10 +296,10 @@ export default function CallScreen() {
     // A game has its own controls. When it closes, the call's are in view.
     if (inGame) return () => setChrome(true);
     // The list comes out of one of these controls, and goes back to it.
-    if (!video || state !== 'connected' || !chrome || choosing) return;
+    if (!video || state !== 'connected' || !chrome || choosing || filters.open) return;
     const hide = setTimeout(() => setChrome(false), 5000);
     return () => clearTimeout(hide);
-  }, [video, state, chrome, inGame, choosing]);
+  }, [video, state, chrome, inGame, choosing, filters.open]);
   const showChrome = !video || state !== 'connected' || chrome || inGame;
 
   // Dragging the small picture: it follows the pointer, then rests in the
@@ -437,6 +446,11 @@ export default function CallScreen() {
         </div>
       ) : null}
 
+      {filters.open && camOn && !gameAt(place) ? (
+        <div style={{ position: 'absolute', left: 0, right: 0, bottom: 118, zIndex: 6 }} onClick={(e) => e.stopPropagation()}>
+          <OnAirPanel onClose={filters.close} />
+        </div>
+      ) : null}
       <div className="zwo-panel" onClick={(e) => e.stopPropagation()}>
         <RoundButton
           icon={micOn ? 'mic' : 'mic-off'}
@@ -450,6 +464,7 @@ export default function CallScreen() {
           active={!camOn}
           onPress={toggleCamera}
         />
+        {camOn && !gameAt(place) ? <RoundButton icon="color-filter" label={t('lens.title')} active={filters.open} onPress={filters.toggle} /> : null}
         {state === 'connected' && !gameAt(place) ? (
           <GamesButton ref={gamesButton} size={62} expanded={choosing} onPress={() => setPicking(true)} />
         ) : null}

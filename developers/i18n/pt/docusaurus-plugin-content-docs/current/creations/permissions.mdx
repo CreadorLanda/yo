@@ -1,0 +1,87 @@
+---
+description: 'Tudo o que uma criação pode pedir, o que a pessoa lê, quando é perguntada, e como pedir para que diga que sim.'
+title: Permissões
+---
+
+# Permissões
+
+Uma criação começa sem nada: abre, desenha, e não conhece ninguém. O que mais precisar está em `permissions`, no manifesto, e é a pessoa que diz que sim ou que não.
+
+```json
+"permissions": ["message.send", "chat.effects"]
+```
+
+## Todas
+
+{/* made: permissions. Change it in the code, and run "bun run gen:made". */}
+
+| Permissão | Para | O que a pessoa lê | Quando é perguntada |
+|---|---|---|---|
+| `profile.basic` | jogos, mods | **Saber o teu nome e ver a tua foto.** Como os escolheste para ele. Nunca o teu número. | Ao instalar, ou da primeira vez que abre |
+| `storage` | jogos | **Guardar o teu progresso.** Só o que fizeres aqui. Apagas quando quiseres. | Nunca: só se diz |
+| `storage.local` | mods | **Guardar coisas neste telemóvel.** Num espaço só dele, que podes esvaziar. | Nunca: só se diz |
+| `share` | jogos | **Pôr um cartão na conversa.** És tu que envias, de cada vez. | De cada vez |
+| `rooms` | jogos | **Jogar com outras pessoas.** Antes de entrares, vês com quem. | Quando entra pela primeira vez numa sala |
+| `leaderboard` | jogos | **Pôr os teus resultados nos quadros do jogo.** Quem está na conversa de onde jogas vê-os sempre. Quem já conversa a dois contigo também, e mudas isso em Quem me vê no ranking. | Ao instalar, ou da primeira vez que abre |
+| `network` | jogos, mods | **Falar com a internet.** Com api.example.com. O que souber de ti pode ir para lá. | Ao instalar, ou da primeira vez que abre, e está desligada até a pessoa a ligar |
+| `chat.context` | mods | **Saber o nome da conversa e de quem lá está.** Não lê o que lá se escreve. | Da primeira vez em cada conversa |
+| `message.send` | mods | **Enviar mensagens por ti.** Vão com o nome dele, para se saber. | Da primeira vez em cada conversa |
+| `message.selected` | mods | **Ver a mensagem em que tocares.** Só essa, e só quando o escolheres nela. | O próprio toque é a resposta |
+| `message.compose` | mods | **Ver o que escreves antes de enviares.** Pode mudar as tuas palavras. O que já está na conversa não vê. | Ao instalar, ou da primeira vez que abre, e está desligada até a pessoa a ligar |
+| `chat.effects` | mods | **Fazer efeitos e sons na conversa.** Duram um instante e não tapam o que lês. | Ao instalar, ou da primeira vez que abre |
+| `app.screens` | mods | **Ter ecrãs seus na app.** Abres tu, na lista de mods. | Ao instalar, ou da primeira vez que abre |
+| `media.camera` | mods | **Pedir-te uma foto.** Tiras tu, de cada vez. Não vê mais nada da câmara. | De cada vez |
+| `media.mic` | mods | **Pedir-te uma gravação.** Gravas tu, de cada vez. Não ouve mais nada. | De cada vez |
+| `location` | mods | **Perguntar-te onde estás.** Uma vez, quando disseres que sim. Não te segue. | De cada vez |
+
+{/* made ends */}
+
+Os temas e os filtros não pedem nada.
+
+## O que a pessoa vê
+
+**Antes da primeira vez**, uma página da app: o nome, quem a fez, para que idade é, e o que vai poder fazer, com as palavras da tabela. O que está desligado até ela o ligar aparece à parte. Carrega no botão, e abre.
+
+**Quando chega a altura**, uma folha pequena por cima do que está a fazer: "Nesta conversa, quer: enviar mensagens por ti". Da primeira vez em cada conversa, ou de cada vez, como diz a tabela.
+
+**Depois**, tudo se pode mudar, em **O que tenho**. Por isso um sim de ontem pode ser um não hoje.
+
+## O que ninguém pode pedir
+
+- **Ler uma conversa.** `chat.read` não existe, e a verificação recusa-o. O que há: [a única mensagem em que uma pessoa toca](mods/command.mdx#uma-ação-numa-mensagem).
+- **Os contactos, o número, a lista de conversas, os ficheiros do telemóvel.** Nem com o sim da pessoa.
+- **A câmara ou o microfone ligados.** Uma foto, uma gravação, feitas pela pessoa.
+
+## Como conseguir um sim
+
+1. **Pede menos.** Cada linha daquela página é uma razão para se ir embora. O erro mais comum é `network` por uma coisa que podia estar no pacote.
+2. **Pede no momento certo.** O que se pede quando faz falta recebe um sim: a câmara, depois de tocar em "Tirar uma foto". Nunca ao abrir.
+3. **Diz para quê, antes.** Uma linha ao lado do botão: "Para pôr a tua cara no papagaio".
+4. **Continua sem isso.** Um não dá-te um erro ou `null`, e nunca uma app fechada. Mostra o resto, e deixa lá o botão para quem mudar de ideias.
+
+```tsx
+import type { Chat } from '@zwosocial/mod/chat';
+import { Button, toast } from '@zwosocial/mod/ui';
+
+const Convite = ({ here }: { here: Chat }) => (
+  <Button
+    icon="send"
+    label="Enviar o convite"
+    onPress={async () => {
+      try {
+        await here.send('Funge no sábado?');
+      } catch {
+        toast('Sem o teu sim, fica contigo.');
+      }
+    }}
+  />
+);
+```
+
+Experimenta o não: [num teste](mods/testing.mdx) com `denied`, e no Studio no separador **O mod**, em **O que a pessoa deixou**.
+
+## Quando uma versão nova pede mais
+
+Fica de lado até a pessoa ver o que é novo e dizer que sim, e até lá continua com a que tem. E antes disso [alguém da equipa olha para ela](publishing.mdx). Tira o que já não usas: isso nunca espera por ninguém.
+
+**A seguir:** [publicá-la](publishing.mdx).

@@ -151,7 +151,7 @@ export function PostComposer({
                         onPress={() => setFilters((open) => !open)}
                         style={[styles.wear, (filters || !isBare(wear)) && styles.wearOn]}
                         accessibilityRole="button"
-                        accessibilityState={{ expanded: filters }}
+                        aria-expanded={filters}
                         accessibilityLabel={t('lens.title')}
                       >
                         <Ionicons name="color-filter-outline" size={20} color={CameraColors.onStage} />
@@ -274,7 +274,7 @@ function AudienceOption({
       onPress={onPress}
       style={({ pressed }) => [styles.option, pressed && styles.optionPressed]}
       accessibilityRole="radio"
-      accessibilityState={{ selected: on }}
+      aria-checked={on}
     >
       <Ionicons name={icon} size={22} color={on ? c.text : c.soft} />
       <View style={styles.optionBody}>

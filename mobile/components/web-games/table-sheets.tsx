@@ -72,7 +72,7 @@ export function TablePeople({ table, people, me, visible, voice, onClose, onGone
 
   if (reporting) return <ReportSheet table={table} person={reporting} visible={visible} onClose={close} />;
   return (
-    <PlaySheet visible={visible} onClose={close} onGone={onGone} title={t('play.at_the_table')} note={t(voice ? 'webgames.sealed_voice' : 'webgames.sealed')}>
+    <PlaySheet visible={visible} onClose={close} onGone={onGone} title={t('play.at_the_table')} note={t(table.origin === 'live' ? 'webgames.live_open' : voice ? 'webgames.sealed_voice' : 'webgames.sealed')}>
       {table.requests.map((r) => (
         <Request key={r.user_id} table={table} asker={r} />
       ))}

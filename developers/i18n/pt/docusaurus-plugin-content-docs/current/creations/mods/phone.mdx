@@ -1,0 +1,132 @@
+---
+description: 'Efeitos por cima da conversa, sons, toque, perguntas curtas, o que um mod guarda, perguntar a um site, e uma foto, uma gravação ou uma posição.'
+title: Efeitos, guardar, rede, câmara
+---
+
+# O que o telemóvel faz por ti
+
+Aqui cada coisa é uma linha de código. O que precisa de permissão diz qual, e [quando é que a pessoa é perguntada](../permissions.mdx).
+
+## Efeitos por cima da conversa
+
+Permissão: `chat.effects`.
+
+```ts
+import { effects } from '@zwosocial/mod/ui';
+
+effects.confetti({ colors: ['#FFD166', 'primary'] });
+effects.rain('🥭', { durationMs: 2000 });
+effects.shake({ durationMs: 600 });
+effects.flash('success');
+effects.sound('drum.m4a');
+```
+
+Duram um instante, passam por cima da conversa e não param nada: quem está a escrever continua. O sítio deles é o `onReceive` de [uma mensagem](message.mdx), ou um botão. Um a cada dois segundos, e os do meio ficam de fora. Quem pediu ao telemóvel menos movimento não vê nenhum que se mexa.
+
+## Toque e som
+
+```ts
+import { sound } from '@zwosocial/mod/game';
+import { haptic } from '@zwosocial/mod/ui';
+
+haptic('light');           // um passo; 'firm' para uma pancada, 'win' para os bons momentos
+sound('pop.m4a').play();
+```
+
+Não precisam de nada quando alguém acabou de tocar no teu mod: 10 segundos para `haptic`, dois minutos para um som. Depois disso, um som é um som por cima da conversa, e pede `chat.effects`.
+
+## Uma palavra, e uma pergunta
+
+```ts
+import { confirm, toast } from '@zwosocial/mod/ui';
+
+toast('Guardado', 'success');
+
+if (await confirm({ title: 'Limpar o quadro?', text: 'Fica vazio para toda a gente.', yes: 'Limpar', danger: true })) {
+  toast('Limpo');
+}
+```
+
+A app escreve o nome do teu mod ao lado das duas, para ninguém tomar as tuas palavras pelas nossas. Pergunta só antes do que não se pode desfazer.
+
+## Guardar coisas
+
+Permissão: `storage.local`, que se diz e não se pergunta.
+
+```tsx
+import { useStored } from '@zwosocial/mod/storage';
+import { Button, Text, View } from '@zwosocial/mod/ui';
+
+function Contador() {
+  const [n, setN] = useStored('conta', 0);
+  return (
+    <View style={{ gap: 12 }}>
+      <Text kind="title" align="center">{n}</Text>
+      <Button label="Mais um" onPress={() => setN(n + 1)} />
+    </View>
+  );
+}
+```
+
+`storage.get(chave, outro)`, `set`, `remove`, `keys` e `clear` fazem o mesmo fora de um componente. Há 1 MB, só neste telemóvel, cifrado com o resto da app, e desaparece quando o mod é tirado. O que tem de estar nos telemóveis dos outros vai em [`chat.shared`](shared.mdx).
+
+## Perguntar a um site
+
+Permissão: `network`, com os nomes dos sites. Está desligada até a pessoa a ligar.
+
+```ts title="src/main.tsx" project="rain" called="Chuva"
+import { chat } from '@zwosocial/mod/chat';
+import { fetch } from '@zwosocial/mod/net';
+import { t, toast } from '@zwosocial/mod/ui';
+
+type Tempo = { daily: { precipitation_sum: number[] } };
+
+// /chuva
+chat.commands.register('chuva', { about: { pt: 'Diz se amanhã chove em Luanda', en: 'Says whether it rains in Luanda tomorrow' } }, async ({ chat: aqui }) => {
+  try {
+    const resposta = await fetch('https://api.open-meteo.com/v1/forecast', {
+      query: { latitude: -8.84, longitude: 13.23, daily: 'precipitation_sum', timezone: 'Africa/Luanda' },
+    });
+    const { daily } = await resposta.json<Tempo>();
+    await aqui.send(daily.precipitation_sum[1] > 1 ? t({ pt: 'Amanhã chove.', en: 'It rains tomorrow.' }) : t({ pt: 'Amanhã não chove.', en: 'No rain tomorrow.' }));
+  } catch {
+    toast(t({ pt: 'Não deu para saber. Vê a rede.', en: 'There was no answer. Check your network.' }), 'error');
+  }
+});
+```
+
+```json title="public/zwo-mod.json" project="rain"
+"script": { "entry": "main.js" },
+"permissions": ["message.send", "network"],
+"network": ["api.open-meteo.com"]
+```
+
+É a app que faz a chamada, por https, só para os nomes de `network`, e nunca para onde um deles a mande. Não leva cookies nem diz nada de quem é a pessoa. Uma resposta tem até 1 MB e 15 segundos. 10 chamadas de seguida, e 30 por minuto.
+
+Diz na descrição o que perguntas e o que o site fica a saber. Nunca ponhas uma chave no código: o que está num pacote pode ser lido por qualquer pessoa. Se um site quer uma, põe um pequeno servidor teu pelo meio.
+
+## Uma foto, uma gravação, uma posição
+
+Permissões: `media.camera`, `media.mic` e `location`. A pessoa diz que sim de cada vez, numa folha da app.
+
+```tsx
+import { camera, location, mic } from '@zwosocial/mod/device';
+import { sound } from '@zwosocial/mod/game';
+import { Button, Image, useState, View } from '@zwosocial/mod/ui';
+
+function Postal() {
+  const [foto, setFoto] = useState<string | null>(null);
+  return (
+    <View style={{ gap: 12 }}>
+      {foto ? <Image src={foto} label="A tua foto" style={{ width: '100%', aspectRatio: 1, radius: 14 }} /> : null}
+      <Button icon="camera" label="Tirar uma foto" onPress={async () => setFoto((await camera.photo())?.src ?? null)} />
+      <Button icon="mic" label="Gravar 5 segundos" onPress={async () => { const it = await mic.record({ seconds: 5 }); if (it) sound(it.src).play(); }} />
+      <Button icon="location" label="Onde estou" onPress={async () => console.log(await location.now())} />
+    </View>
+  );
+}
+```
+
+Nunca tens a câmara, o microfone nem o sítio: só o que a pessoa deu, e `null` quando não deu nada. Pede logo a seguir a ela tocar em alguma coisa. O que `src` nomeia está neste telemóvel e dura enquanto o mod está aberto. Podes mostrá-lo e tocá-lo, e não o podes enviar.
+
+**A seguir:** [testar](testing.mdx).

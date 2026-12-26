@@ -2,13 +2,7 @@ import { log, tell } from './app';
 import { here, listen as listenHere } from './here';
 import { drawing, useOutside } from './tree';
 
-/**
- * Something that a whole chat shares: votes, a list, the pieces on a board. It
- * begins the same for everybody, and changes only through actions. Each action goes
- * sealed to everybody, the server says in which order, and every phone does the same
- * ones in the same order. So they all have the same thing, and nobody keeps it for
- * them.
- */
+/** Who did something with what a chat shares, and when. Each action is given it. */
 export type By = {
   /**
    * Who did it. The same on every phone. Their name is not here, because not every phone knows it: give it to the
@@ -22,6 +16,13 @@ export type By = {
 };
 type Action<S> = (state: S, by: By, ...args: never[]) => void;
 type Args<F> = F extends (state: never, by: never, ...args: infer A) => unknown ? A : never;
+/**
+ * Something that a whole chat shares: votes, a list, the pieces on a board. It
+ * begins the same for everybody, and changes only through actions. Each action goes
+ * sealed to everybody, the server says in which order, and every phone does the same
+ * ones in the same order. So they all have the same thing, and nobody keeps it for
+ * them.
+ */
 export type Shared<S, D> = { readonly [K in keyof D]: (...args: Args<D[K]>) => void } & {
   /** What it is now, in the chat that is open. */
   readonly state: S;

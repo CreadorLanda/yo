@@ -1,0 +1,46 @@
+// What the app gives to every shader. "at" and "size" are in points of the picture,
+// so what is measured here is measured against "size": a photo has ten times the
+// points of the viewfinder, and has to look like it.
+uniform shader image;   // everything that was drawn before this step
+uniform float2 size;
+uniform float time;     // in seconds. In a photo it is 0
+uniform float2 touch;   // from 0 to 1, and -1 while nobody touches
+
+// These two come from "with", in filter.json. There, "$strength" is a control.
+uniform float amount;
+uniform float reach;
+
+// The colours of a rainbow, from 0 to 1.
+float3 rainbow(float v) {
+  return saturate(float3(1.15) - abs(float3(v * 4.0) - float3(0.7, 2.0, 3.3)));
+}
+
+half4 main(float2 at) {
+  half4 here = image.eval(at);
+
+  // The light opens from the finger, or from a place that wanders slowly.
+  float2 idle = float2(0.5 + 0.12 * sin(time * 0.5), 0.34 + 0.06 * cos(time * 0.37));
+  float2 from = (touch.x < 0.0 ? idle : touch) * size;
+  float2 way = (from - at) * reach;
+
+  // Twenty looks along the way to it, each through another colour, and only at what is bright.
+  float3 light = float3(0.0);
+  float3 all = float3(0.0);
+  for (int i = 0; i < 20; i++) {
+    float v = (float(i) + 0.5) / 20.0;
+    float3 seen = float3(image.eval(at + way * (v - 0.4) * 2.0).rgb);
+    float bright = smoothstep(0.72, 0.98, dot(seen, float3(0.2126, 0.7152, 0.0722)));
+    float3 colour = rainbow(v);
+    light += seen * bright * colour;
+    all += colour;
+  }
+  light /= all;
+
+  // Where all the colours arrive together they are white again. What is left of each is the rainbow.
+  float white = min(light.r, min(light.g, light.b));
+  light = (light - white * 0.75) * amount * 2.6;
+
+  // As light adds to light: what is white already stays white.
+  float3 c = float3(here.rgb);
+  return half4(half3(c + light * (1.0 - c)), here.a);
+}

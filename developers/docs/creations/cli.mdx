@@ -1,0 +1,337 @@
+---
+description: 'Every command and option of zwo, on the terminal: new, dev, check, test, build, login, beta, submit, publish, testers, mcp.'
+title: The command zwo
+---
+
+# The command `zwo`
+
+It needs [Node](https://nodejs.org) 20 or newer, or [Bun](https://bun.sh). There is nothing to install by hand: `npx zwo` brings it.
+
+```sh
+npx zwo new
+npx zwo dev
+npx zwo help submit
+```
+
+In a project made by `zwo new` it is one of its packages, so `npx zwo` always runs the version that the project was made with.
+
+## Your day
+
+| | |
+|---|---|
+| Begin | `zwo new` |
+| Change and see | `zwo dev` |
+| Before showing it | `zwo test`, `zwo check` |
+| To some people | `zwo beta`, `zwo testers link` |
+| To everybody | `zwo submit` |
+| When something breaks | `zwo errors`, `zwo publish 1.2.0` |
+
+## Every command
+
+{/* made: commands. Change it in the code, and run "bun run gen:made". */}
+
+### zwo new {#new}
+
+Makes a folder with a project that already runs, and opens it in the Studio. Without a template, it asks.
+
+```text
+zwo new [template]
+```
+
+| Option | |
+|---|---|
+| `--name "…"` | Its name, up to 40 letters |
+| `--id "…"` | Its id, like ao.example.race |
+| `--in "…"` | In which folder |
+| `--list` | The templates there are |
+| `--yes` | Asks nothing |
+| `--no-open` | Does not open the Studio |
+| `--no-install` | Installs nothing |
+
+```sh
+zwo new my-island                       # a 3D island, that is made by hand
+zwo new together --name "Luanda Race"   # a game for several people
+zwo new --list                          # the templates there are
+```
+
+### zwo dev {#dev}
+
+Opens the Studio on the project of this folder, or on what an engine exported. Each time you save, the phones get the new version and stay in their room.
+
+```text
+zwo dev [folder]
+```
+
+| Option | |
+|---|---|
+| `--port <n>` | The port of the Studio |
+| `--phones <n>` | How many phones, from 1 to 8 |
+| `--no-open` | Opens no window |
+| `--browser` | Opens in your browser, and not in a window of its own |
+
+```sh
+zwo dev           # the project of this folder
+zwo dev ./build   # what Godot or Unity exported
+```
+
+### zwo check {#check}
+
+Looks at the package with the very code of the server: what would have it refused, what a reviewer will look at, and what would be better.
+
+```text
+zwo check [folder]
+```
+
+| Option | |
+|---|---|
+| `--fix` | Repairs what can be repaired by itself |
+
+```sh
+zwo check --fix   # look and repair
+```
+
+### zwo test {#test}
+
+Runs tests/*.test.ts in a browser with no window. Each test asks for the phones it wants, touches, drags, waits and looks.
+
+```text
+zwo test [files]
+```
+
+| Option | |
+|---|---|
+| `--update` | Keeps again the pictures that are compared |
+| `--show` | Shows the window while it plays |
+| `--only "…"` | Only the tests with these words in their name |
+| `--in "…"` | In which folder |
+
+```sh
+zwo test --show   # watch the tests play
+```
+
+### zwo build {#build}
+
+Writes the package just as it goes to the server.
+
+```text
+zwo build [folder]
+```
+
+| Option | |
+|---|---|
+| `--out "…"` | In which folder |
+
+### zwo login {#login}
+
+Shows a code, for you to say yes to on your phone. Nothing secret is typed.
+
+```text
+zwo login
+```
+
+| Option | |
+|---|---|
+| `--name "…"` | The name of this computer |
+
+### zwo logout {#logout}
+
+Disconnects this computer.
+
+```text
+zwo logout
+```
+
+### zwo whoami {#whoami}
+
+Says who you are here.
+
+```text
+zwo whoami
+```
+
+### zwo beta {#beta}
+
+The version reaches the testers at once, without a review, and lasts 90 days.
+
+```text
+zwo beta [folder]
+```
+
+| Option | |
+|---|---|
+| `--notes "…"` | What there is to try |
+| `--yes` | Asks nothing |
+
+### zwo submit {#submit}
+
+Shows what people will see, asks once, and sends only what changed.
+
+```text
+zwo submit [folder]
+```
+
+| Option | |
+|---|---|
+| `--notes "…"` | A note for the reviewer |
+| `--yes` | Asks nothing |
+
+### zwo status {#status}
+
+Where each version is.
+
+```text
+zwo status [id]
+```
+
+| Option | |
+|---|---|
+| `--watch` | Keeps looking until it changes |
+
+### zwo publish {#publish}
+
+A version that was already approved goes back to the gallery at once. It is the way back.
+
+```text
+zwo publish <release>
+```
+
+| Option | |
+|---|---|
+| `--id "…"` | Of which creation |
+| `--yes` | Asks nothing |
+
+```sh
+zwo publish 1.2.0   # back to 1.2.0
+```
+
+### zwo withdraw {#withdraw}
+
+Takes a version out of the review.
+
+```text
+zwo withdraw [release]
+```
+
+| Option | |
+|---|---|
+| `--id "…"` | Of which creation |
+| `--yes` | Asks nothing |
+
+### zwo testers {#testers}
+
+With nothing more, shows who they are. Each creation has up to 100.
+
+```text
+zwo testers [add <name> | remove <name or id> | link]
+```
+
+| Option | |
+|---|---|
+| `--id "…"` | Of which creation |
+| `--uses <n>` | How many people the link lets in |
+| `--days <n>` | How many days the link lasts |
+| `--yes` | Asks nothing |
+
+```sh
+zwo testers add yara   # invite by their name in Zwo
+zwo testers link       # a link to send
+```
+
+### zwo errors {#errors}
+
+What broke on the phones of the testers.
+
+```text
+zwo errors [id]
+```
+
+### zwo feedback {#feedback}
+
+What the testers said.
+
+```text
+zwo feedback [id]
+```
+
+| Option | |
+|---|---|
+| `--open` | Opens the pictures in the browser |
+
+### zwo stats {#stats}
+
+How many people use it.
+
+```text
+zwo stats [id]
+```
+
+| Option | |
+|---|---|
+| `--days <n>` | Of how many days |
+
+### zwo mcp {#mcp}
+
+An MCP server, over stdio. The agent makes, runs, touches, looks and tests. Only you send to the review.
+
+```text
+zwo mcp [folder]
+```
+
+| Option | |
+|---|---|
+| `--yes` | Lets the agent send to the testers |
+| `--show` | Shows the window while it works |
+
+### zwo help {#help}
+
+Help.
+
+```text
+zwo help [command]
+```
+
+{/* made ends */}
+
+## In any command
+
+| | |
+|---|---|
+| `--json` | answers for other programs, with nothing else on the screen |
+| `--lang pt`, `--lang en` | the language it speaks. Without it, the one of your computer |
+| `--no-color` | no colours. `NO_COLOR` does the same |
+| `--help`, `-h` | the help of that command |
+| `--version`, `-v` | its version |
+
+## `zwo.config.json`
+
+What is built before it is sent. A folder with plain HTML and a manifest needs none.
+
+```json
+{ "build": { "entry": "src/main.ts", "public": "public", "out": "dist" } }
+```
+
+`entry` is bundled into one file, `public` is copied, and `out` gets the package. An engine that exports by itself has a command instead:
+
+```json
+{ "run": "godot --headless --export-release Zwo build/index.html", "out": "build", "public": "zwo" }
+```
+
+## On a server that builds
+
+Nothing asks questions there. It ends with a number:
+
+| | |
+|---|---|
+| 0 | all right |
+| 1 | something is wrong in the project |
+| 2 | something is wrong in what was typed |
+| 3 | it needs `zwo login` |
+| 4 | the server said no, or did not answer |
+
+```sh
+npx zwo check --json
+npx zwo test
+npx zwo beta --yes
+```
+
+`ZWO_TOKEN` takes the place of `zwo login`. Keep it with the secrets of that server, and never in the project.

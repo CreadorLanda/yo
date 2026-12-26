@@ -20,6 +20,9 @@ const FILES: Record<string, [file: string, kind: string]> = {
 const PART = /^\/(part-[A-Z0-9]{4,16}\.js)$/;
 /** The typefaces that a theme can ask for (studio/type.mjs). */
 const TYPE = /^\/(type\/[a-z0-9-]{1,40}\.woff2)$/;
+/** What draws a filter, and the pictures it is tried on (studio/lens). */
+const LENS = /^\/(lens\/(?:engine\.js|canvaskit\.wasm|[a-z]{1,20}\.jpg))$/;
+const LENS_KINDS: Record<string, string> = { js: 'text/javascript; charset=utf-8', wasm: 'application/wasm', jpg: 'image/jpeg' };
 /** A picture of a phone goes up to be written in the project, and nothing is larger than that. */
 const ASKED_MOST = 24 * 1024 * 1024;
 
@@ -84,8 +87,11 @@ export class Host {
     }
     const type = TYPE.exec(at)?.[1];
     const part = PART.exec(at)?.[1];
+    const lens = LENS.exec(at)?.[1];
     const isThere = (name: string | undefined): name is string => !!name && existsSync(path.join(DIST, 'studio', name));
-    const file = FILES[at] ?? (isThere(type) ? [type, 'font/woff2'] : isThere(part) ? [part, 'text/javascript; charset=utf-8'] : undefined);
+    const file =
+      FILES[at] ??
+      (isThere(type) ? [type, 'font/woff2'] : isThere(part) ? [part, 'text/javascript; charset=utf-8'] : isThere(lens) ? [lens, LENS_KINDS[lens.split('.').pop()!]] : undefined);
     if (!file) return void res.writeHead(404).end();
     const frames = this.frames.join(' ');
     res.writeHead(200, {

@@ -140,20 +140,23 @@ export default function CameraScreen() {
     <View style={styles.root}>
       <StatusBar style="light" />
       {forwarded ? null : (
-        <CameraCapture
-          active={!composing}
-          mode={mode}
-          onModeChange={setMode}
-          tray={tray}
-          onCapture={onCapture}
-          onLibrary={onLibrary}
-          onStoryText={() => setComposing({ kind: 'story', item: null, caption: '' })}
-          onTrayRemove={removeFromTray}
-          onTrayNext={() => setComposing({ kind: 'post' })}
-          liveTitle={params.title}
-          initialFilter={params.filter}
-          onClose={() => router.back()}
-        />
+        // Under a composer it is still there, and is neither seen nor read out.
+        <View style={styles.capture} aria-hidden={!!composing} accessibilityElementsHidden={!!composing} importantForAccessibility={composing ? 'no-hide-descendants' : 'auto'}>
+          <CameraCapture
+            active={!composing}
+            mode={mode}
+            onModeChange={setMode}
+            tray={tray}
+            onCapture={onCapture}
+            onLibrary={onLibrary}
+            onStoryText={() => setComposing({ kind: 'story', item: null, caption: '' })}
+            onTrayRemove={removeFromTray}
+            onTrayNext={() => setComposing({ kind: 'post' })}
+            liveTitle={params.title}
+            initialFilter={params.filter}
+            onClose={() => router.back()}
+          />
+        </View>
       )}
 
       {composing ? (
@@ -184,5 +187,6 @@ export default function CameraScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: CameraColors.stage },
+  capture: { flex: 1 },
   composer: { ...StyleSheet.absoluteFillObject, backgroundColor: CameraColors.stage },
 });

@@ -121,10 +121,11 @@ room.send({"shot": position, "angle": rotation})
 room.message.connect(func(from, data): ...)
 ```
 
-- `room.is_host` is for what only one phone can decide. When the host leaves there is another one.
+- `room.is_host` is for what only one phone can decide. When the host leaves, or shows something else, there is another one.
 - `room.time()` is the same clock for everybody, in seconds, and `room.random("round 3")` the same luck.
 - `room.turns()` says whose turn it is: `is_mine`, `player`, `next()`. It jumps over whoever left.
-- `player.away` is somebody whose network fell. Their seat is kept for 45 seconds.
+- `player.away` is somebody whose network fell, or whose phone shows something else. Their seat is kept for 45 seconds.
+- `room.me.set_value` takes up to 8 KB for all that is yours, and the room 64 KB.
 - `room.me.watching` is somebody who only came to watch, and what they set goes nowhere.
 
 The signals of the room are on `Zwo` too, as `Zwo.room_message` and so on, so that you can connect them in `_ready()`.

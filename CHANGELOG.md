@@ -30,6 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Mundos 3D feitos com as mãos, no Studio: `npx zwo new minha-ilha` cria uma ilha pronta a jogar, e no separador *Mundo* arrastam-se peças, levanta-se e pinta-se o chão e escolhe-se a luz. *Jogar* deixa-te cair lá dentro. O editor mostra até onde se salta, diz o que ninguém alcança e corrige com um toque. Um modelo `.glb` larga-se no mundo e fica na prateleira. Um agente de IA também constrói, com sete ferramentas novas
 - Para quem revê, dentro da app: o que mudou, correr a versão, aprovar ou recusar com razão, denúncias e faltas. O que a equipa desligar pára em todos os telemóveis, com a razão
 - Páginas públicas em `zwosocial.com/z` para cada criação e cada criador. Uma ligação dessas abre a app e aparece como cartão na conversa
+- Filtros iguais em todo o lado: na câmara, nas fotos, nos vídeos, nas stories, nas chamadas e nas lives, e o que vês é o que é enviado. Há vinte nossos, cada um com a sua força, já postos na tua foto antes de escolheres. Fazes o teu no telemóvel, com dez controlos e uma curva, e envias para a galeria. Um filtro da galeria abre a câmara já posto. Num telemóvel que não aguente, o filtro baixa a qualidade ou sai sozinho, e a câmara ou a chamada continua
+- Filtros feitos no computador: três modelos no `zwo new`, um palco no Studio com a tua webcam ou fotos de exemplo, e a linha exata de cada erro
 - Temas da galeria: experimentam-se antes de usar e volta-se ao anterior com um toque. *Publicar*, no editor, envia mesmo o tema para a galeria
 - Dois jogos nossos que se abrem de dentro da conversa (#753): Papagaio, para ficar no vento e subir, e Trumuno, futebol de rua em 3D em que se desenha o remate com o dedo. O jogo cresce da capa, veste as cores do teu tema e o que fizeste volta à conversa como um cartão, de onde a outra pessoa joga a seguir. Correm numa janela fechada: não veem mensagens nem contactos, e não chegam à internet. Só numa build nova, porque muda o código nativo
 - GIF nas conversas (#751): o painel ganha uma aba entre os emojis e as figurinhas. Um GIF do telemóvel vai a mexer, cifrado como uma foto e com legenda, e os últimos ficam em *Os teus GIF* para enviar outra vez. Com a chave do KLIPY no servidor (`KLIPY_API_KEY`), há também os que estão em alta e a procura por palavra. Antes de falar com o KLIPY, a app diz o que ele recebe e pergunta, e desliga-se nas Definições. Com "reduzir movimento", um GIF fica parado até se abrir
@@ -104,6 +106,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- Criar o PIN da conta: num telemóvel de tamanho normal, *Continuar* e *Agora não* ficavam fora do ecrã. Agora veem-se sempre, e o título já não aparece duas vezes
 - Um tema novo ficava com as cores do exemplo de CSS em vez das escolhidas. Os que já foram guardados assim ficam como estão até se voltarem a guardar
 - Na versão web, a chamada via-se através da lista de jogos
 - Com a app já aberta, uma ligação curta nossa, como a de um canal ou de um bot, dava uma página em branco

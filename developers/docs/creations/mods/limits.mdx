@@ -1,0 +1,62 @@
+---
+description: 'Every limit of a mod with its number, what the console says when one is passed, and what to do.'
+title: Limits, and what goes wrong
+---
+
+# Limits, and what goes wrong
+
+A mod runs in an engine of its own, closed, inside the phone of somebody who does not know you. It has no page, no files, no `eval` and no code from anywhere else. It never sees the keys, the list of chats or what people write. When it goes past a limit it is stopped, the console says why, and the app goes on.
+
+## The numbers
+
+| | |
+|---|---|
+| The code, the whole package | 1 MB, 12 MB in 200 files |
+| Memory | 28 MB |
+| To load, for an event, for a frame | 1.5 s, 400 ms and 120 ms of the processor |
+| All the time | three quarters of a processor |
+| Pieces on a page | 2,000, 24 inside one another |
+| The data of a message | 16 KB |
+| Messages | 5 at once, then one every 5 seconds, within 15 seconds of a touch |
+| What a chat shares | 16 KB each action, 30 at once and then 2 a second, 44 KB in all |
+| Kept on the phone | 1 MB |
+| Network | 10 calls at once, 30 a minute, 1 MB and 15 s each |
+| Effects | one every two seconds |
+| Commands, buttons, actions, pages of its own, types of message | 20, 3, 3, 3, 12 |
+
+It is started when something of it is used, and stopped 30 seconds after nothing of it is on the screen. So a timer is not for tomorrow: what has to last goes in `storage` or in `chat.shared`.
+
+## What the console says
+
+{/* said in: mobile/data/mods sdk/mod/src */}
+
+| | |
+|---|---|
+| `Effects need "chat.effects" in the permissions of zwo-mod.json.` | Add it to `permissions`. The same words come for the other permissions |
+| `This is left out: "…" is not in the permissions of zwo-mod.json.` | You offer something, like an action on a message, without its permission |
+| `Nothing is shared: "message.send" is not in the permissions of zwo-mod.json.` | `chat.shared` goes as messages do, and takes the same permission |
+| `A mod sends only right after the person touched something of it.` | You sent from a timer, from `onReceive` or on opening. Send from a command, a button or a press |
+| `A mod opens something only right after the person touched something of it.` | The same, for a page. If you wait for something, open first and show a `Spinner` |
+| `One touch opens one page or one sheet.` | You opened two. Close the first, or draw both in one |
+| `The person does not let this mod send here.` | They said no in this chat. Catch the error, and say in a word what cannot be done |
+| `An action did not reach the others: there is no network. It was taken back.` | Nothing to mend. The person sees it come undone, and tries again |
+| `Too many actions: 30 at once, and then 2 a second. The last ones were left out.` | Send one action at the end of a stroke, and not one for each point of it |
+| `was called while … was being drawn, so it would be called again and again.` | An action in the middle of a component. Put it in `onPress`, or in `useEffect` |
+| `Hooks cannot be inside an "if" or a loop.` | Move `useState` and the others to the top of the component |
+| `A component changes its state every time it is drawn, so it would never be done.` | Call `setState` in an event, or give `useEffect` its list |
+| `This cannot be drawn:` | There is an object where words should be. Draw one of its fields |
+| `There is no picture "…" in resources/.` | Look at the name, capitals too, and at `"resources"` in `zwo-mod.json` |
+| `Stopped: it took more than … ms.` | A loop that is too long. Do a part of it at a time, with `setTimeout` between the parts |
+| `Stopped: it never rested.` | It works all the time. Put `paused` on the `Canvas`, and look for a `setInterval` that nobody stops |
+| `This frame has too much in it, and the end of it was left out.` | Draw less, or draw pictures in place of many small pieces |
+
+An error has the file and the line where you wrote it, in the Studio and on the phone.
+
+## What is not there
+
+- **`window`, `document`, `localStorage`, the `fetch` of the browser.** There is no page. Libraries that only do sums work. Those that draw on a page do not.
+- **`Function`, `eval`, `import()`.** All the code is in the package. `zwo check` finds the ones that a library brought.
+- **Reading a chat.** In no way, for now. [An action on a message](command.mdx#an-action-on-a-message) gets the one that the person picks.
+- **Doing something while nobody is there.** Make [a bot](/bots).
+
+**Next:** [what to ask people for, and when](../permissions.mdx).

@@ -6,10 +6,12 @@ import {
   Track,
   type RemoteParticipant,
   type RemoteTrack,
+  type LocalVideoTrack,
 } from 'livekit-client';
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
+import { OnAirPanel, useOnAirPanel } from '@/components/lens/on-air-panel';
 import { LIVE_RED } from '@/components/live/live-overlay';
 import { LiveGround, useLiveLook } from '@/components/live/live-parts';
 import { formatDuration, LiveToolsSheet, Stat } from '@/components/live/live-tools-sheet';
@@ -53,6 +55,7 @@ import { gameAt, refreshPlace, startPlace, usePlace, usePlaceKeeper } from '@/da
 import { buildToOpen } from '@/data/web-games/table-game';
 import { playingElsewhere } from '@/data/play-store';
 import { showToast } from '@/data/toast-store';
+import { useTrackLens } from '@/hooks/use-track-lens';
 import { t } from '@/i18n';
 
 /**
@@ -401,6 +404,11 @@ export default function LiveScreen() {
     }
   };
 
+  // What is worn goes on the picture before it is sent.
+  const [camTrack, setCamTrack] = useState<LocalVideoTrack | null>(null);
+  useTrackLens(camTrack);
+  const filters = useOnAirPanel();
+
   const toggleCamera = async () => {
     const next = !camOn;
     if (next && blockedByCall()) return;
@@ -409,6 +417,7 @@ export default function LiveScreen() {
       setCamOn(next);
       const pub = roomRef.current?.localParticipant.getTrackPublication(Track.Source.Camera);
       if (next && pub?.track && previewEl.current) pub.track.attach(previewEl.current);
+      setCamTrack(next ? ((pub?.track as LocalVideoTrack | undefined) ?? null) : null);
     } catch {
       appAlert(t('call.camera_failed_title'), t('call.camera_failed_body'));
     }
@@ -629,7 +638,7 @@ export default function LiveScreen() {
           ))}
         </div>
 
-        <div className="zwo-rail">
+        <div className="zwo-rail" style={filters.open && camOn && !inGame ? { display: 'none' } : undefined}>
           {moderator ? (
             <button className="zwo-icon" aria-label={t('live.tools')} title={t('live.tools')} onClick={() => setTools(true)}>
               <Ionicons name="people" size={22} color={ink} />
@@ -655,6 +664,11 @@ export default function LiveScreen() {
               >
                 <Ionicons name={camOn ? 'videocam' : 'videocam-off'} size={22} color={camOn ? ink : '#FFF'} />
               </button>
+              {camOn && !inGame ? (
+                <button className="zwo-icon" aria-label={t('lens.title')} aria-expanded={filters.open} onClick={filters.toggle}>
+                  <Ionicons name="color-filter-outline" size={22} color={ink} />
+                </button>
+              ) : null}
             </>
           ) : null}
           {!isHost ? (
@@ -679,6 +693,11 @@ export default function LiveScreen() {
           </span>
         ))}
 
+        {filters.open && camOn && !inGame ? (
+          <div style={{ position: 'absolute', left: 0, right: 0, bottom: 72, zIndex: 6 }}>
+            <OnAirPanel onClose={filters.close} />
+          </div>
+        ) : null}
         <div className="zwo-live-bottom">
           <input
             className="zwo-input"

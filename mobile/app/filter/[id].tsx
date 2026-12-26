@@ -69,7 +69,7 @@ export default function MakeFilterScreen() {
         kept ? (
           <Animated.View entering={FadeInDown.duration(220)} style={styles.done}>
             <View style={styles.words}>
-              <Text style={styles.name} numberOfLines={1} accessibilityLiveRegion="polite">{t('lens.kept', { name: kept.name })}</Text>
+              <Text style={styles.name} numberOfLines={2} accessibilityLiveRegion="polite">{t('lens.kept', { name: kept.name })}</Text>
               <Text style={styles.body}>{t('lens.kept_body')}</Text>
             </View>
             <TableButton tone="main" label={t('lens.try')} onPress={() => router.replace({ pathname: '/camera', params: { filter: kept.id } } as Href)} />

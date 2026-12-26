@@ -594,7 +594,10 @@ changes: a yes in the middle of a call, or another name.
 when the person is on line, on the server too, so that another phone goes on from
 there: `GET` and `PUT /api/creations/:id/save`, `{ data, turn }`. The higher `turn`
 wins: a lower one, or another one with the same, is `409 { error: "older", data, turn }` with
-the one that stays. Without anything kept, `data` is null and `turn` 0. It is kept encrypted on
+the one that stays. Without anything kept, `data` is null and `turn` 0. A phone remembers the `turn`
+that the server last agreed to and which names changed on it since, and sends that `turn` and one more,
+however long it had no network and however much it wrote meanwhile. On `409` it takes what is there, puts on
+top of it only the names that changed on this phone, and sends that. It is kept encrypted on
 disk, but it is not end-to-end encrypted, and the docs say so. Whose it is and of which game is
 written as hashes. It goes after two years without opening the game. Taking a game off one phone
 wipes it there and nowhere else; "Empty" wipes it everywhere. A version under test keeps what it keeps
@@ -618,7 +621,8 @@ The first answers `{ best, rank, new }`: the best one of this person, in the cha
 one, and their place there. The second, `{ board, scope, rows: [{ rank, user_id, name, username,
 avatar, score, me, at }], me, shown }`, with `username` as in 4.7, up to 100 rows, the row of whoever asks even when it
 is further down, and to whom they are shown (`friends`, `everyone` or `nobody`, the choice of
-the games of the tables). `board` may be left out where there is one. What cannot be is `422
+the games of the tables). `board` may be left out where there is one, and only there: with more of them it is refused
+with `no_board`, in the app and in the Studio. What cannot be is `422
 impossible_score`, and a game that did not ask for boards gets `403 not_asked_for`.
 
 ---
@@ -648,8 +652,17 @@ phone that opens the table makes the key. Whoever holds it with the lowest seat 
 each one who arrives, sealed to them with the same sessions as messages
 (`encryptForPeerOrFail`), under the topic `zwo.key`: `{ t: "key", box }` to one, and
 `{ t: "gave", to, kid }` to all. A phone with a seat that has none after a moment asks with
-`{ t: "none" }`. When two were made at once, the one with the lower `kid` stays. In a live the
-moves are as public as the live, everybody has the key, and the table says so.
+`{ t: "none" }`. A box that is not sealed is nobody's.
+
+A key says for which version of the table it was made: in the box go `key`, `gen` (the `version` of the
+table) and `has` (who has it already), and `kid` is made from the first two. When somebody leaves the table
+for good, and not only the network, whoever holds the lowest seat makes a new one, and what is said after
+that does not open with the last. Of several keys the one with the higher `gen` stays, and of two with the
+same the one with the lower `kid`, on every phone and in whatever order they came. A `gen` that the table
+has not reached waits until it does. A phone holds up to six to open with, and a better one always goes in.
+It opens one box at a time from each person, and after one that was of no use it takes longer to look at the next.
+
+In a live the moves are as public as the live, everybody has the key, and the table says so.
 
 ### 6.2 What a game gets
 
@@ -702,7 +715,7 @@ The **host** is whoever sits in the lowest seat that is present. It is not a rol
 the game has to think about: `room.set` works for anybody, and the last one written
 wins. A game that needs one referee lets `room.isHost` run it. When the host
 leaves, the next seat becomes the host, everybody hears `host`, and since every
-phone has all of the state, the new one goes on from there.
+phone has all of the state, the new one goes on from there. `host` is heard with `null` while nobody is sitting.
 
 ### 6.4 Falling and coming back
 
@@ -712,6 +725,11 @@ the host sends what is missing in order, and the game hears `back`. If too much 
 lost it gets the state alone, with `back({ missed: true })`. Meanwhile the games of the
 others keep that player, marked `away`: a phone put down for ten seconds costs its owner
 no turn.
+
+A phone that shows something else is the same: a call over the game, another app in front, or another tab.
+While its game is paused it says nothing in the room and hears nothing, on every platform. After five
+seconds it is `away`, and if it was the host the next seat decides. When the game is seen again it comes
+back as after a fall. A sheet of the app over the game does not pause it when there are others at the table.
 
 Whoever comes back, or only watches, has from the host what they missed. So a host that is not
 our app can leave out or change what somebody who is away said last, and what a watcher is told.
@@ -726,7 +744,7 @@ that shouts is not heard by the others, and does not slow their apps. Only `msg`
 counted: of what is `set`, and of what is `mine`, a packet takes the last value of
 each key, so a game may say where it is in every frame.
 
-What a player sets of their own is up to 8 KB, and a phone sends up to 64 KB a second in all.
+What a player sets of their own is up to 8 KB in all, names included, and the SDKs say so instead of sending more. A phone sends up to 64 KB a second in all.
 `fast` is for up to a thousand letters: more than that goes in the line, as if it were not. From the
 game to the app, messages of a room are up to 240 at once and 240 a second; past that they are not
 heard, and the game is told `here` again.
@@ -830,7 +848,7 @@ reconciler inside the engine sends only what changed, and the app draws it with 
 own components and the theme in force. What a tree may have is a closed list
 (`sdk/mod/src/ui.ts` on one side, `mobile/data/mods/nodes.ts` on the other); what is
 not on it is dropped, and numbers are held to what fits. Up to 2,000 nodes for each
-view, 20 deep, each inside one thing only. The bar above a page and the title of a sheet are
+view, 24 deep, each inside one thing only. The bar above a page and the title of a sheet are
 the app's, and always say the name of the mod. Nothing of a mod is drawn outside its own place.
 
 A mod knows people by an id, and by their name only with `chat.context` (its own person, with
@@ -951,8 +969,8 @@ a chat by day and by night.
   "format": "zwo.filter", "version": 1,
   "steps": [
     { "matrix": [1,0,0,0,0, 0,1,0,0,0, 0,0,1,0,0, 0,0,0,1,0] },
-    { "lut": "lut.png" },
-    { "shader": "grain.sksl", "images": { "paper": "paper.webp" }, "with": { "amount": "$strength" } },
+    { "lut": "lut.png", "with": { "amount": "$strength" } },
+    { "shader": "grain.sksl", "images": { "paper": "paper.webp" }, "with": { "much": 0.4 } },
     { "picture": "frame.webp", "fit": "cover", "blend": "over" }
   ],
   "controls": [{ "id": "strength", "name": { "pt": "Força", "en": "Strength" }, "min": 0, "max": 1, "start": 0.8 }],
@@ -960,11 +978,96 @@ a chat by day and by night.
 }
 ```
 
-One file for the three places: the photo, the video and the live. The steps run in
-order on the graphics card, through Skia, so the same shader gives the same picture
-in all of them and in the Studio. Every shader has `size`, `time`, `seed` and
-`touch`. A filter that takes too long for a frame is switched off, and the camera
-goes on without it.
+One file for the photo, the video, the live and the call. The steps run in order on the
+graphics card, through Skia, each on what the one before it left, so the same recipe
+gives the same picture on every phone, in a browser and in the Studio.
+
+### 9.1 The steps
+
+| Step | What it does | What it may say |
+|---|---|---|
+| `matrix` | 20 numbers, 4 rows of 5: how much of red, green, blue and alpha each colour is made of, and what is added to it, from 0 to 1. None above 255 | `with.amount` |
+| `lut` | a table of colours. 512 by 512, or a strip of N squares of N, N from 16 to 45 (1024 by 32 is N = 32). Red goes across a square, green down, and blue from one square to the next. PNG or WebP without loss: a JPEG loses colours | `with.amount` |
+| `shader` | a program in SkSL, in a file of its own | `with`, `images`, `linear` |
+| `picture` | a picture laid over | `fit`: `cover` (default), `contain`, `fill`. `blend`: `over` (default), `multiply`, `screen`, `overlay`, `darken`, `lighten`, `add`. `with.amount` |
+
+`amount` is how much of the step there is over what came before it, from 0 to 1. A value in
+`with` is a number, a list of up to 4, or `"$id"`: wherever the person has that control.
+
+`thumbnail` is the picture that the gallery shows the filter by. Without one it is the first
+of `screens`.
+
+### 9.2 What a shader is given
+
+`half4 main(float2 at)` gives the colour of the point `at`. A shader declares what it uses of these:
+
+| | |
+|---|---|
+| `uniform shader image` | the picture so far. `image.eval(at)` |
+| `uniform float2 size` | of the picture, in points |
+| `uniform float time` | seconds since it began, back to 0 after 3600. In a photo it is always 0 |
+| `uniform float seed` | from 0 to 1, another one for each photo and video, and the same for all of it |
+| `uniform float2 touch` | where a finger is, from 0 to 1, and -1 while there is none |
+| `uniform shader <name>` | each picture of `images`. It repeats on all sides |
+| `uniform float2 <name>Size` | how many points that picture has |
+| `uniform float`, `float2`, `float3`, `float4` | each value of `with`, by its name |
+
+- **Coordinates** are points of the picture, from the top left. A photo has ten times the points
+  of the viewfinder, so whatever is measured is measured against `size`.
+- **Colours** are sRGB, from 0 to 1, premultiplied by their alpha. With `"linear": true` in the
+  step, the shader gets and gives light as it is, and what is around it is converted.
+- Pictures of `images` are read as they are, with no smaller copies of them: a shader that looks
+  at one from far sees it shimmer.
+- Names are letters, digits and `_`, without two `_` together, and none of those above.
+
+### 9.3 The limits
+
+| | |
+|---|---|
+| Steps | 8 |
+| Controls | 8, with a name in both languages |
+| Pictures of one shader | 4, up to 2048 points on a side |
+| Text of a shader | 16 KB |
+| Values in `with` | 16 |
+| Looks at a picture, for each point | 64, in all the steps together. Loops count as often as they run |
+| Loops | `for`, with an end that is a number |
+
+`zwo check` and the Studio compile each shader, and say what is wrong with its line
+(`filter.shader`), what asks too much (`filter.slow`, an error above 4000 and a warning above
+1200, where 1 is about one operation on each point), and what is given and never used
+(`filter.unused`). The server has no graphics card: it holds the shape and the sizes, and leaves
+the shaders to whoever reviews. The app compiles them again before it draws one.
+
+### 9.4 When a phone cannot keep up
+
+The app measures what each frame takes on the card. Over 45 frames above 16 ms (12 ms in a live
+or a call), it works on a smaller picture: three quarters, and then half. If that is not enough it
+takes the filter off, says so, and the camera, the video or the call goes on without it. A phone
+that gets hot goes to the smaller picture by itself. The Studio does the same and says the same.
+
+A filter of somebody else that closes the app twice is not tried again until its next version.
+
+### 9.5 Made on the phone
+
+"Criar", in the row of filters: a photo, ten sliders and a curve. What comes out is a package like
+any other: a table of 1024 by 32 as `look.png`, and `edges.sksl` and `grain.sksl` (with `grain.png`)
+when they were used. It is sent as section 4.3 says, as `filtro.<handle>.<name>`.
+
+### 9.6 What draws it
+
+- **Phones**: `mobile/modules/zwo-lens`. C++ over Skia (`cpp/`), on OpenGL ES 3 on Android and on
+  Metal on iPhones. Frames go from the camera or the decoder to the card, and from there to the
+  screen and to the encoder, and never through the processor. On Android its core is compiled into
+  `librnskia.so`, by a patch of React Native Skia: that library hides the symbols of the Skia in it,
+  and a second Skia would weigh 3 to 5 MB for each kind of processor. Ours adds about 0.1 MB, compressed.
+- **Browsers and the Studio**: `mobile/data/lens/run-web.ts`, over CanvasKit, which comes only when
+  a filter is first asked for (2.9 MB).
+- **Stills in JavaScript**: `mobile/data/lens/painter.ts`, over React Native Skia. It is also what a
+  phone has left when the module cannot start there: filters on photos, and none on what moves.
+- All three draw the same program, that `mobile/data/lens/program.ts` makes of a recipe.
+  `mobile/modules/zwo-lens/tests/same.ts` draws every one of ours in the three and compares them,
+  point by point: no colour may be further than 2 in 255, but for 3 points in 10,000, on hard
+  edges, which may be 4 away.
 
 ---
 

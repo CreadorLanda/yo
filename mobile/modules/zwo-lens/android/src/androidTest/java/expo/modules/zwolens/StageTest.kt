@@ -11,6 +11,7 @@ import expo.modules.zwolens.Known.RED
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.concurrent.CountDownLatch
@@ -20,6 +21,11 @@ import kotlin.concurrent.thread
 /** What a camera goes through, with a canvas in the place of the camera. */
 @RunWith(AndroidJUnit4::class)
 class StageTest {
+  @Before
+  fun slowly() {
+    Drawer.patience = Known.SLOW
+  }
+
   @Test
   fun thisPhoneDrawsRightly() {
     assertEquals("", Trial(Known.context, "test ${System.nanoTime()}").run())
@@ -47,6 +53,7 @@ class StageTest {
   @Test
   fun aViewfinderAndARecordingWithAFilter() {
     val lens = "stage-test"
+    val held = Known.hold(lens)
     val stage = Stage.of(lens)
     val screen = SurfaceTexture(false).apply { setDefaultBufferSize(180, 320) }
     val shown = CountDownLatch(1)
@@ -76,6 +83,7 @@ class StageTest {
     } finally {
       stage.hide(screen)
       stage.letGo()
+      Drawer.unwatch(held)
     }
   }
 
