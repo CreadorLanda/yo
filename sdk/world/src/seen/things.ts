@@ -1,4 +1,4 @@
-import { BatchedMesh, Box3, BufferAttribute, Color, Group, Matrix3, Matrix4, Sphere, Vector3, Vector4, type BufferGeometry, type PerspectiveCamera } from 'three';
+import { BatchedMesh, Box3, BufferAttribute, Color, Group, Matrix3, Matrix4, Sphere, Vector3, Vector4, type BufferGeometry, Frustum, type PerspectiveCamera } from 'three';
 import type { Chosen, Made, Piece, Surface } from '../piece.ts';
 import type { Detail, Lamp, Placed, Things } from '../seen.ts';
 import { fewer } from './fewer.ts';
@@ -22,6 +22,12 @@ const NEAR = [
 ];
 /** How large the cells are for the last two, for a thing whose size is 1: about two points of a picture, there. */
 const CELLS = [0.1, 0.21];
+/**
+ * How many triangles of things are in the picture at the most, by detail. In a world with more of them than that, coarser
+ * shapes begin nearer, and what is small goes sooner: that is what gives way first, and far from the eye it is hardly seen.
+ */
+const FULL = [60e3, 100e3, 150e3, 230e3];
+const CLOSEST = 0.4;
 /** How many shapes go out at once, and in how many seconds. */
 const PAST = { most: 28, lasts: 0.35 };
 const GONE = [60, 90, 130, 170];
@@ -171,6 +177,10 @@ export class WorldThings implements Things {
   /** Shapes that something had a moment ago. Each goes away over the one that is there now, and nobody sees the change. */
   private readonly past: { it: Thing; part: Part; id: number; from: number }[] = [];
   private how: Detail = 3;
+  /** 1, and less when there is too much in the picture. */
+  private room = 1;
+  private seen = 0;
+  private readonly view = new Frustum();
   constructor(readonly light: WorldLight) {}
 
   private pool(way: Way | 'ghost', still: boolean): Pool {
@@ -305,9 +315,19 @@ export class WorldThings implements Things {
     // A long lens brings things nearer.
     const lens = Math.tan((camera.fov * Math.PI) / 360) / 0.55;
     const step = Math.max(1, Math.ceil(all.length / 400));
+    if (this.turn % step === 0) {
+      const over = this.seen / FULL[how];
+      if (over > 1) this.room = Math.max(CLOSEST, this.room * Math.max(0.8, over ** -0.5));
+      else if (over < 0.75) this.room = Math.min(1, this.room * 1.03);
+      this.seen = 0;
+    }
+    this.view.setFromProjectionMatrix(M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (let i = this.turn % step; i < all.length; i += step) {
       const it = all[i];
-      const far = (it.middle.distanceTo(eye) * lens) / it.r;
+      const off = (it.middle.distanceTo(eye) * lens) / it.r;
+      // What is right in front of the eye never gives way.
+      const [least] = NEAR[how];
+      const far = off > least ? least + (off - least) / this.room : off;
       // It goes to a finer shape a little later than it left it, so that nothing goes back and forth.
       let level = 0;
       for (const [k, from] of NEAR[how].entries()) if (far > from * (it.level > k ? 0.93 : 1)) level = k + 1;
@@ -323,6 +343,9 @@ export class WorldThings implements Things {
           p.pool.mesh.setGeometryIdAt(p.id, p.pool.shape(it.there < 1 ? whole(g, 'leaf') : g));
         }
       }
+      S.center.copy(it.middle);
+      S.radius = it.r;
+      if (!hidden && this.view.intersectsSphere(S)) for (const p of it.parts) this.seen += this.shape(p.form, it.model, level).getIndex()!.count / 3;
       if (hidden !== it.hidden) {
         it.hidden = hidden;
         for (const p of it.parts) p.pool.mesh.setVisibleAt(p.id, !hidden);
