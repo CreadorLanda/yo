@@ -107,7 +107,7 @@ vec3 face(vec3 skin,vec2 p,float w,out float wet){
   float eye=max(round0,max(q.y-up,low-q.y));
   if(open>.13){
     float in0=mark(eye,w);
-    vec3 white=mix(vec3(.93,.92,.9),vec3(1.),.4);
+    vec3 white=vec3(1.02,1.,.97);
     // Under the lid it is darker.
     white*=mix(.62,1.,smoothstep(.0,-.022,q.y-up));
     vec2 o=vec2(q.x*side,q.y)-vec2(e.z*.0135-side*.0035,e.w*.0125-.003);
@@ -156,7 +156,7 @@ vec3 face(vec3 skin,vec2 p,float w,out float wet){
   float top=yc+o*.16*(1.-r2),bot=yc-o*pow(max(1.-r2,0.),.62);
   float gap=max(max(p.y-top,bot-p.y),abs(mx)-W);
   vec3 lip=mix(skin*vec3(.62,.42,.4),blood,.32);
-  float line0=max(abs(p.y-yc)-.0037*(1.-.55*r2),abs(mx)-W);
+  float line0=max(abs(p.y-yc)-.0043*(1.-.5*r2),abs(mx)-W);
   c=mix(c,skin*vec3(.3,.17,.15),mark(line0,w)*smoothstep(.12,.02,m.x));
   if(m.x>.015){
     c=mix(c,lip,mark(gap-.0052,w));
@@ -248,18 +248,19 @@ void main(){
       ao*=mix(1.,.62+.38*z,close);
       n=normalize(n+vec3(0.,(fract(y+abs(x-.5)*.7)-.5)*.9*close,0.));
     }else if(of>.5){
-      vec3 b=abs(normalize(vRest-vec3(0.,1.33,0.)));
-      vec2 g=b.y>b.x&&b.y>b.z?vRest.xz:(b.x>b.z?vRest.zy:vRest.xy);
-      vec4 t=texture(uNoise,g*2.1),q=texture(uNoise,g*3.7+.4);
-      alb*=1.+close*((t.b-.4)*.95+(q.g-.5)*.8);
-      n=normalize(n+vec3(t.g-.5,q.b-.42,q.g-.5)*1.15*close);
-      ao*=mix(1.,.7+.5*t.b,close);
+      // From the side that it is seen from, so that no curl is drawn out into a line.
+      vec3 b=abs(cross(dFdx(vRest),dFdy(vRest)));b/=b.x+b.y+b.z+1e-9;b=smoothstep(.2,.55,b);b/=b.x+b.y+b.z+1e-5;
+      vec4 t=texture(uNoise,vRest.zy*4.)*b.x+texture(uNoise,vRest.xz*4.)*b.y+texture(uNoise,vRest.xy*4.)*b.z;
+      alb*=1.+close*((t.b-.4)*.55+(t.g-.5)*.4);
+      n=normalize(n+vec3(t.g-.5,t.b-.42,t.r-.5)*.6*close);
+      ao*=mix(1.,.72+.45*t.b,close);
     }else{
       float s=texture(uNoise,vec2(vUv.x*4.6,vUv.y*.34)).g;
       alb*=1.+(s-.5)*1.1*close;
       vec3 T=normalize(vec3(0.,-1.,0.)+n*dot(n,vec3(0.,1.,0.))+vec3(.001));
       float h=dot(T,normalize(v+uSun));
-      more=(alb*2.2+.05)*pow(max(1.-h*h,0.),26.)*(.5+s)*.55;
+      more=(alb*2.4+.07)*pow(max(1.-h*h,0.),20.)*(.4+1.1*s)*.8;
+      alb*=1.15;
     }
     rim*=1.25;
   }else gloss=of/255.;
@@ -280,6 +281,8 @@ void main(){
     c+=skin*ambient(reflect(-v,n))*(edge*edge*.16+.012)*ao;
   }
   c+=soft*alb*ambient(n)*edge*edge*.32;
+  // A little light from where they are looked at, or a face against the sun would be lost.
+  c+=alb*uAround*(.2*max(dot(n,v),0.)*ao);
   c+=more*uSunCol*(s*.8+.2)*mix(.3,1.,smoothstep(-.2,.5,d));
   c=air(c,vAt);
   gl_FragColor=vec4(soften(c),1.);

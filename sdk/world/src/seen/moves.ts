@@ -555,7 +555,7 @@ export const MOVES: Record<Move, Said> = {
 /** What a face does in each mood. The eyes: how open, how much the cheeks push them up. The brows: up, inner end up, round. The mouth: open, wide, up at its ends. */
 export type Face = { open: number; squint: number; brow: number; tilt: number; round: number; mouth: number; wide: number; curve: number; teeth: number; tongue: number; blush: number };
 export const MOODS: Record<Mood, Face> = {
-  calm: { open: 0.93, squint: 0, brow: 0, tilt: 0, round: 0, mouth: 0, wide: 0.029, curve: 0.42, teeth: 0, tongue: 0, blush: 0 },
+  calm: { open: 0.93, squint: 0, brow: 0, tilt: 0, round: 0, mouth: 0, wide: 0.035, curve: 0.62, teeth: 0, tongue: 0, blush: 0 },
   happy: { open: 0.96, squint: 0.42, brow: 0.45, tilt: 0.05, round: 0.3, mouth: 0.5, wide: 0.043, curve: 1, teeth: 1, tongue: 0.7, blush: 0.5 },
   shout: { open: 1.04, squint: 0.12, brow: 0.9, tilt: 0, round: 0.4, mouth: 1, wide: 0.041, curve: 0.75, teeth: 1, tongue: 1, blush: 0.35 },
   sad: { open: 0.76, squint: 0.05, brow: 0.3, tilt: 1, round: -0.3, mouth: 0.05, wide: 0.027, curve: -1, teeth: 0, tongue: 0, blush: 0.1 },

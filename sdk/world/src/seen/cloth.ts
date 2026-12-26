@@ -55,23 +55,22 @@ const CLOTHS: ((u: number, v: number) => Dye)[] = [
     for (const [ox, oy] of [[0.5, 0], [0, 0.5], [0.5, 1], [1, 0.5]]) c = over(c, cut(hypot(u - ox, v - oy) - 0.055), WHITE);
     return c;
   },
-  // Leaves that go up in waves.
+  // Scales, as of a fish: rounds over rounds, each with rings.
   (u, v) => {
     let c: Dye = [0, 0, 0, 1];
-    const w = 0.09 * sin(v * PI * 2);
-    c = over(c, cut(abs(fr(u + w) - 0.5) - 0.03), INK);
-    for (let k = 0; k < 4; k++) {
-      const y = fr(v * 1 - k * 0.25 + 0.5) - 0.5;
-      const s = k % 2 ? 1 : -1;
-      const x = (fr(u + w) - 0.5) * s;
-      const a = x * 0.82 - y * 0.57;
-      const b = x * 0.57 + y * 0.82;
-      const leaf = (a >= 0 ? hypot((a - 0.21) / 0.19, b / 0.085) : 9) - 1;
-      c = over(c, cut(leaf, 0.12), OTHER);
-      c = over(c, cut(hypot((a - 0.21) / 0.12, b / 0.02) - 1, 0.3), WHITE);
+    for (const row of [3, 2, 1, 0, -1]) {
+      const y = v * 2 - row;
+      const x = fr(u * 2 + (abs(row) % 2) * 0.5) - 0.5;
+      const d = hypot(x, y * 0.94);
+      if (y < -0.6 || d > 0.6) continue;
+      const k = cut(d - 0.575, 0.03);
+      c = over(c, k, INK);
+      c = over(c, cut(d - 0.52, 0.03), MAIN);
+      c = over(c, cut(abs(d - 0.36) - 0.055, 0.03), OTHER);
+      c = over(c, cut(abs(d - 0.21) - 0.03, 0.03), WHITE);
+      c = over(c, cut(d - 0.105, 0.03), OTHER);
     }
-    const d = hypot(fr(u + 0.5) - 0.5, fr(v * 2) - 0.5);
-    return over(c, cut(d - 0.05), WHITE);
+    return c;
   },
   (_, v) => [cut(abs(v - 0.5) - 0.24, 0.03), 0, 0, 1],
   (u, v) => [max(cut(hypot(u - 0.25, v - 0.25) - 0.13), cut(hypot(u - 0.75, v - 0.75) - 0.13)), 0, 0, 1],

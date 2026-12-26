@@ -192,5 +192,59 @@ else if (what === 'looks') {
   let n = num('seed', 7);
   const next = () => ((n = (n * 16807) % 2147483647) / 2147483647);
   answer = crowd(Array.from({ length: num('many', 18) }, () => anyLook(next)).map((look) => ({ look, words: has('nowords') ? '' : writeLook(look), run: () => {} })));
+} else if (what === 'strip') {
+  // One movement, from left to right: `which` is a way of being or a move, and `every` how long there is between two pictures.
+  const many = num('many', 10);
+  const every = num('every', 0.07);
+  const start = num('start', 0.9);
+  const look = readLook(q.get('base') ?? '1.s2h7k0f0t0b0o1w0.6558E0.FEBF32');
+  const speeds: Record<string, number> = { walk: 2.6, run: 6.2, stand: 0 };
+  const run = (now: Now, t: number, b: Parameters<Parameters<typeof crowd>[0][number]['run']>[2]) => {
+    const dt = 1 / 60;
+    const go = (v: number, turn = now.turn) => {
+      now.turn = turn;
+      now.speed = v;
+      now.doing = v > 4 ? 'run' : v > 0.1 ? 'walk' : 'stand';
+      now.at.x += Math.sin((turn * Math.PI) / 180) * v * dt;
+      now.at.z += Math.cos((turn * Math.PI) / 180) * v * dt;
+    };
+    if (which in speeds) go(speeds[which] * Math.min(1, t * 6));
+    else if (which === 'circle') go(5.6 * Math.min(1, t * 5), t * num('spin', 170));
+    else if (which === 'startstop') go(t < 0.5 ? 0 : t < 1.5 ? Math.min(6.2, (t - 0.5) * 40) : Math.max(0, 6.2 - (t - 1.5) * 45));
+    else if (which === 'turn') go(0, Math.min(180, Math.max(0, t - 0.5) * 260));
+    else if (which === 'tired') go(t < 9 ? 6.2 : 0);
+    else if (which === 'jump' || which === 'fall') {
+      const t0 = 0.6;
+      const v0 = 8.2;
+      const g = 21;
+      const u = t - t0;
+      const v = q.has('still') ? 0 : 5;
+      const h = u > 0 ? v0 * u - (g * u * u) / 2 : 0;
+      if (u > 0 && h > 0) {
+        go(v);
+        now.at.y = h;
+        now.rise = v0 - g * u;
+        now.doing = now.rise > 0 ? 'jump' : 'fall';
+      } else {
+        if (now.at.y > 0) b.land(1.6);
+        now.at.y = 0;
+        now.rise = 0;
+        go(v);
+      }
+    } else if (['swim', 'climb', 'sit', 'ride', 'out'].includes(which)) {
+      go(which === 'swim' ? num('v', 1.8) : 0);
+      now.doing = which as Doing;
+      if (which === 'climb') now.at.y += 1.3 * dt;
+      if (which === 'sit' || which === 'ride') now.at.y = 0.42;
+      if (which === 'swim') now.floor = null;
+    } else if (which === 'holdfront' || which === 'holdhigh') {
+      go(num('v', 0));
+      now.holds = which === 'holdfront' ? 'front' : 'high';
+    } else {
+      go(num('v', 0));
+      if (Math.abs(t - 0.5) < 0.009) b.play(which as Move);
+    }
+  };
+  answer = crowd(Array.from({ length: many }, (_, k) => ({ look, words: k ? '' : which, run, until: start + k * every })), { from: num('from', 68), tall: num('tall', 2.2), high: num('high', 0.88), up: num('up', 0.1) });
 }
 Object.assign(globalThis, { done: answer ?? 'ok' });
