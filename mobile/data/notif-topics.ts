@@ -91,6 +91,7 @@ export const NOTIF_SECTIONS: readonly NotifSection[] = [
         icon: 'construct-outline',
         kinds: ['creation_approved', 'creation_refused', 'creation_off', 'creation_feedback', 'creation_error', 'creator_answered'],
       },
+      { key: 'my_bots', icon: 'hardware-chip-outline', kinds: ['bot_verified', 'bot_rejected'] },
       {
         key: 'security',
         icon: 'shield-checkmark-outline',

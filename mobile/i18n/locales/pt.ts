@@ -820,6 +820,7 @@ export default {
     apps: 'Apps ligadas',
     tests: 'Convites para testar antes de sair',
     creations: 'O que crio para o Zwo',
+    my_bots: 'Os meus bots',
     security: 'Segurança e avisos da conta',
     filter_new: 'Novo filtro',
     filter_edit: 'Alterar filtro',
