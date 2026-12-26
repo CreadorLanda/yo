@@ -287,22 +287,36 @@ func (s *Service) look(ctx context.Context, c Creator, u upload) (creations.Repo
 	return report, nil
 }
 
+// known is what is there of a creation when a version of it comes in.
+type known struct {
+	strikes int
+	// public is the one in the gallery, and seen the last one that a person said yes to.
+	public, seen *version
+	// no is true when the last thing that a person said of it was no: they sent one
+	// back, or switched one off.
+	no bool
+}
+
 // needsPerson says why somebody has to look at a version before it is out, or
-// nothing when it may go by the checks alone: when a person saw an earlier one,
-// the creator has no strikes, and this one asks for nothing new.
-func needsPerson(strikes int, now creations.Report, public, seen *version) string {
-	m := now.Manifest
+// nothing when it may go by the checks alone: when the last word of a person about
+// this creation was a yes, the creator has no strikes, and it asks for nothing new.
+func needsPerson(k known, now creations.Report) string {
+	m, public, seen := now.Manifest, k.public, k.seen
 	switch {
 	case public == nil || seen == nil:
 		return "first"
-	case strikes > 0:
+	case k.strikes > 0:
 		return "strikes"
+	case k.no:
+		return "refused"
 	case !within(m.Permissions, public.Permissions) || !within(m.Permissions, seen.Permissions):
 		return "permissions"
 	case !within(m.Network, public.Network) || !within(m.Network, seen.Network):
 		return "network"
-	case slices.Index(creations.Ages, m.AgeRating) < slices.Index(creations.Ages, seen.AgeRating):
-		// It would be shown to people that it was not looked at for.
+	case m.AgeRating != seen.AgeRating || m.AgeRating != public.AgeRating:
+		// For younger people it was not looked at. And what is now for older ones has
+		// something in it that nobody of the team saw, and that people who have it are
+		// too young for.
 		return "age"
 	case m.Name != seen.Manifest.Name || m.Bot != seen.Manifest.Bot:
 		return "name"
@@ -353,7 +367,7 @@ func (s *Service) accept(ctx context.Context, c Creator, u upload, report creati
 	var err error
 	if u.Channel == creations.Dev {
 		var turn int
-		if turn, err = s.repo.AddTurn(ctx, &v, report.Files, func(until time.Time) error { v.ExpiresAt = &until; return s.seal(&v, c.Handle, report.Files) }, s.secrets.nameGone("id", m.ID)); err == nil {
+		if turn, err = s.repo.AddTurn(ctx, &v, report.Files, func(until time.Time) error { v.ExpiresAt = &until; return s.seal(&v, c.Handle, report.Files) }, nameGone("id", m.ID)); err == nil {
 			s.folders.forget(m.ID)
 			s.tell(c.UserID, "creators.dev", map[string]any{"type": "creators.dev", "session": u.SessionID, "turn": turn, "kind": m.Kind, "name": m.Name})
 			s.sessions.publish(*u.SessionID, "turn", map[string]any{"turn": turn})
@@ -365,10 +379,10 @@ func (s *Service) accept(ctx context.Context, c Creator, u upload, report creati
 		v.ExpiresAt = &until
 	}
 	err = s.repo.AddVersion(ctx, &v, report.Files, arriving{
-		gone: s.secrets.nameGone("id", m.ID), now: now,
-		decide: func(strikes int, public, seen *version) error {
+		gone: nameGone("id", m.ID), now: now,
+		decide: func(k known) error {
 			if v.Channel == creations.Public {
-				if v.State = InReview; needsPerson(strikes, report, public, seen) == "" {
+				if v.State = InReview; needsPerson(k, report) == "" {
 					v.State, v.Sample, v.PublishedAt = Public, "due", &now
 				}
 			}
@@ -548,15 +562,4 @@ func (r *Repository) OwnsBot(ctx context.Context, user uuid.UUID, username strin
 	err = r.db.QueryRow(ctx, `
 		SELECT EXISTS (SELECT 1 FROM bots b JOIN users u ON u.id = b.user_id WHERE b.owner_id = $1 AND LOWER(u.username) = LOWER($2))`, user, username).Scan(&yes)
 	return yes, missing(err, "bot of a creator")
-}
-
-// putReason says to a client what is wrong with a block, or false for something
-// that is not the client's to know.
-func putReason(err error) (string, bool) {
-	for _, known := range []error{packstore.ErrOffset, packstore.ErrTooMuch, packstore.ErrHash, packstore.ErrDisk} {
-		if errors.Is(err, known) {
-			return known.Error(), true
-		}
-	}
-	return "", false
 }

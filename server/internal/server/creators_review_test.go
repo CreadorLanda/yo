@@ -158,7 +158,7 @@ func TestWhatIsLookedAtAgain(t *testing.T) {
 		"a site":            {map[string]any{"permissions": []string{"storage", "leaderboard", "rooms", "network"}, "network": []string{"api.exemplo.ao"}}, "", "review"},
 		"another name":      {map[string]any{"name": "Outra coisa"}, "", "review"},
 		"for younger ones":  {map[string]any{"age_rating": "4+"}, "", "review"},
-		"for older ones":    {map[string]any{"age_rating": "13+"}, "", "public"},
+		"for older ones":    {map[string]any{"age_rating": "13+"}, "", "review"},
 		"something to look": {nil, `eval("2+2");`, "review"},
 	} {
 		ana := w.maker("Ana")
@@ -205,6 +205,77 @@ func TestPermissionsDoNotCreep(t *testing.T) {
 	}
 	if s := ana.send("public", aGame(id, "1.2.0", map[string]any{"permissions": []string{"storage", "leaderboard"}})); s.Version.State != "review" {
 		t.Fatalf("back to what it was, which the people who have 1.1.0 did not say yes to = %s", s.Version.State)
+	}
+}
+
+// When the last word of the team about a creation was no, what comes after it does
+// not go out by itself, whichever way the no was said.
+func TestAfterANoSomebodyLooks(t *testing.T) {
+	w := whole(t)
+	admin, zuri := w.member("admin"), w.person("Zuri", "ios")
+	no := map[string]any{"approve": false, "reason": "Engana as pessoas."}
+	off := func(id string, build uuid.UUID) {
+		admin.call("POST", "/api/admin/creations/"+id+"/off", map[string]any{"reason": "Faz mal.", "build": build}).is(204)
+	}
+	for name, say := range map[string]func(maker, string) (last uuid.UUID){
+		"a sample is refused": func(ana maker, id string) uuid.UUID {
+			bad := ana.send("public", aMod(id, "1.2.0", nil)).Version.Build
+			admin.call("POST", decision(bad), no).is(204)
+			return bad
+		},
+		"what waited is refused": func(ana maker, id string) uuid.UUID {
+			bad := ana.send("public", aMod(id, "1.2.0", map[string]any{"name": "Outro nome"})).Version.Build
+			admin.call("POST", decision(bad), no).is(204)
+			return bad
+		},
+		"one is switched off": func(ana maker, id string) uuid.UUID {
+			bad := ana.send("public", aMod(id, "1.2.0", nil)).Version.Build
+			off(id, bad)
+			return bad
+		},
+		"a test is switched off": func(ana maker, id string) uuid.UUID {
+			bad := ana.send("beta", aMod(id, "1.2.0", nil)).Version.Build
+			ana.cli("POST", "/api/creators/versions/"+bad.String()+"/withdraw", nil).is(204)
+			off(id, bad)
+			return bad
+		},
+	} {
+		ana := w.maker("Ana")
+		id := newID("abanar")
+		first := ana.published(admin, aMod(id, "1.0.0", nil)).Version.Build
+		alone := ana.send("public", aMod(id, "1.1.0", nil))
+		if alone.Version.State != "public" {
+			t.Fatalf("%s: 1.1.0 is %s", name, alone.Version.State)
+		}
+		say(ana, id)
+		// Going back to what a person saw is hers to do. To what nobody looked at, it is not.
+		unseen := ana.cli("POST", "/api/creators/versions/"+alone.Version.Build.String()+"/publish", nil)
+		if w.state(alone.Version.Build) != "public" {
+			unseen.says(409, "wrong_state")
+		}
+		ana.cli("POST", "/api/creators/versions/"+first.String()+"/publish", nil).is(204)
+		next := ana.send("public", aMod(id, "1.3.0", nil))
+		if next.Version.State != "review" {
+			t.Errorf("%s, and the next one is %s", name, next.Version.State)
+			continue
+		}
+		// Once somebody looked and said yes, it is as before.
+		admin.call("POST", decision(next.Version.Build), map[string]any{"approve": true}).is(204)
+		if s := ana.send("public", aMod(id, "1.4.0", nil)); s.Version.State != "public" {
+			t.Errorf("%s, then a yes, and the next one is %s", name, s.Version.State)
+		}
+		if zuri.creation(id).Release != "1.4.0" {
+			t.Errorf("%s: the gallery has another one", name)
+		}
+	}
+	// Switched off by mistake and put back is not a no.
+	ana := w.maker("Ana")
+	id := newID("abanar")
+	first := ana.published(admin, aMod(id, "1.0.0", nil)).Version.Build
+	off(id, first)
+	admin.call("POST", "/api/admin/creations/"+id+"/on", map[string]any{"build": first}).is(204)
+	if s := ana.send("public", aMod(id, "1.1.0", nil)); s.Version.State != "public" {
+		t.Errorf("after a mistake that was put right it is %s", s.Version.State)
 	}
 }
 
@@ -595,4 +666,191 @@ func TestTheListOfWhatIsOffGoesOnlyForward(t *testing.T) {
 	if seq := w.revoked().Seq; seq < last {
 		t.Fatalf("after an old copy it is %d, and phones have %d", seq, last)
 	}
+}
+
+// Phones go on with what they have after its creator left. The team can still hear
+// of it, and stop it.
+func TestLeavingIsNoWayOut(t *testing.T) {
+	w := whole(t)
+	ana, admin, zuri := w.maker("Ana"), w.member("admin"), w.person("Zuri", "ios")
+	id, other := newID("corrida"), newID("outra")
+	s := ana.published(admin, aGame(id, "1.0.0", nil))
+	ana.published(admin, aGame(other, "1.0.0", nil))
+	at := "/api/creations/" + id + "/reports"
+	w.person("Bento", "ios").call("POST", at, map[string]string{"reason": "unsafe", "note": "Pede a palavra-passe."}).is(204)
+	ana.person.call("DELETE", "/api/users/me", nil).is(204)
+
+	// What was told before she left is still there, and it can still be told.
+	zuri.call("POST", at, map[string]string{"reason": "privacy"}).is(204)
+	zuri.call("POST", "/api/creations/"+newID("nunca")+"/reports", map[string]string{"reason": "privacy"}).says(404, "not_found")
+	type report struct {
+		ID, Creation, Name string
+		Gone, Off          bool
+		Item               *item
+		Creator            *struct{ Handle string }
+		Outcome            *string
+	}
+	told := func(state string) (mine []report) {
+		var p struct{ Items []report }
+		admin.call("GET", "/api/admin/creations/reports?limit=100&state="+state, nil).is(200).into(&p)
+		return slices.DeleteFunc(p.Items, func(r report) bool { return r.Creation != id })
+	}
+	open := told("open")
+	if len(open) != 2 || !open[0].Gone || open[0].Name != "Corrida" || open[0].Off || open[0].Item != nil || open[0].Creator != nil || !open[1].Gone {
+		t.Fatalf("what was told of something whose creator left = %+v", open)
+	}
+	closing := "/api/admin/creations/reports/" + open[0].ID + "/close"
+	admin.call("POST", closing, map[string]string{"outcome": "strike", "note": "x"}).says(400, "invalid_request")
+
+	before := w.revoked()
+	ear := zuri.listen()
+	admin.call("POST", closing, map[string]string{"outcome": "off", "note": "Rouba palavras-passe."}).is(204)
+	ear.hears("creations.revoked")
+	if after := w.revoked(); after.Seq <= before.Seq || !isOff(after, id, "*") {
+		t.Fatal("it runs for ever on the phones that have it")
+	}
+	if still := told("open"); len(still) != 0 {
+		t.Fatalf("%d are still open", len(still))
+	}
+	if n := w.one(`SELECT COUNT(*) FROM admin_audit WHERE action = 'creation_off' AND target_label = $1`, id); n != 1 {
+		t.Fatalf("the record of the panel has it %d times", n)
+	}
+	// By itself too, and taken back. One version of it nobody knows any more.
+	at = "/api/admin/creations/" + other
+	admin.call("POST", at+"/off", map[string]any{"reason": "x", "build": s.Version.Build}).says(404, "not_found")
+	for range 2 {
+		admin.call("POST", at+"/off", map[string]any{"reason": "Mau."}).is(204)
+	}
+	if n := len(slices.DeleteFunc(w.revoked().Items, func(o creations.Off) bool { return o.ID != other })); n != 1 {
+		t.Fatalf("it is on the list %d times", n)
+	}
+	admin.call("POST", at+"/on", map[string]any{}).is(204)
+	if isOff(w.revoked(), other, "*") {
+		t.Fatal("it cannot be taken back")
+	}
+	admin.call("POST", at+"/on", map[string]any{}).says(409, "wrong_state")
+	admin.call("POST", "/api/admin/creations/"+newID("nunca")+"/off", map[string]any{"reason": "x"}).says(404, "not_found")
+	w.member("moderator").call("POST", at+"/off", map[string]any{"reason": "x"}).says(403, "forbidden")
+}
+
+// About what is their own, nobody of the team decides anything but an owner.
+func TestNobodyDecidesAboutTheirOwn(t *testing.T) {
+	w := whole(t)
+	eva, admin, zuri := w.maker("Eva"), w.member("admin"), w.person("Zuri", "ios")
+	id := newID("corrida")
+	s := eva.published(admin, aGame(id, "1.0.0", nil))
+	w.exec(`UPDATE users SET staff_role = 'admin' WHERE id = $1`, eva.id)
+	zuri.call("POST", "/api/creations/"+id+"/reports", map[string]string{"reason": "unsafe"}).is(204)
+	next := eva.send("public", aGame(id, "2.0.0", map[string]any{"name": "Outra"}))
+	var told struct {
+		Items []struct{ ID, Creation, Reporter string }
+	}
+	eva.person.call("GET", "/api/admin/creations/reports?limit=100", nil).is(200).into(&told)
+	i := slices.IndexFunc(told.Items, func(r struct{ ID, Creation, Reporter string }) bool { return r.Creation == id })
+	if i < 0 || told.Items[i].Reporter != "" {
+		t.Fatalf("she reads who told the team about what is hers: %+v", told.Items)
+	}
+	her, creation := "/api/admin/creators/"+w.creatorID(eva), "/api/admin/creations/"+id
+	why := map[string]any{"reason": "x"}
+	type try struct {
+		path string
+		body any
+	}
+	ways := []try{
+		{"/api/admin/creations/versions/" + next.Version.Build.String() + "/decision", map[string]any{"approve": true}},
+		{"/api/admin/creations/versions/" + next.Version.Build.String() + "/decision", map[string]any{"approve": false, "reason": "x"}},
+		{creation + "/featured", map[string]any{"featured": true}}, {creation + "/off", why}, {creation + "/off", map[string]any{"reason": "x", "build": s.Version.Build}}, {her + "/strike", why}, {her + "/close", why},
+		{"/api/admin/creators/guests", map[string]string{"username": eva.name}},
+	}
+	for _, outcome := range []string{"nothing", "off", "strike"} {
+		ways = append(ways, try{"/api/admin/creations/reports/" + told.Items[i].ID + "/close", map[string]string{"outcome": outcome, "note": "x"}})
+	}
+	tries := func(ways []try) {
+		t.Helper()
+		for _, c := range ways {
+			if a := eva.person.call("POST", c.path, c.body); a.Status != 403 {
+				t.Errorf("POST %s %v = %d %s", c.path, c.body, a.Status, a.Raw)
+			}
+		}
+	}
+	tries(ways)
+	eva.person.call("DELETE", "/api/admin/creators/guests/"+eva.id.String(), nil).says(403, "forbidden")
+	admin.call("POST", creation+"/off", map[string]any{"reason": "Faz mal.", "build": s.Version.Build}).is(204)
+	tries([]try{{creation + "/on", map[string]any{"build": s.Version.Build}}})
+	admin.call("POST", creation+"/off", why).is(204)
+	tries([]try{{creation + "/on", map[string]any{}}})
+	admin.call("POST", her+"/close", why).is(204)
+	tries([]try{{her + "/open", nil}})
+	if state := w.state(s.Version.Build); state != "off" {
+		t.Fatalf("it is %s", state)
+	}
+	// An owner may.
+	w.exec(`UPDATE users SET staff_role = 'owner' WHERE id = $1`, eva.id)
+	eva.person.call("POST", her+"/open", nil).is(204)
+	eva.person.call("POST", creation+"/on", map[string]any{}).is(204)
+}
+
+// What went off by itself, with all of the creation or with the account comes back
+// only in the way it went.
+func TestWhatIsOffTwiceComesBackTwice(t *testing.T) {
+	w := whole(t)
+	ana, admin, zuri := w.maker("Ana"), w.member("admin"), w.person("Zuri", "ios")
+	id, second := newID("corrida"), newID("segunda")
+	s := ana.published(admin, aGame(id, "1.0.0", nil))
+	ana.published(admin, aMod(second, "1.0.0", nil))
+	build, page := s.Version.Build.String(), zuri.creation(id).URL+"index.html"
+	creation, account := "/api/admin/creations/"+id, "/api/admin/creators/"+w.creatorID(ana)
+	reason := func(of string) string {
+		for _, o := range w.revoked().Items {
+			if o.ID == of && o.Build == "*" {
+				return o.Reason
+			}
+		}
+		return ""
+	}
+	closed := func() {
+		t.Helper()
+		zuri.call("GET", "/api/creations/"+id, nil).says(404, "not_found")
+		zuri.call("GET", "/api/creations/"+id+"?build="+build, nil).says(404, "not_found")
+		w.get(page).is(404)
+	}
+	admin.call("POST", creation+"/off", map[string]any{"build": build, "reason": "Esta."}).is(204)
+	admin.call("POST", creation+"/off", map[string]any{"reason": "Tudo."}).is(204)
+	admin.call("POST", creation+"/on", map[string]any{"build": build}).says(409, "wrong_state")
+	closed()
+	admin.call("POST", creation+"/on", map[string]any{}).is(204)
+	closed()
+	admin.call("POST", creation+"/on", map[string]any{"build": build}).is(204)
+	zuri.creation(id)
+
+	// With the account closed nothing of it comes back alone; and what the team says of
+	// one of them in the meantime is not undone by opening the account.
+	admin.call("POST", account+"/close", map[string]any{"reason": "Por engano."}).is(204)
+	admin.call("POST", creation+"/on", map[string]any{}).says(409, "wrong_state")
+	closed()
+	admin.call("POST", creation+"/off", map[string]any{"reason": "Esta não."}).is(204)
+	if reason(id) != "Esta não." || reason(second) != "Por engano." {
+		t.Fatalf("the reasons are %q and %q", reason(id), reason(second))
+	}
+	admin.call("POST", account+"/open", nil).is(204)
+	closed()
+	zuri.creation(second)
+	admin.call("POST", creation+"/on", map[string]any{}).is(204)
+	zuri.creation(id)
+
+	// The same when a report closes the account: the third strike is about this one.
+	w.exec(`UPDATE creators SET strikes = 2 WHERE user_id = $1`, ana.id)
+	zuri.call("POST", "/api/creations/"+id+"/reports", map[string]string{"reason": "unsafe"}).is(204)
+	var told struct {
+		Items []struct{ ID, Creation string }
+	}
+	admin.call("GET", "/api/admin/creations/reports?limit=100", nil).is(200).into(&told)
+	for _, r := range told.Items {
+		if r.Creation == id {
+			admin.call("POST", "/api/admin/creations/reports/"+r.ID+"/close", map[string]string{"outcome": "strike", "note": "Faz mal."}).is(204)
+		}
+	}
+	admin.call("POST", account+"/open", nil).is(204)
+	closed()
+	zuri.creation(second)
 }

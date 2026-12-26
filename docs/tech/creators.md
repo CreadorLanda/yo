@@ -283,7 +283,8 @@ games go on.
 
 `Creator` is `{ handle, name, about, site, avatar, verified, created_at }`, and for whoever
 it is about also `strikes`, `closed` and `closed_reason?`. Nobody else is told which
-account it is. `avatar` is an address of the media routes. `GET …/by/:handle` says
+account it is: not by the picture, which cannot be the one of the account, nor by a bot
+that a creation names. `avatar` is an address of the media routes. `GET …/by/:handle` says
 `blocked` as well. The handle does not change: it is in every seal. The handle and the
 ids of whoever leaves are nobody's again.
 
@@ -320,6 +321,7 @@ what its hash says is `422 hash`: they are thrown away and it begins again at 0.
 was said is `413 too_much`. `complete` before everything is there is `409 { error:
 "incomplete", missing }`, and at the same time as another one `409 busy`. It may be tried
 again until it passes, for a day. Other answers: `409 { error: "release_too_low", last }`,
+where `last` is the last one that was in the gallery or the one that waits for the review,
 `409 id_taken`, `409 kind_changed`, `409 switched_off`, `409 too_many` (30 versions a day, 100
 creations), `507 storage_full`. A creator may be
 sending 24 blocks at once (`429 rate_limited`, with `Retry-After`). Up to 5 uploads at a time: a sixth takes the place of the
@@ -335,7 +337,7 @@ testers at once. `dev` is for one session (4.6).
 | C | `GET /api/creators/creations` | `{ items: Mine[] }` |
 | C | `GET /api/creators/creations/:id` | `Mine` with `versions`, `counts`, `testers`, `errors`, `feedback` totals |
 | C | `POST /api/creators/versions/:build/withdraw` | takes it out of the queue |
-| C | `POST /api/creators/versions/:build/publish` | for one that was approved: at once, also to go back to an older one. `410 files_gone` for one from before the last ten |
+| C | `POST /api/creators/versions/:build/publish` | for one that was approved: at once, also to go back to an older one. `410 files_gone` for one from before the last ten, a week after another took its place |
 | C | `POST /api/creators/creations/:id/listed` | `{ listed: bool }`: out of the gallery, without switching it off |
 | C | `GET`, `POST /api/creators/creations/:id/testers`, `DELETE …/:user_id` | `POST { username }` invites. Up to 100 testers for each creation |
 | C | `POST /api/creators/creations/:id/invites`, `GET`, `DELETE …/:code` | `{ uses?, days? }` → `{ code, link, uses, expires_at }` |
@@ -355,11 +357,13 @@ gallery: its creator publishes it if they want to. Whatever is approved while it
 latest is published at once.
 
 A first version, and every version that asks for more permissions or hosts, is
-looked at by a person. So is one with another name or bot, for younger people than
-before, or with something to look at that was not there (a new `warning`). A version
-that asks for nothing new, of a creator with no strikes and an approved version, is
-published after the automatic checks and put in the list for a sample to be reviewed
-afterwards. More is always more than what a person saw, and more than what the people
+looked at by a person. So is one with another name or bot, for another age than
+before, or with something to look at that was not there (a new `warning`); and every one
+that comes after the team said no to this creation, refusing a version or switching one
+off, until it says yes again. In that time its creator goes back only to a version that a
+person saw (`409 wrong_state` for another). A version that asks for nothing new, of a
+creator with no strikes and an approved version, is published after the automatic checks
+and put in the list for a sample to be reviewed afterwards. More is always more than what a person saw, and more than what the people
 who have it said yes to.
 
 ### 4.5 The gallery
@@ -370,7 +374,7 @@ who have it said yes to.
 | P | `GET /api/creations?kind=&category=&q=&sort=used\|new&before=&limit=` | `{ items: Item[], next }` |
 | P | `GET /api/creations/:id` | `Creation`: the item, with `description`, `news`, `tags`, `screens`, `permissions`, `network`, `bot?`, `engine?`, `players?`, `leaderboards?`, `min_app_version?`, `versions` (`[{ release, published_at, news }]`), `seal`, `signature`, `key`, `url`, `url_closed?`, and what this person did (`favorite`, `blocked`) |
 | P | `GET /api/creations/:id?build=` | the same for one version: one that was in the gallery, that this person tests, or of a session of theirs. It is for a table that began with it (6), and `404` once it was switched off |
-| P | `POST /api/creations/:id/installs` | 204. Told once, when the person says yes. It adds one to a number, and nothing is kept about who |
+| P | `POST /api/creations/:id/installs` | 204. Told once, when the person says yes. It adds one to a number. No table says who: so that a person counts once, a hash made with a key of the server, which says neither who nor what it is of, is remembered for 30 days |
 | P | `PUT`, `DELETE /api/creations/:id/favorite`; `GET /api/creations/favorites` | |
 | P | `PUT`, `DELETE /api/creations/:id/block`; `GET /api/creations/blocked` | |
 | P | `POST /api/creations/:id/reports` | `{ reason: "privacy" \| "unsafe" \| "sexual" \| "hate" \| "spam" \| "copy" \| "broken" \| "other", note? }`. Telling it again changes what was said. From somebody who tests it, it is about the version they have, also when it was never in the gallery |
@@ -420,7 +424,7 @@ id_taken` here too.
 | P | `GET /api/testing` | `{ items: [{ creation: Item, version, build, expires_at, state: "invited" \| "in", notes? }] }`. `notes` is what its creator asks of whoever tries it: the notes of the upload |
 | P | `GET /api/testing/invites/:code` | `{ creation: Item, sees: ["name", "version", "runs", "errors"], in, expires_at, notes? }`: what it is, whose, and what its creator will see |
 | P | `POST /api/testing/invites/:code`, `POST /api/testing/:id/accept` | → 204 |
-| P | `DELETE /api/testing/:id` | leaves |
+| P | `DELETE /api/testing/:id` | leaves. The phones of whoever is out of a test, because they left, were taken out or its creator is gone, hear `testing.over` `{ creation }` on the socket. One that was not open gets `404 not_found` for that test. The app then takes it off the phone: the seal still holds |
 | P | `GET /api/testing/:id` | like `GET /api/creations/:id`, with the seal of the test version, `build`, `state`, `expires_at` and `notes?`. Without seal and `url` before a yes |
 | P | `POST /api/testing/:id/feedback` | multipart: `text` up to 1,000, `picture?` up to 2 MB and 16 megapixels, `build`, `device` |
 | P | `POST /api/testing/:id/reports` | `{ build, device: { model, os, app }, opened, seconds, fps?, errors: [{ message, stack, count }] }` |
@@ -449,19 +453,26 @@ Under `/api/admin`, for staff (`RequireStaff`). Moderators read; admins decide.
 | | |
 |---|---|
 | `GET /admin/creations/queue?state=review\|sample` | what is waiting, the oldest first: `{ items, total, next }`, where each is a `Version` with `item: Item`, `creator`, `first` and `why` (`first`, `more`, `strikes` or `sample`) |
-| `GET /admin/creations/versions/:build` | `{ version: Version, manifest, findings, creator, seal, signature, key, url, url_closed?, previous: Version \| null, changes: { files, permissions, network: { added, changed, removed }, fields: [{ field, before, after }] }, reports }`: the seal is for a test and good for a day, `previous` is the last one that was in the gallery, and `fields` is what people read |
+| `GET /admin/creations/versions/:build` | `{ version: Version, manifest, findings, creator, seal, signature, key, url, url_closed?, previous: Version \| null, changes: { files, permissions, network: { added, changed, removed }, fields: [{ field, before, after }] }, reports, featured }`: the seal is for a test and good for a day, `previous` is the last one that was in the gallery, and `fields` is what people read |
 | `POST /admin/creations/versions/:build/decision` | `{ approve, reason, checklist: { … } }`. Refusing needs a reason, which the creator reads |
 | `POST /admin/creations/:id/off` | `{ build?, reason }`: goes on the list of section 3 |
 | `POST /admin/creations/:id/featured` | `{ featured }` |
-| `GET /admin/creations/reports?state=open\|closed` | `{ items: [{ id, creation, kind, name, build, release, off, item: Item \| null, creator, others, reporter, reason, note, outcome, answer, created_at, closed_at }], total, next }`. `others`: how many more open ones there are about the same thing |
+| `GET /admin/creations/reports?state=open\|closed` | `{ items: [{ id, creation, kind, name, build, release, off, gone, item: Item \| null, creator \| null, others, reporter, reason, note, outcome, answer, created_at, closed_at }], total, next }`. `others`: how many more open ones there are about the same thing |
 | `POST /admin/creations/reports/:report/close` | `{ outcome: "nothing" \| "off" \| "strike", note }`. Switching it off answers the other open ones too |
 | `POST /admin/creators/:id/strike`, `…/close`, `…/open` | the third strike closes the account and switches off what it made |
-| `POST /admin/creations/:id/on` | `{ build? }`: takes it off that list. What was off by itself stays off |
+| `POST /admin/creations/:id/on` | `{ build? }`: takes it off that list. What was off by itself stays off, and what has no files any more does not go back to the gallery |
 | `GET /admin/creators?q=` | the accounts, with their strikes |
 | `GET`, `POST /admin/creators/guests`, `DELETE …/:user_id` | who may become a creator while that is not for everybody |
 
 A refused `sample` was in the gallery already, so it goes on the list of section 3. Nobody
-decides about what is their own, but an owner. Every change is in the record of the panel.
+decides about what is their own, but an owner: `403 forbidden` in every route here that
+changes something, and in the reports about it `reporter` is empty for them. Every change is in
+the record of the panel. What is off with all of its creation comes back only with all of it, and
+what went off with an account only with the account: `409 wrong_state`. What the team switches off
+while the account is closed stays off when it opens.
+When a creator deletes their account, phones still have what they made. The team can switch it off
+and on by its id (without `build`), and people can go on telling of it: such a report has
+`gone: true`, no `item` and no `creator`, and cannot be answered with a strike.
 The lists go on from `next`, as `before`, or by `limit` and `offset`. `creator` here also has
 `id`, `strikes`, `closed_at` and `closed_reason?`. `checklist` is up to 40 names, each `true` or
 `false`, and is kept with the decision.
@@ -568,14 +579,19 @@ there: `GET` and `PUT /api/creations/:id/save`, `{ data, turn }`. The higher `tu
 wins: a lower one, or another one with the same, is `409 { error: "older", data, turn }` with
 the one that stays. Without anything kept, `data` is null and `turn` 0. It is kept encrypted on
 disk, but it is not end-to-end encrypted, and the docs say so. Whose it is and of which game is
-written as hashes.
+written as hashes. It goes after two years without opening the game. What is new in a version
+under test works for whoever tests it, here and on the boards.
 
 ### 5.5 Boards
 
 `POST /api/creations/:id/scores` `{ board, score, chat_id? }` and
 `GET …/scores?board=&scope=chat|friends|all&chat_id=`. The manifest says which way
-is better and what is possible; anything outside is refused. The board of a group
-is seen by the group. The one of everybody has only people who chose to be on it.
+is better and what is possible; anything outside is refused, and a result that is
+outside for whoever reads is not on their board. The board of a chat is seen by who is in
+it, whatever they chose. A result that was played from there is also the best one of that
+person anywhere: with `friends`, whoever has an accepted chat of two with them sees it, a
+group in common is not enough; with `all`, everybody, if they chose that. "Who sees me in
+rankings" is that choice: friends, everyone or nobody.
 A phone can lie, and the board says "as told by each phone".
 
 The first answers `{ best, rank, new }`: the best one of this person, in the chat if there is

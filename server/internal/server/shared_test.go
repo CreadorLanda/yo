@@ -242,3 +242,42 @@ func TestSharingIsHeldToALimit(t *testing.T) {
 	bento.call("POST", at, map[string]string{"body": groupEnvelope(bento.id)}).is(201)
 	ana.call("POST", fmt.Sprintf("/api/chats/%s/shared", other), map[string]string{"body": groupEnvelope(ana.id)}).is(201)
 }
+
+// A phone knows by the first number whether it misses something, also when there is
+// nothing for it to read.
+func TestTheFirstOfWhatIsShared(t *testing.T) {
+	w := whole(t)
+	ana, bento := w.person("Ana", "android"), w.person("Bento", "ios")
+	group := w.chat("group", ana, bento)
+	at := "/api/chats/" + group.String() + "/shared"
+	first := func(p person) int64 {
+		t.Helper()
+		var part sharedPart
+		p.call("GET", at+"?after=0", nil).is(200).into(&part)
+		if len(part.Entries) > 0 && part.Entries[0].Seq != part.First {
+			t.Fatalf("it begins at %d, and says %d", part.Entries[0].Seq, part.First)
+		}
+		return part.First
+	}
+	if n := first(bento); n != 0 {
+		t.Fatalf("where nothing was ever shared it is %d", n)
+	}
+	for range 3 {
+		ana.call("POST", at, map[string]string{"body": groupEnvelope(ana.id)}).is(201)
+	}
+	// Somebody who came after them, to a group that does not show what was before.
+	w.exec(`UPDATE chat_shared SET created_at = created_at - INTERVAL '1 hour' WHERE chat_id = $1`, group)
+	w.exec(`UPDATE chat_participants SET history_from = NOW() - INTERVAL '1 minute' WHERE chat_id = $1 AND user_id = $2`, group, bento.id)
+	if a, b := first(ana), first(bento); a != 1 || b != 4 {
+		t.Fatalf("whoever was there has from %d on, and whoever came later from %d", a, b)
+	}
+	ana.call("POST", at, map[string]string{"body": groupEnvelope(ana.id)}).is(201)
+	if n := first(bento); n != 4 {
+		t.Fatalf("after one more it is %d", n)
+	}
+	// All of it is too old to be kept.
+	w.exec(`DELETE FROM chat_shared WHERE chat_id = $1`, group)
+	if a, b := first(ana), first(bento); a != 5 || b != 5 {
+		t.Fatalf("when all of it was dropped it is %d and %d", a, b)
+	}
+}

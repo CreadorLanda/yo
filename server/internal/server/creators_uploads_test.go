@@ -396,3 +396,33 @@ func TestTwoVersionsAtOnce(t *testing.T) {
 	}
 	w.opens(admin.creation(id), "public")
 }
+
+// Two things that got the same id by accident: the second does not take the place of
+// the first in the queue without anybody hearing of it.
+func TestWhatWaitsKeepsItsPlace(t *testing.T) {
+	w := whole(t)
+	ana := w.maker("Ana")
+	id := newID("o-meu-tema-de-luanda")
+	first := ana.send("public", aMod(id, "1.0.0", map[string]any{"name": "O meu tema de Luanda 1"}))
+	for _, release := range []string{"1.0.0", "0.9.0"} {
+		p := aMod(id, release, map[string]any{"name": "O meu tema de Luanda 2"})
+		b := ana.begin("public", p, nil)
+		ana.put(b, p)
+		var no struct{ Last string }
+		if ana.finish(b).says(409, "release_too_low").into(&no); no.Last != "1.0.0" {
+			t.Errorf("%s: the last one is %q", release, no.Last)
+		}
+	}
+	if state := w.state(first.Version.Build); state != "review" {
+		t.Fatalf("the first is %s", state)
+	}
+	// A later one is somebody putting right what they sent, and one that was taken back waits for nothing.
+	second := ana.send("public", aMod(id, "1.0.1", nil))
+	if a, b := w.state(first.Version.Build), w.state(second.Version.Build); a != "replaced" || b != "review" {
+		t.Fatalf("after a later one they are %s and %s", a, b)
+	}
+	ana.cli("POST", "/api/creators/versions/"+second.Version.Build.String()+"/withdraw", nil).is(204)
+	if s := ana.send("public", aMod(id, "1.0.0", nil)); s.Version.State != "review" {
+		t.Fatalf("after taking it back it is %s", s.Version.State)
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -38,11 +39,11 @@ func (s *Service) mayKeep(ctx context.Context, user uuid.UUID, id string) error 
 	if _, ok := s.houseGame(id); ok {
 		return nil
 	}
-	m, err := s.playable(ctx, user, id)
+	list, err := s.playable(ctx, user, id)
 	if err != nil {
 		return err
 	}
-	if m.Kind != creations.Game || !m.Asks("storage") {
+	if !slices.ContainsFunc(list, func(m *creations.Manifest) bool { return m.Kind == creations.Game && m.Asks("storage") }) {
 		return ErrNotAsked
 	}
 	return nil
@@ -75,7 +76,8 @@ func (s *Service) Load(ctx context.Context, user uuid.UUID, id string) (Save, er
 	if err != nil {
 		return Save{}, fmt.Errorf("open a save: %w", err)
 	}
-	return Save{Data: json.RawMessage(data), Turn: turn}, nil
+	// It goes after two years without playing, and whoever opens it is playing.
+	return Save{Data: json.RawMessage(data), Turn: turn}, s.repo.StillPlays(ctx, person, creation, s.now())
 }
 
 // Keep writes it down when it is later than what is here. Two phones at once do
@@ -114,6 +116,11 @@ func (s *Service) Keep(ctx context.Context, user uuid.UUID, id string, save Save
 func (r *Repository) Save(ctx context.Context, person, creation []byte) (data string, turn int64, err error) {
 	err = r.db.QueryRow(ctx, `SELECT data, turn FROM creation_saves WHERE person = $1 AND creation = $2`, person, creation).Scan(&data, &turn)
 	return data, turn, missing(err, "save")
+}
+
+func (r *Repository) StillPlays(ctx context.Context, person, creation []byte, now time.Time) error {
+	_, err := r.db.Exec(ctx, `UPDATE creation_saves SET updated_at = $3 WHERE person = $1 AND creation = $2 AND updated_at < $3::timestamptz - INTERVAL '30 days'`, person, creation, now)
+	return missing(err, "still plays")
 }
 
 func (r *Repository) PutSave(ctx context.Context, person, creation []byte, data string, turn int64, now time.Time) (bool, error) {

@@ -88,11 +88,11 @@ func (s *Service) Become(ctx context.Context, user uuid.UUID, req Join) (Creator
 	if err != nil {
 		return Creator{}, err
 	}
-	return s.repo.NewCreator(ctx, Creator{UserID: user, Handle: handle, Name: name, About: about, Site: site}, s.secrets.nameGone("handle", handle))
+	return s.repo.NewCreator(ctx, Creator{UserID: user, Handle: handle, Name: name, About: about, Site: site}, nameGone("handle", handle))
 }
 
 // nameGone is how the name of somebody who left is written down.
-func (s secrets) nameGone(what, name string) []byte { return hashOf(what + "\n" + name) }
+func nameGone(what, name string) []byte { return hashOf(what + "\n" + name) }
 
 func (s *Service) name(raw string, staff bool) (string, error) {
 	name, err := short(raw, maxName, false)
@@ -245,9 +245,11 @@ func (r *Repository) SaveCreator(ctx context.Context, c Creator, newAvatar bool)
 	return r.in(ctx, func(tx pgx.Tx) error {
 		if newAvatar && c.AvatarID != nil {
 			var theirs bool
+			// The one of the account would say which account it is: the address is the same.
 			if err := tx.QueryRow(ctx, `
 				SELECT EXISTS (SELECT 1 FROM media_objects WHERE id = $1 AND owner_id = $2 AND kind = 'image' AND purged_at IS NULL
-				               AND (expires_at IS NULL OR expires_at > NOW()))`, *c.AvatarID, c.UserID).Scan(&theirs); err != nil {
+				               AND (expires_at IS NULL OR expires_at > NOW()))
+				   AND NOT EXISTS (SELECT 1 FROM users WHERE id = $2 AND avatar_uri LIKE '%' || $1::text || '%')`, *c.AvatarID, c.UserID).Scan(&theirs); err != nil {
 				return missing(err, "picture of a creator")
 			}
 			if !theirs {
