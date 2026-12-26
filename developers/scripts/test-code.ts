@@ -15,9 +15,11 @@ import { cpus } from 'node:os';
 import { join, relative } from 'node:path';
 
 import { readArgs } from '../../sdk/cli/src/args';
+import { readWorld } from '../../sdk/world/src/format';
+import { PIECES } from '../../sdk/world/src/pieces/index';
 import { en as WORDS } from '../../sdk/cli/src/words/en';
 import { creationBlocks, LANGS, PAGES, pagesIn, REPO, type Block } from './blocks';
-import { bringPackages, CLI, kindOf, projectsOf, readPart, WORK, writeProject, ZWO, type Kind, type Project } from './projects';
+import { bringPackages, CLI, isThings, kindOf, projectsOf, readPart, readThings, WORK, writeProject, ZWO, type Kind, type Project } from './projects';
 
 const args = process.argv.slice(2);
 const plays = args.includes('--play');
@@ -104,6 +106,7 @@ function pieceOf(b: Block): { text: string; from: number } {
 const COMPILER: Record<Kind, object> = {
   mod: { jsx: 'react-jsx', jsxImportSource: '@zwosocial/mod', lib: ['ES2023'], target: 'ES2022' },
   game: { lib: ['ES2022', 'DOM', 'DOM.Iterable'], target: 'ES2022' },
+  world: { lib: ['ES2022', 'DOM', 'DOM.Iterable'], target: 'ES2022' },
 };
 async function testPieces(kind: Kind, pieces: Block[]): Promise<void> {
   const folder = join(WORK, `pieces-${kind}`);
@@ -170,7 +173,10 @@ for (const b of blocks) {
   if (['sh', 'bash'].includes(b.language)) testCommands(b);
   if (b.language === 'json' && !b.project && !b.none) {
     try {
-      readPart(b);
+      if (isThings(b)) {
+        const things = readThings(b).map((t, i) => ({ id: `page${i}`, ...t }));
+        for (const f of readWorld({ format: 'zwo.world', version: 1, things }, PIECES).findings) if (f.level === 'error' || f.path.includes('things')) say(at(b), `${f.path}: ${f.message.en}`);
+      } else readPart(b);
     } catch (e) {
       say(at(b), (e as Error).message);
     }
@@ -179,7 +185,7 @@ for (const b of blocks) {
 for (const lang of LANGS) for (const file of pagesIn(join(PAGES[lang], 'creations'))) if (wanted(relative(PAGES[lang], file))) testQuotes(file);
 const pieces = blocks.filter((b) => ['ts', 'tsx', 'js'].includes(b.language) && !b.project && !b.none);
 projects.forEach(writeProject);
-await Promise.all((['mod', 'game'] as const).map((kind) => {
+await Promise.all((['mod', 'game', 'world'] as const).map((kind) => {
   const those = pieces.filter((b) => kindOf(b) === kind);
   return those.length ? testPieces(kind, those) : undefined;
 }));

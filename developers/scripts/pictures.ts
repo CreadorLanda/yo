@@ -17,6 +17,7 @@ import { extname, join } from 'node:path';
 import { openChrome } from '../../games/tools/chrome.mjs';
 import { creationBlocks, LANGS, PAGES, pagesIn, REPO, ROOT, type Lang } from './blocks';
 import { MODS, type Shot } from './pictures.mods';
+import { makeProject, openStudio, STUDIO, studioWith } from './pictures.studio';
 import { bringPackages, CLI, projectsOf, WORK, writeProject, ZWO } from './projects';
 
 const OUT = join(ROOT, 'static/img/creations');
@@ -244,6 +245,25 @@ try {
           await phone.page.close();
         }
     }
+
+    // The Studio: each picture from a project that nobody touched yet.
+    for (const it of STUDIO.filter((s) => wanted(s.name)))
+      for (const scheme of SCHEMES) {
+        const dev = await openStudio(makeProject(lang, it.template, it.called), lang);
+        try {
+          const studio = await studioWith(chrome, lang, scheme === 'dark');
+          await it.does(studio).catch(async (e: unknown) => {
+            writeFileSync(join(WORK, 'failed.webp'), (await studio.shot()).data);
+            throw new Error(`${it.name}, ${lang}, ${scheme}: ${(e as Error).message}\nWhat there was to see is in ${join(WORK, 'failed.webp')}`);
+          });
+          const { data, size } = await studio.shot(it.clip);
+          keep(it.name, lang, scheme, data, size);
+          await studio.page.close();
+        } finally {
+          dev.kill();
+          await new Promise((r) => dev.once('exit', r));
+        }
+      }
 
     const seen = [...asked].filter((name) => name.startsWith('ui-') && wanted(name));
     const folder = seen.length ? writeSeen(lang) : null;

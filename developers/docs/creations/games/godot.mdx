@@ -1,0 +1,97 @@
+---
+description: 'A Godot 4 game in Zwo: the addon, the dock with one button, who plays, rooms, boards, and what an export needs.'
+title: Godot
+---
+
+# Godot
+
+For Godot 4.3 and newer, in GDScript. All of Zwo is one name in your scripts, `Zwo`, and it works with Play in the editor, before there is any phone. (Godot does not export C# to the web.)
+
+<Tabs>
+<TabItem value="new" label="From a finished game">
+
+```sh
+npx zwo new godot
+```
+
+A race of tyres over the hills, for one or for eight. Import the folder in Godot and press Play. Then, in the Zwo dock on the right, press **Run in Zwo Studio**: Godot exports, and the Studio opens with it on phones.
+
+</TabItem>
+<TabItem value="mine" label="In a game of yours">
+
+1. Copy the folder [`addons/zwo`](https://github.com/CreadorLanda/yo/tree/main/sdk/godot/addons/zwo) into your project.
+2. In **Project, Project Settings, Plugins**, turn on Zwo. The dock comes up.
+3. Press **Get this project ready**. It makes the export preset, and a folder `zwo/` with what your game is, its icon and its cover.
+4. Press **Run in Zwo Studio**.
+
+The game has to use the Compatibility renderer, the only one that Godot has for the web: **Project Settings, Rendering, Renderer**.
+
+</TabItem>
+</Tabs>
+
+The first time, Godot asks for its export templates: **Editor, Manage Export Templates, Download**.
+
+## The person
+
+```gdscript
+func _ready() -> void:
+	var me := await Zwo.player()
+	$Name.text = me.name
+	$Face.texture = me.avatar
+	$SafeArea.theme = Zwo.theme.ui()    # their colours, their letters, buttons as big as a finger
+```
+
+Put your interface inside a `ZwoSafeArea`, and nothing of it is under the clock of the phone or the strip of the app. `Zwo.theme` has `main`, `on_main`, `pop`, `ground`, `card`, `ink` and `dim`. In the editor, F1 and `Zwo` has all of it.
+
+## Keep, share, boards
+
+```gdscript
+var level: int = Zwo.storage.get_value("level", 1)
+Zwo.storage.set_value("level", level + 1)
+
+var result := await Zwo.submit_score(1200)             # best and rank, or empty
+await Zwo.share("Race", "31.4 s", {"seconds": 31.4})   # the person sees the card first
+var brought: Variant = Zwo.start.get("data")           # what a friend's card brought
+```
+
+Files in `user://` are gone when the game closes. What has to stay goes in `Zwo.storage`.
+
+## With friends
+
+```gdscript
+func _ready() -> void:
+	var room := await Zwo.join_room()     # null when the person said no
+	if room == null:
+		return
+	room.message.connect(func(from, data): print(from.name, data))
+
+func _process(_delta: float) -> void:
+	if Zwo.room == null:
+		return
+	Zwo.room.me.set_value("at", position)
+	for player in Zwo.room.players:
+		if not player.is_me:
+			_body_of(player).position = player.smooth("at", Vector2.ZERO)
+```
+
+It is [the same room](together.mdx) as in JavaScript: `set_value` for what stays, `send` for what happens once, `is_host`, `time()`, `random()` and `turns()`.
+
+To try it in the editor, turn on more than one instance in **Debug, Customize Run Instances**, and press Play.
+
+## What it weighs, and where it runs
+
+An empty game of Godot 4.8 has 31 MB, and 9.3 MB travel. It needs **iOS 16.4**, or **Android System WebView 97**, which the Play Store updates by itself. On anything older, the person reads what to update.
+
+- **Threads and extensions stay off.** A closed page has neither, and the preset already says so.
+- **`JavaScriptBridge.eval` does nothing.** For what you need from the page there is `Zwo`.
+- **`AudioStreamGenerator` stutters on slow phones.** Sounds that are files play well.
+
+## Send it
+
+```sh
+godot --headless --export-release Zwo build/index.html
+npx zwo check
+npx zwo submit
+```
+
+**Next:** [making it run on a cheap phone](performance.mdx).

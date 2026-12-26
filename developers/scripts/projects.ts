@@ -13,11 +13,11 @@ export const ZWO = join(CLI, 'dist/zwo.mjs');
 /** Everything that is built here. The packages lie at its root, where every project finds them. */
 export const WORK = join(ROOT, '.code');
 
-export type Kind = 'mod' | 'game';
+export type Kind = 'mod' | 'game' | 'world';
 export type Project = { lang: Lang; page: string; name: string; kind: Kind; folder: string; blocks: Block[] };
 
-const TEMPLATE: Record<Kind, string> = { mod: 'mod-message', game: 'canvas' };
-export const kindOf = (b: Block): Kind => (b.page.includes('/games/') || b.title?.endsWith('zwo-game.json') ? 'game' : 'mod');
+const TEMPLATE: Record<Kind, string> = { mod: 'mod-message', game: 'canvas', world: 'world' };
+export const kindOf = (b: Block): Kind => (b.page.includes('/worlds/') ? 'world' : b.page.includes('/games/') || b.title?.endsWith('zwo-game.json') ? 'game' : 'mod');
 const slug = (page: string) => page.replace(/^creations\//, '').replaceAll('/', '-');
 
 /** The packages as `zwo new` brings them along, and what TypeScript and the tests of a mod need. */
@@ -25,12 +25,17 @@ export function bringPackages(): void {
   if (!existsSync(join(CLI, 'dist/packages/mod/dist/chat.d.ts'))) throw new Error('The command line is not built. Run "bun install" in sdk/mod, sdk/games and sdk/cli, and then "node build.mjs" in sdk/cli.');
   rmSync(WORK, { recursive: true, force: true });
   const to = join(WORK, 'node_modules');
-  for (const name of ['mod', 'games']) cpSync(join(CLI, 'dist/packages', name), join(to, '@zwosocial', name), { recursive: true });
+  for (const name of ['mod', 'games', 'world']) cpSync(join(CLI, 'dist/packages', name), join(to, '@zwosocial', name), { recursive: true });
   for (const it of ['package.json', 'dist/test.d.ts', 'dist/test.mjs']) {
     mkdirSync(dirname(join(to, 'zwo', it)), { recursive: true });
     cpSync(join(CLI, it), join(to, 'zwo', it));
   }
   for (const name of ['esbuild', '@esbuild']) cpSync(join(CLI, 'node_modules', name), join(to, name), { recursive: true });
+  // The kit of worlds stands on these, and `zwo new` installs them.
+  for (const name of ['three', '@types/three', '@tweenjs', '@dimforge', 'fflate', 'meshoptimizer', '@types/stats.js', '@types/webxr', '@webgpu']) {
+    const from = join(REPO, 'sdk/world/node_modules', name);
+    if (existsSync(from)) cpSync(from, join(to, name), { recursive: true, dereference: true });
+  }
 }
 
 /** An object that a page shows a part of, with or without the braces around it. */
@@ -42,6 +47,16 @@ export function readPart(b: Block): Record<string, unknown> {
     throw new Error(`${b.file}:${b.line}: this is not JSON: ${(e as Error).message}`);
   }
 }
+
+/** Lines of the list of things of a world, as a page shows them. */
+export function readThings(b: Block): Record<string, unknown>[] {
+  try {
+    return JSON.parse(`[${b.text.trim().replace(/,$/, '')}]`) as Record<string, unknown>[];
+  } catch (e) {
+    throw new Error(`${b.file}:${b.line}: these are not things of a world: ${(e as Error).message}`);
+  }
+}
+export const isThings = (b: Block): boolean => /^\{\s*"(?:id|piece)"/.test(b.text);
 
 const isFolder = (at: string) => existsSync(at) && statSync(at).isDirectory();
 
@@ -75,9 +90,18 @@ export function writeProject(p: Project): void {
     }
   };
   go(p.folder);
+  if (p.kind === 'world') cpSync(join(from, 'src/ilha.world.json'), join(p.folder, 'src/ilha.world.json'), { recursive: true });
   for (const b of p.blocks) {
     const at = join(p.folder, b.title!);
     mkdirSync(dirname(at), { recursive: true });
+    if (isThings(b)) {
+      // Beside what the island of the template has, as the editor would put them. One with the name of another takes its place.
+      const world = JSON.parse(readFileSync(at, 'utf8')) as { things: { id: string }[] };
+      const more = readThings(b).map((t, i) => ({ id: `page${i}`, ...t }));
+      world.things = [...world.things.filter((t) => !more.some((m) => m.id === t.id)), ...more];
+      writeFileSync(at, JSON.stringify(world));
+      continue;
+    }
     if (/zwo-(mod|game)\.json$/.test(b.title!) && existsSync(at)) {
       const now = { ...(JSON.parse(readFileSync(at, 'utf8')) as object), ...readPart(b) };
       writeFileSync(at, `${JSON.stringify(now, null, 2)}\n`);

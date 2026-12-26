@@ -1,0 +1,74 @@
+---
+description: 'O que fica guardado para a próxima vez, as tabelas de uma conversa, e o cartão que traz um amigo de volta para te ganhar.'
+title: Tabelas, progresso e cartões
+---
+
+# Tabelas, progresso e cartões
+
+{/* with everywhere: import { zwo } from '@zwosocial/games'; */}
+
+## O que fica guardado
+
+Permissão: `storage`, que se diz e não se pergunta.
+
+```ts
+const nivel = zwo.storage.get('nivel', 1);     // o 1 é para quando ainda não há nada
+zwo.storage.set('nivel', nivel + 1);
+```
+
+Está lá da próxima vez, e noutro telemóvel também. 64 KB e 64 nomes, tudo o que o JSON sabe dizer. O nosso servidor guarda-o cifrado, mas não de nós: não ponhas lá segredos. Desaparece dois anos depois da última vez que o jogo foi aberto.
+
+Guarda o que custa a ganhar assim que é ganho. Um telemóvel pode fechar o teu jogo a qualquer momento.
+
+## Tabelas
+
+Permissão: `leaderboard`. As tabelas estão em `zwo-game.json`:
+
+```json
+"leaderboards": [
+  { "id": "best", "name": { "pt": "Mais pontos", "en": "Most points" }, "order": "desc", "min": 0, "max": 5000 },
+  { "id": "tempo", "name": { "pt": "Melhor tempo", "en": "Best time" }, "order": "asc", "unit": "ms", "min": 8000, "max": 600000 }
+]
+```
+
+```ts
+const meu = await zwo.leaderboard.submit({ score: 1200 });          // { best, rank }, ou null
+const primeiros = await zwo.leaderboard.top({ limit: 10 });              // [{ rank, name, score, me }]
+await zwo.leaderboard.submit({ score: 31_400, board: 'tempo' });
+const amigos = await zwo.leaderboard.top({ board: 'tempo', scope: 'friends' });
+```
+
+- `order`: `desc` quando mais é melhor, `asc` quando menos é que é.
+- `min` e `max` dizem o que é possível no teu jogo, e são os dois precisos. O que fica de fora é recusado, por isso faz a conta: quanto faria alguém perfeito?
+- Até 8 tabelas.
+- Sem `scope`, é a tabela da conversa de onde o jogo foi aberto. As outras são `friends` e `all`. Cada pessoa escolhe quem a vê lá.
+
+Um telemóvel pode mentir, e uma tabela sem servidor teu não tem como o saber. É por isso que a tabela que interessa é a da conversa: as pessoas conhecem-se.
+
+## Um cartão para a conversa
+
+Permissão: `share`.
+
+```ts
+const enviado = await zwo.share({
+  title: 'Mangas',
+  text: '23 em vinte segundos',
+  line: [[100, 800], [400, 300], [900, 200]],
+  data: { apanhadas: 23 },
+});
+```
+
+A pessoa vê o cartão primeiro, e envia-o ou não. `line` é um desenho por cima da capa, em milésimos para o lado e para baixo: o caminho de quem voou, a curva de um salto.
+
+Quando um amigo o abre, o teu jogo sabe o que vinha lá:
+
+```ts
+const dele = Number((zwo.start?.data as { apanhadas?: number } | undefined)?.apanhadas) || 0;
+if (dele) console.log(`${zwo.start?.from ?? 'Alguém'} apanhou ${dele}. É a tua vez.`);
+```
+
+Foi escrito noutro telemóvel, por isso olha para ele antes de o usares. É isto que traz as pessoas de volta: diz quem foi, diz quanto fez, e começa.
+
+`title` tem até 40 letras, `text` até 60, e `data` até 4 KB.
+
+**A seguir:** [o teu motor](javascript.mdx).

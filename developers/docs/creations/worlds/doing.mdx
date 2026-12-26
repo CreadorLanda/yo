@@ -1,0 +1,88 @@
+---
+description: 'Platforms, springs, coins, doors, buttons, portals, places to come back to and the finish: what each thing can do with no code, and how to put several together.'
+title: What things do
+---
+
+# What things do
+
+Choose a thing in the editor, and press **Do more** on its card. Each choice becomes a sentence with numbers in it: *Goes 3 m up in 3 s and comes back*. Click a number to write another, or drag it. There is nothing to program.
+
+<Shot name="world-more" alt="The list that opens with Do more: Goes and comes, Spins, Swings, Throws people up, Can be taken, People come back here, Is the finish and others." />
+
+## Everything there is
+
+| On the card | In the file | |
+|---|---|---|
+| Goes and comes | `move` | A platform, a lift. Whoever is on it goes with it |
+| Spins | `spin` | Like a top, a wheel or a roller |
+| Swings | `swing` | Like a bell |
+| Throws people up | `bounce` | As high as you say, up to 40 m |
+| Can be taken | `take` | Gives points, and comes back after a while or never |
+| People come back here | `check` | Whoever falls comes back to the last one they passed |
+| Is the finish | `finish` | Whoever gets here has arrived |
+| Falls when stepped on | `crumble` | It shakes first, and then comes back |
+| Comes and goes | `blink` | There, and then not |
+| Opens | `opens` | When somebody is near, when a button is pressed, or when they have enough of something |
+| Is a button | `button` | To step on, or to press |
+| Leads somewhere else | `send` | A portal to another one |
+| Says something | `says` | To whoever comes near |
+| Hurts | `hurt` | Back to the last place, or out of the round |
+| Pushes | `push` | A belt, a wind |
+| Is slippery | `slip` | Ice, mud |
+| Is to sit on, to climb, to ride | `sits`, `climbs`, `rides` | A bench, a ladder, a car, a boat, a glider |
+| Makes a sound | `sound` | A file of yours, in the folder `public` |
+
+Many pieces already do something when you put them: a coin can be taken, a ladder is climbed, a car is ridden.
+
+## Four things to build
+
+Do them by hand in the editor. Under each one is what stays in the file, in case you want to compare.
+
+### A door that costs five coins
+
+Put a **Sliding door**. On the card, change *somebody comes near* to **somebody has**, and write 5 and `moedas`, which is what the coins of the island give.
+
+```json
+{ "piece": "door.slide", "at": [2, 4, 0], "does": { "opens": { "by": [0, 3, 0], "when": { "moedas": 5 }, "stays": 3 } } }
+```
+
+Try it with four coins, and then with five.
+
+### A button and its door
+
+Put a **Sliding door** and a **Floor button**. On the card of the button, choose which door it opens.
+
+```json
+{ "piece": "door.slide", "name": "gate", "at": [6, 4, 0], "does": { "opens": { "by": [0, 3, 0], "when": "button", "stays": 4 } } },
+{ "piece": "button.floor", "at": [6, 4, 5], "does": { "button": { "for": "gate" } } }
+```
+
+Four seconds is not much. It becomes a game for two: one stays on the button, and the other goes through.
+
+### A bridge that does not wait
+
+Three **Clouds** in a row, a jump from each other, each with **Falls when stepped on**.
+
+```json
+{ "piece": "pad.cloud", "at": [0, 8, 0], "does": { "crumble": { "after": 0.7, "back": 4 } } },
+{ "piece": "pad.cloud", "at": [0, 8, 5], "does": { "crumble": { "after": 0.7, "back": 4 } } },
+{ "piece": "pad.cloud", "at": [0, 8, 10], "does": { "crumble": { "after": 0.7, "back": 4 } } }
+```
+
+### Two portals
+
+Put two **Portals**. On the card of each, choose the other one.
+
+```json
+{ "piece": "portal", "name": "beach", "at": [-10, 1.5, -20], "does": { "send": { "to": "sky" } } },
+{ "piece": "portal", "name": "sky", "at": [10.5, 18.8, 30], "does": { "send": { "to": "beach" } } }
+```
+
+## A course that is good to play
+
+- **Put a place to come back to after each hard part.** Nobody likes to do the easy half again. The number on the card is its order: whoever has passed place 3 no longer comes back to place 2.
+- **Teach a thing where it is safe**, and only then put it over the sea.
+- **Play it on your phone** before you make it harder. What is easy with a keyboard is not with a thumb.
+- **Ask somebody to play, and say nothing.** Where they stop is where something is missing.
+
+**Next:** [rules in a few lines](rules.mdx), for what is not on this list.
