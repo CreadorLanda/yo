@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -8,11 +9,13 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
+import { KeyboardAvoidingView as ScreenKeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DRAG_AWAY, Modal } from '@/components/ui/keyboard-away';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
+import type { ChatDTO } from '@/data/api/messages';
 import { displayChatName } from '@/data/chat-identity';
 import { useChats } from '@/data/chat-store';
 import { FORWARD_MAX_TARGETS, toggleForwardTarget } from '@/data/forward-targets';
@@ -38,6 +41,15 @@ export function ForwardPicker({
   onPickMany,
   onPickStory,
   title,
+  screen,
+  top,
+  story,
+  extra,
+  refuses,
+  words,
+  busy,
+  disabled,
+  empty,
 }: {
   /** How many items are being forwarded. Zero keeps the sheet closed. */
   count: number;
@@ -56,6 +68,31 @@ export function ForwardPicker({
   onPickStory?: () => void;
   /** Heading; "Forward" when absent. */
   title?: string;
+  /** It is a screen already, not a sheet over one: something shared from another app. */
+  screen?: boolean;
+  /** Under the heading: what is being sent. */
+  top?: ReactNode;
+  /** The story as one more place to tick, with the conversations, in place of `onPickStory`. */
+  story?: {
+    picked: boolean;
+    onToggle: () => void;
+    name: string;
+    hint: string;
+    /** The send button's words when it is the only place ticked. */
+    only: string;
+  };
+  /** One more row under the story. */
+  extra?: ReactNode;
+  /** Why a conversation cannot take this, or null when it can. */
+  refuses?: (chat: ChatDTO) => string | null;
+  /** Above the send button: a field for words of one's own. */
+  words?: ReactNode;
+  /** Being made ready: nothing can be changed or sent twice. */
+  busy?: string;
+  /** There is nothing to send yet. */
+  disabled?: boolean;
+  /** Said where the conversations would be, for someone who has none yet. */
+  empty?: string;
 }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -82,24 +119,27 @@ export function ForwardPicker({
       username: c.peer_username ? `@${c.peer_username.replace(/^@/, '')}` : '',
       avatarUri: c.avatar_url ?? '',
       isGroup: c.type === 'group',
+      refused: refuses?.(c) ?? null,
     }))
     .filter((c) => c.name.toLowerCase().includes(query.trim().toLowerCase()));
 
+  const places = picked.length + (story?.picked ? 1 : 0);
+  const off = places === 0 || !!busy || !!disabled;
+  const storyRow = story ? story.onToggle : onPickStory;
+  // Android makes room for the keyboard in a sheet's window, but not in a screen.
+  const Lift = screen ? ScreenKeyboardAvoidingView : KeyboardAvoidingView;
+
   return (
-    <Modal
-      animationType="slide"
-      visible={count > 0}
-      onRequestClose={onClose}
-      presentationStyle="fullScreen"
-    >
+    <Frame screen={screen} visible={count > 0} onClose={onClose}>
       {/* Full screen rather than a short sheet.
           A destination list is something people scan and search, so it wants
           the whole screen — a sheet pinned to the bottom third showed four
           rows and put the search field under the thumb rest. */}
       <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]} edges={['top']}>
         <ScreenBackdrop />
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        <Lift
+          behavior={screen || Platform.OS === 'ios' ? 'padding' : undefined}
+          keyboardVerticalOffset={screen ? Math.min(0, Spacing.md - insets.bottom) : 0}
           style={styles.flex}
         >
           <View style={styles.sheet}>
@@ -115,10 +155,17 @@ export function ForwardPicker({
                   </Text>
                 ) : null}
               </View>
-              <Pressable onPress={onClose} hitSlop={10}>
+              <Pressable
+                onPress={onClose}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel={t('common.close')}
+              >
                 <Ionicons name="close" size={22} color={colors.textSecondary} />
               </Pressable>
             </View>
+
+            {top}
 
             <View style={[styles.search, { backgroundColor: colors.surfaceMuted }]}>
               <Ionicons name="search" size={16} color={colors.textMuted} />
@@ -142,9 +189,12 @@ export function ForwardPicker({
                   is separated rather than sitting among individual people,
                   where a mistap costs a lot more. Hidden while searching,
                   since it is not a search result. */}
-              {onPickStory && !query.trim() ? (
+              {storyRow && !query.trim() ? (
                 <Pressable
-                  onPress={onPickStory}
+                  onPress={storyRow}
+                  disabled={!!busy}
+                  accessibilityRole={story ? 'checkbox' : 'button'}
+                  accessibilityState={story ? { checked: story.picked } : undefined}
                   style={({ pressed }) => [
                     styles.row,
                     pressed && { backgroundColor: colors.surfaceMuted },
@@ -157,18 +207,21 @@ export function ForwardPicker({
                   </View>
                   <View style={styles.text}>
                     <Text style={[styles.name, { color: colors.text }]}>
-                      {t('chat.forward_to_story')}
+                      {story?.name ?? t('chat.forward_to_story')}
                     </Text>
                     <Text style={[styles.hint, { color: colors.textSecondary }]}>
-                      {t('chat.forward_to_story_hint')}
+                      {story?.hint ?? t('chat.forward_to_story_hint')}
                     </Text>
                   </View>
+                  {story ? <Tick on={story.picked} /> : null}
                 </Pressable>
               ) : null}
+              {query.trim() ? null : extra}
 
               {list.map((c) => (
                 <Pressable
                   key={c.id}
+                  disabled={!!busy || !!c.refused}
                   onPress={() => {
                     if (!onPickMany) {
                       onPick(c.id);
@@ -183,6 +236,7 @@ export function ForwardPicker({
                   style={({ pressed }) => [
                     styles.row,
                     pressed && { backgroundColor: colors.surfaceMuted },
+                    !!c.refused && { opacity: 0.5 },
                   ]}
                 >
                   <Avatar uri={c.avatarUri} id={c.id} username={c.name} size={44} />
@@ -191,18 +245,15 @@ export function ForwardPicker({
                       {c.name}
                     </Text>
                     <Text style={[styles.hint, { color: colors.textSecondary }]} numberOfLines={1}>
-                      {c.isGroup ? t('chats.group') : c.username}
+                      {c.refused ?? (c.isGroup ? t('chats.group') : c.username)}
                     </Text>
                   </View>
-                  {onPickMany ? (
-                    <Ionicons
-                      name={picked.includes(c.id) ? 'checkmark-circle' : 'ellipse-outline'}
-                      size={24}
-                      color={picked.includes(c.id) ? colors.primary : colors.textMuted}
-                    />
-                  ) : null}
+                  {onPickMany && !c.refused ? <Tick on={picked.includes(c.id)} /> : null}
                 </Pressable>
               ))}
+              {empty && chats.length === 0 ? (
+                <Text style={[styles.empty, { color: colors.textSecondary }]}>{empty}</Text>
+              ) : null}
             </ScrollView>
 
             {onPickMany ? (
@@ -212,29 +263,69 @@ export function ForwardPicker({
                     {t('chat.forward_limit', { count: FORWARD_MAX_TARGETS })}
                   </Text>
                 ) : null}
+                {words}
                 <Pressable
-                  disabled={picked.length === 0}
+                  disabled={off}
                   onPress={() => onPickMany(picked)}
                   accessibilityRole="button"
+                  accessibilityState={{ disabled: off, busy: !!busy }}
                   style={[
                     styles.sendBtn,
                     { backgroundColor: colors.primary },
-                    picked.length === 0 && { opacity: 0.4 },
+                    off && !busy && { opacity: 0.4 },
                   ]}
                 >
-                  <Ionicons name="arrow-redo" size={18} color={colors.onPrimary} />
+                  {busy ? (
+                    <ActivityIndicator color={colors.onPrimary} />
+                  ) : (
+                    <Ionicons name="arrow-redo" size={18} color={colors.onPrimary} />
+                  )}
                   <Text style={[styles.sendText, { color: colors.onPrimary }]}>
-                    {picked.length > 0
-                      ? t('chat.forward_send_count', { count: picked.length })
-                      : t('chat.forward_send')}
+                    {busy ||
+                      (story?.picked && picked.length === 0
+                        ? story.only
+                        : places > 0
+                          ? t('chat.forward_send_count', { count: places })
+                          : t('chat.forward_send'))}
                   </Text>
                 </Pressable>
               </View>
             ) : null}
           </View>
-        </KeyboardAvoidingView>
+        </Lift>
       </SafeAreaView>
+    </Frame>
+  );
+}
+
+/** Over the screen it was opened from, or filling the one it is. */
+function Frame({
+  screen,
+  visible,
+  onClose,
+  children,
+}: {
+  screen?: boolean;
+  visible: boolean;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  if (screen) return children;
+  return (
+    <Modal animationType="slide" visible={visible} onRequestClose={onClose} presentationStyle="fullScreen">
+      {children}
     </Modal>
+  );
+}
+
+function Tick({ on }: { on: boolean }) {
+  const { colors } = useTheme();
+  return (
+    <Ionicons
+      name={on ? 'checkmark-circle' : 'ellipse-outline'}
+      size={24}
+      color={on ? colors.primary : colors.textMuted}
+    />
   );
 }
 
@@ -275,6 +366,7 @@ const styles = StyleSheet.create({
   text: { flex: 1, gap: 2 },
   name: { ...Typography.body, fontSize: 15, fontWeight: '600' },
   hint: { ...Typography.caption },
+  empty: { ...Typography.body, fontSize: 15, textAlign: 'center', padding: Spacing.xl },
   footer: { gap: Spacing.sm, paddingTop: Spacing.sm },
   sendBtn: {
     flexDirection: 'row',

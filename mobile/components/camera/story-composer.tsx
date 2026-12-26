@@ -152,6 +152,7 @@ const ACCENTS = ['#4F46E5', '#111827', '#10B981', '#FF6FB5', '#F59E0B', '#2D5BFF
 
 export function StoryComposer({
   item,
+  more,
   initialCaption = '',
   initialForwarded = false,
   initialFilter = 'none',
@@ -162,6 +163,8 @@ export function StoryComposer({
   onDiscard,
 }: {
   item: CapturedItem | null;
+  /** The others that were shared with it from another app, laid out beside it. */
+  more?: readonly CapturedItem[];
   /** A forwarded message's text, or what was typed before going to the editor. */
   initialCaption?: string;
   /** Starts with the forwarded sign on; the person may take it off (#602). */
@@ -201,7 +204,7 @@ export function StoryComposer({
   const [stage, setStage] = useState({ width: W, height: H });
   // The photos and videos, each with its place. A cropped photo or a cut
   // video (#535) replaces its file; the capture is kept, so both can be redone.
-  const story = useStoryLayout(item, stage);
+  const story = useStoryLayout(item, stage, more);
   const { only, hasVideo, plain } = story;
   const onlyVideo = only?.kind === 'video';
   const isAudio = item?.kind === 'audio';

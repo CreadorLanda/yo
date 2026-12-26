@@ -68,6 +68,30 @@ export function fromLibrary(asset: {
   };
 }
 
+/** The photos and videos that came with the first one (`forwardMore` in the address). Anything else is nothing. */
+export function readMore(raw: string | undefined): CapturedItem[] {
+  try {
+    const list = JSON.parse(raw ?? '[]') as unknown;
+    if (!Array.isArray(list)) return [];
+    const size = (n: unknown) => (typeof n === 'number' && n > 0 ? n : undefined);
+    return (list as Partial<CapturedItem>[]).flatMap((it) =>
+      typeof it?.uri === 'string' && it.uri && (it.kind === 'image' || it.kind === 'video')
+        ? [{
+            uri: it.uri,
+            kind: it.kind,
+            durationMs: size(it.durationMs),
+            width: size(it.width),
+            height: size(it.height),
+            mimeType: typeof it.mimeType === 'string' ? it.mimeType : undefined,
+            fromLibrary: true,
+          }]
+        : [],
+    );
+  } catch {
+    return [];
+  }
+}
+
 export type ShutterPlan = {
   /** `photo` takes a still; `record` starts or stops a video; `voice` the same for sound. */
   tap: 'photo' | 'record' | 'voice' | 'compose';
