@@ -64,6 +64,7 @@ const builds = [
   { ...node, entryPoints: { zwo: 'src/main.ts' }, outExtension: { '.js': '.mjs' }, outdir: 'dist', banner: { js: '#!/usr/bin/env node' } },
   { ...node, entryPoints: { reporter: 'src/test/reporter.ts' }, outExtension: { '.js': '.mjs' }, outdir: 'dist' },
   { ...node, entryPoints: { test: 'src/test/index.ts' }, outExtension: { '.js': '.mjs' }, outdir: 'dist' },
+  { ...node, entryPoints: { world: 'src/world/agent.ts' }, outExtension: { '.js': '.mjs' }, outdir: 'dist', minify: !watching, plugins: [app, kit] },
   { ...node, entryPoints: { 'check-worker': 'src/check-worker.ts' }, outExtension: { '.js': '.mjs' }, outdir: 'dist' },
   { ...common, entryPoints: { within: 'studio/within.ts' }, outdir: 'dist', format: 'iife', minify: true, target: 'es2020' },
   {

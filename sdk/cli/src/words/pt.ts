@@ -363,6 +363,7 @@ export const pt = {
     },
   },
   project: {
+    missingPackage: (name: string) => `Falta instalar ${name}. Nesta pasta: npm install`,
     noFolder: (it: string) => `Não há nenhuma pasta "${it}".`,
     none: (it: string) => (it === '.' ? 'Esta pasta não tem nenhum projeto do Zwo.' : `"${it}" não é um projeto do Zwo.`),
     noneWhy: 'Um projeto tem zwo-game.json ou zwo-mod.json na raiz, ou um zwo.config.json que diz como se faz.',

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { GROUNDS, writeWorld, type Land, type Thing, type WorldFile } from '../../../world/src/format.ts';
 import { PIECES } from '../../../world/src/pieces/index.ts';
 import { Doc } from '../../src/world/doc.ts';
-import { hop, isThere, jumps, Reach, topOf } from '../../src/world/reach.ts';
+import { hangs, hop, isThere, jumps, Reach, topOf } from '../../src/world/reach.ts';
 import { Shapes, Space } from '../../src/world/space.ts';
 
 const shapes = new Shapes(PIECES);
@@ -47,6 +47,19 @@ describe('how far a person gets', () => {
     expect(far.far).toBeGreaterThan(4.5);
     expect(hop(space, a, d)!.up).toBeCloseTo(1.4, 1);
   });
+});
+
+test('hands that catch an edge take people higher than a jump', async () => {
+  const { space, doc } = await look([pad('a', [0, 5, 0]), pad('b', [0, 7.7, 4]), pad('c', [0, 8.6, 4])]);
+  const [a, b, c] = doc.things;
+  expect(isThere(hop(space, a, b))).toBe(false);
+  hangs(true);
+  try {
+    expect(isThere(hop(space, a, b))).toBe(true);
+    expect(isThere(hop(space, a, c))).toBe(false);
+  } finally {
+    hangs(false);
+  }
 });
 
 describe('what people get to in a world', () => {

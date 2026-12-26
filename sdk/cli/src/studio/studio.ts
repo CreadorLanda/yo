@@ -20,7 +20,7 @@ import { Pages } from './pages.ts';
 import type { Round, Saved } from './protocol.ts';
 import { editTheme, picturesOf } from './themes.ts';
 import { Ways } from './ways.ts';
-import { modelsIn, readWorldFile, worldsIn, writeModel, writeWorldFile } from './worlds.ts';
+import { hangsIn, modelsIn, readWorldFile, worldsIn, writeModel, writeWorldFile } from './worlds.ts';
 
 /** Where the Studio is looked for first. The phones are on the next one. */
 const PORT = 4870;
@@ -86,6 +86,7 @@ export class Studio {
         round: null,
         worlds: worldsIn(o.project),
         models: [],
+        hangs: hangsIn(o.project),
         busy: true,
         problems: [],
         findings: null,
@@ -226,6 +227,8 @@ export class Studio {
   private seeWorlds(): void {
     const worlds = worldsIn(this.project);
     if (JSON.stringify(worlds) !== JSON.stringify(this.host.state.worlds)) this.host.patch({ worlds });
+    const hangs = hangsIn(this.project);
+    if (hangs !== this.host.state.hangs) this.host.patch({ hangs });
   }
 
   /** What the server would say of it, after the phones have it: nobody waits for this. */

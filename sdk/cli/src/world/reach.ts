@@ -18,6 +18,16 @@ const STANDS = cos((PACE.steep * PI) / 180);
 const BODY = 1.5;
 const SIDES = 20;
 
+/** With `open(file, { hands: true })` people catch the edge of what they just missed, and so get this much higher. */
+const HANDS = 1.3;
+let extra = 0;
+/** Whether the game that this world is for has it. Its script says so, and not the world. */
+export function hangs(yes: boolean): boolean {
+  const was = extra;
+  extra = yes ? HANDS : 0;
+  return was !== extra;
+}
+
 /** How far a person goes along the ground in a jump that ends `up` metres above where it began. Null when it does not get there. */
 export function jumps(up: number, high: number = PACE.jump): number | null {
   // An edge that is a hand higher than the jump is still stepped onto.
@@ -34,7 +44,9 @@ const much = (l: Lacks) => l.far + l.up * 2;
 
 /** Whether a jump from one place to another gets there, and what is missing if not. */
 export function lacks(from: V3, to: V3, high: number = PACE.jump): Lacks {
-  const up = to[1] - from[1];
+  const rise = to[1] - from[1];
+  // Hands catch an edge while one is falling past it, so the feet need not get as high as the place.
+  const up = rise > 0 ? max(0, rise - extra) : rise;
   const gap = hypot(to[0] - from[0], to[2] - from[2]);
   const can = jumps(up, high);
   if (can === null) return { up: up - high, far: max(0, gap - jumps(high, high)!) };

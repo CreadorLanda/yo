@@ -132,6 +132,11 @@
 .w-pick.none { background: var(--warning-tint); color: var(--warning); }
 .w-write { height: 24px; max-width: 100%; padding: 0 6px; margin: 0 1px; border: 0; border-radius: 7px; background: var(--press); color: var(--text); font-weight: 500; user-select: text; }
 .w-write::placeholder { color: var(--soft); font-weight: 400; }
+.w-exact summary { color: var(--soft); cursor: pointer; line-height: 24px; border-radius: 6px; }
+.w-exact summary:hover { color: var(--text); }
+.w-exact span { white-space: nowrap; }
+.w-tags .w-pick:hover { text-decoration: line-through; }
+.w-tags .w-write { max-width: 90px; }
 .w-more { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: -2px 0 -4px -8px; }
 .w-tag { padding: 2px 9px; border-radius: 99px; background: var(--well); color: var(--soft); font-size: 12px; }
 

@@ -360,6 +360,7 @@ export const en: Words = {
     ago: { now: 'now', minutes: (n) => `${n} min ago`, hours: (n) => `${n} h ago`, days: (n) => (n === 1 ? 'yesterday' : `${n} days ago`) },
   },
   project: {
+    missingPackage: (name: string) => `${name} is not installed. In this folder: npm install`,
     noFolder: (it) => `There is no folder "${it}".`,
     none: (it) => (it === '.' ? 'There is no Zwo project in this folder.' : `"${it}" is not a Zwo project.`),
     noneWhy: 'A project has zwo-game.json or zwo-mod.json at its root, or a zwo.config.json that says how it is made.',

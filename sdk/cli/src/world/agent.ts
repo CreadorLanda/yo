@@ -7,7 +7,7 @@ import type { Rect } from './change.ts';
 import { Doc } from './doc.ts';
 import { dab, paint, within } from './ground.ts';
 import { MIXES, throwOver, type Mix } from './nature.ts';
-import { hop, isThere, Reach } from './reach.ts';
+import { hangs, hop, isThere, Reach } from './reach.ts';
 import { begin, RECIPES, type Recipe } from './recipes.ts';
 import { find, GROUPS } from './shelf.ts';
 import { leaning, Shapes, sizeOf, Space } from './space.ts';
@@ -30,7 +30,9 @@ export class Hands {
     readonly doc: Doc,
     private readonly space: Space,
   ) {}
-  static async open(text: string): Promise<Hands> {
+  /** `hands`: people hang from edges in this game. */
+  static async open(text: string, { hands = false } = {}): Promise<Hands> {
+    hangs(hands);
     const doc = new Doc(text);
     if (doc.broken) throw new Error(`${doc.broken.message.en} ${doc.broken.fix.en}`);
     return new Hands(doc, await Space.open(doc, shapes));
@@ -116,6 +118,12 @@ export class Hands {
       throw new Error(`"${what}": there is nothing with the id or the name "${v}".`);
     }
     throw new Error(`"${what}" has to be [x, z], [x, y, z], or the id or the name of a thing.`);
+  }
+
+  /** The same, as three numbers: for whoever looks at it. */
+  where(v: unknown): V3 {
+    const [x, z, y] = this.place(v, 'at');
+    return [x, (y ?? this.space.under(x, z)?.at[1] ?? 0) + (y === undefined ? 1 : 0.6), z];
   }
 
   // ---- things

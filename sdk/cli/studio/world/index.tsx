@@ -19,6 +19,8 @@ import { allPieces, cameIn, isOpen, keepEye, listen, now, openWorld, say, work, 
 import { useWorldWords, wordsNow } from './words.ts';
 import './world.css';
 
+export { see } from './see.ts';
+
 const MODES: readonly { id: Mode; icon: IconName; keys: string }[] = [
   { id: 'things', icon: 'cube', keys: '1' },
   { id: 'ground', icon: 'brush', keys: '2' },

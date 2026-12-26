@@ -175,6 +175,7 @@ export class World3 {
       // A piece that this kit does not know is still something, or its place in the file would be a mystery.
       it.it = this.things.add(piece ?? this.shapes.pieces.gift, { at: this.matrix(t), with: piece && t.with, color: piece ? t.color : 'stone', seed: luckOf(t.id), moves: it.moves });
       if (!piece) it.it.fade(0.45);
+      else if (t.guide) it.it.fade(0.38);
       else if (t.ghost) it.it.fade(0.62);
       this.whose.set(it.it, t.id);
     }
@@ -233,7 +234,7 @@ export class World3 {
     if (!t) return this.lose(id);
     if (!was) return void this.add(t);
     // Only somewhere else: it is moved, and later it stands still again.
-    if (was.t.piece === t.piece && was.t.color === t.color && was.t.ghost === t.ghost && same(was.t.with, t.with) && same(was.t.does, t.does)) {
+    if (was.t.piece === t.piece && was.t.color === t.color && was.t.ghost === t.ghost && was.t.guide === t.guide && same(was.t.with, t.with) && same(was.t.does, t.does)) {
       was.t = t;
       const at = this.matrix(t);
       if (was.guest) was.guest.matrix.copy(at);

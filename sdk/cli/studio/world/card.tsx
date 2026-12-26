@@ -1,9 +1,10 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { COLORS, type Does, type Thing } from '../../../world/src/format.ts';
 import { KIT, linear } from '../../../world/src/seen/color.ts';
-import type { Option } from '../../../world/src/piece.ts';
+import type { Option, V3 } from '../../../world/src/piece.ts';
 import { startOf } from '../../src/world/doc.ts';
-import { group, lock, nameOf, rename, setColor, setDoes, setWith, takesColor, type Doing } from '../../src/world/things.ts';
+import { sizeOf } from '../../src/world/space.ts';
+import { group, heldOf, lock, nameOf, putHeld, rename, setColor, setDoes, setWith, takesColor, type Doing } from '../../src/world/things.ts';
 import { opens } from '../../src/world/wrong.ts';
 import { Icon } from '../icon.tsx';
 import { Menu, type Item } from '../menu.tsx';
@@ -44,6 +45,7 @@ export function Card() {
           </button>
         </header>
         <p className="w-small">{w.startAtMore}</p>
+        {starts.length === 1 ? <Exact id={starts[0]} at={doc.starts[startOf(starts[0])].at} turn={doc.starts[startOf(starts[0])].turn} /> : null}
       </Frame>
     );
   return (
@@ -143,6 +145,8 @@ function Inside({ all }: { all: readonly Thing[] }) {
       ))}
       <More all={all} does={does} />
       {all.length === 1 ? <Name t={first} /> : null}
+      <Tags all={all} />
+      {all.length === 1 ? <Exact id={first.id} at={first.at} turn={first.turn ?? 0} size={sizeOf(first)} /> : null}
     </>
   );
 }
@@ -350,6 +354,16 @@ function More({ all, does }: { all: readonly Thing[]; does: Does }) {
         doc.putAll(all.map((t) => ({ ...t, ghost: ghost ? undefined : true })), 'does');
       },
     },
+    {
+      id: 'guide',
+      name: w.guide,
+      icon: 'eyeOff',
+      on: all.every((t) => t.guide),
+      run: () => {
+        const guide = all.every((t) => t.guide);
+        doc.putAll(all.map((t) => ({ ...t, guide: guide ? undefined : true })), 'does');
+      },
+    },
   ];
   return (
     <div className="w-more">
@@ -359,6 +373,7 @@ function More({ all, does }: { all: readonly Thing[]; does: Does }) {
       </button>
       {all.every((t) => t.still === false) ? <span className="w-tag">{w.falls}</span> : null}
       {all.every((t) => t.ghost) ? <span className="w-tag">{w.ghost}</span> : null}
+      {all.every((t) => t.guide) ? <span className="w-tag">{w.guide}</span> : null}
       {from ? <Menu from={from} items={items} label={w.add} side="down" wide={264} onClose={() => setFrom(null)} /> : null}
     </div>
   );
@@ -369,5 +384,53 @@ function Name({ t }: { t: Thing }) {
     <p className="w-says plain w-name">
       {w.calls} <Write value={t.name ?? ''} most={40} label={w.calls} hint={w.callsMore} onWrite={(v) => rename(now().doc, t.id, v)} />
     </p>
+  );
+}
+
+/** Words that the code finds things by. With several chosen, those that all of them have, and one more goes to all. */
+function Tags({ all }: { all: readonly Thing[] }) {
+  const w = useWorldWords();
+  const { doc } = now();
+  const both = (all[0].tags ?? []).filter((tag) => all.every((t) => t.tags?.includes(tag)));
+  const change = (how: (tags: string[]) => string[]) => doc.putAll(all.map((t) => ({ ...t, tags: [...new Set(how([...(t.tags ?? [])]))].slice(0, 8) })), 'name');
+  return (
+    <p className="w-says plain w-tags">
+      {w.tags}{' '}
+      {both.map((tag) => (
+        <button key={tag} type="button" className="w-pick" aria-label={w.tagOff(tag)} data-tip={w.tagOff(tag)} onClick={() => change((tags) => tags.filter((t) => t !== tag))}>
+          {tag}
+        </button>
+      ))}{' '}
+      <Write key={both.join()} value="" most={24} label={w.tags} hint={w.tagsMore} onWrite={(v) => v && change((tags) => [...tags, ...v.split(/[,;]/).map((t) => t.trim()).filter(Boolean)])} />
+    </p>
+  );
+}
+
+/** Where it is and how it is turned, in numbers, for whoever has to have it exactly there. Closed until somebody wants it. */
+let exact = false;
+function Exact({ id, at, turn, size }: { id: string; at: V3; turn: number; size?: V3 }) {
+  const w = useWorldWords();
+  const [open, setOpen] = useState(exact);
+  const { doc } = now();
+  const set = (more: Partial<{ at: V3; turn: number; size: V3 }>, name: 'move' | 'turn' | 'grow') => putHeld(doc, heldOf(doc, [id]).map((h) => ({ ...h, ...more })), name);
+  const num = (label: string, value: number, step: number, unit: string, range: [number, number], name: 'move' | 'turn' | 'grow', change: (v: number) => Parameters<typeof set>[0]) => (
+    <span>
+      {label} <Num value={value} min={range[0]} max={range[1]} step={step} unit={unit} label={label} onBegin={() => doc.begin(name)} onChange={(v) => set(change(v), name)} onEnd={(put) => (put ? doc.end() : doc.cancel())} />
+    </span>
+  );
+  const axis = (k: 0 | 1 | 2, label: string) => num(label, at[k], 0.25, 'm', [-1000, 1000], 'move', (v) => ({ at: at.map((n, i) => (i === k ? v : n)) as V3 }));
+  const same = size && size[0] === size[1] && size[1] === size[2];
+  return (
+    <details className="w-exact" open={open} onToggle={(e) => setOpen((exact = e.currentTarget.open))}>
+      <summary>{w.exact}</summary>
+      <p className="w-says plain">
+        {axis(0, w.measures.x)} {axis(1, w.measures.y)} {axis(2, w.measures.z)} {num(w.measures.turn, turn, 5, '°', [0, 360], 'turn', (v) => ({ turn: v }))}{' '}
+        {!size
+          ? null
+          : same
+            ? num(w.measures.size, size[0], 0.1, '×', [0.1, 20], 'grow', (v) => ({ size: [v, v, v] }))
+            : ([0, 1, 2] as const).map((k) => <Fragment key={k}>{num(`${w.measures.size} ${'xyz'[k]}`, size[k], 0.1, '×', [0.1, 20], 'grow', (v) => ({ size: size.map((n, i) => (i === k ? v : n)) as V3 }))} </Fragment>)}
+      </p>
+    </details>
   );
 }

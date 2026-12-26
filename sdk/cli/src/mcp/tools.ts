@@ -17,6 +17,7 @@ import { isOfWorld, runNodeTests } from '../test/mods.ts';
 import { runTests, testFiles } from '../test/run.ts';
 import type { Finding, Manifest, Problem } from '../types.ts';
 import { shownOf, wayOf } from '../way.ts';
+import { worldTools } from './worlds.ts';
 import { text, type Answer, type Content, type Tool } from './server.ts';
 
 const PHONES = 8;
@@ -162,6 +163,16 @@ export class Desk {
   }
 
   tools(): Tool[] {
+    return [
+      ...this.all(),
+      ...worldTools({
+        project: () => (this.project ??= openProject(rootOf(this.folder()) ?? this.folder(), '/', this.run.w)),
+        // A picture of a world needs a page, and no phone on it.
+        page: () => this.table(this.play ? undefined : 0),
+      }),
+    ];
+  }
+  private all(): Tool[] {
     const act =
       (f: (p: Player, given: Record<string, unknown>) => Promise<string>, picture = false) =>
       async (given: Record<string, unknown>) => {
