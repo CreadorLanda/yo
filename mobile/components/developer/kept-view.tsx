@@ -56,7 +56,7 @@ export function KeptView({ kind, id, onEmptied }: { kind: Kind; id: string; onEm
   const weighs = kept.reduce((n, [key, text]) => n + key.length + text.length, 0);
   return (
     <View style={styles.view}>
-      <Text style={[Typography.caption, { color: c.soft }]}>{t('developer.kept_size', { size: weighs < 1000 ? `${weighs} B` : `${Math.round(weighs / 100) / 10} KB`, count: kept.length })}</Text>
+      <Text style={[Typography.caption, { color: c.soft }]}>{t(kept.length === 1 ? 'developer.kept_size_one' : 'developer.kept_size', { size: weighs < 1000 ? `${weighs} B` : `${Math.round(weighs / 100) / 10} KB`, count: kept.length })}</Text>
       {kept.slice(0, SHOWN_MOST).map(([key, text]) => <One key={key} name={key} text={text} />)}
       <TableButton label={t('developer.kept_empty')} onPress={() => void empty()} />
     </View>

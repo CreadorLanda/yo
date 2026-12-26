@@ -51,7 +51,7 @@ export function useWork(session: string): WorkState & { again: () => void } {
         }
         if (r.ok) {
           opened.current = r.open.it.id;
-          putTools(session, r.open, work.creation!);
+          putTools(session, r.open, work.creation!, work.findings);
         }
         if (!r.ok && opened.current) hearProbe(opened.current, { type: 'log', level: 'error', text: t('developer.work_wrong_line', { why: t(`creations.cannot_${r.why}`) }) });
         setNow((was) => (r.ok ? { state: 'open', work, open: r.open, wrong: null } : { state: 'open', work, open: was.open, wrong: { why: r.why, reason: r.reason } }));

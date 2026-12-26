@@ -5,6 +5,7 @@ import { runsHow, withSecond, type Health, type Second } from '@/data/creations/
 import { tellComputer, type ToComputer } from '@/data/creations/tell-computer';
 import type { OpenWork } from '@/data/creations/work';
 import type { Creation } from '@/data/creations/model';
+import type { Finding } from '@/data/creations/studio-model';
 import type { Probe } from '@/data/web-games/probe';
 
 /**
@@ -17,6 +18,8 @@ export type Tools = {
   session: string;
   open: OpenWork;
   creation: Creation;
+  /** What the checks said of this save. */
+  findings: readonly Finding[];
   lines: readonly Line[];
   errors: number;
   /** The last minute, for a game. */
@@ -51,18 +54,18 @@ function draw(): void {
 }
 
 /** Opened, or saved again on the computer. */
-export function putTools(session: string, open: OpenWork, creation: Creation): void {
+export function putTools(session: string, open: OpenWork, creation: Creation, findings: readonly Finding[]): void {
   if (now?.session !== session) {
     computer?.stop();
     computer = tellComputer(session);
     lines = [];
-    now = { session, open, creation, lines, errors: 0, seconds: [], opened: null, health: 'fine', fresh: 0 };
+    now = { session, open, creation, findings, lines, errors: 0, seconds: [], opened: null, health: 'fine', fresh: 0 };
     listeners.forEach((l) => l());
     return;
   }
   if (now.open.turn === open.turn) return;
   lines = withTurn(lines, open.turn, Date.now());
-  set({ open, creation, lines, seconds: [], opened: null });
+  set({ open, creation, findings, lines, seconds: [], opened: null });
 }
 
 export function endTools(session: string): void {

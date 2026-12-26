@@ -1972,6 +1972,7 @@ export default {
     type_wrong: 'This is not a code from Zwo. See if a letter is missing.',
     handle_not_yours: 'This address cannot be used.',
     name_no: 'That name cannot be used. Choose another.',
+    kept_size_one: '{{size}}, under one name',
   },
   review: {
     team: 'Team',
