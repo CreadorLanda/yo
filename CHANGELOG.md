@@ -13,10 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- Conversas: a pré-visualização de um link deixa de desaparecer do ecrã de quem envia assim que a mensagem chega ao servidor. O mesmo acontecia à citação de um story e às menções
 - Segurança (#760): o ficheiro de uma mensagem view-once só se descarrega depois de a abrir, e fecha quando a visualização acaba; a foto de um grupo privado deixa de estar disponível a qualquer conta autenticada só porque existe um convite ativo; a capa de um direto segue a mesma regra de quem pode assistir; quem foi removido de um canal já não edita comentários antigos; um convite para chamada a dois respeita bloqueios e o período sem contacto; apagar ou substituir a cópia das chaves pede o PIN da conta; uma falha a cifrar com `MESSAGE_KEY` já não grava o texto em claro; e quem está em modo fantasma não recebe o toque de chamada
 
 ### ❌️ Added (Adicionado)
 
+- Pré-visualização de links depois do envio: a mensagem segue de imediato, com um esqueleto no lugar do cartão, e o cartão aparece quando fica pronto, para quem envia e para quem recebe. Funciona também nos posts dos canais. É sempre o telemóvel de quem escreve que lê a página, e nas conversas o cartão continua cifrado de ponta a ponta
 - Segurança E2EE (#760): a signed pre-key passa a ser assinada com Ed25519 e o handshake recusa um bundle sem assinatura válida; o chat avisa quando a identidade do par muda; envelopes repetidos (`soc1.` / `soc1g.`) são rejeitados; o logout explícito limpa os segredos e a chave SQLCipher; o SDK TypeScript recusa webhooks acima de 1 MiB
 - Dois jogos nossos que se abrem de dentro da conversa (#753): Papagaio, para ficar no vento e subir, e Trumuno, futebol de rua em 3D em que se desenha o remate com o dedo. O jogo cresce da capa, veste as cores do teu tema e o que fizeste volta à conversa como um cartão, de onde a outra pessoa joga a seguir. Correm numa janela fechada: não veem mensagens nem contactos, e não chegam à internet. Só numa build nova, porque muda o código nativo
 - GIF nas conversas (#751): o painel ganha uma aba entre os emojis e as figurinhas. Um GIF do telemóvel vai a mexer, cifrado como uma foto e com legenda, e os últimos ficam em *Os teus GIF* para enviar outra vez. Com a chave do KLIPY no servidor (`KLIPY_API_KEY`), há também os que estão em alta e a procura por palavra. Antes de falar com o KLIPY, a app diz o que ele recebe e pergunta, e desliga-se nas Definições. Com "reduzir movimento", um GIF fica parado até se abrir

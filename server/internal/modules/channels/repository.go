@@ -242,7 +242,7 @@ func (r *Repository) ListPosts(ctx context.Context, channelID, viewer uuid.UUID,
 		limit = 30
 	}
 	rows, err := r.db.Query(ctx, `
-		SELECT p.id, p.channel_id, p.author_id, p.text, p.post_type, p.media_url, p.views, p.created_at, p.game_payload,
+		SELECT p.id, p.channel_id, p.author_id, p.text, p.post_type, p.media_url, p.views, p.created_at, p.game_payload, p.link_preview,
 		       (SELECT COUNT(*) FROM channel_comments c WHERE c.post_id = p.id)
 		FROM channel_posts p
 		WHERE p.channel_id = $1
@@ -258,8 +258,8 @@ func (r *Repository) ListPosts(ctx context.Context, channelID, viewer uuid.UUID,
 		var p Post
 		var media *string
 		var ptype string
-		var payload []byte
-		if err := rows.Scan(&p.ID, &p.ChannelID, &p.AuthorID, &p.Text, &ptype, &media, &p.Views, &p.CreatedAt, &payload, &p.CommentCount); err != nil {
+		var payload, card []byte
+		if err := rows.Scan(&p.ID, &p.ChannelID, &p.AuthorID, &p.Text, &ptype, &media, &p.Views, &p.CreatedAt, &payload, &card, &p.CommentCount); err != nil {
 			return nil, err
 		}
 		p.PostType = PostType(ptype)
@@ -267,6 +267,7 @@ func (r *Repository) ListPosts(ctx context.Context, channelID, viewer uuid.UUID,
 			p.MediaURL = *media
 		}
 		p.GamePayload = payload
+		p.LinkPreview = card
 		reacts, _ := r.ListReactions(ctx, p.ID)
 		p.Reactions = reacts
 		p.MyEmojis, _ = r.MyReactions(ctx, p.ID, viewer)
@@ -282,12 +283,12 @@ func (r *Repository) GetPost(ctx context.Context, postID uuid.UUID) (Post, error
 	var p Post
 	var media *string
 	var ptype string
-	var payload []byte
+	var payload, card []byte
 	err := r.db.QueryRow(ctx, `
-		SELECT id, channel_id, author_id, text, post_type, media_url, views, created_at, game_payload,
+		SELECT id, channel_id, author_id, text, post_type, media_url, views, created_at, game_payload, link_preview,
 		       (SELECT COUNT(*) FROM channel_comments c WHERE c.post_id = channel_posts.id)
 		FROM channel_posts WHERE id = $1
-	`, postID).Scan(&p.ID, &p.ChannelID, &p.AuthorID, &p.Text, &ptype, &media, &p.Views, &p.CreatedAt, &payload, &p.CommentCount)
+	`, postID).Scan(&p.ID, &p.ChannelID, &p.AuthorID, &p.Text, &ptype, &media, &p.Views, &p.CreatedAt, &payload, &card, &p.CommentCount)
 	if err != nil {
 		return p, err
 	}
@@ -296,6 +297,7 @@ func (r *Repository) GetPost(ctx context.Context, postID uuid.UUID) (Post, error
 		p.MediaURL = *media
 	}
 	p.GamePayload = payload
+	p.LinkPreview = card
 	return p, nil
 }
 

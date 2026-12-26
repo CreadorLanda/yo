@@ -20,6 +20,8 @@ import { wipeLocalHistory } from './db/messages';
 import { forgetEmojis } from './emoji-recents';
 import { resetFilterStore } from './filter-store';
 import { resetGroupStore } from './group-store';
+import { resetLinkCards } from './link-card';
+import { resetPostCards } from './channel-card-send';
 import { clearMediaCache } from './media-cache';
 import { resetStickerStore } from './sticker-store';
 import { resetPostStore } from './post-store';
@@ -78,6 +80,8 @@ export async function resetAllStores(): Promise<void> {
     ['app-lock', resetAppLock],
     ['filters', resetFilterStore],
     ['groups', resetGroupStore],
+    ['link cards', resetLinkCards],
+    ['post cards', resetPostCards],
     ['stickers', resetStickerStore],
     ['emojis', forgetEmojis],
     ['stories', resetStoryStore],

@@ -1,5 +1,6 @@
 import type { MessageDTO } from '@/data/api/messages';
-import { withoutExpired } from '@/data/message-sync';
+import { withLateCard } from '@/data/link-preview';
+import { isSealedBody, withoutExpired } from '@/data/message-sync';
 import { parsePayload, type MediaJob } from '@/data/outbox-media';
 import { tickStatus } from '@/data/receipts';
 
@@ -221,6 +222,16 @@ export async function markCachedMessageOpened(
 ): Promise<void> {
   const db = await getDB();
   await db.execute(`UPDATE messages SET views_left = ? WHERE id = ?`, [viewsLeft, messageId]);
+}
+
+/** Put the link card that came after a message on the copy kept here. The words stay as they were read. */
+export async function saveLateCard(serverId: number, late: string): Promise<void> {
+  const db = await getDB();
+  const res = await db.execute(`SELECT body FROM messages WHERE server_id = ?`, [serverId]);
+  const held = ((res.rows ?? []) as unknown as { body: string }[])[0]?.body;
+  if (held == null) return;
+  const body = isSealedBody(held) ? late : withLateCard(held, late);
+  if (body !== held) await db.execute(`UPDATE messages SET body = ? WHERE server_id = ?`, [body, serverId]);
 }
 
 /** Drop a message locally — mirrors a delete the user made or received. */

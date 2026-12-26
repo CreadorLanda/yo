@@ -18,6 +18,7 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	rg.GET("/chats/:id/messages", c.GetMessages)
 	rg.PATCH("/chats/:id/messages/:mid", c.PatchMessage)
 	rg.DELETE("/chats/:id/messages/:mid", c.DeleteMessage)
+	rg.PUT("/chats/:id/messages/:mid/card", c.PutMessageCard)
 	rg.POST("/chats/:id/messages/hide", c.PostHideMessages)
 
 	// Receipts / read / typing

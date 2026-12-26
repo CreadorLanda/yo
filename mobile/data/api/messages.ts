@@ -107,6 +107,8 @@ export interface MessageDTO {
   reply_to_id?: number;
   created_at: string;
   edited_at?: string;
+  /** When its link card was added, to a message that went without it. Not an edit. */
+  card_at?: string;
   deleted_at?: string;
   sender_name?: string;
   sender_avatar?: string;
@@ -291,6 +293,11 @@ export function votePoll(chatId: string, messageId: number, optionIds: string[])
 /** Edit own message */
 export function editMessage(chatId: string, messageId: number, content: string) {
   return api.patch<MessageDTO>(`/api/chats/${chatId}/messages/${messageId}`, { content });
+}
+
+/** The same message with its link card, for one that went before the card was made. Once only. */
+export function putMessageCard(chatId: string, messageId: number, content: string) {
+  return api.put<MessageDTO>(`/api/chats/${chatId}/messages/${messageId}/card`, { content });
 }
 
 /** The most the server takes in one call. */

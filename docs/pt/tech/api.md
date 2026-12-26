@@ -138,11 +138,33 @@ Os links são `https://<link host>/i/<code>` ou `zwosocial://i/<code>`.
 - `POST /chats/:id/messages/hide` com `{message_ids: [184, 186]}` (1 a 500 ids desta conversa) apaga só para quem pede, sejam mensagens suas ou dos outros. Os outros continuam a tê-las e não são avisados. A mensagem sai da conversa, da pré-visualização na lista e da contagem de não lidas em todos os aparelhos da pessoa, e os que estão abertos recebem o evento `message.hidden` (payload `{message_ids}`). Devolve `204`, ou `404` quando nenhum dos ids é da conversa. É um endpoint próprio, e não uma opção do `DELETE`, porque um servidor que não conhecesse a opção apagava a mensagem para todos.
 - `POST /chats/:id/clear` esvazia da mesma forma a cópia da conversa inteira de quem pede: as mensagens até esse momento deixam de lhe ser devolvidas.
 
+### Juntar o cartão de um link
+
+`PUT /chats/:id/messages/:message_id/card` com `{content: "soc1.…"}` coloca o cartão de um link numa mensagem própria que seguiu antes de o cartão estar pronto. O corpo é a mensagem inteira cifrada de novo, com o cartão lá dentro; o servidor não a consegue ler.
+
+Devolve a mensagem, agora com `card_at`; o `edited_at` não muda. Todos na conversa recebem o evento `message.edited` com essa mensagem, e ninguém é notificado outra vez. `card_at` sem `edited_at` diz à app que só o cartão é novo: ela mantém as palavras que já tinha.
+
+Uma mensagem aceita um cartão, até 24 horas depois do envio e enquanto ninguém a tiver editado: caso contrário responde `409 card_not_taken`, tal como para tudo o que não seja texto. `403` para uma mensagem de outra pessoa, `404` para uma apagada. O servidor fica a saber por este pedido que a mensagem tem um link, mas não qual.
+
 ### Ver uma vez e visualizações limitadas
 
 Uma mensagem enviada com `view_limit: N` (foto, vídeo ou mensagem de voz; `1` é "ver uma vez") pode ser aberta N vezes por cada destinatário, contado por pessoa, também em grupos. Listar a conversa nunca gasta uma visualização: a app chama `POST /chats/:id/messages/:message_id/open` quando a pessoa a abre, e recebe `{view_limit, views_left}`, ou `410 views_exhausted` quando já não há. O ficheiro da mensagem (`GET /api/media/:id/file`) fica fechado ao destinatário até ele a abrir. Depois da última abertura permitida continua legível durante dois minutos (o tempo de a app ir buscar o que acabou de abrir) e depois fecha-se. Descarregar sem registar a abertura é recusado. Quem enviou mantém o acesso, e cada destinatário com visualizações por usar também.
 
 Ligar um ficheiro a uma mensagem (`media_ids`) volta a dar-lhe o tempo todo no servidor (`MEDIA_TTL`, 30 dias por omissão), por isso um reencaminhado perto do fim dura na nova conversa tanto como um acabado de enviar. Quem envia tem de o poder ler: um ficheiro que já não existe ou que não pode ver responde `400 invalid_media_reference`.
+
+### O cartão do link de um post de canal
+
+`PUT /channel-posts/:postId/link-preview` coloca um cartão num post com um link. Pode fazê-lo quem pode editar o post, e um cartão novo toma o lugar do anterior. É o dispositivo de quem publica que lê a página e faz o cartão; o servidor nunca vai ao endereço.
+
+```json
+{ "url": "https://example.com/a", "title": "Título da página", "site": "Example", "description": "Opcional", "image": "/api/media/<id>/file" }
+```
+
+Devolve `204`. O `url` tem de ser `http(s)` e o `title` é obrigatório. A `image` é opcional e tem de ser uma imagem que quem pede enviou com `POST /media/upload`; fica guardada enquanto houver post e pode ser lida por quem vê o canal. Tudo o resto é `400 invalid_link_card`. Um objeto vazio `{}` diz que a página não tem cartão e retira o que houvesse.
+
+O post passa a ter `link_preview` com os mesmos campos. Os seguidores recebem o evento `channel.post.card`, `{post_id, link_preview}`, em que `link_preview` é `null` quando não há cartão.
+
+`POST /channels/:id/posts` aceita `card_pending: true` quando vem um cartão a seguir. Não fica guardado: só aparece nessa resposta e no evento `channel.post.new`, para as apps guardarem o lugar do cartão.
 
 ### Pré-visualizar um link de canal (#349)
 

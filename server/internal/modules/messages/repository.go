@@ -825,7 +825,7 @@ func (r *Repository) RegisterView(ctx context.Context, chatID uuid.UUID, message
 // described without knowing who is asking.
 const messageSelectBaseSQL = `
 	SELECT m.id, m.chat_id, m.sender_id, m.content, m.message_type, m.reply_to_id,
-	       m.created_at, m.edited_at, m.deleted_at,
+	       m.created_at, m.edited_at, m.card_at, m.deleted_at,
 	       COALESCE(u.display_name, ''), /*AVATAR*/, COALESCE(u.kind = 'bot', FALSE),
 	       rc.delivered_to, rc.read_by, rc.recipients,
 	       COALESCE(m.sender_id <> $1 AND (cpv.last_read_message_id IS NULL OR m.id > cpv.last_read_message_id), FALSE) AS is_unread,
@@ -1026,7 +1026,7 @@ func (r *Repository) listMessages(ctx context.Context, chatID, viewerID uuid.UUI
 		var viewsUsed int
 		var reactionsJSON string
 		if err := rows.Scan(&m.ID, &m.ChatID, &m.SenderID, &m.Content,
-			&m.MessageType, &m.ReplyToID, &m.CreatedAt, &m.EditedAt, &m.DeletedAt,
+			&m.MessageType, &m.ReplyToID, &m.CreatedAt, &m.EditedAt, &m.CardAt, &m.DeletedAt,
 			&senderName, &senderAvatar, &senderBot, &deliveredTo, &readBy, &recipients, &isUnread, &isStarred,
 			&forwardCount, &srcChannel, &srcPost, &srcChat, &m.SourceMessageID, &expiresAt,
 			&viewLimit, &viewsUsed, &reactionsJSON); err != nil {
@@ -1057,6 +1057,7 @@ func (r *Repository) listMessages(ctx context.Context, chatID, viewerID uuid.UUI
 			ReplyToID:       m.ReplyToID,
 			CreatedAt:       m.CreatedAt,
 			EditedAt:        m.EditedAt,
+			CardAt:          m.CardAt,
 			DeletedAt:       m.DeletedAt,
 			SenderName:      senderName,
 			SenderAvatar:    senderAvatar,
@@ -1160,7 +1161,7 @@ func (r *Repository) DirectPeerIDs(ctx context.Context, userID uuid.UUID) ([]uui
 func (r *Repository) GetMessage(ctx context.Context, chatID uuid.UUID, msgID int64) (*Message, error) {
 	q := `
 		SELECT m.id, m.chat_id, m.sender_id, m.content, m.message_type, m.reply_to_id,
-		       m.created_at, m.edited_at, m.deleted_at,
+		       m.created_at, m.edited_at, m.card_at, m.deleted_at,
 		       COALESCE(u.display_name, ''), ` + contacts.PublicAvatar("u") + `, COALESCE(u.kind = 'bot', FALSE),
 		       m.source_chat_id, m.source_message_id,
 		       m.view_limit, m.forward_count, m.source_channel_id::text, m.source_post_id::text
@@ -1181,7 +1182,7 @@ func (r *Repository) GetMessage(ctx context.Context, chatID uuid.UUID, msgID int
 	var sourceChannelID, sourcePostID *string
 	err := r.db.QueryRow(ctx, q, chatID, msgID).Scan(
 		&m.ID, &m.ChatID, &m.SenderID, &m.Content, &m.MessageType, &m.ReplyToID,
-		&m.CreatedAt, &m.EditedAt, &m.DeletedAt, &senderName, &senderAvatar, &senderBot,
+		&m.CreatedAt, &m.EditedAt, &m.CardAt, &m.DeletedAt, &senderName, &senderAvatar, &senderBot,
 		&m.SourceChatID, &m.SourceMessageID,
 		&viewLimit, &forwardCount, &sourceChannelID, &sourcePostID,
 	)
@@ -1201,6 +1202,7 @@ func (r *Repository) GetMessage(ctx context.Context, chatID uuid.UUID, msgID int
 		ReplyToID:       m.ReplyToID,
 		CreatedAt:       m.CreatedAt,
 		EditedAt:        m.EditedAt,
+		CardAt:          m.CardAt,
 		DeletedAt:       m.DeletedAt,
 		SenderName:      senderName,
 		SenderAvatar:    senderAvatar,
@@ -1223,6 +1225,31 @@ func (r *Repository) EditMessage(ctx context.Context, chatID, senderID uuid.UUID
 		UPDATE messages
 		SET content = $1, edited_at = NOW()
 		WHERE id = $2 AND chat_id = $3 AND sender_id = $4 AND deleted_at IS NULL
+	`, encrypted, msgID, chatID, senderID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
+	return nil
+}
+
+// AddCard replaces a text with the same text and its link card. One statement
+// holds every rule, so an edit or a second card arriving together cannot both
+// go in; pgx.ErrNoRows when the message no longer takes one.
+func (r *Repository) AddCard(ctx context.Context, chatID, senderID uuid.UUID, msgID int64, content string) error {
+	encrypted, err := r.encrypt(content)
+	if err != nil {
+		return err
+	}
+	tag, err := r.db.Exec(ctx, `
+		UPDATE messages
+		SET content = $1, card_at = NOW()
+		WHERE id = $2 AND chat_id = $3 AND sender_id = $4
+		  AND message_type IN ('text', 'reply')
+		  AND deleted_at IS NULL AND edited_at IS NULL AND card_at IS NULL
+		  AND created_at > NOW() - INTERVAL '24 hours'
 	`, encrypted, msgID, chatID, senderID)
 	if err != nil {
 		return err

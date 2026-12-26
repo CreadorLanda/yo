@@ -361,12 +361,13 @@ func (s *Service) CreatePost(ctx context.Context, channelID, user uuid.UUID, req
 	}
 	for _, p := range posts {
 		if p.ID == id {
+			p.CardPending = req.CardPending
 			s.announcePost(ctx, channelID, p)
 			go s.postActivity(context.WithoutCancel(ctx), p)
 			return p, nil
 		}
 	}
-	p := Post{ID: id, ChannelID: channelID, AuthorID: user, Text: text, PostType: ptype, MediaURL: req.MediaURL, GamePayload: req.GamePayload}
+	p := Post{ID: id, ChannelID: channelID, AuthorID: user, Text: text, PostType: ptype, MediaURL: req.MediaURL, GamePayload: req.GamePayload, CardPending: req.CardPending}
 	s.announcePost(ctx, channelID, p)
 	// Off the request: a channel with many followers must not hold up the post.
 	go s.postActivity(context.WithoutCancel(ctx), p)

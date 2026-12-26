@@ -120,6 +120,27 @@ func (c *Controller) PatchMessage(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, msg)
 }
 
+// PutMessageCard — PUT /chats/:id/messages/:mid/card
+//
+// The same message, sealed again with its link card. See Service.AddCard.
+func (c *Controller) PutMessageCard(ctx *gin.Context) {
+	chatID, msgID, ok := parseChatMsg(ctx)
+	if !ok {
+		return
+	}
+	var req EditMessageRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request", "detail": err.Error()})
+		return
+	}
+	msg, err := c.svc.AddCard(ctx.Request.Context(), chatID, middleware.UserIDFrom(ctx), msgID, req.Content)
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, msg)
+}
+
 // DeleteMessage — DELETE /chats/:id/messages/:mid
 func (c *Controller) DeleteMessage(ctx *gin.Context) {
 	chatID, msgID, ok := parseChatMsg(ctx)
@@ -519,7 +540,7 @@ func writeErr(ctx *gin.Context, err error) {
 		ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrChatBlocked):
 		ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
-	case errors.Is(err, ErrPendingChatLimit), errors.Is(err, ErrChatNotPending):
+	case errors.Is(err, ErrPendingChatLimit), errors.Is(err, ErrChatNotPending), errors.Is(err, ErrCardNotTaken):
 		ctx.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrNicknameNoticeRateLimited):
 		ctx.Header("Retry-After", "60")

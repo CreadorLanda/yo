@@ -407,10 +407,15 @@ func (r *Repository) CanRead(ctx context.Context, id, userID uuid.UUID) (bool, e
 			        OR split_part(regexp_replace(c.cover_url, '^https?://[^/]+', ''), '?', 1)
 			          IN ('/api/media/' || $1::text, '/api/media/' || $1::text || '/file')
 			        OR EXISTS (
+			          -- A post's picture, or the one on its link card.
 			          SELECT 1 FROM channel_posts p
 			          WHERE p.channel_id = c.id
-			            AND split_part(regexp_replace(p.media_url, '^https?://[^/]+', ''), '?', 1)
+			            AND (
+			              split_part(regexp_replace(p.media_url, '^https?://[^/]+', ''), '?', 1)
 			                IN ('/api/media/' || $1::text, '/api/media/' || $1::text || '/file')
+			              OR p.link_preview->>'image'
+			                IN ('/api/media/' || $1::text, '/api/media/' || $1::text || '/file')
+			            )
 			        )
 			      )
 			    )

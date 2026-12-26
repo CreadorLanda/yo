@@ -84,6 +84,11 @@ type Post struct {
 	MyEmojis     []string        `json:"my_emojis,omitempty"`
 	Reactions    []React         `json:"reactions,omitempty"`
 	GamePayload  json.RawMessage `json:"game_payload,omitempty"`
+	// LinkPreview is the card of the post's link, once the author's phone built it.
+	LinkPreview json.RawMessage `json:"link_preview,omitempty"`
+	// CardPending is only in the news of a new post: its author's phone is
+	// reading the link, and the card follows in channel.post.card.
+	CardPending bool `json:"card_pending,omitempty"`
 }
 
 type React struct {
@@ -143,6 +148,8 @@ type CreatePostRequest struct {
 	PostType    PostType        `json:"post_type"`
 	MediaURL    string          `json:"media_url"`
 	GamePayload json.RawMessage `json:"game_payload"`
+	// CardPending says a link card is on its way. See Post.CardPending.
+	CardPending bool `json:"card_pending"`
 }
 
 type ReactRequest struct {

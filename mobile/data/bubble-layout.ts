@@ -63,7 +63,7 @@ const RTL = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
 export function timeFitsInline(m: Message): boolean {
   if (!m.text.trim() || m.deletedAt || m.viewOnce) return false;
   // Something is drawn under the words, so the last line is not the last thing.
-  if (m.linkPreview || m.interactive) return false;
+  if (m.linkPreview || m.linkWait || m.interactive) return false;
   // A code block paints its own ground up to the edge.
   if (/```\s*$/.test(m.text)) return false;
   return !RTL.test(m.text);

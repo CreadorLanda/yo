@@ -122,9 +122,12 @@ A app não mostra aqui as últimas fotos. Não pede acesso à galeria, e "Fotos 
 ### Como funciona
 
 - Enquanto a mensagem é escrita, o dispositivo de quem envia lê a página do primeiro link e mostra um cartão por cima do compositor: miniatura, site, título e descrição. O **X** envia a mensagem sem ele.
-- O cartão viaja **dentro da mensagem cifrada de ponta a ponta**, junto ao texto. O servidor nunca sabe que a mensagem tinha um link, e quem recebe nunca vai à página para desenhar o cartão.
+- O cartão viaja **dentro da mensagem cifrada de ponta a ponta**, junto ao texto. O servidor nunca sabe qual é o link, e quem recebe nunca vai à página para desenhar o cartão. Quando o cartão é junto depois do envio, o servidor consegue saber que a mensagem tem um link, mas não qual.
 - A miniatura é reduzida no dispositivo de quem envia para um JPEG pequeno (no máximo 32 KB) e enviada como data URI.
-- O envio nunca espera pela página: se o cartão ainda estiver a carregar, a mensagem vai sem ele.
+- O envio nunca espera pela página. Se o cartão ainda estiver a ser feito, a mensagem segue de imediato e di-lo, e todos veem um esqueleto no lugar do cartão. O dispositivo de quem envia acaba o cartão e coloca-o na mensagem; o esqueleto dá lugar ao cartão sem que ninguém seja notificado outra vez e sem que a mensagem apareça como editada.
+- Quando a página não tem cartão, o dispositivo de quem envia também o diz e o esqueleto desaparece. Desaparece igualmente por si 20 segundos depois do envio. Um cartão que chegue mais tarde ainda aparece.
+- Um cartão que não se conseguiu juntar (sem ligação, app fechada) é junto na vez seguinte em que quem enviou abre a conversa, até 24 horas depois da mensagem.
+- Quem recebe mantém as palavras que já leu e aceita só o cartão, e só quando o cartão é do link que está nessas palavras. Mudar o que uma mensagem diz é editá-la, e aparece como tal.
 - Não se cria cartão em conversas com **Confirmar antes de abrir links**, porque ler a página seria abri-la. Editar uma mensagem mantém o cartão enquanto o link continuar no texto.
 - Tocar no cartão abre o link no browser da app (ver o browser da app, #348); no Android a página começa a carregar logo ao pressionar.
 
@@ -143,6 +146,18 @@ Uma mensagem de texto sem cartão é o próprio texto. Com cartão, o texto clar
 ```
 
 O dispositivo que recebe valida o cartão antes de o mostrar: só URLs `http(s)`, título obrigatório, comprimentos limitados e a imagem tem de ser um JPEG, PNG ou WebP pequeno e embutido. As notificações, a lista de conversas, as denúncias e os bots lêem só o `text`.
+
+Uma mensagem cujo cartão vem a caminho leva `wait` em vez de `preview`:
+
+```json
+{"zl1": {"text": "vê https://example.com", "wait": 1}}
+```
+
+A mesma mensagem com o cartão é cifrada de novo e enviada para `PUT /chats/:id/messages/:message_id/card` (ver [`api.md`](../tech/api.md)). Uma app anterior a isto mostra primeiro o texto e o cartão quando chega.
+
+### Nos canais
+
+Os posts de canal não são cifrados de ponta a ponta, por isso o cartão fica guardado no post. Continua a ser feito pelo dispositivo de quem publica: nem o servidor nem os seguidores leem a página. A miniatura é enviada como as outras imagens do canal, e um cartão nunca aponta para uma imagem de outro site. Editar o link de um post faz um cartão novo, e um cartão só aparece enquanto o seu link for o do texto.
 
 ---
 

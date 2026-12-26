@@ -1,4 +1,5 @@
 import type { MessageDTO } from '@/data/api/messages';
+import { decodeTextBody, withLateCard } from '@/data/link-preview';
 
 /**
  * How a fetched page of history is reconciled with what is already on disk.
@@ -40,7 +41,18 @@ export function isSealedBody(body?: string | null): boolean {
 export function reusableBody(server: MessageDTO, cached: MessageDTO | undefined): string | null {
   if (!cached?.content || isSealedBody(cached.content)) return null;
   if ((cached.edited_at ?? null) !== (server.edited_at ?? null)) return null;
+  // It went without its link card, and the card is there now.
+  if (server.card_at && decodeTextBody(cached.content).waits) return null;
   return cached.content;
+}
+
+/**
+ * What to keep of a body just opened. When only the link card is new, the words
+ * read here before stay and the card joins them.
+ */
+export function openedBody(server: MessageDTO, cached: MessageDTO | undefined, opened: string): string {
+  if (!server.card_at || server.edited_at || !cached?.content || isSealedBody(cached.content)) return opened;
+  return withLateCard(cached.content, opened);
 }
 
 /**

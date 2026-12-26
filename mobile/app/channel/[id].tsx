@@ -41,6 +41,7 @@ import {
   type ChannelPostDTO,
   type CommentEditDTO,
   type CommentEventDTO,
+  type PostCardEventDTO,
   type PostViewsDTO,
 } from '@/data/api/channels';
 import { countComments } from '@/data/channel-comments';
@@ -50,7 +51,10 @@ import { MentionText } from '@/components/mentions/mention-text';
 import { memberActions, type MemberAction } from '@/data/member-actions';
 import { activeMention, insertMention, matchMentionables, type Mentionable } from '@/data/mentions';
 
+import { PostLinkCard } from '@/components/channel/post-link-card';
 import { ForwardPicker } from '@/components/chat/forward-picker';
+import { cardOf } from '@/data/channel-card';
+import { encodeTextBody } from '@/data/link-preview';
 import { FORWARD_MAX_TARGETS } from '@/data/forward-targets';
 import { createChat, sendMessage as apiSendMessage } from '@/data/api/messages';
 import { keepRealtime } from '@/data/realtime-socket';
@@ -78,7 +82,10 @@ import {
   addCommentToPost,
   applyCommentEdit,
   applyCommentEvent,
+  applyPostCard,
   applyPostViews,
+  makeMissingCards,
+  postEdited,
   canManage,
   canPublish,
   comparePostsNewestFirst,
@@ -222,6 +229,8 @@ export default function ChannelScreen() {
         if (event.chat_id !== id || !event.payload) return;
         if (event.type === 'channel.post.new') {
           mergeChannelPost(id, event.payload as ChannelPostDTO);
+        } else if (event.type === 'channel.post.card') {
+          applyPostCard(id, event.payload as PostCardEventDTO);
         } else if (event.type === 'channel.post.views') {
           applyPostViews(id, event.payload as PostViewsDTO);
         } else if (event.type === 'channel.comment.new') {
@@ -239,6 +248,12 @@ export default function ChannelScreen() {
   useEffect(() => {
     setPosts(channel?.posts ?? []);
   }, [channel, channel?.posts]);
+
+  // The link cards of my posts that the app closed on.
+  const loaded = !!channel?.posts.length;
+  useEffect(() => {
+    if (id && meId && loaded) makeMissingCards(id, meId);
+  }, [id, meId, loaded]);
 
   const chronologicalPosts = useMemo(
     () => [...posts].sort(comparePostsNewestFirst).reverse(),
@@ -360,6 +375,7 @@ export default function ChannelScreen() {
         updatePost(post.id, (p) => ({ ...p, text: next }));
         try {
           await editChannelPost(post.id, next);
+          if (id) postEdited(id, post, next);
         } catch {
           updatePost(post.id, (p) => ({ ...p, text: before }));
           mutationFailed();
@@ -418,7 +434,7 @@ export default function ChannelScreen() {
     const wireType = isMedia && mediaPath ? (post.type === 'video' ? 'video' : 'image') : 'text';
     const body =
       wireType === 'text'
-        ? post.text || ''
+        ? encodeTextBody(post.text || '', cardOf(post))
         : encodeMediaContent(mediaPath!, post.text ?? '', null);
 
     try {
@@ -2103,6 +2119,7 @@ function Post({
           mentionColor={colors.primary}
           style={[styles.postText, { color: colors.text }]}
         />
+        <PostLinkCard post={post} />
 
         {reactions.length > 0 ? (
           <View style={styles.reactionRow}>
