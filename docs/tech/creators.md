@@ -685,7 +685,7 @@ frame. From the app, `{ room: [ … ] }`:
 | | |
 |---|---|
 | `["here", { seat, me, people, host, state, mine, seed, clock }]` | all of it, on joining and after falling. `people`: `[{ id, name, avatar?, look?, seat }]`, where `seat` is `null` for whoever watches; `state`: `{ key: value }`; `mine`: `{ player: { key: value } }`; `clock`: the time of the room now, in ms |
-| `["in", person]`, `["out", id, fell?]`, `["seat", id, seat]`, `["host", id]` | who is there. `in` comes again when only the name, the picture or the look changed, and `host` is `null` while nobody who plays is there. `fell` is `true` when it is only their network and their seat is kept (6.4): `in` when they are back, or `out` without it when they are gone |
+| `["in", person]`, `["out", id, fell?]`, `["seat", id, seat]`, `["host", id]` | who is there. `in` comes again when only the name, the picture or the look changed, and `host` is `null` while nobody who plays is there, and at once for a phone that lost the network, if anybody else plays: by then the others have another one (6.4). `fell` is `true` when it is only their network and their seat is kept (6.4): `in` when they are back, or `out` without it when they are gone |
 | `["msg", id, data]` | somebody sent this |
 | `["set", key, value, id]`, `["mine", id, key, value]` | without a value, it was taken out |
 | `["clock", time]` | the time of the room now: when the clock of this phone went off it, and a few times in the first ten seconds after `here`, for a game that was busy opening when it came |
@@ -734,6 +734,9 @@ back as after a fall. A sheet of the app over the game does not pause it when th
 Whoever comes back, or only watches, has from the host what they missed. So a host that is not
 our app can leave out or change what somebody who is away said last, and what a watcher is told.
 It cannot do it to anybody who was there to hear it.
+
+Whoever falls does not decide: their game hears `["host", null]` when they fall, so that what one phone does for all is
+not done twice, and who the host is when they are back. Alone in the room, one goes on deciding.
 
 ### 6.5 Limits
 

@@ -55,6 +55,42 @@ test('a coin that two touch together is one person\'s, however slow the network 
   }
 });
 
+test('what one phone does for all is done once, also while that phone is off the network', async () => {
+  const { phones: [yara, kiala], wait } = await play(async ({ open }) => {
+    const world = await open(worldOf([]), { together: true });
+    world.each(2, () => {
+      world.add('ondas', 1);
+      world.spawn({ piece: 'coin', at: [20, 1, 20] });
+    });
+  }, ['Yara', 'Kiala'], { network: { delay: 80 } });
+  await wait(6.5);
+  yara.falls(10);
+  await wait(1);
+  expect([yara.world.isHost, kiala.world.isHost]).toEqual([false, true]);
+  // On the phone that fell the game goes on for whoever plays there.
+  yara.go([5, 5]);
+  await wait(13);
+  expect(far(yara.at, [5, 0, 5])).toBeLessThan(0.6);
+  expect([yara.world.isHost, kiala.world.isHost]).toEqual([true, false]);
+  const due = Math.floor(kiala.world.time / 2);
+  for (const p of [yara, kiala]) {
+    expect(p.world.get('ondas')).toBeGreaterThanOrEqual(due - 1);
+    expect(p.world.get('ondas')).toBeLessThanOrEqual(due);
+    expect(p.world.things.length).toBe(p.world.get('ondas'));
+  }
+});
+
+test('a coin that is touched off the network is settled when one is back on it', async () => {
+  const { phones: [yara, kiala], wait } = await two([{ id: 'm1', piece: 'gem', at: [0, 0, 4] }, { id: 'm2', piece: 'gem', at: [3, 0, 4] }]);
+  await wait(0.5);
+  kiala.falls(6);
+  kiala.go([3, 4]);
+  await wait(2);
+  expect([kiala.world.find('m2')!.there, kiala.get('joias')]).toEqual([false, 0]);
+  await wait(6);
+  expect([kiala.get('joias'), yara.sees('Kiala').get('joias'), yara.world.find('m2')!.there]).toEqual([1, 1, false]);
+});
+
 test('if the phone that decides leaves with the question, the next one answers', async () => {
   const { phones: [yara, kiala, zuri], wait } = await play(async ({ open }) => void (await open(worldOf([{ id: 'm1', piece: 'gem', at: [3, 0, 4] }]), { together: true })), ['Yara', 'Kiala', 'Zuri'], { network: { delay: 300 } });
   await wait(1);
