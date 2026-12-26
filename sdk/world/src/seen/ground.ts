@@ -671,6 +671,14 @@ export class WorldGround implements Ground {
     this.plots = this.plan(land);
     if (!this.grass.length) this.detail(HOWS.indexOf(this.how) as Detail);
   }
+  flood(water: number) {
+    const { own, surface: s } = this;
+    (own.uWater.value as Vector2).x = water;
+    const deep = own.uDeep.value as DataTexture;
+    const low = deep.image.data as Uint16Array;
+    for (let i = 0; i < low.length; i++) low[i] = deepAt(s.heights[i], water);
+    deep.needsUpdate = true;
+  }
   bare(at: Vector3, r: number) {
     const { surface: s, shape } = this;
     const data = shape.image.data as Uint8Array;

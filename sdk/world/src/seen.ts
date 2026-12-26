@@ -136,6 +136,8 @@ export interface Ground {
   readonly node: Node3;
   /** The land was shaped, painted or flooded where it is, from one of its points to another. Without them, all of it. Only the editor does this. */
   change(from?: readonly [i0: number, j0: number, i1: number, j1: number]): void;
+  /** The sea is this high, for as long as a hand is moving it. The land itself is told when it lets go. */
+  flood(water: number): void;
   /** Nothing stands here any more: what `under` did within this circle is gone. */
   bare(at: Vector3, r: number): void;
   /** Pieces that stand on grass push it aside, and so do people. */

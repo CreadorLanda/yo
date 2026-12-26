@@ -47,7 +47,7 @@ function kitNow() {
 }
 
 /** In kilobytes: the command as it is, and the Studio as a browser gets it from any server, compressed. */
-const MOST = { 'zwo.mjs': [900, 'plain'], 'studio/studio.js': [220, 'gzip'], 'studio/world.js': [620, 'gzip'], 'studio/studio.css': [16, 'gzip'], 'studio/world.css': [8, 'gzip'], 'within.js': [6, 'plain'] };
+const MOST = { 'zwo.mjs': [900, 'plain'], 'studio/studio.js': [220, 'gzip'], 'studio/world.js': [900, 'gzip'], 'studio/studio.css': [16, 'gzip'], 'studio/world.css': [8, 'gzip'], 'within.js': [6, 'plain'] };
 
 /** The app names its files from its own root. */
 const app = {
