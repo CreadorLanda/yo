@@ -10,10 +10,14 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/config"
@@ -320,5 +324,64 @@ func TestANewKeySignsWhatTheOldOneDid(t *testing.T) {
 	w.get("/api/creations/keys").is(200).into(&keys)
 	if !slices.Equal(keys.Keys, []string{next.Public(), old.Public()}) {
 		t.Fatalf("the keys = %v", keys.Keys)
+	}
+}
+
+// pages collects what the server writes, from every request at once.
+type pages struct {
+	mu   sync.Mutex
+	text strings.Builder
+}
+
+func (p *pages) Write(b []byte) (int, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.text.Write(b)
+}
+
+func (p *pages) String() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.text.String()
+}
+
+// The log has the address that asked. Beside the name of a game, a creator or a
+// search, it would be the list of who uses what that no table is.
+func TestTheLogDoesNotSayWhoUsesWhat(t *testing.T) {
+	var log pages
+	was := gin.DefaultWriter
+	gin.DefaultWriter = &log
+	defer func() { gin.DefaultWriter = was }()
+	w := whole(t)
+	zuri := w.person("Zuri", "android")
+	params, ours := regexp.MustCompile(`[:*][a-z_0-9]+`), regexp.MustCompile(`^/(g|m|z|api/(creations|creators|testing))(/|$)`)
+	asked := 0
+	for _, r := range w.srv.router.(*gin.Engine).Routes() {
+		if !ours.MatchString(r.Path) {
+			continue
+		}
+		path := params.ReplaceAllString(r.Path, "canary") + "?q=canary"
+		// Somebody whose token is no longer good is somebody too.
+		for _, who := range []string{"", zuri.auth} {
+			asked++
+			w.call(who, r.Method, path, map[string]any{})
+		}
+	}
+	w.get("/g/canary")
+	asked++
+	for range 100 {
+		if strings.Count(log.String(), "[GIN] ") >= asked {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	said := log.String()
+	if n := strings.Count(said, "[GIN] "); asked < 80 || n < asked {
+		t.Fatalf("%d lines for %d requests", n, asked)
+	}
+	for line := range strings.Lines(said) {
+		if strings.Contains(line, "canary") {
+			t.Errorf("the log says %s", line)
+		}
 	}
 }

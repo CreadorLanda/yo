@@ -60,7 +60,7 @@ function flow(name, given = {}) {
   const run = () => {
     const values = Object.entries({ ...person, ...given }).flatMap(([k, v]) => ['-e', `${k}=${v}`]);
     const ok = spawnSync('maestro', [...device, 'test', ...values, file], { stdio: 'inherit', cwd: out, timeout: 12 * 60_000 }).status === 0;
-    if (!ok) snap(`${name}-failed-${Date.now() % 1e5}`);
+    snap(ok ? name : `${name}-failed-${Date.now() % 1e5}`);
     show();
     return ok;
   };
