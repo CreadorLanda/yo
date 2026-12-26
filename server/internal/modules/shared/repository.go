@@ -65,7 +65,9 @@ func (r *Repository) After(ctx context.Context, chat, user uuid.UUID, after int6
 		if !in {
 			return ErrNotFound
 		}
-		if err := tx.QueryRow(ctx, `SELECT COALESCE(MIN(s.seq), 0)`+seen, chat, user).Scan(&out.First); err != nil {
+		// When there is nothing for them in a chat where something was shared, it is the
+		// number after the last one: 0 would say that they miss nothing.
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(MIN(s.seq), (SELECT seq + 1 FROM chat_shared_last WHERE chat_id = $1), 0)`+seen, chat, user).Scan(&out.First); err != nil {
 			return err
 		}
 		rows, err := tx.Query(ctx, `SELECT s.seq, s.sender_id, s.body, s.created_at`+seen+` AND s.seq > $3 ORDER BY s.seq LIMIT $4`, chat, user, after, limit)

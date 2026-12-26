@@ -819,7 +819,7 @@ entries that makes no notification, no unread mark and no line in the list:
 | | |
 |---|---|
 | `POST /api/chats/:id/shared` `{ "body" }` | `201 { "seq", "created_at" }`. `seq` goes up by one in each chat |
-| `GET /api/chats/:id/shared?after=41&limit=200` | `{ "entries": [{ "seq", "sender_id", "body", "created_at" }], "first" }`, oldest first. `first` is the lowest that the server still has, 0 when it has none |
+| `GET /api/chats/:id/shared?after=41&limit=200` | `{ "entries": [{ "seq", "sender_id", "body", "created_at" }], "first" }`, oldest first. `first` is the lowest that this person may have. When there is none for them (they came to a group that hides what was before, or all was dropped) it is the number after the last one of the chat. 0 is only for a chat where nothing was ever shared |
 | socket `chat.shared` | the same entry, to everybody in the chat and to the other phones of the sender |
 
 Up to 64 KB each, 160 a minute for each person and chat, kept 180 days, and at most 2,000
