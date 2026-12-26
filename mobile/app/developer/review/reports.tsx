@@ -10,11 +10,11 @@ import { AskedNote, PlainScreen } from '@/components/gallery/plain-screen';
 import { ThreadNote } from '@/components/gallery/thread-note';
 import { TableButton } from '@/components/play/bits';
 import { useTable } from '@/components/play/table-theme';
+import { sayWrong } from '@/components/review/say-wrong';
 import { StaffGate } from '@/components/review/staff-gate';
 import { WordsSheet } from '@/components/review/words-sheet';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
-import { ApiError } from '@/data/api/client';
 import { REPORT_REASONS } from '@/data/api/creations';
 import { closeReport } from '@/data/api/staff';
 import type { Told } from '@/data/creations/review-model';
@@ -113,7 +113,7 @@ function AnswerSheet({ it, visible, onClose, onDone }: { it: Told; visible: bool
           onDone();
           return true;
         } catch (e) {
-          showToast(t(e instanceof ApiError && e.code === 'forbidden' ? 'review.not_yours' : 'gallery.failed'), 'error', 4200);
+          sayWrong(e, 'review.answered_already');
           onDone();
           return false;
         }

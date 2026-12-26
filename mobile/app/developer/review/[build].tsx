@@ -15,6 +15,7 @@ import { Scene } from '@/components/gallery/scene';
 import { overWords } from '@/components/gallery/scene-shape';
 import { TableButton } from '@/components/play/bits';
 import { useTable } from '@/components/play/table-theme';
+import { sayWrong } from '@/components/review/say-wrong';
 import { StaffGate } from '@/components/review/staff-gate';
 import { WordsSheet } from '@/components/review/words-sheet';
 import { Code } from '@/components/ui/code';
@@ -42,11 +43,6 @@ function Page({ decides }: { decides: boolean }) {
 }
 
 /** What the server says when it does not do it, in words. */
-function sayWrong(e: unknown): void {
-  const word = e instanceof ApiError ? e.code : '';
-  showToast(t(word === 'forbidden' ? 'review.not_yours' : word === 'wrong_state' ? 'review.late' : 'gallery.failed'), 'error', 4200);
-}
-
 function Looks({ it, decides, onChanged }: { it: Review; decides: boolean; onChanged: () => void }) {
   const { item, version, by, previous, creation } = it;
   const [checked, setChecked] = useState<Checklist>(NOTHING_CHECKED);
@@ -245,8 +241,7 @@ function InGallery({ it, onChanged }: { it: Review; onChanged: () => void }) {
       showToast(t('review.on_done', { name: item.name }), 'success');
       onChanged();
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'wrong_state') showToast(t('review.on_with_account'), 'error', 5000);
-      else sayWrong(e);
+      sayWrong(e, 'review.on_with_account');
     }
   };
   if (version.state === 'off') return <Card title={t('review.in_gallery')} foot={version.reason}><ListRow icon="power" title={t('review.on')} onPress={() => void back()} /></Card>;

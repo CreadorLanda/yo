@@ -37,6 +37,10 @@ export const listErrors = (id: string, before?: string) => api.get<unknown>(`${m
 export const listComments = (id: string, before?: string) => api.get<unknown>(`${mine(id)}/feedback${before ? `?before=${part(before)}` : ''}`);
 export const getNumbers = (id: string, days = 30) => api.get<unknown>(`${mine(id)}/stats?days=${days}`);
 
+/** To the team, about one of theirs or about the account: the one route that a closed account still has. */
+export const listNotes = () => api.get<unknown>(`${ROOT}/answers`);
+export const sendNote = (body: { creation?: string; build?: string; text: string }) => api.post<void>(`${ROOT}/answers`, body);
+
 export const listSessions = () => api.get<unknown>(`${ROOT}/dev`);
 export const getSession = (session: string) => api.get<unknown>(`${ROOT}/dev/${part(session)}`);
 export const closeSession = (session: string) => api.del<void>(`${ROOT}/dev/${part(session)}`);

@@ -1,6 +1,6 @@
 import { creationOf, isCreationId, isPath, isRaw, readCount, readItem, readKind, readMaker, readTime, type Creation, type Item, type Kind, type Maker, type Raw } from '@/data/creations/model';
 import { isPermission, readHosts, type Permission } from '@/data/creations/permissions';
-import { readFinding, readVersion, type Finding, type MyVersion, type Part } from '@/data/creations/studio-model';
+import { readFinding, readNote, readVersion, type Finding, type MyVersion, type Note, type Part } from '@/data/creations/studio-model';
 import { oneLine, paragraphs } from '@/data/plain-words';
 
 /** What the team sees of what waits for it (docs/tech/creators.md, section 4.8), in shapes that the pages can count on. Pure. */
@@ -8,7 +8,7 @@ import { oneLine, paragraphs } from '@/data/plain-words';
 /** Why somebody has to look: nobody ever did, it asks for more than before, its creator had warnings, or it is a sample of what the checks let out. */
 export const WHYS = ['first', 'more', 'strikes', 'sample'] as const;
 export type Why = (typeof WHYS)[number];
-export type Reviewee = Maker & { id: string; strikes: number; closed: boolean; made: number };
+export type Reviewee = Maker & { id: string; strikes: number; closed: boolean; /** Why it was closed. */ why?: string; made: number; since: number };
 export type Waiting = { id: string; item: Item; version: MyVersion; by: Reviewee; why: Why };
 
 export type Diff<T = string> = { added: T[]; changed: string[]; removed: T[] };
@@ -61,7 +61,8 @@ const uuid = (raw: unknown): string => (typeof raw === 'string' && /^[0-9a-fA-F-
 
 export function readReviewee(raw: unknown): Reviewee | null {
   const maker = readMaker(raw);
-  return maker && isRaw(raw) ? { ...maker, id: uuid(raw.id), strikes: Math.min(3, readCount(raw.strikes)), closed: typeof raw.closed_at === 'string', made: readCount(raw.creations) } : null;
+  const why = isRaw(raw) ? paragraphs(raw.closed_reason, 1000) : null;
+  return maker && isRaw(raw) ? { ...maker, ...(why ? { why } : {}), since: readTime(raw.created_at), id: uuid(raw.id), strikes: Math.min(3, readCount(raw.strikes)), closed: typeof raw.closed_at === 'string', made: readCount(raw.creations) } : null;
 }
 
 function readWaiting(raw: unknown, api: string): Waiting | null {
@@ -168,3 +169,40 @@ export const allChecked = (list: Checklist): boolean => CHECKS.every((c) => list
 export function waysOf(v: Pick<MyVersion, 'state'>): { decides: boolean; out: boolean; off: boolean } {
   return { decides: v.state === 'review', out: v.state === 'public', off: v.state === 'off' };
 }
+
+/** A list that is asked for by how many are here already. */
+function byCount<T>(raw: unknown, from: number, read: (it: unknown) => T | null): Part<T> & { total: number } {
+  if (!isRaw(raw) || !Array.isArray(raw.items)) return { items: [], next: null, total: 0 };
+  const [came, total] = [raw.items.length, readCount(raw.total)];
+  return { items: each(raw.items, read), next: came && from + came < total ? String(from + came) : null, total };
+}
+
+export const readCreators = (raw: unknown, from = 0) =>
+  byCount(raw, from, (it) => {
+    const by = readReviewee(it);
+    return by?.id ? by : null;
+  });
+
+/** Who may become a creator while it is by invitation. `handle` is there once they did. */
+export type Guest = { id: string; username: string; name: string; handle: string | null; at: number };
+export const readGuests = (raw: unknown, from = 0) =>
+  byCount(raw, from, (it): Guest | null => {
+    if (!isRaw(it) || !uuid(it.user_id)) return null;
+    const username = oneLine(it.username, 40) ?? '';
+    return { id: uuid(it.user_id), username, name: oneLine(it.name, 60) || username, handle: oneLine(it.handle, 40) || null, at: readTime(it.created_at) };
+  });
+
+/** What a creator said to the team, with whose it is and what it is about. */
+export type TeamNote = Note & { by: Reviewee; item: Item | null; build: string; off: boolean };
+export const readTeamNotes = (raw: unknown, api: string): Part<TeamNote> & { total: number } =>
+  isRaw(raw)
+    ? {
+        items: each(raw.items, (it) => {
+          const note = readNote(it);
+          const by = isRaw(it) ? readReviewee(it.creator) : null;
+          return note && by && isRaw(it) ? { ...note, by, item: readItem(it.item, api), build: uuid(it.build), off: it.off === true } : null;
+        }),
+        next: next(raw.next),
+        total: readCount(raw.total),
+      }
+    : { items: [], next: null, total: 0 };

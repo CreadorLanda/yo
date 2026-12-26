@@ -46,6 +46,7 @@ export type ServerActivityKind =
   | 'creator_strike'
   | 'creator_closed'
   | 'creator_opened'
+  | 'creator_answered'
   // The account: preview is the device that signed in, detail what changed.
   | 'new_login'
   | 'credential_changed';
