@@ -10,6 +10,8 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	g.GET("/users", c.GetUsers)
 	g.GET("/channels", c.GetChannels)
 	g.GET("/bots", c.GetBots)
+	g.GET("/bot-requests", c.GetBotRequests)
+	g.POST("/bot-requests/:id/decision", c.PostBotDecision)
 	g.GET("/audit", c.GetAudit)
 	g.PATCH("/users/:id/verification", c.setVerification(TargetUser))
 	g.PATCH("/channels/:id/verification", c.setVerification(TargetChannel))

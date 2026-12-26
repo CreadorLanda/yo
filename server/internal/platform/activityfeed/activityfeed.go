@@ -100,6 +100,10 @@ const (
 	NewLogin          Kind = "new_login"
 	CredentialChanged Kind = "credential_changed"
 
+	// A bot of theirs asked for the badge and the team answered (#327). Detail
+	// is the bot's id, the preview its @username. Never says who decided.
+	BotVerified Kind = "bot_verified"
+	BotRejected Kind = "bot_rejected"
 	// AppEvent: something happened at an app the reader connected (#337).
 	// AppExpired: that app has to be connected again. Detail is a JSON object
 	// ([AppDetail]).
@@ -118,7 +122,7 @@ var Kinds = []Kind{
 	GameAccepted, GameWanted, GameWantedAnyone, CallMissed,
 	ChatAccepted, ChatNoContact, AnonInvite, NewLogin,
 	CredentialChanged, AppEvent, AppExpired,
-	EventReminder, EventStarting,
+	EventReminder, EventStarting, BotVerified, BotRejected,
 	CreationApproved, CreationRefused, CreationOff, CreationTestInvite,
 	CreationFeedback, CreationError, CreatorStrike, CreatorClosed,
 	CreatorOpened, CreatorAnswered,

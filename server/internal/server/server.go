@@ -196,7 +196,8 @@ func New(cfg config.Config) (*Server, error) {
 		payGateway = proxypay.New(cfg.ProxyPay.APIKey, cfg.ProxyPay.Sandbox)
 	}
 	billing := admin.NewBilling(adminRepo, payGateway, cfg.ProxyPay.Entity, cfg.ProxyPay.ReferenceDays)
-	adminCtl := admin.NewController(admin.NewService(adminRepo)).WithBilling(billing)
+	adminSvc := admin.NewService(adminRepo)
+	adminCtl := admin.NewController(adminSvc).WithBilling(billing)
 	admin.Register(authed, adminCtl)
 	admin.RegisterWebhooks(api, adminCtl)
 	billingSweeper := admin.NewBillingSweeper(billing, 5*time.Minute)
@@ -341,6 +342,7 @@ func New(cfg config.Config) (*Server, error) {
 	activitySvc := activity.NewService(activity.NewRepository(pg)).WithBroadcaster(hub).WithNotifier(notifSvc).
 		WithLocales(notifSvc)
 	authSvc.WithActivity(activitySvc)
+	adminSvc.WithActivity(activitySvc)
 	msgSvc.WithActivity(activitySvc)
 	activity.Register(authed, activity.NewController(activitySvc))
 

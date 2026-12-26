@@ -150,6 +150,17 @@ Como os bots encaixam na cifra de ponta a ponta está decidido no [ADR 0002](../
 ### Gerir bots (sessão de utilizador)
 `POST /bots` cria um bot (`username` acaba em `bot`) e devolve o token uma única vez; `GET /bots` lista os teus; `PATCH`/`DELETE /bots/:id` só para o dono; `POST /bots/:id/tokens` roda o token (revoga os anteriores); `DELETE /bots/:id/tokens` revoga todos; `POST /bots/:id/dm` abre a conversa direta com o bot.
 
+### Diretório e verificação (#327)
+- `GET /bots/directory`: `q?`, `category?` (`productivity`, `moderation`, `fun`, `dev_tools`), `limit?` (30, no máximo 50), `offset?`. `{items: [bot + category, groups]}`: bots verificados e não suspensos, primeiro os que estão em mais grupos. `owner_id` vem a zeros para quem não é o dono, aqui e no perfil. `400 invalid_category`.
+- `GET /bots/:idOrUsername/profile`: o bot, com `category`, `groups`, `developer_name`, `website`, `privacy_url`, `requested_scopes` e os `commands` globais. Serve para qualquer bot; sem o selo, os campos do programador vêm vazios.
+- `GET /bots/:id/verification-request` (dono): `{request}`, o último pedido ou `null`.
+- `POST /bots/:id/verification-request` (dono): `{category, developer_name, contact_email, privacy_url, website?, requested_scopes?, note?}`, com ligações `https`. `201 {request}`; `400 invalid_verification_request` com `field`; `409 verification_pending`; `403 bot_suspended`.
+- `DELETE /bots/:id/verification-request` (dono): retira o pedido aberto. `204`, ou `404 verification_request_not_found`.
+
+Um pedido está `pending`, `approved`, `rejected` (com `reason`) ou `withdrawn`. O que o perfil diz sobre o programador vem sempre de um pedido aprovado; um bot verificado envia outro pedido para o mudar. A resposta chega ao dono como atividade `bot_verified` ou `bot_rejected`. O lado da equipa está no [painel de administração](admin-panel.md).
+
+Um bot sem selo não aparece no diretório. A app só o adiciona pela ligação (`/b/<username>`) e avisa antes; o servidor continua a aceitar qualquer bot em `POST /chats/:id/bots`, para as apps antigas não deixarem de funcionar.
+
 ### Bots numa conversa
 `GET /chats/:id/bots` para qualquer membro; `POST`, `PATCH` e `DELETE /chats/:id/bots[/:botId]` só para admins do grupo. Adicionar, remover e ligar ou desligar a leitura total deixam uma mensagem de sistema no grupo. Por omissão um bot recebe `messages.read.commands`, `messages.send` e `members.read`.
 

@@ -109,6 +109,9 @@ export function activityRoute(t: ActivityTarget): string | null {
     case 'new_login':
     case 'credential_changed':
       return '/sessions';
+    case 'bot_verified':
+    case 'bot_rejected':
+      return t.detail ? `/bots/verify?id=${enc(t.detail)}` : '/bots';
     // Where it is connected again, or told what to tell.
     case 'app_event':
     case 'app_expired': {
@@ -163,6 +166,8 @@ const IMPERSONAL = new Set<string>([
   'event_starting',
   'new_login',
   'credential_changed',
+  'bot_verified',
+  'bot_rejected',
   'creation_approved',
   'creation_refused',
   'creation_off',
@@ -217,6 +222,9 @@ export function activityIcon(kind: ActivityKind | string) {
       return 'shield-checkmark' as const;
     case 'story_collab_expiring':
       return 'time' as const;
+    case 'bot_verified':
+    case 'bot_rejected':
+      return 'hardware-chip' as const;
     case 'app_event':
       return 'link' as const;
     case 'app_expired':
@@ -331,6 +339,8 @@ function labelKey(
       return 'activity.chat_no_contact';
     case 'anon_invite':
       return 'activity.anon_invite';
+    case 'bot_verified':
+    case 'bot_rejected':
     case 'event_reminder':
     case 'event_starting':
       return where ? `activity.${kind}_in` : `activity.${kind}`;
