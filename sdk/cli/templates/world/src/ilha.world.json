@@ -34,7 +34,6 @@
     { "id": "ao1l", "piece": "stump", "at": [-20.34, 1.31, -7.52], "turn": 158, "size": 0.86 },
     { "id": "z7f1", "piece": "tree.round", "at": [-21.16, 1.32, 2.26], "turn": 319, "size": 1.09 },
     { "id": "8wsx", "piece": "tree.round", "at": [-9.53, 1.29, 25.2], "turn": 353, "size": 0.92 },
-    { "id": "566h", "piece": "tree.mango", "at": [-8.61, 2.11, -19.57], "size": 0.94 },
     { "id": "5kf2", "piece": "tree.round", "at": [22.72, 1.19, -10.31], "turn": 121, "size": 0.88 },
     { "id": "ah2m", "piece": "bush.round", "at": [-18.33, 1.43, -7.68], "turn": 336, "size": 0.81 },
     { "id": "jq2w", "piece": "bush.round", "at": [-17.22, 1.56, -3.59], "turn": 329, "size": 0.73 },
