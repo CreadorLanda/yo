@@ -572,7 +572,8 @@ In a room each phone says, sealed like the moves, its own person's name for this
 whether the picture may be shown, and nothing of anybody else's. The picture is made by the
 phone that shows it, from the one that the server lets its person see: whoever shows theirs to
 contacts alone shows it to nobody else through a game. Until a phone has said it, the person
-is "Player" to a creator's game, and has their first name in one of ours.
+is "Player" to a creator's game, and has their first name in one of ours. It says it again when it
+changes: a yes in the middle of a call, or another name.
 
 ### 5.4 Progress
 
