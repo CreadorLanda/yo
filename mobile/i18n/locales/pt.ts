@@ -815,6 +815,7 @@ export default {
     missed_calls: 'Chamadas perdidas',
     chat_accepted: 'Pedidos de conversa aceites',
     anon_invites: 'Convites para grupos anónimos',
+    group_events: 'Eventos dos grupos',
     group_mentions: 'Menções em grupos',
     apps: 'Apps ligadas',
     tests: 'Convites para testar antes de sair',
