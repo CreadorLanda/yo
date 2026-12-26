@@ -8,7 +8,7 @@ import type { Game } from './game.ts';
 import { el, Hands } from './hands.ts';
 import type { Item } from './item.ts';
 import type { V3 } from './piece.ts';
-import { Quality } from './quality.ts';
+import { beginsAt, Quality } from './quality.ts';
 import type { Somebody } from './somebody.ts';
 import { Sound } from './sound.ts';
 import { View, type Lent } from './view.ts';
@@ -72,7 +72,7 @@ export class Phone implements Face {
     if (canvas) this.root.style.position = 'absolute';
     this.gl = given?.gl ?? new WebGLRenderer({ canvas: it, antialias: true, powerPreference: 'high-performance', stencil: false });
     const ratio = Math.min(globalThis.devicePixelRatio || 1, 2);
-    this.quality = new Quality(ratio, weak() ? 1 : 3);
+    this.quality = new Quality(ratio, beginsAt(navigator as { deviceMemory?: number }));
     this.faces = new Faces(this.gl);
     this.wear();
     this.words = new Written(this.root, zwo.pt);
@@ -456,10 +456,4 @@ export class Phone implements Face {
     if (!this.given) this.gl.dispose();
     this.root.remove();
   }
-}
-
-/** A phone that is known to be a small one begins with less, and does not have to stumble first. */
-function weak() {
-  const { hardwareConcurrency: cores = 8, deviceMemory: memory = 8 } = navigator as Navigator & { deviceMemory?: number };
-  return cores <= 4 || memory <= 3;
 }

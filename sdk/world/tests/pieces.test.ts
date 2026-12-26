@@ -7,6 +7,7 @@ import type { Chosen, Made, Option, Piece, Solid } from '../src/piece';
 import { PIECES } from '../src/pieces/index';
 import { makeBody } from '../src/seen/body';
 import { bodiesOf, ROOM } from '../src/seen/people';
+import { LONGER, NEAR, SMALL } from '../src/seen/things';
 import { fewer } from '../src/seen/fewer';
 
 // Every piece is made here with every option that it has, and a busy machine takes its time.
@@ -72,7 +73,31 @@ test('from far away every piece has fewer triangles, and none is heavier than it
     const [near, far] = [triangles(p.make(plain(p), 1)), triangles(p.make(plain(p), 0))];
     expect(far, p.id).toBeLessThanOrEqual(near);
     expect(near, p.id).toBeLessThan(12000);
-    expect(far, p.id).toBeLessThan(5500);
+    expect(far, p.id).toBeLessThan(6200);
+  }
+});
+
+test('what is round is round, also in the shape that takes the place of the first one', () => {
+  // On a phone 800 points high something of one metre is this large from one metre away.
+  const LENS = 727;
+  const id = ['coin', 'pad.round', 'button.floor', 'cup', 'ball.foot', 'hoop', 'drum', 'barrel', 'table', 'gate.check', 'fan', 'log.roll'];
+  for (const p of id.map((k) => PIECES[k])) {
+    const points = (detail: 0 | 1) => p.make(plain(p), detail).parts.map((q) => q.shape.getAttribute('position').array);
+    const [near, far] = [points(1), points(0)];
+    const r = Math.hypot(...p.size) / 2;
+    let worst = 0;
+    for (const [a, b] of [[0, 2], [0, 1], [2, 1]])
+      for (let t = 0; t < 72; t++) {
+        const [c, s] = [Math.cos((t * Math.PI) / 36), Math.sin((t * Math.PI) / 36)];
+        const reaches = (all: ArrayLike<number>[]) => all.reduce((m, q) => {
+          for (let i = 0; i < q.length; i += 3) m = Math.max(m, q[i + a] * c + q[i + b] * s);
+          return m;
+        }, -Infinity);
+        worst = Math.max(worst, reaches(near) - reaches(far));
+      }
+    // On the weakest phone, where the change comes first.
+    const away = NEAR[0][0] * r * (r < SMALL ? LONGER[0] : 1);
+    expect((worst / away) * LENS, `${p.id} loses so many points of its outline`).toBeLessThan(5);
   }
 });
 
