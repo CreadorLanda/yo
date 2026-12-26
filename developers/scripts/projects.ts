@@ -10,8 +10,8 @@ import { creationBlocks, REPO, ROOT, type Block, type Lang } from './blocks';
 
 export const CLI = join(REPO, 'sdk/cli');
 export const ZWO = join(CLI, 'dist/zwo.mjs');
-/** Everything that is built here. The packages lie at its root, where every project finds them. */
-export const WORK = join(ROOT, '.code');
+/** Everything that is built here. The packages lie at its root, where every project finds them. Two scripts at once need two folders. */
+export const WORK = process.env.CODE_FOLDER ?? join(ROOT, '.code');
 
 export type Kind = 'mod' | 'game' | 'world';
 export type Project = { lang: Lang; page: string; name: string; kind: Kind; folder: string; blocks: Block[] };

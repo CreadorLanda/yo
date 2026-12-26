@@ -1,0 +1,95 @@
+---
+description: 'Up to eight phones on your screen, each of somebody: how they are, what happens to them, the panels at the side, and every key.'
+title: The Studio
+---
+
+# The Studio
+
+```sh
+npx zwo dev
+```
+
+Up to eight phones on your screen, each of somebody, all held to the rules of the app: what works here works there. Save a file, and all of them have it in a moment, with whoever was playing still in their seat.
+
+<Shot name="studio-mod" alt="The Studio with a mod: two phones in the same chat, with dice that somebody threw. On the right, the tab of the mod: the memory, how much of the processor it uses, and the command that it offers." />
+
+It opens in a window of its own when there is Chrome, Edge or Chromium. In another browser everything works but the slow phone and real touches.
+
+## How each phone is
+
+Under the phones: how many there are, the theme, light or dark, the size, on its side, the language, large letters, less movement, the network. **Click the name of one** to change only that one: this is how you see a dark phone with huge letters beside a light one.
+
+Try at least this before showing it to anybody:
+
+- the **Cheap Android** size, in dark, with letters on **Huge**;
+- the network at **Bad**;
+- the other language.
+
+## What happens to a phone
+
+In **Happens**: it falls for ten seconds, somebody calls, the game is closed, somebody only watches. These are what breaks games, and here they cost one key each.
+
+## At the side
+
+| | |
+|---|---|
+| **Console** | What your code writes and what breaks, with the file and the line. A click opens it in your editor |
+| **Frames** | For games: how many a second, the worst wait, how long until the first picture, and how much it weighs. **Slow phone** makes your computer 4 or 6 times slower |
+| **Room** | For games with friends: who is there, what everybody knows, and what is said, as each phone sees it |
+| **The mod** | For mods: what it offers, ready to try, the memory, and what the person allowed |
+| **Kept** | What was kept on that phone. You can change it, or wipe it and begin as somebody new |
+| **Page** | How the gallery will show it |
+| **Check** | What the server would say, as you save |
+
+For a theme there are **Colours** and **Shapes** instead. For a 3D world there is [a place to build it](worlds/editor.mdx).
+
+## Keys
+
+**Ctrl K** finds anything by its name, and shows its key. While a game has the keyboard, hold **Alt**.
+
+{/* made: keys. Change it in the code, and run "bun run gen:made". */}
+
+| Key | |
+|---|---|
+| **Ctrl K** | What do you want to do |
+| **U** | Phones / World |
+| **O** | On my phone |
+| **E** | Send |
+| **+** | One more phone |
+| **-** | One phone less |
+| **0** | All |
+| **D** | Light / Dark |
+| **T** | Theme |
+| **S** | Phone |
+| **R** | Turn |
+| **L** | Language |
+| **A** | Letters |
+| **M** | Less movement |
+| **N** | Network |
+| **F** | Fall for 10 s |
+| **C** | Ring with a call |
+| **X** | Leave the game |
+| **W** | Only watch |
+| **B** | Export again |
+| **G** | Open again |
+| **V** | Sound of all |
+| **I** | Find a colour on the phone |
+| **Ctrl Z** | Undo |
+| **Ctrl Shift Z** | Redo |
+| **P** | Show the panel |
+| **Shift D** | The Studio: light / dark |
+| **Shift L** | Português / English |
+| **1** to **8** | That phone alone |
+| **Shift 1**, **Shift 2**… | Each tab at the side |
+
+{/* made ends */}
+
+## On a real phone
+
+Press **On my phone**. The first time it asks you to connect the computer to your account: point the camera at the code. From then on it opens there, changes each time you save, and what it writes and how it runs come back to the Studio, as one more phone.
+
+## It does not open
+
+- **"There is no Chrome, Edge or Chromium"** comes from `zwo test`, which plays in one. If yours is somewhere else: `CHROME=/path/to/chrome npx zwo test`.
+- **The port is taken.** It takes the next one by itself. To choose: `npx zwo dev --port 5000`.
+- **The phones are white.** Look at the console. In a game, the commonest cause is `await zwo.ready()` that never came, or a file that comes from another site.

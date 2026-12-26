@@ -175,16 +175,21 @@ export async function studioWith(chrome: Chrome, lang: Lang, dark: boolean) {
     },
     async tap(words: Both) {
       const said = words[lang];
-      const it = (await page.run((t: string) => {
-        const all = [...document.querySelectorAll<HTMLElement>('button,[role=tab],[role=option],[role=menuitem],a,summary')].filter((e) => e.getBoundingClientRect().width > 0);
-        const says = (e: HTMLElement) => (e.innerText || e.getAttribute('aria-label') || '').trim();
-        const e = all.find((x) => says(x) === t) ?? all.find((x) => says(x).includes(t));
-        if (!e) return all.map(says).filter(Boolean).join(' | ').slice(0, 800);
-        const r = e.getBoundingClientRect();
-        return [r.x + r.width / 2, r.y + r.height / 2];
-      }, said)) as string | [number, number];
-      if (typeof it === 'string') throw new Error(`There is no "${said}". There is: ${it}`);
-      await s.click(...it);
+      let was = '';
+      for (let i = 0; i < 40; i++) {
+        const it = (await page.run((t: string) => {
+          const all = [...document.querySelectorAll<HTMLElement>('button,[role=tab],[role=option],[role=menuitem],a,summary')].filter((e) => e.getBoundingClientRect().width > 0);
+          const says = (e: HTMLElement) => (e.innerText || e.getAttribute('aria-label') || '').trim();
+          const e = all.find((x) => says(x) === t) ?? all.find((x) => says(x).includes(t));
+          if (!e) return all.map(says).filter(Boolean).join(' | ').slice(0, 800);
+          const r = e.getBoundingClientRect();
+          return [r.x + r.width / 2, r.y + r.height / 2];
+        }, said)) as string | [number, number];
+        if (typeof it !== 'string' && String(it) === was) return s.click(...it);
+        was = String(it);
+        await wait(300);
+      }
+      throw new Error(`There is no "${said}". There is: ${was}`);
     },
     async key(key: string) {
       const code = /^\d$/.test(key) ? `Digit${key}` : /^[a-z]$/.test(key) ? `Key${key.toUpperCase()}` : key;

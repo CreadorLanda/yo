@@ -1,0 +1,139 @@
+---
+description: 'Filtros para fotos, vídeos, lives e chamadas: uma tabela de cores feita em qualquer editor de fotos, uma moldura, ou um pequeno programa que corre na placa gráfica.'
+title: Filtros
+---
+
+# Filtros
+
+Um filtro é uma receita só, que funciona em fotos, em vídeos, em lives e em chamadas. Corre na placa gráfica, não pede nada, e a imagem de ninguém sai do telemóvel.
+
+Há três maneiras de fazer um. A primeira não precisa de código.
+
+<Tabs groupId="filter">
+<TabItem value="lut" label="Cores, com um editor de fotos">
+
+```sh
+npx zwo new filter-lut --name "Fim de tarde"
+```
+
+1. Abre uma foto em qualquer editor que tenha camadas, e cola por cima `tools/neutral.png`. É uma tabela que não muda nada.
+2. Muda a luz e as cores até gostares da foto. O que se faz à foto faz-se à tabela.
+3. Recorta a tabela, 1024 por 32 pontos, e guarda-a em PNG por cima de `look.png`.
+
+Numa tabela só cabem cores: nada de desfocar, nem de grão, nem de cantos escuros. Isso é para um programa.
+
+</TabItem>
+<TabItem value="frame" label="Uma moldura">
+
+```sh
+npx zwo new filter-frame --name "Tecido"
+```
+
+Uma faixa de pano em cima e em baixo, do tamanho certo em qualquer foto. Desenha a tua por cima de `band.png`: repete-se de lado a lado, por isso o fim direito tem de encontrar o esquerdo.
+
+Para uma coisa que fica em cima da imagem tal como é, como uma assinatura, basta um passo:
+
+```json title="filter.json" none="um passo de uma receita"
+{ "picture": "corner.webp", "fit": "contain", "blend": "over" }
+```
+
+</TabItem>
+<TabItem value="shader" label="Um programa">
+
+```sh
+npx zwo new filter-shader --name "Prisma"
+```
+
+`prism.sksl` corre para cada ponto da imagem. Muda um número e guarda: os telemóveis mudam com ele. Quando não compila, ficam com o último que compilou, e dizem a linha.
+
+</TabItem>
+</Tabs>
+
+<Shot name="studio-filter" alt="O Studio com um filtro em dois telemóveis: a mesma foto antes e depois, com um controlo da força dele." />
+
+No Studio vê-lo em imagens de exemplo, ou pela câmara do teu computador. No telemóvel, carrega em **No meu telemóvel**: é aí que se olha para caras.
+
+## A receita
+
+`filter.json` tem os passos, pela ordem em que correm, e o que as pessoas podem mudar:
+
+```json title="filter.json" none="uma receita inteira: os ficheiros dela estão nos modelos"
+{
+  "format": "zwo.filter", "version": 1,
+  "steps": [
+    { "lut": "look.png", "with": { "amount": "$strength" } },
+    { "shader": "grain.sksl", "with": { "much": 0.4 } }
+  ],
+  "controls": [
+    { "id": "strength", "name": { "pt": "Força", "en": "Strength" }, "min": 0, "max": 1, "start": 0.8 }
+  ],
+  "thumbnail": "screens/after.jpg"
+}
+```
+
+| Passo | O que faz | O que recebe |
+|---|---|---|
+| `lut` | uma tabela de cores: 1024 por 32, ou 512 por 512 como noutras apps. PNG, ou WebP sem perdas | `with.amount` |
+| `matrix` | 20 números, 4 linhas de 5: de quanto vermelho, verde, azul e transparência se faz cada cor | `with.amount` |
+| `picture` | uma imagem por cima | `fit`: `cover`, `contain`, `fill`. `blend`: `over`, `multiply`, `screen`, `overlay`, `darken`, `lighten`, `add`. `with.amount` |
+| `shader` | um programa teu | `with`, `images`, `linear` |
+
+`amount` vai de 0 a 1. Um valor que começa por `$` é um controlo: `"$strength"` é onde a pessoa o tiver.
+
+## Um programa
+
+A linguagem é SkSL. É quase GLSL, com uma função que dá a cor do ponto `at`:
+
+```glsl title="grain.sksl" none="um programa para a placa gráfica, que a verificação de um filtro compila"
+uniform shader image;   // tudo o que foi desenhado antes deste passo
+uniform float seed;     // outra em cada foto
+uniform float much;     // de "with", em filter.json
+
+half4 main(float2 at) {
+  half4 c = image.eval(at);
+  float dust = fract(sin(dot(at + seed * 100.0, float2(12.9898, 78.233))) * 43758.5453) - 0.5;
+  return half4(c.rgb + half3(dust * much * 0.2) * c.a, c.a);
+}
+```
+
+| Pode usar | |
+|---|---|
+| `uniform shader image` | a imagem até ali: `image.eval(at)` |
+| `uniform float2 size` | o tamanho da imagem, em pontos |
+| `uniform float time` | segundos. Numa foto, 0 |
+| `uniform float seed` | de 0 a 1, outra em cada foto e em cada vídeo |
+| `uniform float2 touch` | onde está um dedo, de 0 a 1, e -1 enquanto não houver nenhum |
+| `uniform shader paper`, `uniform float2 paperSize` | uma imagem de `images`, pelo nome, e quantos pontos tem |
+
+- **Mede em relação a `size`.** Uma foto tem dez vezes os pontos do visor. Desfocar 8 pontos é muito num e nada no outro: escreve `size.x * 0.01`.
+- **As cores** vão de 0 a 1 e vêm multiplicadas pela transparência. Para somar luz como a luz se soma, diz `"linear": true` no passo.
+- **O que custa é `image.eval`.** O máximo são 64 por cada ponto, em todos os passos juntos.
+
+## Limites
+
+| | |
+|---|---|
+| Passos, e controlos | 8 e 8 |
+| Imagens de um shader | 4, até 2048 pontos de lado |
+| Um shader | 16 KB, com ciclos `for` que acabam num número |
+
+Um telemóvel tem 16 ms para cada imagem. Quando não consegue, a app trabalha numa imagem mais pequena, e se não chegar tira o filtro e di-lo: a chamada continua. O Studio faz o mesmo. `npx zwo check` diz quanto pede o teu.
+
+## Para que seja um bom filtro
+
+- **Primeiro a pele.** Experimenta-o em pele escura e clara, de dia e de noite. Um filtro que só fica bem numa não está acabado.
+- **Deixa escolher quanto.** Um controlo da força, que começa abaixo do máximo.
+- **Não faças ninguém mais magro, mais branco nem outra pessoa.** [As regras](rules.mdx).
+
+## Enviar
+
+Põe uma imagem antes e outra depois em `screens`. [Publicar](publishing.mdx).
+
+```sh
+npx zwo check
+npx zwo submit
+```
+
+O Zwo também tem maneira de fazer um no telemóvel: **Criar**, na fila dos filtros.
+
+**A seguir:** [o Studio](studio.mdx).

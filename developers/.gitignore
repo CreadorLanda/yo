@@ -7,6 +7,8 @@ i18n/pt/docusaurus-plugin-content-docs/current/api/reference.md
 static/openapi/
 static/llms.txt
 static/llms-full.txt
+static/llms-creations.txt
+static/llms-bots.txt
 static/md/
 # The projects that scripts/test-code.ts builds from the pages
 .code/

@@ -1,0 +1,81 @@
+---
+description: 'Cores, formas, imagens, letras e ícones para a app toda, pintados no Studio, com todas as cores e todas as formas que há.'
+title: Temas
+---
+
+# Temas
+
+Um tema muda o aspeto da app inteira para quem o escolhe: as cores, a forma dos balões, o que está por trás das conversas, as letras, os ícones. Não corre nada e não pede nada, por isso é o caminho mais curto para a galeria.
+
+```sh
+npx zwo new theme --name "Floresta"
+```
+
+<Shot name="studio-theme" alt="O Studio com um tema verde: uma conversa, a lista de conversas e as definições, lado a lado, todas com ele. À direita estão as cores, cada uma com o seu nome, e um aviso do que mal se lê." />
+
+## Pinta-o
+
+Nos telemóveis estão uma conversa, a lista de conversas e as definições, com o teu tema vestido. Ao lado estão **Cores** e **Formas**.
+
+1. Carrega em **I**, e toca no telemóvel naquilo que queres mudar. A cor dele abre-se ao lado.
+2. Escolhe outra. Os telemóveis mudam enquanto arrastas.
+3. Faz o mesmo no escuro: **D**. Um tema tem dois, e as pessoas usam ambos.
+
+Cada mudança vai para o teu ficheiro, `resources/theme.yo.json`, e só para lá. **Ctrl Z** desfaz.
+
+**Mal se lê.** Quando há palavras que mal se leem sobre o que têm por trás, o Studio di-lo, com a cor mais próxima que se lê: **Corrigir**. Abaixo de 3 para 1, uma pessoa da equipa olha para isso, e 4,5 para 1 é o que quase todos os olhos precisam.
+
+## Imagens
+
+Põe uma imagem em `resources/`, e podes escolhê-la em **Imagem de fundo**, uma para o claro e outra para o escuro. WebP, 1080 por 2340, menos de 300 KB. Fica por trás da conversa toda, por isso o que é calmo funciona melhor do que o que é bonito.
+
+**Ícones**: há onze sítios que podem ter uma imagem tua no lugar do ícone: chats, stories, discover, activity, search, calls, settings, send, attach, camera, mic. Quadradas, PNG ou WebP, sem nada por trás. Ficam com a cor do tema.
+
+## O ficheiro
+
+```json title="resources/theme.yo.json" none="um bocado do ficheiro"
+{
+  "format": "yo.design", "version": 1,
+  "theme": {
+    "name": "Floresta", "category": "nature",
+    "tokens": { "light": { "primary": "#0B6B4F" }, "dark": { "primary": "#35B98A" } },
+    "chat": { "light": { "bubbleMine": "#0B6B4F" }, "dark": { "bubbleMine": "#1B6B50" } },
+    "layout": { "bubbleShape": "tail", "bubbleRadius": 20 },
+    "icons": {}
+  }
+}
+```
+
+Uma cor é `#5B3DF5`, ou `rgba(91, 61, 245, 0.5)`. O que não disseres fica como está na app.
+
+### Cores
+
+{/* made: colours. Change it in the code, and run "bun run gen:made". */}
+{/* made ends */}
+
+### Formas
+
+{/* made: shapes. Change it in the code, and run "bun run gen:made". */}
+{/* made ends */}
+
+## Para que seja um bom tema
+
+- **Uma cor, e as vizinhas dela.** Escolhe a principal, e tira dela os fundos, quase brancos e quase pretos. Três cores fortes cansam num dia.
+- **O teu balão é o que mais se vê.** Começa por aí.
+- **As horas e as segundas linhas são discretas, e mesmo assim leem-se.**
+- **Usa-o tu durante dois dias** antes de o enviares. O que te cansar a ti cansa os outros.
+
+## Feito no telemóvel
+
+O Zwo tem o seu editor de temas, em **Definições**. O que lá fazes publica-se dali, sem computador. O ficheiro é o mesmo: exporta-o, e continua no Studio.
+
+## Enviar
+
+Precisa de um nome, uma frase e um ícone, e umas imagens dele em `screens` ajudam as pessoas a escolher. [Publicar](publishing.mdx).
+
+```sh
+npx zwo check
+npx zwo submit
+```
+
+**A seguir:** [filtros](filters.mdx).

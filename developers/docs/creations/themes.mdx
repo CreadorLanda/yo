@@ -1,0 +1,81 @@
+---
+description: 'Colours, shapes, pictures, letters and icons for the whole app, painted in the Studio, with every colour and every shape that there is.'
+title: Themes
+---
+
+# Themes
+
+A theme changes how the whole app looks for whoever chooses it: the colours, the shape of the bubbles, what is behind the chats, the letters, the icons. It runs nothing and asks for nothing, so it is the shortest way into the gallery.
+
+```sh
+npx zwo new theme --name "Forest"
+```
+
+<Shot name="studio-theme" alt="The Studio with a green theme: a chat, the list of chats and the settings, side by side, all in it. On the right are the colours, each with its name, and a warning of what is hard to read." />
+
+## Paint it
+
+On the phones are a chat, the list of chats and the settings, wearing your theme. At the side are **Colours** and **Shapes**.
+
+1. Press **I**, and touch on the phone what you want to change. Its colour opens at the side.
+2. Choose another. The phones change while you drag.
+3. Do the same in the dark: **D**. A theme has two, and people use both.
+
+Each change goes into your file, `resources/theme.yo.json`, and only there. **Ctrl Z** takes it back.
+
+**Hard to read.** When some words can hardly be read over what is behind them, the Studio says so, with the nearest colour that can: **Fix**. Below 3 to 1 a person of the team looks at it, and 4.5 to 1 is what most eyes need.
+
+## Pictures
+
+Put a picture in `resources/`, and it can be chosen in **Picture behind**, one for the light and another for the dark. WebP, 1080 by 2340, less than 300 KB. It is behind the whole chat, so what is quiet works better than what is pretty.
+
+**Icons**: eleven places can have a picture of yours in place of the icon: chats, stories, discover, activity, search, calls, settings, send, attach, camera, mic. Square, PNG or WebP, with nothing behind them. They take the colour of the theme.
+
+## The file
+
+```json title="resources/theme.yo.json" none="a piece of the file"
+{
+  "format": "yo.design", "version": 1,
+  "theme": {
+    "name": "Forest", "category": "nature",
+    "tokens": { "light": { "primary": "#0B6B4F" }, "dark": { "primary": "#35B98A" } },
+    "chat": { "light": { "bubbleMine": "#0B6B4F" }, "dark": { "bubbleMine": "#1B6B50" } },
+    "layout": { "bubbleShape": "tail", "bubbleRadius": 20 },
+    "icons": {}
+  }
+}
+```
+
+A colour is `#5B3DF5`, or `rgba(91, 61, 245, 0.5)`. What you leave out stays as it is in the app.
+
+### Colours
+
+{/* made: colours. Change it in the code, and run "bun run gen:made". */}
+{/* made ends */}
+
+### Shapes
+
+{/* made: shapes. Change it in the code, and run "bun run gen:made". */}
+{/* made ends */}
+
+## So that it is a good one
+
+- **One colour, and its neighbours.** Choose the main one, and take the grounds from it, almost white and almost black. Three strong colours tire in a day.
+- **Your bubble is what is seen most.** Begin there.
+- **Times and second lines are quiet, and still readable.**
+- **Use it yourself for two days** before you send it. What tires you will tire others.
+
+## Made on the phone
+
+Zwo has its own editor of themes, in **Settings**. What you make there can be published from there, with no computer. The file is the same: export it, and go on in the Studio.
+
+## Send it
+
+It needs a name, a sentence and an icon, and pictures of it in `screens` help people choose. [Publish](publishing.mdx).
+
+```sh
+npx zwo check
+npx zwo submit
+```
+
+**Next:** [filters](filters.mdx).
