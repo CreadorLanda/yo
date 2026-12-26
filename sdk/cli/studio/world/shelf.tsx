@@ -5,7 +5,7 @@ import { find, GROUPS } from '../../src/world/shelf.ts';
 import { Icon } from '../icon.tsx';
 import { use } from '../store.ts';
 import type { Hand } from './hand.ts';
-import { pictureOf, pictures, wantAll } from './pictures.ts';
+import { pictureOf, pictures } from './pictures.ts';
 import { allPieces, now, ownModels, say, work } from './work.ts';
 import { useWorldWords } from './words.ts';
 
@@ -27,7 +27,6 @@ export function Shelf({ hand }: { hand: React.RefObject<Hand | null> }) {
     return tab === 'mine' ? mine : Object.values(pieces).filter((p) => p.group === tab && !p.model);
   }, [pieces, looked, tab, own]);
   const mine = Object.values(pieces).some((p) => p.model);
-  useEffect(() => wantAll(Object.values(allPieces())), []);
   useEffect(() => {
     box.current?.scrollTo({ top: 0 });
   }, [tab, looked]);
@@ -87,17 +86,9 @@ const Tile = memo(function Tile({ piece, name, hand }: { piece: Piece; name: str
   const w = useWorldWords();
   use(pictures, (p) => p.n);
   const armed = use(work, (s) => s.armed === piece.id);
-  const at = useRef<HTMLButtonElement>(null);
-  const [seen, setSeen] = useState(false);
-  useEffect(() => {
-    const look = new IntersectionObserver(([e]) => e.isIntersecting && setSeen(true), { rootMargin: '120px' });
-    look.observe(at.current!);
-    return () => look.disconnect();
-  }, []);
-  const src = seen ? pictureOf(piece) : null;
+  const picture = pictureOf(piece);
   return (
     <button
-      ref={at}
       type="button"
       className="w-tile"
       aria-pressed={armed}
@@ -106,7 +97,7 @@ const Tile = memo(function Tile({ piece, name, hand }: { piece: Piece; name: str
       onPointerDown={(e) => e.button === 0 && hand.current?.pull(e, piece.id)}
       onClick={() => arm(piece.id)}
     >
-      <span>{src ? <img src={src} alt="" draggable={false} /> : piece.model ? <Icon name="cube" size={26} /> : null}</span>
+      <span>{picture ? <i style={picture} /> : piece.model ? <Icon name="cube" size={26} /> : null}</span>
       {name}
     </button>
   );

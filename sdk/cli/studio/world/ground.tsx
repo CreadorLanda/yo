@@ -13,7 +13,7 @@ import { Slide } from './num.tsx';
 import { now, say, work, type Brush } from './work.ts';
 import { useWorldWords } from './words.ts';
 
-const ICONS: Record<(typeof TOOLS)[number], IconName> = { up: 'raise', down: 'lower', smooth: 'calm', flat: 'remove', ramp: 'ramp', rough: 'pulse' };
+const ICONS: Record<(typeof TOOLS)[number], IconName> = { up: 'raise', down: 'lower', smooth: 'wave', flat: 'remove', ramp: 'ramp', rough: 'pulse' };
 const css = (lab: Lab) => {
   const [r, g, b] = linear(lab).map((v) => Math.round(255 * (v < 0.0031308 ? v * 12.92 : 1.055 * Math.max(0, v) ** (1 / 2.4) - 0.055)));
   return `rgb(${r},${g},${b})`;

@@ -14,6 +14,7 @@ const FILES: Record<string, [file: string, kind: string]> = {
   '/studio.css': ['studio.css', 'text/css; charset=utf-8'],
   '/world.js': ['world.js', 'text/javascript; charset=utf-8'],
   '/world.css': ['world.css', 'text/css; charset=utf-8'],
+  '/pieces.webp': ['pieces.webp', 'image/webp'],
 };
 /** What more than one of those scripts has in common. */
 const PART = /^\/(part-[A-Z0-9]{4,16}\.js)$/;

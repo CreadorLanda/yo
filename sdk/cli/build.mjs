@@ -6,15 +6,15 @@
  *
  *   node build.mjs            once
  *   node build.mjs --watch    again on each change
+ *   node build.mjs --pages    only the pages of the Studio, over what is there, for whoever works on them
  *   node build.mjs --size     what each piece weighs, and fails when one is too heavy
  */
 import * as esbuild from 'esbuild';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { modPhone, modPhoneFiles } from './studio/mod-phone/build.mjs';
-import { createHash } from 'node:crypto';
 import { typefaces } from './studio/type.mjs';
 
 const here = import.meta.dirname;
@@ -25,27 +25,13 @@ const watching = process.argv.includes('--watch');
 
 /** The kit of worlds, with three.js and whatever else it stands on, is in its own folder and is the same for whoever asks. */
 const world = path.join(here, '../world');
-const kit = {
+export const kit = {
   name: 'kit',
   setup(build) {
     build.onResolve({ filter: /^three(\/|$)/ }, ({ path: at, kind, pluginData }) => (pluginData === 'kit' ? undefined : build.resolve(at, { resolveDir: world, kind, pluginData: 'kit' })));
     build.onResolve({ filter: /^@zwosocial\/games$/ }, () => ({ path: path.join(here, '../games/src/index.ts') }));
   },
 };
-/** Another one when any piece of the kit may look different, for the pictures of them that a browser keeps. */
-function kitNow() {
-  const sum = createHash('sha256');
-  const look = (dir) => {
-    for (const it of readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
-      const full = path.join(dir, it.name);
-      if (it.isDirectory()) look(full);
-      else sum.update(it.name).update(readFileSync(full));
-    }
-  };
-  for (const part of ['src/pieces', 'src/seen']) look(path.join(world, part));
-  return sum.update(readFileSync(path.join(world, 'src/clay.ts'))).digest('hex').slice(0, 12);
-}
-
 /** In kilobytes: the command as it is, and the Studio as a browser gets it from any server, compressed. */
 const MOST = { 'zwo.mjs': [900, 'plain'], 'studio/studio.js': [220, 'gzip'], 'studio/world.js': [900, 'gzip'], 'studio/studio.css': [16, 'gzip'], 'studio/world.css': [8, 'gzip'], 'within.js': [6, 'plain'] };
 
@@ -92,7 +78,7 @@ const builds = [
     minify: !watching,
     sourcemap: watching ? 'inline' : false,
     target: ['chrome100', 'firefox110', 'safari16'],
-    define: { 'process.env.NODE_ENV': watching ? '"development"' : '"production"', KIT: JSON.stringify(kitNow()) },
+    define: { 'process.env.NODE_ENV': watching ? '"development"' : '"production"' },
     external: ['/type/*'],
     plugins: [app, kit],
     // The settings of the app's own TypeScript come from a package that only it has installed.
@@ -109,12 +95,13 @@ function copyWhatIsNotOurs() {
   cpSync(path.join(here, 'test.d.ts'), path.join(dist, 'test.d.ts'));
   modPhoneFiles(path.join(dist, 'studio'));
   cpSync(path.join(here, 'studio/index.html'), path.join(dist, 'studio/index.html'));
+  cpSync(path.join(here, 'studio/world/pieces.webp'), path.join(dist, 'studio/pieces.webp'));
   return typefaces(path.join(dist, 'studio'));
 }
 
 /** The SDKs go along, so that a game that was just made runs before anything is downloaded (src/carried.ts). */
 function carrySdks() {
-  for (const name of ['games', 'mod']) {
+  for (const name of ['games', 'mod', 'world']) {
     const from = path.join(here, '..', name);
     if (!existsSync(path.join(from, 'package.json'))) continue;
     const { scripts, files = ['dist'] } = JSON.parse(readFileSync(path.join(from, 'package.json'), 'utf8'));
@@ -160,6 +147,13 @@ if (process.argv.includes('--size')) {
     console.log(`${over ? '✕' : ' '} ${name.padEnd(18)} ${kb.toFixed(0).padStart(5)} KB of ${most} ${how === 'gzip' ? 'compressed' : ''}`);
   }
   process.exit(heavy ? 1 : 0);
+}
+
+if (process.argv.includes('--pages')) {
+  const pages = builds.filter((b) => b.outdir === 'dist/studio' && 'studio' in b.entryPoints);
+  await Promise.all(pages.map((b) => esbuild.build({ ...b, logLevel: 'warning' })));
+  cpSync(path.join(here, 'studio/world/pieces.webp'), path.join(dist, 'studio/pieces.webp'));
+  process.exit(0);
 }
 
 rmSync(dist, { recursive: true, force: true });

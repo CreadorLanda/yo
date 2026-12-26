@@ -116,7 +116,7 @@ function Inside({ all }: { all: readonly Thing[] }) {
   return (
     <>
       <header>
-        <span className="w-face">{face ? <img src={face} alt="" /> : <Icon name="cube" size={20} />}</span>
+        <span className="w-face">{face ? <i style={face} /> : <Icon name="cube" size={20} />}</span>
         <h2>
           {same ? (piece ? say(piece.name) : first.piece) : w.chosen(all.length)}
           {same && all.length > 1 ? <small>{w.chosen(all.length)}</small> : null}
@@ -305,7 +305,7 @@ function Write({ value, most, label, hint, onWrite }: { value: string; most: num
       placeholder={hint}
       maxLength={most}
       value={at}
-      size={Math.min(26, Math.max(4, (at || hint || '').length))}
+      size={Math.min(20, Math.max(4, (at || hint || '').length))}
       onChange={(e) => setAt(e.currentTarget.value)}
       onKeyDown={(e) => {
         e.stopPropagation();

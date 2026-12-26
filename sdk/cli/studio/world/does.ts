@@ -70,7 +70,7 @@ export function step(by: 1 | -1): void {
 }
 export function goTo(ids: Iterable<string>): void {
   const it = now().view.round(ids);
-  if (it) now().view.eye.look(it.middle, Math.max(2.2, it.r * 1.15));
+  if (it) now().view.eye.look(it.middle, Math.max(2.4, it.r * 1.5));
 }
 export function seeAll(): void {
   const { middle, r } = now().view.whole();

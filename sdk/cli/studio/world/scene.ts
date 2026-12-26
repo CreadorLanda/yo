@@ -140,6 +140,7 @@ export class World3 {
   /** The light, the ground and the air of this world, for somebody who plays in it for a moment. */
   lend(): Lent {
     this.lentOut = true;
+    this.clear(0);
     return { light: this.light, ground: this.ground, air: this.air };
   }
   back() {
@@ -356,7 +357,7 @@ export class World3 {
   }
   whole(): { middle: Vector3; r: number } {
     const { land } = this.doc;
-    if (land) return { middle: new Vector3(0, 0, 0), r: land.side * 0.46 };
+    if (land) return { middle: new Vector3(0, 0, 0), r: land.side * 0.36 };
     return this.round(this.shown.keys()) ?? { middle: new Vector3(), r: 12 };
   }
 
@@ -407,6 +408,7 @@ export class World3 {
     this.live(now);
     const { camera } = eye;
     const around = W.copy(eye.focus);
+    this.clear(eye.far);
     this.light.update(t, around, camera);
     for (const b of this.bodies) b.body.show(b.now);
     this.people.update(t, dt, camera);
@@ -422,6 +424,17 @@ export class World3 {
       this.detail();
       this.size(this.wide, this.high);
     }
+  }
+  /**
+   * Whoever plays is never further from things than the haze begins. Whoever builds holds the whole world in their hands, and would
+   * see it through all of that air: so it begins a little behind what is looked at, and from near it is where the phone has it.
+   */
+  private clear(far: number) {
+    const [from, over] = this.light.is.haze;
+    const haze = this.light.shared.uHaze.value as { x: number; y: number };
+    const past = Math.max(0, far - 24);
+    haze.x = from + past * 1.15;
+    haze.y = over + past * 0.8;
   }
   /** Something is in somebody's hand now, and nothing settles until it is let go. */
   held = false;

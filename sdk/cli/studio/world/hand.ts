@@ -110,6 +110,7 @@ export class Hand {
   private down(e: PointerEvent) {
     if (work.get().playing || !work.get().file) return;
     (document.activeElement as HTMLElement | null)?.blur?.();
+    this.canvas.removeAttribute('data-keys');
     this.canvas.focus({ preventScroll: true });
     if (this.going) return;
     const { x, y } = this.place(e);
@@ -365,6 +366,8 @@ export class Hand {
       if (!more) doc.choose([id]);
     });
     view.land(id);
+    // From here on the keys are for what was put down, and not for the shelf.
+    this.canvas.focus({ preventScroll: true });
     if (!more) {
       work.set({ armed: null });
       view.carry(null);

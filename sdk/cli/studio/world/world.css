@@ -3,14 +3,14 @@
 .world h2, .world h3 { margin: 0; }
 .w-room { position: absolute; inset: 0; outline: none; touch-action: none; }
 .w-room canvas { display: block; width: 100%; height: 100%; }
-.w-room:focus-visible::after { content: ''; position: absolute; inset: 3px; border-radius: 6px; border: 2px solid var(--main); pointer-events: none; }
+.w-room[data-keys]:focus-visible::after { content: ''; position: absolute; inset: 3px; border-radius: 6px; border: 2px solid var(--main); pointer-events: none; }
 .w-drawer, .w-strip, .w-card .w-inner, .w-tells ul, .w-broken { background: var(--panel); box-shadow: 0 0 0 1px var(--line), 0 10px 30px -10px rgb(0 0 0 / 0.28); }
 
 /* The shelf, the clay and the air */
 .w-drawer { position: absolute; left: 12px; top: 12px; bottom: 12px; width: 244px; border-radius: var(--r-xl); display: flex; flex-direction: column; overflow: hidden; animation: w-left 0.32s var(--settle); }
 @keyframes w-left { from { opacity: 0; transform: translateX(-14px); } }
-.w-modes { flex: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; margin: 8px 8px 0; padding: 3px; border-radius: 13px; background: var(--well); }
-.w-modes button { height: 32px; border-radius: 10px; display: flex; align-items: center; justify-content: center; gap: 6px; font-weight: 500; color: var(--soft); transition: color 0.12s, background-color 0.16s; }
+.w-modes { flex: none; display: flex; gap: 2px; margin: 8px 8px 0; padding: 3px; border-radius: 13px; background: var(--well); }
+.w-modes button { flex: 1 1 auto; height: 32px; border-radius: 10px; display: flex; align-items: center; justify-content: center; gap: 6px; font-weight: 500; color: var(--soft); transition: color 0.12s, background-color 0.16s; }
 .w-modes button:hover { color: var(--text); }
 .w-modes button[aria-selected='true'] { background: var(--raised); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); }
 .w-search { flex: none; display: flex; align-items: center; gap: 8px; margin: 8px 8px 0; padding: 0 11px; height: 36px; border-radius: var(--r-md); background: var(--well); color: var(--soft); }
@@ -18,16 +18,16 @@
 .w-search input { flex: 1; min-width: 0; border: 0; background: none; color: var(--text); user-select: text; appearance: none; }
 .w-search input:focus-visible { outline: none; }
 .w-search input::placeholder { color: var(--soft); }
-.w-groups { flex: none; display: flex; flex-wrap: wrap; gap: 2px; padding: 8px 8px 2px; }
-.w-groups button { height: 26px; padding: 0 9px; border-radius: 999px; color: var(--soft); font-weight: 500; }
+.w-groups { flex: none; display: flex; flex-wrap: wrap; gap: 1px; padding: 7px 8px 2px; }
+.w-groups button { height: 25px; padding: 0 7.5px; font-size: 12.5px; border-radius: 999px; color: var(--soft); font-weight: 500; }
 .w-groups button:hover { background: var(--hover); color: var(--text); }
 .w-groups button[aria-selected='true'] { background: var(--tint); color: var(--main-ink); font-weight: 600; }
 .w-pieces { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: thin; display: grid; grid-template-columns: repeat(3, 1fr); align-content: start; gap: 2px; padding: 4px 8px 14px; }
 .w-tile { min-width: 0; padding: 4px 3px 7px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 11px; line-height: 14px; text-align: center; color: var(--soft); touch-action: none; transition: background-color 0.12s, transform 0.16s var(--settle); overflow-wrap: anywhere; }
 .w-tile > span { width: 66px; height: 62px; display: grid; place-items: center; }
-.w-tile img { width: 66px; height: 66px; object-fit: contain; animation: tip 0.2s ease-out; pointer-events: none; }
+.w-tile i { width: 66px; height: 66px; margin: -2px 0; animation: tip 0.2s ease-out; pointer-events: none; transition: transform 0.2s var(--settle); }
 .w-tile:hover { background: var(--hover); color: var(--text); }
-.w-tile:hover img { transform: translateY(-2px); transition: transform 0.2s var(--settle); }
+.w-tile:hover i { transform: translateY(-2px) scale(1.05); }
 .w-tile:active { transform: scale(0.96); }
 .w-tile[aria-pressed='true'] { background: var(--tint); color: var(--main-ink); font-weight: 600; }
 .w-none { grid-column: 1 / -1; padding: 18px 10px; color: var(--soft); display: grid; gap: 4px; }
@@ -107,7 +107,7 @@
 .w-inner { border-radius: var(--r-lg); padding: 10px 12px 10px; display: grid; gap: 8px; max-height: min(520px, calc(100vh - 190px)); overflow: hidden auto; scrollbar-width: thin; transform-origin: var(--from, 0%) 42%; animation: comes 0.2s var(--settle); }
 .w-inner header { display: flex; align-items: center; gap: 0; }
 .w-face { flex: none; width: 38px; height: 38px; margin: -2px 8px -2px -2px; border-radius: 11px; background: var(--well); display: grid; place-items: center; color: var(--soft); }
-.w-face img { width: 36px; height: 36px; object-fit: contain; }
+.w-face i { width: 36px; height: 36px; }
 .w-inner h2 { flex: 1; min-width: 0; font-size: 14px; line-height: 18px; font-weight: 600; letter-spacing: -0.1px; overflow-wrap: anywhere; }
 .w-inner h2 small { display: block; font-size: 12px; line-height: 15px; font-weight: 400; color: var(--soft); }
 .w-inner header .tool.only { width: 28px; height: 28px; }

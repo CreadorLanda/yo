@@ -133,6 +133,8 @@ export default function World() {
       }
       const writing = (e.target as HTMLElement).closest?.('input:not([type=checkbox], [type=range], [type=color]), textarea');
       if (writing) return;
+      // Whoever goes about with Tab sees where they are. Nobody else needs a line around the whole world.
+      if (e.key === 'Tab') room.current?.setAttribute('data-keys', '');
       if (press(e, hand.current, canvas.current!)) {
         e.preventDefault();
         e.stopImmediatePropagation();

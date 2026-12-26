@@ -146,6 +146,7 @@ export const DRAWN = {
     '<path d="M400 320c0 88.37-55.63 144-144 144s-144-55.63-144-144c0-94.83 103.23-222.85 134.89-259.88a12 12 0 0118.23 0C296.77 97.15 400 225.17 400 320z"/><path d="M344 328a72 72 0 01-72 72"/>',
   dice:
     '<path d="M448 341.37V170.61A32 32 0 00432.11 143l-152-88.46a47.94 47.94 0 00-48.24 0L79.89 143A32 32 0 0064 170.61v170.76A32 32 0 0079.89 369l152 88.46a48 48 0 0048.24 0l152-88.46A32 32 0 00448 341.37z"/><path d="M69 153.99l187 110 187-110M256 463.99v-200"/><ellipse cx="256" cy="152" rx="24" ry="16" fill="currentColor" stroke="none"/><ellipse cx="208" cy="296" rx="16" ry="24" fill="currentColor" stroke="none"/><ellipse cx="112" cy="328" rx="16" ry="24" fill="currentColor" stroke="none"/><ellipse cx="304" cy="296" rx="16" ry="24" fill="currentColor" stroke="none"/><ellipse cx="400" cy="240" rx="16" ry="24" fill="currentColor" stroke="none"/><ellipse cx="304" cy="384" rx="16" ry="24" fill="currentColor" stroke="none"/><ellipse cx="400" cy="328" rx="16" ry="24" fill="currentColor" stroke="none"/>',
+  wave: '<path d="M40 300c48-92 96-92 144 0s96 92 144 0 96-92 144 0"/><path d="M40 180c48-92 96-92 144 0s96 92 144 0 96-92 144 0" opacity=".4"/>',
   leaf:
     '<path d="M321.89 171.42C233 114 141 155.22 56 65.22c-19.8-21-8.3 235.5 98.1 332.7 77.79 71 197.9 63.08 238.4-5.92s18.28-163.17-70.61-220.58zM173 253c86 81 175 129 292 147"/>',
   ramp:

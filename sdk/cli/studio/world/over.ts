@@ -413,11 +413,13 @@ export class Over {
       .slice(0, 9);
     for (const { o } of near) {
       const other = topOf(space, o);
-      if (!other || other.middle[1] - (space.height(o.at[0], o.at[2]) ?? -Infinity) < 0.5) continue;
+      const ground = space.height(o.at[0], o.at[2]) ?? -Infinity;
+      // What stands on the ground and is no higher than a jump is got to from there, and nobody asks.
+      if (!other || (other.middle[1] - ground < PACE.jump && o.at[1] - ground < 0.35)) continue;
       const up = other.middle[1] >= top.middle[1];
       const it = up ? hop(space, t, o, top, other) : hop(space, o, t, other, top);
       // Two that touch are walked over, and what is far too high was never meant.
-      if (!it || hypot(it.to[0] - it.from[0], it.to[2] - it.from[2]) < 0.4 || it.up > 3 || it.far > 5) continue;
+      if (!it || hypot(it.to[0] - it.from[0], it.to[2] - it.from[2]) < 0.4 || it.up > 2.5 || it.far > 3.5) continue;
       this.jumps.near.push({ it, good: isThere(it), high: up ? top.high : other.high });
       if (this.jumps.near.length === NEAR) break;
     }
