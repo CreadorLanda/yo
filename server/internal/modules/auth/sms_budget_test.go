@@ -28,7 +28,7 @@ func budgetService(t *testing.T) (*Service, *redis.Client) {
 	client := redis.NewClient(opt)
 	t.Cleanup(func() { client.Close() })
 	client.FlushDB(context.Background())
-	return &Service{rdb: client, cfg: config.JWTConfig{OTPPepper: "p"}, allowDevCodes: true}, client
+	return &Service{rdb: client, cfg: config.JWTConfig{OTPPepper: "p"}, allowDevCodes: func() bool { return true }}, client
 }
 
 // One address walking many numbers passes every per-number limit; only the

@@ -29,7 +29,7 @@ func TestProdConfigDoesNotReturnDevCode(t *testing.T) {
 	}}
 	// Delivery still needs a code path so /auth/start can succeed; the
 	// controller must refuse to echo it when Env is not dev.
-	svc := NewService(NewRepository(pool), rdb, cfg.JWT).WithDevVerificationCodes(true)
+	svc := NewService(NewRepository(pool), rdb, cfg.JWT).WithDevVerificationCodes(func() bool { return true })
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	Register(router.Group("/api"), NewController(svc, cfg))
