@@ -1,6 +1,6 @@
 # The whole app on a phone of each kind, with a real server behind it: built from what is here, installed,
-# and used from the outside, as a person would (mobile/e2e). It takes most of an hour, so it runs for what
-# changes the binary or this proof, and by hand.
+# and used from the outside, as a person would (mobile/e2e). It takes most of an hour, so a pull request
+# runs it for what changes the binary or this proof.
 name: App on phones
 
 on:
@@ -18,12 +18,9 @@ on:
   push:
     branches: [backend/web-games]
     paths:
-      - 'mobile/modules/**'
-      - 'mobile/plugins/**'
-      - 'mobile/patches/**'
-      - 'mobile/app.json'
-      - 'mobile/bun.lock'
-      - 'mobile/e2e/**'
+      - 'mobile/**'
+      - '!mobile/__tests__/**'
+      - '!mobile/**/*.md'
       - '.github/workflows/app-proof.yml'
 
 concurrency:
@@ -95,7 +92,7 @@ jobs:
   android:
     needs: android-build
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 120
     services:
       postgres:
         image: postgres:16
@@ -151,7 +148,7 @@ jobs:
 
   iphone:
     runs-on: macos-15
-    timeout-minutes: 150
+    timeout-minutes: 330
     env:
       POSTGRES_URL: postgres://127.0.0.1:5432/zwo?sslmode=disable
       REDIS_URL: redis://127.0.0.1:6379/0

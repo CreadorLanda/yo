@@ -85,10 +85,9 @@ test('who comes when somebody is on their way sees it from above, reads when the
 test('the river takes nobody out: it throws them back to the last torch that burns', async () => {
   const { phones: [yara], wait, close } = await play(MAIN, ['Yara']);
   await wait(4);
-  yara.push(0);
+  // In the middle of the river, and not over the edge: on some ways there is a stone there, and hands that hold on to it.
+  yara.me.put([0, 0, 0]);
   await wait(4);
-  yara.stop();
-  await wait(3);
   expect(near(yara.at, ledge(0))).toBeLessThan(4);
   // When the water is over the first torches, to the lowest one above it.
   await wait(60);

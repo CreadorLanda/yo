@@ -131,11 +131,20 @@ export class Shape {
     const { p, i } = this;
     const n = new Float32Array(p.length);
     for (let k = 0; k < i.length; k += 3) {
-      const [a, b, c] = [i[k] * 3, i[k + 1] * 3, i[k + 2] * 3];
-      const [ux, uy, uz] = [p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]];
-      const [vx, vy, vz] = [p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]];
-      const [x, y, z] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
-      for (const o of [a, b, c]) {
+      const a = i[k] * 3;
+      const b = i[k + 1] * 3;
+      const c = i[k + 2] * 3;
+      const ux = p[b] - p[a];
+      const uy = p[b + 1] - p[a + 1];
+      const uz = p[b + 2] - p[a + 2];
+      const vx = p[c] - p[a];
+      const vy = p[c + 1] - p[a + 1];
+      const vz = p[c + 2] - p[a + 2];
+      const x = uy * vz - uz * vy;
+      const y = uz * vx - ux * vz;
+      const z = ux * vy - uy * vx;
+      for (let e = 0; e < 3; e++) {
+        const o = i[k + e] * 3;
         n[o] += x;
         n[o + 1] += y;
         n[o + 2] += z;
@@ -414,8 +423,16 @@ export const hang = (a: V3, b: V3, sag: number, many = 10): V3[] =>
   });
 export const line3 = (points: readonly V3[], many: number): V3[] => curve(points, many);
 
+const BALLS = new Map<number, { p: number[]; i: number[] }>();
 /** A ball, or an egg. Its triangles are all about the same, so it can be pushed into any shape. */
 export function ball(r: number | V3, fine = 3): Shape {
+  const one = BALLS.get(fine) ?? round1(fine);
+  BALLS.set(fine, one);
+  const [rx, ry, rz] = typeof r === 'number' ? [r, r, r] : r;
+  return new Shape(one.p.map((v, k) => v * (k % 3 === 0 ? rx : k % 3 === 1 ? ry : rz)), one.i.slice());
+}
+/** The ball of size 1, of which all the others are made. */
+function round1(fine: number): { p: number[]; i: number[] } {
   const t = (1 + sqrt(5)) / 2;
   const v: V3[] = [
     [-1, t, 0],
@@ -435,14 +452,13 @@ export function ball(r: number | V3, fine = 3): Shape {
   const p: number[] = [];
   const i: number[] = [];
   const seen = new Map<string, number>();
-  const [rx, ry, rz] = typeof r === 'number' ? [r, r, r] : r;
   const put = (x: number, y: number, z: number) => {
     const l = hypot(x, y, z);
     const k = `${(x / l).toFixed(4)},${(y / l).toFixed(4)},${(z / l).toFixed(4)}`;
     let at = seen.get(k);
     if (at === undefined) {
       at = p.length / 3;
-      p.push((x / l) * rx, (y / l) * ry, (z / l) * rz);
+      p.push(x / l, y / l, z / l);
       seen.set(k, at);
     }
     return at;
@@ -460,7 +476,7 @@ export function ball(r: number | V3, fine = 3): Shape {
         if (n + m + 1 < fine) i.push(at(m + 1, n), at(m + 1, n + 1), at(m, n + 1));
       }
   }
-  return new Shape(p, i);
+  return { p, i };
 }
 
 /** A ring: how wide, how thick. */
@@ -682,39 +698,50 @@ export function openness(shapes: readonly Shape[], N: number, stands: boolean): 
   const M = N + 3;
   const full = new Uint8Array(M * M * M);
   const index = (x: number, y: number, z: number) => {
-    const [i, j, k] = [floor((x - lo[0]) / cell) + 1, floor((y - lo[1]) / cell) + 1, floor((z - lo[2]) / cell) + 1];
+    const i = floor((x - lo[0]) / cell) + 1;
+    const j = floor((y - lo[1]) / cell) + 1;
+    const k = floor((z - lo[2]) / cell) + 1;
     return i < 0 || j < 0 || k < 0 || i >= M || j >= M || k >= M ? -1 : (k * M + j) * M + i;
   };
   for (const { p, i } of shapes)
     for (let t = 0; t < i.length; t += 3) {
-      const [a, b, c] = [i[t] * 3, i[t + 1] * 3, i[t + 2] * 3];
-      const side = (u: number, v: number) => hypot(p[u] - p[v], p[u + 1] - p[v + 1], p[u + 2] - p[v + 2]);
-      const n = min(24, max(1, Math.ceil((max(side(a, b), side(b, c), side(c, a)) / cell) * 1.3)));
+      const a = i[t] * 3;
+      const b = i[t + 1] * 3;
+      const c = i[t + 2] * 3;
+      const [ax, ay, az] = [p[a], p[a + 1], p[a + 2]];
+      const [bx, by, bz] = [p[b] - ax, p[b + 1] - ay, p[b + 2] - az];
+      const [cx, cy, cz] = [p[c] - ax, p[c + 1] - ay, p[c + 2] - az];
+      const longest = max(hypot(ax - p[b], ay - p[b + 1], az - p[b + 2]), hypot(p[b] - p[c], p[b + 1] - p[c + 1], p[b + 2] - p[c + 2]), hypot(p[c] - ax, p[c + 1] - ay, p[c + 2] - az));
+      const n = min(24, max(1, Math.ceil((longest / cell) * 1.3)));
       for (let u = 0; u <= n; u++)
         for (let v = 0; v <= n - u; v++) {
-          const [f, g] = [u / n, v / n];
-          const at = (o: number) => p[a + o] + (p[b + o] - p[a + o]) * f + (p[c + o] - p[a + o]) * g;
-          const q = index(at(0), at(1), at(2));
+          const f = u / n;
+          const g = v / n;
+          const q = index(ax + bx * f + cx * g, ay + by * f + cy * g, az + bz * f + cz * g);
           if (q >= 0) full[q] = 1;
         }
     }
   const steps = [1.5, 2.6, 4, 6, 9].map((s) => s * cell);
   return (p, n) => {
-    let [seen, all] = [0, 0];
-    const [x, y, z] = [p[0] + n[0] * cell * 1.05, p[1] + n[1] * cell * 1.05, p[2] + n[2] * cell * 1.05];
+    let seen = 0;
+    let all = 0;
+    const [nx, ny, nz] = n;
+    const x = p[0] + nx * cell * 1.05;
+    const y = p[1] + ny * cell * 1.05;
+    const z = p[2] + nz * cell * 1.05;
     for (const d of DIRECTIONS) {
-      const w = d[0] * n[0] + d[1] * n[1] + d[2] * n[2];
+      const w = d[0] * nx + d[1] * ny + d[2] * nz;
       if (w < 0.1) continue;
       all += w;
       let k = 1;
       for (let s = 0; s < steps.length; s++) {
-        const [u, v, t] = [x + d[0] * steps[s], y + d[1] * steps[s], z + d[2] * steps[s]];
+        const v = y + d[1] * steps[s];
         // The ground gives some of its light back, so it does not hide as much as a wall.
         if (stands && v < 0) {
           k = min(k, 0.45 + 0.13 * s);
           break;
         }
-        const q = index(u, v, t);
+        const q = index(x + d[0] * steps[s], v, z + d[2] * steps[s]);
         if (q >= 0 && full[q]) {
           k = 0.1 + 0.15 * s;
           break;
@@ -733,11 +760,9 @@ export function skies(shape: Shape, n: ArrayLike<number>, open: (p: V3, n: V3) =
   for (let k = 0; k < count; k++) each[k] = open([p[k * 3], p[k * 3 + 1], p[k * 3 + 2]], [n[k * 3], n[k * 3 + 1], n[k * 3 + 2]]);
   const [sum, many] = [Float32Array.from(each, (x) => x * 2), new Float32Array(count).fill(2)];
   for (let k = 0; k < i.length; k += 3)
-    for (const [a, b] of [
-      [i[k], i[k + 1]],
-      [i[k + 1], i[k + 2]],
-      [i[k + 2], i[k]],
-    ]) {
+    for (let e = 0; e < 3; e++) {
+      const a = i[k + e];
+      const b = i[k + ((e + 1) % 3)];
       sum[a] += each[b];
       sum[b] += each[a];
       many[a]++;
