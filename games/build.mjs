@@ -14,7 +14,7 @@ const out = path.join(here, '../server/internal/modules/webgames/content');
 const check = process.argv.includes('--check');
 const stale = [];
 
-export const GAMES = ['papagaio', 'trumuno', 'kalandula'];
+export const GAMES = ['papagaio', 'trumuno'];
 
 /**
  * A game made as creators make theirs begins at `src/main.ts` and waits there for its world. The oldest phones do not know a

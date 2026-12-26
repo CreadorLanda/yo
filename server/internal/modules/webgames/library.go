@@ -39,6 +39,9 @@ var (
 
 	permissions = []string{"storage", "share", "profile.basic", "rooms", "leaderboard"}
 	ages        = []string{"4+", "9+", "12+", "13+", "16+"}
+	// What a game is made with, for whoever reads its manifest: the page is the same.
+	engines      = []string{"web", "three"}
+	orientations = []string{"portrait", "landscape", "any"}
 
 	hues, schemes = creations.Hues, creations.Schemes
 )
@@ -213,9 +216,9 @@ func (m Manifest) check(dir string) error {
 		return fmt.Errorf("the name %q", m.Name)
 	case !short(m.About["pt"], maxAbout) || !short(m.About["en"], maxAbout):
 		return errors.New("about has to be there in pt and en, and short")
-	case m.Engine != "web":
+	case !slices.Contains(engines, m.Engine):
 		return fmt.Errorf("the engine %q", m.Engine)
-	case m.Orientation != "portrait" && m.Orientation != "landscape":
+	case !slices.Contains(orientations, m.Orientation):
 		return fmt.Errorf("the orientation %q", m.Orientation)
 	case m.Players.Min < 1 || m.Players.Max < m.Players.Min:
 		return fmt.Errorf("%d to %d players", m.Players.Min, m.Players.Max)
@@ -229,7 +232,7 @@ func (m Manifest) check(dir string) error {
 		return b.ID == "" || b.Min >= b.Max || b.Order != "asc" && b.Order != "desc"
 	}):
 		return errors.New("a board that nothing can be on")
-	case len(m.Line) < 2 || len(m.Line) > maxLine:
+	case len(m.Line) == 1 || len(m.Line) > maxLine:
 		return fmt.Errorf("a line of %d points", len(m.Line))
 	}
 	for _, at := range m.Line {
