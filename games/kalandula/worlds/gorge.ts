@@ -7,12 +7,12 @@ import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { drift, heightOf, surface } from '../../../sdk/world/src/land.ts';
 import { writeWorld, type Thing, type WorldFile } from '../../../sdk/world/src/format.ts';
-import { AROUND, FIRST, LEDGE, RISE, STRETCHES, ledge, place } from './way.ts';
+import { AROUND, LEDGE, STRETCHES, TOP, ledge } from '../src/ledges.ts';
+import { place } from '../src/way.ts';
 
 const SIDE = 144;
 const CELLS = 160;
 const N = CELLS + 1;
-const TOP = FIRST + RISE * STRETCHES;
 const { hypot, sin, cos, atan2, abs, min, max, PI } = Math;
 const smooth = (a: number, b: number, v: number) => {
   const t = min(1, max(0, (v - a) / (b - a)));

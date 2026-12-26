@@ -10,6 +10,7 @@ import { VersionCard } from '@/components/developer/version-card';
 import { CreationIcon } from '@/components/gallery/creation-icon';
 import { Card, ListRow } from '@/components/gallery/list-row';
 import { AskedNote, PlainScreen } from '@/components/gallery/plain-screen';
+import { TableButton } from '@/components/play/bits';
 import { useTable } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
@@ -70,6 +71,7 @@ function Body({ it, again, onListed }: { it: Mine; again: () => Promise<void>; o
           <Text style={[Typography.bodyStrong, { color: c.text }]}>{t('developer.off_title')}</Text>
           {it.off.reason ? <Text style={[Typography.body, { color: c.text }]} selectable>{it.off.reason}</Text> : null}
           <Text style={[Typography.callout, { color: c.soft }]}>{t('developer.off_body')}</Text>
+          <View style={styles.way}><TableButton small label={t('developer.answer')} onPress={() => router.push({ pathname: '/developer/answer', params: { creation: it.id, name: it.name } } as Href)} /></View>
         </View>
       ) : null}
       {it.now ? (
@@ -104,5 +106,6 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: Spacing.lg },
   names: { flex: 1, gap: 2 },
   users: { borderRadius: Radii.xxl, padding: Spacing.lg },
+  way: { alignSelf: 'flex-start', marginTop: Spacing.sm },
   off: { borderRadius: Radii.xl, padding: Spacing.lg, gap: Spacing.xs },
 });

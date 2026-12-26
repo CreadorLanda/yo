@@ -1923,7 +1923,7 @@ const SEATS = ['seat', 'left', 'right', 'middle'];
 const DOWN = { x: 0, y: -1, z: 0 };
 const STRAIGHT = { x: 0, y: 0, z: 0, w: 1 };
 const STILL: Wish = { x: 0, z: 0, jump: false };
-const STILL_CAMERA: Camera = { follow() {}, side() {}, above() {}, first() {}, still() {}, path: () => Promise.resolve(), shake() {} };
+const STILL_CAMERA: Camera = { follow() {}, side() {}, above() {}, first() {}, still() {}, path: () => Promise.resolve(), shake() {}, wet() {}, look() {} };
 const ACTS: Record<string, Both> = {
   ride: { pt: 'Entrar', en: 'Get in' },
   leave: { pt: 'Sair', en: 'Get out' },
@@ -1936,7 +1936,7 @@ const ACTS: Record<string, Both> = {
 };
 const MOVES = new Set<Move>(['wave', 'cheer', 'dance', 'clap', 'point', 'laugh', 'cry', 'bow', 'sleep', 'throw', 'kick', 'push']);
 const MOODS = new Set<Mood>(['calm', 'happy', 'shout', 'sad', 'wow']);
-const PUFFS = new Set<Puff>(['dust', 'splash', 'sparkle', 'confetti', 'smoke', 'leaves', 'ring', 'hit', 'petals', 'bubbles']);
+const PUFFS = new Set<Puff>(['dust', 'splash', 'sparkle', 'confetti', 'smoke', 'leaves', 'ring', 'hit', 'petals', 'bubbles', 'birds']);
 
 const num = (v: unknown) => (typeof v === 'number' && isFinite(v) ? v : 0);
 const isPlace = (v: unknown): v is V3 => Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number' && Math.abs(n) < 1e4);

@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { router, type Href } from 'expo-router';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { StopNote } from '@/components/creations/stop-note';
@@ -21,10 +21,10 @@ import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { ApiError } from '@/data/api/client';
 import { tileOf } from '@/data/creations/browse';
-import { useInstalled } from '@/data/creations/installed';
+import { installedUnder, useInstalled } from '@/data/creations/installed';
 import { said } from '@/data/creations/model';
 import { dayOf } from '@/data/creations/say';
-import { joinTest, leaveTest } from '@/data/creations/testing';
+import { joinTest, leaveTest, outOfTest } from '@/data/creations/testing';
 import { SEES, type Sees, type Trial } from '@/data/creations/testing-model';
 import { appAlert } from '@/data/dialog-store';
 import { showToast } from '@/data/toast-store';
@@ -49,6 +49,25 @@ export function TestPage({ id, code = '' }: { id?: string; code?: string }) {
   const own = useTest(theirs, inside);
   const trial: Trial | null = own.value ?? (from ? { item: from.item, release: from.item.release, build: '', ends: from.ends, notes: from.notes, state: inside ? 'in' : 'invited' } : null);
   const held = useHeldByAge(trial?.item ?? null);
+  const [leaving, setLeaving] = useState(false);
+  const leave = async () => {
+    setLeaving(true);
+    try {
+      await leaveTest(theirs);
+      showToast(t('testing.left'), 'success');
+      goBack();
+    } catch {
+      showToast(t('gallery.failed'), 'error');
+      setLeaving(false);
+    }
+  };
+
+  // The version may still be on this phone, from before it was over.
+  const over = own.state === 'missing' && own.why === 'not_found' && !!theirs;
+  useEffect(() => {
+    const it = over ? installedUnder(theirs) : undefined;
+    if (it) void outOfTest(it);
+  }, [over, theirs]);
 
   if (held && trial) return <PlainScreen title={t('testing.title')}><AgeNote item={trial.item} /></PlainScreen>;
   if (!trial || own.state === 'missing') {
@@ -61,7 +80,9 @@ export function TestPage({ id, code = '' }: { id?: string; code?: string }) {
           again={() => void asked.again()}
           title={t(off ? 'testing.off_title' : id || inside ? 'testing.over_title' : 'testing.gone_title')}
           body={t(off ? 'testing.off_body' : id || inside ? 'testing.over_body' : 'testing.gone_body')}
-        />
+        >
+          {over ? <TableButton label={t('testing.leave')} busy={leaving} onPress={() => void leave()} /> : null}
+        </AskedNote>
       </PlainScreen>
     );
   }
@@ -81,7 +102,7 @@ export function TestPage({ id, code = '' }: { id?: string; code?: string }) {
 }
 
 /** What it is, with the mark of what nobody looked at over its picture. */
-function Head({ trial, children }: { trial: Trial; children?: ReactNode }) {
+function Head({ trial, small, children }: { trial: Trial; /** There is something to read under it before anything is said. */ small?: boolean; children?: ReactNode }) {
   const c = useTable();
   const glass = useWindowDimensions();
   const { item } = trial;
@@ -90,7 +111,7 @@ function Head({ trial, children }: { trial: Trial; children?: ReactNode }) {
   return (
     <View style={styles.head}>
       <View ref={spot} collapsable={false} style={styles.scene}>
-        <Scene item={item} w={w} h={overWords(w, glass)} />
+        <Scene item={item} w={w} h={Math.round(overWords(w, glass) * (small ? 0.62 : 1))} />
         <View style={styles.mark}><TestMark over /></View>
       </View>
       {children}
@@ -147,24 +168,22 @@ function Invited({ trial, sees, code, onIn }: { trial: Trial; sees: readonly See
     }
   };
   return (
-    <PlainScreen
-      foot={
-        <>
-          <TableButton tone="main" label={t('testing.join')} busy={busy === 'join'} disabled={busy === 'refuse'} onPress={() => void join()} />
-          <TableButton label={t(code ? 'testing.not_now' : 'testing.refuse')} busy={busy === 'refuse'} disabled={busy === 'join'} onPress={() => void refuse()} />
-        </>
-      }
-    >
-      <Head trial={trial}>
+    <PlainScreen>
+      <Head trial={trial} small>
         <View style={styles.held}><HeldOut by={item.by} tied={tied} /></View>
         <Text style={[Typography.callout, styles.by, { color: c.text }]}>{t('testing.invited_by', { name: item.by.name })}</Text>
       </Head>
       <Text style={[Typography.callout, styles.version, { color: c.soft }]}>{versionOf(trial)}</Text>
-      <Asks notes={trial.notes} />
       <View style={[styles.panel, { backgroundColor: c.tile }]}><SeesList name={item.by.name} sees={sees} /></View>
       <View style={[styles.warn, { backgroundColor: c.quiet }]}>
         <Ionicons name="alert-circle" size={20} color={c.text} />
         <Text style={[Typography.callout, styles.grow, { color: c.text }]}>{t('testing.unseen')}</Text>
+      </View>
+      <Asks notes={trial.notes} />
+      {/* Not pinned: what they say yes to is read on the way to it. */}
+      <View style={styles.ways}>
+        <TableButton tone="main" label={t('testing.join')} busy={busy === 'join'} disabled={busy === 'refuse'} onPress={() => void join()} />
+        <TableButton label={t(code ? 'testing.not_now' : 'testing.refuse')} busy={busy === 'refuse'} disabled={busy === 'join'} onPress={() => void refuse()} />
       </View>
     </PlainScreen>
   );
@@ -224,4 +243,5 @@ const styles = StyleSheet.create({
   panel: { borderRadius: Radii.xl, padding: Spacing.lg, gap: Spacing.sm },
   warn: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, borderRadius: Radii.lg, padding: Spacing.md },
   grow: { flex: 1 },
+  ways: { gap: Spacing.sm },
 });

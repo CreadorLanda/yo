@@ -5,6 +5,7 @@ import { StyleSheet, View, type ViewStyle } from 'react-native';
 import { LiquidBackdrop } from '@/components/ui/liquid-backdrop';
 import { Text } from '@/components/ui/text';
 import { Radii } from '@/constants/theme';
+import { barOf, sendOf } from '@/data/chat-wears';
 import { isLiquidLayout, withAlpha, type ThemeLayout } from '@/data/theme-model';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
@@ -38,9 +39,8 @@ function corners(layout: ThemeLayout, right: boolean): ViewStyle {
 export function ChatScene({ w, h, across = ACROSS, flows = false, scheme }: { w: number; h: number; across?: number; flows?: boolean; /** By day or by night, whatever it is now. */ scheme?: 'light' | 'dark' }) {
   const { colors, chat, layout, isDark } = useTheme(scheme);
   const k = w / across;
-  const plain = layout.headerStyle === 'minimal';
-  const bar = plain ? (isLiquidLayout(layout) ? withAlpha(colors.surface, 0.55) : colors.surface) : chat.headerBg;
-  const onBar = plain ? colors.text : chat.headerFg;
+  const bar = barOf(chat, colors, layout);
+  const send = sendOf(chat, colors, layout);
   const right = (mine: boolean) => mine === (layout.myBubbleSide === 'right');
   const size = Math.min(19, 15.5 * layout.fontScale);
   return (
@@ -54,11 +54,11 @@ export function ChatScene({ w, h, across = ACROSS, flows = false, scheme }: { w:
       ) : null}
       <View style={[styles.drawn, { width: across, height: h / k, transform: [{ scale: k }] }]}>
         {/* In the middle: on a page of its own the app's buttons are at the two ends. */}
-        <View style={[styles.header, { backgroundColor: bar }]}>
-          <View style={[styles.face, { backgroundColor: withAlpha(plain ? colors.primary : onBar, plain ? 0.2 : 0.3) }]}>
-            <Text style={[styles.initial, { color: plain ? colors.primary : onBar }]} allowFontScaling={false}>N</Text>
+        <View style={[styles.header, { backgroundColor: isLiquidLayout(layout) ? withAlpha(bar.ground, 0.55) : bar.ground }]}>
+          <View style={[styles.face, { backgroundColor: withAlpha(bar.ink, 0.2) }]}>
+            <Text style={[styles.initial, { color: bar.ink }]} allowFontScaling={false}>N</Text>
           </View>
-          <Text style={[styles.name, { color: onBar }]} allowFontScaling={false}>Nzinga</Text>
+          <Text style={[styles.name, { color: bar.ink }]} allowFontScaling={false}>Nzinga</Text>
         </View>
         <View style={styles.thread}>
           {SAID.map(({ mine, key, at }) => (
@@ -77,12 +77,12 @@ export function ChatScene({ w, h, across = ACROSS, flows = false, scheme }: { w:
             </View>
           ))}
         </View>
-        <View style={[styles.composer, { backgroundColor: isLiquidLayout(layout) ? 'transparent' : chat.composerBg }]}>
+        <View style={[styles.composer, { backgroundColor: layout.composerStyle === 'flat' ? chat.composerBg : 'transparent' }]}>
           <View style={[styles.input, { backgroundColor: chat.inputBg, borderRadius: Math.min(18, layout.inputRadius) }]}>
             <Text style={[styles.hint, { color: colors.textMuted }]} allowFontScaling={false}>{t('gallery.scene_write')}</Text>
           </View>
-          <View style={[styles.send, { backgroundColor: chat.sendBtnBg }]}>
-            <Ionicons name="arrow-up" size={18} color={chat.textMine} />
+          <View style={[styles.send, { width: 36 * (send.width / 44), backgroundColor: send.ground ?? chat.inputBg }]}>
+            <Ionicons name="arrow-up" size={send.ground ? 18 : 22} color={send.ink} />
           </View>
         </View>
       </View>

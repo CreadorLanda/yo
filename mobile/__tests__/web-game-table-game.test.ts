@@ -10,7 +10,7 @@ mock.module('expo-router', () => ({ router: { push() {} } }));
 // The version is on the phone already: nothing is brought, looked for or drawn.
 mock.module('../data/creations/flow', () => ({ bringCreation: async () => null, haveCreation: async () => null, sayCannot() {} }));
 mock.module('../data/creations/install', () => ({ examine: async () => null, versionOf() {} }));
-mock.module('../data/creations/updates', () => ({ acceptMore: async () => false, lookForUpdate: async () => {} }));
+mock.module('../data/creations/updates', () => ({ acceptMore: async () => false, lookForUpdate: async () => {}, waitsFor: () => false }));
 mock.module('../data/web-games/store', () => ({ loadWebGames: async () => {}, webGame: () => undefined }));
 mock.module('../data/web-games/creators', () => ({ gameOf: (it: Installed) => it }));
 mock.module('../data/toast-store', () => ({ showToast() {} }));

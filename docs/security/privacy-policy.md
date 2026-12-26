@@ -28,7 +28,7 @@ Contact: **creadorlanda@gmail.com**
 | **Results on the boards of a game** | Your best ones, with your name. Whoever is in the chat you played from sees them. So do people you already have a chat of two with, wherever you played, and you choose whether it is everyone or nobody instead. |
 | **Testing for a creator** | Only if you accept an invite to test something. Its creator sees your name, the version you have, how it ran (how often, for how long, how fast, on what kind of phone), its errors, and the comments and pictures you send. You are told so before you accept, and leaving ends it. |
 | **What a mod shares in a chat** | A vote or a list that everybody in the chat sees. It is end-to-end encrypted like the messages: the server sees who wrote and when, and not what, nor of which mod. |
-| **Creating for others** | If you become a creator: the name, handle, picture and text you choose, which are public, everything you send, and the name you give to each computer you sign in from. Which account is behind a creator is not said to anyone. |
+| **Creating for others** | If you become a creator: the name, handle, picture and text you choose, which are public, everything you send, the name you give to each computer you sign in from, and what you write to our team, which stays until a year after we answer. Which account is behind a creator is not said to anyone. |
 | **Reports** | When you report a conversation, the messages you choose are decrypted on your phone and sent to the moderation team as a copy, so they can review it. |
 
 We do not sell your data, do not show ads and do not use analytics or advertising SDKs. The app does not read your phone's contact list.

@@ -106,6 +106,7 @@ export function resetWebGames(): void {
   asked = null;
   opened = null;
   open.clear();
+  left++;
   wipeKept();
   listeners.forEach((l) => l());
 }
@@ -129,41 +130,53 @@ const boxName = (id: string) => {
 /** How to empty a box that a game has open, by its name: it would write what it holds over an empty one. */
 const open = new Map<string, Progress>();
 
-/** The account's side of what a game keeps. A version that is only on a computer has none. */
-const serverOf = (id: string): Server | undefined =>
-  id.startsWith('dev.')
+/** What is only being tried, from a computer or by the team, and what is under test, each keep what they keep in a box of their own, which no account knows of. */
+const OWN = /^(dev|test)\./;
+
+/** How many times somebody signed out: what was open before that writes and tells nothing after it. */
+let left = 0;
+
+/** The account's side of what a game keeps: always of whoever opened it, who may no longer be the one that is signed in. */
+const serverOf = (id: string, theirs: () => boolean): Server | undefined =>
+  OWN.test(id)
     ? undefined
     : {
-        get: () => getSave(id),
-        put: (kept) =>
-          putSave(id, kept).then(
+        get: async () => (theirs() ? getSave(id) : null),
+        put: async (kept) => {
+          if (!theirs()) throw new Error('somebody else by now');
+          return putSave(id, kept).then(
             () => 'kept' as const,
             (e: unknown) => {
               if (e instanceof ApiError && e.code === 'older') return { older: e.data };
               throw e;
             },
-          ),
+          );
+        },
       };
 
 function progressOf(id: string): Progress {
   const { who, name } = boxName(id);
+  const me = getCurrentUser()?.id;
+  const at = left;
   // How new it is, and whether the account has it, beside the box: an older app reads the box alone.
   const mark = `${name}-turn`;
   return progress({
     read: () => {
-      const was = who ? parsed(readKept(name)) : null;
+      // A test begins with what there was, and what it does to it stays in the test.
+      const from = id.startsWith('test.') && who && readKept(name) === null ? boxName(id.slice(5)).name : name;
+      const was = who ? parsed(readKept(from)) : null;
       const data = (typeof was === 'object' && was !== null && !Array.isArray(was) ? was : {}) as Record<string, unknown>;
-      const at = (who ? parsed(readKept(mark)) : null) as { turn?: unknown; told?: unknown } | null;
-      const turn = typeof at?.turn === 'number' && Number.isSafeInteger(at.turn) ? at.turn : 0;
+      const mine = (who ? parsed(readKept(mark)) : null) as { turn?: unknown; told?: unknown } | null;
+      const turn = typeof mine?.turn === 'number' && Number.isSafeInteger(mine.turn) ? mine.turn : 0;
       // From before accounts had it: it was never told.
-      return turn ? { data, turn, told: at!.told === true } : { data, turn: Object.keys(data).length ? 1 : 0, told: false };
+      return turn ? { data, turn, told: mine!.told === true } : { data, turn: Object.keys(data).length ? 1 : 0, told: false };
     },
     write: ({ data, turn, told }) => {
-      if (!who) return;
+      if (!who || at !== left) return;
       keep(name, JSON.stringify(data));
       keep(mark, JSON.stringify({ turn, told }));
     },
-    server: who ? serverOf(id) : undefined,
+    server: who ? serverOf(id, () => at === left && getCurrentUser()?.id === me) : undefined,
   });
 }
 
@@ -196,3 +209,10 @@ export const openedWith = (id: string): Opened | undefined => (opened?.id === id
 /** What a game kept, for whoever wants to see how much it is, or to empty it, with no game open. */
 export const boxText = (id: string): string => readKept(boxName(id).name) ?? '{}';
 export const emptyBox = (id: string): Promise<void> => (open.get(boxName(id).name) ?? progressOf(id)).empty();
+/** It leaves this phone, and the account keeps what it has. */
+export async function dropBox(id: string): Promise<void> {
+  const { name } = boxName(id);
+  const it = open.get(name) ?? progressOf(id);
+  open.delete(name);
+  await it.drop();
+}

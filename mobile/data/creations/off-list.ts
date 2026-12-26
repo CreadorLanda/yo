@@ -78,11 +78,9 @@ async function learn(raw: unknown): Promise<boolean> {
 const SPREAD_MS = 60_000;
 
 /** Something was switched off while the app is open. The socket brings the list, or only says that there is a new one. */
-export function handleCreationsEvent(type: unknown, payload: unknown): boolean {
-  if (type !== 'creations.revoked') return false;
+export function hearOffList(payload: unknown): void {
   if (readList(payload)) void learn(payload).catch(() => {});
   else setTimeout(() => void refreshOffList({ now: true }), Math.random() * SPREAD_MS);
-  return true;
 }
 
 export const offList = (): OffList | null => list;

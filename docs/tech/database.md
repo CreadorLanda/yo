@@ -191,7 +191,7 @@ CREATE TABLE user_badges (
 
 ### What creators make (#753, #754)
 
-Migrations `0116` to `0122`. The files are on disk, by their hash (`PACKAGES_DIR`, `internal/platform/packstore`); these tables say what they are.
+Migrations `0116` to `0123`. The files are on disk, by their hash (`PACKAGES_DIR`, `internal/platform/packstore`); these tables say what they are.
 
 | Table | Holds |
 |---|---|
@@ -202,6 +202,7 @@ Migrations `0116` to `0122`. The files are on disk, by their hash (`PACKAGES_DIR
 | `creation_versions`, `creation_files` | what was sent: state, manifest, findings, seal, and the hash of each file. No reference to `creations`, because what is only tried is nobody's yet. `state_at` is since when it is in that state, by a trigger, and what is let go of after a while is counted from there |
 | `creation_uploads`, `creation_upload_files`, `creation_sessions` | what is on its way in, and the folders that are open on a phone, for a day |
 | `creation_off`, `creation_off_seq` | what no phone runs any more, and the number of that list. It stays when a creator leaves |
+| `creator_answers` | what a creator wrote to the team, about a creation, a version or the account, and the answer. It goes a year after the answer, or with the account |
 | `creation_favorites`, `creation_blocks`, `creator_blocks`, `creation_reports` | what somebody marked, hid or told the team about. A report stays when the creation went with the account of its creator |
 | `creation_testers`, `creation_invites`, `creation_runs`, `creation_errors`, `creation_feedback` | tests: who said yes to one, and how it ran for them. An error of a version in the gallery says nothing of who |
 | `creation_scores` | the best result of a person on a board, for each chat and over all |

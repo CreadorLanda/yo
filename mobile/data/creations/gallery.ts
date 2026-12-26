@@ -4,6 +4,7 @@ import { ApiError, getBaseUrl } from '@/data/api/client';
 import { getCreation, getCreator, getGalleryHome, listBlockedCreations, listFavorites, listGallery, setCreationBlocked, setCreatorBlocked, setFavorite, type ListQuery } from '@/data/api/creations';
 import { ageDoor, type Declared } from '@/data/creations/age';
 import { isRaw, readCreation, readHome, readItems, readMaker, readPage, readWords, type Creation, type Home, type Item, type Maker, type Words } from '@/data/creations/model';
+import { holdAccount } from '@/data/creations/sitting';
 import { keep, readKept } from '@/data/web-games/keep';
 
 /**
@@ -47,6 +48,13 @@ const know = (list: readonly Item[]) => {
   return list;
 };
 
+/** An answer that comes once somebody else is signed in is not theirs to see, and is no answer. */
+async function theirs<T>(asked: Promise<T>): Promise<T> {
+  const held = holdAccount();
+  const answer = await asked;
+  if (held.aborted) throw new Error('somebody else by now');
+  return answer;
+}
 /** No answer at all, or one that is about the server and not about what was asked for. */
 const isAway = (e: unknown) => !(e instanceof ApiError) || e.status >= 500 || e.status === 429;
 
@@ -70,9 +78,11 @@ export function loadHome({ now = false } = {}): Promise<void> {
   }
   if (homeAsked) return homeAsked;
   if (!now && home.state === 'ready' && Date.now() - homeAt < FRESH_MS) return Promise.resolve();
-  homeAsked = getGalleryHome()
+  const held = holdAccount();
+  const mine = getGalleryHome()
     .then(
       (raw) => {
+        if (held.aborted) return;
         const next = readHome(raw, getBaseUrl());
         next.sections.forEach((s) => know(s.items));
         home = { home: next, state: next.open || next.sections.length ? 'ready' : 'none' };
@@ -80,16 +90,19 @@ export function loadHome({ now = false } = {}): Promise<void> {
         keep(HOME, JSON.stringify(raw));
       },
       (e: unknown) => {
+        if (held.aborted) return;
         // What was seen before stays on the screen: an old gallery is better than none.
         if (isAway(e)) home = home.home ? home : { home: null, state: 'away' };
         else home = { home: null, state: 'none' };
       },
     )
     .finally(() => {
+      if (homeAsked !== mine) return;
       homeAsked = null;
       tell();
     });
-  return homeAsked;
+  homeAsked = mine;
+  return mine;
 }
 
 const readHomeState = () => home;
@@ -116,21 +129,24 @@ export function loadCreation(id: string, { now = false } = {}): Promise<Creation
   if (!now && had?.state === 'found' && Date.now() - had.at < FRESH_MS) return Promise.resolve(had.creation);
   const already = asking.get(id);
   if (already) return already;
+  const held = holdAccount();
   const mine = getCreation(id)
     .then(
       (raw) => {
+        if (held.aborted) return null;
         const creation = readCreation(raw, getBaseUrl());
         creations.set(id, { at: Date.now(), state: creation ? 'found' : 'missing', creation });
         return creation;
       },
       (e: unknown) => {
+        if (held.aborted) return null;
         if (isAway(e)) creations.set(id, { at: 0, state: had?.creation ? 'found' : 'away', creation: had?.creation ?? null });
         else creations.set(id, { at: Date.now(), state: 'missing', creation: null });
         return had?.creation ?? null;
       },
     )
     .finally(() => {
-      asking.delete(id);
+      if (asking.get(id) === mine) asking.delete(id);
       tell();
     });
   asking.set(id, mine);
@@ -158,13 +174,13 @@ export function useCreation(id: string, wanted = true): Look {
 
 /** Throws when there was no answer. */
 export async function askList(of: ListQuery): Promise<{ items: Item[]; next: string | null }> {
-  const page = readPage(await listGallery(of), getBaseUrl());
+  const page = readPage(await theirs(listGallery(of)), getBaseUrl());
   know(page.items);
   return page;
 }
 
 export async function askFavorites(): Promise<Item[]> {
-  const page = readPage(await listFavorites(), getBaseUrl());
+  const page = readPage(await theirs(listFavorites()), getBaseUrl());
   know(page.items);
   for (const it of page.items) if (!favorites.has(it.id)) favorites.set(it.id, true);
   tell();
@@ -172,7 +188,7 @@ export async function askFavorites(): Promise<Item[]> {
 }
 
 export async function askBlocked(): Promise<{ items: Item[]; makers: Maker[] }> {
-  const raw = await listBlockedCreations();
+  const raw = await theirs(listBlockedCreations());
   const found = { items: readItems(isRaw(raw) ? raw.items : null, getBaseUrl()), makers: isRaw(raw) && Array.isArray(raw.creators) ? raw.creators.flatMap((m) => readMaker(m) ?? []) : [] };
   found.items.forEach((it) => blocked.add(it.id));
   found.makers.forEach((m) => blockedMakers.add(m.handle));
@@ -181,7 +197,7 @@ export async function askBlocked(): Promise<{ items: Item[]; makers: Maker[] }> 
 }
 
 export async function askMaker(handle: string): Promise<MakerPage | null> {
-  const raw = await getCreator(handle).catch((e: unknown) => {
+  const raw = await theirs(getCreator(handle)).catch((e: unknown) => {
     if (isAway(e)) throw e;
     return null;
   });
@@ -191,7 +207,8 @@ export async function askMaker(handle: string): Promise<MakerPage | null> {
   know(list);
   const about = readWords(typeof raw.creator.about === 'string' ? { pt: raw.creator.about } : raw.creator.about, 300, true);
   const site = typeof raw.creator.site === 'string' && /^https:\/\/[^\s"'<>]{3,200}$/.test(raw.creator.site) ? raw.creator.site : undefined;
-  if (raw.creator.blocked === true) blockedMakers.add(handle);
+  if (raw.blocked === true) blockedMakers.add(handle);
+  else blockedMakers.delete(handle);
   return { maker, ...(about ? { about } : {}), ...(site ? { site } : {}), blocked: blockedMakers.has(handle), items: list };
 }
 
@@ -207,24 +224,27 @@ export async function toggleFavorite(id: string): Promise<void> {
   const was = isFavorite(id);
   favorites.set(id, !was);
   tell();
+  const held = holdAccount();
   try {
     await setFavorite(id, !was);
   } catch (e) {
-    favorites.set(id, was);
+    if (held.aborted) return;
+    // Touched again meanwhile, it is that one that counts.
+    if (favorites.get(id) === !was) favorites.set(id, was);
     tell();
     throw e;
   }
 }
 
 export async function blockCreation(id: string, on: boolean): Promise<void> {
-  await setCreationBlocked(id, on);
+  await theirs(setCreationBlocked(id, on));
   if (on) blocked.add(id);
   else blocked.delete(id);
   tell();
 }
 
 export async function blockMaker(handle: string, on: boolean): Promise<void> {
-  await setCreatorBlocked(handle, on);
+  await theirs(setCreatorBlocked(handle, on));
   if (on) blockedMakers.add(handle);
   else blockedMakers.delete(handle);
   tell();
@@ -245,6 +265,8 @@ export const useGalleryRevision = (): number => useOf(() => revision);
 export function resetGallery(): void {
   home = { home: null, state: 'loading' };
   homeAt = 0;
+  homeAsked = null;
+  asking.clear();
   items.clear();
   creations.clear();
   looks.clear();

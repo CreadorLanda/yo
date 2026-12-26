@@ -67,6 +67,8 @@ async function modelOf(file: string, how?: ModelHow): Promise<Piece> {
 export { closest, COLORS, GROUNDS, MOST, readWorld, SKIES, writeWorld } from './format.ts';
 export { anyLook, lookFor, readLook, writeLook } from './look.ts';
 export { PIECES } from './pieces/index.ts';
+/** What the pieces of the kit are made with, for a game that makes one of its own: `clay.piece('things', 'my.sino', …)`. */
+export * as clay from './pieces/tools.ts';
 export type {
   Bot,
   Button,

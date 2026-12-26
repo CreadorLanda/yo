@@ -16,6 +16,7 @@ import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { useChats } from '@/data/chat-store';
+import { sayTooYoung } from '@/data/creations/flow';
 import { setChatGrant, setGrant, setShown, shownTo } from '@/data/creations/grants';
 import { uninstall } from '@/data/creations/install';
 import { useChatGrants, useInstalled, type Installed } from '@/data/creations/installed';
@@ -61,7 +62,7 @@ function Body({ it, onGone }: { it: Installed; onGone: () => void }) {
   const inChats = of('chat');
   const always = [...of('room').filter((p) => !answered(p)), ...of('told', 'touch', 'each')];
   const remove = () =>
-    appAlert(t('gallery.remove_title', { name: it.name }), t(`gallery.remove_body_${it.kind}`), [
+    appAlert(t('gallery.remove_title', { name: it.name }), t(it.kind === 'game' && it.channel === 'beta' ? 'gallery.remove_body_test' : `gallery.remove_body_${it.kind}`), [
       { text: t('common.cancel'), style: 'cancel' },
       {
         text: t('gallery.remove'),
@@ -86,7 +87,7 @@ function Body({ it, onGone }: { it: Installed; onGone: () => void }) {
       {more ? (
         <View style={[styles.more, { backgroundColor: c.tile }]}>
           <Text style={[Typography.callout, styles.grow, { color: c.text }]}>{t('creations.more_waits', { release: it.next!.release })}</Text>
-          <TableButton small tone="main" label={t('creations.more_see')} onPress={() => void acceptMore(it.id)} />
+          <TableButton small tone="main" label={t('creations.more_see')} onPress={() => void acceptMore(it.id).then((done) => done || sayTooYoung(it.id, it.name))} />
         </View>
       ) : null}
 
@@ -154,7 +155,7 @@ function Room({ it }: { it: Installed }) {
     };
   }, [it.kind, it.id]);
   const empty = () =>
-    appAlert(t('gallery.empty_kept_title'), t('gallery.empty_kept_body', { name: it.name }), [
+    appAlert(t('gallery.empty_kept_title'), t(it.kind === 'game' && it.channel === 'public' ? 'gallery.empty_kept_body_game' : 'gallery.empty_kept_body', { name: it.name }), [
       { text: t('common.cancel'), style: 'cancel' },
       { text: t('gallery.empty_kept'), style: 'destructive', onPress: () => void emptyKept(it.kind, it.id).then(() => setKept(0), () => showToast(t('gallery.failed'), 'error')) },
     ]);

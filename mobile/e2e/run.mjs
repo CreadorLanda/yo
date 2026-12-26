@@ -22,7 +22,7 @@ const sh = (cmd, args, options = {}) => execFileSync(cmd, args, { encoding: 'utf
 
 let device = [];
 if (kind === 'android') {
-  sh('adb', ['install', '-r', '-g', app]);
+  fresh();
   sh('adb', ['reverse', 'tcp:8080', 'tcp:8080']);
 } else {
   const list = JSON.parse(sh('xcrun', ['simctl', 'list', 'devices', 'available', '-j'])).devices;
@@ -30,15 +30,30 @@ if (kind === 'android') {
   console.log(`On ${phone.name}`);
   spawnSync('xcrun', ['simctl', 'boot', phone.udid]);
   sh('xcrun', ['simctl', 'bootstatus', phone.udid]);
-  sh('xcrun', ['simctl', 'install', phone.udid, app]);
   device = ['--device', phone.udid];
+  fresh();
+}
+
+/** An app that nobody has opened yet, and that may use what it asks for. On an iPhone the tool that taps gets stuck when it does this by itself. */
+function fresh() {
+  if (kind === 'android') {
+    spawnSync('adb', ['uninstall', 'app.yo.messenger']);
+    return void sh('adb', ['install', '-g', app]);
+  }
+  const { 1: udid } = device;
+  spawnSync('xcrun', ['simctl', 'terminate', udid, 'app.yo.messenger']);
+  spawnSync('xcrun', ['simctl', 'uninstall', udid, 'app.yo.messenger']);
+  // What an app keeps there stays when it goes.
+  spawnSync('xcrun', ['simctl', 'keychain', udid, 'reset']);
+  sh('xcrun', ['simctl', 'install', udid, app]);
+  sh('xcrun', ['simctl', 'privacy', udid, 'grant', 'all', 'app.yo.messenger']);
 }
 
 // What the phone writes, for when something goes wrong.
 const log =
   kind === 'android'
     ? spawn('sh', ['-c', `adb logcat -v time ReactNative:V ReactNativeJS:V AndroidRuntime:E libc:F DEBUG:F '*:S' > ${out}/phone.log`])
-    : spawn('sh', ['-c', `xcrun simctl spawn booted log stream --level error --predicate 'process == "ZwoSocial" OR eventMessage CONTAINS "app.yo.messenger"' > ${out}/phone.log`]);
+    : spawn('sh', ['-c', `xcrun simctl spawn booted log stream --level error --predicate 'process == "ZwoSocial"' > ${out}/phone.log`]);
 
 const shown = new Set();
 /** Puts the pictures that are new in the log, 300 points wide. */
@@ -63,14 +78,17 @@ function flow(name, given = {}) {
   const file = path.join(here, 'flows', `${name}.yaml`);
   const run = () => {
     const values = Object.entries({ ...person, ...given }).flatMap(([k, v]) => ['-e', `${k}=${v}`]);
-    const ok = spawnSync('maestro', [...device, 'test', ...values, file], { stdio: 'inherit', cwd: out, timeout: 12 * 60_000 }).status === 0;
+    const ok = spawnSync('maestro', [...device, 'test', ...values, file], { stdio: 'inherit', cwd: out, timeout: 25 * 60_000 }).status === 0;
     snap(ok ? name : `${name}-failed-${Date.now() % 1e5}`);
     show();
     return ok;
   };
   if (run()) return console.log(`ok   ${name}`);
   console.log(`${name}: once more`);
-  if (name === '01-sign-in') person = someone();
+  if (name === '01-sign-in') {
+    person = someone();
+    fresh();
+  }
   if (run()) return console.log(`ok   ${name}, the second time`);
   throw new Error(name);
 }
@@ -80,6 +98,13 @@ function snap(name) {
   else spawnSync('xcrun', ['simctl', 'io', 'booted', 'screenshot', to]);
 }
 
+/** What the tool that taps wrote about the last flow. */
+function tapped() {
+  const folder = path.join(homedir(), '.maestro/tests');
+  const last = existsSync(folder) && readdirSync(folder).sort().at(-1);
+  const file = last && path.join(folder, last, 'maestro.log');
+  if (file && existsSync(file)) console.log(`::group::${last}\n${readFileSync(file, 'utf8').split('\n').map((l) => l.slice(0, 300)).slice(-60).join('\n')}\n::endgroup::`);
+}
 /** What an iPhone wrote about each time that the app fell. An Android says it in its log. */
 function falls() {
   const folder = path.join(homedir(), 'Library/Logs/DiagnosticReports');
@@ -146,6 +171,10 @@ async function making() {
   desk.zwo(['submit', '--yes'], path.join(desk.desk, 'wave'));
   desk.zwo(['submit', '--yes'], kites);
   desk.zwo(['submit', '--yes'], path.join(here, '../../mods/pares'));
+  desk.zwo(['new', 'theme', '--in', 'tint', '--name', 'Tint', '--id', 'ao.exemplo.tint', '--yes', '--no-open']);
+  desk.zwo(['submit', '--yes'], path.join(desk.desk, 'tint'));
+  desk.zwo(['new', 'world', '--in', 'isle', '--name', 'Isle', '--id', 'ao.exemplo.isle', '--yes', '--no-open']);
+  desk.zwo(['submit', '--yes'], path.join(desk.desk, 'isle'));
   console.log(`     approved: ${(await team.approve()).join(', ')}`);
 
   flow('05-install', { ID: 'ao.exemplo.wave' });
@@ -154,6 +183,8 @@ async function making() {
   flow('07-canvas', { CHAT: chat });
   flow('08-game', { ID: 'ao.exemplo.kites' });
   flow('08-game', { ID: 'trumuno' });
+  flow('08-game', { ID: 'ao.exemplo.isle' });
+  flow('10-theme', { ID: 'ao.exemplo.tint', CHAT: chat });
 
   await team.stop('ao.exemplo.wave', 'For the proof.');
   flow('09-off');
@@ -168,6 +199,7 @@ try {
   bad = 1;
   console.log(`FAIL ${e.stack}${e.cause ? `\nbecause: ${e.cause.stack ?? e.cause}` : ''}`);
   falls();
+  tapped();
   if (kind === 'android') writeFileSync(path.join(out, 'screen.xml'), spawnSync('adb', ['exec-out', 'uiautomator', 'dump', '/dev/tty']).stdout ?? '');
   console.log(`::group::the last of the phone\n${readFileSync(path.join(out, 'phone.log'), 'utf8').split('\n').slice(-60).join('\n')}\n::endgroup::`);
 }

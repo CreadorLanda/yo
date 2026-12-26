@@ -1,4 +1,5 @@
 import type { Kind } from '@/data/creations/model';
+import type { Channel } from '@/data/creations/seal';
 
 /**
  * What a creation keeps on the phone, whoever keeps it: the box of a game, the
@@ -12,8 +13,8 @@ export type Keeper = {
   /** To be read by whoever made it. */
   all: (id: string) => Promise<Record<string, unknown>>;
   empty: (id: string) => Promise<void>;
-  /** It was taken away: what it kept, and anything else of it. Without this, `empty` does. */
-  drop?: (id: string) => Promise<void>;
+  /** It was taken away, and is no longer among what is installed: what that version kept, and anything else of it. Without this, `empty` does. */
+  drop?: (id: string, channel: Channel) => Promise<void>;
 };
 
 const keepers = new Map<Kind, Keeper>();
@@ -27,7 +28,7 @@ export const keptIn = async (kind: Kind, id: string): Promise<Record<string, unk
 export const emptyKept = async (kind: Kind, id: string): Promise<void> => {
   await keepers.get(kind)?.empty(id);
 };
-export const dropKept = async (kind: Kind, id: string): Promise<void> => {
+export const dropKept = async (kind: Kind, id: string, channel: Channel = 'public'): Promise<void> => {
   const keeper = keepers.get(kind);
-  await (keeper?.drop ?? keeper?.empty)?.(id);
+  await (keeper?.drop ? keeper.drop(id, channel) : keeper?.empty(id));
 };

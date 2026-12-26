@@ -41,8 +41,14 @@ test('o que as pessoas fazem abre a galeria, quem o fez, e os três códigos', (
 });
 
 test('um endereço parecido não abre nada', () => {
-  for (const path of ['z', 'z/', 'z/AO..corrida', 'z/index.json', 'z/login', 'z/@', 'z/@a', 'z/@muito%2F..%2Flonge', 'z/login/', 'z/login/a/b', 'z/install/K7QD-93FM', 'z/dev/%2e%2e%2fgallery', 'z/%E0%A4%A']) {
+  for (const path of ['z/AO..corrida', 'z/index.json', 'z/login', 'z/@', 'z/@a', 'z/@muito%2F..%2Flonge', 'z/login/', 'z/login/a/b', 'z/install/K7QD-93FM', 'z/dev/%2e%2e%2fgallery', 'z/%E0%A4%A']) {
     expect([path, routeForUrl(`https://zwo.example/${path}`, hosts)]).toEqual([path, null]);
   }
   expect(routeForUrl('https://evil.example/z/ao.exemplo.corrida', hosts)).toBeNull();
+});
+
+test('the page with everything has a way into the gallery', () => {
+  const hosts = ['zwosocial.com'];
+  for (const way of ['zwosocial://z/', 'zwosocial://z', 'https://zwosocial.com/z', 'https://zwosocial.com/z/']) expect([way, routeForUrl(way, hosts)]).toEqual([way, '/gallery']);
+  for (const other of ['https://zwosocial.com/', 'https://zwosocial.com/z/index.json', 'https://evil.example/z']) expect([other, routeForUrl(other, hosts)]).toEqual([other, null]);
 });

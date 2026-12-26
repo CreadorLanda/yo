@@ -1232,6 +1232,7 @@ What people from outside the team make: games, mods, themes and filters. The for
 | `POST /creators/login`, `/creators/login/poll` | anybody, by address (20 in 10 minutes to ask, 240 a minute to poll) | a command line asks to be let in, and gets its token once somebody says yes |
 | `GET /creations/revoked`, `/creations/keys` | anybody | the signed list of what no phone runs any more, and the public keys |
 | `/creators/me`, `/creators/by/:handle`, `/creators/login/:code`, `/creators/computers` | signed in | the account of a creator, and letting a computer in or out |
+| `GET`, `POST /creators/answers` | a creator, signed in in the app, also with a closed account | what they say back to the team, and what it answered. 3 waiting at a time and 5 a day |
 | `/creators/uploads`, `/creators/creations`, `/creators/versions`, `/creators/dev`, `/creators/computers/this` | a creator, signed in or with `Authorization: Creator zwc_…` | sending and following what is theirs. This is all that the token of a computer opens (`RegisterCreators` in `routes.go`), and a test asks every other route with one |
 | `/creations`, `/creations/:id/…` | signed in | the gallery, favourites, blocks, reports, progress and boards |
 | `/creators/dev/:session`, `/creators/dev/:session/log` | the account that opened the session | a phone tries what is still on a computer |

@@ -166,11 +166,13 @@ export interface Air {
   drop(): void;
 }
 
-export type Puff = 'dust' | 'splash' | 'sparkle' | 'confetti' | 'smoke' | 'leaves' | 'ring' | 'hit' | 'petals' | 'bubbles';
+export type Puff = 'dust' | 'splash' | 'sparkle' | 'confetti' | 'smoke' | 'leaves' | 'ring' | 'hit' | 'petals' | 'bubbles' | 'birds';
 export interface Effects {
   readonly node: Node3;
   /** A burst of something. `color` is one of the kit, of the theme or `#RRGGBB`; `much` is 1 for the usual. */
   puff(kind: Puff, at: Vector3, how?: { color?: string; much?: number; way?: Vector3 }): void;
+  /** Drops on the glass through which one looks, 0 to 1. They run down and are gone. */
+  wet(much: number): void;
   /** What something leaves behind it while it moves. Answers with how to stop. */
   trail(of: Object3D, how?: { color?: string; wide?: number; lasts?: number }): () => void;
   /** A few words that go up and vanish: `+1`. */

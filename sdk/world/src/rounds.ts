@@ -7,6 +7,7 @@ import type { Somebody } from './somebody.ts';
  * begins, and all of it is in the room, so that whoever comes in the middle is in the middle, and if that phone leaves
  * another one goes on from there.
  */
+/** `p`: who is in it, while it is played, and who won, when it is over. */
 type State = { s: 'waiting' | 'counting' | 'playing' | 'over'; n: number; at: number; end: number; p?: string[] };
 const STATES = new Set(['waiting', 'counting', 'playing', 'over']);
 
@@ -100,9 +101,9 @@ export class WorldRounds implements Rounds {
     const who = this.who(all);
     for (const hear of [...this.ends]) this.game.heardBy(() => hear(who));
   }
-  /** Somebody went out in this round: then the last one who is in it wins. */
+  /** Somebody went out in this round: then the last one who is in it wins. Whoever came later to watch was never in it. */
   private get outs() {
-    return [...this.game.everybody].some((p) => p.isOut);
+    return [...this.game.everybody].some((p) => p.isOut && this.now.p?.includes(p.id));
   }
 
   step() {
@@ -115,7 +116,7 @@ export class WorldRounds implements Rounds {
     else if (now.s === 'counting') {
       if (people.length < (how.least ?? 1)) this.go({ s: 'waiting', n: now.n - 1, at: time, end: 0 });
       else if (time >= now.end) {
-        this.go({ s: 'playing', n: now.n, at: time, end: how.lasts ? time + how.lasts : 0 });
+        this.go({ s: 'playing', n: now.n, at: time, end: how.lasts ? time + how.lasts : 0, p: people.map((p) => p.id) });
         game.renew();
         for (const p of people) if (p.isOut) p.back();
         for (const hear of [...this.starts]) game.heardBy(hear);
@@ -125,7 +126,7 @@ export class WorldRounds implements Rounds {
       const left = people.filter((p) => !done.has(p.id) && !p.isOut);
       const outs = this.outs;
       // Alone, one goes on until the end. With others, whoever is left when all the rest is out has won.
-      const over = !people.length || (done.size > 0 && !left.length) || (outs && (left.length === 0 || (left.length === 1 && people.length > 1 && !done.size)));
+      const over = !people.length || (done.size > 0 && !left.length) || (outs && (left.length === 0 || (left.length === 1 && (now.p?.length ?? 0) > 1 && !done.size)));
       if ((now.end && time >= now.end) || (over && time - now.at > 1)) this.finish();
     } else if (now.s === 'over' && how.rest !== null && time - now.at > (how.rest ?? 7)) this.again();
   }

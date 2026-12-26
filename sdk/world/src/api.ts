@@ -203,8 +203,12 @@ export interface Camera {
   still(at: V3, to: Where): void;
   /** Goes through these places, looking at something or ahead, and then back to what it was. */
   path(places: readonly V3[], how?: { in?: number; to?: Where }): Promise<void>;
+  /** Turns to somewhere while it follows, for so many seconds. The thumb that turns it always wins. */
+  look(to: Where, seconds?: number): void;
   /** A small jolt. Whoever asked for less movement does not get it. */
   shake(much?: number): void;
+  /** Drops on the glass, 0 to 1, as near a great fall. Whoever asked for less movement does not get them. */
+  wet(much: number): void;
 }
 
 export interface Button {

@@ -399,6 +399,10 @@ function App() {
             <Stack.Screen name="developer/review/[build]" options={{ headerShown: false }} />
             <Stack.Screen name="developer/review/run/[build]" options={{ headerShown: false, gestureEnabled: false }} />
             <Stack.Screen name="developer/review/reports" options={{ headerShown: false }} />
+            <Stack.Screen name="developer/review/creators" options={{ headerShown: false }} />
+            <Stack.Screen name="developer/review/guests" options={{ headerShown: false }} />
+            <Stack.Screen name="developer/review/answers" options={{ headerShown: false }} />
+            <Stack.Screen name="developer/answer" options={{ headerShown: false }} />
             <Stack.Screen name="testing/index" options={{ headerShown: false }} />
             <Stack.Screen name="testing/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="testing/invite/[code]" options={{ headerShown: false }} />
