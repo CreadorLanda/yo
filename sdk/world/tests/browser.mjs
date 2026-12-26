@@ -215,8 +215,9 @@ try {
     world.message('Ganha a equipa com mais moedas', { to: world.me, seconds: 4 });
     void world.count(1);
     for (let i = 0; i < 40 && !document.querySelector('.zw-three'); i++) await new Promise((r) => setTimeout(r, 50));
-    const [three, news] = ['.zw-three', '.zw-news'].map((q) => document.querySelector(q)?.getBoundingClientRect());
-    return three && news ? Math.round(news.bottom - three.top) : 'nothing';
+    const [three, news] = ['.zw-three', '.zw-news'].map((q) => document.querySelector(q));
+    // Where it stands: it comes in larger than it is.
+    return three && news ? Math.round(news.getBoundingClientRect().bottom - three.offsetTop) + 0 : 'nothing';
   });
   must(typeof over === 'number' && over <= 1, `the count is under the words, and not over them (${over})`);
 
