@@ -14,7 +14,19 @@ const out = path.join(here, '../server/internal/modules/webgames/content');
 const check = process.argv.includes('--check');
 const stale = [];
 
-export const GAMES = ['papagaio', 'trumuno'];
+export const GAMES = ['papagaio', 'trumuno', 'kalandula'];
+
+/**
+ * A game made as creators make theirs begins at `src/main.ts` and waits there for its world. The oldest phones do not know a
+ * file that waits, but they know a function that does.
+ */
+const WAITS = {
+  format: 'esm',
+  target: ['chrome83', 'safari15.1'],
+  supported: { 'top-level-await': true },
+  banner: { js: '"use strict";(async()=>{' },
+  footer: { js: '})();' },
+};
 
 /** Every file of a game, as the server will hand it out. */
 export async function pack(id, dev = false) {
@@ -36,7 +48,8 @@ export async function pack(id, dev = false) {
     // Where the sources are on this computer must not change what comes out.
     absWorkingDir: here,
   };
-  const { outputFiles } = await build({ ...how, entryPoints: [path.join(dir, 'src/page.ts')] });
+  const main = path.join(dir, 'src/main.ts');
+  const { outputFiles } = await build(existsSync(main) ? { ...how, ...WAITS, entryPoints: [main] } : { ...how, entryPoints: [path.join(dir, 'src/page.ts')] });
   const files = {
     'game.js': Buffer.from(outputFiles[0].contents),
     'index.html': readFileSync(path.join(dir, 'index.html')),

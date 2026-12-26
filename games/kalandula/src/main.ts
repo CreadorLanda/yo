@@ -1,5 +1,147 @@
-import { open } from '@zwosocial/world';
+import { zwo } from '@zwosocial/games';
+import { open, type Laid, type Person, type Stop } from '@zwosocial/world';
 import gorge from '../worlds/gorge.world.json';
+import { BELL } from './bell';
+import { FIRST, LASTS, ledge, LEDGE, river, RISE, STRETCHES } from './ledges';
+import { Line } from './line';
+import { hear, ring } from './sound';
+import { ledgeAt, place, wayOf } from './way';
 
-const world = await open(gorge, { together: true, hands: true });
-void world;
+const world = await open(gorge, { together: true, hands: true, pieces: [BELL] });
+const race = world.rounds({ least: 1, count: 3, lasts: LASTS, rest: 6 });
+const line = new Line(world);
+const { me } = world;
+const alone = () => world.people.length < 2;
+
+// ---- the way up
+
+/** Alone it is the same all day, so that one runs beside the best one of before. With friends it is another one each time. */
+const newWay = () => (alone() ? Math.floor(Date.now() / 864e5) : 1 + Math.floor(Math.random() * 2 ** 31));
+const laid: Laid[] = [];
+let way = 0;
+function lay(seed: unknown) {
+  if (typeof seed !== 'number' || seed === way) return;
+  way = seed;
+  wayOf(seed).forEach(({ file, flip }, k) => (laid[k] = world.lay(file, { slot: k, ...place(k), flip })));
+}
+world.on('value', 'way', lay);
+if (world.isHost && !world.get('way')) world.set('way', newWay());
+lay(world.get('way'));
+
+const [bx, by, bz] = ledge(STRETCHES);
+const bell = world.add({ piece: BELL.id, name: 'sino', at: [bx * 1.045, by, bz * 1.045], turn: (Math.atan2(-bx, -bz) * 180) / Math.PI });
+
+// ---- the round
+
+const seconds = () => (race.state === 'playing' ? LASTS - race.left : 0);
+let run: { stop(): string } | null = null;
+let ghost: Stop = () => {};
+type Best = { way: number; ms: number; run: string };
+
+race.on('start', () => {
+  race.gather();
+  world.set('playing', race.number);
+});
+// Every phone hears this, and does what is its own.
+world.on('value', 'playing', () => {
+  me.set('ledge', 0);
+  me.set('ms', 0);
+  ghost();
+  run?.stop();
+  run = null;
+  if (!alone()) return;
+  run = world.record();
+  const best = zwo.storage.get<Best | null>('best', null);
+  if (best?.way === way) ghost = world.ghost(best.run);
+});
+// Whoever comes in the middle sees it as a bird does, until the next one.
+if (race.state === 'playing') {
+  me.out();
+  world.camera.follow({ far: 16, high: 7 });
+}
+world.on('back', (who) => who.isMe && world.camera.follow());
+
+function arrives(who: Person) {
+  if (race.state !== 'playing' || race.places.includes(who)) return;
+  const ms = Math.round(seconds() * 1000);
+  race.arrive(who);
+  who.set('ms', ms);
+  world.add('rung');
+  zwo.haptic('win');
+  if (zwo.can('leaderboard')) zwo.leaderboard.submit({ board: 'up', score: ms }).catch(() => {});
+  const text = run?.stop();
+  run = null;
+  const best = zwo.storage.get<Best | null>('best', null);
+  if (text && (best?.way !== way || ms < best.ms)) zwo.storage.set('best', { way, ms, run: text } satisfies Best);
+}
+world.on('touch', 'sino', arrives);
+world.on('press', 'sino', arrives);
+world.on('value', 'rung', () => {
+  ring();
+  bell.shake();
+});
+world.on('help', (who) => who.say({ pt: 'Dá cá a mão', en: 'Give me your hand' }));
+
+const clock = (ms: number) => `${Math.floor(ms / 60000)}:${((ms % 60000) / 1000).toFixed(1).padStart(4, '0')}`;
+race.on('end', (places) => {
+  const all = places.length === world.people.filter((p) => !p.isOut).length;
+  if (all && !alone()) world.add('together');
+  const [first] = places;
+  world.title(all && !alone() ? { pt: 'Subimos todos', en: 'We all got up' } : first ? { pt: `${first.name} chegou lá acima`, en: `${first.name} got up there` } : { pt: 'O rio levou-nos', en: 'The river took us' }, {
+    small: places.map((p) => `${p.name} ${clock(p.get('ms'))}`).join('  ·  '),
+    seconds: 5,
+  });
+  world.set('over', race.number);
+  world.after(5, () => world.set('way', newWay()));
+});
+// At the end the river takes everybody else up there too, and they are together by the rainbow.
+world.on('value', 'over', () => {
+  if (me.isOut) return;
+  if (!race.places.includes(me)) me.carry([bx * 0.99 + (Math.random() - 0.5) * 2, by, bz * 0.99 + (Math.random() - 0.5) * 2], 2, 3);
+  world.after(2.2, () => me.play(race.places.includes(me) ? 'cheer' : 'dance'));
+});
+world.on('value', 'together', () => {
+  if (me.isOut) return;
+  const nights = zwo.storage.get('nights', 0) + 1;
+  zwo.storage.set('nights', nights);
+  if (zwo.can('leaderboard')) zwo.leaderboard.submit({ board: 'nights', score: nights }).catch(() => {});
+});
+
+// ---- the river
+
+world.each(0.5, () => {
+  if (race.state === 'playing') world.water(river(seconds() + 0.5), 0.5);
+  else if ((world.water() ?? -1) > -0.99) world.water(-1, 3);
+});
+let wet = 0;
+world.on('frame', (dt) => {
+  const water = world.water() ?? -1;
+  line.draw(water, race.places);
+  const [x, y, z] = me.at;
+  const falls = Math.max(0, 1 - Math.hypot(x, z + 46) / 60);
+  hear(race.state === 'playing' && !me.isOut ? Math.max(0, 1 - (y - water) / 16) : 0, falls, zwo.paused);
+  world.camera.wet((falls - 0.45) * 1.4);
+  if (me.isOut) return;
+
+  const on = ledgeAt(me.at);
+  if (on > me.get('ledge')) {
+    me.set('ledge', on);
+    world.sound('check');
+    world.puff('ring', me.at, { color: 'main' });
+    if (on % 2) world.puff('birds', [x * 0.8, y + 1, z * 0.8]);
+  }
+  // Nobody is out: the river throws them back to the last torch that still burns, soaked and laughing.
+  wet = me.state === 'swim' ? wet + dt : 0;
+  if (wet < 0.3 || me.get('ms')) return;
+  wet = 0;
+  const burns = Math.max(me.get('ledge'), Math.ceil((water + 1.2 - FIRST) / RISE));
+  const [lx, ly, lz] = ledge(Math.min(STRETCHES, Math.max(0, burns)));
+  world.puff('splash', me.at, { much: 3 });
+  world.sound('splash', { at: me.at });
+  me.mood('wow');
+  me.carry([lx + (Math.random() - 0.5) * LEDGE, ly, lz + (Math.random() - 0.5) * LEDGE], 1.5, 4);
+  world.after(1.6, () => {
+    me.play('laugh');
+    world.puff('splash', me.at, { much: 0.7 });
+  });
+});
