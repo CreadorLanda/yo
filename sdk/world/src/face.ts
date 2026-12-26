@@ -49,7 +49,7 @@ export interface Face {
   button(id: string, how: { words: string; icon?: string; key?: string; ready: boolean } | null): void;
   phrases(all: readonly string[]): void;
   /** Whoever won, in their order, looking that way. Null when it is over. */
-  podium(who: readonly Somebody[] | null, turn: number): void;
+  podium(who: readonly Somebody[] | null, turn: number, words?: { big: string; small: string } | null): void;
   sky(sky: Sky & { look: SkyLook }): void;
   /** A small picture of the face of somebody who looks like that. */
   portrait(look: string): Promise<string>;

@@ -244,7 +244,7 @@ export const en: Words = {
     yes: 'They said yes',
     no: 'They said no',
     willAsk: 'The app will ask',
-    taken: 'An action did not reach the others: there is no network. It was taken back.',
+    taken: 'An action did not reach the others. It was taken back.',
     busy: 'of the processor',
     memoryMore: 'Past this, the app stops the mod.',
     nodes: 'Pieces on the screen',

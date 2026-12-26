@@ -1,0 +1,218 @@
+---
+description: 'Colours, shapes, pictures, letters and icons for the whole app, painted in the Studio, with every colour and every shape that there is.'
+title: Themes
+---
+
+# Themes
+
+A theme changes how the whole app looks for whoever chooses it: the colours, the shape of the bubbles, what is behind the chats, the letters, the icons. It runs nothing and asks for nothing, so it is the shortest way into the gallery.
+
+```sh
+npx zwo new theme --name "Forest"
+```
+
+<Shot name="studio-theme" alt="The Studio with a green theme on two phones: the same chat by day and by night, with leaves behind it. On the right are the colours, each with its name and its number." />
+
+## Paint it
+
+Two phones wear your theme, one in the light and one in the dark. Touch the arrow at the top of a phone to go from the chat to the list of chats and the settings. At the side are **Colours** and **Shapes**.
+
+1. Press **I**, and touch on the phone what you want to change. Its colour opens at the side.
+2. Choose another. The phones change while you drag.
+3. Do the same in **Dark**. A theme has two, and people use both.
+
+Each change goes into your file, `resources/theme.yo.json`, and only there. **Ctrl Z** takes it back.
+
+**Hard to read.** When some words can hardly be read over what is behind them, the Studio says so, with the nearest colour that can: **Fix**. Below 3 to 1 a person of the team looks at it, and 4.5 to 1 is what most eyes need.
+
+## Pictures
+
+Put a picture in `resources/`, and it can be chosen in **Picture behind**, one for the light and another for the dark. WebP, 1080 by 2340, less than 300 KB. It is behind the whole chat, so what is quiet works better than what is pretty.
+
+**Icons**: eleven places can have a picture of yours in place of the icon: chats, stories, discover, activity, search, calls, settings, send, attach, camera, mic. Square, PNG or WebP, with nothing behind them. They take the colour of the theme.
+
+## The file
+
+```json title="resources/theme.yo.json" none="a piece of the file"
+{
+  "format": "yo.design", "version": 1,
+  "theme": {
+    "name": "Forest", "category": "nature",
+    "tokens": { "light": { "primary": "#0B6B4F" }, "dark": { "primary": "#35B98A" } },
+    "chat": { "light": { "bubbleMine": "#0B6B4F" }, "dark": { "bubbleMine": "#1B6B50" } },
+    "layout": { "bubbleShape": "tail", "bubbleRadius": 20 },
+    "icons": {}
+  }
+}
+```
+
+A colour is `#5B3DF5`, or `rgba(91, 61, 245, 0.5)`. What you leave out stays as it is in the app.
+
+### Colours
+
+{/* made: colours. Change it in the code, and run "bun run gen:made". */}
+
+| In | Field | |
+|---|---|---|
+| `tokens` | `primary` | Main |
+| `tokens` | `onPrimary` | On top of the main one |
+| `tokens` | `background` | Background |
+| `tokens` | `surface` | Cards and bars |
+| `tokens` | `surfaceElevated` | Menus and sheets |
+| `tokens` | `surfaceMuted` | Quiet buttons |
+| `tokens` | `border` | Outline |
+| `tokens` | `divider` | Line between rows |
+| `tokens` | `text` | Text |
+| `tokens` | `textSecondary` | Second lines |
+| `tokens` | `textMuted` | Times and hints |
+| `chat` | `wallpaper` | Behind the chat |
+| `chat` | `bubbleMine` | Your bubble |
+| `chat` | `textMine` | Your text |
+| `chat` | `metaMine` | Your times |
+| `chat` | `bubbleTheirs` | The others' bubble |
+| `chat` | `textTheirs` | The others' text |
+| `chat` | `metaTheirs` | The others' times |
+| `chat` | `datePillBg` | Behind the day |
+| `chat` | `datePillText` | The day |
+| `chat` | `systemBg` | Behind the notices of the group |
+| `chat` | `systemText` | Notices of the group |
+| `chat` | `inputBg` | The box to write in |
+| `chat` | `composerBg` | The bar to write in |
+| `chat` | `selectionBg` | A message that is picked |
+| `chat` | `linkMine` | Links in yours |
+| `chat` | `linkTheirs` | Links in theirs |
+| `chat` | `headerBg` | The bar at the top |
+| `chat` | `headerFg` | What is on that bar |
+| `chat` | `sendBtnBg` | The send button |
+| `chat` | `replyBarBg` | What you answer, behind it |
+| `chat` | `replyBarAccent` | What you answer, the name |
+| `chat` | `typingDot` | Dots while they write |
+| `chat` | `unreadBadge` | Not read yet |
+| `tokens` | `success` | It went well, online |
+| `tokens` | `warning` | Warning |
+| `tokens` | `danger` | Danger, not seen yet |
+| `tokens` | `info` | The second colour of a moving ground |
+
+{/* made ends */}
+
+### Shapes
+
+{/* made: shapes. Change it in the code, and run "bun run gen:made". */}
+
+**Bubbles**
+
+| Field | | Takes |
+|---|---|---|
+| `bubbleShape` | Shape | `"tail"`, `"rounded"`, `"pill"`, `"square"` |
+| `bubbleRadius` | Corners | 4 to 28 |
+| `showTails` | Tail on the last one | `true`, `false` |
+| `myBubbleSide` | Mine are | `"left"`, `"right"` |
+| `density` | Distance between them | `"compact"`, `"cozy"`, `"roomy"` |
+| `bubblePaddingH` | Room at the sides | 6 to 22 |
+| `bubblePaddingV` | Room above and below | 4 to 18 |
+| `fullWidthBubbles` | Almost all the width | `true`, `false` |
+| `bubbleMaxWidth` | Most width | 60 to 92 |
+| `gapAfterGroup` | Space when the person changes | 0 to 32 |
+| `bubbleShadow` | Shadow | `true`, `false` |
+| `bubbleShadowStrength` | How strong the shadow is | 0 to 1 |
+| `dimIncoming` | The others' ones dimmer | `true`, `false` |
+
+**Letters**
+
+| Field | | Takes |
+|---|---|---|
+| `fontFamily` | Typeface | `"system"`, `"inter"`, `"nunito"`, `"lora"`, `"space"`, `"jetbrains"` |
+| `fontScale` | Size of the text | 0.85 to 1.35 |
+| `letterSpacing` | Space between letters | -0.5 to 1.5 |
+| `lineHeightExtra` | More space between lines | 0 to 20 |
+| `boldOutgoing` | My text in bold | `true`, `false` |
+| `groupSenderBold` | Names in bold | `true`, `false` |
+| `linkUnderline` | Links underlined | `true`, `false` |
+| `metaSize` | Size of the times | 10 to 14 |
+| `largeTimestamps` | Larger times | `true`, `false` |
+| `emojiScale` | Emoji on their own | 0.8 to 1.6 |
+| `reactionScale` | Reactions | 0.8 to 1.6 |
+
+**Chat**
+
+| Field | | Takes |
+|---|---|---|
+| `avatarPosition` | Faces in a group | `"left"`, `"right"`, `"hidden"` |
+| `timestampInside` | Times on the last line | `true`, `false` |
+| `replyStyle` | Replies | `"quote"`, `"bar"`, `"minimal"` |
+| `datePillStyle` | The day | `"pill"`, `"text"`, `"hidden"` |
+| `centerDatePills` | The day in the middle | `true`, `false` |
+| `systemMsgStyle` | Notices of the group | `"pill"`, `"plain"` |
+| `showTypingDots` | Dots while they write | `true`, `false` |
+| `showHeaderBorder` | A line under the bar | `true`, `false` |
+
+**Writing**
+
+| Field | | Takes |
+|---|---|---|
+| `composerStyle` | A bar behind | `"rounded"`, `"flat"` |
+| `inputRadius` | Corners of the field | 0 to 32 |
+| `sendButtonStyle` | The send button | `"circle"`, `"pill"`, `"icon"` |
+| `attachSide` | The button to attach | `"left"`, `"right"` |
+
+**Ground and glass**
+
+| Field | | Takes |
+|---|---|---|
+| `wallpaperAnimation` | The ground moves | `"none"`, `"aurora"`, `"drift"`, `"pulse"`, `"liquid"` |
+| `wallpaperDim` | Darken the picture | 0 to 80 |
+| `wallpaperBlur` | Blur the picture | `true`, `false` |
+| `glassChrome` | Bars of glass | `true`, `false` |
+| `glassIntensity` | How much shows through | 10 to 100 |
+| `amoledBlack` | True black in the dark | `true`, `false` |
+
+**List of chats**
+
+| Field | | Takes |
+|---|---|---|
+| `headerStyle` | Header | `"minimal"`, `"brand"`, `"colored"` |
+| `tabBarPosition` | Tabs | `"top"`, `"bottom"` |
+| `tabBarLabels` | Each tab shows | `"both"`, `"icons"`, `"labels"` |
+| `listAvatarSize` | Size of the faces | 20 to 96 |
+| `unreadBadgeStyle` | Not read yet | `"count"`, `"dot"`, `"none"` |
+| `showOnlineDot` | A dot for who is here | `true`, `false` |
+
+**Icons**
+
+| Field | | Takes |
+|---|---|---|
+| `iconSet` | Drawing | `"outline"`, `"filled"`, `"sharp"`, `"material"` |
+| `iconScale` | Size | 0.8 to 1.4 |
+
+**Under the finger**
+
+| Field | | Takes |
+|---|---|---|
+| `swipeReply` | Swipe to reply | `true`, `false` |
+| `hapticsOnReact` | Vibrate on a reaction | `true`, `false` |
+| `selectionHighlight` | Paint the picked ones | `true`, `false` |
+| `selectionCheckSide` | The tick of the picked ones | `"left"`, `"right"` |
+
+{/* made ends */}
+
+## So that it is a good one
+
+- **One colour, and its neighbours.** Choose the main one, and take the grounds from it, almost white and almost black. Three strong colours tire in a day.
+- **Your bubble is what is seen most.** Begin there.
+- **Times and second lines are quiet, and still readable.**
+- **Use it yourself for two days** before you send it. What tires you will tire others.
+
+## Made on the phone
+
+Zwo has its own editor of themes, in **Settings**. What you make there can be published from there, with no computer. The file is the same: export it, and go on in the Studio.
+
+## Send it
+
+It needs a name, a sentence and an icon, and pictures of it in `screens` help people choose. [Publish](publishing.mdx).
+
+```sh
+npx zwo check
+npx zwo submit
+```
+
+**Next:** [filters](filters.mdx).

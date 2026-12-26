@@ -715,8 +715,21 @@ export class Walker {
       const y = at.y;
       at.y = found.y;
       if (this.inside()) {
-        Object.assign(at, before ? was : { x: was.x, y, z: was.z });
-        v.x = v.z = 0;
+        // There is none: they do not go further towards it, and away from it they go as they like.
+        at.y = y;
+        const [ox, oz] = [found.x - at.x, found.z - at.z];
+        const far = hypot(ox, oz);
+        if (far < 1e-3) return;
+        const into = ((at.x - was.x) * ox + (at.z - was.z) * oz) / far;
+        if (into > 0) {
+          at.x -= (ox / far) * into;
+          at.z -= (oz / far) * into;
+        }
+        const quick = (v.x * ox + v.z * oz) / far;
+        if (quick > 0) {
+          v.x -= (ox / far) * quick;
+          v.z -= (oz / far) * quick;
+        }
         return;
       }
     } else if (rise < -0.06 && before) {
@@ -1014,8 +1027,8 @@ export class Walker {
   }
 }
 
-type Footing = { body: number; y: number; nx: number; ny: number; nz: number; holds: boolean; edge?: boolean; wall?: { body: number; nx: number; nz: number; deep: number; met: Met } };
-const standing = (m: Met, y: number): Footing => ({ body: m.body, y, nx: m.nx, ny: m.ny, nz: m.nz, holds: m.ny >= FLAT });
+type Footing = { body: number; x: number; y: number; z: number; nx: number; ny: number; nz: number; holds: boolean; edge?: boolean; wall?: { body: number; nx: number; nz: number; deep: number; met: Met } };
+const standing = (m: Met, y: number): Footing => ({ body: m.body, x: m.x, y, z: m.z, nx: m.nx, ny: m.ny, nz: m.nz, holds: m.ny >= FLAT });
 const DOWN = { x: 0, y: -1, z: 0 };
 const HOW = { x: 0, y: 0, z: 0, q: { x: 0, y: 0, z: 0, w: 1 }, v: { x: 0, y: 0, z: 0 }, w: { x: 0, y: 0, z: 0 }, rests: false };
 const carriedOf = (w: Walker, k: 'x' | 'z') => (w.ground ? w.carried[k] : 0);

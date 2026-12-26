@@ -75,11 +75,44 @@ export type Thing = {
   locked?: boolean;
 };
 
+/** How it is played, with no code (docs/tech/worlds.md, 4.1). `world.rounds` takes the same. */
+export type Rules = {
+  wins?: { who: 'first' | 'most' | 'fewest' | 'last' | 'longest' | 'nobody'; of?: string };
+  round?: { lasts?: number; count?: number; least?: number; rest?: number };
+  lives?: { n: number };
+  back?: { to: 'check' | 'start' };
+  teams?: { colors: readonly [string, string] };
+  podium?: Record<string, never> | false;
+};
+/** The same with nothing left to guess. */
+export type RulesInFull = {
+  wins: { who: NonNullable<Rules['wins']>['who']; of?: string };
+  round: { lasts: number; count: number; least: number; rest: number };
+  /** Null: nobody goes out for falling. */
+  lives: number | null;
+  back: 'check' | 'start';
+  teams: readonly [string, string] | null;
+  podium: boolean;
+};
+/** What is meant by the rules of a file: the editor shows this, and the game plays it. */
+export function inFull({ wins, round, lives, back, teams, podium }: Rules): RulesInFull {
+  const who = wins?.who ?? 'nobody';
+  return {
+    wins: { who, of: wins?.of },
+    round: { lasts: round?.lasts ?? (who === 'last' || who === 'nobody' ? 0 : 120), count: round?.count ?? 3, least: round?.least ?? 1, rest: round?.rest ?? 7 },
+    lives: lives?.n ?? (who === 'last' ? 1 : null),
+    back: back?.to ?? 'check',
+    teams: teams?.colors ?? null,
+    podium: podium !== false && who !== 'nobody',
+  };
+}
+
 export type WorldFile = {
   name: string;
   land: Land | null;
   sky: Sky;
   starts: readonly { at: V3; turn: number }[];
+  rules?: Rules;
   things: readonly Thing[];
 };
 
@@ -114,6 +147,10 @@ class Notes {
     this.more.set(rule, n);
     if (n > PER_RULE) return;
     this.list.push({ rule, level, way, message: { pt: message[0], en: message[1] }, fix: { pt: fix[0], en: fix[1] } });
+  }
+  /** The word that was meant, when there is still somebody to tell: to look for it among thousands takes long, and is done a few times. */
+  meant(rule: string, word: string, of: Iterable<string>): string | undefined {
+    return (this.more.get(rule) ?? 0) < PER_RULE ? closest(word, of) : undefined;
   }
   /** What is worst first, and then in the order of the file. */
   done(text?: string): Finding[] {
@@ -238,7 +275,7 @@ class Reader {
   rest(v: Any, way: Way, known: readonly string[]) {
     for (const k of Object.keys(v))
       if (!known.includes(k)) {
-        const near = closest(k, known);
+        const near = this.notes.meant('field.unknown', k, known);
         this.notes.add(
           'warning',
           'field.unknown',
@@ -283,8 +320,9 @@ export function closest(word: string, of: Iterable<string>): string | undefined 
 
 type Said = Record<string, unknown>;
 type Doing = keyof Does;
-/** The fields that each one has, and how each is read. `must`: without it, it is nothing. */
-const DOES: { [K in Doing]: { must: readonly string[]; all: Record<string, (r: Reader, v: unknown, way: Way) => unknown> } } = (() => {
+/** The fields that a sentence has, and how each is read. `must`: without it, it is nothing. */
+type Sentence = { must: readonly string[]; all: Record<string, (r: Reader, v: unknown, way: Way) => unknown> };
+const DOES: { [K in Doing]: Sentence } = (() => {
   const n = (min: number, max: number, whole = false) => (r: Reader, v: unknown, way: Way) => r.number(v, way, min, max, whole);
   const v3 = (most: number) => (r: Reader, v: unknown, way: Way) => r.three(v, way, -most, most);
   const of = (...all: string[]) => (r: Reader, v: unknown, way: Way) => r.one(v, way, all);
@@ -351,15 +389,17 @@ const USUAL: { [K in Doing]?: Said } = {
   rides: { speed: 14, seats: 2, kind: 'car' },
 };
 
-function readDoes(r: Reader, v: unknown, way: Way): Doings | undefined {
+/** What is said in sentences: a name, and its measures. `true` is the usual ones, and `false` takes away what would be there. */
+function readSentences(r: Reader, v: unknown, way: Way, table: Record<string, Sentence>, usual: Record<string, Said | undefined>): Said | undefined {
   if (v === undefined) return undefined;
   if (!isAny(v)) {
     r.notes.add('error', 'field.kind', way, [`"${said(way)}" tem de ser um objeto.`, `"${said(way)}" has to be an object.`], LEAVE_OUT);
     return undefined;
   }
-  r.rest(v, way, DOINGS);
+  const names = Object.keys(table);
+  r.rest(v, way, names);
   const out: Said = {};
-  for (const name of DOINGS) {
+  for (const name of names) {
     const it = v[name];
     if (it === undefined) continue;
     if (it === false) {
@@ -367,7 +407,7 @@ function readDoes(r: Reader, v: unknown, way: Way): Doings | undefined {
       continue;
     }
     const here = [...way, name];
-    const { must, all } = DOES[name];
+    const { must, all } = table[name];
     if (!isAny(it) && it !== true) {
       r.notes.add('error', 'field.kind', here, [`"${said(here)}" tem de ser um objeto.`, `"${said(here)}" has to be an object.`], LEAVE_OUT);
       continue;
@@ -376,13 +416,18 @@ function readDoes(r: Reader, v: unknown, way: Way): Doings | undefined {
     r.rest(from, here, Object.keys(all));
     const read: Said = {};
     for (const [k, how] of Object.entries(all)) {
-      const got = how(r, from[k], [...here, k]) ?? USUAL[name]?.[k];
+      const got = how(r, from[k], [...here, k]) ?? usual[name]?.[k];
       if (got !== undefined) read[k] = got;
     }
     const lacks = must.find((k) => read[k] === undefined);
     if (lacks === undefined) out[name] = read;
     else if (from[lacks] === undefined) r.missing(here, lacks);
   }
+  return out;
+}
+function readDoes(r: Reader, v: unknown, way: Way): Doings | undefined {
+  const out = readSentences(r, v, way, DOES, USUAL);
+  if (!out) return undefined;
   const { spin, opens } = out as Does;
   if (spin && Math.abs(spin.in) < 0.4) {
     r.notes.add('warning', 'spin.fast', [...way, 'spin', 'in'], ['Uma volta em menos de 0,4 s é tão depressa que não se vê.', 'A turn in less than 0.4 s is so fast that nobody sees it.'], [
@@ -396,10 +441,90 @@ function readDoes(r: Reader, v: unknown, way: Way): Doings | undefined {
   return Object.keys(out).length ? (out as Doings) : undefined;
 }
 
+/**
+ * What a script says that a thing does while the game runs, or another phone: read as the file is. `now` is what it does
+ * already, for whoever only says what is another measure of it.
+ */
+export function readDoings(v: unknown, now: Does = {}): { does: Doings; findings: Finding[] } {
+  const notes = new Notes();
+  const whole = isAny(v) ? Object.fromEntries(Object.entries(v).map(([k, it]) => [k, owns(now, k) && (it === true || isAny(it)) ? { ...now[k as Doing], ...(it === true ? {} : it) } : it])) : v;
+  const does = readDoes(new Reader(notes), whole, ['does']) ?? {};
+  return { does, findings: notes.done() };
+}
+/** A colour of the kit, or `#RRGGBB`. */
+export const isColor = (v: unknown): v is string => typeof v === 'string' && ((COLORS as readonly string[]).includes(v) || /^#[0-9a-f]{6}$/i.test(v));
+
+// ---- how it is played
+
+const RULES: { [K in keyof Rules]-?: Sentence } = {
+  wins: { must: ['who'], all: { who: (r, v, way) => r.one(v, way, ['first', 'most', 'fewest', 'last', 'longest', 'nobody']), of: (r, v, way) => r.text(v, way, 24) } },
+  round: {
+    must: [],
+    all: {
+      lasts: (r, v, way) => r.number(v, way, 0, 3600),
+      count: (r, v, way) => r.number(v, way, 0, 10, true),
+      least: (r, v, way) => r.number(v, way, 1, 8, true),
+      rest: (r, v, way) => r.number(v, way, 1, 600),
+    },
+  },
+  lives: { must: ['n'], all: { n: (r, v, way) => r.number(v, way, 1, 99, true) } },
+  back: { must: ['to'], all: { to: (r, v, way) => r.one(v, way, ['check', 'start']) } },
+  teams: { must: ['colors'], all: { colors: readTeams } },
+  podium: { must: [], all: {} },
+};
+export const RULE_NAMES = Object.keys(RULES) as readonly (keyof Rules)[];
+const USUAL_RULES: Record<string, Said> = { lives: { n: 3 }, back: { to: 'check' }, teams: { colors: ['coral', 'sea'] } };
+
+function readTeams(r: Reader, v: unknown, way: Way): [string, string] | undefined {
+  if (v === undefined) return undefined;
+  const all = Array.isArray(v) && v.length === 2 ? v.map((c, i) => r.color(c, [...way, i])) : [];
+  const [a, b] = all;
+  if (a && b && a !== b && ![a, b].some((c) => c === 'main' || c === 'pop')) return [a, b];
+  if (all.length !== 2 || (a && b))
+    r.notes.add('error', 'teams.colors', way, ['As equipas têm duas cores diferentes, que são as mesmas em todos os telemóveis.', 'Teams have two different colours, and the same ones on every phone.'], [
+      'Escreve duas, como ["coral", "sea"], sem "main" nem "pop".',
+      'Write two, like ["coral", "sea"], without "main" or "pop".',
+    ]);
+  return undefined;
+}
+
+/** `gives`: what things give in this world, and `ends`: whether there is somewhere to arrive. */
+function readRules(r: Reader, v: unknown, gives: ReadonlySet<string>, ends: boolean): Rules | undefined {
+  const out = readSentences(r, v, ['rules'], RULES, USUAL_RULES);
+  if (!out) return undefined;
+  // Only a podium is there without being asked for.
+  for (const k of Object.keys(out)) if (out[k] === false && k !== 'podium') delete out[k];
+  const rules = out as Rules;
+  const { wins } = rules;
+  const { notes } = r;
+  if (wins?.who === 'most' || wins?.who === 'fewest') {
+    const way = ['rules', 'wins', 'of'];
+    if (wins.of === undefined && gives.size === 1) [wins.of] = gives;
+    if (wins.of === undefined) {
+      r.missing(['rules', 'wins'], 'of');
+      delete rules.wins;
+    } else if (!gives.has(wins.of)) {
+      const near = notes.meant('rules.gives', wins.of, gives);
+      notes.add('warning', 'rules.gives', way, [`Nada neste mundo dá "${wins.of}".`, `Nothing in this world gives "${wins.of}".`], near ? [`Querias dizer "${near}"?`, `Did you mean "${near}"?`] : ['Põe-no em "take.gives" de alguma coisa, ou dá-o num script.', 'Put it in "take.gives" of something, or give it in a script.']);
+    }
+  } else if (wins) delete wins.of;
+  if (wins?.who === 'first' && !ends) notes.add('warning', 'rules.finish', ['rules', 'wins'], ['Ganha quem chegar primeiro, e não há onde chegar.', 'Who arrives first wins, and there is nowhere to arrive.'], ['Põe "finish" numa coisa.', 'Put "finish" on something.']);
+  if (rules.wins && ['most', 'fewest', 'longest'].includes(rules.wins.who) && inFull(rules).round.lasts === 0)
+    notes.add('warning', 'rules.endless', ['rules', 'round', 'lasts'], ['Assim a ronda nunca acaba.', 'Like this the round never ends.'], ['Diz quantos segundos dura.', 'Say how many seconds it lasts.']);
+  return Object.keys(rules).length ? rules : undefined;
+}
+
+/** The rules that a script gives: read as those of a file are. */
+export function readRulesOf(v: unknown, gives: ReadonlySet<string>, ends: boolean): { rules?: Rules; findings: Finding[] } {
+  const notes = new Notes();
+  const rules = readRules(new Reader(notes), v, gives, ends);
+  return { rules, findings: notes.done() };
+}
+
 // ---- the parts of a file
 
 /** What has to be known of the pieces to look at a file. */
-export type Known = Readonly<Record<string, { options?: Readonly<Record<string, Option>> }>>;
+export type Known = Readonly<Record<string, { options?: Readonly<Record<string, Option>>; does?: unknown }>>;
 
 function readWith(r: Reader, v: unknown, way: Way, options: Readonly<Record<string, Option>> | undefined): Chosen | undefined {
   if (v === undefined) return undefined;
@@ -446,7 +571,7 @@ function readThing(r: Reader, v: unknown, way: Way, known: Known | undefined): (
   }
   const mine = piece.startsWith('my.');
   if (known && !mine && !owns(known, piece)) {
-    const near = closest(piece, Object.keys(known));
+    const near = notes.meant('piece.unknown', piece, Object.keys(known));
     notes.add(
       'error',
       'piece.unknown',
@@ -620,7 +745,7 @@ export function readWorld(from: unknown, known?: Known): { world: WorldFile; fin
     return { world, findings: notes.done(text) };
   }
   const r = new Reader(notes);
-  r.rest(from, [], ['format', 'version', 'name', 'land', 'sky', 'starts', 'things']);
+  r.rest(from, [], ['format', 'version', 'name', 'land', 'sky', 'starts', 'rules', 'things']);
   if (from.format !== 'zwo.world')
     notes.add('error', 'file.format', 'format' in from ? ['format'] : [], ['Falta dizer que isto é um mundo.', 'It does not say that this is a world.'], ['Escreve "format": "zwo.world".', 'Write "format": "zwo.world".']);
   if (typeof from.version === 'number' && from.version > 1)
@@ -706,10 +831,14 @@ export function readWorld(from: unknown, known?: Known): { world: WorldFile; fin
     ];
     for (const [to, way] of looks)
       if (to !== undefined && !names.has(to)) {
-        const near = closest(to, names);
+        const near = notes.meant('name.nobody', to, names);
         notes.add('warning', 'name.nobody', ['things', places[i], 'does', ...way], [`Não há nada com o nome "${to}".`, `There is nothing with the name "${to}".`], near ? [`Querias dizer "${near}"?`, `Did you mean "${near}"?`] : ['Dá esse "name" à outra coisa.', 'Give that "name" to the other thing.']);
       }
   });
+  const does = things.flatMap((t) => [t.does, known?.[t.piece]?.does as Doings | undefined]).filter((d): d is Doings => !!d);
+  const gives = new Set(does.flatMap((d) => (d.take ? Object.keys(d.take.gives ?? {}) : [])));
+  const rules = readRules(r, from.rules, gives, does.some((d) => !!d.finish));
+  if (rules) world.rules = rules;
   return { world, findings: notes.done(text) };
 }
 
@@ -725,13 +854,16 @@ const line = (v: unknown): string => {
   return all.length ? `{ ${all.map(([k, x]) => `${JSON.stringify(k)}: ${line(x)}`).join(', ')} }` : '{}';
 };
 
+/** The measures of a sentence, always one after the other in the same way. */
+const inOrder = (it: Any, { all }: Sentence): Any => Object.fromEntries(Object.keys(all).filter((f) => it[f] !== undefined).map((f) => [f, it[f]]));
+
 /**
  * The text of a world: small, readable, and the same letters for the same world, so that a change of one thing is a change of
  * one line. What is as it would be anyway is not written.
  */
 export function writeWorld(world: WorldFile): string {
   const out: string[] = ['  "format": "zwo.world", "version": 1', `  "name": ${JSON.stringify(world.name)}`];
-  const { land, sky, starts, things } = world;
+  const { land, sky, starts, rules, things } = world;
   if (land) {
     const heights = new DataView(new ArrayBuffer(land.heights.length * 2));
     land.heights.forEach((h, i) => heights.setInt16(i * 2, Math.max(-32768, Math.min(32767, Math.round(h * 100))), true));
@@ -742,6 +874,8 @@ export function writeWorld(world: WorldFile): string {
   out.push(`  "sky": ${line(tidy(sky))}`);
   const rows = (name: string, all: unknown[]) => all.length && out.push(`  "${name}": [\n${all.map((v) => `    ${line(v)}`).join(',\n')}\n  ]`);
   rows('starts', starts.map(({ at, turn }) => tidy({ at, turn })) as unknown[]);
+  if (rules && Object.keys(rules).length)
+    out.push(`  "rules": {\n${RULE_NAMES.filter((k) => rules[k] !== undefined).map((k) => `    ${JSON.stringify(k)}: ${line(rules[k] === false ? false : inOrder(rules[k] as Any, RULES[k]))}`).join(',\n')}\n  }`);
   rows(
     'things',
     things.map((t) => {
@@ -752,7 +886,7 @@ export function writeWorld(world: WorldFile): string {
         if (Array.isArray(v) && !v.length) continue;
         if (k === 'does' && isAny(v)) {
           const does = v;
-          v = Object.fromEntries(DOINGS.filter((d) => does[d] !== undefined).map((d) => [d, does[d] === false ? false : Object.fromEntries(Object.keys(DOES[d].all).filter((f) => (does[d] as Any)[f] !== undefined).map((f) => [f, (does[d] as Any)[f]]))]));
+          v = Object.fromEntries(DOINGS.filter((d) => does[d] !== undefined).map((d) => [d, does[d] === false ? false : inOrder(does[d] as Any, DOES[d])]));
         }
         if (k === 'with' && isAny(v)) {
           const chosen = v;

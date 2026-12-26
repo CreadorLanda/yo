@@ -200,6 +200,7 @@ function keysOf(e: { code: string; key: string; shift: boolean; ctrl: boolean })
 }
 
 function press(e: { code: string; key: string; shift: boolean; ctrl: boolean }): boolean {
+  if (ui.get().plays) return false;
   const keys = keysOf(e);
   const it = ACTIONS.find((a) => a.keys === keys && isHere(a));
   it?.run();

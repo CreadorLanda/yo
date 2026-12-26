@@ -6,6 +6,7 @@ import path from 'node:path';
 import { PIECES } from '../../../world/src/pieces/index.ts';
 import { wordsOf } from '../../src/lang.ts';
 import { openProject, type Project } from '../../src/project.ts';
+import { begins, newWorld, openInGame } from '../../src/studio/begins.ts';
 import { hangsIn, modelsIn, readWorldFile, worldsIn, writeModel, writeWorldFile } from '../../src/studio/worlds.ts';
 import sheet from '../../studio/world/pieces.json';
 
@@ -49,6 +50,24 @@ test('what somebody else wrote meanwhile is never written over', () => {
   expect(writeWorldFile(p, 'src/a.world.json', WORLD, mine.hash)!.text).toBe(`${WORLD}\n\n`);
   expect(readFileSync(full, 'utf8')).toBe(`${WORLD}\n\n`);
   expect(readdirSync(path.join(p.root, 'src')).filter((f) => f.endsWith('~'))).toEqual([]);
+});
+
+test('a new world has a name of its own, and the game opens it when its author says so', () => {
+  const p = project();
+  writeFileSync(path.join(p.root, 'src/main.ts'), "import { open } from '@zwosocial/world';\nimport a from './a.world.json';\nawait open(a);\n");
+  const text = '{ "format": "zwo.world", "version": 1, "name": "x" }';
+  expect(newWorld(p, { name: 'Praia da "Ilha"', text })).toEqual({ file: 'src/praia-da-ilha.world.json' });
+  expect(JSON.parse(readFileSync(path.join(p.root, 'src/praia-da-ilha.world.json'), 'utf8')).name).toBe('Praia da "Ilha"');
+  expect(newWorld(p, { name: 'Praia da ilha', text })).toEqual({ file: 'src/praia-da-ilha-2.world.json' });
+  const made = newWorld(p, { name: 'Percurso', from: 'world-course' });
+  expect(readWorldFile(p, made.file)!.text).toContain('"wins": { "who": "first" }');
+  for (const given of [{ name: 'x' }, { name: 'x', text: 'no' }, { name: 'x', from: 'canvas' }, { name: 'x', from: '../../etc' }]) expect(() => newWorld(p, given)).toThrow();
+  expect(openInGame(p, made.file)).toBe(true);
+  expect(readFileSync(path.join(p.root, 'src/main.ts'), 'utf8')).toContain("import a from './percurso.world.json';");
+  expect(openInGame(p, 'src/none.world.json')).toBe(false);
+  // Two worlds in the script are for its author to choose from.
+  writeFileSync(path.join(p.root, 'src/main.ts'), "import a from './a.world.json';\nimport b from './more/b.world.json';\n");
+  expect(openInGame(p, made.file)).toBe(false);
 });
 
 test('no name and no link leads out of the project', () => {

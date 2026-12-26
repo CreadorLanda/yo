@@ -15,8 +15,9 @@ Zwo is an end-to-end encrypted messenger. What you make runs inside it, in the c
     {
       to: '/creations/quick-start',
       name: 'Creations',
-      about: 'Mods, web games, themes and filters. They run on the phone of each person.',
+      about: '3D worlds, games, mods, themes and filters. They run on the phone of each person.',
       more: [
+        { to: '/creations/worlds/first', name: '3D worlds' },
         { to: '/creations/mods/message', name: 'Mods' },
         { to: '/creations/games/sdk', name: 'Web games' },
         { to: '/creations/themes', name: 'Themes' },
@@ -36,14 +37,18 @@ Zwo is an end-to-end encrypted messenger. What you make runs inside it, in the c
   ]}
 />
 
-## Five minutes
+## An island in five minutes
 
 With [Node](https://nodejs.org) 20 or newer, and nothing else to install:
 
 ```sh
-npx zwo new
+npx zwo new my-island
 ```
 
-It asks what you want to make and what it is called. Then it opens the Studio, with something that already runs on two phones side by side. Change it, save, and the phones have it.
+It opens the Studio, with a 3D island on two phones side by side. Drop trees, springs and doors on it with the mouse, and your friends run on it with you. [The whole way, to your phone](creations/worlds/first.mdx).
 
-[Quick start](creations/quick-start.mdx) · [Which one do I make?](creations/which-one.mdx) · [For an agent](creations/agents.mdx)
+<Shot name="world-first" alt="The Studio with an island seen from above: a hill in the middle, trees, a beach and the sea around it. On the left is a shelf with pieces, and at the bottom the button Play." />
+
+For everything else, `npx zwo new` asks what you want to make.
+
+[Quick start](creations/quick-start.mdx) · [Which one do I make?](creations/which-one.mdx) · [With an AI agent](creations/agents.mdx)

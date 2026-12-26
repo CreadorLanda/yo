@@ -11,6 +11,7 @@ import type { Move } from '../seen.ts';
 import { ready } from '../ready.ts';
 import type { Somebody } from '../somebody.ts';
 import { Table, type Network, type Seat } from './net.ts';
+import { through, type Through } from './through.ts';
 
 /**
  * A world with no screen: the same physics, the same people, the same rooms, and a time of its own, so that a minute of
@@ -113,6 +114,13 @@ export class Phone {
   stop() {
     this.to = this.way = null;
   }
+  /**
+   * Goes over the things with this name or tag, in the order of the file, as somebody who has done it before: jumps where the
+   * ground ends, waits for what moves, and goes on from where they are put back when they fall.
+   */
+  through(which: string, { seconds = 120 }: { seconds?: number } = {}): Promise<Through> {
+    return through(this, which, this.lab.wait, seconds);
+  }
   /** Presses the jump, and holds it for so many seconds. */
   jump(held = 0.35) {
     this.jumps = held;
@@ -181,6 +189,7 @@ export class Phone {
     puff: (kind, at) => void this.puffs.push({ kind, at }),
     title: (words, small) => void this.read.push(small ? `${words} ${small}` : words),
     message: (words) => void this.read.push(words),
+    podium: (_who, _turn, words) => void (words && this.read.push(words.small ? `${words.big} ${words.small}` : words.big)),
     count: (left) => void this.read.push(String(left)),
     bubble: (item, words) => {
       if (words !== null && this.bubbles.get(item.id) !== words) this.read.push(words);

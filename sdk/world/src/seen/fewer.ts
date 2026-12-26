@@ -49,6 +49,14 @@ export function fewer(g: BufferGeometry, cell: number, holds = 0.62): BufferGeom
   const places = new Map<number, number>();
   const looks = g.getAttribute('normal') as BufferAttribute;
   const side = (k: number) => (looks.getY(k) > 0.25 ? 0 : looks.getY(k) < -0.25 ? 1 : 2);
+  const print = g.getAttribute('uv') as BufferAttribute | undefined;
+  /**
+   * Whose colours stand for those of a point, among some of its cell: one that looks the same way, and that is at the same place
+   * of a print. Where a print ends and begins again two points are in one place, and a triangle with one of each would have all
+   * of the print in it, from end to end.
+   */
+  const like = (k: number, among: readonly number[], cell: number) =>
+    among.find((o) => side(o) === side(k) && (!print || Math.hypot(print.getX(o) - print.getX(k), print.getY(o) - print.getY(k)) < Math.min(0.17, Math.max(0.05, cell * 2.5))));
   const keep = (k: number, x: number, y: number, z: number) => {
     kept.push(k);
     grown.push(x, y, z);
@@ -109,7 +117,7 @@ export function fewer(g: BufferGeometry, cell: number, holds = 0.62): BufferGeom
         const it = cells.get(key)!;
         const d = Math.hypot(at[k * 3] - it.x / it.many, at[k * 3 + 1] - it.y / it.many, at[k * 3 + 2] - it.z / it.many);
         if (d < it.d) [it.d, it.best] = [d, k];
-        it.sides[side(k)] ??= k;
+        if (like(k, it.sides, e) === undefined) it.sides.push(k);
       }
       const out: number[] = [];
       const seen = new Set<string>();
@@ -126,7 +134,7 @@ export function fewer(g: BufferGeometry, cell: number, holds = 0.62): BufferGeom
         seen.add(key);
         left += area(a, b, c);
         its.forEach((q, j) => {
-          const from = q.sides[side(k[j])];
+          const from = like(k[j], q.sides, e)!;
           out.push(from);
           places.set(from, q.best);
         });

@@ -16,6 +16,8 @@ import { t } from '@/i18n';
 
 /** The name goes first, so that nobody takes the words of a mod for the app's. */
 export const toast = (name: string, words: string, kind: 'info' | 'success' | 'error'): void => void showToast(`${name}: ${words}`, kind);
+/** Something that was touched in a mod went back to how it was, because it could not be told to the others. */
+export const notSent = (name: string): void => toast(name, t('mods.not_sent'), 'error');
 
 export const confirm = (name: string, q: { title: string; text?: string; yes?: string; no?: string; danger: boolean }): Promise<boolean> =>
   new Promise((done) => {

@@ -3,6 +3,9 @@
   "compilerOptions": {
     "noUnusedParameters": false,
     "paths": {
+      "canvaskit-wasm": [
+        "../node_modules/canvaskit-wasm"
+      ],
       "@/data/creations/seal": [
         "../studio/shims/seal.d.ts"
       ],

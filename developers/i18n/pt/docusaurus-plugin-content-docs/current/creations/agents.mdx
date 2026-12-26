@@ -1,0 +1,80 @@
+---
+description: 'Deixa um agente de IA fazer contigo um mod, um jogo ou um mundo: as ferramentas do zwo mcp, as skills, os ficheiros que um modelo lê, e pedidos que funcionam.'
+title: Com um agente de IA
+---
+
+# Com um agente de IA
+
+Diz o que queres, e um agente escreve-o, corre-o em dois telemóveis, toca-lhe, olha para ele e corrige-o. Tu vês tudo a acontecer no Studio, e podes desfazer.
+
+## Liga-o
+
+Serve qualquer agente que fale MCP. Põe isto nas definições dele, ou num ficheiro chamado `.mcp.json` na tua pasta:
+
+```json
+{ "mcpServers": { "zwo": { "command": "npx", "args": ["zwo", "mcp"] } } }
+```
+
+Recebe o que uma pessoa tem no Studio:
+
+| | |
+|---|---|
+| Começar | `templates`, `new_project`, `open_project` |
+| Ver e tocar | `phones`, `look`, `tap`, `drag`, `press_key`, `wait_for` |
+| Saber o que se passa | `console`, `room`, `kept`, `frames`, `run_js`, `happen` |
+| Construir um mundo 3D | `world_look`, `world_see`, `world_pieces`, `world_change`, `world_ground`, `world_air`, `world_check` |
+| Antes de dizeres que sim | `run_tests`, `check`, `review` |
+
+**Não publica.** Enviar aos teus testadores só funciona se o abriste com `zwo mcp --yes`. Enviar para a galeria é sempre contigo: ele dá-te o comando, e és tu que o escreves.
+
+## Ensina-lhe como se faz
+
+**Skills.** Quatro pastas, cada uma com os passos de um trabalho e o que se vê quando correu bem. Copia-as para onde o teu agente procura skills (`.claude/skills/`, `.agents/skills/`):
+
+| | |
+|---|---|
+| [`zwo-mod`](https://github.com/CreadorLanda/yo/tree/dev/sdk/skills/zwo-mod) | fazer um mod |
+| [`zwo-game`](https://github.com/CreadorLanda/yo/tree/dev/sdk/skills/zwo-game) | fazer um jogo web ou um mundo 3D |
+| [`zwo-fix`](https://github.com/CreadorLanda/yo/tree/dev/sdk/skills/zwo-fix) | descobrir o que está mal |
+| [`zwo-publish`](https://github.com/CreadorLanda/yo/tree/dev/sdk/skills/zwo-publish) | prepará-lo e enviá-lo |
+
+**Este site inteiro, para ler.** Está em inglês.
+
+| | |
+|---|---|
+| [`llms.txt`](pathname:///llms.txt) | o que há, com um link para cada página em Markdown |
+| [`llms-creations.txt`](pathname:///llms-creations.txt) | todas as páginas sobre criações, num só ficheiro |
+| [`sdk/CREATORS.md`](https://github.com/CreadorLanda/yo/blob/dev/sdk/CREATORS.md) | uma página: a receita, os limites, e o que corre mal mais vezes |
+
+## Pedidos para copiar
+
+```text
+Faz um mod para o Zwo com "npx zwo new mod-screen": uma lista de compras que a conversa toda
+partilha. Qualquer pessoa junta, qualquer pessoa risca, e o que está riscado vai para o fim. Segue
+a skill zwo-mod. Escreve testes para dois telemóveis, um deles sem rede a meio. Quando
+"npx zwo test" e "npx zwo check" passarem, mostra-me imagens em claro, em escuro e com letras enormes.
+```
+
+```text
+Faz um mundo 3D com "npx zwo new vulcao": uma ilha com um vulcão que se sobe. Seis plataformas
+que se mexem, um lugar a que se volta de duas em duas, e uma meta lá em cima. Usa as ferramentas de
+mundos: world_ground para o monte, world_change para as peças, world_check no fim. Nada a que
+ninguém chegue. Depois diz-me o que mudavas para ter mais graça.
+```
+
+```text
+Este jogo foi recusado. Isto é o que diz a verificação: <cola o "npx zwo check">. Segue a skill
+zwo-fix, uma coisa de cada vez, e corre a verificação depois de cada uma.
+```
+
+## O que ver no que ele escreveu
+
+Ele passa nos testes que ele próprio escreveu. Por isso, vê isto com os teus olhos:
+
+- **Pede mais do que usa.** Olha para `permissions`. Se não sabes para que serve uma, pergunta.
+- **Funciona para um, e não para dois.** Uma variável no lugar de `chat.shared`, `room.set` ou `world.set`.
+- **Cores escritas à mão**, que não se leem no escuro.
+- **Um som, uma imagem ou um nome que é de alguém.** Quem responde por isso é a tua conta.
+- **Faz o que pediste, e não tem graça.** Essa parte é contigo.
+
+**A seguir:** [experimentar com pessoas a sério](testers.mdx).

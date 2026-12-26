@@ -153,7 +153,7 @@ function Inside({ all }: { all: readonly Thing[] }) {
 }
 
 /** A colour of the kit as the screen has it. The two of the theme are those of the first phone. */
-function cssOf(name: string): string {
+export function cssOf(name: string): string {
   if (name.startsWith('#')) return name;
   if (name === 'main' || name === 'pop') {
     const set = phones.get().list[0]?.set.get();
@@ -255,7 +255,7 @@ function One({ part: p, doing, is, label, set, first }: { part: Part; doing: Doi
 }
 
 /** One of a few words, inside a sentence. */
-function Pick({ value, of, label, onPick }: { value: string; of: readonly { id: string; name: string }[]; label: string; onPick(id: string): void }) {
+export function Pick({ value, of, label, onPick }: { value: string; of: readonly { id: string; name: string }[]; label: string; onPick(id: string): void }) {
   const [from, setFrom] = useState<HTMLElement | null>(null);
   const items: Item[] = of.map((o) => ({ id: o.id, name: o.name, on: o.id === value, run: () => onPick(o.id) }));
   return (

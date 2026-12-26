@@ -4,7 +4,21 @@ import { TEMPLATES } from './places.ts';
 import { KINDS, type Both, type Kind } from './types.ts';
 
 /** Something that already runs, to start from. */
-export type Template = { name: string; kind: Kind; engine?: string; title: Both; about: Both; order: number; folder: string };
+export type Template = {
+  name: string;
+  kind: Kind;
+  engine?: string;
+  title: Both;
+  about: Both;
+  order: number;
+  folder: string;
+  /** Another template that has all that this one does not: only what is its own is in its folder. */
+  base?: string;
+  /** What of that one is not in this one. */
+  without?: string[];
+  /** The world that it is about. The Studio begins a new one from it. */
+  world?: string;
+};
 
 export function templates(folder = TEMPLATES): Template[] {
   if (!existsSync(folder)) return [];
@@ -15,6 +29,24 @@ export function templates(folder = TEMPLATES): Template[] {
     return [{ ...said, order: said.order ?? 99, name: it.name, folder: path.join(folder, it.name) }];
   });
   return all.sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || a.order - b.order || a.name.localeCompare(b.name));
+}
+
+/** What is made out of a template: where each file goes, and where it is. */
+export function filesOf(it: Template, all = templates()): Map<string, string> {
+  const out = new Map<string, string>();
+  const go = (dir: string, within: string) => {
+    for (const f of readdirSync(dir, { withFileTypes: true })) {
+      const at = within ? `${within}/${f.name}` : f.name;
+      if (f.isDirectory()) {
+        if (f.name !== 'node_modules' && f.name !== 'dist') go(path.join(dir, f.name), at);
+      } else if (at !== 'template.json') out.set(at, path.join(dir, f.name));
+    }
+  };
+  const base = it.base && all.find((t) => t.name === it.base);
+  if (base) go(base.folder, '');
+  for (const at of it.without ?? []) out.delete(at);
+  go(it.folder, '');
+  return out;
 }
 
 /** The name as part of a path or an id: small letters, digits and dashes. */

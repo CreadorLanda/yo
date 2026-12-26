@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { Quality } from '../src/quality';
+import { beginsAt, Quality } from '../src/quality';
 
 /** A phone where a picture takes this long for its points and for its detail. */
 function run(q: Quality, cost: (sharp: number, detail: number) => number, seconds = 60) {
@@ -39,4 +39,17 @@ test('after a bad moment it comes back', () => {
 test('a page that was put aside is not a slow one', () => {
   const q = new Quality(2);
   for (let i = 0; i < 100; i++) expect(q.frame(5000)).toBe(false);
+});
+
+test('a computer with four cores is not a weak phone, and it begins with everything', () => {
+  expect(beginsAt({ hardwareConcurrency: 4, deviceMemory: 8 } as object)).toBe(3);
+  expect(beginsAt({ hardwareConcurrency: 2 } as object)).toBe(3);
+  expect(beginsAt({ hardwareConcurrency: 8, deviceMemory: 2 } as object)).toBe(1);
+});
+test('a phone that is far too weak for it is not made to stumble for long', () => {
+  // Everything takes 90 ms, and with the least it is 30 a second.
+  const cost = (sharp: number, detail: number) => 9 + 11 * sharp + detail * 20;
+  const q = run(new Quality(2), cost, 4.5);
+  expect(cost(q.sharp, q.detail)).toBeLessThan(45);
+  expect(run(q, cost, 20).detail).toBe(0);
 });

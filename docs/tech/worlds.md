@@ -32,7 +32,7 @@ world, so that a jump that looks possible is possible; a game may change them fo
 `something.world.json`. The editor of the Studio writes it, a person can read it, and an
 agent can change it. `readWorld(json)` (`sdk/world/src/format.ts`) turns anything into a world
 that is safe to open and a list of what was wrong, with the line and how to put it right. The
-Studio, `zwo check` and the game use the same function.
+Studio, its tools for agents and the game use the same function. `zwo check` does not look at worlds.
 
 ```json
 {
@@ -41,6 +41,10 @@ Studio, `zwo check` and the game use the same function.
   "land": { "side": 160, "cells": 128, "heights": "<base64>", "paint": "<base64>", "water": 0, "beyond": "sea" },
   "sky": { "look": "theme", "clouds": 0.4, "haze": 0.3, "wind": 0.35 },
   "starts": [{ "at": [0, 0, 12], "turn": 180 }],
+  "rules": {
+    "wins": { "who": "most", "of": "moedas" },
+    "round": { "lasts": 90 }
+  },
   "things": [
     { "id": "k3f", "piece": "tree.baobab", "at": [14, 0, -6], "turn": 40, "size": 1.2 },
     { "id": "p01", "piece": "pad.round", "at": [4, 2, 0], "color": "main", "does": { "move": { "by": [0, 4, 0], "in": 3 } } },
@@ -58,6 +62,7 @@ Studio, `zwo check` and the game use the same function.
 - `sky.look`: `theme` (the light of the person's theme: a warm afternoon in light ones, a night
   with a moon in dark ones), `morning`, `noon`, `sunset`, `night`, `storm`, `dream`.
 - `starts`: where people appear, up to 16. Without any, on the ground in the middle.
+- `rules`: how it is played: who wins, how long a round lasts, lives, teams (4.1). Without it people are there as long as they like.
 - `things`: up to 4,000. `id` is up to 12 of `a-z0-9`, one for each. `piece` is one of the kit (3) or
   of the game (`my.<name>`). `turn` is around `y`; `tilt: [x, z]` is for the rest. `size` is a number or
   `[x, y, z]`, 0.1 to 20. `color`: 2.2. `name` is one for the code to find it by, and `tags` are up to 8.
@@ -94,7 +99,7 @@ exists once for the graphics card however many there are of it. A game brings it
 
 The interface is in `sdk/world/src/piece.ts`. Groups: `nature`, `land` (rocks, islands, bridges),
 `houses`, `street`, `play` (what games are made of: pads, bars, springs, gates), `things` (what is
-carried, taken or kicked), `light`, `water`, `rides`. The kit has 113 of them (`sdk/world/src/pieces/`).
+carried, taken or kicked), `light`, `water`, `rides`. The kit has 118 of them (`sdk/world/src/pieces/`).
 
 A piece is written with `clay.ts`, which knows only round shapes (`ball`, `lathe`, `tube`, `slab`, `sheet`, `rock`…) and
 paints each one with a colour, how much of the colour of the thing goes over it, how much the wind moves it, how much it
@@ -154,6 +159,42 @@ A piece has its own to begin with (a ladder is climbed, a trampoline throws), an
 | `rides` | `{ speed: 14, seats: 4, kind: "car"\|"boat"\|"kite" }` |
 | `sound` | `{ file: "mar.mp3", near: 12 }` |
 
+### 4.1 The rules of the game
+
+`rules` in the world file says how it is played, with no code, in sentences like those of `does`: `true` is the usual measures.
+
+| | |
+|---|---|
+| `wins` | `{ who: "first" }`: who gets to a `finish` first |
+| | `{ who: "most", of: "moedas" }`: who has more of what things give; `"fewest"`, who has less |
+| | `{ who: "last" }`: the last one standing. Who falls is out, but if `lives` says otherwise |
+| | `{ who: "longest" }`: who goes longest without falling |
+| | `{ who: "nobody" }`: there are rounds, and nobody wins |
+| `round` | `{ lasts: 120, count: 3, least: 1, rest: 7 }`: two minutes, after three, two, one; it takes one person to begin, and the next one comes 7 s after the end. `lasts: 0` goes on until it is decided, which is the usual with `last` and `nobody` |
+| `lives` | `{ n: 3 }`: who falls or is hurt loses one, and with none left is out until the next round. They are the value `vidas`, so a `heart` gives one more |
+| `back` | `{ to: "check" }`: who falls comes back at the last `check` they reached; `"start"`, always where they began |
+| `teams` | `{ colors: ["coral", "sea"] }`: two teams, as even as can be, each one dressed in its colour. What its people have counts together. `main` and `pop` cannot be used, because each phone has its own |
+| `podium` | `{}`: at the end the first three go up on it. It is there whenever somebody wins, and `false` takes it away |
+
+One sentence is enough. With `"rules": { "wins": { "who": "first" } }` and a `finish` in the world there is a race: everybody goes
+to the starts, there is a count and nobody runs before it ends, the clock is seen, coins are there again, doors are shut, and cars, balls and crates are back
+in their places in each round, the winner is said, there is a podium, and another one begins. Two who have as much share the place.
+
+Who comes in the middle plays at once, but in `last`, `longest` and with `lives`, where they would have an advantage: there they
+watch until the next round. When everybody is out, or everybody has arrived, the round is over before its time.
+
+In code it is the same thing. `world.rounds()` is the round that the file made, and `world.rounds({ wins: …, round: … })`
+makes the same out of a script, with the same words. It is heard, and more is done on top:
+
+```ts
+const round = world.rounds();
+round.on('start', () => world.message({ pt: 'A maré sobe', en: 'The tide rises' }));
+round.on('end', (places) => places[0]?.play('dance'));
+```
+
+`{ least, count, lasts, rest, by, order }` by themselves are a round that does only the counting: it waits for the script to
+`gather`, to say who `arrive`d, and to call `world.podium`.
+
 ---
 
 ## 5. In code
@@ -184,7 +225,8 @@ sent, and nothing happens twice.
   `world.spawn(thing)`: one phone says it (in `each`, in what somebody does), and it is there for all.
 - `world.set(name, value)` right after `open` is what a value begins with: whoever comes later finds the one that is there.
 - `world.set` is the last word of whoever says it last. `world.add(name, 1)` counts: of two who add in the same moment none is lost.
-- Two people who touch the same coin in the same moment: the room decides, and only one has it.
+- Two people who touch the same coin in the same moment: it is gone at once for both, one phone decides whose it is, and only then
+  is `take` heard and what it gives given. With somebody else in the room that is a trip there and back later.
 - Whoever pushes a ball or a crate moves it on their own phone at once, and it is theirs until somebody else does.
 
 The whole of it is in the types (`sdk/world/src/api.ts`), with a line about each:
@@ -192,9 +234,10 @@ The whole of it is in the types (`sdk/world/src/api.ts`), with a line about each
 - **What happens**: `on` with `join`, `leave`, `touch`, `enter`, `exit`, `take`, `press`, `finish`, `check`, `land`, `out`, `back`, `say`, and
   `value` (something that `world.set` changed) and `frame`. Which things it is about is a name, a tag or a piece.
 - **Things**: `find`, `all`, and of each one `put`, `go`, `hide`, `show`, `color`, `does`, `push`, `shake`, `open`, `set`, `get`, `drop`.
-- **Time**: `each`, `after`, `wait`, `time`, `rounds`, `podium`. A round goes through `waiting`, `counting`, `playing` and `over`; one phone
+- **Time**: `each`, `after`, `wait`, `time`, `rounds` (4.1), `podium`. A round goes through `waiting`, `counting`, `playing` and `over`; one phone
   leads it, and if that one leaves another goes on from there.
-- **Words**: `title`, `message`, `count`, `clock`, `points`, `places`, `arrow`. For all, or for one with `to`.
+- **Words**: `title`, `message`, `count`, `clock`, `places`, `arrow`. For all, or for one with `to`. `points` shows each person their own, so every
+  phone says it, right after `open`.
 - **More**: `bot`, `button`, `phrases`, `sound`, `music`, `puff`, `sky`, `model`, `height`, `ground`, `camera`, and three.js itself in `scene`,
   `camera3` and `renderer`.
 
@@ -292,6 +335,15 @@ chosen; undoing gives back the same bytes), `Space` (what is under a place, what
 the jump of the kit), `wrong.ts` (what does not work, and what puts it right), the ground and its recipes, and what grows.
 `sdk/cli/studio/world` is what is seen and touched. The page of the editor is only loaded when a project has a world.
 
+- **Playing** opens the game itself, script included, in a page of its own over the editor, and one falls where one was looking. When
+  the script does not open this world, or does not build, it is the world alone, with the kit and nothing more, and one line says
+  which of the two it was.
+- **What it does not understand** it never takes away. A field of a newer kit, a slip of whoever wrote by hand, a thing that cannot
+  be read, all that is over 4,000: whatever nobody changed is written again as it was (`kept.ts`). A file of a newer version, or one
+  whose ground cannot be read, is not written at all before whoever builds says so. No more than 4,000 things can be put.
+- **The rules** (4.1) are sentences in **Rules**, with what the kit takes them to be where nothing is said.
+- **New worlds** are empty ones, or the small games of the templates `world*`, each with the tests that go with it. Several worlds of
+  one project are one touch from each other, and one more makes the game open another one, when its script opens only one.
 - **Reach** goes from where people begin, over the ground, up what bounces, rides and moves, and says how much is missing to what
   wants to be got to. It knows nothing of running along a wall or of what a script does. With `open(file, { hands: true })` in a
   script it counts 1.3 m more, for the hands.

@@ -210,6 +210,41 @@ try {
   must(words.live && !words.out.length && /3/.test(words.text) && /maré/.test(words.text), `words with letters 1.6 all stay on the screen, and are read aloud (${JSON.stringify(words)})`);
   await shot('words');
 
+  // An arrow that says something else says it where it was.
+  const arrow = () => on(0, () => [...document.querySelectorAll('.zw-arrow')].map((e) => e.textContent.trim()).join());
+  for (const words of ['Farol', 'Porto']) {
+    await on(0, (words) => world.arrow([0, 0, 900], words), words);
+    must(await until(async () => (await arrow()) === words), `an arrow says "${words}" (${await arrow()})`);
+  }
+  await on(0, () => world.arrow(null));
+
+  // A phone that draws with fewer points gets a canvas of another size, and that one is empty until it is drawn on.
+  const empty = await on(0, async () => {
+    const canvas = document.querySelector('canvas');
+    const gl = canvas.getContext('webgl2');
+    const { set } = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'width');
+    let [seen, resized, drawn] = [0, 0, 0];
+    const draws = ['drawElements', 'drawElementsInstanced', 'drawArrays', 'drawArraysInstanced'].map((name) => [name, gl[name]]);
+    for (const [name, f] of draws) gl[name] = (...all) => ((drawn = 1), f.apply(gl, all));
+    Object.defineProperty(canvas, 'width', { configurable: true, get: () => canvas.getAttribute('width') | 0, set(w) {
+      resized++;
+      drawn = 0;
+      set.call(this, w);
+      queueMicrotask(() => drawn || seen++);
+    } });
+    const quality = world.face.quality;
+    const frame = quality.frame.bind(quality);
+    let n = 0;
+    quality.frame = (ms) => (++n > 3 ? frame(ms) : ((quality.sharp *= 0.9), true));
+    for (let i = 0; i < 90 && resized < 3; i++) await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+    quality.frame = frame;
+    delete canvas.width;
+    for (const [name, f] of draws) gl[name] = f;
+    return [resized, seen];
+  });
+  must(empty[0] >= 3 && !empty[1], `a canvas of another size is never seen empty (${empty})`);
+
   // ---- each one as they made themselves
   const faces = () => on(1, () => [...document.querySelectorAll('.zw-list img')].map((i) => [i.naturalWidth, i.src.slice(0, 15)]));
   must(await until(async () => (await faces()).length === 2 && (await faces()).every(([w]) => w === 96)), `their faces are beside their names (${JSON.stringify(await faces())})`);

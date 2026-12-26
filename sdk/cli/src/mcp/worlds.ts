@@ -1,21 +1,15 @@
-import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { Fail } from '../fail.ts';
-import { DIST } from '../places.ts';
 import type { Play } from '../play/play.ts';
 import type { Project } from '../project.ts';
 import { hangsIn, readWorldFile, worldsIn, writeWorldFile } from '../studio/worlds.ts';
 import type { Hands } from '../world/agent.ts';
+import { theKit } from '../world-kit.ts';
 import type { Answer, Tool } from './server.ts';
 
 /**
  * The tools with which an agent makes a world (src/world/agent.ts). The kit and three.js come with them, so they are in a file
  * of their own that is read when one of them is first used.
  */
-type Module = { Hands: typeof Hands };
-let kit: Promise<Module> | undefined;
-const theKit = (): Promise<Module> => (kit ??= import(pathToFileURL(path.join(DIST, 'world.mjs')).href) as Promise<Module>);
-
 const world = { type: 'string', description: 'Which world file, as "src/ilha.world.json". Without it, the only one there is.' };
 const place = (what: string) => ({ description: `${what} [x, z] stands on what is there, [x, y, z] is exactly there, and the id or the name of a thing is where that is.` });
 
@@ -119,10 +113,11 @@ A person jumps 1.6 m up and 4.5 m far. Use world_check after it.`,
           put: { type: 'array', items: { type: 'object' }, description: 'New things.' },
           change: { type: 'array', items: { type: 'object' }, description: 'Things that are there, by id or name, with what is new in each.' },
           remove: { type: 'array', items: { type: 'string' }, description: 'Ids, names or tags.' },
+          rules: { description: 'How it is played, with what is new: { wins: { who: first|most|fewest|last|longest|nobody, of?: "moedas" }, round: { lasts, count, least, rest }, lives: { n }, back: { to: check|start }, teams: { colors: ["coral", "sea"] }, podium: false }. One sentence is enough. null for one of them takes it away, and null for all takes all away.' },
           together: { type: 'array', items: { type: 'string' }, description: 'Ids of things that go together from now on, for whoever moves them in the Studio.' },
         },
       },
-      run: does((h, given) => [given.put || given.change || given.remove ? h.change(given) : '', given.together ? h.together(given.together) : ''].filter(Boolean).join('\n')),
+      run: does((h, given) => [given.put || given.change || given.remove || given.rules !== undefined ? h.change(given) : '', given.together ? h.together(given.together) : ''].filter(Boolean).join('\n')),
     },
     {
       name: 'world_ground',

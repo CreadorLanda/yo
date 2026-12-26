@@ -304,18 +304,33 @@ export function roomCore({ me, wire, tell, now = steady, random = Math.random }:
     // A game lets go of what was theirs when they leave.
     if (was === 'out') for (const [key, value] of ownOf(who).live()) news.push(['mine', id, key, value]);
   };
+  /**
+   * Whom the game is told of as the host. Off the network this phone cannot know who it is: the others have another one by
+   * now, and a game that went on deciding here would do everything a second time. Alone in the room there is no other.
+   */
+  const deciding = (): string | null => {
+    if (fellAt === null) return host;
+    return mine.seat === null || [...peers.values()].some((p) => p.person.seat !== null && p.told !== 'out') ? null : self;
+  };
+  let told: string | null = null;
+  const tellHost = () => {
+    const next = deciding();
+    if (next === told) return;
+    told = next;
+    news.push(['host', next && idOf(next)]);
+  };
   const lookAround = (t: number) => {
     if (stage !== 'in' || back) return;
     if (fellAt === null) for (const [who, p] of peers) tellOf(who, p, isHere(p, t) ? 'here' : p.told !== 'out' && isKept(p) ? 'away' : 'out');
     const next = players(t)[0] ?? null;
-    if (next === host) return;
+    if (next === host) return tellHost();
     host = next;
     if (next === self) clock.keep();
     else clock.anew();
     // Fallen, this phone tells nothing of who comes and goes. The one who takes its place is not to be a stranger.
     const p = next && peers.get(next);
     if (p && p.told === 'out') tellOf(next, p, 'here');
-    news.push(['host', next && idOf(next)]);
+    tellHost();
   };
 
   // ── what is kept ──────────────────────────────────────────────────────────
@@ -587,11 +602,12 @@ export function roomCore({ me, wire, tell, now = steady, random = Math.random }:
       const id = idOf(who);
       if (id !== null && (who === self || !isUnknown(who)) && !own.empty()) kept[id] = Object.fromEntries(own.live());
     }
+    told = deciding();
     gameOff = clock.gap();
     timeAgain = TIME_AGAIN.map((after) => now() + after);
     news.push([
       'here',
-      { seat: mine.seat, me: mine.id, people: people.map((p) => ({ ...p })), host: host && idOf(host), state: Object.fromEntries(shared.live()), mine: kept, seed: room?.[1] ?? 0, clock: clock.read() },
+      { seat: mine.seat, me: mine.id, people: people.map((p) => ({ ...p })), host: told && idOf(told), state: Object.fromEntries(shared.live()), mine: kept, seed: room?.[1] ?? 0, clock: clock.read() },
     ]);
     for (const p of peers.values()) if (p.told === 'away') news.push(['out', p.person.id, true]);
   };
@@ -1219,7 +1235,9 @@ export function roomCore({ me, wire, tell, now = steady, random = Math.random }:
       say();
     },
     fell() {
-      if (stage !== 'over' && openedAt !== null) fellAt ??= now();
+      if (stage === 'over' || openedAt === null || fellAt !== null) return;
+      fellAt = now();
+      lookAround(fellAt);
     },
     arrived(who, person) {
       if (who === self || stage === 'over') return;

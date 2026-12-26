@@ -1,0 +1,80 @@
+---
+description: 'Let an AI agent make a mod, a game or a world with you: the tools of zwo mcp, the skills, the files that a model reads, and prompts that work.'
+title: With an AI agent
+---
+
+# With an AI agent
+
+Say what you want, and an agent writes it, runs it on two phones, touches it, looks at it and puts it right. You see it happen in the Studio, and can undo it.
+
+## Connect it
+
+Any agent that speaks MCP will do. Put this in its settings, or in a file called `.mcp.json` in your folder:
+
+```json
+{ "mcpServers": { "zwo": { "command": "npx", "args": ["zwo", "mcp"] } } }
+```
+
+It is given what a person has in the Studio:
+
+| | |
+|---|---|
+| Begin | `templates`, `new_project`, `open_project` |
+| See and touch | `phones`, `look`, `tap`, `drag`, `press_key`, `wait_for` |
+| Know what is happening | `console`, `room`, `kept`, `frames`, `run_js`, `happen` |
+| Build a 3D world | `world_look`, `world_see`, `world_pieces`, `world_change`, `world_ground`, `world_air`, `world_check` |
+| Before you say yes | `run_tests`, `check`, `review` |
+
+**It does not publish.** Sending to your testers works only if you started it with `zwo mcp --yes`. Sending to the gallery is always yours: it gives you the command, and you type it.
+
+## Teach it how
+
+**Skills.** Four folders, each with the steps of one job and what to look at to know that it worked. Copy them to where your agent looks for skills (`.claude/skills/`, `.agents/skills/`):
+
+| | |
+|---|---|
+| [`zwo-mod`](https://github.com/CreadorLanda/yo/tree/dev/sdk/skills/zwo-mod) | make a mod |
+| [`zwo-game`](https://github.com/CreadorLanda/yo/tree/dev/sdk/skills/zwo-game) | make a web game or a 3D world |
+| [`zwo-fix`](https://github.com/CreadorLanda/yo/tree/dev/sdk/skills/zwo-fix) | find out what is wrong |
+| [`zwo-publish`](https://github.com/CreadorLanda/yo/tree/dev/sdk/skills/zwo-publish) | get it ready and send it |
+
+**All of this site, to read.**
+
+| | |
+|---|---|
+| [`llms.txt`](pathname:///llms.txt) | what there is, with a link to every page as Markdown |
+| [`llms-creations.txt`](pathname:///llms-creations.txt) | every page about creations, in one file |
+| [`sdk/CREATORS.md`](https://github.com/CreadorLanda/yo/blob/dev/sdk/CREATORS.md) | one page: the recipe, the limits, and what goes wrong most often |
+
+## Prompts to copy
+
+```text
+Make a mod for Zwo with "npx zwo new mod-screen": a shopping list that the whole chat shares.
+Anybody adds, anybody ticks, and what is ticked goes to the bottom. Follow the skill zwo-mod.
+Write tests for two phones, one of them with no network in the middle. When "npx zwo test" and
+"npx zwo check" pass, show me pictures in light, in dark and with huge letters.
+```
+
+```text
+Make a 3D world with "npx zwo new vulcao": an island with a volcano that people climb. Six platforms
+that move, a place to come back to after every two, and a finish at the top. Use the world tools:
+world_ground for the mountain, world_change for the pieces, world_check at the end. Nothing
+that nobody can get to. Then tell me what you would change to make it more fun.
+```
+
+```text
+This game was refused. Here is what the check says: <paste "npx zwo check">. Follow the skill
+zwo-fix, one thing at a time, and run the check after each.
+```
+
+## What to look at in what it wrote
+
+It passes the tests that it wrote itself. So see these with your own eyes:
+
+- **It asks for more than it uses.** Look at `permissions`. If you do not know what one is for, ask.
+- **It works for one, and not for two.** A variable in place of `chat.shared`, `room.set` or `world.set`.
+- **Colours written by hand**, that cannot be read in the dark.
+- **A sound, a picture or a name that belongs to somebody.** It is your account that answers for it.
+- **It does what you asked, and is no fun.** That part is yours.
+
+**Next:** [try it with real people](testers.mdx).

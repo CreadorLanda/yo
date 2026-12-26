@@ -28,7 +28,8 @@ on:
 
 concurrency:
   group: app-proof-${{ github.ref }}
-  cancel-in-progress: true
+  # A proof takes most of an hour: the next one waits for it, and only the last that waits is run.
+  cancel-in-progress: false
 
 permissions:
   contents: read

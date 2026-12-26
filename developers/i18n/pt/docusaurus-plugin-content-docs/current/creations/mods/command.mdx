@@ -19,7 +19,7 @@ Cada uma recebe a conversa onde aconteceu. Usa essa, e não a `chat` que importa
 
 ## Um comando
 
-```tsx title="src/main.tsx" project="draw"
+```tsx title="src/main.tsx" project="draw" called="Sorteio"
 import { chat, type Chat, type Person } from '@zwosocial/mod/chat';
 import { t, toast } from '@zwosocial/mod/ui';
 
@@ -76,12 +76,14 @@ chat.actions.add({
   label: { pt: 'Contar palavras', en: 'Count words' },
   onPress: ({ message }) => {
     const palavras = message.text.split(/\s+/).filter(Boolean).length;
-    openSheet(() => <Text kind="title" align="center">{palavras}</Text>, { title: message.from.name });
+    openSheet(() => <Text kind="title" align="center">{palavras}</Text>);
   },
 });
 ```
 
 Um mod não lê conversas. É assim que se trabalha com uma mensagem: a pessoa prende-a, escolhe a tua ação, e tu recebes essa e mais nada. Até 3 em cada mod.
+
+Sem a permissão no `zwo-mod.json`, a ação não aparece no menu, e a consola di-lo. O mesmo vale para as duas que se seguem.
 
 ## Uma palavra que dispara um efeito
 

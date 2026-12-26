@@ -17,6 +17,9 @@
     { "at": [-4.47, 0.73, -28.2], "turn": 27 },
     { "at": [-3.31, 0.7, -28.79], "turn": 27 }
   ],
+  "rules": {
+    "wins": { "who": "first" }
+  },
   "things": [
     { "id": "28aq", "piece": "plant.agave", "at": [30.43, 0.6, 2.21], "turn": 274, "size": 0.79 },
     { "id": "z62l", "piece": "tree.palm", "at": [18.14, 0.64, 29.96], "turn": 281 },

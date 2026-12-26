@@ -1,4 +1,4 @@
-import { GROUNDS, readWorld, SKIES, type Doings, type Ground, type Sky, type SkyLook, type Thing } from '../../../world/src/format.ts';
+import { GROUNDS, inFull, MOST, readWorld, SKIES, type Doings, type Ground, type Sky, type SkyLook, type Thing } from '../../../world/src/format.ts';
 import { groundOf } from '../../../world/src/land.ts';
 import type { V3 } from '../../../world/src/piece.ts';
 import { PIECES } from '../../../world/src/pieces/index.ts';
@@ -13,6 +13,8 @@ import { find, GROUPS } from './shelf.ts';
 import { leaning, Shapes, sizeOf, Space } from './space.ts';
 import { group, setDoes } from './things.ts';
 import { atOnce, inFile, outOfReach, weigh, type Wrong } from './wrong.ts';
+
+export { lookAt } from './check.ts';
 
 /**
  * A world in the hands of an agent. What it does goes through the very functions of the editor, so that what stands on what,
@@ -34,7 +36,11 @@ export class Hands {
   static async open(text: string, { hands = false } = {}): Promise<Hands> {
     hangs(hands);
     const doc = new Doc(text);
-    if (doc.broken) throw new Error(`${doc.broken.message.en} ${doc.broken.fix.en}`);
+    const no = doc.broken ?? doc.asks;
+    if (no) throw new Error(`${no.message.en} ${no.fix.en} Nothing was written.`);
+    doc.full = () => {
+      throw new Error(`There is no room for more: a world has up to ${MOST.things} things.`);
+    };
     return new Hands(doc, await Space.open(doc, shapes));
   }
   get text(): string {
@@ -66,6 +72,7 @@ export class Hands {
     const out: string[] = [];
     if (!at && !piece && !name) {
       out.push(`"${doc.name}". Air: ${sky.look}, clouds ${sky.clouds}, haze ${sky.haze}, wind ${sky.wind}. People begin at ${starts.map((s) => `[${s.at.join(', ')}] turn ${s.turn}`).join('; ') || 'the middle'}.`);
+      out.push(doc.rules ? `Rules: ${JSON.stringify(doc.rules)}, which in full is ${JSON.stringify(inFull(doc.rules))}.` : 'No rules: people go about as they like, and nobody wins.');
       if (!land) out.push('There is no ground: only things in the air.');
       else {
         out.push(`Ground: ${land.side} m on each side, from ${-land.side / 2} to ${land.side / 2} in x (west to east) and z (north to south). ${land.water === null ? 'No water' : `Water at ${land.water} m`}, and around it ${land.beyond}.`);
@@ -129,7 +136,7 @@ export class Hands {
   // ---- things
 
   /** Puts, changes and takes away, all in one step. What has no height stands by itself on what is there. */
-  change({ put, change, remove }: Given): string {
+  change({ put, change, remove, rules }: Given): string {
     const { doc, space } = this;
     const [made, notes]: [string[], string[]] = [[], []];
     doc.step('put', () => {
@@ -178,7 +185,22 @@ export class Hands {
         made.push(this.line(doc.thing(was.id)!));
       }
     });
+    if (rules !== undefined) this.rule(rules, notes);
     return [...notes, ...(made.length ? [`${made.length} put or changed:`, ...made.slice(0, 80)] : [])].join('\n');
+  }
+  /** How it is played. Null takes all of it away, and `{ lives: null }` one sentence. */
+  private rule(raw: unknown, notes: string[]): void {
+    const { doc } = this;
+    if (raw === null) {
+      doc.set({ rules: undefined }, 'rules');
+      return void notes.push('There are no rules now.');
+    }
+    if (!isObject(raw)) throw new Error('"rules" is an object like { "wins": { "who": "first" } }, or null.');
+    const next = Object.fromEntries(Object.entries({ ...doc.rules, ...raw }).filter(([, v]) => v !== null));
+    const { world, findings } = readWorld({ format: 'zwo.world', version: 1, things: doc.things, rules: next }, PIECES);
+    for (const f of findings) if (f.path.startsWith('rules')) notes.push(`${f.message.en} ${f.fix.en}`);
+    doc.set({ rules: world.rules }, 'rules');
+    notes.push(`Rules: ${JSON.stringify(world.rules ?? null)}.`);
   }
   /** Through the reader of the file, so that an agent hears of its own slips. */
   private read(raw: Given, notes: string[]): Thing {
