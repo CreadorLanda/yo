@@ -49,6 +49,26 @@ function curve(p: number, vp: number, q: number, vq: number, u: number, dt: numb
 }
 const turnOf = (a: number, b: number, u: number) => a + ((((b - a) % 360) + 540) % 360 - 180) * u;
 
+/** How somebody goes at a moment between two that are known. */
+export function between(a: Moment, b: Moment, t: number): Moment {
+  const dt = b.t - a.t;
+  const u = (t - a.t) / dt;
+  return {
+    t,
+    x: curve(a.x, a.vx, b.x, b.vx, u, dt),
+    y: curve(a.y, a.vy, b.y, b.vy, u, dt),
+    z: curve(a.z, a.vz, b.z, b.vz, u, dt),
+    turn: turnOf(a.turn, b.turn, u),
+    vx: a.vx + (b.vx - a.vx) * u,
+    vy: a.vy + (b.vy - a.vy) * u,
+    vz: a.vz + (b.vz - a.vz) * u,
+    doing: u < 0.5 ? a.doing : b.doing,
+    on: b.on,
+    put: b.put,
+    floor: a.floor + (b.floor - a.floor) * u,
+  };
+}
+
 export class Track {
   private readonly all: Moment[] = [];
   /** How late news comes, how far apart, and how long after it everything is drawn. In seconds. */
@@ -95,22 +115,7 @@ export class Track {
     while (i > 0 && all[i].t > t) i--;
     const [a, b] = [there(all[i], carrier), all[i + 1] && there(all[i + 1], carrier)];
     if (b && a.put === b.put && t > a.t) {
-      const dt = b.t - a.t;
-      const u = (t - a.t) / dt;
-      return {
-        t,
-        x: curve(a.x, a.vx, b.x, b.vx, u, dt),
-        y: curve(a.y, a.vy, b.y, b.vy, u, dt),
-        z: curve(a.z, a.vz, b.z, b.vz, u, dt),
-        turn: turnOf(a.turn, b.turn, u),
-        vx: a.vx + (b.vx - a.vx) * u,
-        vy: a.vy + (b.vy - a.vy) * u,
-        vz: a.vz + (b.vz - a.vz) * u,
-        doing: u < 0.5 ? a.doing : b.doing,
-        on: b.on,
-        put: b.put,
-        floor: a.floor + (b.floor - a.floor) * u,
-      };
+      return between(a, b, t);
     }
     // Nothing newer is known: a little further the way they were going, and then they wait.
     const more = Math.min(AHEAD, Math.max(0, t - a.t));

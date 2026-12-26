@@ -269,7 +269,8 @@ export class View {
     const s: Subject = { x: seen.x, y: seen.y, z: seen.z, vx: seen.vx, vy: seen.vy, vz: seen.vz, turn: seen.turn, size: subject.size, stands: w ? !!w.ground || seen.doing === 'climb' || seen.doing === 'swim' || w.held : seen.floor < 0.1, rides: ride ? Math.max(ride.model.size[0], ride.model.size[2]) * 0.7 : undefined };
     eyes.update(dt, s, this.wide / Math.max(1, this.high));
     camera.position.set(eyes.at.x, eyes.at.y, eyes.at.z);
-    const water = game.file.land?.water;
+    const water = game.sea;
+    if (water !== null && Math.abs(water - this.flood) > 0.002) this.ground?.flood((this.flood = water));
     if (typeof water === 'number' && camera.position.y < water + 0.25) camera.position.y = water + 0.25;
     camera.lookAt(eyes.to.x, eyes.to.y, eyes.to.z);
     if (Math.abs(camera.fov - eyes.fov) > 0.01) {
@@ -331,17 +332,20 @@ export class View {
   /** How near the sea is, 0 to 1. */
   shore(at: V3): number {
     const { land } = this.game.file;
-    if (!land || land.water === null) return 0;
+    const water = this.game.sea;
+    if (!land || water === null) return 0;
     // Looked at now and then: the sea does not move.
     if (++this.near % 20 === 1) {
       let least = SHORE;
       for (let k = 0; k < 12; k++)
-        for (const r of [3, 7, 12]) if (this.game.height(at[0] + Math.sin(k) * r, at[2] + Math.cos(k) * r) < land.water) least = Math.min(least, r);
-      this.coast = Math.max(0, 1 - least / SHORE) * Math.max(0, 1 - (at[1] - land.water) / 22);
+        for (const r of [3, 7, 12]) if (this.game.height(at[0] + Math.sin(k) * r, at[2] + Math.cos(k) * r) < water) least = Math.min(least, r);
+      this.coast = Math.max(0, 1 - least / SHORE) * Math.max(0, 1 - (at[1] - water) / 22);
     }
     return this.coast;
   }
   private coast = 0;
+  /** How high the ground was last told that the water is. */
+  private flood = NaN;
 
   close() {
     this.unmake();

@@ -75,6 +75,7 @@ export type {
   ModelHow,
   NewThing,
   OpenHow,
+  Laid,
   Person,
   Playing,
   Rounds,
