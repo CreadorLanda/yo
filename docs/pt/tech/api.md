@@ -105,7 +105,7 @@ Um bot regista os comandos a que responde com `PUT /api/bot/v1/commands` (globai
 
 ### Moderação (#333)
 
-Um bot cuja instalação tenha `members.manage` pode moderar. Os admins dão essa permissão com "Deixar moderar membros", e dar ou retirar a permissão publica `bot:moderate:<actor>:<bot>:on|off`. Admins e moderadores nunca podem ser alvo: um pedido desses dá `403 cannot_moderate_admin`.
+Um bot cuja instalação tenha `members.manage` pode moderar. Os admins dão essa permissão com "Permitir moderar membros", e dar ou retirar a permissão publica `bot:moderate:<actor>:<bot>:on|off`. Admins e moderadores nunca podem ser alvo: um pedido desses dá `403 cannot_moderate_admin`.
 
 Rotas, em `/api/bot/v1/chats/:id/moderation`:
 

@@ -119,7 +119,7 @@ Fontes Suportadas: Spotify, Apple Music, Deezer, Arquivos Locais
 
 Todas as ferramentas estão numa só fila por cima da barra de partilha. Ao abrir uma, as opções aparecem nesse mesmo sítio, com *Concluído* para voltar; a imagem fica com o resto do ecrã.
 
-**Disposição.** O que vem da galeria e não tem a forma do ecrã entra inteiro, sobre o próprio desfoque; o que a câmara tirou enche o ecrã. Arrasta-se, aproxima-se e roda-se diretamente no story, ou escolhe-se *Inteira* / *Encher o ecrã*. Em quadrados, os dedos escolhem a parte de cada foto que aparece. O fundo é o primeiro item desfocado, ou uma cor.
+**Disposição.** O que vem da galeria e não tem a forma do ecrã entra inteiro, sobre o próprio desfoque; o que a câmara tirou enche o ecrã. Arrasta-se, aproxima-se e roda-se diretamente no story, ou escolhe-se *Inteira* / *Preencher o ecrã*. Em quadrados, os dedos escolhem a parte de cada foto que aparece. O fundo é o primeiro item desfocado, ou uma cor.
 
 Os lugares são só números (`data/story-layout.ts`), partilhados pelo editor, pela imagem que o telemóvel escreve (`data/bake-layout.ts`, só fotos) e pelo vídeo que o servidor faz (`POST /media/compose`, ver `docs/pt/tech/api.md`), por isso publica-se o que está no ecrã. Onde o servidor não tem `ffmpeg`, os vídeos só enchem o ecrã.
 
@@ -206,7 +206,7 @@ caixa de resposta abre o editor com a mesma foto ou vídeo e a legenda pronta
 a mudar. A story que publicas é tua, com o teu público, e começa sem os
 comentários, reações e visualizações da original.
 
-- **Quem decide é o autor.** *Permitir que quem menciono repartilhe* está no
+- **Quem decide é o autor.** *Permitir repartilha de menções* está no
   passo de partilha de cada story, e o valor por omissão em *Definições →
   Privacidade → Repartilha de menções*. Desligado, quem é mencionado continua
   a ver *Mencionado/a em…*, mas não o botão, e o servidor recusa a repartilha.
@@ -219,7 +219,7 @@ comentários, reações e visualizações da original.
 - **De onde veio.** O cabeçalho da repartilha diz *Repartilhado da menção*;
   tocar abre uma folha com o público e uma linha que abre a original enquanto
   ainda a puderes ver. O autor original recebe um item na Atividade
-  (*adicionou a tua story ao estado*) e um push na categoria `stories`.
+  (*adicionou a sua story ao estado*) e um push na categoria `stories`.
 
 ```http
 POST   /api/stories     {..., "reshared_from_story_id": "<id>"}     403 reshare_not_allowed quando recusada

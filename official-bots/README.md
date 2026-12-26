@@ -84,8 +84,8 @@ Group admins add it from **Group info → Bots**. What it can do depends on what
 | Granted | What works |
 |---|---|
 | nothing extra (privacy mode) | welcomes, `/rules`, and `/warn` |
-| **Let it moderate members** (`members.manage`) | also `/mute`, `/kick`, `/ban` and `/unban`, and muting newcomers until they accept the rules |
-| **Let it read every message** (`messages.read.all`) and moderate | also content filters: links, banned words, flood, repeated messages and slow mode |
+| **Allow it to moderate members** (`members.manage`) | also `/mute`, `/kick`, `/ban` and `/unban`, and muting newcomers until they accept the rules |
+| **Allow it to read every message** (`messages.read.all`) and moderate | also content filters: links, banned words, flood, repeated messages and slow mode |
 
 Content filters never run without full read, because the bot cannot see the messages. `/mod` shows what is on and, in words, what is missing.
 

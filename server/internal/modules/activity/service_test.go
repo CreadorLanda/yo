@@ -180,7 +180,7 @@ func TestPushTextLanguage(t *testing.T) {
 	if _, body := pushText(it, "en"); body != "Invited you to add to a collaborative story" {
 		t.Fatalf("en = %q", body)
 	}
-	if _, body := pushText(it, "pt-BR"); body != "Convidou-te para acrescentar a uma story colaborativa" {
+	if _, body := pushText(it, "pt-BR"); body != "Enviou-lhe um convite para acrescentar a uma story colaborativa" {
 		t.Fatalf("pt = %q", body)
 	}
 	it.Preview = "Praia"

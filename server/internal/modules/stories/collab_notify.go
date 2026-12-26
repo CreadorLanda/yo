@@ -203,7 +203,7 @@ func collabReminderText(name, locale string) (string, string) {
 		}
 	}
 	if pt {
-		return name, "Termina em breve e ainda não acrescentaste a tua parte"
+		return name, "Termina em breve e ainda não acrescentou a sua parte"
 	}
 	return name, "Ends soon and you have not added yours yet"
 }
