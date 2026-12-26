@@ -61,6 +61,29 @@ test('a foot that is on the ground does not slide', () => {
   }
 });
 
+test('feet stay on what goes up and down, also with few pictures a second, and come down to it after a drop', () => {
+  const lift = (y: (t: number) => number, fps: number, doing: Doing = 'stand', speed = 0) => {
+    const rig = new Rig(0.3);
+    const it = now(doing, { speed });
+    let worst = 0;
+    for (let k = 0; k < fps * 4; k++) {
+      it.at.z += speed / fps;
+      it.at.y = y(k / fps);
+      rig.update(1 / fps, it);
+      // Of the two, the one that is lower stands. A foot that takes a step is in the air for good reason.
+      if (k > fps / 2) worst = Math.max(worst, ...(speed ? [Math.min(...[0, 1].map((i) => rig.feetAt(i)[1])) - it.at.y] : [0, 1].map((i) => rig.feetAt(i)[1] - it.at.y)).map(Math.abs));
+    }
+    return worst;
+  };
+  for (const fps of [60, 20, 5]) {
+    expect(lift((t) => t * 1.3, fps), `up at ${fps}`).toBeLessThan(0.05);
+    expect(lift((t) => -t * 1.3, fps), `down at ${fps}`).toBeLessThan(0.05);
+    expect(lift((t) => (t < 0.1 ? 0.2 : 0), fps), `after a drop at ${fps}`).toBeLessThan(0.05);
+  }
+  expect(lift((t) => t * 1.3, 60, 'walk', 2.6)).toBeLessThan(0.21);
+  expect(lift((t) => -t * 1.3, 60, 'walk', 2.6)).toBeLessThan(0.21);
+});
+
 const bumpy = (cells: number, side = 40): Land => ({
   side,
   cells,
