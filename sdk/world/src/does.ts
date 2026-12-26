@@ -44,13 +44,13 @@ export function upright(q: Turn): Turn {
 const own = (q: Turn, by: V3): Three => spin(upright(q), { x: by[0], y: by[1], z: by[2] });
 
 /** Whether it changes place by itself. */
-export const goes = (does: Doings) => !!(does.move || does.spin || does.swing || does.opens);
+export const goes = (does: Does) => !!(does.move || does.spin || does.swing || does.opens);
 
 /**
  * Where a thing is at a moment. It turns around the place where it was put: a wheel around its middle, and a hammer around where
  * it hangs from. `open` is how far its door has gone, 0 to 1.
  */
-export function placed(at: Pose, does: Doings, t: number, open = 0): Pose & { lap: number } {
+export function placed(at: Pose, does: Does, t: number, open = 0): Pose & { lap: number } {
   let { x, y, z, q } = at;
   let lap = 0;
   const go = (by: V3, much: number) => {
@@ -108,9 +108,9 @@ export function opened(by: V3, said: { to: 0 | 1; at: number; was: number } | un
 }
 
 /** What a piece does and what was written for this thing: the thing has the last word, one doing at a time. */
-export function together(piece: Record<string, unknown> | undefined, thing: Doings | undefined): Doings {
+export function together(piece: Record<string, unknown> | undefined, thing: Doings | undefined): Does {
   const out: Record<string, unknown> = { ...piece };
   for (const [k, v] of Object.entries(thing ?? {})) out[k] = v && typeof v === 'object' && out[k] && typeof out[k] === 'object' ? { ...(out[k] as object), ...v } : v;
   for (const k of Object.keys(out)) if (out[k] === false) delete out[k];
-  return out as Doings;
+  return out as Does;
 }

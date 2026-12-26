@@ -110,7 +110,7 @@ export class Shared {
       room.on('end', () => this.part()),
     ];
     this.people();
-    for (const who of room.players) if (!who.isMe) for (const key of ['p', 'm', 'b']) if (who.get(key) !== undefined) this.theirs(who.id, key, who.get(key));
+    for (const who of room.players) if (!who.isMe) for (const key of ['p', 'm', 'b', 'd']) if (who.get(key) !== undefined) this.theirs(who.id, key, who.get(key));
   }
   /** Alone again, with things as they were. */
   private part() {

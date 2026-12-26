@@ -1,4 +1,4 @@
-import type { BufferGeometry } from 'three';
+import type { AnimationClip, BufferGeometry, Object3D } from 'three';
 
 /**
  * A piece of the kit: what it looks like, and what of it can be touched. It is made
@@ -91,6 +91,8 @@ export type Piece = {
   does?: Record<string, unknown>;
   /** As a body: how heavy it is, in kilos, and how much it bounces and slides, 0 to 1. Only for what can be moved. */
   body?: { kilos: number; bounce?: number; slide?: number };
+  /** It came from a file (`model.ts`): this is what is seen of it, and what moves in it by itself. `make` only says what can be touched. */
+  model?: { scene: Object3D; plays: AnimationClip | null };
   /** Makes it. Called once for each set of options, and then drawn as many times as it is wanted. `detail`: 0 for far away, 1 for near. */
   make(chosen: Chosen, detail: 0 | 1): Made;
 };
