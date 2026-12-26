@@ -50,7 +50,7 @@ describe('how far a person gets', () => {
 });
 
 test('hands that catch an edge take people higher than a jump', async () => {
-  const { space, doc } = await look([pad('a', [0, 5, 0]), pad('b', [0, 7.7, 4]), pad('c', [0, 8.6, 4])]);
+  const { space, doc } = await look([pad('a', [0, 5, 0]), pad('b', [0, 7.7, 4]), pad('c', [4, 8.6, 0])]);
   const [a, b, c] = doc.things;
   expect(isThere(hop(space, a, b))).toBe(false);
   hangs(true);
