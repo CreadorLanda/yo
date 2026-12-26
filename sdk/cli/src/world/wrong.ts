@@ -156,12 +156,14 @@ export function atOnce(space: Space, lang: 'pt' | 'en'): Wrong[] {
   // Whoever is to fall needs somewhere to fall from. Where there is ground under everything, only what hurts puts anybody out.
   const { rules, land } = doc;
   const falls = rules && (rules.lives || rules.wins?.who === 'last' || rules.wins?.who === 'longest');
-  if (falls && land && !doc.things.some((t) => !t.guide && shapes.does(t).hurt))
+  const wet = typeof land?.water === 'number';
+  if (falls && land && !(rules.water?.is === 'fall') && !doc.things.some((t) => !t.guide && shapes.does(t).hurt))
     out.push({
       rule: 'rules.nofall',
       level: 'warning',
       ids: [],
       say: { pt: 'Aqui ninguém cai: há chão ou água por baixo de tudo, e nada magoa. Assim ninguém fica de fora.', en: 'Nobody falls here: there is ground or water under everything, and nothing hurts. So nobody is ever out.' },
+      ...(wet ? { fix: { say: { pt: 'Quem cai na água perde', en: 'Who falls in the water loses' }, does: (d: Doc) => d.setRules({ water: { is: 'fall' } }) } } : {}),
     });
   // Under a rule that counts one thing, what gives another is worth nothing, and nobody would know why.
   const { wins } = doc.rules ?? {};

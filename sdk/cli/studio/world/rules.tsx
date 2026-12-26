@@ -85,7 +85,10 @@ export function RulesPanel() {
       </div>
     );
 
-  const { wins, round, lives, back, teams, podium } = inFull(rules);
+  const { wins, round, lives, back, water, teams, podium } = inFull(rules);
+  const { shapes } = now();
+  // The water of the land, or a pool that somebody put.
+  const wet = !!rules.water || typeof doc.land?.water === 'number' || doc.things.some((t) => shapes.does(t).swims);
   const pt = lang() === 'pt';
   const num = (label: string, value: number, min: number, max: number, step: number, unit: string, set: (v: number) => void) => (
     <Num value={value} min={min} max={max} step={step} unit={unit} label={label} onBegin={() => doc.begin('rules')} onChange={set} onEnd={(put) => (put ? doc.end() : doc.cancel())} />
@@ -153,6 +156,21 @@ export function RulesPanel() {
           />
           .
         </Row>
+        {wet ? (
+          <Row icon="water">
+            {pt ? 'Quem cai na água ' : 'Who falls in the water '}
+            <Pick
+              value={water}
+              of={[
+                { id: 'swim', name: pt ? 'nada' : 'swims' },
+                { id: 'fall', name: pt ? (lives === null ? 'volta atrás' : 'perde uma vida') : lives === null ? 'goes back' : 'loses a life' },
+              ]}
+              label={w.rules.water}
+              onPick={(is) => doc.setRules({ water: is === 'swim' ? undefined : { is: 'fall' } })}
+            />
+            .
+          </Row>
+        ) : null}
         {teams ? (
           <Row icon="people" off={() => doc.setRules({ teams: undefined })}>
             {pt ? 'Há duas equipas, ' : 'There are two teams, '}
