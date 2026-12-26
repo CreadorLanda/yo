@@ -50,6 +50,7 @@ async function hold(name) {
   // The types, as an editor finds them. What is not in the project is taken from here.
   const paths = {
     '@zwosocial/games': [path.join(here, 'dist/index.d.ts')],
+    'zwo/test': [path.join(here, '../cli/test.d.ts')],
     phaser: [`${modules}/phaser/types/phaser.d.ts`],
     three: [`${modules}/@types/three`],
     'three/addons/*': [`${modules}/@types/three/examples/jsm/*`],
