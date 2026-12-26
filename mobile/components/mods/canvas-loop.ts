@@ -6,6 +6,10 @@ import { useStableCallback } from '@/hooks/use-stable-callback';
 /** `id` is whatever the system calls it. */
 export type Finger = { kind: 'down' | 'move' | 'up' | 'cancel'; id: number; x: number; y: number };
 
+/** After a picture that took long the app rests as long, whichever canvas it was of: what draws has half of it at most. */
+let rests = 0;
+const LONG = 6;
+
 /**
  * Asks the mod for one picture after another, never two at a time: a script that is
  * slow draws less often, and nothing waits in a line behind it. What the fingers
@@ -40,8 +44,10 @@ export function useCanvasLoop(node: number, { width, height, paused, turn, touch
     let here = true;
     let busy = false;
     let next = 0;
-    const one = () => {
-      if (busy) return;
+    /** False when it has to be asked again. */
+    const one = (): boolean => {
+      if (busy) return true;
+      if (performance.now() < rests) return false;
       busy = true;
       for (const m of moves.current.values()) view.touch(node, 'onTouch', m);
       moves.current.clear();
@@ -49,14 +55,17 @@ export function useCanvasLoop(node: number, { width, height, paused, turn, touch
       void view.frame(node, from / 1000).then((bytes) => {
         busy = false;
         if (!here || !bytes.byteLength) return;
+        const drawn = performance.now();
         show(new Float32Array(bytes));
-        onFrame?.(performance.now() - from);
+        const now = performance.now();
+        if (now - drawn > LONG) rests = now + (now - drawn);
+        onFrame?.(now - from);
       });
+      return true;
     };
     const go = () => {
-      one();
       // Paused, it is drawn once more, and stays.
-      if (!paused) next = requestAnimationFrame(go);
+      if (!one() || !paused) next = requestAnimationFrame(go);
     };
     go();
     return () => {
