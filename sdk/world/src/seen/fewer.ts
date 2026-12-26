@@ -9,7 +9,7 @@ import { BufferAttribute, BufferGeometry } from 'three';
  * have left, and with less it is done again with smaller cells. Cards of leaves are not joined: there are
  * fewer of them, and they are larger.
  */
-export function fewer(g: BufferGeometry, cell: number, holds = 0.62): BufferGeometry {
+export function fewer(g: BufferGeometry, cell: number, holds: number | ((point: number) => number) = 0.62): BufferGeometry {
   const [p, i] = [g.getAttribute('position') as BufferAttribute, g.getIndex()!];
   const cut = g.getAttribute('cut') as BufferAttribute | undefined;
   const n = p.count;
@@ -92,6 +92,7 @@ export function fewer(g: BufferGeometry, cell: number, holds = 0.62): BufferGeom
       }
     }
     if (Math.hypot(x1 - x0, y1 - y0, z1 - z0) < cell) continue;
+    const least = typeof holds === 'number' ? holds : holds(first);
     let done: number[] | null = null;
     for (let e = cell; e > cell / 12 && !done; e *= 0.6) {
       // The place that stays is that of the point nearest to the middle of those that were in the cell. Those that look up
@@ -139,7 +140,7 @@ export function fewer(g: BufferGeometry, cell: number, holds = 0.62): BufferGeom
           places.set(from, q.best);
         });
       }
-      if (left > all * holds) done = out;
+      if (left > all * least) done = out;
     }
     if (!done) {
       places.clear();

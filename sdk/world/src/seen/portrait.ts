@@ -5,10 +5,10 @@ import type { WorldLight } from './light.ts';
 import { Crowd } from './people.ts';
 
 /** What of somebody is in the picture: how high its middle is and how much is seen, in metres, and from where: degrees around, and how far above. */
-export type Cut = { high: number; tall: number; from?: number; up?: number };
+export type Cut = { high: number; tall: number; from?: number; up?: number; /** Only the head and the shoulders are made, for a picture that has no more of them in it. */ only?: 'head' };
 export const CUTS = {
-  face: { high: 1.31, tall: 0.68, from: 10, up: 0.03 },
-  head: { high: 1.35, tall: 0.92, from: 20, up: 0.05 },
+  face: { high: 1.31, tall: 0.68, from: 10, up: 0.03, only: 'head' },
+  head: { high: 1.35, tall: 0.92, from: 20, up: 0.05, only: 'head' },
   top: { high: 0.82, tall: 0.98, from: 20, up: 0.08 },
   bottom: { high: 0.44, tall: 1, from: 20, up: 0.12 },
   shoes: { high: 0.13, tall: 0.52, from: 24, up: 0.42 },
@@ -44,6 +44,7 @@ export class Portraits {
     const { gl } = light;
     // Somebody new each time, who has not stood long enough to look around.
     if (this.body) crowd.leave(this.body);
+    crowd.part = cut.only;
     this.body = crowd.join(look);
     this.body.mood(mood);
     now.turn = facing(light);

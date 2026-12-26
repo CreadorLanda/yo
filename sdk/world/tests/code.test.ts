@@ -171,7 +171,7 @@ test('everybody sees each one as they made themselves in Zwo, and a script may d
   const look = '1.s2h7k1f3t8b0o4w5n10.D9553F.F1E7D2';
   const { phones: [yara, kiala], wait } = await play(file(), ['Yara', 'Kiala'], { looks: { Yara: look } });
   await wait(0.5);
-  expect(yara.me.look).toMatchObject({ skin: 2, hair: 7, wear: 5, main: '#D9553F' });
+  expect(yara.me.look).toMatchObject({ skin: 2, hair: 7, wear: 0, glasses: 1, main: '#D9553F' });
   expect(kiala.sees('Yara').look).toEqual(yara.me.look);
   // Who made none is the one of their id, the same for everybody.
   expect(yara.sees('Kiala').look).toEqual(kiala.me.look);

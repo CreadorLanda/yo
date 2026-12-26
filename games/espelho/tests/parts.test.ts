@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { anyLook, PAIRS, readLook, writeLook } from '../../../sdk/world/src/look';
-import { chosen, cutOf, forPicture, keyOf, PARTS, withOne } from '../src/parts';
+import { chosen, cutOf, forPicture, keyOf, numbersOf, PARTS, thrown, withOne } from '../src/parts';
 import { tallOf } from '../src/tall';
 
 const lists = PARTS.flatMap((p) => p.lists);
@@ -18,10 +18,10 @@ describe('what can be chosen in front of the mirror', () => {
 
   test('each choice changes that and nothing else, and is the one that is chosen then', () => {
     for (const list of lists)
-      list.names.forEach((_, n) => {
+      numbersOf(list).forEach((n) => {
         const it = withOne(nzinga, list, n);
         expect(chosen(it, list)).toBe(n);
-        expect(readLook(writeLook(it))).toEqual(it);
+        expect(writeLook(readLook(writeLook(it)))).toBe(writeLook(it));
         for (const other of lists) if (other !== list && !(list.id === 'bottom' && other.id === 'top')) expect(chosen(it, other)).toBe(chosen(nzinga, other));
       });
   });
@@ -37,6 +37,30 @@ describe('what can be chosen in front of the mirror', () => {
   test('the colours of hair are shown on hair', () => {
     const colour = lists.find((l) => l.id === 'hairColor')!;
     expect(forPicture({ ...nzinga, hair: 0 }, colour, 2).hair).toBe(3);
+  });
+
+  test('glasses are in their own place, and not on the head too', () => {
+    const [wear, glasses] = [lists.find((l) => l.id === 'wear')!, lists.find((l) => l.id === 'glasses')!];
+    const names = (l: typeof wear) => numbersOf(l).map((n) => l.names[n].pt);
+    expect(names(wear).filter((n) => names(glasses).includes(n))).toEqual([]);
+    const both = withOne(withOne(nzinga, wear, 1), glasses, 2);
+    expect(both).toMatchObject({ wear: 1, glasses: 2 });
+  });
+
+  test('a die changes clothes and hair, and leaves the body, the skin and the beard that somebody has', () => {
+    const it = readLook('1.s2h7k0f3t8b0o4w1n10e2m4j1c3.D9553F.F1E7D2');
+    for (let i = 0; i < 100; i++) {
+      expect(thrown(it)).toMatchObject({ skin: 2, build: 3, beard: 4, number: 10 });
+      expect(thrown(nzinga).beard ?? 0).toBe(0);
+    }
+    // What they had on is not left on.
+    expect(new Set(Array.from({ length: 100 }, () => thrown(it).glasses ?? 0)).has(0)).toBe(true);
+  });
+
+  test('no two pictures of different people are taken for the same one', () => {
+    const skin = lists.find((l) => l.id === 'skin')!;
+    const with_ = (more: object) => keyOf({ ...nzinga, ...more }, skin, 1);
+    expect(new Set([with_({}), with_({ glasses: 2 }), with_({ beard: 1 }), with_({ earrings: 1 }), with_({ build: 1 })]).size).toBe(5);
   });
 
   test('a picture is made again only when it would be another one', () => {
@@ -70,8 +94,8 @@ describe('what can be chosen in front of the mirror', () => {
   test('what a newer app wrote stays, except where something else is chosen', () => {
     const newer = readLook('1.s2h222k0f3t8b0o4w5n10x4.D9553F.F1E7D2');
     const list = (id: string) => lists.find((l) => l.id === id)!;
-    expect(writeLook(withOne(newer, list('shoes'), 1))).toBe('1.s2h222k0f3t8b0o1w5n10x4.D9553F.F1E7D2');
-    expect(writeLook(withOne(newer, list('hair'), 1))).toBe('1.s2h1k0f3t8b0o4w5n10x4.D9553F.F1E7D2');
+    expect(writeLook(withOne(newer, list('shoes'), 1))).toBe('1.s2h222k0f3t8b0o1w0n10e1x4.D9553F.F1E7D2');
+    expect(writeLook(withOne(newer, list('hair'), 1))).toBe('1.s2h1k0f3t8b0o4w0n10e1x4.D9553F.F1E7D2');
   });
 
   test('how tall somebody is has their hair and their hat in it', () => {
