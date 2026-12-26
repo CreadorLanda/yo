@@ -22,6 +22,8 @@ const NEAR = [
 ];
 /** How large the cells are for the last two, for a thing whose size is 1: about two points of a picture, there. */
 const CELLS = [0.1, 0.21];
+/** How many shapes go out at once, and in how many seconds. */
+const PAST = { most: 28, lasts: 0.35 };
 const GONE = [60, 90, 130, 170];
 
 const [M, T, V, S, B, O] = [new Matrix4(), new Matrix4(), new Vector3(), new Sphere(), new Box3(), new Vector4()];
@@ -166,6 +168,8 @@ export class WorldThings implements Things {
   /** Those with a part that turns by itself. */
   private readonly wheels = new Set<Thing>();
   private turn = 0;
+  /** Shapes that something had a moment ago. Each goes away over the one that is there now, and nobody sees the change. */
+  private readonly past: { it: Thing; part: Part; id: number; from: number }[] = [];
   private how: Detail = 3;
   constructor(readonly light: WorldLight) {}
 
@@ -266,7 +270,34 @@ export class WorldThings implements Things {
     for (const l of it.lamps) l.it.drop();
   }
 
+  private goes(it: Thing, part: Part, was: BufferGeometry, t: number) {
+    if (this.past.length >= PAST.most || part.form.way === 'glass' || part.form.way === 'falls') return;
+    const pool = this.pool('ghost', false);
+    const id = pool.put(pool.shape(whole(was, 'leaf')));
+    this.past.push({ it, part, id, from: t });
+    this.fades(t);
+  }
+  private fades(t: number) {
+    const { past } = this;
+    if (!past.length) return;
+    const pool = this.pool('ghost', false);
+    for (let k = past.length - 1; k >= 0; k--) {
+      const { it, part, id, from } = past[k];
+      const left = 1 - (t - from) / PAST.lasts;
+      if (left > 0 && left <= 1 && !it.hidden && it.there === 1 && it.parts.includes(part)) {
+        part.pool.mesh.getMatrixAt(part.id, M);
+        pool.mesh.setMatrixAt(id, M);
+        pool.mesh.setColorAt(id, O.set(it.rgb.r, it.rgb.g, it.rgb.b, own(it.seed, Math.min(0.99, left), it.light)));
+        continue;
+      }
+      pool.take(id);
+      past[k] = past[past.length - 1];
+      past.pop();
+    }
+  }
+
   update(t: number, camera: PerspectiveCamera) {
+    this.fades(t);
     for (const it of this.wheels) if (!it.hidden) it.turn(t);
     // A few of them in each picture: nobody sees that a tree far away waits three pictures for its leaves.
     const { all, how } = this;
@@ -282,9 +313,12 @@ export class WorldThings implements Things {
       for (const [k, from] of NEAR[how].entries()) if (far > from * (it.level > k ? 0.93 : 1)) level = k + 1;
       const hidden = far > GONE[how] * (it.hidden ? 0.95 : 1);
       if (level !== it.level) {
+        const was = it.level;
         it.level = level;
         for (const p of it.parts) {
           const g = this.shape(p.form, it.model, level);
+          // The first pictures of a world only find out how far everything is.
+          if (was < 3 && level < 3 && it.there === 1 && this.turn > 12) this.goes(it, p, this.shape(p.form, it.model, was), t);
           // What is seen through is drawn as leaves are, and every shape in that call has what they have.
           p.pool.mesh.setGeometryIdAt(p.id, p.pool.shape(it.there < 1 ? whole(g, 'leaf') : g));
         }
