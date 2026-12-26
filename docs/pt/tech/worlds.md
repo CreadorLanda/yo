@@ -312,7 +312,7 @@ menos movimento tem uma câmara que não treme, não se inclina nem corre à fre
 - 60 imagens por segundo num telemóvel médio de há quatro anos, e 30 no mais barato que corre a app: no máximo 120
   chamadas e 150 000 triângulos por imagem. Mede-se enquanto corre, e abdica, por esta ordem: pontos do
   ecrã, relva, até onde vão as sombras, sombras.
-- O kit tem no máximo 1 MB para descarregar, com a física, e tudo o resto é o que o jogo traz. Agora são 681 KB, com o three.js
+- O kit tem no máximo 1 MB para descarregar, com a física, e tudo o resto é o que o jogo traz. Agora são 692 KB, com o three.js
   (`bun run check` em `sdk/world` diz quanto pesa cada parte). A física é o Rapier 0.34, construído por nós só com o que o kit usa
   (`sdk/world/physics`): 287 KB em vez dos 586 KB do pacote que está no npm.
 - Um mundo precisa de uma web view do Chrome 97 ou mais recente, ou do iOS 16: a física é WebAssembly, e a página fechada de um jogo
