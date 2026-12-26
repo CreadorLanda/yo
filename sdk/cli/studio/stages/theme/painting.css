@@ -1,0 +1,62 @@
+/* Painting a theme: the panel. */
+.painting { display: flex; flex-direction: column; }
+.painting > .scroll { flex: 1; min-height: 0; }
+.painting-tools { padding-left: 14px; }
+.painting-tools .pick { margin-left: 0; }
+.finds-say { flex: none; margin: 0 12px 8px; padding: 9px 12px; border-radius: var(--r-md); background: var(--tint); color: var(--main-ink); font-weight: 600; display: flex; align-items: center; gap: 9px; }
+.painting section { padding: 10px 0 8px; border-bottom: 1px solid var(--hair); }
+.painting section:last-child { border-bottom: 0; }
+.painting h3 { padding: 0 16px 4px; font-weight: 600; }
+.painting-none { padding: 2px 16px 6px; color: var(--soft); max-width: 52ch; }
+.painting .own .tool, .painting .own.colour .tool { color: var(--faint); }
+.painting .own .tool:hover { color: var(--text); }
+
+.hard { background: var(--warning-tint); }
+.hard > header { display: flex; align-items: center; justify-content: space-between; padding-right: 8px; min-height: 28px; }
+.hard > header h3 { padding-bottom: 0; }
+.hard .tool { color: var(--main-ink); font-weight: 600; }
+.hard ul { list-style: none; }
+.hard li { display: flex; align-items: center; gap: 11px; padding: 4px 8px 4px 16px; }
+.hard li p { flex: 1; min-width: 0; color: var(--soft); font-variant-numeric: tabular-nums; }
+.hard li strong { display: block; font-weight: 600; color: var(--text); }
+.hard li b { flex: none; width: 34px; height: 28px; border-radius: 8px; display: grid; place-items: center; font-size: 13px; font-weight: 600; box-shadow: inset 0 0 0 1px var(--hair); }
+
+.colour { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 8px 0 16px; }
+.colour:hover { background: var(--hover); }
+.colour label { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 11px; }
+.colour label > i { flex: none; position: relative; width: 26px; height: 22px; border-radius: 7px; overflow: hidden; background: linear-gradient(var(--it) 0 0), conic-gradient(var(--line) 25%, var(--panel) 0 50%, var(--line) 0 75%, var(--panel) 0) 0 0 / 8px 8px; box-shadow: 0 0 0 1px var(--line); }
+.colour label > i:focus-within { outline: 2px solid var(--main); outline-offset: 2px; }
+.colour input[type='color'] { position: absolute; inset: -4px; width: 40px; height: 34px; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+.hex { flex: none; width: 84px; height: 26px; padding: 0 8px; border: 0; border-radius: 7px; background: none; font: 400 12px/18px var(--mono); text-align: right; color: var(--faint); user-select: text; }
+.colour.own .hex { color: var(--text); }
+.colour:hover .hex { background: var(--well); }
+.hex:focus { background: var(--well); color: var(--text); box-shadow: inset 0 0 0 2px var(--main); outline: none; }
+.hex[aria-invalid='true'] { box-shadow: inset 0 0 0 2px var(--danger); }
+.colour > .tool, .knob > .tool { width: 26px; height: 26px; margin-right: 2px; }
+.colour:not(.own)::after, .knob:not(.own)::after { content: ''; flex: none; width: 28px; }
+
+.picture { display: flex; align-items: center; gap: 11px; height: 40px; padding: 0 44px 0 16px; }
+.picture > i, .picture > img { flex: none; width: 26px; height: 32px; border-radius: 7px; object-fit: cover; background: var(--press); box-shadow: 0 0 0 1px var(--line); }
+.picture span { flex: 1; min-width: 0; }
+.picture select { max-width: 46%; height: 28px; padding: 0 6px; border: 0; border-radius: 8px; background: var(--press); color: var(--text); font: inherit; }
+.picture select:focus-visible { outline: 2px solid var(--main); }
+.painting details summary { padding: 6px 16px; color: var(--soft); font-weight: 600; cursor: pointer; }
+
+.knob { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; min-height: 36px; padding: 3px 8px 3px 16px; }
+.knob:hover { background: var(--hover); }
+.knob > span { flex: 1; min-width: 120px; }
+.knob[data-kind='pick'] > span { flex: 1 0 100%; padding-top: 3px; margin-bottom: -2px; }
+.knob[data-kind='pick'] .pick { flex: 1; }
+.knob .pick button { flex: 1 1 auto; padding: 0 9px; white-space: nowrap; }
+.knob output { flex: none; width: 40px; text-align: right; color: var(--soft); font-variant-numeric: tabular-nums; }
+.knob.own output { color: var(--text); }
+.pick { flex-wrap: wrap; }
+input[type='range'] { appearance: none; flex: none; width: 150px; height: 22px; margin: 0; background: none; cursor: pointer; }
+input[type='range']::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: linear-gradient(to right, var(--main) var(--at), var(--press) 0); }
+input[type='range']::-moz-range-track { height: 4px; border-radius: 4px; background: linear-gradient(to right, var(--main) var(--at), var(--press) 0); }
+input[type='range']::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 16px; background: #fff; box-shadow: 0 0 0 1px var(--line), 0 1px 3px rgb(0 0 0 / 0.25); }
+input[type='range']::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 16px; background: #fff; box-shadow: 0 0 0 1px var(--line), 0 1px 3px rgb(0 0 0 / 0.25); }
+input[type='range']:focus-visible { outline: none; }
+input[type='range']:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--main); outline-offset: 2px; }
+
+.t-unread { position: absolute; inset: 0; padding: 24px; display: grid; align-content: center; justify-items: center; gap: 16px; text-align: center; background: var(--a-ground, var(--panel)); color: var(--a-text); }
