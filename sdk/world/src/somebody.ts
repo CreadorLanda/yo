@@ -118,7 +118,10 @@ export class Somebody implements Person {
   /** What they are seen in: as they made themselves, in the colour of their team when they are in one. */
   get dressed(): PersonLook {
     const { team } = this;
-    return team === null ? this.look_ : { ...this.look_, main: hexOf(this.game.ruled!.rules!.teams![team]) };
+    if (team === null) return this.look_;
+    // All of it, from the shirt to the shoes: from far away, and for whoever tells colours apart badly, one is light and dark together.
+    const color = this.game.ruled!.rules!.teams![team];
+    return { ...this.look_, main: hexOf(color), other: hexOf(color, -0.17) };
   }
   get holding(): Thing | null {
     return this.game.byId(this.kept.i) ?? null;
@@ -196,6 +199,7 @@ export class Somebody implements Person {
   out() {
     if (this.kept.o || !this.game.does(this, 'out')) return;
     this.game.stand(this);
+    this.game.riding.out(this);
     this.keep({ o: 1 });
     this.game.fire('out', null, this);
   }

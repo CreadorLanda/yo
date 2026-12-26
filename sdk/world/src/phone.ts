@@ -186,16 +186,17 @@ export class Phone implements Face {
     game.frame(dt);
     const subject = this.subject();
     this.faces.step();
+    // The first ones make the shaders and the shadows, and say nothing of how fast this phone is. A canvas is empty once its size is
+    // another one, so that is done before it is drawn on.
+    if (this.pictures > 30 && this.quality.frame(ms)) {
+      view.detail(this.quality.detail);
+      this.fit();
+    }
     view.draw(much, dt, subject);
     const { width, height } = this.canvas.getBoundingClientRect();
     this.words.update((at) => view.spot(at), width, height);
     this.listen(subject);
     if (++this.pictures === FIRST) this.seen();
-    // The first ones make the shaders and the shadows, and say nothing of how fast this phone is.
-    if (this.pictures > 30 && this.quality.frame(ms)) {
-      view.detail(this.quality.detail);
-      this.fit();
-    }
   };
   /** What is wanted, turned the way that the camera looks. */
   private wish(dt: number) {

@@ -172,7 +172,7 @@ test('teams: even, in their colours on every phone, and what each one has counts
   await until('over');
   await wait(0.4);
   const won = teams[0];
-  for (const [i, p] of phones.entries()) expect(p.read.at(-1)).toBe(`${teams[i] === won ? 'A tua equipa ganhou' : `Ganhou a equipa ${won ? 'Mar' : 'Coral'}`} ${won ? '0 : 2' : '2 : 0'}`);
+  for (const [i, p] of phones.entries()) expect(p.read.at(-1)).toBe(`${teams[i] === won ? 'A tua equipa ganhou' : `Ganhou a equipa ${won ? 'Mar' : 'Coral'}`} 2 : 0`);
   expect(round(late).places.slice(0, 2).every((p) => p.team === won)).toBe(true);
 });
 
@@ -249,4 +249,62 @@ test('nobody wins, and a world with no rules has none', async () => {
   await free.wait(5);
   expect(free.phones[0].read).toEqual([]);
   await wait(0);
+});
+
+test('a race with cars: through the checkpoint and the finish at the wheel, and after a fall they go on with the car', async () => {
+  const things = [
+    { id: 'a1', piece: 'car.buggy', at: [0, 0, 3] },
+    { id: 'a2', piece: 'car.buggy', at: [6, 0, 3] },
+    { id: 'm1', piece: 'coin', at: [0, 0.4, 12], does: { take: { gives: { moedas: 1 } } } },
+    { id: 'c', piece: 'gate.check', at: [0, 0, 22], size: [2, 1.4, 1] },
+    { id: 'f', piece: 'gate.finish', at: [0, 0, 34], size: [2, 1.4, 1] },
+  ];
+  const t = await play(async ({ open }) => void (await open({ ...worldOf({ wins: { who: 'first' }, round: { least: 2, count: 4, rest: 3 }, lives: { n: 3 } }, things), starts: [{ at: [-2, 0, 3] }, { at: [8, 0, 3] }] }, { together: true })), ['Yara', 'Kiala'], { network: { delay: 50 } });
+  const { phones: [yara, kiala], wait, until } = t;
+  const car = (p: Phone) => p.world.find('a1')!;
+  // They get in while it counts, and nobody goes before the end of it.
+  await until(() => yara.world.rounds().state === 'counting', 5, 'the count');
+  await wait(0.4);
+  expect(yara.offers).toBe('Entrar');
+  yara.press();
+  yara.push(0);
+  await wait(1.5);
+  expect([yara.state, Math.round(car(yara).at[2])]).toEqual(['ride', 3]);
+  await until(() => yara.at[2] > 24, 12, 'the checkpoint');
+  expect(yara.get('moedas')).toBe(1);
+  // Off the world with it: a life less, and there they are again, at the wheel.
+  yara.stop();
+  (yara.me as unknown as { game: { riding: { place: (i: unknown, at: object, turn: number) => void } } }).game.riding.place(car(yara), { x: 60, y: -40, z: 60 }, 0);
+  await wait(1.2);
+  expect([yara.state, yara.get('vidas')]).toEqual(['ride', 2]);
+  expect(Math.hypot(yara.at[0], yara.at[2] - 22)).toBeLessThan(3);
+  expect(Math.hypot(car(kiala).at[0], car(kiala).at[2] - 22)).toBeLessThan(3);
+  yara.push(0);
+  kiala.go([0, 38]);
+  await until(() => yara.world.rounds().state === 'over', 20, 'the end');
+  expect(kiala.world.rounds().places.map((p) => p.name)).toEqual(['Yara', 'Kiala']);
+  yara.stop();
+  // For the next one they are on foot, and the cars where they were.
+  await until(() => yara.world.rounds().number === 2 && yara.world.rounds().state === 'playing', 15, 'the next round');
+  await wait(0.5);
+  for (const p of t.phones) expect(Math.hypot(car(p).at[0], car(p).at[2] - 3), p.name).toBeLessThan(0.3);
+  expect(yara.state).toBe('stand');
+});
+
+test('whoever goes along takes, reaches and arrives too', async () => {
+  const things = [{ id: 'a', piece: 'car.candongueiro', at: [0, 0, 3] }, { id: 'f', piece: 'gate.finish', at: [0, 0, 26], size: [2, 1.4, 1] }];
+  const heard: string[] = [];
+  const { phones: [yara, kiala], wait } = await play(async ({ open }) => {
+    const world = await open({ ...worldOf(undefined, things), starts: [{ at: [-2, 0, 3] }, { at: [2, 0, 3] }] }, { together: true });
+    world.on('finish', (who) => heard.push(who.name));
+  }, ['Yara', 'Kiala']);
+  await wait(0.5);
+  yara.press();
+  await wait(0.4);
+  kiala.press();
+  await wait(0.4);
+  expect([yara.state, kiala.state]).toEqual(['ride', 'sit']);
+  yara.push(0);
+  await wait(4);
+  expect(heard.sort()).toEqual(['Kiala', 'Yara']);
 });
