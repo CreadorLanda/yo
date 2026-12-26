@@ -277,9 +277,9 @@ somebody else writes there meanwhile, a person or an agent, comes into the edito
 theirs is ever written over: the server of the Studio only takes a file from whoever read its last version.
 
 The phones on the table take what changed without opening again. In the Studio a world knows which file it came from
-(`Symbol.for('zwo.file')`, put there by the build of `zwo dev` and by no other), and the kit then has a way in for the page of the
-Studio, `globalThis.zwoWorld`, that calls `Game.become(world)`: what is the same goes on as it was, what is not takes its new
-place, and people stay where they are. A package has neither.
+(`Symbol.for('zwo.file')`, put there by the build of `zwo dev` and by no other), and the Studio puts `globalThis.zwoWorld` in each
+phone. With both, the kit hears what changed in that file and calls `Game.become(world)`: what is the same goes on as it was, what
+is not takes its new place, and people stay where they are. A package has neither.
 
 The editor is two halves. `sdk/cli/src/world` is what is known and changed, with no screen: `Doc` (the world, its steps and what is
 chosen; undoing gives back the same bytes), `Space` (what is under a place, what stands on what), `Reach` (where a person gets, with
