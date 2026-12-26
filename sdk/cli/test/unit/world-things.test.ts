@@ -165,8 +165,7 @@ describe('what is wrong', () => {
       { id: 'coin', piece: 'coin', at: [15, 1, 15] },
       { id: 'high', piece: 'coin', at: [-15, 9, 0] },
       { id: 'far', piece: 'pad.round', at: [20, 8, -20] },
-    ]);
-    doc.set({ starts: [{ at: [0, -3, 39], turn: 0 }, ...doc.starts] });
+    ], { starts: [{ at: [0, -3, 39] }, { at: [0, 0.6, 0] }] });
     const { look } = await all(doc);
     const found = look();
     expect(found.map((w) => w.rule).sort()).toEqual(['check.twice', 'door.button', 'portal.nowhere', 'portal.nowhere', 'reach.no', 'start.bad', 'take.inside']);
