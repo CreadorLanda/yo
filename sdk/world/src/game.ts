@@ -1731,20 +1731,24 @@ export class Game implements World {
     const things = next.things.filter((t) => this.pieces[t.piece]);
     const wanted = new Set(things.map((t) => t.id));
     for (const it of known.values()) if (!wanted.has(it.id)) this.lose(it);
-    const list = things.map((t) => {
+    const list = things.map((t, i) => {
       const it = known.get(t.id);
       if (it) {
         if (alike(it.file, t)) return it;
         this.lose(it);
         this.items.splice(this.items.indexOf(it), 1);
       }
-      return this.place(t, true)!;
+      return this.place(t, i)!;
     });
     // Every phone counts them in the order of the file. What was taken is counted that way too, and is there again when the count is another.
     const later = this.items.filter((it) => it.number < 0);
     const moved = list.some((it, i) => (numbers.has(it.id) ? numbers.get(it.id) !== i : taken.has(i)));
     this.items.splice(0, this.items.length, ...list, ...later);
-    list.forEach((it, i) => (it.number = i));
+    this.numbered.length = 0;
+    list.forEach((it, i) => {
+      it.number = i;
+      this.numbered[i] = it;
+    });
     if (moved) this.renew();
     if (!alike(was.sky, next.sky)) this.skyIs({ ...next.sky });
     this.points_();
