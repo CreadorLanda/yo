@@ -629,6 +629,12 @@ func parseEnvelope(content, prefix string, h any) ([]byte, error) {
 
 // Decrypt opens a pairwise envelope from peer.
 func (e *E2EE) Decrypt(peer, content string) (string, error) {
+	return e.open(peer, content, true)
+}
+
+// open is Decrypt. A live message is refused when it was opened before, or is
+// far behind one that was.
+func (e *E2EE) open(peer, content string, live bool) (string, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	var h header
@@ -655,12 +661,15 @@ func (e *E2EE) Decrypt(peer, content string) (string, error) {
 	if s == nil {
 		return "", fmt.Errorf("%w: no session with this sender", ErrDecrypt)
 	}
+	openedWith := s.RootKey
 	opened, ok := openDirect(body, mustB64(s.RootKey), h)
 	for _, old := range s.PastRoots {
 		if ok {
 			break
 		}
-		opened, ok = openDirect(body, mustB64(old), h)
+		if opened, ok = openDirect(body, mustB64(old), h); ok {
+			openedWith = old
+		}
 	}
 	if !ok && h.EK != "" && h.IK != "" {
 		candidate, err := e.responderRoot(h)
@@ -676,26 +685,35 @@ func (e *E2EE) Decrypt(peer, content string) (string, error) {
 						past = append(past, r)
 					}
 				}
+				openedWith = root
 				s = &session{PeerUserID: peer, PeerIdentityPublic: h.IK, RootKey: root, SendN: s.SendN, RecvN: s.RecvN,
-					EstablishedAt: time.Now().UTC().Format(time.RFC3339), PastRoots: past}
+					RecvWindows: s.RecvWindows, EstablishedAt: time.Now().UTC().Format(time.RFC3339), PastRoots: past}
 			}
 		}
 	}
 	if !ok {
 		return "", ErrDecrypt
 	}
-	if s.RecvWindows == nil {
-		s.RecvWindows = map[string]*replayWindowState{}
-	}
 	sender := h.IK
 	if sender == "" {
 		sender = s.PeerIdentityPublic
 	}
-	fp := fingerprint(body)
-	if !canAcceptCounter(s.RecvWindows[sender], h.N, fp) {
+	// Counters start over with a new root. One window for all of them would
+	// refuse the new root's first messages after a late one under the old.
+	scope := func(root string) string { return sender + "|" + fingerprint(mustB64(root))[:12] }
+	windows := map[string]*replayWindowState{}
+	for _, root := range append([]string{s.RootKey}, s.PastRoots...) {
+		if w := s.RecvWindows[scope(root)]; w != nil {
+			windows[scope(root)] = w
+		}
+	}
+	at, fp := scope(openedWith), fingerprint(body)
+	if canAcceptCounter(windows[at], h.N, fp) {
+		windows[at] = rememberCounter(windows[at], h.N, fp)
+	} else if live {
 		return "", fmt.Errorf("%w: replay rejected", ErrDecrypt)
 	}
-	s.RecvWindows[sender] = rememberCounter(s.RecvWindows[sender], h.N, fp)
+	s.RecvWindows = windows
 	s.Handshake = nil
 	if h.N >= s.RecvN {
 		s.RecvN = h.N + 1
@@ -770,7 +788,9 @@ func (e *E2EE) SyncGroupKeys(ctx context.Context, chatID string) (int, error) {
 		if ok, _ := e.store.Get(key, &existing); ok {
 			continue
 		}
-		opened, err := e.Decrypt(k.UserID, k.Ciphertext)
+		// Not live: the server keeps it, and many direct messages from the
+		// same person may have been opened since it was sealed.
+		opened, err := e.open(k.UserID, k.Ciphertext, false)
 		if err != nil {
 			continue
 		}

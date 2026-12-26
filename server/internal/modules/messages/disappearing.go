@@ -124,6 +124,7 @@ func (s *Service) SetDisappearing(ctx context.Context, chatID, userID uuid.UUID,
 	if err := s.repo.SetDisappearing(ctx, chatID, seconds); err != nil {
 		return err
 	}
+	ctx = context.WithoutCancel(ctx) // changed: both sides have to be told
 
 	// A notice in the conversation, not only a row in a settings screen.
 	//

@@ -16,10 +16,7 @@ import {
   authEmailRemove,
   authEmailRequest,
   authEmailVerify,
-  authPhoneChangeConfirm,
-  authPhoneChangeStart,
   authPinStatus,
-  authReauthStart,
 } from '@/data/api/auth';
 import { formatPinSetAt } from '@/data/pin-pad-policy';
 import { ApiError } from '@/data/api/client';
@@ -42,6 +39,7 @@ import {
 } from '@/data/app-lock';
 import { LOCK_TIMEOUTS_MS, type LockTimeoutMs } from '@/data/app-lock-policy';
 import { clearSession, getCurrentUser, getSessionPhone, setUser } from '@/data/auth-store';
+import { askCode, reauthenticate } from '@/data/credential-code';
 import { hasLockCode, isValidCode, setLockCode } from '@/data/chat-lock';
 import { resetAllStores } from '@/data/reset';
 
@@ -200,62 +198,7 @@ export default function SettingsScreen() {
     await setUser(u);
   };
 
-  const showCredentialError = (err: unknown) => {
-    const code = err instanceof ApiError ? err.code : '';
-    if (code === 'credential_unavailable') {
-      appAlert(t('settings.credential_failed_title'), t('settings.credential_conflict'));
-      return;
-    }
-    if (code === 'reauthentication_required') {
-      appAlert(t('settings.credential_failed_title'), t('settings.reauth_failed'));
-      return;
-    }
-    if (code === 'verification_delivery_unavailable') {
-      appAlert(t('settings.credential_failed_title'), t('settings.delivery_unavailable'));
-      return;
-    }
-    appAlert(t('settings.credential_failed_title'), t('settings.credential_failed_body'));
-  };
-
-  const promptCredentialCode = (
-    title: string,
-    message: string,
-    onCode: (code: string) => Promise<void>,
-  ) =>
-    appPrompt(title, {
-      message,
-      placeholder: t('settings.credential_code_placeholder'),
-      secure: true,
-      keyboard: 'number-pad',
-      cancelLabel: t('common.cancel'),
-      submitLabel: t('common.confirm'),
-      onSubmit: async (value) => {
-        const code = value.trim();
-        if (!/^\d{6}$/.test(code)) return false;
-        try {
-          await onCode(code);
-          return true;
-        } catch (err) {
-          showCredentialError(err);
-          return false;
-        }
-      },
-    });
-
-  const withReauthentication = (onCode: (code: string) => Promise<void>) => {
-    if (!phone) {
-      appAlert(t('settings.credential_failed_title'), t('settings.phone_unavailable'));
-      return;
-    }
-    void authReauthStart(phone)
-      .then((res) => {
-        if (res.dev_code) {
-          return onCode(res.dev_code);
-        }
-        promptCredentialCode(t('settings.reauth_code_title'), t('settings.reauth_code_hint'), onCode);
-      })
-      .catch(showCredentialError);
-  };
+  const withReauthentication = (onCode: (code: string) => Promise<void>) => void reauthenticate(phone, onCode);
 
   const verifyPendingEmail = async (code: string) => {
     await authEmailVerify(code);
@@ -280,7 +223,7 @@ export default function SettingsScreen() {
           if (res.dev_code) {
             await verifyPendingEmail(res.dev_code);
           } else {
-            promptCredentialCode(t('settings.email_code_title'), t('settings.email_code_hint'), verifyPendingEmail);
+            askCode(t('settings.email_code_title'), t('settings.email_code_hint'), verifyPendingEmail);
           }
         });
         return true;
@@ -295,7 +238,7 @@ export default function SettingsScreen() {
       if (res.dev_code) {
         await verifyPendingEmail(res.dev_code);
       } else {
-        promptCredentialCode(t('settings.email_code_title'), t('settings.email_code_hint'), verifyPendingEmail);
+        askCode(t('settings.email_code_title'), t('settings.email_code_hint'), verifyPendingEmail);
       }
     });
   };
@@ -327,35 +270,6 @@ export default function SettingsScreen() {
       { text: t('common.cancel'), style: 'cancel' },
     ];
     appAlert(t('settings.email'), email, actions);
-  };
-
-  const requestPhoneChange = () => {
-    appPrompt(t('settings.phone_change_title'), {
-      message: t('settings.phone_change_body'),
-      placeholder: t('settings.phone_placeholder'),
-      keyboard: 'default',
-      cancelLabel: t('common.cancel'),
-      submitLabel: t('common.continue'),
-      onSubmit: async (value) => {
-        const next = value.trim();
-        if (!/^\+[1-9]\d{7,14}$/.test(next) || next === phone) return false;
-        withReauthentication(async (reauthCode) => {
-          const res = await authPhoneChangeStart(next, reauthCode);
-          const confirm = async (code: string) => {
-            await authPhoneChangeConfirm(code);
-            await resetAllStores();
-            await clearSession();
-            leaveToOnboarding();
-          };
-          if (res.dev_code) {
-            await confirm(res.dev_code);
-          } else {
-            promptCredentialCode(t('settings.phone_code_title'), t('settings.phone_code_hint'), confirm);
-          }
-        });
-        return true;
-      },
-    });
   };
 
   const toggleGhostMode = async (enabled: boolean) => {
@@ -417,12 +331,12 @@ export default function SettingsScreen() {
 
   const [notifMessages, setNotifMessages] = useState(true);
   const [notifGroups, setNotifGroups] = useState(true);
-  const [notifCalls, setNotifCalls] = useState(false);
+  const [notifCalls, setNotifCalls] = useState(true);
   const [notifStories, setNotifStories] = useState(true);
   const [notifLives, setNotifLives] = useState(true);
   const [prefsLoaded, setPrefsLoaded] = useState(false);
   const [notifSaving, setNotifSaving] = useState(false);
-  const notifPrefsRef = useRef({ messages: true, groups: true, calls: false, stories: true, lives: true });
+  const notifPrefsRef = useRef({ messages: true, groups: true, calls: true, stories: true, lives: true });
   const notifSavingRef = useRef(false);
   const [contactsVisible, setContactsVisible] = useState(true);
   const [contactsPrefsLoaded, setContactsPrefsLoaded] = useState(false);
@@ -750,7 +664,7 @@ export default function SettingsScreen() {
             icon="call-outline"
             label={t('settings.phone')}
             value={phone || t('settings.phone_hidden')}
-            onPress={requestPhoneChange}
+            onPress={() => router.push('/change-phone')}
           />
           <Row
             icon="mail-outline"
@@ -1021,6 +935,12 @@ export default function SettingsScreen() {
                 thumbColor="#FFFFFF"
               />
             }
+          />
+          <Row
+            icon="options-outline"
+            label={t('notif_topics.title')}
+            below={<Text style={[styles.rowHint, { color: colors.textSecondary }]}>{t('notif_topics.row_hint')}</Text>}
+            onPress={() => router.push('/notification-choices')}
             last
           />
         </Group>

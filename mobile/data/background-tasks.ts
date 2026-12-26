@@ -4,7 +4,9 @@ import * as TaskManager from 'expo-task-manager';
 import { declineCall } from '@/data/api/calls';
 import { bootstrapAuth } from '@/data/auth-store';
 import { declineFromNotification } from '@/data/decline-from-notification';
+import { presentInboxNotification, type InboxPush } from '@/data/inbox-notification';
 import { presentMessageNotification, type MessagePushData } from '@/data/notification-builder';
+import { syncThread } from '@/data/thread-sync';
 import { startVoipCalls } from '@/data/voip-calls';
 import { cancelIncomingCallRing } from '@/modules/incoming-call';
 
@@ -44,7 +46,15 @@ TaskManager.defineTask(MESSAGE_TASK, async ({ data, error }) => {
     if (payload.chat_id) cancelIncomingCallRing(payload.chat_id);
     return;
   }
+  if (payload.type === 'inbox.message') {
+    await presentInboxNotification(payload as InboxPush);
+    return;
+  }
   await presentMessageNotification(payload);
+  // The notification first, then the message itself, so the chat opens with it.
+  if (payload.type === 'message.new' && payload.chat_id) {
+    await syncThread(payload.chat_id).catch(() => {});
+  }
 });
 
 /**

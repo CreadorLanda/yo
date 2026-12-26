@@ -10,6 +10,22 @@ function hasNoPicture(story: Story): boolean {
   return (story.kind === 'text' && !story.coverUri) || story.kind === 'poll' || story.kind === 'question' || !story.coverUri;
 }
 
+/** What stands behind a story made of words. */
+export function StoryPlainGround({ color }: { color: string }) {
+  return (
+    <View style={[styles.words, { backgroundColor: color }]}>
+      <View style={styles.orbA} />
+      <View style={styles.orbB} />
+      <View style={styles.grain} />
+    </View>
+  );
+}
+
+/** Over the picture behind the words of a text story, so they read. */
+export function StoryWordsShade() {
+  return <View style={styles.contrast} />;
+}
+
 /** The picture of a story, without its words, its stickers or anything around it. */
 export function StoryFace({
   story,
@@ -26,13 +42,7 @@ export function StoryFace({
   onExpired?: () => void;
 }) {
   if (hasNoPicture(story) || story.kind === 'audio') {
-    return (
-      <View style={[styles.words, { backgroundColor: story.kind === 'audio' ? '#12141A' : story.accent }]}>
-        <View style={styles.orbA} />
-        <View style={styles.orbB} />
-        <View style={styles.grain} />
-      </View>
-    );
+    return <StoryPlainGround color={story.kind === 'audio' ? '#12141A' : story.accent} />;
   }
   return (
     <>
@@ -65,7 +75,7 @@ export function StoryFace({
         />
       )}
       <StoryVignette />
-      {story.kind === 'text' ? <View style={styles.contrast} /> : null}
+      {story.kind === 'text' ? <StoryWordsShade /> : null}
     </>
   );
 }

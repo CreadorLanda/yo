@@ -188,7 +188,7 @@ const chatSelectBaseSQL = `
 		    c.links_require_confirmation, c.who_can_message, c.who_can_call,
 		    c.allowed_message_types,
 		    cp.pinned_at, cp.muted_until, cp.archived_at,
-		    lm.content, lm.message_type, lm.sender_id, lm.created_at,
+		    lm.id, lm.content, lm.message_type, lm.sender_id, lm.created_at,
 		    COALESCE(uc.n, 0),
 		    pu.id, pu.username, pu.display_name, pu.avatar_uri, COALESCE(pu.is_bot, FALSE),
 		    COALESCE(pu.verification, 'none')
@@ -197,10 +197,13 @@ const chatSelectBaseSQL = `
 		  ON cp.chat_id = c.id AND cp.user_id = $1
 		-- Newest visible message. Drives both the preview and the ordering.
 		LEFT JOIN LATERAL (
-		    SELECT m.content, m.message_type, m.sender_id, m.created_at
+		    SELECT m.id, m.content, m.message_type, m.sender_id, m.created_at
 		    FROM messages m
 		    WHERE m.chat_id = c.id
 		      AND m.deleted_at IS NULL
+		      -- Past its deadline but not swept yet: the thread hides it, so
+		      -- the list must not preview it or count it as unread.
+		      AND (m.expires_at IS NULL OR m.expires_at > NOW())
 		      AND (cp.cleared_at IS NULL OR m.created_at > cp.cleared_at)
 		      AND NOT EXISTS (SELECT 1 FROM message_hides mh WHERE mh.message_id = m.id AND mh.user_id = $1)
 		      -- A member added without history must not see, even as a
@@ -215,6 +218,7 @@ const chatSelectBaseSQL = `
 		    FROM messages m
 		    WHERE m.chat_id = c.id
 		      AND m.deleted_at IS NULL
+		      AND (m.expires_at IS NULL OR m.expires_at > NOW())
 		      AND m.sender_id <> $1
 		      AND (cp.history_from IS NULL OR m.created_at >= cp.history_from)
 		      AND (cp.last_read_message_id IS NULL OR m.id > cp.last_read_message_id)
@@ -291,6 +295,7 @@ func (r *Repository) scanChatRows(rows pgx.Rows) ([]Chat, error) {
 	for rows.Next() {
 		var (
 			c         Chat
+			lmID      *int64
 			lmContent *string
 			lmType    *string
 			lmSender  *uuid.UUID
@@ -309,7 +314,7 @@ func (r *Repository) scanChatRows(rows pgx.Rows) ([]Chat, error) {
 			&c.Privacy.LinksRequireConfirmation, &c.Privacy.WhoCanMessage,
 			&c.Privacy.WhoCanCall, &c.Privacy.AllowedMessageTypes,
 			&c.PinnedAt, &c.MutedUntil, &c.ArchivedAt,
-			&lmContent, &lmType, &lmSender, &lmAt,
+			&lmID, &lmContent, &lmType, &lmSender, &lmAt,
 			&c.UnreadCount,
 			&peerID, &peerUser, &peerName, &peerAva, &peerBot,
 			&peerBadge,
@@ -325,6 +330,9 @@ func (r *Repository) scanChatRows(rows pgx.Rows) ([]Chat, error) {
 				Content:   r.decrypt(*lmContent),
 				SenderID:  lmSender,
 				CreatedAt: *lmAt,
+			}
+			if lmID != nil {
+				preview.ID = *lmID
 			}
 			if lmType != nil {
 				preview.MessageType = MessageType(*lmType)
@@ -1163,7 +1171,8 @@ func (r *Repository) GetMessage(ctx context.Context, chatID uuid.UUID, msgID int
 		       m.created_at, m.edited_at, m.deleted_at,
 		       COALESCE(u.display_name, ''), ` + contacts.PublicAvatar("u") + `, COALESCE(u.kind = 'bot', FALSE),
 		       m.source_chat_id, m.source_message_id,
-		       m.view_limit, m.forward_count, m.source_channel_id::text, m.source_post_id::text
+		       m.view_limit, m.forward_count, m.source_channel_id::text, m.source_post_id::text,
+		       m.expires_at
 		FROM messages m
 		LEFT JOIN users u ON u.id = m.sender_id
 		WHERE m.chat_id = $1 AND m.id = $2
@@ -1179,11 +1188,12 @@ func (r *Repository) GetMessage(ctx context.Context, chatID uuid.UUID, msgID int
 	var viewLimit *int
 	var forwardCount int
 	var sourceChannelID, sourcePostID *string
+	var expiresAt *time.Time
 	err := r.db.QueryRow(ctx, q, chatID, msgID).Scan(
 		&m.ID, &m.ChatID, &m.SenderID, &m.Content, &m.MessageType, &m.ReplyToID,
 		&m.CreatedAt, &m.EditedAt, &m.DeletedAt, &senderName, &senderAvatar, &senderBot,
 		&m.SourceChatID, &m.SourceMessageID,
-		&viewLimit, &forwardCount, &sourceChannelID, &sourcePostID,
+		&viewLimit, &forwardCount, &sourceChannelID, &sourcePostID, &expiresAt,
 	)
 	if err != nil {
 		return nil, err
@@ -1211,6 +1221,7 @@ func (r *Repository) GetMessage(ctx context.Context, chatID uuid.UUID, msgID int
 		ForwardCount:    forwardCount,
 		SourceChannelID: sourceChannelID,
 		SourcePostID:    sourcePostID,
+		ExpiresAt:       expiresAt,
 	}, nil
 }
 
@@ -1301,6 +1312,83 @@ func (r *Repository) ReceiptCounts(ctx context.Context, messageID int64) (delive
 		GROUP BY m.chat_id, m.sender_id
 	`, messageID).Scan(&delivered, &read, &recipients)
 	return
+}
+
+// readBacklog is how far back one read reaches for messages that never got
+// their own receipt. Older ones stay as they are.
+const readBacklog = 200
+
+// ReceiptsUpTo gives `status` to the messages at or before upTo that the
+// reader was sent and has no such receipt for, and returns the ones that
+// changed, newest first. A read never goes back to delivered.
+func (r *Repository) ReceiptsUpTo(ctx context.Context, chatID, userID uuid.UUID, upTo int64, status ReceiptStatus) ([]int64, error) {
+	rows, err := r.db.Query(ctx, `
+		WITH backlog AS (
+			SELECT m.id
+			FROM messages m
+			JOIN chat_participants cp ON cp.chat_id = m.chat_id AND cp.user_id = $2
+			WHERE m.chat_id = $1 AND m.id <= $3 AND m.sender_id <> $2 AND m.deleted_at IS NULL
+			  AND (cp.history_from IS NULL OR m.created_at >= cp.history_from)
+			  AND (cp.cleared_at IS NULL OR m.created_at > cp.cleared_at)
+			ORDER BY m.id DESC
+			LIMIT $5
+		), changed AS (
+			INSERT INTO message_receipts (message_id, user_id, status, updated_at)
+			SELECT id, $2, $4, NOW() FROM backlog
+			ON CONFLICT (message_id, user_id) DO UPDATE
+			SET status = EXCLUDED.status, updated_at = NOW()
+			WHERE EXCLUDED.status = 'read' AND message_receipts.status <> 'read'
+			RETURNING message_id
+		)
+		SELECT message_id FROM changed ORDER BY message_id DESC
+	`, chatID, userID, upTo, string(status), readBacklog)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[int64])
+}
+
+// ReceiptStates is ReceiptCounts for many messages at once.
+func (r *Repository) ReceiptStates(ctx context.Context, messageIDs []int64) (map[int64]ReceiptState, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT m.id,
+		       count(*) FILTER (WHERE mr.status IN ('delivered', 'read')),
+		       count(*) FILTER (WHERE mr.status = 'read'),
+		       (SELECT count(*) FROM chat_participants rcp
+		          JOIN users ru ON ru.id = rcp.user_id
+		         WHERE rcp.chat_id = m.chat_id AND rcp.user_id <> m.sender_id
+		           AND ru.kind <> 'bot')
+		FROM messages m
+		LEFT JOIN message_receipts mr ON mr.message_id = m.id AND mr.user_id <> m.sender_id
+		WHERE m.id = ANY($1)
+		GROUP BY m.id, m.chat_id, m.sender_id
+	`, messageIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make(map[int64]ReceiptState, len(messageIDs))
+	for rows.Next() {
+		var st ReceiptState
+		if err := rows.Scan(&st.MessageID, &st.DeliveredTo, &st.ReadBy, &st.Recipients); err != nil {
+			return nil, err
+		}
+		out[st.MessageID] = st
+	}
+	return out, rows.Err()
+}
+
+// ClientMessage finds a message by the name the sender's device gave it.
+// Zero when it was never stored.
+func (r *Repository) ClientMessage(ctx context.Context, chatID, senderID uuid.UUID, clientMsgID string) (int64, error) {
+	var id int64
+	err := r.db.QueryRow(ctx, `
+		SELECT id FROM messages WHERE chat_id = $1 AND sender_id = $2 AND client_msg_id = $3
+	`, chatID, senderID, clientMsgID).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	}
+	return id, err
 }
 
 func (r *Repository) SetLastRead(ctx context.Context, chatID, userID uuid.UUID, messageID int64) error {
@@ -1433,6 +1521,7 @@ func (r *Repository) UnreadCount(ctx context.Context, chatID, userID uuid.UUID) 
 		JOIN chat_participants cp ON cp.chat_id = m.chat_id AND cp.user_id = $2
 		WHERE m.chat_id = $1
 		  AND m.deleted_at IS NULL
+		  AND (m.expires_at IS NULL OR m.expires_at > NOW())
 		  AND m.sender_id <> $2
 		  AND (cp.history_from IS NULL OR m.created_at >= cp.history_from)
 		  AND (cp.last_read_message_id IS NULL OR m.id > cp.last_read_message_id)

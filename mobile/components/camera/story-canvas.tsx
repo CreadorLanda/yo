@@ -83,7 +83,7 @@ export function StoryCanvas({
         overflow: 'hidden',
       }}
     >
-      <Backdrop tiny={tiny} backdrop={layout.backdrop} canvas={canvas} filter={filter} />
+      <Backdrop tiny={tiny} backdrop={layout.backdrop} canvas={canvas} filter={items[0]?.kind === 'image' ? filter : 'none'} />
       {/* Always in the same order, so bringing one forward never restarts a video. */}
       {items.map((item, i) =>
         loose ? (
@@ -367,7 +367,9 @@ function LoopingVideo({ uri, playing, muted }: { uri: string; playing: boolean; 
   return (
     <VideoView
       player={player}
-      style={StyleSheet.absoluteFill}
+      // The size is said out loud: in a browser a video left to its edges is
+      // drawn as large as its file.
+      style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]}
       contentFit="cover"
       nativeControls={false}
       allowsFullscreen={false}

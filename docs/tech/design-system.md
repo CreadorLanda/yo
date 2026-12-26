@@ -632,6 +632,15 @@ minHeight: 76, paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md,
 inset to the label so the icons read as one column; groups are hairline-
 bordered `Radii.lg` cards under an uppercase `micro` header.
 
+### Phone number
+
+Every place that asks for a phone number uses `<PhoneField>`
+(`components/ui/phone-field.tsx`), never a field of its own. The country is
+chosen in `CountrySheet`, by name or by code, and the value is a `PhoneEntry`:
+the country's two letters and what was typed. `toE164` (`data/phone-number.ts`)
+turns it into what the server takes, or null while it is not a number. A zero
+typed at the start is kept, because accounts are found by the exact number.
+
 ### Dialog
 
 Every alert in the app is `appAlert` or `appPrompt` (`data/dialog-store.ts`),

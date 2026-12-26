@@ -121,7 +121,7 @@ function MiniChatSheet({ chat, open, onGone }: { chat: MiniChat; open: boolean; 
       setState('ready');
       const newest = newestIncoming(fresh);
       if (newest) {
-        markChatRead(chat.chatId);
+        markChatRead(chat.chatId, newest);
         void markRead(chat.chatId, newest).catch(() => {});
       }
     } catch {

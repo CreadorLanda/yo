@@ -3,8 +3,7 @@ import { withoutExpired } from '@/data/message-sync';
 import { parsePayload, type MediaJob } from '@/data/outbox-media';
 import { tickStatus } from '@/data/receipts';
 
-import { closeDB, DB_NAME, getDB } from './index';
-import { clearDatabaseKey } from './key';
+import { destroyDB, getDB } from './index';
 
 /**
  * Local message history.
@@ -223,6 +222,16 @@ export async function markCachedMessageOpened(
   await db.execute(`UPDATE messages SET views_left = ? WHERE id = ?`, [viewsLeft, messageId]);
 }
 
+/**
+ * Write an edit over a stored message: its body and when it was edited, and
+ * nothing else. The live event of an edit does not carry the reader's star, the
+ * reactions or the ticks, so storing it whole took them off.
+ */
+export async function saveCachedEdit(serverId: number, body: string, editedAt?: string): Promise<void> {
+  const db = await getDB();
+  await db.execute(`UPDATE messages SET body = ?, edited_at = ? WHERE server_id = ?`, [body, editedAt ?? null, serverId]);
+}
+
 /** Drop a message locally — mirrors a delete the user made or received. */
 export async function deleteCachedMessage(messageId: string): Promise<void> {
   const db = await getDB();
@@ -290,6 +299,8 @@ export async function trimCachedChat(chatId: string): Promise<void> {
 
 export type PendingSend = {
   messageType: string;
+  /** Files already uploaded that go with it: a sticker and its sound. */
+  mediaIds?: string[];
   /** Set for a photo, video, voice note or document; text sends have none. */
   job: MediaJob | null;
   /** The optimistic local id — also messages.id until the send succeeds. */
@@ -303,18 +314,22 @@ export type PendingSend = {
   status: 'sending' | 'failed';
 };
 
-/** Persist a queued text send and its outbox job in one transaction. */
-export async function insertPendingMessage(input: {
+export type NewPendingSend = {
   id: string;
   chatId: string;
   senderId: string;
+  /** What gets encrypted: the words, or an attachment's JSON. */
   text: string;
   replyToId: string | null;
   createdAt: string;
-  /** 'text' unless a media job rides along. */
+  /** 'text' when absent. */
   messageType?: string;
+  mediaIds?: string[];
   job?: MediaJob;
-}): Promise<void> {
+};
+
+/** Persist a queued send and its outbox job in one transaction. */
+export async function insertPendingMessage(input: NewPendingSend): Promise<void> {
   const db = await getDB();
   await db.transaction(async (tx) => {
     await tx.execute(
@@ -327,7 +342,7 @@ export async function insertPendingMessage(input: {
     await tx.execute(
       `INSERT INTO outbox (kind, chat_id, message_id, payload, attempts, created_at)
        VALUES ('send_message', ?, ?, ?, 0, ?)`,
-      [input.chatId, input.id, JSON.stringify({ text: input.text, job: input.job }), input.createdAt],
+      [input.chatId, input.id, JSON.stringify({ text: input.text, job: input.job, mediaIds: input.mediaIds }), input.createdAt],
     );
   });
 }
@@ -346,6 +361,7 @@ type OutboxRow = {
 };
 
 function toPendingSend(r: OutboxRow): PendingSend {
+  const payload = parsePayload(r.payload);
   return {
     id: r.message_id,
     chatId: r.chat_id,
@@ -356,7 +372,8 @@ function toPendingSend(r: OutboxRow): PendingSend {
     attempts: r.attempts,
     status: r.status === 'failed' ? 'failed' : 'sending',
     messageType: r.message_type,
-    job: parsePayload(r.payload).job ?? null,
+    mediaIds: payload.mediaIds,
+    job: payload.job ?? null,
   };
 }
 
@@ -529,17 +546,5 @@ export async function wipeLocalHistory(): Promise<void> {
   } catch {
     /* database already gone or never opened */
   }
-  await closeDB();
-  try {
-    const FileSystem = await import('expo-file-system/legacy');
-    const base = FileSystem.documentDirectory;
-    if (base) {
-      for (const suffix of ['', '-wal', '-shm', '-journal']) {
-        await FileSystem.deleteAsync(`${base}${DB_NAME}${suffix}`, { idempotent: true }).catch(() => {});
-      }
-    }
-  } catch {
-    /* best effort: without the key the file is unreadable anyway */
-  }
-  await clearDatabaseKey();
+  await destroyDB();
 }

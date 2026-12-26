@@ -3,6 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import { isNetworkError, reportAnswer, reportNoAnswer } from '@/data/connection';
 import { phoneIsLocked } from '@/data/phone-lock';
 import { reportSessionEnded } from '@/data/session-ended';
+import { tokenExpired } from '@/data/token-expiry';
 
 /**
  * Tiny typed HTTP wrapper around the Socialize API.
@@ -101,6 +102,44 @@ async function tryRefresh(): Promise<boolean> {
   }
 }
 
+/**
+ * A 401 about what was typed, not about the session: a wrong account PIN or
+ * code. Renewing the session and sending it again would spend a second
+ * attempt on one mistake.
+ */
+const TYPED_WRONG = new Set(['invalid_pin', 'invalid_code', 'code_expired']);
+
+async function typedWrong(res: Response): Promise<boolean> {
+  try {
+    return TYPED_WRONG.has(((await res.clone().json()) as { error?: string }).error ?? '');
+  } catch {
+    return false;
+  }
+}
+
+/** One refresh at a time, shared by everyone who finds the token expired. */
+function refreshShared(): Promise<boolean> {
+  inFlightRefresh ??= tryRefresh().finally(() => {
+    // clear AFTER the promise resolves so other callers awaiting share it
+    setTimeout(() => {
+      inFlightRefresh = null;
+    }, 0);
+  });
+  return inFlightRefresh;
+}
+
+/**
+ * The access token, renewed first if it has expired. For the realtime socket:
+ * a refused handshake says nothing about why, so it kept trying with the
+ * expired token until some request happened to renew it.
+ */
+export async function getFreshAccessToken(): Promise<string | null> {
+  const token = await SecureStore.getItemAsync(ACCESS_KEY);
+  if (!token || !tokenExpired(token)) return token;
+  await refreshShared();
+  return SecureStore.getItemAsync(ACCESS_KEY);
+}
+
 async function requestResponse(path: string, opts: RequestOpts = {}): Promise<Response> {
 	const { json, form, auth = true, whileLocked = false, headers, method = 'GET', ...rest } = opts;
   const h: Record<string, string> = { ...(headers as Record<string, string> | undefined) };
@@ -129,14 +168,8 @@ async function requestResponse(path: string, opts: RequestOpts = {}): Promise<Re
   };
 
   let res = await send();
-  if (res.status === 401 && auth) {
-    inFlightRefresh ??= tryRefresh().finally(() => {
-      // clear AFTER the promise resolves so other callers awaiting share it
-      setTimeout(() => {
-        inFlightRefresh = null;
-      }, 0);
-    });
-    const refreshed = await inFlightRefresh;
+  if (res.status === 401 && auth && !(await typedWrong(res))) {
+    const refreshed = await refreshShared();
     if (refreshed) {
       const access = await SecureStore.getItemAsync(ACCESS_KEY);
       if (access) h.Authorization = `Bearer ${access}`;

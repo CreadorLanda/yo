@@ -40,6 +40,8 @@ type Service struct {
 	collabMu     sync.Mutex
 	collabPushed map[collabKey]collabPush
 	now          func() time.Time
+
+	groups groupPushes
 }
 
 type collabKey struct{ user, collab uuid.UUID }
@@ -77,19 +79,28 @@ func (s *Service) WithNotifier(n Notifier) *Service {
 
 const pageMax = 50
 
+// List is a page the way released apps ask for it, from an entry's id.
 func (s *Service) List(ctx context.Context, userID uuid.UUID, before int64, limit int) (Page, error) {
-	if limit <= 0 || limit > pageMax {
-		limit = 30
+	return s.ListPage(ctx, userID, PageRequest{Before: before, Limit: limit})
+}
+
+func (s *Service) ListPage(ctx context.Context, userID uuid.UUID, req PageRequest) (Page, error) {
+	if req.Limit <= 0 || req.Limit > pageMax {
+		req.Limit = 30
 	}
-	items, err := s.repo.List(ctx, userID, before, limit)
+	items, err := s.repo.List(ctx, userID, req)
 	if err != nil {
 		return Page{}, err
+	}
+	var next int64
+	if len(items) > 0 {
+		next = items[len(items)-1].Seq
 	}
 	unread, err := s.repo.Unread(ctx, userID)
 	if err != nil {
 		return Page{}, err
 	}
-	return Page{Items: items, Unread: unread}, nil
+	return Page{Items: items, Unread: unread, Next: next}, nil
 }
 
 func (s *Service) Unread(ctx context.Context, userID uuid.UUID) (int, error) {
@@ -101,7 +112,7 @@ func (s *Service) MarkRead(ctx context.Context, userID uuid.UUID, req ReadReques
 		req.IDs = req.IDs[:500]
 	}
 	if req.Kind != "" && !req.All {
-		if err := s.repo.MarkKindRead(ctx, userID, req.Kind, req.ChatID); err != nil {
+		if err := s.repo.MarkKindRead(ctx, userID, req.Kind, req.ChatID, req.StoryID); err != nil {
 			return err
 		}
 	}
@@ -110,13 +121,22 @@ func (s *Service) MarkRead(ctx context.Context, userID uuid.UUID, req ReadReques
 
 // Record stores each item, shows it live and pushes it. Nobody is told about
 // what they did themselves. Failures are logged, never returned: activity
-// must not fail the comment or post that caused it.
+// must not fail the comment or post that caused it. What each person chose not
+// to be told ([Level]) is left out here, whoever caused it.
 func (s *Service) Record(ctx context.Context, items ...activityfeed.Item) {
-	for _, it := range items {
+	for _, it := range s.chosen(ctx, items) {
 		if it.ActorID != nil && *it.ActorID == it.UserID {
 			continue
 		}
 		it.Preview = activityfeed.Trim(it.Preview)
+		if it.Member != nil {
+			s.recordShared(ctx, it)
+			continue
+		}
+		if it.Topic != nil {
+			s.recordTopic(ctx, it)
+			continue
+		}
 		id, err := s.repo.Insert(ctx, it)
 		if err != nil {
 			log.Warn().Err(err).Str("kind", string(it.Kind)).Msg("activity not recorded")
@@ -124,21 +144,27 @@ func (s *Service) Record(ctx context.Context, items ...activityfeed.Item) {
 			s.pushOwn(ctx, it, 0)
 			continue
 		}
+		if it.Read {
+			continue
+		}
 		full, err := s.repo.One(ctx, id)
 		if err != nil {
 			s.pushOwn(ctx, it, id)
 			continue
 		}
-		if s.broadcaster != nil {
-			s.broadcaster.PublishJSON([]uuid.UUID{it.UserID}, "activity.new", "", map[string]any{
-				"type": "activity.new", "item": full,
-			})
-		}
+		s.publish(it.UserID, "activity.new", full)
 		if it.Push != nil {
 			s.pushOwn(ctx, it, id)
 		} else if s.push != nil && !it.Silent {
 			s.pushItem(ctx, it, full)
 		}
+	}
+}
+
+// publish shows an entry in the person's open apps.
+func (s *Service) publish(userID uuid.UUID, typ string, full Item) {
+	if s.broadcaster != nil {
+		s.broadcaster.PublishJSON([]uuid.UUID{userID}, typ, "", map[string]any{"type": typ, "item": full})
 	}
 }
 
@@ -171,6 +197,9 @@ func (s *Service) pushItem(ctx context.Context, it activityfeed.Item, full Item)
 		locale = s.locales.UserLocale(ctx, it.UserID)
 	}
 	title, body := pushText(full, locale)
+	if it.Topic != nil {
+		title, body = it.Topic.Text(full.People, full.Preview, locale)
+	}
 	if it.Kind == activityfeed.StoryCollabContribution && it.CollabID != nil {
 		var ok bool
 		if title, body, ok = s.groupedContribution(ctx, it, full, locale); !ok {
@@ -214,6 +243,8 @@ func (s *Service) groupedContribution(ctx context.Context, it activityfeed.Item,
 // pushCategory keeps each kind under the switch people already have.
 func pushCategory(k activityfeed.Kind) string {
 	switch k {
+	case activityfeed.AppEvent, activityfeed.AppExpired:
+		return "apps"
 	case activityfeed.ChannelLive:
 		return "lives"
 	case activityfeed.ChannelPost,
@@ -243,6 +274,18 @@ func pushData(it Item) map[string]string {
 	set("collab_id", it.CollabID)
 	if it.StoryCommentID != nil {
 		d["story_comment_id"] = itoa(*it.StoryCommentID)
+	}
+	if it.Kind == string(activityfeed.AppEvent) || it.Kind == string(activityfeed.AppExpired) {
+		// Which app, and what a tap opens.
+		d["detail"] = it.Detail
+		if it.topic != "" {
+			// Hashed: the phones take 64 bytes, and a repository can be longer.
+			d[collapseKey] = "app:" + uuid.NewSHA1(uuid.Nil, []byte(it.topic)).String()
+		}
+	}
+	if it.grouped && it.StoryID != nil {
+		// The newer count takes the place of the older one on the phone.
+		d[collapseKey] = it.Kind + ":" + it.StoryID.String()
 	}
 	return d
 }
