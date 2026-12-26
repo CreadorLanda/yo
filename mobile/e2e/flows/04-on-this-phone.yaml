@@ -1,0 +1,4 @@
+# What is being made on the computer, on this phone, before anybody else has it.
+appId: app.yo.messenger
+---
+- runFlow: { file: open.yaml, env: { WHERE: 'developer/preview/${SESSION}' } }

@@ -1,0 +1,11 @@
+# From the gallery: what it asks for is read, and it is installed.
+appId: app.yo.messenger
+---
+- runFlow: { file: open.yaml, env: { WHERE: 'gallery/${ID}' } }
+- extendedWaitUntil: { visible: 'Install', timeout: 40000 }
+- takeScreenshot: 05-${ID}-page
+- tapOn: 'Install'
+- extendedWaitUntil: { visible: 'Not now', timeout: 20000 }
+- takeScreenshot: 05-${ID}-asks
+- tapOn: { text: 'Install', above: 'Not now', index: 0 }
+- extendedWaitUntil: { visible: 'Installed', timeout: 40000 }

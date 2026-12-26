@@ -1,0 +1,10 @@
+# A web game, in the closed page of the app.
+appId: app.yo.messenger
+---
+- runFlow: { file: open.yaml, env: { WHERE: 'gallery/${ID}' } }
+- extendedWaitUntil: { visible: 'Play', timeout: 40000 }
+- takeScreenshot: 08-${ID}-page
+- tapOn: 'Play'
+- extendedWaitUntil: { visible: 'About .*', timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 6000 }
+- takeScreenshot: 08-${ID}

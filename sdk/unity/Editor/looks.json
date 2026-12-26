@@ -1,0 +1,144 @@
+{
+ "names": {
+  "pt": [
+   "Violeta",
+   "Coral",
+   "Azul-petróleo",
+   "Azul",
+   "Dourado",
+   "Grafite"
+  ],
+  "en": [
+   "Violet",
+   "Coral",
+   "Teal",
+   "Blue",
+   "Gold",
+   "Graphite"
+  ]
+ },
+ "light": [
+  {
+   "dark": false,
+   "main": "#5b3df5",
+   "onMain": "#fbfbff",
+   "pop": "#FFB90F",
+   "ground": "#f6f7fd",
+   "card": "#e5e7f7",
+   "ink": "#161729",
+   "dim": "#595c71"
+  },
+  {
+   "dark": false,
+   "main": "#ff5a5f",
+   "onMain": "#240f0f",
+   "pop": "#17d3df",
+   "ground": "#fdf5f5",
+   "card": "#f7e3e2",
+   "ink": "#281312",
+   "dim": "#705655"
+  },
+  {
+   "dark": false,
+   "main": "#0e9384",
+   "onMain": "#011b17",
+   "pop": "#fe96b4",
+   "ground": "#f2f9f8",
+   "card": "#d9eeea",
+   "ink": "#031f1b",
+   "dim": "#48645f"
+  },
+  {
+   "dark": false,
+   "main": "#1d78f2",
+   "onMain": "#0c1626",
+   "pop": "#f4ab00",
+   "ground": "#f4f8fd",
+   "card": "#e0e9f8",
+   "ink": "#0f1a29",
+   "dim": "#525e72"
+  },
+  {
+   "dark": false,
+   "main": "#c98200",
+   "onMain": "#201304",
+   "pop": "#85bffe",
+   "ground": "#fbf7f2",
+   "card": "#f2e6d9",
+   "ink": "#231606",
+   "dim": "#6a5b48"
+  },
+  {
+   "dark": false,
+   "main": "#171717",
+   "onMain": "#fcfcfc",
+   "pop": "#FFB90F",
+   "ground": "#f7f7f7",
+   "card": "#e8e8e8",
+   "ink": "#191919",
+   "dim": "#5d5d5d"
+  }
+ ],
+ "dark": [
+  {
+   "dark": true,
+   "main": "#9680ff",
+   "onMain": "#151325",
+   "pop": "#FFB90F",
+   "ground": "#100f18",
+   "card": "#201e2d",
+   "ink": "#f0eff7",
+   "dim": "#a7a6b7"
+  },
+  {
+   "dark": true,
+   "main": "#ff7a7e",
+   "onMain": "#240f0f",
+   "pop": "#19e2eb",
+   "ground": "#180d0d",
+   "card": "#2d1b1b",
+   "ink": "#f7eeed",
+   "dim": "#b7a2a1"
+  },
+  {
+   "dark": true,
+   "main": "#2dd4bf",
+   "onMain": "#011b17",
+   "pop": "#feacc2",
+   "ground": "#071311",
+   "card": "#102521",
+   "ink": "#e9f2f0",
+   "dim": "#97ada9"
+  },
+  {
+   "dark": true,
+   "main": "#5aa2ff",
+   "onMain": "#0b1626",
+   "pop": "#feb847",
+   "ground": "#0b1118",
+   "card": "#17212e",
+   "ink": "#ecf1f7",
+   "dim": "#9ea9b8"
+  },
+  {
+   "dark": true,
+   "main": "#ffb90f",
+   "onMain": "#1e1403",
+   "pop": "#a9c9fe",
+   "ground": "#151007",
+   "card": "#271f11",
+   "ink": "#f4f0e9",
+   "dim": "#b0a696"
+  },
+  {
+   "dark": true,
+   "main": "#ededed",
+   "onMain": "#161616",
+   "pop": "#FFB90F",
+   "ground": "#101010",
+   "card": "#202020",
+   "ink": "#f0f0f0",
+   "dim": "#a8a8a8"
+  }
+ ]
+}

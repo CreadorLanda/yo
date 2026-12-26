@@ -35,7 +35,8 @@ function Home() {
   const mine = useMineList(!!me);
   const sessions = useSessions(!!me);
   const computers = useComputers(!!me);
-  const staff = useStaff();
+  // Whether a creator is of the team is said with who they are. Somebody who is not a creator is asked about.
+  const staff = useStaff(!!standing.value && (!me || !!me.team));
   const [pulling, setPulling] = useState(false);
   const all = useStableCallback(async () => {
     await standing.again();
@@ -120,7 +121,7 @@ function SessionRow({ it }: { it: Session }) {
     <ListRow
       icon="radio-outline"
       title={it.name || t(`gallery.kind_${it.kind}`)}
-      line={[t(`gallery.kind_${it.kind}`), it.turn ? t('developer.session_turn', { turn: it.turn }) : t('developer.session_empty'), it.opened ? sinceOf(it.opened, getLocale()) : ''].filter(Boolean).join(' · ')}
+      line={[t(`gallery.kind_${it.kind}`), it.turn ? t(it.turn === 1 ? 'developer.session_turn_one' : 'developer.session_turn', { turn: it.turn }) : t('developer.session_empty'), it.opened ? sinceOf(it.opened, getLocale()) : ''].filter(Boolean).join(' · ')}
       onPress={() => router.push({ pathname: '/developer/preview/[session]', params: { session: it.session } } as Href)}
     />
   );

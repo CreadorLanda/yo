@@ -53,7 +53,7 @@ import { callKeyFingerprint } from '@/data/crypto/call-key';
 import { appAlert } from '@/data/dialog-store';
 import { isTableGame } from '@/data/play-list';
 import { useRoomFaces } from '@/data/play-media';
-import { startPlace, usePlace } from '@/data/play-place';
+import { gameAt, startPlace, usePlace } from '@/data/play-place';
 import type { GameKind } from '@/data/play-theme';
 import { useProfile } from '@/data/profile-store';
 import { showToast } from '@/data/toast-store';
@@ -250,7 +250,7 @@ function CallStage({
   const [area, setArea] = useState({ w: 0, h: 0 });
   const [chrome, setChrome] = useState(true);
   const place = usePlace('call', chatId);
-  const inGame = !!place?.table;
+  const inGame = !!gameAt(place);
   const choosing = picking && !inGame;
   const dock = dockSizes(useWindowDimensions().width);
   const canChoose = connected && others.length > 0 && !inGame;
@@ -471,6 +471,10 @@ function CallStage({
       place="call"
       onPick={pickGame}
       onClose={() => setPicking(false)}
+      onPage={(game) => {
+        setPicking(false);
+        void startPlace('call', chatId, `web:${game.id}`).catch((e) => showToast(playError(e), 'error'));
+      }}
     />
     <PeoplePicker
       visible={adding}
@@ -485,7 +489,7 @@ function CallStage({
 
   // A game turns the call into its table: the same people, the same controls,
   // the board between them.
-  if (place?.table) {
+  if (place && gameAt(place)) {
     const safe = callSecurity === 'encrypted' && !!e2eeKey;
     return (
       <Under sheets={sheets} covered={choosing}>
@@ -539,7 +543,7 @@ function CallStage({
             <Ionicons name="person-add" size={18} color={table.text} />
           </Pressable>
         </View>
-        <PlaceTable place={place} me={localParticipant.identity} media={faces} onMyFace={() => void toggleCamera()} />
+        <PlaceTable place={place} me={localParticipant.identity} media={faces} room={room} onMyFace={() => void toggleCamera()} />
         <ControlDock style={styles.gamePanel}>{controls}</ControlDock>
       </SafeAreaView>
       </Under>

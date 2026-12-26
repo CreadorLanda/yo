@@ -110,12 +110,12 @@ export const pt = {
       withdraw: { does: 'Tira uma versão da revisão', takes: '[versão]', long: undefined, flags: { id: 'De qual criação' }, examples: [] },
       testers: {
         does: 'Quem experimenta antes dos outros',
-        takes: '[add <nome> | remove <nome> | link]',
+        takes: '[add <nome> | remove <nome ou id> | link]',
         long: 'Sem mais nada, mostra quem são. Cada criação tem até 100.',
-        flags: { id: 'De qual criação', uses: 'Quantas pessoas a ligação deixa entrar', days: 'Quantos dias dura a ligação' },
+        flags: { id: 'De qual criação', uses: 'Quantas pessoas o link deixa entrar', days: 'Quantos dias dura o link' },
         examples: [
           ['zwo testers add yara', 'Convidar pelo nome no Zwo'],
-          ['zwo testers link', 'Uma ligação para enviar'],
+          ['zwo testers link', 'Um link para enviar'],
         ],
       },
       errors: { does: 'O que partiu nos telemóveis dos testadores', takes: '[id]', long: undefined, flags: {}, examples: [] },
@@ -330,6 +330,7 @@ export const pt = {
     noOneWhy: 'É o nome de utilizador, o que começa por @.',
     removed: (name: string) => `${name} já não testa.`,
     notThere: (name: string) => `${name} não está entre os testadores.`,
+    many: (name: string) => `Há mais de uma pessoa com o nome ${name}. Diz qual, pelo que vem ao lado.`,
     link: (uses: number, day: string) => `Deixa entrar ${uses === 1 ? '1 pessoa' : `${uses} pessoas`}, até ${day}:`,
     sub: 'Isto é: add, remove ou link.',
     who: 'Diz quem, pelo nome que tem no Zwo.',

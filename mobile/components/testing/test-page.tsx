@@ -11,6 +11,7 @@ import { Card, ListRow } from '@/components/gallery/list-row';
 import { MainButton } from '@/components/gallery/main-button';
 import { AskedNote, goBack, PlainScreen } from '@/components/gallery/plain-screen';
 import { Scene } from '@/components/gallery/scene';
+import { overWords } from '@/components/gallery/scene-shape';
 import { ThreadNote } from '@/components/gallery/thread-note';
 import { TableButton } from '@/components/play/bits';
 import { useTable } from '@/components/play/table-theme';
@@ -82,14 +83,14 @@ export function TestPage({ id, code = '' }: { id?: string; code?: string }) {
 /** What it is, with the mark of what nobody looked at over its picture. */
 function Head({ trial, children }: { trial: Trial; children?: ReactNode }) {
   const c = useTable();
-  const { width: W, height: H } = useWindowDimensions();
+  const glass = useWindowDimensions();
   const { item } = trial;
-  const w = Math.min(W, ACROSS) - Spacing.lg * 2;
+  const w = Math.min(glass.width, ACROSS) - Spacing.lg * 2;
   const spot = useSpot(tileOf(PLACE, item.id), Radii.xxl);
   return (
     <View style={styles.head}>
       <View ref={spot} collapsable={false} style={styles.scene}>
-        <Scene item={item} w={w} h={Math.round(Math.min(w * 0.78, H * 0.36))} />
+        <Scene item={item} w={w} h={overWords(w, glass)} />
         <View style={styles.mark}><TestMark over /></View>
       </View>
       {children}

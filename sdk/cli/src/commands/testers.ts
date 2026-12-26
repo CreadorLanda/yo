@@ -36,6 +36,24 @@ export const readTesters = (raw: unknown): Tester[] =>
   }));
 
 const nameOf = (raw: string): string => raw.trim().replace(/^@/, '');
+/** Whoever has no username in Zwo is known by the beginning of their id. */
+const handleOf = (t: Tester): string => (t.username ? `@${t.username}` : t.userId.slice(0, SHORT));
+const SHORT = 8;
+
+const plain = (s: string): string => s.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
+/** Who that is among them: by username, by id or its beginning, or by the name they show, which more than one may have. */
+export function findTesters(all: readonly Tester[], who: string): Tester[] {
+  const said = plain(nameOf(who));
+  if (!said) return [];
+  const by = (is: (t: Tester) => boolean) => all.filter(is);
+  return (
+    [
+      by((t) => plain(t.username) === said),
+      by((t) => t.userId.toLowerCase() === said || (said.length >= SHORT && t.userId.toLowerCase().startsWith(said))),
+      by((t) => plain(t.name) === said),
+    ].find((some) => some.length) ?? []
+  );
+}
 
 /** Who tries it before the others: the list, and inviting and taking out. */
 export async function testers(run: Run): Promise<number> {
@@ -64,7 +82,7 @@ export async function testers(run: Run): Promise<number> {
       out.say();
       const rows = all.map((t) => [
         `${ink.gold(t.state === 'in' ? '◆' : '◇')} ${t.name}`,
-        ink.soft(`@${t.username}`),
+        ink.soft(handleOf(t)),
         t.state === 'in' && t.release ? w.testers.in(t.release) : ink.soft(w.testers.invited),
         t.opened
           ? [
@@ -112,10 +130,16 @@ export async function testers(run: Run): Promise<number> {
     out.say(`\n  ${ink.gold('◇')} ${w.testers.added(`@${name}`)}\n`);
     return EXIT.ok;
   }
-  const it = all.find((t) => t.username.toLowerCase() === name.toLowerCase());
-  if (!it) throw new Fail('not_there', w.testers.notThere(`@${name}`), { next: 'zwo testers' });
+  const [it, ...more] = findTesters(all, who);
+  if (!it) throw new Fail('not_there', w.testers.notThere(who.trim()), { next: 'zwo testers' });
+  if (more.length)
+    throw new Fail('many', w.testers.many(it.name), {
+      why: [it, ...more].map((t) => `${t.name}  ${handleOf(t)}`).join('\n'),
+      next: `zwo testers remove ${it.username || it.userId.slice(0, SHORT)}`,
+      code: EXIT.misuse,
+    });
   await speaking(run, base, () => api.ask('DELETE', `${at}/testers/${it.userId}`));
-  out.answer({ ok: true, removed: it.username });
-  out.say(`\n  ${w.testers.removed(`@${it.username}`)}\n`);
+  out.answer({ ok: true, removed: it.username || it.userId });
+  out.say(`\n  ${w.testers.removed(it.username ? `@${it.username}` : it.name)}\n`);
   return EXIT.ok;
 }

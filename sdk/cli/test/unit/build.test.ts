@@ -192,11 +192,15 @@ describe('a mod', () => {
     return { asked: manifest.dependencies?.map((d) => d.module), script: Buffer.from(files.get('main.js')!.read()).toString() };
   };
 
-  test('says the modules that it uses, and not the one that JSX turns into', async () => {
+  test('says the modules that it uses, and not what the compiler asks for', async () => {
     const { asked, script } = await modules(
       "import { chat } from '@zwosocial/mod/chat';\nimport { Text } from '@zwosocial/mod/ui';\nchat.type(() => <Text>Olá</Text>);\n",
     );
     expect(asked).toEqual(['@zwosocial/mod/chat', '@zwosocial/mod/ui']);
+    const bare = await modules(
+      "/** @jsxRuntime classic */\nimport { createElement } from '@zwosocial/mod';\nimport { Text } from '@zwosocial/mod/ui';\nexport default createElement(Text, null, 'Olá');\n",
+    );
+    expect(bare.asked).toEqual(['@zwosocial/mod/ui']);
     // It is still asked for in the script, and the app has it.
     expect(script).toContain('@zwosocial/mod/jsx-runtime');
   });
