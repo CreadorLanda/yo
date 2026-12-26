@@ -45,6 +45,9 @@ const tell = world.button({ words: { pt: 'Partilhar', en: 'Share' }, icon: 'hear
 });
 tell.show(false);
 
+/** The eye turns to where the way goes on, or to the bell. */
+const ahead = (k: number) => k >= 0 && world.camera.look(k < STRETCHES ? ledge(k + 1) : 'sino');
+
 // ---- the round
 
 const seconds = () => (race.state === 'playing' ? LASTS - race.left : 0);
@@ -60,6 +63,7 @@ race.on('start', () => {
 world.on('value', 'playing', () => {
   me.set('swept', false);
   tell.show(false);
+  ahead(0);
   me.set('ledge', 0);
   me.set('ms', 0);
   ghost();
@@ -131,8 +135,6 @@ world.each(0.5, () => {
   if (race.state !== 'playing' && (world.water() ?? -1) > -0.99) world.water(-1, 3);
 });
 let wet = 0;
-/** The eye turns to where the way goes on, or to the bell. */
-const ahead = (k: number) => k >= 0 && world.camera.look(k < STRETCHES ? ledge(k + 1) : 'sino');
 world.on('frame', (dt) => {
   const water = world.water() ?? -1;
   line?.draw(water, race.places);
