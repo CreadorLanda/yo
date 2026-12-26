@@ -26,16 +26,26 @@ export class Line {
   }
   private face(who: Person): HTMLElement {
     let it = this.faces.get(who.id);
-    if (it) return it;
+    // Somebody may change their character in the middle.
+    const look = `${who.look.main}${who.look.hair}${who.look.skin}${who.look.face}${who.look.wear}${who.look.hairColor}`;
+    if (it?.dataset.look === look) return it;
+    it?.remove();
     it = document.createElement('b');
-    const picture = this.world.room?.players.find((p) => p.id === who.id)?.avatarUrl;
-    if (picture) it.style.backgroundImage = `url(${picture})`;
-    else it.textContent = who.name.slice(0, 1).toUpperCase();
+    it.dataset.look = look;
+    it.textContent = who.name.slice(0, 1).toUpperCase();
+    this.portrait(it, who);
     it.style.backgroundColor = who.color;
     it.classList.toggle('me', who.isMe);
     this.el.append(it);
     this.faces.set(who.id, it);
     return it;
+  }
+  /** The letter of their name is there until their face is drawn. */
+  private async portrait(it: HTMLElement, who: Person) {
+    const url = await who.portrait().catch(() => '');
+    if (!url) return;
+    it.textContent = '';
+    it.style.backgroundImage = `url(${url})`;
   }
   /** Each picture: how high everybody is, and the water. `up`: who is there already. */
   draw(water: number, up: readonly Person[]) {

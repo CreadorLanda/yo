@@ -60,8 +60,12 @@ func TestFilesOfAMod(t *testing.T) {
 			t.Errorf("%s goes as %s", name, a.Header.Get("Content-Type"))
 		}
 	}
+	other := "0"
+	if strings.HasSuffix(s.Version.Hash, other) {
+		other = "1"
+	}
 	for _, path := range []string{dir, dir + "resources", dir + "resources/", dir + "nothing.js", dir + "MAIN.JS", dir + "%2e%2e/main.js", "/m/" + id + "/" + strings.ToUpper(s.Version.Hash) + "/main.js",
-		"/m/" + id + "/" + s.Version.Hash[:63] + "0/main.js", "/m/ao.outro.mod/" + s.Version.Hash + "/main.js", "/g/" + id + "/" + s.Version.Hash + "-0000000000000000/main.js"} {
+		"/m/" + id + "/" + s.Version.Hash[:63] + other + "/main.js", "/m/ao.outro.mod/" + s.Version.Hash + "/main.js", "/g/" + id + "/" + s.Version.Hash + "-0000000000000000/main.js"} {
 		if a := w.get(path); a.Status != 404 && a.Status != 301 && a.Status != 307 {
 			t.Errorf("%s = %d", path, a.Status)
 		}

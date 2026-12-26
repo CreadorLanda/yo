@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { MyCharacter } from '@/components/character/my-character';
 import { Chip } from '@/components/gallery/chips';
 import { CreationIcon } from '@/components/gallery/creation-icon';
 import { Card, ListRow } from '@/components/gallery/list-row';
@@ -49,6 +50,7 @@ function Here() {
   const year = age ? settled(age, Date.now()).year : null;
   return (
     <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+      <MyCharacter where="mine" />
       {all.length ? null : (
         <ThreadNote how="empty" title={t('gallery.mine_none')} body={t('gallery.mine_none_body')}>
           <TableButton tone="main" label={t('gallery.mine_look')} onPress={() => router.navigate('/gallery' as Href)} />

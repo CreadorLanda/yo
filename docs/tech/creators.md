@@ -530,12 +530,13 @@ line is 1, and it only grows: what a side does not know it leaves alone.
 | game | `{ type: "exit" }` | the person asked, inside the game, to leave |
 | game | `{ type: "error", message, stack }` | something broke |
 | app | `{ say: "pause" \| "resume" }`, `{ say: "theme", hello }` | |
+| app | `{ say: "look", look }` | the person made their character anew while the game was open. Only to a game that asked `player` with `look: true` |
 | both | `{ id, type: "ask", what, … }` → `{ id, value }` or `{ id, error }` | see below |
 | app | `{ room: RoomEvent[] }` | section 6 |
 
 | `what` | Asked with | Answered with |
 |---|---|---|
-| `player` | | `{ id, name, avatar? }` (5.3) |
+| `player` | `look?` | `{ id, name, avatar?, look? }` (5.3). A game asks with `look: true` when it draws people |
 | `share` | `card` | `true` when it was sent |
 | `invite` | | `true` when somebody was invited |
 | `score` | `score`, `board?` | `{ best, rank? }` (5.5) |
@@ -571,8 +572,17 @@ The picture is a small JPEG in the
 message itself, never an address. Without `profile.basic` the name is "Player" and
 there is no picture. base32 is in capitals, `A` to `Z` and `2` to `7`.
 
-In a room each phone says, sealed like the moves, its own person's name for this game and
-whether the picture may be shown, and nothing of anybody else's. The picture is made by the
+`look` is the character of the person, the same one in every 3D game: a short text that
+[worlds.md](worlds.md), 5.1 describes. They make it in the app, in front of a mirror, and it is
+kept in their account and on their phone. Who has made none is the one that comes out of
+their account, and the game is not told which of the two it is. It goes with `profile.basic`, like the
+name. The first time that a game asks for it, a line over the game says that they have one and where to
+change it, and never again. No game can change it. `@zwosocial/games` gives it as `look` of
+`zwo.player()` and of each person in a room, and says `zwo.on('look')` when it is another one; Godot and Unity have it too.
+
+In a room each phone says, sealed like the moves, its own person's name for this game,
+their `look` and whether the picture may be shown, and nothing of anybody else's. A look that is not one is
+taken for none. In a live whoever watches can read the look, as they can the name (6.1). The picture is made by the
 phone that shows it, from the one that the server lets its person see: whoever shows theirs to
 contacts alone shows it to nobody else through a game. Until a phone has said it, the person
 is "Player" to a creator's game, and has their first name in one of ours. It says it again when it
@@ -661,8 +671,8 @@ frame. From the app, `{ room: [ … ] }`:
 
 | | |
 |---|---|
-| `["here", { seat, me, people, host, state, mine, seed, clock }]` | all of it, on joining and after falling. `people`: `[{ id, name, avatar?, seat }]`, where `seat` is `null` for whoever watches; `state`: `{ key: value }`; `mine`: `{ player: { key: value } }`; `clock`: the time of the room now, in ms |
-| `["in", person]`, `["out", id, fell?]`, `["seat", id, seat]`, `["host", id]` | who is there. `in` comes again when only the name or the picture changed, and `host` is `null` while nobody who plays is there. `fell` is `true` when it is only their network and their seat is kept (6.4): `in` when they are back, or `out` without it when they are gone |
+| `["here", { seat, me, people, host, state, mine, seed, clock }]` | all of it, on joining and after falling. `people`: `[{ id, name, avatar?, look?, seat }]`, where `seat` is `null` for whoever watches; `state`: `{ key: value }`; `mine`: `{ player: { key: value } }`; `clock`: the time of the room now, in ms |
+| `["in", person]`, `["out", id, fell?]`, `["seat", id, seat]`, `["host", id]` | who is there. `in` comes again when only the name, the picture or the look changed, and `host` is `null` while nobody who plays is there. `fell` is `true` when it is only their network and their seat is kept (6.4): `in` when they are back, or `out` without it when they are gone |
 | `["msg", id, data]` | somebody sent this |
 | `["set", key, value, id]`, `["mine", id, key, value]` | without a value, it was taken out |
 | `["clock", time]` | the time of the room now: when the clock of this phone went off it, and a few times in the first ten seconds after `here`, for a game that was busy opening when it came |
@@ -962,7 +972,7 @@ goes on without it.
 
 `zwo` (`sdk/cli`) makes, runs, checks and sends. `zwo dev` opens the **Studio** in
 the browser: up to 8 phones side by side playing together, with any theme, size,
-language, letter size and network, a console, the frames, what is stored, and a code
+language, letter size and network, each with a character of its own, a console, the frames, what is stored, and a code
 to open the same thing on a real phone. A 3D world is made there with the hands
 ([worlds.md](worlds.md), 8). `zwo mcp` offers all of it to a coding agent.
 

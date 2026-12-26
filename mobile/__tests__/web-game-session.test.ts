@@ -261,6 +261,13 @@ describe('a table on a few phones', () => {
     b.session.shown();
     await w.run(500);
     expect(a.game.people.get(beto)).toMatchObject({ name: 'Beto', avatar: expect.any(String) });
+    // Another character, and nothing else: it is told again, and stays when the name changes.
+    const look = '1.s2h7k1f3t8b0o4w5n10.D9553F.F1E7D2';
+    b.shown = { ...b.shown, look };
+    b.session.shown();
+    await w.run(500);
+    expect(a.game.people.get(beto)).toMatchObject({ name: 'Beto', look });
+    expect(b.game.people.get(beto)).toMatchObject({ look });
   });
 
   test('the names are there also when each phone began with a key of its own, or was slow to connect', async () => {

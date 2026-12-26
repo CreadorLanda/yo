@@ -3,7 +3,7 @@
 import { hint, manifest } from './hint';
 import { join, type Op } from './ops';
 
-type Someone = { id: string; name: string; seat: number | null };
+type Someone = { id: string; name: string; look?: string; seat: number | null };
 type Written = { value: unknown; at: number; by: string };
 type Said = {
   from: Someone;
@@ -30,7 +30,7 @@ const LOOK = 1000;
 
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
-export function tabs(name: string | null, person: string, tell: (events: unknown[][]) => void) {
+export function tabs(name: string | null, { name: person, look: worn }: { name: string; look?: string }, tell: (events: unknown[][]) => void) {
   const people = new Map<string, Someone>();
   const state = new Map<string, Written>();
   const mine = new Map<string, Map<string, unknown>>();
@@ -42,7 +42,7 @@ export function tabs(name: string | null, person: string, tell: (events: unknown
   let looks: ReturnType<typeof setInterval> | undefined;
   let getUp = () => {};
   let here = false;
-  let me: Someone = { id: 'alone', name: person, seat: 0 };
+  let me: Someone = { id: 'alone', name: person, look: worn, seat: 0 };
 
   const say = (said: Omit<Said, 'from'>) => line?.postMessage({ from: me, ...said } as Said);
   /** Whoever sits in the lowest seat decides. */
@@ -143,6 +143,7 @@ export function tabs(name: string | null, person: string, tell: (events: unknown
         const sits = seat < most;
         me = {
           id: sits ? `player ${seat + 1}` : `watcher ${Math.random().toString(36).slice(2)}`,
+          look: worn,
           name: person !== 'Player' ? person : sits ? `Player ${seat + 1}` : 'Watcher',
           seat: sits ? seat : null,
         };

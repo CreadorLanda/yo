@@ -1,6 +1,6 @@
 import {
   BatchedMesh,
-  BufferGeometry,
+  type BufferGeometry,
   DataTexture,
   DynamicDrawUsage,
   FloatType,
@@ -306,22 +306,39 @@ const LESS = [
   [7.5, 19],
   [8, 22],
 ];
+/** What a body may have at the most, near and far, so that a change of clothes finds room: whoever has on the most that there is, all at once. */
+export const ROOM = { points: 4200, corners: 16500, farPoints: 3000, farCorners: 15700, midPoints: 1900, midCorners: 9600, smallPoints: 1200, smallCorners: 6000 };
+
+/** The same for one alone, whole, as in the mirror. */
+export const WHOLE = { points: 8900, corners: 50000 };
+
+/**
+ * The body, or as much of it as there is room for. Looks come from other phones, and one that is too much for this one
+ * would stop the world for everybody in it.
+ */
+function within(g: BufferGeometry, points: number, corners: number, cell: number): BufferGeometry {
+  let it = g;
+  // Larger cells each time, and less and less of its skin that has to be left: in the end, anything fits.
+  for (let k = 0; it.getAttribute('position').count > points || it.getIndex()!.count > corners; k++) it = fewer(g, cell * 1.4 ** k, Math.max(0, 0.62 - 0.06 * k));
+  return it;
+}
 /** The nearest shape: as round as it can be with this many triangles. Much hair and a hat leave less for the rest. */
 const MOST = 5200;
-function lighter(look: PersonLook, far: BufferGeometry): BufferGeometry {
-  let it = far;
-  for (const fine of [0.55, 0.38, 0.22]) {
-    it = makeBody(look, 1, fine);
-    if (it.getIndex()!.count <= MOST * 3) return it;
-  }
-  for (const cell of [0.013, 0.018, 0.024]) {
-    const less = fewer(it, cell, 0.8);
-    if (less.getIndex()!.count <= MOST * 3) return less;
-  }
-  return it.getIndex()!.count <= ROOM.corners && it.getAttribute('position').count <= ROOM.points ? it : far;
+function lighter(look: PersonLook): BufferGeometry {
+  let it = makeBody(look, 1, 0.55);
+  for (const fine of [0.38, 0.22]) if (it.getIndex()!.count > MOST * 3) it = makeBody(look, 1, fine);
+  return it;
 }
-/** What a body may have at the most, near and far, so that a change of clothes finds room. */
-const ROOM = { points: 4200, corners: 17400, farPoints: 2400, farCorners: 13500, midPoints: 1900, midCorners: 9600, smallPoints: 1200, smallCorners: 6000 };
+/** Somebody in the four sizes that a world draws them in: near, far, further and smallest. */
+export function bodiesOf(look: PersonLook): [BufferGeometry, BufferGeometry, BufferGeometry, BufferGeometry] {
+  const [near, far] = [lighter(look), makeBody(look, 0)];
+  return [
+    within(near, ROOM.points, ROOM.corners, 0.012),
+    within(far, ROOM.farPoints, ROOM.farCorners, 0.02),
+    within(fewer(far, 0.034), ROOM.midPoints, ROOM.midCorners, 0.05),
+    within(fewer(far, 0.1, 0.5), ROOM.smallPoints, ROOM.smallCorners, 0.14),
+  ];
+}
 
 type Eyes = readonly [wide: number, high: number, lash: number, brow: number, freckles: number, mole: number, gap: number, light: number, blush: number];
 /** The eight faces: how large the eyes, the lashes, the brows, freckles, a mark, a gap in the teeth, how light the eyes, the cheeks. */
@@ -408,6 +425,8 @@ export class Crowd implements People {
   constructor(
     light: WorldLight,
     readonly most: number,
+    /** Always drawn in this detail, whatever is far: for a picture of somebody, where a world of sizes would only take time to make. */
+    private readonly only: 0 | 1 | null = null,
   ) {
     this.data = new Float32Array(WIDE * most * 4);
     const t = (this.rowsOf = new DataTexture(this.data, WIDE, most, RGBAFormat, FloatType));
@@ -469,14 +488,9 @@ export class Crowd implements People {
 
   /** What they look like, from near and from far: two shapes, in the room that is theirs. */
   wear(it: Person) {
-    const { mesh, data } = this;
-    const far = makeBody(it.look, 0);
-    const near = lighter(it.look, far);
-    // Two more out of that one, for further away and for the shadows. What does not fit is done with larger cells.
-    let mid = fewer(far, 0.034);
-    if (mid.getAttribute('position').count > ROOM.midPoints || mid.getIndex()!.count > ROOM.midCorners) mid = fewer(far, 0.06, 0.5);
-    let small = fewer(far, 0.1, 0.5);
-    if (small.getAttribute('position').count > ROOM.smallPoints || small.getIndex()!.count > ROOM.smallCorners) small = fewer(far, 0.16, 0.4);
+    const { mesh } = this;
+    if (this.only !== null) return this.wearOne(it, within(makeBody(it.look, this.only), WHOLE.points, WHOLE.corners, 0.012));
+    const [near, far, mid, small] = bodiesOf(it.look);
     const { ids } = it;
     if (ids[0] < 0) {
       const had = this.places[it.row];
@@ -505,8 +519,25 @@ export class Crowd implements People {
       g.dispose();
     }
     this.shape(it);
+    this.color(it);
+  }
+  private wearOne(it: Person, body: BufferGeometry) {
+    const { mesh } = this;
+    if (it.ids[0] < 0) {
+      const had = this.places[it.row];
+      if (!had && mesh.unusedVertexCount < WHOLE.points) mesh.setGeometrySize(WHOLE.points * this.most + 8, WHOLE.corners * this.most + 24);
+      it.ids.fill(had ? had[0] : mesh.addGeometry(body, WHOLE.points, WHOLE.corners));
+      this.places[it.row] = [...it.ids];
+      while (mesh.instanceCount <= it.row) mesh.setMatrixAt(mesh.addInstance(it.ids[0]), HIDDEN);
+    }
+    mesh.setGeometryAt(it.ids[0], body);
+    body.dispose();
+    this.shape(it);
+    this.color(it);
+  }
+  private color(it: Person) {
+    const { mesh, data } = this;
     mesh.setVisibleAt(it.row, true);
-
     const c = colorsOf(it.look);
     const e = FACES[it.look.face] ?? FACES[0];
     const o = (it.row * WIDE + OWN) * 4;
@@ -632,4 +663,4 @@ const blobSurface = (shared: Uniforms) =>
   });
 
 /** Everybody who is in a world, up to `most` of them, drawn together. */
-export const makePeople = (light: WorldLight, most: number) => new Crowd(light, most);
+export const makePeople = (light: WorldLight, most: number, only: 0 | 1 | null = null) => new Crowd(light, most, only);

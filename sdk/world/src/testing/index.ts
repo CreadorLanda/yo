@@ -31,6 +31,8 @@ export type PlayHow = {
   lang?: 'pt' | 'en';
   /** Where the files of the game are. */
   folder?: string;
+  /** What each one looks like, by name, as they made themselves in Zwo. The others are the ones that come out of their id. */
+  looks?: Readonly<Record<string, string>>;
 };
 /** What a script is given, when it is written in the test itself. */
 export type Script = (on: { open: (file: unknown, how?: OpenHow) => Promise<World>; zwo: Zwo }) => unknown;
@@ -342,7 +344,7 @@ export class Lab {
       const { ready: _, ...rest } = { ready: 0, ...how };
       const game = await ready(typeof file === 'string' && !file.trimStart().startsWith('{') ? await this.fileOf(file) : file, rest, {
         clock: () => this.now / 1000,
-        me: { id: `me-${phone.name}`, name: phone.name },
+        me: { id: `me-${phone.name}`, name: phone.name, look: this.how.looks?.[phone.name] },
         pt: (this.how.lang ?? 'pt') === 'pt',
         face: phone.face,
         modelOf: (name, h) => this.reads(import('./models.ts').then((m) => m.modelOf(this.how.folder ?? '.', name, h))),
@@ -396,7 +398,7 @@ function zwoOf(lab: Lab, phone: Phone): Zwo {
     paused: false,
     start: undefined,
     can: () => true,
-    player: async () => ({ id: `me-${phone.name}`, name: phone.name }),
+    player: async () => ({ id: `me-${phone.name}`, name: phone.name, look: lab.how.looks?.[phone.name] }),
     rooms: { join: async () => phone.seat?.room ?? null },
     leaderboard: {
       submit: async ({ score, board = '' }) => {

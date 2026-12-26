@@ -149,10 +149,41 @@ func TestOurOwn(t *testing.T) {
 			t.Errorf("%s is %d bytes: it is downloaded on a phone's data", g.ID, g.Size)
 		}
 	}
-	if strings.Join(ids, " ") != "papagaio trumuno" {
+	if strings.Join(ids, " ") != "kalandula papagaio trumuno" {
 		t.Errorf("%v", ids)
 	}
 	if _, err := json.Marshal(lib.Games()); err != nil {
 		t.Error(err)
+	}
+}
+
+// A page of the house that is no game needs no cover, and is told apart from the games.
+func TestAPageThatIsNoGame(t *testing.T) {
+	unlisted := func(f fstest.MapFS) {
+		swap(`"cover":"cover-{hue}-{scheme}.webp"`, `"cover":"","unlisted":true`)(f)
+		for name := range f {
+			if strings.Contains(name, "/cover-") {
+				delete(f, name)
+			}
+		}
+	}
+	r, lib := openWith(t, folder(unlisted), "")
+	if len(lib.Games()) != 0 || len(lib.Pages()) != 1 {
+		t.Fatalf("%d games and %d pages", len(lib.Games()), len(lib.Pages()))
+	}
+	if w := get(r, lib.Pages()[0].Path+"index.html"); w.Code != 200 {
+		t.Fatalf("its page answers %d", w.Code)
+	}
+	own, err := Own()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range own.Games() {
+		if g.ID == "espelho" {
+			t.Error("the mirror is among the games")
+		}
+	}
+	if pages := own.Pages(); len(pages) != 1 || pages[0].ID != "espelho" {
+		t.Errorf("the pages of the house are %v", pages)
 	}
 }
