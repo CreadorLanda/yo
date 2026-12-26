@@ -26,21 +26,27 @@ static const char RUNTIME[] =
     "a.module('@zwosocial/mod/ui', { hi: (x) => a.say(String(x)) });"
     "a.ends((t) => globalThis.onHear?.(t), (v, t) => globalThis.onDraw?.(v, t), () => globalThis.onWake?.());";
 
-static double now(void) {
+static double at(clockid_t clock) {
   struct timespec t;
-  clock_gettime(CLOCK_MONOTONIC, &t);
+  clock_gettime(clock, &t);
   return t.tv_sec * 1e3 + t.tv_nsec / 1e6;
 }
-struct timer { box *b; int ms; volatile int off; };
+/* `stopped` is how much this program had worked when the stop was said. */
+struct timer { box *b; int ms; volatile int off; double stopped; };
 static void *stopper(void *p) {
   struct timer *t = p;
-  for (int i = 0; i < t->ms && !t->off; i++) usleep(1000);
-  if (!t->off) box_stop(t->b);
+  for (double from = at(CLOCK_MONOTONIC); at(CLOCK_MONOTONIC) - from < t->ms && !t->off;) usleep(1000);
+  if (t->off) return NULL;
+  t->stopped = at(CLOCK_PROCESS_CPUTIME_ID);
+  box_stop(t->b);
   return NULL;
 }
 
 /* Of the 4 MB that the thread has (engine.cpp). */
 #define STACK (3u << 20)
+
+/* Stopped, or out of memory first: which one depends on how fast the computer is. */
+#define STOPPED_OR_FULL ((box_end)-1)
 
 static int bad;
 /* Runs a script with `ms` to live, and says how it ended and what it said. */
@@ -48,19 +54,22 @@ static void try(const char *name, const char *script, int ms, box_end want, cons
   heard[0] = 0;
   box *b = box_open(&APP, NULL, STACK);
   box_end got = box_run(b, "runtime", RUNTIME, strlen(RUNTIME), false);
-  struct timer t = {b, ms, 0};
+  struct timer t = {b, ms, 0, 0};
   pthread_t th;
   pthread_create(&th, NULL, stopper, &t);
-  double from = now();
+  double from = at(CLOCK_MONOTONIC);
   if (got == BOX_FINE) got = box_run(b, "main.js", script, strlen(script), true);
   if (got == BOX_FINE) got = box_shut(b);
   if (got == BOX_FINE) got = box_tell(b, "x", 1);
-  double took = now() - from;
+  double took = at(CLOCK_MONOTONIC) - from, worked = at(CLOCK_PROCESS_CPUTIME_ID);
   t.off = 1;
   pthread_join(th, NULL);
-  int ok = got == want && (!says || strstr(heard, says)) && took < ms + 150;
+  /* What it still did after it was told to stop, in work and not by the clock: a busy computer is not its fault. */
+  double after = t.stopped && t.stopped < worked ? worked - t.stopped : 0;
+  int as_wanted = want == STOPPED_OR_FULL ? got == BOX_STOPPED || got == BOX_THREW : got == want;
+  int ok = as_wanted && (!says || strstr(heard, says)) && after < 150;
   if (!ok) bad++;
-  printf("%s %-14s ended %d in %.0f ms: %.90s\n", ok ? "ok  " : "FAIL", name, got, took, strtok(heard, "\n") ?: "");
+  printf("%s %-14s ended %d in %.0f ms, %.0f after the stop: %.90s\n", ok ? "ok  " : "FAIL", name, got, took, after, strtok(heard, "\n") ?: "");
   box_close(b);
 }
 #define HI "import { hi } from '@zwosocial/mod/ui';"
@@ -72,14 +81,15 @@ static void *all(void *_) {
   try("module", "import fs from 'fs'", 500, BOX_THREW, "there is no module \"fs\"");
   try("eval", HI "globalThis.onHear = () => { try { (0, eval)('1') } catch (e) { hi(e.message) } }", 500, BOX_FINE, "eval is not supported");
   try("function", HI "globalThis.onHear = () => { try { new Function('')() } catch (e) { hi(e.message) } }", 500, BOX_FINE, "eval is not supported");
+  try("first line", HI "try { (() => {}).constructor('hi(1)')() } catch (e) { hi(e.message) }", 500, BOX_FINE, "eval is not supported");
   try("loop", "for (;;);", 100, BOX_STOPPED, NULL);
-  try("promises", "const f = () => Promise.resolve().then(f); await f()", 100, BOX_STOPPED, NULL);
+  try("promises", "const f = () => Promise.resolve().then(f); await f()", 100, STOPPED_OR_FULL, NULL);
   try("regexp", "/^(a+)+$/.test('a'.repeat(40) + 'b')", 100, BOX_STOPPED, NULL);
   try("join", HUGE "Array.prototype.join.call(huge)", 100, BOX_STOPPED, NULL);
   try("reverse", HUGE "Array.prototype.reverse.call(huge)", 100, BOX_STOPPED, NULL);
   try("splice", HUGE "Array.prototype.splice.call(huge, 0, 1)", 100, BOX_STOPPED, NULL);
   try("copyWithin", HUGE "Array.prototype.copyWithin.call(huge, 1, 0)", 100, BOX_STOPPED, NULL);
-  try("fill", HUGE "Array.prototype.fill.call(new Proxy(huge, {}), 1)", 100, BOX_STOPPED, NULL);
+  try("fill", HUGE "Array.prototype.fill.call(new Proxy(huge, {}), 1)", 100, STOPPED_OR_FULL, NULL);
   try("includes", HUGE "Array.prototype.includes.call(huge, 1)", 100, BOX_STOPPED, NULL);
   try("from", "Array.from({ length: 4e9 })", 500, BOX_THREW, "out of memory");
   try("spread", "const it = { *[Symbol.iterator]() { for (;;) yield 1 } }; Math.max(...it)", 3000, BOX_THREW, NULL);

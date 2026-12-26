@@ -39,7 +39,7 @@ export type Frame = {
 export const Canvas = 'Canvas' as unknown as Component<{
   onFrame: (ctx: Context2D, frame: Frame) => void;
   onTouch?: (touch: Touch) => void;
-  /** Stays as it is. For when nothing moves: it saves battery. */
+  /** Stands still, which saves battery. It is drawn once more each time that the component around it is. */
   paused?: boolean;
   /** What a screen reader says of it. */
   label?: string;
@@ -230,7 +230,7 @@ export class Context2D {
   clip(): void { put(DO.clip); }
 
   createLinearGradient(x0: number, y0: number, x1: number, y1: number): Gradient { return new Fill(false, [x0, y0, x1, y1]); }
-  createRadialGradient(_x0: number, _y0: number, _r0: number, x: number, y: number, r: number): Gradient { return new Fill(true, [x, y, r, 0]); }
+  createRadialGradient(x0: number, y0: number, r0: number, x: number, y: number, r: number): Gradient { return new Fill(true, [x0, y0, r0, x, y, r]); }
 
   drawImage(it: Picture, x: number, y: number): void;
   drawImage(it: Picture, x: number, y: number, w: number, h: number): void;

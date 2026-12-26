@@ -59,6 +59,7 @@ type folders struct {
 type remembered struct {
 	once   sync.Once
 	at     time.Time
+	files  int
 	folder Folder
 	ok     bool
 	err    error
@@ -67,6 +68,8 @@ type remembered struct {
 const (
 	folderLasts = 20 * time.Second
 	mostFolders = 256
+	// mostListed is how many files they may have between them.
+	mostListed = 50_000
 )
 
 func newFolders(look func(ctx context.Context, id, tree string) (Folder, bool, error)) *folders {
@@ -78,16 +81,17 @@ func (f *folders) get(ctx context.Context, id, tree string) (Folder, bool, error
 	f.mu.Lock()
 	r := f.all[key]
 	if r == nil || time.Since(r.at) > folderLasts {
-		if len(f.all) >= mostFolders {
-			for k, old := range f.all {
-				if time.Since(old.at) > folderLasts {
-					delete(f.all, k)
-				}
+		listed := 0
+		for k, old := range f.all {
+			if time.Since(old.at) > folderLasts {
+				delete(f.all, k)
 			}
-			// Whoever asks for things that are not there cannot make it grow.
-			if len(f.all) >= mostFolders {
-				clear(f.all)
-			}
+			listed += old.files
+		}
+		// Whoever asks for things that are not there, or for all the large ones,
+		// cannot make it grow.
+		if len(f.all) >= mostFolders || listed > mostListed {
+			clear(f.all)
 		}
 		r = &remembered{at: time.Now()}
 		f.all[key] = r
@@ -98,6 +102,9 @@ func (f *folders) get(ctx context.Context, id, tree string) (Folder, bool, error
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer cancel()
 		r.folder, r.ok, r.err = f.look(ctx, id, tree)
+		f.mu.Lock()
+		r.files = len(r.folder.Files)
+		f.mu.Unlock()
 	})
 	if r.err != nil {
 		f.mu.Lock()

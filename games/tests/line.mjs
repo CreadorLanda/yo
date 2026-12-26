@@ -1,6 +1,6 @@
 /**
  * Stands in for the app on a phone and opens each game as it is published, to
- * see that it keeps its side of the line (sdk/zwo.ts):
+ * see that it keeps its side of the line (sdk/games):
  *
  *   - it says `painted` when its first picture can be seen, not before: the app
  *     takes the cover away on that word;
@@ -10,6 +10,8 @@
  *   - it is still heard while it waits, paused, for somebody to touch it;
  *   - it draws again after the phone takes its graphics away and gives them back;
  *   - with no graphics at all it says so, and does not leave the app waiting.
+ *
+ * Each game is held to it twice: by an app from before there were rooms, and by one that says what it knows (`caps`).
  *
  *   node tests/line.mjs [game]
  */
@@ -24,6 +26,10 @@ const TYPES = { js: 'text/javascript', html: 'text/html; charset=utf-8', json: '
 const line = (from, to) => Array.from({ length: 9 }, (_, i) => ({ x: 180, y: from + ((to - from) * i) / 8 }));
 const STROKE = { papagaio: line(400, 530), trumuno: line(500, 270) };
 const HELLO = { theme: { dark: false, main: '#5B3DF5' }, insets: [48, 0, 0, 0], name: 'Nzinga', lang: 'pt', calm: false, store: {} };
+const APPS = {
+  'before rooms': { ...HELLO, share: true },
+  'with rooms': { ...HELLO, letters: 1, caps: ['player', 'share', 'invite', 'score', 'scores', 'join', 'leave'] },
+};
 
 /** Runs in the page before the game does: the web view of a slow phone, and a count of what reaches the screen. */
 const standIn = (hello, blind) => {
@@ -107,7 +113,7 @@ const colours = async (page) =>
     (await page.shot()).toString('base64'),
   );
 
-async function look(id) {
+async function look(id, app) {
   const { files } = await pack(id);
   const dir = `/g/${id}/0123456789abcdef/`;
   const server = createServer((req, res) => {
@@ -121,11 +127,11 @@ async function look(id) {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const chrome = await openChrome();
   const wrong = [];
-  const must = (yes, what) => yes || wrong.push(`${id}: ${what}`);
+  const must = (yes, what) => yes || wrong.push(`${id}, in an app ${app}: ${what}`);
   const open = async (blind) => {
     const page = await chrome.page({ width: 360, height: 640, scale: 1.5 });
     await page.cmd('Page.bringToFront');
-    await page.cmd('Page.addScriptToEvaluateOnNewDocument', { source: `(${standIn})(${JSON.stringify(HELLO)}, ${blind})` });
+    await page.cmd('Page.addScriptToEvaluateOnNewDocument', { source: `(${standIn})(${JSON.stringify(APPS[app])}, ${blind})` });
     await page.go(`http://127.0.0.1:${server.address().port}${dir}index.html`);
     page.until = async (what, ms) => {
       for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) if (await page.run(what)) return true;
@@ -208,12 +214,13 @@ async function look(id) {
     server.closeAllConnections();
     server.close();
   }
-  if (!wrong.length) console.log(`${id} keeps its side of the line.`);
+  if (!wrong.length) console.log(`${id} keeps its side of the line, in an app ${app}.`);
   return wrong;
 }
 
 const only = process.argv[2];
-const wrong = (await Promise.all(GAMES.filter((id) => !only || id === only).map(look))).flat();
+const wrong = [];
+for (const app in APPS) wrong.push(...(await Promise.all(GAMES.filter((id) => !only || id === only).map((id) => look(id, app)))).flat());
 if (wrong.length) {
   console.error(wrong.join('\n'));
   process.exit(1);

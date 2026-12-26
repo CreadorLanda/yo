@@ -12,3 +12,15 @@ Both SDKs speak the app's protocol byte for byte and share the same store format
 Writing a bot with a coding assistant? Give it [BOTS.md](BOTS.md).
 
 The protocol, events and limits are described in [docs/tech/bots-sdk.md](../docs/tech/bots-sdk.md).
+
+## Games
+
+A web game for Zwo, in any engine: who plays, rooms with friends, boards, and the colours of whoever plays.
+
+| | Package | Docs |
+|---|---|---|
+| Any engine on the web | `@zwosocial/games` | [games/](games/README.md) |
+| Godot 4 | the addon `addons/zwo` | [godot/](godot/README.md) |
+| Unity | `com.zwosocial.games` | [unity/](unity/README.md) |
+
+`npx zwo new` starts from a game that is already finished, in any of them.

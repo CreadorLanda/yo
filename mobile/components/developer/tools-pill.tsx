@@ -25,7 +25,8 @@ export function ToolsPill({ tools, health, onOpen }: { tools: Tools; health: Hea
   const ink = INK[health];
   const says = last ? t('developer.per_second', { count: Math.round(last.fps) }) : t('developer.tools');
   return (
-    <Movable start={{ x: 0, y: 0.2 }}>
+    // Over a game it is out of the way of its middle, and over a page out of the way of its words.
+    <Movable start={tools.open.kind === 'game' ? { x: 0, y: 0.2 } : { x: 1, y: 0.86 }}>
       <Pressable
         onPress={onOpen}
         style={({ pressed }) => [Shadows.md, styles.pill, { backgroundColor: GROUND[health] }, pressed && styles.pressed]}
@@ -36,8 +37,9 @@ export function ToolsPill({ tools, health, onOpen }: { tools: Tools; health: Hea
           {health === 'fine' ? null : <Animated.View entering={FadeIn.duration(180)}><Ionicons name="warning" size={16} color={ink} /></Animated.View>}
           {last ? (
             <View style={styles.bars} aria-hidden>
-              {seconds.slice(-BARS).map((s) => (
-                <View key={s.at} style={[styles.bar, { height: Math.max(2, Math.min(1, s.fps / 60) * TALL), backgroundColor: ink, opacity: healthOf(s.fps, HOLDS.fps) === 'fine' ? 0.62 : 1 }]} />
+              {/* All of its places from the first second, so that it does not grow under a finger. */}
+              {Array.from({ length: BARS }, (_, i) => seconds[seconds.length - BARS + i]).map((s, i) => (
+                <View key={s?.at ?? -i} style={[styles.bar, { height: s ? Math.max(2, Math.min(1, s.fps / 60) * TALL) : 2, backgroundColor: ink, opacity: !s ? 0.3 : healthOf(s.fps, HOLDS.fps) === 'fine' ? 0.62 : 1 }]} />
               ))}
             </View>
           ) : (

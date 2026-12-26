@@ -229,3 +229,42 @@ describe('what is installed', () => {
     expect(read).not.toHaveProperty('later');
   });
 });
+
+describe('something that is only being tried', () => {
+  const tried = () => it({ over: true, channel: 'beta', build: 'build-0002', hash: 'b'.repeat(64), release: '2.0.0', ends: Date.now() + 86_400_000 });
+
+  test('lies over the one that is installed, and leaves it as it was', async () => {
+    setChatGrant(id, 'c1', 'message.send', true);
+    turnDevMode(true);
+    store.putInstalled(tried());
+    expect(store.installed(id)?.release).toBe('2.0.0');
+    // What was allowed to the one that is installed is no answer for this one.
+    expect(may(id, 'message.send', here)).toBe('ask');
+    setChatGrant(id, 'c1', 'message.send', false);
+    setGrant(id, 'chat.effects', false);
+    store.forgetWork(id);
+    expect(store.installed(id)?.release).toBe('1.0.0');
+    expect(may(id, 'message.send', here)).toBe('yes');
+    expect(may(id, 'chat.effects')).toBe('yes');
+  });
+
+  test('is written nowhere: after a restart there is only the other one', async () => {
+    store.putInstalled(tried());
+    store.resetInstalled();
+    await store.loadInstalled();
+    expect(store.installed(id)?.release).toBe('1.0.0');
+    expect(store.allInstalled().length).toBe(1);
+  });
+
+  test('a row that says it is one is not believed', () => {
+    expect('over' in store.readInstalled(JSON.stringify(tried()))!).toBe(false);
+  });
+
+  test('does not run with tests off', () => {
+    turnDevMode(true);
+    store.putInstalled(tried());
+    expect(stopOfId(id)).toBeNull();
+    turnDevMode(false);
+    expect(stopOfId(id)?.why).toBe('tests');
+  });
+});

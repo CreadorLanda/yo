@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { createHash } from 'node:crypto';
 
 import { decodeTextBody, encodeTextBody, textOfBody } from '../data/link-preview';
 import { modCommands, modValues, writtenCommand } from '../data/mods/commands';
@@ -6,7 +7,7 @@ import type { Offering } from '../data/mods/crew';
 import { NO_OFFERS, Refused } from '../data/mods/host';
 import { chatIn, messageIn, newKey, personIn } from '../data/mods/ids';
 import { readModRef } from '../data/mods/message';
-import { allowedUrl, askNet } from '../data/mods/net';
+import { allowedUrl, askNet, type Get } from '../data/mods/net';
 import { pictureSize } from '../data/mods/picture-size';
 
 const REF = { id: 'ao.neto.dado', v: '1.2.0', n: 'Dado', t: 'dado', d: { n: 5 }, k: 'abcdefgh' };
@@ -35,7 +36,9 @@ describe('who is who', () => {
     const [a, b] = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'];
     expect(personIn('ao.x.um', a)).toBe(personIn('ao.x.um', a));
     expect(new Set([personIn('ao.x.um', a), personIn('ao.x.um', b), personIn('ao.x.dois', a), chatIn('ao.x.um', a), messageIn('ao.x.um', a, b)]).size).toBe(5);
-    for (const id of [personIn('ao.x.um', a), chatIn('ao.x.um', a)]) expect(id).toMatch(/^[a-z2-7]{20}$/);
+    for (const id of [personIn('ao.x.um', a), chatIn('ao.x.um', a)]) expect(id).toMatch(/^[A-Z2-7]{20}$/);
+    // As the contract has it (docs/tech/creators.md, 5.3), so that a game and a mod of the same creator could meet.
+    expect(personIn('ao.yara.dots', 'u1')).toBe(createHash('sha256').update('zwo.player\nao.yara.dots\nu1').digest().reduce((bits, b) => bits + b.toString(2).padStart(8, '0'), '').slice(0, 100).replace(/.{5}/g, (x) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'[parseInt(x, 2)]));
   });
   test('a new name is another each time', () => {
     const names = new Set(Array.from({ length: 200 }, () => newKey((b) => crypto.getRandomValues(b))));
@@ -55,28 +58,38 @@ describe('the network of a mod', () => {
   });
 
   const answer = (text: string, more: Partial<{ url: string; status: number; headers: Record<string, string> }> = {}) =>
-    (async () => ({ url: more.url ?? 'https://api.exemplo.ao/', status: more.status ?? 200, headers: new Headers(more.headers), text: async () => text })) as unknown as typeof fetch;
+    (async () => {
+      const it = new Response(text, { status: more.status ?? 200, headers: more.headers });
+      return { url: more.url ?? 'https://api.exemplo.ao/', status: it.status, headers: it.headers, body: it.body, arrayBuffer: () => it.arrayBuffer() };
+    }) as unknown as Get;
 
   test('takes nothing of the person with it, and brings nothing of theirs back', async () => {
     let went: RequestInit | undefined;
     const get = (async (_url: string, init: RequestInit) => {
       went = init;
-      return { url: 'https://api.exemplo.ao/', status: 201, headers: new Headers({ 'Content-Type': 'application/json', 'Set-Cookie': 'a=1' }), text: async () => '{}' };
-    }) as unknown as typeof fetch;
+      return { url: 'https://api.exemplo.ao/', status: 201, headers: new Headers({ 'Content-Type': 'application/json', 'Set-Cookie': 'a=1' }), body: null, arrayBuffer: async () => new TextEncoder().encode('{}').buffer };
+    }) as unknown as Get;
     const got = await askNet({ url: 'https://api.exemplo.ao/', method: 'POST', headers: { Authorization: 'Bearer own', Cookie: 'x', 'User-Agent': 'x', Host: 'evil', 'X-Forwarded-For': '1' }, body: 'oi' }, hosts, get);
-    expect(went).toMatchObject({ method: 'POST', body: 'oi', credentials: 'omit', headers: { Authorization: 'Bearer own' } });
+    expect(went).toMatchObject({ method: 'POST', body: 'oi', credentials: 'omit', redirect: 'error', headers: { Authorization: 'Bearer own' } });
     expect(Object.keys(went!.headers!)).toEqual(['Authorization']);
     expect(got).toEqual({ status: 201, headers: { 'content-type': 'application/json' }, text: '{}' });
   });
 
   test('has an end, and an answer from another place is not read', async () => {
-    const ask = (get: typeof fetch) => askNet({ url: 'https://api.exemplo.ao/', method: 'GET', headers: {} }, hosts, get);
-    const why = async (get: typeof fetch) => ask(get).then(() => 'fine', (e: Refused) => e.code);
-    expect(await why(answer('x', { url: 'https://evil.com/' }))).toBe('denied');
+    const ask = (get: Get) => askNet({ url: 'https://api.exemplo.ao/', method: 'GET', headers: {} }, hosts, get);
+    const why = async (get: Get) => ask(get).then(() => 'fine', (e: Refused) => e.code);
+    expect(await why(answer('x', { url: 'https://evil.com/' }))).toBe('offline');
     expect(await why(answer('x'.repeat((1 << 20) + 1)))).toBe('limit');
     expect(await why(answer('x', { headers: { 'content-length': String(1 << 21) } }))).toBe('limit');
-    expect(await why((async () => { throw new TypeError('no network'); }) as unknown as typeof fetch)).toBe('offline');
+    expect(await why((async () => { throw new TypeError('no network'); }) as unknown as Get)).toBe('offline');
     expect(await why(answer('fine'))).toBe('fine');
+    // One that never ends is left as soon as it is too much, and not when it ends.
+    let gave = 0;
+    let left = false;
+    const endless = new ReadableStream<Uint8Array>({ pull: (c) => { gave += 65_536; c.enqueue(new Uint8Array(65_536)); }, cancel: () => { left = true; } });
+    expect(await why((async () => ({ url: 'https://api.exemplo.ao/', status: 200, headers: new Headers(), body: endless })) as unknown as Get)).toBe('limit');
+    expect(left).toBe(true);
+    expect(gave).toBeLessThan(1.3 * 2 ** 20);
     await expect(askNet({ url: 'https://evil.com/', method: 'GET', headers: {} }, hosts, answer('x'))).rejects.toThrow('api.exemplo.ao');
   });
 });

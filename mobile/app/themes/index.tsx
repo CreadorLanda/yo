@@ -19,6 +19,7 @@ import { formatCount } from '@/components/ui/follow-button';
 import { DRAG_AWAY } from '@/components/ui/keyboard-away';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
+import { sentTheme } from '@/data/creations/publish-theme';
 import { appAlert } from '@/data/dialog-store';
 import { APP_ICONS, type AppIconId } from '@/data/theme-app-icons';
 import {
@@ -31,7 +32,6 @@ import {
   exportThemeDesign,
   goBackToPreviousTheme,
   importThemeDesign,
-  publishThemeToMarketplace,
   toggleLikeTheme,
   useActiveThemeId,
   useInstalledThemeIds,
@@ -324,10 +324,8 @@ function ThemeHero({
             <ActionButton
               label={pack.isPublished ? t('themes.published') : t('themes.publish')}
               onPress={() => {
-                if (pack.isPublished) return;
-                if (!publishThemeToMarketplace(pack.id)) {
-                  appAlert(t('themes.publish'), t('themes.publish_failed'));
-                }
+                const sent = pack.isPublished ? sentTheme(pack.id) : null;
+                router.push((sent ? { pathname: '/developer/made/[id]', params: { id: sent.id } } : { pathname: '/themes/publish', params: { id: pack.id } }) as Href);
               }}
             />
           ) : null}

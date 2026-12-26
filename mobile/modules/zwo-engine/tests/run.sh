@@ -45,6 +45,7 @@ case ${1:-} in
     sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
     C=(xcrun --sdk iphonesimulator clang -target "$(uname -m)-apple-ios15.1-simulator" -isysroot "$sdk")
     CPP=(xcrun --sdk iphonesimulator clang++ -target "$(uname -m)-apple-ios15.1-simulator" -isysroot "$sdk")
+    LINK=(-framework Security)
     on() { xcrun simctl spawn booted "$OUT/$1"; }
     ;;
   '') ;;

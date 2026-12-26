@@ -522,6 +522,13 @@ export class Match {
     for (const o of this.bodies) this.set(o, o.kind === 'me' || o.kind === 'mate' ? 'joy' : o.dive ? o.state : 'sorry');
     this.tell({ kind: 'goal', caps: this.level.aims.map((a) => met[a]) });
   }
+  /** Whoever is there is happy, with no ball in it: how a duel closes. */
+  cheer() {
+    this.scored = true;
+    this.phase = 'after';
+    this.t = 0;
+    for (const o of this.bodies) this.set(o, o.kind === 'me' || o.kind === 'mate' ? 'joy' : 'sorry');
+  }
   private lose(why: Extract<Said, { kind: 'miss' }>['why']) {
     if (this.phase !== 'fly') return;
     this.phase = 'after';

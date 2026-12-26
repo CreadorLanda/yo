@@ -280,3 +280,64 @@ func TestDrop(t *testing.T) {
 		t.Error("twice:", err)
 	}
 }
+
+// A large file is pressed for seconds. Who sends something else, or erases their
+// account, does not wait for it.
+func TestNobodyWaitsForALargeFile(t *testing.T) {
+	s := store(t)
+	here, large := []byte("a file that is here"), bytes.Repeat([]byte("the same words again. "), 10_000)
+	if _, err := s.Append("a", sum(here), int64(len(here)), 0, bytes.NewReader(here)); err != nil {
+		t.Fatal(err)
+	}
+	s.press.Lock() // somebody's file is being pressed, and takes long
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.Append("b", sum(large), int64(len(large)), 0, bytes.NewReader(large))
+		done <- err
+	}()
+	for s.Received("b", sum(large)) < int64(len(large)) {
+		time.Sleep(time.Millisecond)
+	}
+	time.Sleep(20 * time.Millisecond) // it was read back by now, and waits its turn
+	others := make(chan bool)
+	go func() {
+		_, before := s.Size(sum(here))
+		n, err := s.Forget(context.Background(), []string{sum(here)}, func(context.Context, []string) (map[string]bool, error) { return nil, nil })
+		_, after := s.Size(sum(here))
+		others <- before && n == 1 && err == nil && !after
+	}()
+	select {
+	case ok := <-others:
+		if !ok {
+			t.Error("the file that nobody wants is still here")
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("they wait")
+	}
+	s.press.Unlock()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if b, small := read(t, s, sum(large), true); !small || len(b) >= len(large) {
+		t.Error("it was not pressed in the end")
+	}
+}
+
+func TestWhatACrashLeft(t *testing.T) {
+	s := store(t)
+	for _, session := range []string{"a", "b"} {
+		if _, err := s.Append(session, sum([]byte("ab")), 2, 0, strings.NewReader("a")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := time.Now().Add(-2 * time.Hour)
+	if err := os.Chtimes(filepath.Join(s.root, partsDir, "a"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DropOlder(time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if left, err := s.Sessions(); err != nil || len(left) != 1 || left[0] != "b" {
+		t.Fatalf("what stays = %v, %v", left, err)
+	}
+}

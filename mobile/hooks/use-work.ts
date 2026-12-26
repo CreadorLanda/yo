@@ -51,9 +51,9 @@ export function useWork(session: string): WorkState & { again: () => void } {
         }
         if (r.ok) {
           opened.current = r.open.it.id;
-          putTools(session, r.open, work.creation!);
+          putTools(session, r.open, work.creation!, work.findings);
         }
-        if (!r.ok && opened.current) hearProbe(opened.current, { type: 'log', level: 'error', text: t('developer.work_wrong_line', { why: t(`creations.cannot_${r.why}`) }) });
+        if (!r.ok && opened.current) hearProbe(opened.current, { type: 'log', level: 'error', text: t('developer.work_wrong_line', { why: t(`creations.cannot_${r.why}`, { name: work.name }) }) });
         setNow((was) => (r.ok ? { state: 'open', work, open: r.open, wrong: null } : { state: 'open', work, open: was.open, wrong: { why: r.why, reason: r.reason } }));
       } else setNow((was) => ({ ...was, state: 'open', work }));
     } catch (e) {
@@ -67,24 +67,32 @@ export function useWork(session: string): WorkState & { again: () => void } {
     }
   });
 
+  /** Nothing of it stays: not the tools, nor what it lay over what is installed. */
+  const leave = useStableCallback(() => {
+    endTools(session);
+    if (opened.current) closeWork(opened.current);
+    opened.current = null;
+  });
+
   useEffect(() => {
     here.current = true;
     void look();
     const off = keepRealtime(
       ({ type, payload }) => {
         if (type !== 'creators.dev' || !isRaw(payload) || payload.session !== session) return;
-        if (payload.closed === true) setNow((was) => ({ ...was, state: 'missing' }));
-        else void look();
+        if (payload.closed === true) {
+          setNow((was) => ({ ...was, state: 'missing', open: null }));
+          leave();
+        } else void look();
       },
       () => void look(),
     );
     return () => {
       here.current = false;
       off();
-      endTools(session);
-      if (opened.current) closeWork(opened.current);
+      leave();
     };
-  }, [session, look]);
+  }, [session, look, leave]);
 
   const again = useCallback(() => {
     setNow((was) => (was.open ? was : { ...was, state: 'loading' }));

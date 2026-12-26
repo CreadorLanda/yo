@@ -29,6 +29,8 @@ export type PlayPerson = {
   ready: boolean;
   /** The viewer already has a chat with them. */
   friend: boolean;
+  /** Came only to watch, at a game that runs in a page. */
+  watching?: boolean;
 };
 
 export type PlayAsker = Pick<PlayPerson, 'user_id' | 'name' | 'username' | 'avatar'>;
@@ -301,6 +303,12 @@ export type PlayCard = {
   created_at: string;
 };
 
+/** The game of a table when it runs in a page (#770), as the table began with it. */
+export type WebOfTable = { id: string; build: string; name: string; seats: number };
+/** A table for such a game. It never starts: whoever has a seat below its seats plays, and the others watch. */
+export type WebTable = Omit<PlayTable, 'game' | 'match' | 'options'> & { game: string; web: WebOfTable };
+export type WebTableCard = Omit<PlayCard, 'game'> & { game: string; web: WebOfTable };
+
 export type PlayGame = {
   id: GameId;
   min_players: number;
@@ -359,7 +367,7 @@ export type PlayPlace = {
   id: string;
   can_run: boolean;
   can_sit: boolean;
-  table: PlayTable | null;
+  table: PlayTable | WebTable | null;
 };
 
 export type PlayMove = { type: string } & Record<string, unknown>;
@@ -381,7 +389,8 @@ export const getRanking = (game: GameId, scope: RankScope) =>
 export const openTable = (body: { game: GameId; access: TableAccess; chat_id?: string }) =>
   api.post<PlayTable>('/api/play/tables', body);
 export const getTable = (id: string) => api.get<PlayTable>(table(id));
-export const getTableCard = (id: string) => api.get<PlayCard>(`${table(id)}/card`);
+/** Of any table, also one of a game that runs in a page. */
+export const getTableCard = (id: string) => api.get<PlayCard | WebTableCard>(`${table(id)}/card?web=1`);
 export const patchTable = (id: string, patch: { game?: GameId; access?: TableAccess; options?: TableOptions; seats?: string[] }) =>
   api.patch<void>(table(id), patch);
 export const joinTable = (id: string) =>
@@ -405,16 +414,36 @@ export const removePerson = (id: string, user: string) => api.del<void>(`${table
 export const reportPerson = (id: string, user: string, reason: PlayReportReason, note = '') =>
   api.post<void>(`${table(id)}/report`, { user_id: user, reason, note });
 
-export const placeGame = (kind: PlaceKind, id: string) => api.get<PlayPlace>(`/api/play/places/${kind}/${id}`);
-export const openAtPlace = (kind: PlaceKind, id: string, game: GameId) =>
-  api.post<PlayPlace>(`/api/play/places/${kind}/${id}`, { game });
+export const placeGame = (kind: PlaceKind, id: string) => api.get<PlayPlace>(`/api/play/places/${kind}/${id}?web=1`);
+/** `game`: one of ours, or `web:` and the id of one that runs in a page. */
+export const openAtPlace = (kind: PlaceKind, id: string, game: string) =>
+  api.post<PlayPlace>(`/api/play/places/${kind}/${id}?web=1`, { game });
 /** Ends the game in a call or a live, for everyone in it. */
 export const closeTable = (id: string) => api.del<void>(table(id));
 
-export const chatTables = (chatId: string) => api.get<{ tables: PlayCard[] }>(`/api/play/chats/${chatId}`);
+/** Those of the games that run in a page too: this app says that it knows them (`web=1`). */
+export const chatTables = (chatId: string) => api.get<{ tables: (PlayCard | WebTableCard)[] }>(`/api/play/chats/${chatId}?web=1`);
 /** Sit at the chat's table for a game, or open one. `opened`: it was opened now, so the chat has yet to hear of it. */
 export const meetInChat = (chatId: string, game: GameId) =>
   api.post<PlayTable & { opened?: boolean }>(`/api/play/chats/${chatId}`, { game });
+
+// ── tables of games that run in a page ──
+const page = (id: string) => `web:${id}`;
+export const isWebTable = (t: object | null | undefined): t is { web: WebOfTable } => typeof (t as { web?: { id?: unknown } } | null | undefined)?.web?.id === 'string';
+
+export const openWebTable = (body: { id: string; access: TableAccess; chat_id?: string }) =>
+  api.post<WebTable>('/api/play/tables', { game: page(body.id), access: body.access, chat_id: body.chat_id });
+export const meetAtWebGame = (chatId: string, id: string) => api.post<WebTable & { opened?: boolean }>(`/api/play/chats/${chatId}`, { game: page(id) });
+export const getWebTable = (id: string) => api.get<WebTable>(`${table(id)}?web=1`);
+export const getWebTableCard = (id: string) => api.get<WebTableCard>(`${table(id)}/card?web=1`);
+/** `watch`: without wanting a seat. */
+export const joinWebTable = (id: string, watch = false) => api.post<{ requested: boolean; table?: WebTable }>(`${table(id)}/join`, { watch });
+/** Play or only watch, and to whom the seat goes. Without a name, to whoever has waited longest. */
+export const changeSeat = (id: string, change: { play: boolean; to?: string }) => api.put<void>(`${table(id)}/seat`, change);
+/** Where the moves go: a room of its own or, in a call or a live, the one that is open. */
+export const tableWire = (id: string) => api.get<{ url?: string; token?: string; room?: string; place?: PlaceKind; seat: number | null }>(`${table(id)}/wire`);
+/** The open tables of the people I know, and mine. */
+export const webTablesAround = () => api.get<{ tables: (PlayCard | WebTableCard)[]; current?: string }>('/api/play/home?web=1');
 
 /** Look for someone, or keep looking. Sent again every few seconds. */
 export const findMatch = (game: GameId) =>

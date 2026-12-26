@@ -1,3 +1,5 @@
+import type { LogLine } from '@/data/creations/log-line';
+
 import { api } from './client';
 
 /**
@@ -38,10 +40,6 @@ export const getNumbers = (id: string, days = 30) => api.get<unknown>(`${mine(id
 export const listSessions = () => api.get<unknown>(`${ROOT}/dev`);
 export const getSession = (session: string) => api.get<unknown>(`${ROOT}/dev/${part(session)}`);
 export const closeSession = (session: string) => api.del<void>(`${ROOT}/dev/${part(session)}`);
-/** As the probe says them, each with when it was said, in ms. */
-export type LogLine =
-  | { type: 'log'; at: number; level: string; text: string; stack?: string }
-  | { type: 'frames'; at: number; fps: number; worst: number; long: number; memory?: number };
 export const sendLog = (session: string, lines: readonly LogLine[]) => api.post<void>(`${ROOT}/dev/${part(session)}/log`, { lines });
 
 /** One file of a package that is sent, by what is in it. */

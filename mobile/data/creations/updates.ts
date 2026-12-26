@@ -90,7 +90,7 @@ export async function acceptMore(id: string): Promise<boolean> {
 
 /** `asked`: whoever has it open wants to know where it is now. */
 async function look(it: Installed, asked = false): Promise<void> {
-  if (it.channel === 'dev') return;
+  if (it.over) return;
   const raw = await (it.channel === 'beta' ? getTesting(it.id) : getCreation(it.id));
   const c = readCreation(raw, getBaseUrl());
   if (!c) return;

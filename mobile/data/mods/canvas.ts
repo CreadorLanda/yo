@@ -8,7 +8,8 @@
  */
 export type RGBA = readonly [r: number, g: number, b: number, a: number];
 export type Stops = { at: number; color: RGBA }[];
-export type Ink = RGBA | { from: readonly [number, number]; to: readonly [number, number]; stops: Stops } | { center: readonly [number, number]; radius: number; stops: Stops };
+type Circle = { at: readonly [number, number]; r: number };
+export type Ink = RGBA | { from: readonly [number, number]; to: readonly [number, number]; stops: Stops } | { inner: Circle; outer: Circle; stops: Stops };
 
 export type Pen = {
   save(): void;
@@ -51,6 +52,8 @@ const TAKES: Record<number, number> = {
 /** Saved and never given back: past this a phone would run out. */
 const SAVED_MOST = 200;
 const FAR = 1e6;
+/** What the runtime lets a picture have (sdk/mod/src/game.ts). More than this is not of the runtime. */
+export const NUMBERS_MOST = 1 << 17;
 
 const clampByte = (v: number) => Math.min(255, Math.max(0, v));
 const clamp1 = (v: number) => Math.min(1, Math.max(0, v));
@@ -61,21 +64,26 @@ export function play(numbers: Float32Array, pen: Pen, word: (id: number) => stri
   let i = 0;
   let saved = 0;
   const n = numbers.length;
+  if (n > NUMBERS_MOST) return;
   while (i < n) {
     const what = numbers[i++];
     if (what >= 50 && what <= 53) {
-      const count = numbers[i + 4];
-      if (!(count >= 0 && count <= 16) || i + 5 + count * 5 > n) break;
-      const [a, b, c, d] = numbers.subarray(i, i + 4);
+      const line = what % 2 === 0;
+      // Two points, or two circles.
+      const size = line ? 4 : 6;
+      const count = numbers[i + size];
+      if (!(count >= 0 && count <= 16) || i + size + 1 + count * 5 > n) break;
+      const places = [...numbers.subarray(i, i + size)];
       const stops: Stops = [];
       for (let k = 0; k < count; k++) {
-        const at = i + 5 + k * 5;
+        const at = i + size + 1 + k * 5;
         stops.push({ at: clamp1(numbers[at]), color: color(numbers[at + 1], numbers[at + 2], numbers[at + 3], numbers[at + 4]) });
       }
-      i += 5 + count * 5;
-      if (stops.length < 2 || ![a, b, c, d].every((v) => Math.abs(v) < FAR)) continue;
+      i += size + 1 + count * 5;
+      if (stops.length < 2 || !places.every((v) => Math.abs(v) < FAR)) continue;
       stops.sort((x, y) => x.at - y.at);
-      const ink: Ink = what % 2 === 0 ? { from: [a, b], to: [c, d], stops } : { center: [a, b], radius: Math.max(0.01, c), stops };
+      const [a, b, c, d, e, f] = places;
+      const ink: Ink = line ? { from: [a, b], to: [c, d], stops } : { inner: { at: [a, b], r: Math.max(0, c) }, outer: { at: [d, e], r: Math.max(0.01, f) }, stops };
       if (what <= 51) pen.fillInk(ink);
       else pen.strokeInk(ink);
       continue;

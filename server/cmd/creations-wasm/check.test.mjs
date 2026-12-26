@@ -68,6 +68,17 @@ assert.equal(bad.findings[0].rule, 'code.tracker');
 assert.equal(bad.findings[0].line, 2);
 assert.match(bad.findings[0].message.pt, /Google Analytics/);
 
+// What only testers may have is an error on its way to the gallery, and a warning before that.
+const mod = {
+  'zwo-mod.json': JSON.stringify({
+    format: 'zwo.mod', version: 1, id: 'ao.exemplo.abanar', release: '1.0.0', name: 'Abanar', about: { pt: 'Abana.', en: 'Shakes.' }, category: 'fun', icon: 'icon.png',
+    script: { entry: 'main.js' }, dependencies: [{ module: '@zwosocial/mod/canvas', version: '0.3.0' }], permissions: ['chat.effects'], network: [], age_rating: '4+', locales: ['pt', 'en'],
+  }),
+  'main.js': 'go()', 'icon.png': png(256, 256),
+};
+for (const [options, level] of [[undefined, 'warning'], [{ public: true }, 'error']])
+  assert.deepEqual(check('mod', files(mod), options).findings.map((f) => [f.rule, f.level]), [['module.experimental', level]]);
+
 // A file may weigh tens of megabytes, and there is one at a time in memory.
 const big = check('game', [...files(pack()), ...[1, 2, 3].map((n) => ({ path: `big${n}.pck`, size: 30 << 20, read: () => new Uint8Array(30 << 20) }))]);
 assert.equal(big.findings.filter((f) => f.level === 'error').length, 0);

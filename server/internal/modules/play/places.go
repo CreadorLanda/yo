@@ -8,6 +8,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
+
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/play/engine"
 )
 
 // A game can happen where people already are: in a call, or on the stage of a
@@ -124,7 +126,8 @@ func (s *Service) At(ctx context.Context, kind Origin, ref, user uuid.UUID) (Pla
 // OpenAt starts a game in a call or a live. When there already is one, that is
 // the answer: two people may press at once.
 func (s *Service) OpenAt(ctx context.Context, kind Origin, ref, user uuid.UUID, game string) (PlaceView, error) {
-	if err := s.offers(game); err != nil {
+	web, err := s.openWeb(ctx, user, game, "")
+	if err != nil {
 		return PlaceView{}, err
 	}
 	p, err := s.place(ctx, kind, ref, user)
@@ -138,7 +141,7 @@ func (s *Service) OpenAt(ctx context.Context, kind Origin, ref, user uuid.UUID, 
 		return PlaceView{}, err
 	}
 	id, err := s.repo.Create(ctx, Table{
-		HostID: user, Game: game, Access: AccessFriends, Origin: kind, Status: StatusLobby,
+		HostID: user, Game: game, Web: web, Access: AccessFriends, Origin: kind, Status: StatusLobby,
 		ChatID: p.ChatID, PlaceID: &p.ID,
 	}, []Person{{UserID: user, MediaOK: true}})
 	if err != nil && !errors.Is(err, errPlaceTaken) {
@@ -151,13 +154,16 @@ func (s *Service) OpenAt(ctx context.Context, kind Origin, ref, user uuid.UUID, 
 }
 
 // joinAt sits down someone who is in the call or on the stage.
-func (s *Service) joinAt(ctx context.Context, t Table, user uuid.UUID) (JoinResult, error) {
+func (s *Service) joinAt(ctx context.Context, t Table, user uuid.UUID, watching bool) (JoinResult, error) {
 	p, err := s.placeOf(ctx, t, user)
 	if err != nil {
 		return JoinResult{}, err
 	}
 	if !p.Sit {
 		return JoinResult{}, ErrForbidden
+	}
+	if err := s.mayOpen(ctx, t, user); err != nil {
+		return JoinResult{}, err
 	}
 	if err := s.leaveOthers(ctx, user, t.ID); err != nil {
 		return JoinResult{}, err
@@ -166,8 +172,12 @@ func (s *Service) joinAt(ctx context.Context, t Table, user uuid.UUID) (JoinResu
 		if tt.find(user) != nil {
 			return nil
 		}
-		if len(tt.People) >= MaxPeople {
+		if len(tt.People) >= tt.T.most() {
 			return ErrFull
+		}
+		if tt.T.Web != nil {
+			tt.come(user, true, watching)
+			return nil
 		}
 		tt.sit(user, true)
 		return s.arrived(ctx, tt, user)
@@ -215,21 +225,25 @@ func (s *Service) shut(ctx context.Context, id uuid.UUID) error {
 	return nil
 }
 
-// stillThere stands up someone who hung up or was taken off the stage. Asked
-// with every heartbeat, so an app that forgets to leave does not keep a seat.
+// stillThere stands up someone who hung up or was taken off the stage, and
+// everybody at a game that was switched off. Asked with every heartbeat, so an
+// app that forgets to leave does not keep a seat.
 func (s *Service) stillThere(ctx context.Context, id, user uuid.UUID) error {
 	t, err := s.repo.Get(ctx, id)
 	if err != nil {
 		return err
 	}
-	if !t.Origin.placed() {
-		return nil
+	err = s.mayOpen(ctx, t, user)
+	if err == nil || errors.Is(err, ErrOldBuild) {
+		if !t.Origin.placed() {
+			return nil
+		}
+		var p Place
+		if p, err = s.placeOf(ctx, t, user); err == nil && p.Sit {
+			return nil
+		}
 	}
-	p, err := s.placeOf(ctx, t, user)
-	if err == nil && p.Sit {
-		return nil
-	}
-	if err != nil && !errors.Is(err, ErrNoTable) {
+	if err != nil && !errors.Is(err, ErrNoTable) && !errors.Is(err, engine.ErrUnknownGame) {
 		return err
 	}
 	if err := s.Leave(ctx, id, user); err != nil && !errors.Is(err, ErrNotAtTable) {
@@ -298,7 +312,7 @@ func (s *Service) tellPlace(ctx context.Context, t Table, seated []Person) {
 		}
 		body["table"] = view
 	}
-	s.tell(to, "play.place", body)
+	s.tell(to, t.event("play.place"), body)
 }
 
 // ── the game card in a chat ─────────────────────────────────────────────────
@@ -330,7 +344,7 @@ func (s *Service) member(ctx context.Context, chat, user uuid.UUID) error {
 // one. It always leads to a table. `opened` says it was opened now, which is
 // when the app sends the chat a message about it.
 func (s *Service) Meet(ctx context.Context, chat, user uuid.UUID, game string) (v TableView, opened bool, err error) {
-	if err := s.offers(game); err != nil {
+	if _, err := s.openWeb(ctx, user, game, ""); err != nil {
 		return TableView{}, false, err
 	}
 	if err := s.member(ctx, chat, user); err != nil {
@@ -352,8 +366,8 @@ func (s *Service) Meet(ctx context.Context, chat, user uuid.UUID, game string) (
 		if err == nil && r.Table != nil {
 			return *r.Table, false, nil
 		}
-		// Full, or gone in between: another table will do.
-		if err != nil && !errors.Is(err, ErrFull) && !errors.Is(err, ErrNoTable) {
+		// Full, gone in between, or of a build that is no longer here: another table will do.
+		if err != nil && !errors.Is(err, ErrFull) && !errors.Is(err, ErrNoTable) && !errors.Is(err, ErrOldBuild) {
 			return TableView{}, false, err
 		}
 	}

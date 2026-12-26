@@ -21,6 +21,16 @@ constexpr size_t kStackOfScript = 3u << 20;
 /** More than this waiting, and nobody is listening. */
 constexpr size_t kTasksMost = 2000;
 constexpr size_t kWaitingMost = 8u << 20;
+/**
+ * What it may say, in bytes: at a time, at once, and so much a second after that. The app counts it again, in letters and
+ * more tightly, but what is on its way there is already in the memory of the app.
+ */
+constexpr size_t kSayMost = 768u << 10;
+constexpr double kWordsAtOnce = 9 << 20;
+constexpr double kWordsASecond = 3 << 20;
+constexpr size_t kFailedMost = 4000;
+/** One picture: 2^17 numbers, as many as the runtime lets it have. */
+constexpr size_t kDrawnMost = 4u << 17;
 /** However little it worked: a turn that takes this many times what it may is stuck in something. */
 constexpr int kTimesMost = 20;
 
@@ -109,7 +119,7 @@ double ms(std::chrono::steady_clock::duration d) { return std::chrono::duration<
 
 } // namespace
 
-Engine::Engine(Ears ears, Limits limits) : ears_(std::move(ears)), limits_(limits), allowance_(limits.at_once), counted_(Clock::now()) {
+Engine::Engine(Ears ears, Limits limits) : ears_(std::move(ears)), limits_(limits), allowance_(limits.at_once), counted_(Clock::now()), words_(kWordsAtOnce), spoke_at_(counted_) {
   pthread_attr_t attr;
   pthread_attr_init(&attr);
   pthread_attr_setstacksize(&attr, kStack);
@@ -139,6 +149,12 @@ void Engine::put(Task task) {
       tasks_.push_back(std::move(task));
       news_.notify_one();
       return;
+    }
+    // One that did not hear something has another idea of how things are, so it does not go on.
+    if (!stopping_ && task.kind == Task::Tell) {
+      full_ = stopping_ = true;
+      if (box_) box_stop(box_);
+      news_.notify_all();
     }
   }
   if (task.drawn) task.drawn({});
@@ -215,6 +231,11 @@ void Engine::work() {
     memory_ = box_used(b);
     if (task.drawn) task.drawn(std::move(picture_));
 
+    if (shouted_) {
+      why = End::Time;
+      detail = "talk";
+      break;
+    }
     if (got == BOX_THREW && task.kind == Task::Load) {
       why = End::Load;
       detail = std::move(last_failure_);
@@ -234,6 +255,10 @@ void Engine::work() {
   std::deque<Task> left;
   {
     std::lock_guard<std::mutex> hold(lock_);
+    if (full_ && why == End::Stopped) {
+      why = End::Broken;
+      detail = "full";
+    }
     stopping_ = true;
     box_ = nullptr;
     left.swap(tasks_);
@@ -274,13 +299,34 @@ bool Engine::rested(double worked) {
   return allowance_ > 0;
 }
 
-void Engine::on_say(void *self, const char *text, size_t length) { static_cast<Engine *>(self)->ears_.say(std::string(text, length)); }
+bool Engine::spoke(size_t length) {
+  if (shouted_) return false;
+  const auto now = Clock::now();
+  words_ = std::min(kWordsAtOnce, words_ + ms(now - spoke_at_) / 1000 * kWordsASecond) - (double)length;
+  spoke_at_ = now;
+  if (length <= kSayMost && words_ > 0) return true;
+  // The app is told nothing more, and the script is stopped at its next step.
+  shouted_ = true;
+  std::lock_guard<std::mutex> hold(lock_);
+  if (box_) box_stop(box_);
+  return false;
+}
+
+void Engine::on_say(void *self, const char *text, size_t length) {
+  auto *e = static_cast<Engine *>(self);
+  if (e->spoke(length)) e->ears_.say(std::string(text, length));
+}
 void Engine::on_failed(void *self, const char *text, size_t length) {
   auto *e = static_cast<Engine *>(self);
+  // Cut between two letters and not in the middle of one.
+  if (length > kFailedMost)
+    for (length = kFailedMost; length && ((unsigned char)text[length] & 0xC0) == 0x80;) length--;
   e->last_failure_.assign(text, length);
-  e->ears_.failed(e->last_failure_);
+  if (e->spoke(length + 256)) e->ears_.failed(e->last_failure_);
 }
-void Engine::on_drawn(void *self, const uint8_t *bytes, size_t length) { static_cast<Engine *>(self)->picture_.assign(bytes, bytes + length); }
+void Engine::on_drawn(void *self, const uint8_t *bytes, size_t length) {
+  if (length <= kDrawnMost) static_cast<Engine *>(self)->picture_.assign(bytes, bytes + length);
+}
 void Engine::on_later(void *self, double in) {
   auto *e = static_cast<Engine *>(self);
   // Not more often than a screen draws: a script that asks for "now" over and over would never rest.

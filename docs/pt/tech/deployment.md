@@ -205,6 +205,8 @@ Desligado até haver uma chave: sem ela, tudo o que é de criadores responde `50
 
 `CREATIONS_BETA` diz em que plataformas se pode testar o que ainda não foi revisto. Se uma loja não o quiser, tira a plataforma dela e reinicia: mais nada muda.
 
+**Os registos não dizem o que cada pessoa abriu.** A API escreve a rota em vez do endereço, e o `Caddyfile` daqui também. O que mais estiver à frente deles (uma CDN, outro proxy, o host dos links) tem de fazer o mesmo em `/g`, `/m`, `/z`, `/api/creations`, `/api/creators` e `/api/testing`: um registo tem o endereço IP ao lado, e os dois juntos são a lista de quem usa o quê que a política de privacidade diz que não guardamos.
+
 **Outra chave.** Põe a metade pública da antiga em `CREATIONS_OLD_KEYS` e a nova em `CREATIONS_SIGNING_KEY`. Um minuto depois de arrancar, o que a antiga assinou é assinado outra vez com a nova, mas só o que a assinatura ainda segura. Os telemóveis precisam das duas chaves públicas na app (`EXPO_PUBLIC_CREATION_KEYS`, separadas por vírgula) antes de o servidor mudar, por isso lança primeiro a app. Se a chave antiga fugiu, lança uma app só com a nova: o que a antiga assinou deixa de correr aí, que é o que queres.
 
 ---

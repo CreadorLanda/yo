@@ -12,7 +12,7 @@ const SYSTEM = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica
 export function pagePen(c: CanvasRenderingContext2D, face: (weight: number) => string | null, picture: (name: string) => CanvasImageSource | null): Pen {
   const ink = (it: Ink): string | CanvasGradient => {
     if (!('stops' in it)) return css(it);
-    const g = 'from' in it ? c.createLinearGradient(...it.from, ...it.to) : c.createRadialGradient(...it.center, 0, ...it.center, it.radius);
+    const g = 'from' in it ? c.createLinearGradient(...it.from, ...it.to) : c.createRadialGradient(...it.inner.at, it.inner.r, ...it.outer.at, it.outer.r);
     for (const s of it.stops) g.addColorStop(s.at, css(s.color));
     return g;
   };

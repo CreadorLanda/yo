@@ -1,7 +1,11 @@
 package server
 
 import (
+	"bytes"
+	"context"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync"
@@ -10,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/config"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/creations"
 )
 
 func putAt(b begun, hash string, offset int) string {
@@ -53,6 +58,42 @@ func TestAnUploadTakesOnlyWhatWasSaid(t *testing.T) {
 	ana.cli("PUT", putAt(b, hash, 0), make([]byte, 8<<20+1), "Expect", "100-continue").says(413, "too_big")
 	ana.put(b, p)
 	ana.finish(b).is(200)
+}
+
+// falls gives all of a block, and with its last byte the line goes.
+type falls struct {
+	from *bytes.Reader
+	cut  context.CancelFunc
+}
+
+func (f falls) Read(p []byte) (int, error) {
+	n, err := f.from.Read(p)
+	if f.from.Len() == 0 {
+		f.cut()
+	}
+	return n, err
+}
+
+func TestAFileThatArrivedIsNotAskedForAgain(t *testing.T) {
+	w := whole(t)
+	ana := w.maker("Ana")
+	p := aMod(newID("mod"), "1.0.0", nil)
+	b := ana.begin("public", p, nil)
+	hash := hashOf(p["main.js"])
+
+	// All of it came, and whoever sent it was gone before they were told.
+	ctx, cut := context.WithCancel(context.Background())
+	req := httptest.NewRequestWithContext(ctx, http.MethodPut, putAt(b, hash, 0), falls{bytes.NewReader(p["main.js"]), cut})
+	req.Header.Set("Authorization", ana.token)
+	req.Header.Set("Content-Type", "application/octet-stream")
+	got := httptest.NewRecorder()
+	w.srv.Handler().ServeHTTP(got, req)
+	if ctx.Err() == nil {
+		t.Fatalf("the line did not fall: %d %s", got.Code, got.Body)
+	}
+	if n := w.one(`SELECT COUNT(*) FROM creation_upload_files WHERE upload_id = $1 AND sha256 = $2 AND sent`, b.ID, hash); n != 1 {
+		t.Fatal("a file that is here would be sent a second time")
+	}
 }
 
 func TestTheListOfAnUploadIsReadWithCare(t *testing.T) {
@@ -226,6 +267,39 @@ func TestAPackageThatDoesNotPassIsNotKept(t *testing.T) {
 	ana.put(b, p)
 	ana.finish(b).says(422, "refused").into(&out)
 	words(t, out.Findings, "manifest.id")
+}
+
+// A module that is still experimental goes to testers and to one's own phone, and not
+// to the gallery.
+func TestExperimentalModulesStayOutOfTheGallery(t *testing.T) {
+	w := whole(t)
+	ana := w.maker("Ana")
+	id := newID("mod")
+	p := aMod(id, "0.1.0", map[string]any{"dependencies": []map[string]string{{"module": "@zwosocial/mod/canvas", "version": "0.3.0"}}})
+	b := ana.begin("public", p, nil)
+	ana.put(b, p)
+	var out sent
+	ana.finish(b).says(422, "refused").into(&out)
+	if f := words(t, out.Findings, "module.experimental"); f.Level != creations.Error || f.Path != "zwo-mod.json" || f.Message.PT == "" || f.Fix.EN == "" {
+		t.Fatalf("on its way to the gallery = %+v", f)
+	}
+	if n := w.one(`SELECT COUNT(*) FROM creations WHERE id = $1`, id); n != 0 {
+		t.Fatal("what was refused is written down")
+	}
+	s := ana.send("beta", p)
+	if f := words(t, s.Findings, "module.experimental"); s.Version.State != "testing" || f.Level != creations.Warning {
+		t.Fatalf("for testers = %s, %+v", s.Version.State, f)
+	}
+	var d struct{ Session string }
+	ana.cli("POST", "/api/creators/dev", map[string]string{"kind": "mod", "name": "x"}).is(201).into(&d)
+	b = ana.begin("dev", p, map[string]any{"session": d.Session})
+	ana.put(b, p)
+	ana.finish(b).is(200)
+
+	p = aMod(id, "1.0.0", map[string]any{"dependencies": []map[string]string{{"module": "@zwosocial/mod/canvas", "version": "1.0.0"}}})
+	if s = ana.send("public", p); s.Version.State != "review" || len(s.Findings) != 0 {
+		t.Fatalf("at its first version = %s, %+v", s.Version.State, s.Findings)
+	}
 }
 
 func TestLimitsOfWhatACreatorSends(t *testing.T) {

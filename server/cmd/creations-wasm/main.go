@@ -6,8 +6,10 @@
 //
 // It puts three functions on globalThis, and each answers with JSON:
 //
-//	zwoCheck(kind: string | null, files: { path, size, read(): Uint8Array, sha256? }[], options?: { team?: boolean })
+//	zwoCheck(kind: string | null, files: { path, size, read(): Uint8Array, sha256? }[], options?: { team?: boolean, public?: boolean })
 //	  → { kind, manifest, hash, size, files: [{ path, sha256, size }], findings } or { error }
+//	    public is for what is about to go to the gallery: what only testers may
+//	    have is then an error, and a warning without it
 //	zwoFormats()
 //	  → the categories, permissions, limits, ages and kinds of file of each kind
 //	zwoPage(path: string, html: Uint8Array | null, { dir, apps?, network?, probe?, more? })
@@ -76,7 +78,7 @@ func check(args []js.Value) (creations.Report, error) {
 	}
 	var o creations.Options
 	if len(args) > 2 && args[2].Type() == js.TypeObject {
-		o.Team = args[2].Get("team").Truthy()
+		o.Team, o.Public = args[2].Get("team").Truthy(), args[2].Get("public").Truthy()
 	}
 	files := make([]creations.File, args[1].Length())
 	for i := range files {

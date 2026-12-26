@@ -1,15 +1,31 @@
 // The page around the match: words, the finger, the bottle caps, what is kept, and
 // the way back to the conversation.
+import { zwo, type Player, type Room } from '@zwosocial/games';
 import { Vector3, WebGLRenderer } from 'three';
 import { mix, wear } from '../../sdk/color';
 import { Sharp } from '../../sdk/sharp';
-import { zwo } from '../../sdk/zwo';
 import { Aim } from './aim';
 import { RUN_UP, SCENE, thread } from './cover';
+import {
+  capsOf,
+  over,
+  played,
+  playOf,
+  PLAYS,
+  read as readDuel,
+  seated,
+  sideAt,
+  start as newDuel,
+  triesOf,
+  tryNo,
+  turnOf,
+  winner,
+  type Duel,
+} from './duel';
 import { weave } from './letters';
 import { LEVELS } from './levels';
-import { Match, type Aim as Goalkind, type Level, type Said } from './match';
-import { cues, pack, PASSES, settle, unpack } from './message';
+import { Match, STEP, type Aim as Goalkind, type Level, type Said } from './match';
+import { cues, live as liveLine, pack, PASSES, readLines, readLive, settle, unpack } from './message';
 import { arc, at, makePath, R, type Path } from './path';
 import { clamp, smooth } from './shape';
 import { Sound } from './sound';
@@ -47,8 +63,22 @@ const SAY = {
     same: (n: string) => `Igualaste ${n}`,
     less: (n: string) => `${n} fez melhor`,
     caps: (n: number) => (n === 1 ? '1 rolha' : `${n} rolhas`),
-    won: (yes: boolean) => (yes ? ', ganha' : ', por ganhar'),
+    has: (yes: boolean) => (yes ? ', ganha' : ', por ganhar'),
     skip: 'Passar à frente',
+    duel: 'Duelo',
+    wait: 'À espera de alguém',
+    mine: 'Rematas tu',
+    turn: (n: string) => `Remata ${n}`,
+    waits: (n: string) => `À espera de ${n}`,
+    won: 'Ganhaste',
+    wonBy: (n: string) => `Ganhou ${n}`,
+    draw: 'Empate',
+    rematch: 'Desforra',
+    alone: 'Jogar sozinho',
+    left: (n: string) => `${n} saiu`,
+    kept: 'Se voltar, continuam de onde estavam.',
+    place: (n: number) => `${n}.º no quadro da conversa`,
+    side: (n: string, c: number) => `${n}, ${c === 1 ? '1 rolha' : `${c} rolhas`}`,
     none: 'Este telemóvel não consegue abrir o jogo.',
     list: (n: number, m: number) => `Jogadas, ${n} de ${m} rolhas`,
     play: (n: number) => `Jogada ${n}`,
@@ -80,8 +110,22 @@ const SAY = {
     same: (n: string) => `You matched ${n}`,
     less: (n: string) => `${n} did better`,
     caps: (n: number) => (n === 1 ? '1 cap' : `${n} caps`),
-    won: (yes: boolean) => (yes ? ', won' : ', not yet'),
+    has: (yes: boolean) => (yes ? ', won' : ', not yet'),
     skip: 'Skip this one',
+    duel: 'Duel',
+    wait: 'Waiting for somebody',
+    mine: 'Your shot',
+    turn: (n: string) => `${n} shoots`,
+    waits: (n: string) => `Waiting for ${n}`,
+    won: 'You won',
+    wonBy: (n: string) => `${n} won`,
+    draw: 'A draw',
+    rematch: 'Rematch',
+    alone: 'Play alone',
+    left: (n: string) => `${n} left`,
+    kept: 'If they come back, you go on from where you were.',
+    place: (n: number) => `Number ${n} on the board of the chat`,
+    side: (n: string, c: number) => `${n}, ${c === 1 ? '1 cap' : `${c} caps`}`,
     none: 'This phone cannot open the game.',
     list: (n: number, m: number) => `Plays, ${n} of ${m} caps`,
     play: (n: number) => `Play ${n}`,
@@ -123,7 +167,7 @@ async function open() {
     canvas = $<HTMLCanvasElement>('street'),
     still = DEV && (q.has('still') || q.has('cover'));
   root.lang = zwo.pt ? 'pt' : 'en';
-  $('send').hidden = !zwo.canShare;
+  $('send').hidden = !zwo.can('share');
   let gl: WebGLRenderer;
   try {
     gl = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: still });
@@ -131,7 +175,6 @@ async function open() {
     $('word').textContent = say.none;
     root.dataset.at = 'none';
     zwo.painted();
-    zwo.waits(true);
     return;
   }
   const sound = new Sound();
@@ -170,7 +213,8 @@ async function open() {
     since = 0,
     caps: boolean[] = [],
     missed = 0;
-  let mode: 'play' | 'friend' | 'again' = brought ? 'friend' : 'play',
+  /** `mine` and `theirs`: a try of a duel, on the phone of whoever draws it and on all the others. */
+  let mode: 'play' | 'friend' | 'again' | 'mine' | 'theirs' = brought ? 'friend' : 'play',
     stage = 0;
   let m = new Match(level, (e) => hear(e)),
     shown = m;
@@ -237,8 +281,10 @@ async function open() {
     text('who', say.from(friend));
   };
 
+  /** Going fast over what was missed, with nothing to be heard of it. */
+  let quiet = false;
   const hear = (e: Said) => {
-    if (mode !== 'again') {
+    if (mode !== 'again' && !quiet) {
       if (e.kind === 'strike') {
         sound.breath(false);
         sound.kick(clamp((m.path!.speed - 12) / 16));
@@ -264,16 +310,18 @@ async function open() {
     if (e.kind === 'strike') view.film.go(mode === 'again' && look === 1 ? 'above' : mode === 'again' && look === 0 ? 'side' : 'follow');
     else if (e.kind === 'received') {
       view.film.go('aim', 0.5);
-      if (mode === 'play') setAt('aim');
+      if (mode === 'play' || mode === 'mine') setAt('aim');
       idle = 0;
     } else if (e.kind === 'goal') {
       view.film.go('net');
       since = 0;
       stage = 0;
       if (mode !== 'again') {
-        sound.net();
-        sound.goal();
-        zwo.haptic('win');
+        if (!quiet) {
+          sound.net();
+          sound.goal();
+          if (mode !== 'theirs') zwo.haptic('win');
+        }
         caps = e.caps.map((c, i) => c && (level.aims[i] !== 'first' || tries === 0));
         setAt('goal');
         word(say.goal, true);
@@ -286,9 +334,11 @@ async function open() {
     } else if (e.kind === 'miss' && mode !== 'again') {
       since = 0;
       stage = 0;
-      sound.oh();
-      tries++;
-      missed++;
+      if (!quiet) sound.oh();
+      if (!duel) {
+        tries++;
+        missed++;
+      }
       setAt('miss');
       word(say.why[e.why]);
     }
@@ -307,7 +357,7 @@ async function open() {
     $('caps').innerHTML = level.aims
       .map(
         (a, i) =>
-          `<li${caps[i] ? '' : ' class="no"'} style="--i:${i}">${cap(caps[i])}<span>${say.aim[a as Goalkind]}<s>${say.won(caps[i])}</s></span></li>`,
+          `<li${caps[i] ? '' : ' class="no"'} style="--i:${i}">${cap(caps[i])}<span>${say.aim[a as Goalkind]}<s>${say.has(caps[i])}</s></span></li>`,
       )
       .join('');
     text(
@@ -380,11 +430,8 @@ async function open() {
       line: thread(m.shot!),
       data: pack(level, got, m.drawn),
     });
-    if (ok === false) {
-      b.disabled = false;
-      return;
-    }
-    text('sendit', say.sent);
+    if (ok) text('sendit', say.sent);
+    else b.disabled = false;
   };
 
   // ---- the list
@@ -439,7 +486,7 @@ async function open() {
       begin(level, 'cut');
       return;
     }
-    if (root.dataset.at === 'miss' && since > 0.35) {
+    if (root.dataset.at === 'miss' && since > 0.35 && !duel) {
       begin(level, 'cut');
     }
     if (view.film.shot === 'open') {
@@ -479,6 +526,7 @@ async function open() {
     if (m.phase !== 'aim') return;
     m.play(settle(p));
     setAt('fly');
+    if (mode === 'mine') tellLines();
   };
   addEventListener('pointerdown', down);
   addEventListener('pointermove', move);
@@ -520,7 +568,7 @@ async function open() {
         view.aim(null);
         hand.on = false;
         shoot(byHand());
-      } else if (root.dataset.at === 'miss') begin(level, 'cut');
+      } else if (root.dataset.at === 'miss' && !duel) begin(level, 'cut');
     }
     if (e.key.toLowerCase() === 'p' && root.dataset.at === 'aim') {
       const o = m.passes < PASSES && m.mates().sort((a, b) => a.at.z - b.at.z)[0];
@@ -586,6 +634,282 @@ async function open() {
     root.toggleAttribute('data-ghost', c < 1.75);
   };
 
+  // ---- two people
+  let room: Room | null = null,
+    duel: Duel | null = null,
+    /** The try that is seen now. The room may be at the next one already. */
+    showing = -1,
+    rested = true,
+    behind = 0,
+    both = 0,
+    told = -1,
+    hidesTurn = 0;
+  /** Of a try, with what comes before it: a phone that is still at the last one is not taken for this one. */
+  const FAR = 1e5;
+  const someone = (id: string | null): Player | undefined => [...(room?.players ?? []), ...(room?.watchers ?? [])].find((p) => p.id === id);
+  const names = new Map<string, string>();
+  const nameOf = (id: string) => someone(id)?.name ?? names.get(id) ?? friend;
+  const pill = (v: string, forMs = 0) => {
+    clearTimeout(hidesTurn);
+    if (v) text('turn', v);
+    $('turn').classList.toggle('on', !!v);
+    if (forMs) hidesTurn = window.setTimeout(() => $('turn').classList.remove('on'), forMs);
+  };
+  /** Who has what, and whose turn it is. */
+  const board = () => {
+    root.toggleAttribute('data-room', !!room);
+    root.toggleAttribute('data-duel', !!duel);
+    if (!duel) return;
+    const now = duel;
+    document.querySelectorAll<HTMLElement>('.side').forEach((el, side) => {
+      const id = now.ids[side],
+        p = someone(id),
+        name = nameOf(id),
+        got = triesOf(now, side as 0 | 1);
+      if (p) names.set(id, p.name);
+      el.className = `side${turnOf(now) === id ? ' on' : ''}${!p || p.away ? ' off' : ''}`;
+      el.setAttribute('role', 'img');
+      el.setAttribute('aria-label', say.side(name, capsOf(now, side as 0 | 1)));
+      const face = document.createElement('span'),
+        words = document.createElement('p'),
+        who = document.createElement('b'),
+        pips = document.createElement('i'),
+        all = document.createElement('strong');
+      face.className = 'face';
+      el.style.setProperty('--seat', p && !p.watching ? p.color : side ? '#FE9E0E' : '#7856E5');
+      if (p?.avatarUrl) face.style.backgroundImage = `url("${p.avatarUrl}")`;
+      else face.textContent = [...name][0]?.toUpperCase() ?? '';
+      who.textContent = name;
+      for (let i = 0; i < PLAYS; i++) {
+        const u = document.createElement('u');
+        if (i < got.length)
+          u.className = `${got[i] ? 'goal' : 'miss'}${i === got.length - 1 && sideAt(now, now.got.length - 1) === side ? ' new' : ''}`;
+        pips.append(u);
+      }
+      all.textContent = String(capsOf(now, side as 0 | 1));
+      words.append(who, pips);
+      el.replaceChildren(face, words, all);
+    });
+  };
+  const card = (title: string, line: string) => {
+    text('won', title);
+    text('place', line);
+    text('alone', say.alone);
+    root.dataset.over = '';
+    $('over').removeAttribute('inert');
+    pill('');
+  };
+  const uncard = () => {
+    delete root.dataset.over;
+    $('over').setAttribute('inert', '');
+  };
+
+  const tellLines = () => room?.me.set('try', { n: showing, lines: pack(level, 0, m.drawn).lines });
+  /** The next try, on every phone. */
+  const turn = () => {
+    const id = turnOf(duel!)!,
+      mine = id === room!.me.id && !room!.me.watching;
+    showing = tryNo(duel!);
+    rested = false;
+    behind = 0;
+    tries = 0;
+    uncard();
+    drop();
+    begin(
+      LEVELS.find((l) => l.id === playOf(duel!))!,
+      'cut',
+    );
+    mode = mine ? 'mine' : 'theirs';
+    if (mine) tellLines();
+    else setAt('watch');
+    pill(mine ? say.mine : say.turn(nameOf(id)), 1900);
+    if (mine) zwo.haptic('light');
+  };
+  /** The play is over here, and was seen to its end. */
+  const rest = () => {
+    rested = true;
+    word('');
+    const got = root.dataset.at === 'goal' ? caps.filter(Boolean).length : 0;
+    setAt('rest');
+    // Whoever drew it says what it was. The last decimal may be another one on another phone.
+    if (mode === 'mine' && duel && tryNo(duel) === showing) room!.set('duel', played(duel, got));
+  };
+  const ended = () => {
+    showing = -2;
+    const side = winner(duel!),
+      mine = duel!.ids.indexOf(room!.me.id),
+      won = side !== null && side === mine;
+    setAt('rest');
+    // It closes on somebody happy, whatever the last ball did.
+    mode = 'mine';
+    m = shown = new Match(level);
+    m.cheer();
+    view.set(m);
+    stage = 0;
+    card(side === null ? say.draw : won ? say.won : say.wonBy(nameOf(duel!.ids[side])), '');
+    text('rematch', say.rematch);
+    $('rematch').hidden = mine < 0;
+    $<HTMLButtonElement>('rematch').disabled = false;
+    if (won) {
+      sound.goal();
+      zwo.haptic('win');
+    }
+    if (mine < 0 || told === duel!.k) return;
+    told = duel!.k;
+    const { k } = duel!,
+      score = capsOf(duel!, mine as 0 | 1);
+    if (!score || !zwo.can('leaderboard')) return;
+    void zwo.leaderboard.submit({ board: 'duel', score }).then((it) => {
+      if (it?.rank && showing === -2 && duel?.k === k) text('place', say.place(it.rank));
+    });
+  };
+  /** One phone begins each duel, and puts whoever sits down in the place of whoever left. */
+  const lead = (dt: number) => {
+    const ids = room!.players.filter((p) => !p.away).map((p) => p.id);
+    if (!duel || (over(duel) && room!.players.length === 2 && room!.players.every((p) => p.get('again') === duel!.k))) {
+      // A moment for whoever came to see where they are.
+      both = ids.length > 1 ? both + dt : 0;
+      if (both < 1.4) return;
+      both = 0;
+      const k = duel ? duel.k + 1 : 0;
+      let i = 0;
+      // Sides stay as they were: the same person is on the same side of the screen.
+      room!.set(
+        'duel',
+        newDuel(duel && duel.ids.every((id) => ids.includes(id)) ? duel.ids : [ids[0], ids[1]], k, () => room!.random(`plays ${k} ${i++}`)),
+      );
+      return;
+    }
+    const next = seated(
+      duel,
+      room!.players.map((p) => p.id),
+    );
+    if (next) room!.set('duel', next);
+  };
+  /** The match of another phone, a moment later: the same steps, and the same lines at the same step. */
+  const follow = (t: number) => {
+    const p = someone(turnOf(duel!)) ?? someone(duel!.ids[showing % 2]),
+      its = p?.get<{ n: number; lines: unknown }>('try'),
+      lines = its?.n === showing ? readLines(its.lines) : null,
+      at = p ? room!.smooth(p, 'tick', -1) : -1,
+      of = Math.floor(at / FAR),
+      to = of === showing ? Math.floor(at - of * FAR) : m.ticks;
+    if (!duel || tryNo(duel) !== showing) {
+      // It is over there, and goes to its end here by itself.
+      shown.step(t);
+      return;
+    }
+    const n = m.drawn.length;
+    // It began again there, or a line came after its step had gone by.
+    if (lines && (lines.length < n || (lines[n] && lines[n].t < m.ticks) || to < m.ticks - 240)) {
+      m = shown = new Match(level, hear);
+      view.set(m);
+      setAt('watch');
+    }
+    if (lines) m.script = cues(lines);
+    quiet = to - m.ticks > 90;
+    while (m.ticks < to && m.ticks < 72000) m.step(STEP);
+    quiet = false;
+    if (m.phase === 'aim' && root.dataset.at === 'watch') view.aim(p ? readLive(room!.smooth(p, 'line', []), m.ball.p) : null);
+    else if (n < m.drawn.length) view.aim(null);
+  };
+  const two = (dt: number) => {
+    if (!room) return;
+    if (room.isHost) lead(dt);
+    if (!duel) return;
+    const next = over(duel) ? -2 : tryNo(duel);
+    if (next === showing) {
+      const h = next === -2 && stage === 0 && view.act.hero();
+      if (h) {
+        stage = 1;
+        view.film.go('joy');
+        if (winner(duel) !== null) view.fx.party(h.x, 0.4, h.z + 2.4);
+      }
+      return;
+    }
+    behind += dt;
+    // What is on is seen to its end, unless there is nothing on.
+    if (rested || showing < 0 || behind > (root.dataset.at === 'watch' ? 0.7 : 5)) {
+      if (next === -2) ended();
+      else turn();
+    }
+  };
+  /** Somebody came, left, fell or came back. */
+  const around = () => {
+    board();
+    if (!duel) {
+      pill(room && room.players.length < 2 ? say.wait : '');
+      return;
+    }
+    if (over(duel)) return;
+    const gone = duel.ids.find((id) => !room!.players.some((p) => p.id === id)),
+      fell = room!.players.find((p) => p.away && duel!.ids.includes(p.id));
+    if (gone) {
+      card(say.left(nameOf(gone)), room!.me.watching ? '' : say.kept);
+      $('rematch').hidden = true;
+      return;
+    }
+    if (showing >= 0) uncard();
+    if (fell) pill(say.waits(fell.name));
+    else if ($('turn').textContent?.startsWith(say.waits(''))) pill('');
+  };
+  const looks = () => {
+    const was = duel;
+    duel = readDuel(room!.get('duel'));
+    if (duel && was && JSON.stringify(was) === JSON.stringify(duel)) return;
+    // Another one in the place of whoever left takes the same try from its beginning.
+    if (duel && was && duel.ids.join() !== was.ids.join()) showing = -1;
+    if (duel && !was) pill('');
+    around();
+  };
+  const alone = () => {
+    room = duel = null;
+    showing = -1;
+    uncard();
+    pill('');
+    board();
+    if (mode === 'mine' || mode === 'theirs') begin(LEVELS[open0 - 1], 'cut');
+  };
+  const together = async () => {
+    const it = await zwo.rooms.join();
+    if (!it || it === room) return;
+    room = it;
+    showing = -1;
+    list(false);
+    for (const e of ['join', 'leave', 'away', 'seat', 'host', 'back'] as const) it.on(e, around);
+    it.on('state', looks);
+    it.on('player', (p, key) => {
+      if (key !== 'again' || !duel || !over(duel) || p.isMe || p.get('again') !== duel.k) return;
+      text('place', `${p.name}: ${say.rematch}`);
+    });
+    it.on('end', alone);
+    looks();
+    around();
+    // The app stops a game while it asks with whom.
+    if (paused) go();
+  };
+  $('with').onclick = () => {
+    sound.wake();
+    sound.tick();
+    void together();
+  };
+  $('alone').onclick = () => {
+    sound.wake();
+    sound.tick();
+    room?.leave();
+    alone();
+  };
+  $('rematch').onclick = () => {
+    sound.wake();
+    sound.tick();
+    if (!room || !duel) return;
+    room.me.set('again', duel.k);
+    $<HTMLButtonElement>('rematch').disabled = true;
+    text('rematch', say.waits(nameOf(duel.ids[duel.ids.indexOf(room.me.id) ? 0 : 1])));
+  };
+  text('withit', say.duel);
+  $('with').hidden = !zwo.can('rooms');
+
   // ---- time
   let paused = false,
     live = 0,
@@ -601,12 +925,10 @@ async function open() {
     root.dataset.paused = '';
     text('paused', say.paused);
     text('goon', say.go);
-    zwo.waits(true);
   };
   const go = () => {
     paused = false;
     delete root.dataset.paused;
-    zwo.waits(false);
     sound.hush(false);
     run();
   };
@@ -618,7 +940,8 @@ async function open() {
   };
   zwo.on('pause', stop);
   zwo.on('resume', () => {
-    if (!paused) go();
+    // With somebody waiting there is no touch to wait for.
+    if (!paused || room) go();
   });
   document.addEventListener('visibilitychange', () => (document.hidden ? stop() : !paused && go()));
   /** The one picture there is while nothing moves. A canvas that changes size, or is given back, comes back empty. */
@@ -644,12 +967,19 @@ async function open() {
     redraw();
   };
   zwo.on('theme', remake);
+  zwo.on('insets', dress);
   canvas.addEventListener('webglcontextrestored', () => setTimeout(remake));
 
   const tick = (dt: number) => {
     since += dt;
     const t = view.film.time * dt;
-    shown.step(t);
+    two(dt);
+    if (mode === 'theirs') follow(t);
+    else shown.step(t);
+    if (mode === 'mine' && !rested) {
+      room!.me.set('tick', showing * FAR + m.ticks);
+      room!.me.set('line', touching && line ? liveLine(line) : null);
+    }
     byKeys(dt);
     teach(dt);
     if (hand.on && root.dataset.at === 'aim') view.aim(byHand());
@@ -675,9 +1005,8 @@ async function open() {
         setAt('friend');
         stage = 9;
         since = 0;
-      } else {
-        finish();
-      }
+      } else if (duel) rest();
+      else finish();
     }
     if (a === 'friend' && stage === 9 && since > 1.1) begin(level, 'cut');
     if (a === 'end') {
@@ -693,7 +1022,10 @@ async function open() {
       stage = 1;
       view.film.go('sad', 0.55);
     }
-    if (a === 'miss' && since > 1.75) begin(level, 'cut');
+    if (a === 'miss' && since > 1.75) {
+      if (duel && showing >= 0) rest();
+      else begin(level, 'cut');
+    }
   };
   const frame = (now: number) => {
     live = requestAnimationFrame(frame);
@@ -706,12 +1038,12 @@ async function open() {
     // Nothing is seen behind the list once it is up.
     covered = root.hasAttribute('data-list') ? covered + dt : 0;
     if (covered < 0.7) view.draw();
-    zwo.alive();
   };
 
   text('againit', say.again);
   $('again').setAttribute('aria-label', say.again);
   text('skip', say.skip);
+  if (zwo.start?.room) void together();
   if (brought) friendly();
   // The opening goes along the whole street, which is a lot of movement.
   else begin(level, still || zwo.calm || (DEV && q.has('cut')) ? 'cut' : 'open');

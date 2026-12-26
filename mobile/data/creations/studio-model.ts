@@ -31,7 +31,7 @@ export type MyVersion = {
   findings: Finding[];
 };
 
-export type Me = Maker & { about?: string; site?: string; strikes: number; /** Closed by the team, and why. */ closed: { reason: string } | null };
+export type Me = Maker & { about?: string; site?: string; strikes: number; /** Of the team that runs Zwo. */ team?: true; /** Closed by the team, and why. */ closed: { reason: string } | null };
 /** `open`: anybody may become a creator. Otherwise only who was invited. */
 export type Standing = { me: Me | null; open: boolean; terms: number };
 
@@ -112,7 +112,7 @@ export function readMe(raw: unknown): Me | null {
   if (!maker || !isRaw(raw)) return null;
   const about = paragraphs(raw.about, 500);
   const site = readSite(raw.site);
-  return { ...maker, ...(about ? { about } : {}), ...(site ? { site } : {}), strikes: Math.min(3, readCount(raw.strikes)), closed: raw.closed === true ? { reason: paragraphs(raw.closed_reason, 1000) ?? '' } : null };
+  return { ...maker, ...(about ? { about } : {}), ...(site ? { site } : {}), strikes: Math.min(3, readCount(raw.strikes)), ...(raw.team === true ? { team: true as const } : {}), closed: raw.closed === true ? { reason: paragraphs(raw.closed_reason, 1000) ?? '' } : null };
 }
 
 /** Only a page of the open web over https, whatever was written. */
@@ -164,10 +164,11 @@ export const readAsking = (raw: unknown): Asking | null => (isRaw(raw) ? { name:
 function readPerson(raw: unknown): Person | null {
   if (!isRaw(raw)) return null;
   const own = id(raw.user_id);
-  const username = short(raw.username, 60);
-  if (!own || !username) return null;
+  if (!own) return null;
+  // Empty for somebody who does not show it to people they do not know.
+  const username = short(raw.username, 60) ?? '';
   const avatar = picture(raw.avatar);
-  return { id: own, username, name: short(raw.name, 60) ?? username, ...(avatar ? { avatar } : {}) };
+  return { id: own, username, name: short(raw.name, 60) ?? (username || '?'), ...(avatar ? { avatar } : {}) };
 }
 
 /** As many as may test one thing. */

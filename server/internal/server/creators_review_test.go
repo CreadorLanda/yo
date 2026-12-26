@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -422,23 +423,40 @@ func TestReports(t *testing.T) {
 	bento.call("POST", at, map[string]string{"reason": "unsafe"}).is(204)
 	type report struct {
 		ID, Creation, Reason, Note, Reporter, Name string
+		Others                                     int
 		Outcome                                    *string
+		Item                                       *item
 		Creator                                    struct{ Handle string }
 	}
+	// One at a time, each from where the last one ended.
 	list := func(state string) (mine []report) {
-		var p struct{ Items []report }
-		admin.call("GET", "/api/admin/creations/reports?limit=100&state="+state, nil).is(200).into(&p)
-		for _, r := range p.Items {
-			if r.Creation == id {
-				mine = append(mine, r)
+		next, seen := "", map[string]bool{}
+		for {
+			var p struct {
+				Items []report
+				Next  *string
 			}
+			admin.call("GET", "/api/admin/creations/reports?limit=1&state="+state+next, nil).is(200).into(&p)
+			for _, r := range p.Items {
+				if seen[r.ID] {
+					t.Fatalf("a report came twice: %+v", r)
+				}
+				if seen[r.ID] = true; r.Creation == id {
+					mine = append(mine, r)
+				}
+			}
+			if p.Next == nil {
+				return mine
+			}
+			next = "&before=" + url.QueryEscape(*p.Next)
 		}
-		return mine
 	}
 	open := list("open")
-	if len(open) != 2 || open[0].Reason != "privacy" || open[0].Reporter != zuri.name || open[0].Creator.Handle != ana.handle {
+	if len(open) != 2 || open[0].Reason != "privacy" || open[0].Reporter != zuri.name || open[0].Creator.Handle != ana.handle || open[0].Others != 1 || open[0].Item == nil || open[0].Item.ID != id {
 		t.Fatalf("the open ones = %+v", open)
 	}
+	admin.call("GET", "/api/admin/creations/reports?before=nonsense", nil).says(400, "invalid_request")
+	admin.call("GET", "/api/admin/creations/reports?before="+url.QueryEscape("2026-12-25T20:00:00Z_nonsense"), nil).says(400, "invalid_request")
 	closing := func(r report) string { return "/api/admin/creations/reports/" + r.ID + "/close" }
 	admin.call("POST", closing(open[0]), map[string]string{"outcome": "maybe"}).says(400, "invalid_request")
 	admin.call("POST", closing(open[0]), map[string]string{"outcome": "strike"}).says(400, "reason_needed")
@@ -461,6 +479,95 @@ func TestReports(t *testing.T) {
 	mine := string(ana.cli("GET", "/api/creators/creations/"+id, nil).is(200).Raw)
 	if strings.Contains(mine, zuri.name) || strings.Contains(mine, "Lê o que") {
 		t.Fatal("a creator reads who told of them")
+	}
+}
+
+func TestTheQueueIsInOrder(t *testing.T) {
+	w := whole(t)
+	ana, bento, admin := w.maker("Ana"), w.maker("Bento"), w.member("moderator")
+	id := newID("antiga")
+	owner := w.member("owner")
+	ana.published(owner, aGame(id, "1.0.0", nil))
+	want := []string{}
+	for i := range 3 {
+		want = append(want, bento.send("public", aGame(newID(fmt.Sprintf("n%d", i)), "1.0.0", nil)).Version.Build.String())
+	}
+	want = append(want, ana.send("public", aGame(id, "1.1.0", map[string]any{"name": "Outra"})).Version.Build.String())
+	owner.call("POST", "/api/admin/creators/"+w.creatorID(ana)+"/strike", map[string]string{"reason": "x"}).is(204)
+	got, why, next := []string{}, []string{}, ""
+	for {
+		var p struct {
+			Items []struct {
+				Build, Why string
+				Item       item
+			}
+			Next *string
+		}
+		admin.call("GET", "/api/admin/creations/queue?state=review&limit=2"+next, nil).is(200).into(&p)
+		for _, q := range p.Items {
+			if slices.Contains(want, q.Build) {
+				got, why = append(got, q.Build), append(why, q.Why)
+				w.get(q.Item.Icon).is(200)
+			}
+		}
+		if p.Next == nil {
+			break
+		}
+		next = "&before=" + url.QueryEscape(*p.Next)
+	}
+	if !slices.Equal(got, want) || !slices.Equal(why, []string{"first", "first", "first", "strikes"}) {
+		t.Fatalf("the queue = %v %v, and not %v", got, why, want)
+	}
+	admin.call("GET", "/api/admin/creations/queue?state=nonsense", nil).says(400, "invalid_request")
+}
+
+// The list goes to every phone there is, so nobody can make it long by sending tests
+// and taking them back; and what the team switched off is not pushed out of it.
+func TestTestsThatWereTakenBackDoNotFillTheList(t *testing.T) {
+	w := whole(t)
+	ana, bento, admin := w.maker("Ana"), w.maker("Bento"), w.member("admin")
+	take := func(m maker, id string) string {
+		build := m.send("beta", aMod(id, "0.1.0", nil)).Version.Build.String()
+		m.cli("POST", "/api/creators/versions/"+build+"/withdraw", nil).is(204)
+		return build
+	}
+	id, his := newID("abanar"), newID("outro")
+	first, second, other := take(ana, id), take(ana, id), take(bento, his)
+	// The same as fifty more, one after the other.
+	w.exec(`WITH more AS (
+			INSERT INTO creation_versions (creation_id, creator_id, channel, kind, release, number, state, manifest, hash, size, age_rating, expires_at)
+			SELECT v.creation_id, v.creator_id, v.channel, v.kind, v.release, v.number, v.state, v.manifest, v.hash, v.size, v.age_rating, v.expires_at
+			FROM creation_versions v, generate_series(1, 49) WHERE v.build = $1 RETURNING build
+		) INSERT INTO creation_off (creation_id, build, reason) SELECT $2, build, 'withdrawn' FROM more`, first, id)
+	list := w.revoked()
+	n := 0
+	for _, o := range list.Items {
+		if o.ID == id {
+			n++
+		}
+	}
+	if n != 50 || isOff(list, id, first) || !isOff(list, id, second) || !isOff(list, his, other) {
+		t.Fatalf("%d of hers are on it; the first %v, the second %v, somebody else's %v", n, isOff(list, id, first), isOff(list, id, second), isOff(list, his, other))
+	}
+	// The team can say it of the same one, and then it stays.
+	off := "/api/admin/creations/" + id + "/off"
+	admin.call("POST", off, map[string]any{"reason": "withdrawn", "build": first}).says(400, "reason_needed")
+	admin.call("POST", off, map[string]any{"reason": "Lia mensagens.", "build": first}).is(204)
+	if list = w.revoked(); !isOff(list, id, first) || !slices.ContainsFunc(list.Items, func(o creations.Off) bool { return o.Build == first && o.Reason == "Lia mensagens." }) {
+		t.Fatal("what the team says of a test that was taken back is not on the list")
+	}
+	// Her account goes, and so do her tests, when no seal of them can hold any more.
+	ana.person.call("DELETE", "/api/users/me", nil).is(204)
+	if !isOff(w.revoked(), id, second) {
+		t.Fatal("leaving takes a test off the list while its seal still holds")
+	}
+	w.exec(`UPDATE creation_off SET created_at = created_at - INTERVAL '91 days' WHERE creation_id = $1`, id)
+	if list = w.revoked(); isOff(list, id, second) || !isOff(list, id, first) {
+		t.Fatal("after ninety days what she took back is still there, or what the team switched off is not")
+	}
+	w.tidy()
+	if n := w.one(`SELECT COUNT(*) FROM creation_off WHERE creation_id = $1`, id); n != 1 {
+		t.Fatalf("%d stay written down", n)
 	}
 }
 

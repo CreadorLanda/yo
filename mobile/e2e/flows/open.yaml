@@ -1,0 +1,8 @@
+# A place in the app, by its address. An iPhone asks first whether it may open it.
+appId: app.yo.messenger
+---
+- openLink: zwosocial://${WHERE}
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      - tapOn: { text: 'Open', optional: true }

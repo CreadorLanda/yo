@@ -15,6 +15,7 @@ import {
   type PlayHome,
   type PlaySettings,
   type PlayTable,
+  type WebOfTable,
 } from '@/data/api/play';
 import { ApiError } from '@/data/api/client';
 import { refreshChatTables } from '@/data/play-chat';
@@ -35,6 +36,8 @@ export type PlayNotice = {
   id: number;
   kind: 'invite' | 'wanted' | 'accepted' | 'declined';
   game: GameId;
+  /** The game when it runs in a page, and then `game` says nothing. */
+  web?: WebOfTable;
   tableId?: string;
   /** Empty for a stranger. */
   from: string;
@@ -83,6 +86,17 @@ function subscribe(l: () => void): () => void {
 
 export const getPlay = (): State => state;
 export const usePlay = (): State => useSyncExternalStore(subscribe, getPlay, getPlay);
+
+/**
+ * The table of a game that runs in a page (data/web-games/at-table.ts). It is
+ * told of from there, once there is one: what carries its moves is not to be
+ * loaded by whoever only looks at a list.
+ */
+type AlsoAt = { id: () => string | undefined; event: (type: string, payload: unknown) => boolean; catchUp: () => void };
+let also: AlsoAt | null = null;
+export function alsoAt(it: AlsoAt): void {
+  also = it;
+}
 
 // ── the home screen ──
 
@@ -196,13 +210,14 @@ export function dismissPlayNotice(id?: number): void {
 /** Handles `play.*` events. Returns true when the event was one of them. */
 export function handlePlayEvent(type: string | undefined, payload: unknown): boolean {
   if (!type?.startsWith('play.')) return false;
+  if (also?.event(type, payload)) return true;
   // The game in the call or the live on this phone is not a table of its own.
   if (handlePlaceEvent(type, payload)) return true;
   const p = (payload ?? {}) as Record<string, unknown>;
   const tableId = typeof p.table_id === 'string' ? p.table_id : undefined;
   const notify = (kind: PlayNotice['kind']) =>
     patch({
-      notice: { id: ++noticeSeq, kind, game: p.game as GameId, tableId, from: typeof p.from === 'string' ? p.from : '' },
+      notice: { id: ++noticeSeq, kind, game: p.game as GameId, web: (p.web as WebOfTable | undefined) ?? undefined, tableId, from: typeof p.from === 'string' ? p.from : '' },
     });
 
   switch (type) {
@@ -235,7 +250,13 @@ export function handlePlayEvent(type: string | undefined, payload: unknown): boo
       if (!state.table) notify('wanted');
       return true;
     case 'play.answer':
+    case 'play.web.answer':
       notify(p.accepted ? 'accepted' : 'declined');
+      return true;
+    // Of a game that runs in a page. They have other names so that an app from before them leaves them alone.
+    case 'play.web.invite':
+      if (tableId !== also?.id() && state.table?.status !== 'playing') notify('invite');
+      void refreshChatTables();
       return true;
     case 'play.home':
       void refreshPlayHome();
@@ -248,11 +269,12 @@ export function handlePlayEvent(type: string | undefined, payload: unknown): boo
 /** The socket is back: whatever happened meanwhile. */
 export function catchUpPlay(): void {
   if (state.table) void refreshTable(state.table.id);
+  also?.catchUp();
   refreshPlaces();
 }
 
 /** Playing at a table of one's own, which sitting anywhere else would lose. */
-export const playingElsewhere = (): boolean => state.table?.status === 'playing';
+export const playingElsewhere = (): boolean => state.table?.status === 'playing' || !!also?.id();
 
 /** Forget everything, on sign-out. */
 export function resetPlay(): void {

@@ -9,6 +9,7 @@ import { haveCreation, sayCannot } from '@/data/creations/flow';
 import { changeInstalled } from '@/data/creations/installed';
 import { isHouse } from '@/data/creations/model';
 import { useStop } from '@/data/creations/running';
+import { useWatchedGame } from '@/hooks/use-watched-game';
 import { holdOpen, lookForUpdate } from '@/data/creations/updates';
 import { useGameBridge } from '@/data/game-bridge';
 import { showToast } from '@/data/toast-store';
@@ -20,6 +21,7 @@ import { t } from '@/i18n';
  *
  *   /games/web/<id>?chat=<id>    opened in a chat, where what is done in it can be sent
  *   /games/web/<id>              alone
+ *   /games/web/<id>?table=<id>   at a table where friends are. `watch=1`: without wanting a seat
  *
  * A play is sent through the bridge that the open chat registers. With no chat
  * underneath (a restored route, say) this goes to the chat, which opens the
@@ -29,7 +31,7 @@ import { t } from '@/i18n';
  * opened from, and one that is switched off while it is open is closed.
  */
 export default function WebGameScreen() {
-  const { id, chat, zoom, at } = useLocalSearchParams<{ id: string; chat?: string; zoom?: string; at?: string }>();
+  const { id, chat, zoom, at, table, watch } = useLocalSearchParams<{ id: string; chat?: string; zoom?: string; at?: string; table?: string; watch?: string }>();
   const bridge = useGameBridge(chat ?? '');
   const listed = useWebGames()?.find((g) => g.id === id);
   // The one it opened with stays: a new release must not take the page away from whoever is playing.
@@ -37,12 +39,13 @@ export default function WebGameScreen() {
   if (!game && listed) setGame(listed);
   // Whatever is opened next, this one goes on with what it began with.
   const [opened] = useState(() => openedWith(id));
+  const [enter] = useState(() => (table ? { id: table, watch: watch === '1' } : undefined));
   const focused = useIsFocused();
   const stranded = !!chat && !bridge && focused;
 
   useEffect(() => {
-    if (stranded) router.replace(`/chat/${chat}?game=web:${id}`);
-  }, [stranded, chat, id]);
+    if (stranded) router.replace(`/chat/${chat}?game=web:${id}${table ? `&table=${table}` : ''}`);
+  }, [stranded, chat, id, table]);
   const ours = isHouse(id);
   useEffect(() => {
     if (ours) return;
@@ -76,6 +79,7 @@ export default function WebGameScreen() {
     });
   }, [ours, id]);
 
+  const watched = useWatchedGame(ours ? null : id);
   const renew = async () => {
     await (ours ? loadWebGames({ now: true }) : lookForUpdate(id));
     const now = webGame(id);
@@ -89,10 +93,13 @@ export default function WebGameScreen() {
       opened={opened}
       door={zoom}
       at={at ? [at] : NOWHERE}
-      chat={bridge?.title}
+      chat={bridge ? { id: bridge.chatId, title: bridge.title, avatar: bridge.avatar, group: bridge.group } : undefined}
+      enter={enter}
+      onVersion={setGame}
       onSend={bridge?.sendWeb}
       onRenew={renew}
       onClosed={leave}
+      {...watched}
     />
   );
 }

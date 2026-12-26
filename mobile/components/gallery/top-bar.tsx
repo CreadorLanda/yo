@@ -79,6 +79,7 @@ const styles = StyleSheet.create({
   button: { width: Sizes.hitTarget, height: Sizes.hitTarget, borderRadius: Radii.pill, alignItems: 'center', justifyContent: 'center' },
   dot: { position: 'absolute', top: 8, right: 7, width: 11, height: 11, borderRadius: 6, borderWidth: 2 },
   field: { flex: 1, minHeight: 42, flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, borderRadius: Radii.pill, paddingHorizontal: Spacing.md },
-  input: { flex: 1, paddingVertical: Platform.OS === 'web' ? 9 : 0, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null) },
+  // A browser gives a field a width of its own, and it would push what is after it out of the bar.
+  input: { flex: 1, minWidth: 0, paddingVertical: Platform.OS === 'web' ? 9 : 0, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null) },
   title: { flex: 1, textAlign: 'center' },
 });

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { find, phone } from './phone';
+import { find, phone, press } from './phone';
 
 const GAME = `
 import { chat } from '@zwosocial/mod/chat';
@@ -75,4 +75,31 @@ chat.commands.register('go', ({ chat }) => chat.openScreen(() => <Canvas onFrame
   expect((await view.frame(id, 0)).byteLength).toBeLessThanOrEqual(1 << 19);
   await p.settle();
   expect(p.logs[0]).toContain('too much in it');
+});
+
+test('one that stands still is drawn again when it has something new to show, and only then', async () => {
+  const p = phone(`
+import { chat } from '@zwosocial/mod/chat';
+import { Canvas } from '@zwosocial/mod/game';
+import { Button, useState, View } from '@zwosocial/mod/ui';
+const draw = () => {};
+const Page = () => { const [n, set] = useState(1); const [other, setOther] = useState(0);
+  return <View><Button label="more" onPress={() => set(n + 1)} /><Button label="other" onPress={() => setOther(other + 1)} />
+    <Canvas paused label="new" onFrame={(c) => { for (let i = 0; i < n; i++) c.fillRect(i, 0, 1, 1); }} />
+    <Canvas paused label="same" onFrame={draw} /></View>; };
+chat.commands.register('go', ({ chat }) => chat.openScreen(() => <Page />));`);
+  p.mod.command('go', '', {});
+  await p.settle();
+  const view = p.page();
+  await p.settle();
+  const turn = (label: string) => find(view, (n) => n.type === 'Canvas' && n.props.label === label)!.props.turn;
+  expect([turn('new'), turn('same')]).toEqual([undefined, undefined]);
+  press(view, 'more');
+  await p.settle();
+  const first = turn('new');
+  expect(first).toBeGreaterThan(0);
+  press(view, 'more');
+  await p.settle();
+  expect(turn('new')).toBeGreaterThan(first as number);
+  expect(turn('same')).toBeUndefined();
 });

@@ -178,10 +178,21 @@ func (s *Service) Put(ctx context.Context, c Creator, id uuid.UUID, hash string,
 		return size, size, nil
 	}
 	received, err = s.files.Append(id.String(), hash, size, offset, from)
+	if errors.Is(err, packstore.ErrOffset) && received == 0 {
+		// The block before this one may have ended the file while this one waited, for
+		// somebody whose line fell before they were told.
+		if _, sent, err := s.repo.Expected(ctx, c.ID, id, hash); err == nil && sent {
+			return size, size, nil
+		}
+	}
 	if err != nil {
 		return received, size, err
 	}
 	if received == size {
+		// It is here even if whoever sent it is already gone. Were that not written
+		// down, they would come back and have to send all of it again.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
 		err = s.repo.Arrived(ctx, id, hash)
 	}
 	return received, size, err
@@ -256,7 +267,7 @@ func (s *Service) look(ctx context.Context, c Creator, u upload) (creations.Repo
 		// The hash of each was taken when it arrived.
 		files[i] = creations.File{Path: f.Path, Size: f.Size, SHA256: f.SHA256, Open: func() (io.ReadCloser, error) { return s.file(f.SHA256) }}
 	}
-	report, err := creations.Check(u.Kind, files, creations.Options{Team: c.Staff, Hosts: s.cfg.Hosts})
+	report, err := creations.Check(u.Kind, files, creations.Options{Team: c.Staff, Public: u.Channel == creations.Public, Hosts: s.cfg.Hosts})
 	if err != nil {
 		return creations.Report{}, fmt.Errorf("look at a version: %w", err)
 	}
@@ -345,7 +356,7 @@ func (s *Service) accept(ctx context.Context, c Creator, u upload, report creati
 		if turn, err = s.repo.AddTurn(ctx, &v, report.Files, func(until time.Time) error { v.ExpiresAt = &until; return s.seal(&v, c.Handle, report.Files) }, s.secrets.nameGone("id", m.ID)); err == nil {
 			s.folders.forget(m.ID)
 			s.tell(c.UserID, "creators.dev", map[string]any{"type": "creators.dev", "session": u.SessionID, "turn": turn, "kind": m.Kind, "name": m.Name})
-			s.sessions.publish(*u.SessionID, Event{Name: "turn", Data: map[string]any{"turn": turn}})
+			s.sessions.publish(*u.SessionID, "turn", map[string]any{"turn": turn})
 		}
 		return v, err
 	}

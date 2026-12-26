@@ -8,7 +8,7 @@
  */
 export type NodeType =
   | 'View' | 'Row' | 'Card' | 'ScrollView' | 'List' | 'Animated' | 'Text' | '#'
-  | 'Button' | 'Input' | 'Switch' | 'Slider' | 'Choice' | 'Image' | 'Icon' | 'Avatar'
+  | 'Button' | 'Input' | 'Switch' | 'Slider' | 'Choice' | 'Image' | 'Icon' | 'Avatar' | 'Name'
   | 'Progress' | 'Spinner' | 'Divider' | 'Spacer' | 'Canvas';
 export type Props = Readonly<Record<string, unknown>>;
 export type ModNode = { readonly id: number; readonly type: NodeType; readonly props: Props; readonly kids: readonly number[] };
@@ -113,11 +113,13 @@ const KNOWN: Record<NodeType, { props: Record<string, Read>; holds: 'all' | 'wor
   Image: { props: { src: SRC, fit: one('cover', 'contain', 'fill'), label: LABEL, onPress: called, style }, holds: 'nothing' },
   Icon: { props: { name: ICON, size: number(8, 200), color, label: LABEL }, holds: 'nothing' },
   Avatar: { props: { of: record({ id: text(64), name: text(80) }), size: number(16, 160) }, holds: 'nothing' },
+  Name: { props: { of: record({ id: text(64), name: text(80) }) }, holds: 'nothing' },
   Progress: { props: { value: number(0, 1), color, label: LABEL, style }, holds: 'nothing' },
   Spinner: { props: { size: one('small', 'large') }, holds: 'nothing' },
   Divider: { props: {}, holds: 'nothing' },
   Spacer: { props: { size: number(0, 400) }, holds: 'nothing' },
-  Canvas: { props: { onFrame: called, onTouch: called, paused: bool, label: LABEL, style }, holds: 'nothing' },
+  // `turn` is of the runtime: it goes up when one that stands still has something new to show.
+  Canvas: { props: { onFrame: called, onTouch: called, paused: bool, turn: number(0, 2 ** 31), label: LABEL, style }, holds: 'nothing' },
 };
 
 /** Twice what the runtime lets a view have: past this it is not the runtime that speaks. */
@@ -139,12 +141,15 @@ export function makeTree(): Tree {
   const nodes = new Map<number, ModNode>();
   const ears = new Map<number, Set<() => void>>();
   let roots: readonly number[] = NONE;
+  /** What each one is in: 0 for the view itself. */
+  const inside = new Map<number, number>();
 
   const isId = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0;
   const drop = (id: number, changed: Set<number>, deep = 0): void => {
     const node = nodes.get(id);
     if (!node || deep > 200) return;
     nodes.delete(id);
+    inside.delete(id);
     changed.add(id);
     for (const kid of node.kids) drop(kid, changed, deep + 1);
   };
@@ -174,11 +179,16 @@ export function makeTree(): Tree {
       const over = id === 0 ? null : isId(id) ? nodes.get(id) : undefined;
       if (over === undefined) return;
       const holds = over ? KNOWN[over.type].holds : 'all';
+      const at = over ? over.id : 0;
       const kids = [...new Set(a.filter((k): k is number => isId(k) && nodes.has(k) && k !== id))].filter((k) => {
+        // Inside one thing only: a node with two parents would be drawn twice, and those inside it four times, and so on.
+        if ((inside.get(k) ?? at) !== at) return false;
         const { type } = nodes.get(k)!;
         // Words only go in a text, and a text holds nothing else.
-        return holds === 'all' ? type !== '#' : holds === 'words' && (type === '#' || type === 'Text');
+        return holds === 'all' ? type !== '#' : holds === 'words' && (type === '#' || type === 'Text' || type === 'Name');
       });
+      for (const k of over ? over.kids : roots) inside.delete(k);
+      for (const k of kids) inside.set(k, at);
       if (over) nodes.set(over.id, { ...over, kids });
       else roots = kids;
       changed.add(over ? over.id : 0);
@@ -220,12 +230,16 @@ export function paint(value: unknown, theme: Readonly<Record<string, string>>, f
   return it && share !== undefined ? fade(it, Number(share) / 100) : it;
 }
 
-/** The words of a node, for a screen reader and for whoever has no room for more. */
-export function wordsOf(tree: Tree, id: number, deep = 0): string {
+/** The words of a node, for whoever has no screen. `names` knows people by their id. */
+export function wordsOf(tree: Tree, id: number, names?: (id: string) => string | undefined, deep = 0): string {
   const node = tree.get(id);
   if (!node || deep > DEPTH_MOST) return '';
   if (node.type === '#') return String(node.props.text ?? '');
+  if (node.type === 'Name') {
+    const of = node.props.of as { id?: string; name?: string } | undefined;
+    return (of?.id && names?.(of.id)) || of?.name || '';
+  }
   const own = typeof node.props.label === 'string' ? node.props.label : '';
-  const inside = node.kids.map((k) => wordsOf(tree, k, deep + 1)).filter(Boolean);
+  const inside = node.kids.map((k) => wordsOf(tree, k, names, deep + 1)).filter(Boolean);
   return [own, inside.join(node.type === 'Text' ? '' : ', ')].filter(Boolean).join(', ');
 }

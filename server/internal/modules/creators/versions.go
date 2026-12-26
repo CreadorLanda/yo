@@ -413,7 +413,7 @@ func (r *Repository) Withdraw(ctx context.Context, creator, build uuid.UUID, now
 			return missing(err, "withdraw")
 		}
 		if v.State == Testing {
-			return r.switchOff(ctx, tx, off{Creation: v.Creation, Build: &build, Reason: "withdrawn"}, now)
+			return r.switchOff(ctx, tx, off{Creation: v.Creation, Build: &build, Reason: takenBack}, now)
 		}
 		return nil
 	})

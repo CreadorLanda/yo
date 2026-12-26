@@ -63,7 +63,10 @@ function check(said, where) {
     assert.ok(m.text.includes(text), `${where}: ${m.text}, and not ${text}`);
     return m;
   };
-  has('log', 'before the line 1 true null undefined 12n Symbol(s)');
+  const first = has('log', 'before the line 1 true null undefined 12n Symbol(s)');
+  // Where it was written, and nothing of whoever listened.
+  assert.match(first.stack, /js\/game\.js:\d+:\d+/);
+  assert.ok(!first.stack.includes('index.html'), `${where}: ${first.stack}`);
   has('info', "{ name: \"loop\", self: [circular], list: [[circular], 1] }", '"loop"');
   has('log', '{ a: 1, b: (…) } Kite { height: 3 } Map(1) { "a" => { b: [1, 2] } } Set(1) { 1 } Float32Array(3) [0, 0, 0] [1, "two", [3, [4, [… 1]]]]', 'Kite');
   has('log', '<body#all.a.b> <canvas> window #document ƒ () ƒ go() 1970-01-01T00:00:00.000Z /x/g -0 NaN', '<canvas>');

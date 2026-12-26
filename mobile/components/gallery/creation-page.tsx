@@ -20,6 +20,7 @@ import { SectionTitle } from '@/components/gallery/rail';
 import { Scene } from '@/components/gallery/scene';
 import { ThreadNote } from '@/components/gallery/thread-note';
 import { Wear } from '@/components/gallery/wear';
+import { ModPlaces } from '@/components/mods/mod-places';
 import { TableButton } from '@/components/play/bits';
 import { useTable } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
@@ -274,12 +275,21 @@ function Rest({ item, creation, active, away, onRow }: { item: Item; creation: C
   const lang = getLocale();
   const seen = useExamined(creation, active);
   const [more, setMore] = useState(false);
-  if (!creation) return away ? <Text style={[Typography.callout, styles.pad, { color: c.soft }]}>{t('gallery.rest_away')}</Text> : <Bones />;
+  if (!creation && away) {
+    return (
+      <View style={[styles.pad, styles.rest, styles.away]}>
+        <Text style={[Typography.callout, { color: c.soft }]}>{t('gallery.rest_away')}</Text>
+        <TableButton small label={t('gallery.again')} onPress={() => void loadCreation(item.id, { now: true })} />
+      </View>
+    );
+  }
+  if (!creation) return <Bones />;
   const manifest = seen?.ok ? seen.manifest : null;
   const last = creation.releases[0];
   const game = manifest?.game;
   return (
     <View style={styles.rest}>
+      {item.kind === 'mod' ? <View style={styles.places}><ModPlaces id={item.id} /></View> : null}
       {creation.description ? <Told text={said(creation.description, lang)} /> : null}
       {creation.screens.length ? (
         <View onLayout={onRow('screens')}>
@@ -414,6 +424,8 @@ const styles = StyleSheet.create({
   fact: { flex: 1, alignItems: 'center', gap: 1, paddingHorizontal: Spacing.xs },
   rest: { gap: Spacing.xl + 4, paddingTop: Spacing.xl + 4 },
   pad: { paddingHorizontal: Spacing.lg + 2 },
+  away: { alignItems: 'flex-start', gap: Spacing.md },
+  places: { paddingHorizontal: Spacing.lg },
   told: { gap: Spacing.sm },
   para: { lineHeight: 24 },
   screens: { paddingHorizontal: Spacing.lg + 2, gap: Spacing.md },
