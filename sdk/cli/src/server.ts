@@ -16,10 +16,10 @@ export const whoIs = async (api: Api): Promise<Creator> => creatorIn(await api.g
 /** Whether the ids of the team are theirs to use. Asked only about one of those, and only of somebody who is signed in. */
 export async function teamOn(base: string, id: unknown): Promise<boolean> {
   const account = typeof id === 'string' && id.startsWith('zwo.') ? accountOn(base) : null;
-  if (!account || account.team !== undefined) return !!account?.team;
-  const who = await whoIs(new Api(base, account.token)).catch(() => null);
-  if (who && !process.env.ZWO_TOKEN) keepAccount(base, { ...account, team: who.team });
-  return !!who?.team;
+  if (!account || account.team) return !!account;
+  const team = await whoIs(new Api(base, account.token)).then((who) => who.team, () => false);
+  if (team && !process.env.ZWO_TOKEN) keepAccount(base, { ...account, team });
+  return team;
 }
 
 export type LogIn = { code: string; link: string; seconds: number };
