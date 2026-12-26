@@ -13,7 +13,7 @@ let off: { seq: number; at: number; items: { id: string; build: string; reason: 
 const ears = new Set<() => void>();
 
 const store = await import('../data/creations/installed');
-const { may, ask, setGrant, setChatGrant, onTakenBack, shownTo, setShown } = await import('../data/creations/grants');
+const { may, ask, forgetRefusals, setGrant, setChatGrant, onTakenBack, shownTo, setShown } = await import('../data/creations/grants');
 const { answered, nextQuestion } = await import('../data/creations/asking');
 const { sayYear, forgetAge } = await import('../data/creations/age-store');
 const { turnDevMode, allowTests, forgetDevMode } = await import('../data/creations/dev-mode');
@@ -117,6 +117,9 @@ describe('asking', () => {
     expect(await again).toBe(false);
     expect(may(id, 'media.camera')).toBe('no');
     expect(await ask(id, 'media.camera')).toBe(false);
+    // Whoever signs in next said no to nothing.
+    forgetRefusals();
+    expect(may(id, 'media.camera')).toBe('ask');
   });
   test('the same thing asked twice at once is one question', async () => {
     const both = [ask(id, 'chat.context', here), ask(id, 'chat.context', here)];

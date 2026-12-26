@@ -5,7 +5,7 @@ import { resetQuestions } from '@/data/creations/asking';
 import { resetBringing } from '@/data/creations/flow';
 import { forgetDevMode } from '@/data/creations/dev-mode';
 import { resetGallery } from '@/data/creations/gallery';
-import { tellStopped } from '@/data/creations/grants';
+import { forgetRefusals, tellStopped } from '@/data/creations/grants';
 import { allInstalled, loadInstalled, resetInstalled } from '@/data/creations/installed';
 import { loadNotes, readNote, wipeNotes, writeNote } from '@/data/creations/notes';
 import { refreshOffList, restoreOffList } from '@/data/creations/off-list';
@@ -104,6 +104,7 @@ export async function resetCreations(): Promise<void> {
   resetBringing();
   stopTrial();
   resetQuestions();
+  forgetRefusals();
   resetGallery();
   for (const it of allInstalled()) if (it.kind !== 'theme') tellStopped(it.id);
   resetInstalled();

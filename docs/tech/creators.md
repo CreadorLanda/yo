@@ -585,7 +585,10 @@ there: `GET` and `PUT /api/creations/:id/save`, `{ data, turn }`. The higher `tu
 wins: a lower one, or another one with the same, is `409 { error: "older", data, turn }` with
 the one that stays. Without anything kept, `data` is null and `turn` 0. It is kept encrypted on
 disk, but it is not end-to-end encrypted, and the docs say so. Whose it is and of which game is
-written as hashes. It goes after two years without opening the game. What is new in a version
+written as hashes. It goes after two years without opening the game. Taking a game off one phone
+wipes it there and nowhere else; "Empty" wipes it everywhere. A version under test keeps what it keeps
+apart, on that phone alone: it begins with a copy of what the person had, and a test that breaks it breaks
+nothing else. What is new in a version
 under test works for whoever tests it, here and on the boards.
 
 ### 5.5 Boards

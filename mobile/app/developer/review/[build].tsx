@@ -21,7 +21,6 @@ import { WordsSheet } from '@/components/review/words-sheet';
 import { Code } from '@/components/ui/code';
 import { Text } from '@/components/ui/text';
 import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
-import { ApiError } from '@/data/api/client';
 import { decide, setFeatured, switchOff, switchOn } from '@/data/api/staff';
 import { loadHome } from '@/data/creations/gallery';
 import { allChecked, CHECKS, NOTHING_CHECKED, waysOf, type Checklist, type FieldChange, type Review } from '@/data/creations/review-model';
