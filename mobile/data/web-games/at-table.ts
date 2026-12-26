@@ -5,6 +5,7 @@ import { ApiError, getBaseUrl } from '@/data/api/client';
 import { getWebTable, heartbeatTable, isWebTable, joinWebTable, leaveTable, type WebTable } from '@/data/api/play';
 import { getCurrentUser } from '@/data/auth-store';
 import { connection } from '@/data/connection';
+import { onInstalled } from '@/data/creations/installed';
 import { decryptFromPeer, encryptForPeerOrFail, ensurePeerIdentityCurrent } from '@/data/crypto';
 import { refreshChatTables } from '@/data/play-chat';
 import { personIn } from '@/data/mods/ids';
@@ -132,6 +133,13 @@ export function startWebTable(table: WebTable, { opened = false, room }: { opene
   const tick = setInterval(session.tick, TICK);
   // A call and a live say by themselves who is there (data/play-place.ts).
   const beat = room ? undefined : setInterval(() => void beatOnce(table.id), BEAT);
+  // In a call the room is there before the person says yes to the game, and a name can be changed in the middle of one.
+  const cardNow = () => JSON.stringify(myCard(table.web.id));
+  let card = cardNow();
+  const unwatch = onInstalled(() => {
+    if (card === (card = cardNow())) return;
+    session.shown();
+  });
   at = {
     id: table.id,
     session,
@@ -139,6 +147,7 @@ export function startWebTable(table: WebTable, { opened = false, room }: { opene
     rough,
     meter,
     stop: () => {
+      unwatch();
       clearInterval(tick);
       clearInterval(beat);
       clearTimeout(frame);
@@ -234,8 +243,6 @@ export function gameInRoom(hear: (events: readonly RoomEvent[]) => void) {
       at.session.do(ops);
     },
     remind: () => at?.session.remind(),
-    /** The name or the picture that goes with this game changed. */
-    shown: () => at?.session.shown(),
     gone: () => {
       if (game === hear) game = null;
     },

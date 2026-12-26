@@ -85,7 +85,7 @@ export function RoomView({ id, asks }: { id: string; /** It has rooms in its per
 
       {own.map(([who, values]) => (
         <View key={who} style={styles.block}>
-          <Head title={t('developer.room_own', { name: nameOf(who) })} used={sizeOf(values)} most={OWN_MOST} />
+          <Head title={who === me.id ? t('developer.room_own_mine') : t('developer.room_own', { name: nameOf(who) })} used={sizeOf(values)} most={OWN_MOST} />
           {Object.keys(values).sort().map((key) => <One key={key} name={key} text={JSON.stringify(values[key], null, 2) ?? ''} />)}
         </View>
       ))}
@@ -143,7 +143,7 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   ring: { borderWidth: 2, borderRadius: Radii.pill, padding: 1.5 },
   gone: { opacity: 0.4, borderStyle: 'dashed' },
-  nets: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, paddingHorizontal: Spacing.sm },
+  nets: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
   bar: { height: 3, marginHorizontal: Spacing.lg, marginTop: -4, marginBottom: Spacing.sm, borderRadius: 2, overflow: 'hidden' },
   part: { height: 3, borderRadius: 2 },
   word: { borderRadius: Radii.lg, paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm, gap: 1 },

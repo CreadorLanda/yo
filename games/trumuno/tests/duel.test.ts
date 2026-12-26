@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { capsOf, choose, over, played, playOf, PLAYS, read, seated, sideAt, start, triesOf, tryNo, turnOf, winner } from '../src/duel';
+import { AIMS, capsOf, choose, clockOf, over, played, playOf, PLAYS, read, seated, sideAt, start, triesOf, tryNo, turnOf, winner } from '../src/duel';
 import { LEVELS } from '../src/levels';
 
 const luck =
@@ -49,6 +49,10 @@ describe('a duel', () => {
     const next = seated(d, ['a', 'c'])!;
     expect([next.ids, next.got, turnOf(next)]).toEqual([['a', 'c'], [3, 1, 2], 'c']);
     expect(seated(play(d, [0, 0, 0, 0, 0, 0, 0]), ['a', 'c'])).toBeNull();
+  });
+
+  test('the time to aim is only seen in its last ten seconds, and does not go below nothing', () => {
+    expect([0, 12, 19.9, 20, 29.2, AIMS, AIMS + 5].map(clockOf)).toEqual([null, null, null, 10, 1, 0, 0]);
   });
 
   test('no two tries of a room have the same number', () => {

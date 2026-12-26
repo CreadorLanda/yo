@@ -138,6 +138,8 @@ func (s *Service) Home(ctx context.Context, user uuid.UUID) (Home, error) {
 	if err != nil {
 		return Home{}, err
 	}
+	// Somebody at a version under test is nobody else's news, and there is nothing to do about it here.
+	cards = slices.DeleteFunc(cards, func(c Card) bool { return c.Can == CanTesting })
 	h := Home{Tables: cards, Settings: settings}
 	if h.Current, h.currentWeb, err = s.repo.ReturnTo(ctx, user); err != nil {
 		return Home{}, err

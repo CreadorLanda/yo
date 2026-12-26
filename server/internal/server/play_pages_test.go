@@ -138,6 +138,7 @@ func TestATableForAVersionUnderTest(t *testing.T) {
 	chat := w.chat("group", ana.person, bia, caio, dina)
 	w.chat("direct", ana.person, bia)
 	w.chat("direct", ana.person, caio)
+	w.chat("direct", bia, caio)
 	id := newID("corrida")
 	first := ana.send("beta", aGame(id, "0.1.0", nil))
 	build := first.Version.Build.String()
@@ -150,8 +151,8 @@ func TestATableForAVersionUnderTest(t *testing.T) {
 
 	meet := "/api/play/chats/" + chat.String() + "?web=1"
 	game := map[string]string{"game": "web:" + id, "build": build}
-	// It is not in the gallery, so without saying which version there is none. Whoever was only invited is not in yet.
-	bia.call("POST", meet, map[string]string{"game": "web:" + id}).says(400, "unknown_game")
+	// It is not in the gallery, so without saying which version there is none for whoever does not test it. Whoever was only invited is not in yet.
+	dina.call("POST", meet, map[string]string{"game": "web:" + id}).says(400, "unknown_game")
 	for _, who := range []person{caio, dina} {
 		who.call("POST", meet, game).says(403, "test_only")
 		who.call("POST", "/api/play/tables", game).says(403, "test_only")
@@ -202,12 +203,28 @@ func TestATableForAVersionUnderTest(t *testing.T) {
 		who.call("GET", table+"/wire", nil).says(404, "not_at_table")
 		who.call("GET", "/api/creations/"+id+"?build="+build, nil).says(404, "not_found")
 	}
+	// On the home page of a friend it is there for whoever may run it, and nobody else hears of it.
+	shown := func(p person) int {
+		t.Helper()
+		var home struct {
+			Tables []struct{ ID uuid.UUID }
+		}
+		p.call("GET", "/api/play/home?web=1", nil).is(200).into(&home)
+		return len(home.Tables)
+	}
+	bia.call("PATCH", table, map[string]string{"access": "ask"}).is(204)
+	if n := shown(caio); n != 0 {
+		t.Fatalf("somebody who is not in the test has %d tables at home", n)
+	}
 	// Nobody is called to a door that will not open for them.
 	ana.person.call("POST", table+"/invite", map[string]any{"user_ids": []uuid.UUID{caio.id}}).says(403, "test_only")
 	if n := w.one(`SELECT COUNT(*) FROM activity_items WHERE user_id = $1 AND kind = 'game_invite'`, caio.id); n != 0 {
 		t.Fatalf("they were called %d times", n)
 	}
 	caio.call("POST", "/api/testing/"+id+"/accept", nil).is(204)
+	if n := shown(caio); n != 1 {
+		t.Fatalf("in the test, there are %d at home", n)
+	}
 	if got := door(caio); got != "join" {
 		t.Fatalf("in the test, and at the door: %s", got)
 	}

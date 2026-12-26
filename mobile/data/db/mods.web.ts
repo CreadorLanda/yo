@@ -14,13 +14,13 @@ export async function saveKept(account: string, id: string, key: string, json: s
 
 export const dropKept = async (account: string, id: string): Promise<void> => localStorage.removeItem(`${PREFIX}kept:${account}:${id}`);
 
-export const listShared = async (account: string, chatId: string): Promise<SharedRow[]> => read(`shared:${account}:${chatId}`, []);
+type Log = { rows: SharedRow[]; mark: string | null };
+export const listShared = async (account: string, chatId: string): Promise<Log> => read(`shared:${account}:${chatId}`, { rows: [], mark: null });
 
-export async function saveShared(account: string, chatId: string, rows: readonly SharedRow[], most: number, letters: number): Promise<void> {
-  const all = new Map((await listShared(account, chatId)).map((r) => [r.seq, r]));
+export async function saveShared(account: string, chatId: string, rows: readonly SharedRow[], from: number, mark: string): Promise<void> {
+  const all = new Map((await listShared(account, chatId)).rows.map((r) => [r.seq, r]));
   for (const r of rows) all.set(r.seq, r);
-  let much = 0;
-  write(`shared:${account}:${chatId}`, [...all.values()].sort((a, b) => b.seq - a.seq).slice(0, most).filter((r) => (much += r.json.length) <= letters).reverse());
+  write(`shared:${account}:${chatId}`, { rows: [...all.values()].filter((r) => r.seq >= from).sort((a, b) => a.seq - b.seq), mark });
 }
 
 export const readState = async (account: string, chatId: string, id: string): Promise<{ upto: number; json: string } | null> => read(`state:${account}:${chatId}:${id}`, null);
@@ -35,7 +35,7 @@ export async function dropMod(account: string, id: string): Promise<void> {
   await dropKept(account, id);
   for (const key of Object.keys(localStorage)) {
     if (key.startsWith(`${PREFIX}state:${account}:`) && key.endsWith(`:${id}`)) localStorage.removeItem(key);
-    else if (key.startsWith(`${PREFIX}shared:${account}:`) && read<SharedRow[]>(key.slice(PREFIX.length), []).some((r) => r.id === id)) localStorage.removeItem(key);
+    else if (key.startsWith(`${PREFIX}shared:${account}:`) && read<Log>(key.slice(PREFIX.length), { rows: [], mark: null }).rows.some((r) => r.id === id)) localStorage.removeItem(key);
   }
 }
 

@@ -116,9 +116,10 @@ export function useStageTable({ game, chat, send, enter, onVersion }: {
       w.whom = done;
     });
   });
+  const sayAlone = () => showToast(t('webgames.dev_alone'), 'info');
   const alone = async (): Promise<boolean> => {
     startWebTable(await openWebTable({ id: game.id, build: game.build, access: 'friends' }), { opened: true });
-    if (!told.current) showToast(t('webgames.dev_alone'), 'info');
+    if (!told.current) sayAlone();
     told.current = true;
     return true;
   };
@@ -132,6 +133,10 @@ export function useStageTable({ game, chat, send, enter, onVersion }: {
       new Promise<boolean>((done) => {
         waiting.current.invited = { yes: false, done };
       });
+    if (table?.web.channel === 'dev') {
+      sayAlone();
+      return Promise.resolve(false);
+    }
     if (table) {
       setSheet('invite');
       return ask();
@@ -321,8 +326,9 @@ export function useStageTable({ game, chat, send, enter, onVersion }: {
               onClose={() => setSheet((s) => (s === 'people' ? null : s))}
               onGone={gone}
               onInvite={() => {
-                then.current = 'invite';
                 setSheet(null);
+                if (table.web.channel === 'dev') return sayAlone();
+                then.current = 'invite';
               }}
               onLeave={() => {
                 setSheet(null);

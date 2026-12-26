@@ -5,6 +5,7 @@ import { useWindowDimensions } from 'react-native';
 import type { FrameHandle } from '@/components/web-games/frame-props';
 import { ApiError } from '@/data/api/client';
 import { ask, may, setGrant, shownTo } from '@/data/creations/grants';
+import { showToast } from '@/data/toast-store';
 import { gameInRoom } from '@/data/web-games/at-table';
 import { readScores, submitScore } from '@/data/web-games/boards';
 import { capsOf, gameBridge, restAfter, type Heard, type Hello } from '@/data/web-games/bridge';
@@ -15,7 +16,7 @@ import { openBox, type Opened } from '@/data/web-games/store';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import { useTheme } from '@/hooks/use-theme';
-import { getLocale } from '@/i18n';
+import { getLocale, t } from '@/i18n';
 
 /**
  * `away`: its page could not be fetched. `late`: its first picture never came.
@@ -130,6 +131,7 @@ export function useGameLine({ game, opened, insets, stopped, chatId, canSend, ot
   const refused = useRef({ times: 0, until: 0 });
 
   const caps = capsOf(game, { send: canSend, rooms: !!others });
+  const quietUntil = useRef(0);
   const room = useRef<ReturnType<typeof gameInRoom>>(null);
   useEffect(() => {
     const it = gameInRoom((events) => frame.current?.say({ room: events }));
@@ -149,6 +151,12 @@ export function useGameLine({ game, opened, insets, stopped, chatId, canSend, ot
       case 'join':
         // Whoever came in by a table where somebody waits has said yes to it with that very touch.
         if (others!.waiting && may(game.id, 'rooms') !== 'yes') setGrant(game.id, 'rooms', true);
+        if (may(game.id, 'rooms') === 'no') {
+          // They said no before, and now touch the button of the game: it has to say why nothing comes. A game may ask in every frame.
+          if (Date.now() > quietUntil.current) showToast(t('webgames.rooms_off', { name: game.name }), 'info');
+          quietUntil.current = Date.now() + 4000;
+          return false;
+        }
         if (!(await ask(game.id, 'rooms')) || !(await others!.join())) return false;
         room.current?.join();
         return true;

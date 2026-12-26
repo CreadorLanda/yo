@@ -7,12 +7,13 @@ import { WebGameStage } from '@/components/web-games/stage';
 import { PlayColors } from '@/constants/theme';
 import { getWebTableCard } from '@/data/api/play';
 import { haveCreation, sayCannot } from '@/data/creations/flow';
-import { changeInstalled, useInstalled } from '@/data/creations/installed';
+import { changeInstalled, installed, useInstalled } from '@/data/creations/installed';
 import { isHouse } from '@/data/creations/model';
 import { useStop } from '@/data/creations/running';
 import { useTestTools } from '@/hooks/use-test-tools';
 import { useWatchedGame } from '@/hooks/use-watched-game';
 import { holdOpen, lookForUpdate } from '@/data/creations/updates';
+import { appAlert } from '@/data/dialog-store';
 import { useGameBridge } from '@/data/game-bridge';
 import { showToast } from '@/data/toast-store';
 import { loadWebGames, openedWith, useWebGames, webGame } from '@/data/web-games/store';
@@ -62,12 +63,13 @@ export default function WebGameScreen() {
     return holdOpen(id);
   }, [ours, id]);
   const stop = useStop(id);
-  const why = !stop ? null : stop.why === 'ended' || stop.why === 'tests' ? 'expired' : stop.why;
+  const why = stop?.why === 'ended' ? 'expired' : (stop?.why ?? null);
   const reason = stop?.why === 'off' ? stop.reason : undefined;
-  const name = game?.name ?? id;
+  const name = game?.name ?? installed(id)?.name ?? id;
   useEffect(() => {
     if (!why) return;
-    sayCannot(name, why, reason);
+    if (why === 'tests') appAlert(t('creations.state_tests'), t('creations.stop_tests'));
+    else sayCannot(name, why, reason);
     setCloses(true);
   }, [why, reason, name]);
   // Taken away while it is open: its test is over, or it was removed or blocked.

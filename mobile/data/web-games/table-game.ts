@@ -4,6 +4,7 @@ import { getBaseUrl } from '@/data/api/client';
 import { getCreation } from '@/data/api/creations';
 import { getTesting } from '@/data/api/testing';
 import type { WebOfTable } from '@/data/api/play';
+import { allowTests, devMode } from '@/data/creations/dev-mode';
 import { bringCreation, haveCreation, sayCannot } from '@/data/creations/flow';
 import { examine, versionOf } from '@/data/creations/install';
 import { installed } from '@/data/creations/installed';
@@ -42,6 +43,23 @@ export async function sayTestOnly({ id, name, by = '', channel }: WebOfTable): P
   );
 }
 
+/** What is under test runs only where tests are on. Whoever turned them off, or makes the game and never tested one, is asked and not told that something is over. */
+const testsOn = (): Promise<boolean> =>
+  devMode().tests
+    ? Promise.resolve(true)
+    : new Promise((done) => {
+        appAlert(t('creations.state_tests'), t('creations.stop_tests'), [
+          { text: t('webgames.not_now'), style: 'cancel', onPress: () => done(false) },
+          {
+            text: t('creations.tests_on'),
+            onPress: () => {
+              allowTests(true);
+              done(true);
+            },
+          },
+        ]);
+      });
+
 const bring = async (c: Creation): Promise<WebGame | null> => {
   const it = await bringCreation(c, ['beta']);
   return it && gameOf(it);
@@ -65,7 +83,7 @@ export async function gameOfTable(web: WebOfTable): Promise<WebGame | null> {
   }
   const held = holdAccount();
   const it = installed(id) ?? (channel === 'public' ? await haveCreation(id, name) : null);
-  if (it?.build === build) return gameOf(it);
+  if (it?.build === build) return it.channel !== 'beta' || (await testsOn()) ? gameOf(it) : null;
   if (!it && channel === 'public') return null;
   // From a computer there is only what is open on this very phone.
   const c = channel === 'dev' ? null : readCreation(await getCreation(id, build).catch(() => null), getBaseUrl());
@@ -74,6 +92,7 @@ export async function gameOfTable(web: WebOfTable): Promise<WebGame | null> {
     await sayTestOnly(web);
     return null;
   }
+  if (channel === 'beta' && !(await testsOn())) return null;
   if (c && !it) return bring(c);
   const seen = c && (await examine(c, [channel]));
   if (held.aborted) return null;

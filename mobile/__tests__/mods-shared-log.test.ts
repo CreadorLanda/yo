@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { beginning, readShared, sharedLog, told as toldTo, unanswered, writeAsk, writeShared, writeStates, type LogDoors, type Opened, type Sealed } from '@/data/mods/shared-log';
+import { beginning, readShared, sharedLog, told as toldTo, unanswered, writeAsk, writeShared, writeStates, type LogDoors, type Mark, type Opened, type Sealed } from '@/data/mods/shared-log';
 
 const entry = (k: string) => ({ n: 'votes', a: 'vote', x: [k], k });
 const settle = async () => {
@@ -28,7 +28,7 @@ let clock = 2000;
 function phone(s: ReturnType<typeof server>, more: Partial<LogDoors> = {}) {
   const told: Opened[] = [];
   const again: Opened[] = [];
-  const disk: Opened[] = [];
+  const disk = { list: [] as Opened[], mark: null as Mark | null };
   const log = sharedLog(
     {
       after: async (seq) => ({ entries: s.rows.filter((r) => r.seq > seq && r.seq >= s.first).slice(0, 200), first: s.first }),
@@ -38,13 +38,11 @@ function phone(s: ReturnType<typeof server>, more: Partial<LogDoors> = {}) {
       },
       seal: async (text) => `sealed:${text}`,
       open: async (it) => (it.body.startsWith('sealed:') ? it.body.slice(7) : null),
-      kept: async () => disk.slice(),
-      keep: (list) => {
-        for (const it of list) {
-          const at = disk.findIndex((d) => d.seq === it.seq);
-          if (at < 0) disk.push(it);
-          else disk[at] = it;
-        }
+      kept: async () => structuredClone(disk),
+      keep: (list, from, mark) => {
+        const all = new Map([...disk.list, ...list].map((it) => [it.seq, it]));
+        disk.list = [...all.values()].filter((it) => it.seq >= from);
+        disk.mark = mark;
       },
       later: () => {},
       ...more,
@@ -105,7 +103,7 @@ test('one that says nothing, at the beginning or in the middle, does not make a 
   const one = phone(s);
   await one.log.sync();
   expect(one.log.begins()).toBe(1);
-  const two = phone(s, { kept: async () => one.disk });
+  const two = phone(s, { kept: async () => structuredClone(one.disk) });
   await two.log.sync();
   expect(two.log.begins()).toBe(1);
   s.first = 2;
@@ -126,7 +124,7 @@ test('one whose key comes a moment later is opened then, and what came after it 
   expect(one.told.map((t) => t.seq)).toEqual([1, 3]);
   expect(one.log.begins()).toBe(1);
   // The app was closed meanwhile: it is still known on the disk.
-  const two = phone(s, { ...doors, kept: async () => one.disk });
+  const two = phone(s, { ...doors, kept: async () => structuredClone(one.disk) });
   await two.log.sync();
   expect(two.again).toEqual([]);
   key = true;
@@ -157,7 +155,7 @@ test('the disk has it the next time, and only the new ones are fetched', async (
   await one.log.sync();
   s.put(writeShared('mod', entry('b')));
   const asked: number[] = [];
-  const two = phone(s, { kept: async () => one.disk, after: async (seq) => (asked.push(seq), { entries: s.rows.filter((r) => r.seq > seq), first: 1 }) });
+  const two = phone(s, { kept: async () => structuredClone(one.disk), after: async (seq) => (asked.push(seq), { entries: s.rows.filter((r) => r.seq > seq), first: 1 }) });
   await two.log.sync();
   expect(asked[0]).toBe(1);
   expect(two.told.map((t) => t.entry?.k)).toEqual(['b']);
@@ -184,20 +182,26 @@ test('a mod begins from what this phone worked out, and a picture is only an ans
   expect(beginning(list, picture(2, 'mine'), (u) => u.toUpperCase())).toEqual([{ ...entry('c'), seq: 4, at: 4, by: 'YARA' }]);
   // What somebody did themselves goes too, for the mod to know that it arrived.
   expect(beginning(list, picture(2, 'mine'), String, 'yara').map((x) => x.seq)).toEqual([1, 2, 4]);
-  expect(toldTo(list, 'yara', 4)).toEqual(picture(4, 'first'));
-  expect(toldTo(list, 'yara', 5)).toBeNull();
-  expect(toldTo(list, 'kiala', 0)).toBeNull();
-  expect(unanswered(list, 'me')).toBe(0);
-  expect(unanswered(list.slice(0, 5), 'me')).toBe(5);
-  expect(unanswered(list.slice(0, 5), 'yara')).toBe(0);
+  expect(toldTo(list, 'yara', 4, false)).toEqual(picture(4, 'first'));
+  expect(toldTo(list, 'yara', 5, false)).toBeNull();
+  expect(toldTo(list, 'kiala', 0, false)).toBeNull();
+  expect(unanswered(list, false)).toBe(0);
+  // Also to whoever asked: they may have an old phone beside the new one.
+  expect(unanswered(list.slice(0, 5), false)).toBe(5);
+  // The best that somebody had is enough for whoever has no more, and not for whoever has it all.
+  const best = [...list.slice(0, 5), at(6, { states: { ...picture(4, 'best'), partial: true } })];
+  expect([unanswered(best, true), unanswered(best, false)]).toEqual([0, 5]);
+  expect([toldTo(best, 'yara', 4, true)?.states.votes, toldTo(best, 'yara', 4, false)]).toEqual(['best', null]);
+  // One that knows nothing of when it was asked is no answer.
+  expect(unanswered([...list.slice(0, 5), at(6, { states: picture(3, 'old') })], true)).toBe(5);
 });
 
 test('what another phone wrote is read, or it is nothing', () => {
   const it = { seq: 9, sender: 's', at: 1 };
   expect(readShared(writeShared('m', entry('k')), it)?.entry).toEqual(entry('k'));
   expect(readShared(writeAsk('m'), it)?.asks).toBe(true);
-  expect(readShared(writeStates('m', 8, { a: 1 }), it)?.states).toEqual({ upto: 8, states: { a: 1 } });
+  expect(readShared(writeStates('m', { upto: 8, states: { a: 1 } }), it)?.states).toEqual({ upto: 8, states: { a: 1 } });
   // A picture of what has not happened yet.
-  expect(readShared(writeStates('m', 9, { a: 1 }), it)).toBeNull();
+  expect(readShared(writeStates('m', { upto: 9, states: { a: 1 } }), it)).toBeNull();
   for (const bad of [null, '', '[]', '{}', '{"m":1}', '{"m":"m","n":"a","a":"b","x":{},"k":"k"}', `{"m":"${'x'.repeat(65)}","ask":true}`]) expect(readShared(bad, it)).toBeNull();
 });

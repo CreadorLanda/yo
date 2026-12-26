@@ -79,6 +79,9 @@ button:focus-visible{outline:3px solid var(--paper);outline-offset:3px}
 .side u.new{animation:pip .5s var(--pop) both}
 @keyframes pip{from{transform:rotate(45deg) scale(2.6)}}
 .side strong{font-size:26px;line-height:30px;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums;min-width:1.1ch;text-align:center}
+#clock{position:fixed;left:50%;top:calc(var(--t) + 72px);width:52px;height:52px;margin-left:-26px;border-radius:50%;display:grid;place-items:center;background:rgb(var(--ink-rgb)/82%);font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.03em;pointer-events:none;opacity:0;transform:scale(.7);transition:opacity .25s,transform .4s var(--pop)}
+#clock.on{opacity:1;transform:none}
+#clock.last{background:var(--accent);color:var(--ink)}
 #turn{position:fixed;left:50%;top:calc(var(--t) + 72px);width:max-content;max-width:88vw;padding:10px 20px;border-radius:999px;background:rgb(var(--ink-rgb)/82%);font-size:17px;line-height:22px;font-weight:700;opacity:0;transform:translate(-50%,-12px);transition:opacity .3s,transform .5s var(--pop);pointer-events:none}
 #turn.on{opacity:1;transform:translate(-50%,0)}
 [data-room]:not([data-duel]) #turn{top:auto;bottom:calc(var(--b) + 18px);font-size:15px}
@@ -148,6 +151,7 @@ button:focus-visible{outline:3px solid var(--paper);outline-offset:3px}
 <button id="with"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="8.5" cy="8" r="3.4"/><path d="M2.5 19.5c.4-3.6 2.7-5.6 6-5.6s5.6 2 6 5.6"/><path d="M15.5 4.9a3.4 3.4 0 0 1 0 6.2M18 14.5c2 .8 3.2 2.5 3.5 5"/></svg><span id="withit"></span></button>
 <div id="duel" role="group"><div class="side"></div><div class="side"></div></div>
 <p id="turn" role="status"></p>
+<p id="clock" role="timer"></p>
 <section id="over" inert><p id="won"></p><p id="place"></p><div id="paths"><button id="alone"></button><button id="rematch"></button></div></section>
 <section id="list" inert><div id="bar"><p id="plays"></p><button id="close"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m4 4 12 12M16 4 4 16"/></svg></button></div><ul id="grid"></ul></section>
 <div id="stop"><p id="paused"></p><p id="goon"></p></div>

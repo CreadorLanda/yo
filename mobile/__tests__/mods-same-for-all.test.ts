@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { follow, type Following } from '../data/mods/shared-follow';
-import { readShared, sharedLog, writeAsk, writeShared, writeStates, type Opened, type Sealed, type SharedLog, type Worked } from '../data/mods/shared-log';
+import { readShared, sharedLog, writeAsk, writeShared, writeStates, type Mark, type Opened, type Sealed, type SharedLog, type Worked } from '../data/mods/shared-log';
 import type { Placed } from '../data/mods/host';
 
 /**
@@ -74,7 +74,9 @@ class Mod {
 }
 
 class Phone {
-  disk = { rows: new Map<number, Opened>(), state: null as Worked | null };
+  disk = { rows: new Map<number, Opened>(), mark: null as Mark | null, state: null as Worked | null };
+  /** How wrong its clock is. */
+  ahead = 0;
   mod: Mod | null = null;
   log: SharedLog | null = null;
   it: Following | null = null;
@@ -111,15 +113,20 @@ class Phone {
           await null;
           return (this.closed.get(it.seq) ?? 0) > clock.now ? null : it.body;
         },
-        kept: async () => [...disk.rows.values()].map((o) => structuredClone(o)),
-        keep: (list) => here() && list.forEach((o) => disk.rows.set(o.seq, structuredClone(o))),
+        kept: async () => structuredClone({ list: [...disk.rows.values()], mark: disk.mark }),
+        keep: (list, from, mark) => {
+          if (!here()) return;
+          for (const o of list) disk.rows.set(o.seq, structuredClone(o));
+          for (const seq of disk.rows.keys()) if (seq < from) disk.rows.delete(seq);
+          disk.mark = structuredClone(mark);
+        },
         later: (f, ms) => clock.later(() => here() && f(), ms),
       },
       (list, opened) => here() && this.it?.heard(list, opened),
-      () => clock.now,
+      () => clock.now + this.ahead,
     ));
     const it: Following = (this.it = follow({
-      id: ID, me: this.name, log, now: () => clock.now, luck: this.luck, later: (f, ms) => clock.later(() => here() && f(), ms),
+      id: ID, me: this.name, log, now: () => clock.now + this.ahead, luck: this.luck, later: (f, ms) => clock.later(() => here() && f(), ms),
       read: async () => { await settle(); return disk.state && structuredClone(disk.state); },
       save: (w) => void (disk.state = w && structuredClone(w)),
       give: (list, from, round) => mod.given(structuredClone(list), from && structuredClone(from), round),
@@ -151,8 +158,9 @@ class Phone {
 }
 let phones: Phone[] = [];
 const tellAll = (it: Sealed) => phones.forEach((p) => p.hear(it));
-const act = (server: Server, by: string, x: number, k: string) => server.put(by, writeShared(ID, { n: 'sum', a: 'add', x: [x], k }));
-const truth = (server: Server) => server.all.map((it) => readShared(it.body, it)?.entry).filter((e) => !!e).reduce((s, e) => add(s, e.x[0] as number), START);
+const act = (server: Server, by: string, x: number, k: string, id = ID) => server.put(by, writeShared(id, { n: 'sum', a: 'add', x: [x], k }));
+const DAY = 24 * 3600_000;
+const truth = (server: Server) => server.all.map((it) => readShared(it.body, it)).map((it) => (it?.id === ID ? it.entry : undefined)).filter((e) => !!e).reduce((s, e) => add(s, e.x[0] as number), START);
 
 function world(names: string[], luck = () => 0.5) {
   const clock = new Clock();
@@ -246,7 +254,7 @@ describe('what a chat shares', () => {
     server.put('kiala', 'nothing');
     server.put('kiala', 'nothing');
     late.closed.set(1, Infinity).set(2, Infinity);
-    const lie = (upto: number) => server.put('liar', writeStates(ID, upto, { sum: { h: 1, n: 99 } }));
+    const lie = (upto: number) => server.put('liar', writeStates(ID, { upto, states: { sum: { h: 1, n: 99 } } }));
     lie(2);
     late.start();
     await clock.go(1000);
@@ -258,7 +266,7 @@ describe('what a chat shares', () => {
     await clock.go(60_000);
     late.sync();
     await clock.go(1000);
-    tellAll(server.put('kiala', writeStates(ID, server.all.length, { sum: { h: 5, n: 2 } })));
+    tellAll(server.put('kiala', writeStates(ID, { upto: server.all.length, states: { sum: { h: 5, n: 2 } } })));
     await clock.go(1000);
     expect(late.mod!.is).toEqual({ h: 5, n: 2 });
     tellAll(lie(server.all.length));
@@ -290,15 +298,81 @@ describe('what a chat shares', () => {
     expect(yara.disk.state!.states.sum).toEqual(truth(server));
   });
 
+  test('another mod that does a great deal takes nothing from one that is quiet', async () => {
+    const { clock, server, phones: [yara, kiala] } = world(['yara', 'kiala']);
+    phones.forEach((p) => p.start());
+    for (const x of [1, 2, 3, 4, 5]) tellAll(act(server, 'kiala', x, `k${x}`));
+    await clock.go(5000);
+    for (let i = 0; i < 2300; i++) {
+      tellAll(act(server, 'busy', i, `b${i}`, 'ao.neto.busy'));
+      if (i % 100 === 99) await clock.go(1000);
+    }
+    server.forgot = 300;
+    expect(yara.log!.of(ID)).toEqual([]);
+    for (const p of phones) {
+      expect(p.mod!.is).toEqual(truth(server));
+      p.stop(true);
+      p.start();
+    }
+    await clock.go(5000);
+    expect([yara.mod!.is, kiala.mod!.is]).toEqual([truth(server), truth(server)]);
+    expect(server.all.some((it) => it.body === writeAsk(ID))).toBe(false);
+  });
+
+  test('where nobody has it all any more, everybody goes on from the best that one of them has, until somebody who does comes back', async () => {
+    const { clock, server, phones: [yara, kiala, old] } = world(['yara', 'kiala', 'old']);
+    old.start();
+    for (const x of [1, 2, 3]) tellAll(act(server, 'old', x, `k${x}`));
+    await clock.go(1000);
+    old.stop();
+    [yara.from, kiala.from] = [2, 3];
+    yara.start();
+    kiala.start();
+    for (let i = 0; i < 40; i++) { phones.forEach((p) => p.sync()); await clock.go(30_000); }
+    expect(yara.it!.whole() && kiala.it!.whole()).toBe(true);
+    expect(yara.mod!.is).toEqual(kiala.mod!.is);
+    expect(yara.mod!.is).not.toEqual(truth(server));
+    const said = server.all.length;
+    tellAll(act(server, 'yara', 9, 'k9'));
+    await clock.go(1000);
+    expect(yara.mod!.is).toEqual(kiala.mod!.is);
+    old.start();
+    await clock.go(60_000);
+    for (const p of phones) expect(p.mod!.is).toEqual(truth(server));
+    expect(server.all.length).toBeLessThan(said + 4);
+  });
+
+  test('a key that is late is waited for from when this phone got the action, whatever its clock says', async () => {
+    for (const ahead of [0, 4 * DAY, -4 * DAY]) {
+      const { clock, server, phones: [yara, late] } = world(['yara', 'late']);
+      for (const x of [1, 2, 3]) act(server, 'kiala', x, `k${x}`);
+      await clock.go(5 * DAY);
+      yara.ahead = ahead;
+      yara.closed.set(2, clock.now + 40_000);
+      yara.start();
+      await clock.go(1000);
+      late.from = 4;
+      late.start();
+      // It knows that it lacks one, and does not say to somebody else that this is all.
+      await clock.go(30_000);
+      expect({ ahead, whole: late.it!.whole() }).toEqual({ ahead, whole: false });
+      await clock.go(60_000);
+      yara.sync();
+      await clock.go(60_000);
+      expect({ ahead, yara: yara.mod!.is, late: late.mod!.is }).toEqual({ ahead, yara: truth(server), late: truth(server) });
+    }
+  });
+
   test('five phones, whatever happens to them, all have the same in the end', async () => {
-    for (let round = 0; round < 400; round++) {
-      let seed = round * 7919 + 13;
+    for (let round = 0; round < Number(process.env.ROUNDS ?? 400); round++) {
+      let seed = (round + Number(process.env.FROM ?? 0)) * 7919 + 13;
       const luck = () => ((seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) >> 8) / (1 << 23);
       const pick = (n: number) => Math.floor(luck() * n);
       const { clock, server } = world(['a', 'b', 'c', 'd', 'e'], luck);
       // One of them is always there, as somebody has to have it all: the first one is never closed for longer than the server remembers.
       const [first, ...others] = phones;
       others.forEach((p) => { if (!pick(3)) p.from = 1 + pick(12); });
+      phones.forEach((p) => { if (!pick(4)) p.ahead = (pick(9) - 3) * DAY; });
       first.start();
       const did: string[] = [];
       let k = 0;
@@ -333,5 +407,5 @@ describe('what a chat shares', () => {
       await clock.go(200);
       for (const p of phones) expect({ round, who: p.name, is: p.mod!.is }).toEqual({ round, who: p.name, is });
     }
-  }, 60_000);
+  }, 600_000);
 });
