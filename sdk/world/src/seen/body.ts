@@ -118,6 +118,8 @@ type Wear = {
   bones: Bones;
   /** Arms hang beside the body only now and then, so they do not make it dark. */
   free?: boolean;
+  /** Hair that no hat reaches: it stays as it is. */
+  below?: boolean;
   /** Known already: nobody has to look at the sky from there. */
   open?: number;
 };
@@ -231,7 +233,7 @@ function shell(from: number, to: number, off: (y: number, u: number) => number, 
     return [y, w + o, d + o, f];
   };
   rows.push(at(from + 0.012, off(from, 0) - 0.016), at(from, off(from, 0) - 0.004));
-  for (const y of sharp(Array.from({ length: steps + 1 }, (_, k) => lerp(from + 0.008, to, k / steps)), lines)) rows.push(at(y, off(y, (y - from) / (to - from))));
+  for (const y of sharp(Array.from({ length: steps + 1 }, (_, k) => lerp(from + 0.008, to, k / steps)), lines.filter((y) => y > from + 0.01))) rows.push(at(y, off(y, (y - from) / (to - from))));
   rows.push(at(to + 0.004, off(to, 1) - 0.006), at(to - 0.012, off(to, 1) - 0.012));
   return rings(rows, sides);
 }
@@ -426,7 +428,8 @@ class Tailor {
   }
   /** Hair gives way to a hat: `k` is 1 where the hat is, and goes down to -1 where it has nothing to do with the hair. */
   press(from: number, k: (p: V3) => number, out: number) {
-    for (const { shape } of this.all.slice(from))
+    for (const { shape, wear } of this.all.slice(from)) {
+      if (wear.below) continue;
       shape.each((x, y, z) => {
         const m = k([x, y, z]);
         if (m <= -1) return [x, y, z];
@@ -438,6 +441,7 @@ class Tailor {
         if (now <= most) return [x, y, z];
         return skull(dx / l, dy / l, dz / l, most);
       });
+    }
   }
   get size() {
     return this.all.length;
@@ -571,6 +575,7 @@ function head(t: Tailor, look: PersonLook, c: Colors) {
   wear(t, look, c, high, from);
 }
 
+const HATS = new Set([1, 2, 3, 4, 14]);
 /** How far the hair stands off the head: over it, and at its sides. For what is put on it. */
 type High = { top: number; side: number };
 
@@ -582,6 +587,8 @@ function hair(t: Tailor, look: PersonLook, c: Colors): High {
   const kind = (of: number) => ({ is: IS.hair, of });
   const sheen = ([x, y, z]: V3): readonly [number, number] => [atan2(x, z) * 0.2, y];
   const sides = t.n(26, 14);
+  /** With a hat on, what stands up is tied lower, where the hat does not reach. */
+  const covered = HATS.has(look.wear);
   const plain = (thick: number, of: number = HAIR.curl) => t.add(cap(() => thick, sides, t.n(7, 4)), { color: lit(), ...kind(of), bones: H, uv: sheen, turn: TURN * 0.2 });
   const soft =
     (bone: number, from: V3, reach: number): Bones =>
@@ -654,26 +661,28 @@ function hair(t: Tailor, look: PersonLook, c: Colors): High {
     case 5: {
       plain(0.012);
       for (const s of [-1, 1]) {
-        const at = around(s * 112, 47, 0.075);
-        const root = around(s * 112, 47, 0.012);
-        t.add(hoop(0.042, 0.013, t.n(12, 7), t.n(5, 4)).from(root, at), { color: c.main, is: IS.cloth, bones: H });
+        const [az, el] = covered ? [122, -14] : [112, 47];
+        const at = around(s * az, el, 0.075);
+        const root = around(s * az, el, 0.012);
+        t.add(hoop(0.042, 0.013, t.n(12, 7), t.n(5, 4)).from(root, at), { color: c.main, is: IS.cloth, bones: H, below: covered });
         t.add(
           ball(0.098, t.n(5, 2)).rough(0.016, 0.05, 3).at(...at),
-          { color: ([, y]) => tone(h, lerp(-0.02, 0.03, smooth(at[1] - 0.08, at[1] + 0.09, y))), ...kind(HAIR.curl), bones: soft(s > 0 ? BONE.hairLeft : BONE.hairRight, root, 0.2), uv: sheen, turn: TURN * 0.2 },
+          { color: ([, y]) => tone(h, lerp(-0.02, 0.03, smooth(at[1] - 0.08, at[1] + 0.09, y))), ...kind(HAIR.curl), bones: soft(s > 0 ? BONE.hairLeft : BONE.hairRight, root, 0.2), uv: sheen, turn: TURN * 0.2, below: covered },
         );
       }
       return { top: 0.014, side: 0.014 };
     }
     case 6: {
       plain(0.011, HAIR.sleek);
-      const [root, at] = [around(180, 74, 0.01), around(180, 80, 0.085)];
-      t.add(hoop(0.055, 0.015, t.n(14, 8), t.n(6, 4)).from(root, at), { color: c.other, is: IS.cloth, bones: H });
+      const [root, at] = covered ? [around(180, -18, 0.01), around(180, -22, 0.075)] : [around(180, 74, 0.01), around(180, 80, 0.085)];
+      t.add(hoop(0.055, 0.015, t.n(14, 8), t.n(6, 4)).from(root, at), { color: c.other, is: IS.cloth, bones: H, below: covered });
       t.add(ball([0.128, 0.112, 0.124], t.n(6, 3)).rough(0.02, 0.06, 8).at(at[0], at[1] + 0.03, at[2]), {
         color: ([, y]) => tone(h, lerp(-0.02, 0.035, smooth(at[1] - 0.06, at[1] + 0.14, y))),
         ...kind(HAIR.curl),
-        bones: soft(BONE.hairTop, root, 0.24),
+        bones: soft(covered ? BONE.hairBack : BONE.hairTop, root, 0.24),
         uv: sheen,
         turn: TURN * 0.2,
+        below: covered,
       });
       return { top: 0.02, side: 0.012 };
     }
@@ -732,6 +741,7 @@ function hair(t: Tailor, look: PersonLook, c: Colors): High {
     case 10: {
       plain(0.008);
       const spots: [number, number][] = [[0, 80], [0, 50], [62, 48], [-62, 48], [118, 50], [-118, 50], [180, 48], [90, 16], [-90, 16], [146, 12], [-146, 12]];
+      if (covered) spots.push([112, -12], [-112, -12], [142, -22], [-142, -22], [180, -22]);
       for (const [az, e] of spots) {
         const [a, b] = [around(az, e, 0.0), around(az, e, 0.058)];
         const knot = tube(
@@ -743,7 +753,7 @@ function hair(t: Tailor, look: PersonLook, c: Colors): High {
           (u) => 0.0155 * (1 - 0.3 * u),
           t.n(6, 4),
         ).from(a, b);
-        t.add(knot, { color: h, ...kind(HAIR.braid), bones: H, uv: sheen, turn: TURN * 0.2 });
+        t.add(knot, { color: h, ...kind(HAIR.braid), bones: H, uv: sheen, turn: TURN * 0.2, below: covered && e < 0 });
       }
       return { top: 0.05, side: 0.03 };
     }
@@ -781,6 +791,8 @@ function hair(t: Tailor, look: PersonLook, c: Colors): High {
         cap((az, v) => 0.026 + 0.05 * smooth(0.2, 0.8, v) + 0.007 * sin(v * 26 + az * 0.035), t.n(34, 16), t.n(13, 6), beginsAt(13)),
         { color: c.main, is: IS.print, of: PRINT.samakaka, bones: H, uv: ([x, y, z]) => [atan2(x, z) * 0.23 + y * 0.5, y], turn: TURN * 0.23 },
       );
+      // Its knot is on the forehead, where a hat or a crown would be.
+      if (covered || look.wear === 8 || look.wear === 16) return { top: 0.07, side: 0.03 };
       const at = around(12, 66, 0.095);
       t.add(ball([0.082, 0.06, 0.066], t.n(5, 2)).rough(0.03, 0.045, 6).at(...at), { color: c.main, is: IS.print, of: PRINT.samakaka, bones: H, uv: ([x, y, z]) => [x + z, y] });
       for (const s of [-1, 1]) {
@@ -919,9 +931,29 @@ function wear(t: Tailor, look: PersonLook, c: Colors, high: High, from: number) 
     t.press(from, ([x, y, z]) => {
       const az = (atan2(x, z) * 180) / PI;
       const e = (atan2(y - C, hypot(x, z)) * 180) / PI;
-      return clamp((e - line(az)) / 34 + 1, -1, 1);
+      // Big hair is soon as big as it is again.
+      return clamp((e - line(az)) / (high.side > 0.04 ? 17 : 34) + 1, -1, 1);
     }, 0.012);
     return line;
+  };
+  /** A band around the head, that draws the hair in where it is: above and below it the hair stands out again. */
+  const band = (line: (az: number) => number, half: number, out: number, wide: Wear, clear = 11) => {
+    t.press(from, ([x, y, z]) => 1 - abs((atan2(y - C, hypot(x, z)) * 180) / PI - line((atan2(x, z) * 180) / PI)) / (half + clear * (z > 0.05 ? 1 : 0.5)), out - 0.002);
+    const n = t.n(30, 16);
+    const p: number[] = [];
+    const i: number[] = [];
+    for (let k = 0; k < n; k++) {
+      const az = (k / n) * 360;
+      const [a, b] = [around(az, line(az) - half, out), around(az, line(az) + half, out)];
+      const l = hypot(a[0], a[2]) || 1;
+      const w = [a[0] / l, a[2] / l];
+      for (const [q, d] of [[a, -0.012], [a, 0.006], [b, 0.006], [b, -0.012]] as const) p.push(q[0] + w[0] * d, q[1], q[2] + w[1] * d);
+    }
+    for (let k = 0; k < n; k++) for (let s = 0; s < 3; s++) {
+      const [a, b] = [k * 4 + s, ((k + 1) % n) * 4 + s];
+      i.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+    t.add(new Shape(p, i), wide);
   };
   switch (look.wear) {
     case 1:
@@ -979,17 +1011,23 @@ function wear(t: Tailor, look: PersonLook, c: Colors, high: High, from: number) 
           ? ball([0.068, 0.05, 0.014], t.n(4, 2)).each((x, y, q) => [x, y * (y > 0 ? 0.86 : 1), q - x * x * 1.6])
           : hoop(0.06, 0.0085, t.n(20, 10), t.n(6, 4)).tip(90).each((x, y, q) => [x, y, q - x * x * 1.2]);
         t.add(g.turn(s * 15).at(s * ex, ey, z), hard(frame, sun ? 170 : 120));
-        const arm = tube(curve<V3>([[s * 0.142, ey + 0.012, 0.188], [s * 0.212, ey + 0.016, 0.1], [s * 0.232, ey + 0.014, 0.0], [s * 0.224, ey - 0.006, -0.05]], t.n(6, 3)), 0.0075, t.n(5, 4));
+        const arm = tube(curve<V3>([[s * 0.142, ey + 0.012, 0.188], [s * 0.212, ey + 0.016, 0.1], [s * 0.23, ey + 0.013, 0.0], [s * 0.214, ey - 0.012, -0.045], [s * 0.19, ey - 0.04, -0.07]], t.n(6, 3)), 0.0075, t.n(5, 4));
         t.add(arm, hard(frame, 120));
       }
       t.add(tube([[-0.03, ey + 0.006, 0.226], [0, ey + 0.014, 0.23], [0.03, ey + 0.006, 0.226]], 0.0075, t.n(5, 4)), hard(frame, 120));
       return;
     }
     case 7: {
-      const o = max(0.02, high.top * 0.8);
+      // Big hair gives way under the band and around the ears.
+      const big = [3, 4, 11, 16, 19].includes(look.hair);
+      const o = big ? min(0.075, high.top * 0.55) : max(0.02, high.top * 0.8);
+      if (big) {
+        t.press(from, ([, y, z]) => (y > C + 0.06 ? 1.5 - abs(z + 0.012) / 0.035 : -1), 0.022 + o);
+        t.press(from, ([, y, z]) => 1.6 - max(0, hypot(y - C + 0.015, z + 0.008) - 0.05) / 0.03, 0.016);
+      }
       const band = Array.from({ length: t.n(17, 9) }, (_, k): V3 => {
         const e = lerp(6, 174, k / (t.n(17, 9) - 1));
-        const q = around(90, e, 0.022 + o * sin((e * PI) / 180));
+        const q = around(90, e, (big ? 0.032 : 0.022) + o * sin((e * PI) / 180));
         return [q[0], q[1], -0.012];
       });
       t.add(tube(band, 0.015, t.n(6, 4), { flat: 1.5 }), hard(c.other, 110));
@@ -1016,7 +1054,7 @@ function wear(t: Tailor, look: PersonLook, c: Colors, high: High, from: number) 
           const [a, b] = [k * 7 + s, ((k + 1) % n) * 7 + s];
           i.push(a, b, a + 1, b, b + 1, a + 1);
         }
-      t.add(new Shape(p, i).tip(high.top > 0.05 ? 0 : -4), hard(gold, 225));
+      t.add(new Shape(p, i), hard(gold, 225));
       for (let k = 0; k < 6; k++) {
         const a = ((k + 0) / 6) * PI * 2;
         t.add(ball(0.0145, t.n(2, 1)).at(sin(a) * r * 1.1, y + 0.114, cos(a) * r * 1.1), hard(k % 2 ? c.main : c.other, 200));
@@ -1057,37 +1095,16 @@ function wear(t: Tailor, look: PersonLook, c: Colors, high: High, from: number) 
       }
       return;
     }
-    case 11: {
-      const line = (az: number) => lerp(12, 31, 0.5 + 0.5 * cos((az * PI) / 180));
-      // It draws the hair in where it is, and above and below it the hair stands out again.
-      t.press(from, ([x, y, z]) => 1 - abs((atan2(y - C, hypot(x, z)) * 180) / PI - line((atan2(x, z) * 180) / PI)) / 17, 0.012);
-      const at = (az: number, k: number) => around(az, line(az) + k, 0.014);
-      const n = t.n(30, 16);
-      const p: number[] = [];
-      const i: number[] = [];
-      for (let k = 0; k < n; k++) {
-        const az = (k / n) * 360;
-        const [a, b] = [at(az, -5), at(az, 7)];
-        const o = [a[0] - 0, 0, a[2] - 0];
-        const l = hypot(o[0], o[2]) || 1;
-        const w = [o[0] / l, o[2] / l];
-        for (const [q, d] of [[a, -0.012], [a, 0.006], [b, 0.006], [b, -0.012]] as const) p.push(q[0] + w[0] * d, q[1], q[2] + w[1] * d);
-      }
-      for (let k = 0; k < n; k++) for (let s = 0; s < 3; s++) {
-        const [a, b] = [k * 4 + s, ((k + 1) % n) * 4 + s];
-        i.push(a, b, a + 1, b, b + 1, a + 1);
-      }
-      t.add(new Shape(p, i), { ...cloth(c.main), is: IS.print, of: PRINT.zigzag });
+    case 11:
+      band((az) => lerp(13, 32, 0.5 + 0.5 * cos((az * PI) / 180)), 6, 0.014, { ...cloth(c.main), is: IS.print, of: PRINT.zigzag }, 14);
       return;
-    }
     case 12: {
-      const [y, z] = [C + 0.135, 0.176 + high.side * 0.3];
+      const [y, z] = [C + 0.15, 0.208];
       for (const s of [-1, 1]) {
         t.add(hoop(0.056, 0.015, t.n(18, 10), t.n(6, 4)).tip(66).turn(s * 18).at(s * 0.068, y, z), hard(c.main, 80));
         t.add(ball([0.054, 0.054, 0.014], t.n(4, 2)).tip(-24).turn(s * 18).at(s * 0.068, y, z), hard(lch(0.62, 0.09, 215), 200));
       }
-      const strap = Array.from({ length: t.n(18, 10) }, (_, k): V3 => around(lerp(32, 328, k / (t.n(18, 10) - 1)), 24 - 6 * sin((k / (t.n(18, 10) - 1)) * PI), 0.012 + high.side * 0.8));
-      t.add(tube(strap, 0.017, t.n(6, 4), { flat: 0.45 }), hard(DARK, 30));
+      band((az) => lerp(16, 30, 0.5 + 0.5 * cos((az * PI) / 180)), 4, 0.013, hard(DARK, 30), 24);
       return;
     }
     case 13: {
@@ -1108,11 +1125,11 @@ function wear(t: Tailor, look: PersonLook, c: Colors, high: High, from: number) 
     case 14: {
       const line = covers(28, -14);
       t.add(cap((_, v) => 0.05 + 0.012 * smooth(0, 0.6, v), t.n(30, 16), t.n(9, 5), line), hard(([x]) => (abs(x) < 0.035 ? c.other : c.main), 190));
-      const visor = cap(() => 0.066, t.n(20, 12), 4, (az) => (abs(((az + 180) % 360) - 180) < 70 ? 27 : 60));
+      const visor = cap(() => 0.076, t.n(30, 16), 4, (az) => (abs(((az + 180) % 360) - 180) < 70 ? 27 : 60));
       // Only its front, pushed up.
       visor.i = visor.i.filter((_, k, all) => {
         const q = floor(k / 3) * 3;
-        return [0, 1, 2].every((o) => visor.p[all[q + o] * 3 + 2] > 0.06 && visor.p[all[q + o] * 3 + 1] < C + 0.225);
+        return [0, 1, 2].every((o) => visor.p[all[q + o] * 3 + 2] > 0.06 && visor.p[all[q + o] * 3 + 1] < C + 0.245);
       });
       t.add(visor, hard(lch(0.32, 0.04, 250), 215));
       return;
@@ -1139,6 +1156,9 @@ function wear(t: Tailor, look: PersonLook, c: Colors, high: High, from: number) 
   }
 }
 
+/** How far down the long coats go, which are worn over a skirt. */
+const COATS: { readonly [top: number]: number } = { 11: 0.4, 12: 0.5, 13: 0.46 };
+const flared = (look: PersonLook) => (look.bottom === 3 || look.bottom === 8 ? 0.012 : 0);
 /** What the legs have on. Answers with where they are bare from, and the colour of the cloth. */
 function bottom(t: Tailor, look: PersonLook, c: Colors): { to: number } {
   const dressed = look.top === 7 || look.top === 8;
@@ -1147,7 +1167,11 @@ function bottom(t: Tailor, look: PersonLook, c: Colors): { to: number } {
   const kind = look.bottom;
   const [sides, trunk] = [t.n(12, 7), t.n(20, 11)];
   /** The hips, and a leg on each side down to `to`. */
-  const trousers = (to: number, off: (y: number) => number, wear: Omit<Wear, 'bones' | 'uv'>, waist = 0.668) => {
+  const trousers = (down: number, wide: (y: number) => number, wear: Omit<Wear, 'bones' | 'uv'>, waist = 0.668) => {
+    // Long ones go into a boot, and into a shoe that covers the ankle.
+    const shaft = look.shoes === 3 ? 0.166 : look.shoes === 2 ? 0.13 : 0;
+    const to = down < 0.2 ? max(down, shaft) : down;
+    const off = to === down ? wide : (y: number) => min(wide(y), lerp(0.001, 0.05, smooth(shaft + 0.012, shaft + 0.11, y)));
     t.add(
       rings(
         [
@@ -1173,15 +1197,23 @@ function bottom(t: Tailor, look: PersonLook, c: Colors): { to: number } {
     const [n, k] = [t.n(folds ? 44 : 28, folds ? 22 : 14), t.n(7, 4)];
     const rows: Ring[] = [];
     const [w0, d0, f0] = girth(0.67);
+    // A coat goes over it, and what is under the coat stays close to the body.
+    const coat = COATS[look.top];
+    const free = (y: number) => (coat === undefined ? 1 : smooth(coat + 0.012, coat - 0.075, y));
     const row = (y: number, o: number): Ring => {
       const u = (0.67 - y) / (0.67 - hem);
+      if (free(y) < 1) {
+        const [w, d] = girth(max(0.6, y));
+        const k = free(y);
+        return [y, lerp(w + 0.005, w0 + 0.018 + flare * pow(max(0, u), 0.8), k) + o, lerp(d + 0.005, d0 + 0.018 + flare * 1.05 * pow(max(0, u), 0.8), k) + o, f0 * (1 - u)];
+      }
       return [y, w0 + 0.018 + flare * pow(u, 0.8) + o, d0 + 0.018 + flare * 1.05 * pow(u, 0.8) + o, f0 * (1 - u)];
     };
     rows.push(row(hem + 0.02, -0.014), row(hem, -0.004));
     for (let j = 0; j <= k; j++) rows.push(row(lerp(hem + 0.007, 0.67, j / k), 0));
-    rows.push([0.682, w0 + 0.021, d0 + 0.021, f0], [0.69, w0 + 0.017, d0 + 0.017, f0], [0.688, w0 + 0.002, d0 + 0.002, f0]);
+    if (coat === undefined) rows.push([0.682, w0 + 0.021, d0 + 0.021, f0], [0.69, w0 + 0.017, d0 + 0.017, f0], [0.688, w0 + 0.002, d0 + 0.002, f0]);
     const s = rings(rows, n, 0.96).each((x, y, z) => {
-      const u = smooth(0.66, hem, y);
+      const u = smooth(0.66, hem, y) * free(y);
       const a = atan2(x, z);
       const m = 1 + (folds ? deep * 6 * u * sin(a * folds) : 0.045 * u * sin(a * 5 + 1));
       return [x * m, y + (folds ? 0 : 0.012 * u * sin(a * 3)), z * m];
@@ -1213,12 +1245,12 @@ function bottom(t: Tailor, look: PersonLook, c: Colors): { to: number } {
       bare(0.36);
       return { to: 0 };
     case 1:
-      trousers(0.372, (y) => 0.012 + 0.028 * smooth(0.52, 0.37, y), { color: ([x, , z]) => (abs(z) < 0.03 && abs(x) > 0.12 ? c.main : own), is: IS.cloth });
+      trousers(0.372, (y) => 0.012 + 0.028 * smooth(0.52, 0.37, y), { color: ([x, , z]) => (abs(z) < 0.03 && abs(x) > 0.12 && !overalls ? c.main : own), is: IS.cloth });
       bare(0.4);
       return { to: 0 };
     case 2:
       trousers(0.088, (y) => 0.008 + 0.006 * smooth(0.3, 0.1, y), { color: overalls ? own : hexToDenim(c.other), is: IS.print, of: PRINT.denim });
-      if (t.near) for (const s of [0, 1] as const) t.add(hoop(0.05, 0.009, 14, 5).size(1, 1.7, 1).at((s ? -1 : 1) * S.hipX, 0.097, -0.006), { color: tone(hexToDenim(c.other), 0.12), is: IS.cloth, bones: legBones(s) });
+      if (t.near && look.shoes !== 2 && look.shoes !== 3) for (const s of [0, 1] as const) t.add(hoop(0.05, 0.009, 14, 5).size(1, 1.7, 1).at((s ? -1 : 1) * S.hipX, 0.097, -0.006), { color: tone(hexToDenim(c.other), 0.12), is: IS.cloth, bones: legBones(s) });
       return { to: 0.1 };
     case 3:
       skirt(0.355, 0.072, cloth);
@@ -1418,7 +1450,9 @@ function top(t: Tailor, look: PersonLook, c: Colors) {
   /** Under a skirt a shirt is tucked in, and over trousers it hangs. */
   const tucked = [3, 4, 8].includes(look.bottom) && ![7, 8, 11, 12, 13].includes(look.top);
   /** Off the body: loose at the hem, close at the neck. */
-  const loose = (much: number, hem = 0.01) => (y: number) => (tucked ? min(1, smooth(0.6, 0.8, y) + 0.12) : 1) * lerp(much + hem, 0.006, smooth(0.6, 1.02, y)) + 0.004;
+  const loose = (much: number, hem = 0.01) => (y: number) => (tucked ? smooth(0.692, 0.79, y) : 1) * lerp(much + hem, 0.006, smooth(0.6, 1.02, y)) + 0.004;
+  /** From where a shirt is there: what is inside a skirt is left out, or it would come through it. */
+  const low = (y: number) => (tucked ? max(y, 0.664) : y);
   const sleeves = (long: number, wide: number, end: number, wear: Omit<Wear, 'bones' | 'uv'>, cuff = 0, line?: number) => {
     for (const s of both) t.add(sleeve(s, long, wide, end, t.n(12, 7), t.n(long > 0.2 ? 8 : 4, 3), cuff, line === undefined ? [] : [line]), { ...wear, bones: armBones(s), uv: roundArm(s), turn: TURN * 0.05, free: true });
   };
@@ -1439,57 +1473,57 @@ function top(t: Tailor, look: PersonLook, c: Colors) {
   };
   switch (look.top) {
     case 0:
-      t.add(shell(0.578, 1.03, loose(0.018), n, k), { ...plain(c.main), ...trunk });
+      t.add(shell(low(0.578), 1.03, loose(0.018), n, k), { ...plain(c.main), ...trunk });
       sleeves(0.135, 0.058, 0.064, plain(c.main));
       collar(tone(c.main, -0.05));
       arms(t, c, 0.1);
       return;
     case 1:
-      t.add(shell(0.565, 1.028, loose(0.022, 0.014), n, k), { ...print(c.main, PRINT.samakaka), ...trunk });
+      t.add(shell(low(0.565), 1.028, loose(0.022, 0.014), n, k), { ...print(c.main, PRINT.samakaka), ...trunk });
       sleeves(0.15, 0.06, 0.071, print(c.main, PRINT.samakaka));
       flaps(tone(c.main, -0.04));
-      buttons(BONE_WHITE, [0.66, 0.74, 0.82, 0.9], 0.026);
+      buttons(BONE_WHITE, [0.66, 0.74, 0.82, 0.9].filter((y) => !tucked || y > 0.72), 0.026);
       arms(t, c, 0.12);
       return;
     case 2: {
       const [w, d] = [tone(c.main, -0.05), 0.02];
-      t.add(shell(0.572, 1.03, (y) => loose(0.026)(y) - 0.012 * smooth(0.62, 0.575, y), n, k), { ...plain(c.main), ...trunk });
+      t.add(shell(low(0.572), 1.03, (y) => loose(0.026)(y) - 0.012 * smooth(0.62, 0.575, y), n, k), { ...plain(c.main), ...trunk });
       sleeves(S.upper + S.fore - 0.012, 0.062, 0.043, plain(c.main), 0.004);
       // The hood lies on the back, and its edge goes round the neck.
       t.add(
         tube(curve<V3>([[0.052, 1.0, 0.082], [0.094, 1.035, 0.03], [0.1, 1.048, -0.05], [0, 1.03, -0.12], [-0.1, 1.048, -0.05], [-0.094, 1.035, 0.03], [-0.052, 1.0, 0.082]], t.n(18, 9)), (u) => 0.021 + 0.03 * pow(sin(PI * u), 2), t.n(8, 5), { flat: 0.85 }),
         { ...plain(w), bones: trunkBones },
       );
-      pocket(w, 0, 0.665, 0.085, 0.05, d + 0.004);
+      pocket(w, 0, tucked ? 0.745 : 0.665, 0.085, 0.05, d + 0.004);
       if (t.near) for (const s of [-1, 1]) t.add(tube(curve<V3>([[s * 0.03, 1.0, 0.093], [s * 0.034, 0.95, 0.112], [s * 0.031, 0.9, 0.118]], 5), (u) => (u > 0.86 ? 0.0075 : 0.005), 5), { ...plain(BONE_WHITE), bones: trunkBones });
       arms(t, c, S.upper + S.fore - 0.06);
       return;
     }
     case 3:
-      t.add(shell(0.57, 1.03, loose(0.018), n, k), { ...print(c.main, PRINT.number), ...trunk });
+      t.add(shell(low(0.57), 1.03, loose(0.018), n, k), { ...print(c.main, PRINT.number), ...trunk });
       sleeves(0.15, 0.058, 0.066, plain(([, y]) => (y < S.shoulderY - 0.122 ? c.other : c.main)), 0, 0.122);
       collar(c.other, 0.0135);
       arms(t, c, 0.12);
       return;
     case 4:
-      t.add(shell(0.578, 0.955, loose(0.013), n, k, [0.6, 0.94]), { ...plain(([, y]) => (y < 0.6 || y > 0.94 ? tone(c.main, -0.05) : c.main)), ...trunk });
+      t.add(shell(low(0.578), 0.955, loose(0.013), n, k, [0.6, 0.94]), { ...plain(([, y]) => (y < 0.6 || y > 0.94 ? tone(c.main, -0.05) : c.main)), ...trunk });
       t.add(rings([0.93, 0.97, 1.0, 1.02, 1.05].map((y): Ring => [y, girth(y)[0], girth(y)[1], girth(y)[2]]), n, 0.88), { color: c.skin, bones: trunkBones });
       for (const s of [-1, 1]) t.add(tube(curve<V3>([[s * 0.075, 0.935, 0.108], [s * 0.082, 0.985, 0.075], [s * 0.084, 1.006, 0.0], [s * 0.08, 0.98, -0.085], [s * 0.072, 0.93, -0.112]], t.n(9, 5)), 0.0175, t.n(6, 4), { flat: 0.42 }), { ...plain(tone(c.main, -0.05)), bones: trunkBones });
       arms(t, c, -0.05);
       return;
     case 5:
-      t.add(shell(0.575, 1.03, loose(0.014), n, k), { ...print(c.main, PRINT.stripes), ...trunk });
+      t.add(shell(low(0.575), 1.03, loose(0.014), n, k), { ...print(c.main, PRINT.stripes), ...trunk });
       sleeves(S.upper + S.fore - 0.01, 0.055, 0.037, print(c.main, PRINT.stripes));
       collar(c.main);
       arms(t, c, S.upper + S.fore - 0.06);
       return;
     case 6: {
-      t.add(shell(0.6, 1.03, loose(0.012), n, k), { ...plain(BONE_WHITE), ...trunk });
+      t.add(shell(low(0.6), 1.03, loose(0.012), n, k), { ...plain(BONE_WHITE), ...trunk });
       sleeves(0.135, 0.057, 0.062, plain(BONE_WHITE));
       collar(tone(BONE_WHITE, -0.05));
       const denim = hexToDenim(c.main);
       // The waist, the bib and what holds it.
-      t.add(shell(0.6, 0.745, () => 0.033, n, t.n(4, 2)), { ...print(denim, PRINT.denim), ...trunk });
+      t.add(shell(low(0.6), 0.745, () => 0.033, n, t.n(4, 2)), { ...print(denim, PRINT.denim), ...trunk });
       const bib = plate(
         [[-0.1, -0.1], [0.1, -0.1], [0.08, 0.088], [-0.08, 0.088]].flatMap(([a, b], q, all) => {
           const [e, f] = all[(q + 1) % 4];
@@ -1541,10 +1575,10 @@ function top(t: Tailor, look: PersonLook, c: Colors) {
       return;
     }
     case 9: {
-      t.add(shell(0.6, 1.03, loose(0.006), n, k), { ...plain(BONE_WHITE), ...trunk });
-      collar(tone(BONE_WHITE, -0.05));
+      t.add(shell(low(0.6), 1.0, loose(0.003), n, k), { ...plain(BONE_WHITE), ...trunk });
+      collar(tone(BONE_WHITE, -0.05), 0.009, 1.046);
       // Open in front: the same shell with its middle left out.
-      const coat = shell(0.57, 1.02, loose(0.03, 0.006), t.n(30, 16), k, [0.6]);
+      const coat = shell(low(0.57), 1.02, loose(0.03, 0.006), t.n(30, 16), k, [0.6]);
       coat.i = coat.i.filter((_, q, all) => {
         const o = floor(q / 3) * 3;
         const m = [0, 1, 2].reduce((sum, e) => sum + coat.p[all[o + e] * 3], 0) / 3;
@@ -1552,14 +1586,14 @@ function top(t: Tailor, look: PersonLook, c: Colors) {
         return !(z > 0.02 && abs(m) < 0.045);
       });
       t.add(coat, { ...plain(([x, y, z]) => (y < 0.6 ? c.other : z > 0.05 && abs(x) < 0.066 ? tone(c.main, -0.06) : c.main)), ...trunk });
-      for (const s of [-1, 1]) t.add(tube(Array.from({ length: t.n(9, 5) }, (_, q): V3 => { const y = lerp(0.572, 1.0, q / (t.n(9, 5) - 1)); return [s * 0.052, y, girth(y)[1] + girth(y)[2] + loose(0.03, 0.006)(y) - 0.006]; }), 0.0095, t.n(5, 4)), { ...plain(tone(c.main, -0.08)), bones: trunkBones });
+      for (const s of [-1, 1]) t.add(tube(Array.from({ length: t.n(9, 5) }, (_, q): V3 => { const y = lerp(low(0.572), 1.0, q / (t.n(9, 5) - 1)); return [s * 0.052, y, girth(y)[1] + girth(y)[2] + loose(0.03, 0.006)(y) - 0.006]; }), 0.0095, t.n(5, 4)), { ...plain(tone(c.main, -0.08)), bones: trunkBones });
       sleeves(S.upper + S.fore - 0.012, 0.064, 0.044, plain(([, y]) => (y < S.shoulderY - S.upper - S.fore + 0.045 ? c.other : c.main)), 0.003, S.upper + S.fore - 0.045);
       t.add(tube(curve<V3>([[0.05, 1.0, 0.082], [0.075, 1.036, 0.02], [0.06, 1.05, -0.055], [0, 1.052, -0.08], [-0.06, 1.05, -0.055], [-0.075, 1.036, 0.02], [-0.05, 1.0, 0.082]], t.n(14, 7)), 0.019, t.n(6, 4), { flat: 1.35 }), { ...plain(c.other), bones: trunkBones });
       arms(t, c, S.upper + S.fore - 0.06);
       return;
     }
     case 10:
-      t.add(shell(0.582, 1.034, (y) => loose(0.03)(y) + 0.002 - 0.014 * smooth(0.625, 0.585, y), n, k), { ...print(c.main, PRINT.knit), ...trunk });
+      t.add(shell(low(0.582), 1.034, (y) => loose(0.03)(y) + 0.002 - 0.014 * smooth(0.625, 0.585, y), n, k), { ...print(c.main, PRINT.knit), ...trunk });
       sleeves(S.upper + S.fore - 0.006, 0.066, 0.046, print(c.main, PRINT.knit), -0.004);
       collar(tone(c.main, 0.04), 0.02, 1.04);
       arms(t, c, S.upper + S.fore - 0.06);
@@ -1573,7 +1607,7 @@ function top(t: Tailor, look: PersonLook, c: Colors) {
       const row = (y: number, o: number): Ring => {
         const u = smooth(0.7, hem, y);
         const [w, d, f] = girth(max(0.6, y));
-        const g = 0.022 + 0.03 * u;
+        const g = 0.022 + (0.03 + flared(look)) * u;
         return [y, w + g + o, d + g + o, f * (1 - u)];
       };
       rows.push(row(hem + 0.02, -0.014), row(hem, -0.004));
@@ -1584,35 +1618,35 @@ function top(t: Tailor, look: PersonLook, c: Colors) {
       flaps(white, 0.046);
       buttons(tone(c.main, 0), [0.56, 0.64, 0.72, 0.8, 0.88], 0.028);
       for (const s of [-1, 1]) pocket(tone(white, -0.03), s * 0.082, 0.61, 0.036, 0.04, 0.03);
-      pocket(c.main, 0.066, 0.885, 0.024, 0.022, 0.018);
+      pocket(c.main, 0.066, 0.885, 0.024, 0.022, 0.023);
       arms(t, c, S.upper + S.fore - 0.07);
       return;
     }
     case 12: {
       const wax = { is: IS.hard, of: 60 };
       const a = t.n(26, 14);
-      t.add(shell(0.5, 1.03, (y) => lerp(0.05, 0.008, smooth(0.5, 1.02, y)), a, k), { color: c.main, ...wax, ...trunk, bones: (p: V3) => (p[1] < 0.62 ? blend(BONE.root, BONE.spine, 0) : trunkBones(p)) });
+      t.add(shell(0.5, 1.03, (y) => lerp(0.05 + flared(look), 0.008, smooth(0.5, 1.02, y)), a, k), { color: c.main, ...wax, ...trunk, bones: (p: V3) => (p[1] < 0.62 ? blend(BONE.root, BONE.spine, 0) : trunkBones(p)) });
       sleeves(S.upper + S.fore - 0.012, 0.066, 0.056, { color: c.main, ...wax });
       t.add(tube(curve<V3>([[0.05, 1.0, 0.084], [0.096, 1.035, 0.03], [0.1, 1.048, -0.05], [0, 1.03, -0.125], [-0.1, 1.048, -0.05], [-0.096, 1.035, 0.03], [-0.05, 1.0, 0.084]], t.n(18, 9)), (u) => 0.022 + 0.034 * pow(sin(PI * u), 2), t.n(8, 5), { flat: 0.85 }), { color: tone(c.main, -0.05), ...wax, bones: trunkBones });
-      if (t.near) for (const y of [0.62, 0.72, 0.82, 0.92]) t.add(tube([[-0.024, y, girth(y)[1] + girth(y)[2] + lerp(0.05, 0.008, smooth(0.5, 1.02, y)) + 0.001], [0.024, y, girth(y)[1] + girth(y)[2] + lerp(0.05, 0.008, smooth(0.5, 1.02, y)) + 0.001]], 0.0085, 6), { color: c.other, is: IS.hard, of: 90, bones: trunkBones });
+      if (t.near) for (const y of [0.62, 0.72, 0.82, 0.92]) t.add(tube([[-0.024, y, girth(y)[1] + girth(y)[2] + lerp(0.05 + flared(look), 0.008, smooth(0.5, 1.02, y)) + 0.005], [0.024, y, girth(y)[1] + girth(y)[2] + lerp(0.05 + flared(look), 0.008, smooth(0.5, 1.02, y)) + 0.005]], 0.0085, 6), { color: c.other, is: IS.hard, of: 90, bones: trunkBones });
       arms(t, c, S.upper + S.fore - 0.06);
       return;
     }
     default: {
       const hem = 0.46;
-      t.add(shell(hem, 1.028, (y) => lerp(0.052, 0.008, smooth(hem, 0.98, y)), t.n(26, 14), t.n(12, 6), [hem + 0.026]), { color: ([, y]) => (y < hem + 0.026 ? c.other : c.main), is: IS.cloth, uv: roundTrunk, turn: TURN * 0.13, bones: (p) => (p[1] < 0.62 ? skirtBones(0.66, hem)(p) : trunkBones(p)) });
+      t.add(shell(hem, 1.028, (y) => lerp(0.052 + flared(look), 0.008, smooth(hem, 0.98, y)), t.n(26, 14), t.n(12, 6), [hem + 0.026]), { color: ([, y]) => (y < hem + 0.026 ? c.other : c.main), is: IS.cloth, uv: roundTrunk, turn: TURN * 0.13, bones: (p) => (p[1] < 0.62 ? skirtBones(0.66, hem)(p) : trunkBones(p)) });
       sleeves(0.24, 0.066, 0.086, plain(([, y]) => (y < S.shoulderY - 0.215 ? c.other : c.main)), 0, 0.215);
       // The embroidery: round the neck, and down the front.
       collar(c.other, 0.0135);
       const line = Array.from({ length: t.n(9, 5) }, (_, q): V3 => {
         const y = lerp(0.79, 1.0, q / (t.n(9, 5) - 1));
-        return [0, y, girth(y)[1] + girth(y)[2] + lerp(0.052, 0.008, smooth(hem, 0.98, y)) - 0.003];
+        return [0, y, girth(y)[1] + girth(y)[2] + lerp(0.052 + flared(look), 0.008, smooth(hem, 0.98, y)) + 0.002];
       });
       t.add(tube(line, 0.022, t.n(6, 4), { flat: 0.32 }), { ...print(c.other, PRINT.zigzag), bones: trunkBones, uv: ([x, y]) => [x, y] });
       if (t.near)
         for (let q = 0; q < 5; q++) {
           const y = 0.815 + q * 0.042;
-          t.add(plate(star(0.011, 0.007, 4, 2), 0.006).tip(-90).at(0, y, girth(y)[1] + girth(y)[2] + lerp(0.052, 0.008, smooth(hem, 0.98, y)) + 0.006), { ...plain(c.main), bones: trunkBones });
+          t.add(plate(star(0.011, 0.007, 4, 2), 0.006).tip(-90).at(0, y, girth(y)[1] + girth(y)[2] + lerp(0.052 + flared(look), 0.008, smooth(hem, 0.98, y)) + 0.01), { ...plain(c.main), bones: trunkBones });
         }
       arms(t, c, 0.2);
     }

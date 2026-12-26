@@ -307,7 +307,7 @@ const LESS = [
   [8, 22],
 ];
 /** What a body may have at the most, near and far, so that a change of clothes finds room: whoever has on the most that there is, all at once. */
-export const ROOM = { points: 4200, corners: 16500, farPoints: 3000, farCorners: 15700, midPoints: 1900, midCorners: 9600, smallPoints: 1200, smallCorners: 6000 };
+export const ROOM = { points: 4200, corners: 16500, farPoints: 3400, farCorners: 17400, midPoints: 1900, midCorners: 9600, smallPoints: 1200, smallCorners: 6000 };
 
 /** The same for one alone, whole, as in the mirror. */
 export const WHOLE = { points: 8900, corners: 50000 };

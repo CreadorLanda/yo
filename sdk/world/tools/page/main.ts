@@ -196,6 +196,14 @@ else if (what === 'looks') {
       return { look, words: `${i} ${typeof n === 'string' ? n : n.en}`, run: (_: Now, t: number, b: { mood(m: Mood): void }) => { if (t < 0.02 && has('mood')) b.mood(q.get('mood') as Mood); } };
     });
   answer = crowd(cells, near);
+} else if (what === 'pairs') {
+  // Two lists together, one down and one across: `pairs top,bottom`, `pairs hair,wear`. `--a 2,5` and `--b 0,3` choose out of them.
+  const lists = { hair: HAIRS, top: TOPS, bottom: BOTTOMS, shoes: SHOES, wear: WEARS, face: FACES } as const;
+  const [a, b] = (which || 'top,bottom').split(',') as (keyof typeof lists)[];
+  const some = (k: keyof typeof lists, given: string | null) => given?.split(',').map(Number) ?? lists[k].map((_, i) => i);
+  const base = readLook(q.get('base') ?? '1.s3h1k0f0t0b0o1w0n10.D9553F.F6D56B');
+  const cells = some(a, q.get('a')).flatMap((i) => some(b, q.get('b')).map((j) => ({ look: { ...base, [a]: i, [b]: j } as PersonLook, words: has('nowords') ? '' : `${i} ${j}`, run: () => {} })));
+  answer = crowd(cells, { high: num('high', 0.6), tall: num('tall', 1.1), up: num('up', 0.12), from: num('from', 24) });
 } else if (what === 'random') {
   let n = num('seed', 7);
   const next = () => ((n = (n * 16807) % 2147483647) / 2147483647);
