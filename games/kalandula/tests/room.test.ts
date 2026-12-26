@@ -56,14 +56,14 @@ test('whose network falls comes back to the same river, and when the host leaves
 }, 60000);
 
 test('who comes in the middle sees it from above, and is in the next one', async () => {
-  const { phones, wait, joins, close } = await play(MAIN, ['Yara']);
+  const { phones, wait, until, joins, close } = await play(MAIN, ['Yara']);
   await wait(20);
   const late = await joins('Kiala');
   await wait(2);
   expect(late.me.isOut).toBe(true);
   same([phones[0], late]);
-  await wait(145);
-  expect(late.me.isOut).toBe(false);
+  await until(() => !late.me.isOut, 150, 'The next round');
+  await wait(1);
   expect(near(late.at, ledge(0))).toBeLessThan(6);
   close();
 }, 60000);

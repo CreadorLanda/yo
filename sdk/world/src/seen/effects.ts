@@ -522,8 +522,9 @@ void main(){
     a=max(a,smoothstep(.2,.1,length(q-vec2(-.4,.42)))*.95*(1.-pop));
     col=mix(col,sky(reflect(-normalize(cameraPosition-vAt),n)),.3);
   }
-  // Nobody has their eyes in a cloud of dust.
-  if(form<.5)a*=smoothstep(1.6,4.5,length(cameraPosition-vAt))*.8;
+  // Nobody has their eyes in a cloud of dust, nor in a drop.
+  float off=length(cameraPosition-vAt);
+  a*=form<.5?smoothstep(1.6,4.5,off)*.8:smoothstep(.5,1.8,off);
   if(a<=.004)discard;
   col=air(col,vAt);
   gl_FragColor=vec4(soften(col),1.);
