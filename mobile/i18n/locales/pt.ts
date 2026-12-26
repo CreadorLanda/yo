@@ -1505,6 +1505,7 @@ export default {
     dev_body: 'Esta versão só abre no telemóvel de {{by}}, que a está a fazer. Pede que a envie para o teste e que te convide.',
     dev_alone: 'Do computador, a sala abre só no teu telemóvel. Para jogares com amigos, envia-a para o teste.',
     with_whom_test: 'Esta versão de {{name}} está em teste. Só entra quem está no teste.',
+    rooms_off: 'Não deixaste {{name}} jogar com outras pessoas. Muda isso nos três pontos, em “Mudar o que pode”.',
     with_whom: 'Jogar com quem?',
     with_whom_note: '{{name}} não vê a tua lista. Só fica a saber quem se sentar.',
     with_person: 'Recebe o convite na conversa',

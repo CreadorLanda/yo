@@ -1505,6 +1505,7 @@ export default {
     dev_body: 'This version only opens on the phone of {{by}}, who is making it. Ask them to send it to testing and to invite you.',
     dev_alone: 'From the computer, the room opens on your phone alone. To play with friends, send it to testing.',
     with_whom_test: 'This version of {{name}} is in testing. Only the people in the test can join.',
+    rooms_off: 'You did not let {{name}} be played with other people. Change it in the three dots, under “Change what it may do”.',
     with_whom: 'Play with whom?',
     with_whom_note: '{{name}} does not see your list. It only learns who sits down.',
     with_person: 'They get the invitation in the chat',

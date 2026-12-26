@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
@@ -129,7 +130,7 @@ export function WebGameCard({ play, row, chatId, mine, from, onLongPress }: Prop
       aria-busy={busy}
       style={({ pressed }) => pressed && styles.pressed}
     >
-      <CardFace game={game} play={play} name={name} line={line} label={label} w={w} off={gone} busy={busy} draws={fresh} picture={ref} people={table?.people} />
+      <CardFace game={game} play={play} name={name} line={line} label={label} w={w} off={gone} busy={busy} draws={fresh} picture={ref} people={table?.people} test={!!table?.web.channel} />
     </Pressable>
   );
 }
@@ -151,7 +152,7 @@ function lineOf(play: WebPlay, game: WebGame | undefined): string {
 }
 
 /** The look of it, for a chat and for the sheet that shows it before it is sent. */
-export function CardFace({ game, play, name, line, label, w, off, busy, draws, picture, people }: {
+export function CardFace({ game, play, name, line, label, w, off, busy, draws, picture, people, test }: {
   game?: WebGame;
   play: WebPlay;
   name: string;
@@ -164,6 +165,8 @@ export function CardFace({ game, play, name, line, label, w, off, busy, draws, p
   picture?: React.Ref<View>;
   /** At its table now. */
   people?: WebTableCard['people'];
+  /** The table is of a version under test, whose picture is not in the gallery. */
+  test?: boolean;
 }) {
   const c = useTable();
   return (
@@ -172,7 +175,7 @@ export function CardFace({ game, play, name, line, label, w, off, busy, draws, p
         {game ? (
           <CoverPiece game={game} line={play.line ?? game.line} w={w} h={w} cut={COVER_CUT} draws={draws} />
         ) : (
-          <View style={{ width: w, height: off ? w * 0.4 : w, backgroundColor: c.quiet }} />
+          <View style={[styles.none, { width: w, height: off || test ? w * 0.4 : w, backgroundColor: c.quiet }]}>{test ? <Ionicons name="flask-outline" size={34} color={c.soft} /> : null}</View>
         )}
         {people?.length ? (
           <View style={styles.faces}>
@@ -208,6 +211,7 @@ export function CardPreview({ game, play, w }: { game: WebGame; play: WebPlay; w
 const FACES = 4;
 
 const styles = StyleSheet.create({
+  none: { alignItems: 'center', justifyContent: 'center' },
   faces: { position: 'absolute', left: Spacing.md, bottom: Spacing.sm, flexDirection: 'row' },
   face: { borderRadius: Radii.pill, padding: 2 },
   over: { marginLeft: -9 },
