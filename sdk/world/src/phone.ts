@@ -3,6 +3,7 @@ import { WebGLRenderer } from 'three';
 import type { Playing } from './api.ts';
 import { CSS } from './css.ts';
 import type { Face } from './face.ts';
+import { Faces } from './faces.ts';
 import type { Game } from './game.ts';
 import { el, Hands } from './hands.ts';
 import type { Item } from './item.ts';
@@ -22,6 +23,7 @@ export class Phone implements Face {
   readonly root: HTMLElement;
   readonly gl: WebGLRenderer;
   readonly sound_ = new Sound();
+  private readonly faces: Faces;
   view: View | null = null;
   private readonly words: Written;
   private readonly hands: Hands;
@@ -64,6 +66,7 @@ export class Phone implements Face {
     this.gl = new WebGLRenderer({ canvas: it, antialias: true, powerPreference: 'high-performance', stencil: false });
     const ratio = Math.min(globalThis.devicePixelRatio || 1, 2);
     this.quality = new Quality(ratio, weak() ? 1 : 3);
+    this.faces = new Faces(this.gl);
     this.wear();
     this.words = new Written(this.root, zwo.pt);
     this.hands = new Hands(this.root, zwo.pt, {
@@ -128,6 +131,7 @@ export class Phone implements Face {
     on(this.canvas, 'webglcontextrestored', () => {
       // The graphics card forgot everything, and three.js gives it back what it knows. What was painted by hand is painted again.
       this.lost = false;
+      this.faces.forget();
       this.view?.again();
     });
     this.ends.push(
@@ -172,6 +176,7 @@ export class Phone implements Face {
     for (const who of game.everybody) who.see(game.clockNow, much, dt);
     game.frame(dt);
     const subject = this.subject();
+    this.faces.step();
     view.draw(much, dt, subject);
     const { width, height } = this.canvas.getBoundingClientRect();
     this.words.update((at) => view.spot(at), width, height);
@@ -374,10 +379,13 @@ export class Phone implements Face {
     if (!this.bare) this.words.points(...given);
   }
   arrow(id: string, to: Parameters<Face['arrow']>[1]) {
-    this.words.arrow(id, to);
+    this.words.arrow(id, to, to?.look ? () => this.portrait(to.look!) : undefined);
   }
   places(rows: Parameters<Face['places']>[0]) {
-    this.words.places(rows);
+    this.words.places(rows, (look) => this.portrait(look));
+  }
+  portrait(look: string) {
+    return this.faces.of(look);
   }
   bubble(item: Item, words: string | null) {
     const was = this.bubbles.get(item);
@@ -430,6 +438,7 @@ export class Phone implements Face {
     for (const end of this.ends) end();
     this.hands.drop();
     this.sound_.drop();
+    this.faces.drop();
     this.view?.close();
     this.gl.dispose();
     this.root.remove();

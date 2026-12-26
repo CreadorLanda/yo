@@ -71,7 +71,9 @@ export const CSS = `
 .zw-list{border-radius:16px;padding:7px 5px;min-width:128px;font-size:calc(14px * var(--zwo-letters,1));list-style:none}
 .zw-list li{display:flex;align-items:center;padding:3px 9px;border-radius:10px}
 .zw-list li.me{background:var(--zw-veil)}
-.zw-list i{width:9px;height:9px;border-radius:50%;flex:none}
+.zw-list i{width:26px;height:26px;margin:-1px 0;border-radius:50%;flex:none;overflow:hidden;padding:2px}
+.zw-list img,.zw-arrow img{display:block;width:100%;height:100%;border-radius:50%;background:var(--zwo-card);pointer-events:none}
+.zw-arrow i{position:absolute;width:32px;height:32px}
 .zw-list b{margin-left:auto;padding-left:12px;font-variant-numeric:tabular-nums}
 .zw-list span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:96px}
 .zw-tag{position:absolute;left:0;top:0;white-space:nowrap;text-align:center;will-change:transform,opacity;font-size:calc(13.500px * min(1.35,var(--zwo-letters,1)));font-weight:700;color:#fff;text-shadow:0 1px 2px rgba(12,8,30,.65),0 0 7px rgba(12,8,30,.4)}

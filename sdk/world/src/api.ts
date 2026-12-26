@@ -108,6 +108,8 @@ export interface Person {
   high: number;
   size: number;
   look: PersonLook;
+  /** A small picture of their face, as they made it, ready for an `<img>`. Empty in a test, where nothing is drawn. */
+  portrait(): Promise<string>;
 }
 
 /** Somebody who is not a person, and does what the code says. One phone moves them, and everybody sees it. */

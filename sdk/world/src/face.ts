@@ -40,8 +40,8 @@ export interface Face {
   /** Seconds that are left, or null. */
   clock(left: number | null): void;
   points(name: string, how: { value: number; words: string; of?: number; icon?: string } | null): void;
-  arrow(id: string, to: { at: V3; words: string; color: string } | null): void;
-  places(rows: readonly { id: string; name: string; color: string; value: string; me: boolean }[] | null): void;
+  arrow(id: string, to: { at: V3; words: string; color: string; look?: string } | null): void;
+  places(rows: readonly { id: string; name: string; color: string; value: string; me: boolean; look: string }[] | null): void;
   /** What a thing says to whoever is near it. */
   bubble(item: Item, words: string | null): void;
   /** What the button beside the thumb does now, or null. */
@@ -51,6 +51,8 @@ export interface Face {
   /** Whoever won, in their order, looking that way. Null when it is over. */
   podium(who: readonly Somebody[] | null, turn: number): void;
   sky(sky: Sky & { look: SkyLook }): void;
+  /** A small picture of the face of somebody who looks like that. */
+  portrait(look: string): Promise<string>;
 }
 
 const quiet: Playing = { stop() {}, loud() {} };
@@ -87,4 +89,5 @@ export const NOBODY: Face = {
   phrases: nothing,
   podium: nothing,
   sky: nothing,
+  portrait: async () => '',
 };
