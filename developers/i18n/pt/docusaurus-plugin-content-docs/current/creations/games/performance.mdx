@@ -1,0 +1,79 @@
+---
+description: 'O que aguenta um telemóvel barato, como o sentir no teu computador, e o que cortar primeiro: o peso, a primeira imagem, o desenho, a memória.'
+title: Num telemóvel barato
+---
+
+# Num telemóvel barato
+
+Quase ninguém que vai jogar o teu jogo tem o telemóvel em que estás a pensar. Têm um Android barato, dados móveis pagos ao megabyte, e pouco espaço. Um jogo que corre aí corre em todo o lado.
+
+## Primeiro, sente-o
+
+No Studio, abre o separador **Fluidez**, e em **Telemóvel lento** escolhe **4 vezes mais lento**, e depois **6 vezes**. Joga durante um minuto. A seguir carrega em **N** até a rede ser **3G**, e abre o jogo outra vez.
+
+É preciso a janela que o `zwo dev` abre, com Chrome ou Edge.
+
+## Os números
+
+São os que tu, os teus testadores e quem revê veem. Ninguém recusa um jogo por ser lento, mas é aqui que as pessoas se vão embora.
+
+| | Sente-se | Custa a usar |
+|---|---|---|
+| Imagens por segundo | abaixo de 50 | abaixo de 30 |
+| Até à primeira imagem | mais de 5 s | mais de 12 s |
+| Memória | mais de 256 MB | mais de 512 MB |
+
+## Pequeno de descarregar
+
+O limite são 120 MB em 2000 ficheiros. O tamanho bom é outro: **menos de 10 MB**, e com dados móveis menos de 3. O `npx zwo build` diz quanto pesa.
+
+1. **Imagens** em WebP, do tamanho a que são desenhadas. Uma imagem de 4000 píxeis num ecrã de 400 é cem vezes de mais.
+2. **Sons** em M4A ou MP3, um canal, 96 kbps. Uma música que se repete a cada 30 segundos em vez de três minutos.
+3. **Modelos** com [meshoptimizer](https://meshoptimizer.org) ou Draco, e texturas em KTX2.
+4. **Bibliotecas**: importa só o que usas. O `zwo build` deixa de fora o que ninguém chama.
+
+## Uma primeira imagem depressa
+
+Desenha alguma coisa com os primeiros 200 KB, e traz o resto enquanto as pessoas olham para ela:
+
+{/* with: import { zwo } from '@zwosocial/games'; declare const files: string[]; declare function load(file: string): Promise<void>; declare function begin(): void; */}
+
+```ts
+await zwo.ready();
+let done = 0;
+await Promise.all(files.map(async (file) => {
+  await load(file);
+  zwo.progress(++done / files.length);
+}));
+begin();
+zwo.painted();
+```
+
+A app mostra a tua capa até ao `painted`, com o que falta.
+
+## Desenhar
+
+- **Move pelo tempo, e não pela imagem.** Há telemóveis que desenham 60 por segundo, outros 120, e outros 40. Multiplica pelos segundos que passaram.
+- **Desenha no máximo dois pontos por cada um.** `Math.min(devicePixelRatio, 2)`. Com 3 é mais do dobro do trabalho, e ninguém o vê.
+- **Não faças nada novo em cada imagem.** Listas e objetos feitos 60 vezes por segundo tornam-se uma paragem de vez em quando. Fá-los uma vez, e volta a usá-los.
+- **Num canvas, nada de `shadowBlur` nem de filtros.** Desenha a sombra uma vez numa imagem, e depois desenha a imagem.
+- **Em 3D, conta as chamadas.** Até 100 em cada imagem. O que se repete vai numa só (`InstancedMesh`), e o que está parado vai junto.
+- **Uma luz com sombras.** As outras, pintadas.
+- **Pára quando não está ninguém a olhar.** `zwo.on('pause', …)` e `zwo.paused`. Um jogo que continua por baixo de uma chamada gasta a bateria.
+
+## Um teste que mede
+
+```ts title="tests/smooth.test.ts" project="mangoes" of="creations/games/sdk"
+import { expect, test } from 'zwo/test';
+
+test('é suave num telemóvel quatro vezes mais lento', async ({ play, wait }) => {
+  const [yara] = await play(1, { device: 'small', slow: 4 });
+  await wait(4000);
+  const { fps } = await yara.frames();
+  expect(fps).toBeGreaterThan(30);
+});
+```
+
+E depois, num telemóvel a sério. Se não tens um barato, alguém que conheces tem: manda-lho como [testador](../testers.mdx), e o `npx zwo errors` conta-te como correu.
+
+**A seguir:** [o Studio](../studio.mdx).

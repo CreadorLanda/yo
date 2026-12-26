@@ -10,7 +10,9 @@ import { lensEngine, type Engine } from '@/modules/zwo-lens';
 export type EngineState = 'asking' | 'none' | Engine;
 
 let state: EngineState = 'asking';
-let asked: Promise<Engine | null> | null = null;
+let asked: Promise<void> | null = null;
+/** With nothing worn, this phone is better off with its own camera. */
+let weak = false;
 /** How many times the card was lost since the app opened. */
 let falls = 0;
 const listeners = new Set<() => void>();
@@ -20,17 +22,23 @@ function set(next: EngineState): void {
   listeners.forEach((l) => l());
 }
 
-export function askEngine(): Promise<Engine | null> {
+export async function askEngine(): Promise<Engine | null> {
   asked ??= (async () => {
     const engine = lensEngine();
-    const wrong = engine ? await engine.tryOut().catch((e: Error) => e.message) : 'not in this app';
-    if (engine && wrong) console.warn('[lens] this phone goes on without filters on what moves:', wrong);
-    const able = engine && !wrong ? engine : null;
-    set(able ?? 'none');
-    return able;
+    const found = engine ? await engine.tryOut().catch((e: Error) => ({ wrong: e.message, weak: false })) : { wrong: 'not in this app', weak: false };
+    if (engine && found.wrong) console.warn('[lens] this phone goes on without filters on what moves:', found.wrong);
+    weak = found.weak;
+    set(engine && !found.wrong ? engine : 'none');
   })();
-  return asked;
+  await asked;
+  // As it is now: it may have been given up since.
+  return typeof state === 'object' ? state : null;
 }
+
+export const isWeak = (): boolean => weak;
+
+/** Its videos cannot be written on this phone. The plain camera films, and takes over. */
+export const engineCannotFilm = (): void => set('none');
 
 /** A card that is lost once may come back, and one that is lost again is left alone. */
 export function engineFell(): void {

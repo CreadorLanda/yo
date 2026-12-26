@@ -106,6 +106,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- Criar o PIN da conta: num telemóvel de tamanho normal, *Continuar* e *Agora não* ficavam fora do ecrã. Agora veem-se sempre, e o título já não aparece duas vezes
 - Um tema novo ficava com as cores do exemplo de CSS em vez das escolhidas. Os que já foram guardados assim ficam como estão até se voltarem a guardar
 - Na versão web, a chamada via-se através da lista de jogos
 - Com a app já aberta, uma ligação curta nossa, como a de um canal ou de um bot, dava uma página em branco

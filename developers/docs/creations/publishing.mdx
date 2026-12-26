@@ -1,0 +1,104 @@
+---
+description: 'From your folder to the gallery: the account, sending, what happens next, versions, going back to an older one, and being switched off.'
+title: Publish
+---
+
+# Publish
+
+Three commands. This page says what happens in each one.
+
+```sh
+npx zwo login
+npx zwo check
+npx zwo submit
+```
+
+:::note
+Creators come in by invitation for now. If the app says **By invitation, for now**, you can make everything and see it on the phones of the Studio. What waits is your phone and the gallery.
+:::
+
+## 1. Your account
+
+On the phone, in Zwo: **Settings**, **Make for Zwo**, **Become a creator**. You choose:
+
+- **a name**, which is shown under each thing you make;
+- **your address**, like `yara-makes`: 3 to 30 letters, numbers and dashes. It is in every version you sign, and does not change.
+
+Then the computer: `npx zwo login` shows a code, you point the camera of the phone at it, and say yes. Nothing secret is typed. The computer can send versions and see how they are doing. It never sees chats or contacts. To take it out: **Settings, Make for Zwo, Computers**, or `npx zwo logout`.
+
+## 2. What it needs
+
+- **A name**, up to 40 letters, that is no brand of somebody else.
+- **One sentence about it**, up to 80 letters, in Portuguese and in English. Say what there is to do: "Be first to the Marginal."
+- **An icon**: square, PNG or WebP, 256 to 1024 pixels. It is seen very small: one thing, and no words.
+- **A cover**, for a game: tall, 9 by 19.5, at least 540 wide. For the rest, up to 6 pictures in `screens`.
+- **An age**: `4+`, `9+`, `13+` or `16+`.
+
+All of this is in the manifest. [Every field](reference/manifest.md).
+
+```sh
+npx zwo check
+```
+
+It says what the server would say, with the same code: what has to change, what a person will look at, and what would be better. `npx zwo check --fix` makes the icon square and takes a picture for the cover when there is none. [Every rule, and what to do](checks.mdx).
+
+## 3. Send
+
+```sh
+npx zwo submit
+```
+
+It shows what people will read, what is new since the last version, and asks once. It sends only the files that changed, and if the network falls it goes on from where it was. In the Studio it is the button **Send**.
+
+## 4. What happens then
+
+| | |
+|---|---|
+| **The check** | The server looks at every file, at once. If something has to change, it says so there, and nothing was sent |
+| **A person** | Somebody of the team opens it, on a phone, and sees whether it does what it says |
+| **The gallery** | Everybody finds it, and it has a page of its own |
+
+A person always looks at the first version. And at the next ones when they ask for more permissions or sites, change the name, the bot or the age, or have something new that the check told them to look at. The others go straight to the gallery, after the check. Now and then we look at one of those too.
+
+```sh
+npx zwo status --watch
+```
+
+The answer also comes on your phone. If it is no, there are the words of whoever looked at it: put that right, raise the number of the version, and send again. A no costs you nothing.
+
+What they look at: that it opens and does what it promises, that it asks only for what it uses, that the age is right, that the name, the pictures and the words tell the truth, that it tricks, scares and hurts nobody, and that it is yours. [The rules](rules.mdx).
+
+## Versions
+
+`release` is three numbers: `1.0.0`. Each version you send is higher than the last one. What changed goes in `news`, in the manifest, and people read it.
+
+Whoever has your creation gets the new version by itself, unless it asks for more: then they see what is new, and choose.
+
+**Going back.** Something broke in 1.3.0, and people are using it now:
+
+```sh
+npx zwo publish 1.2.0
+```
+
+It takes a second, and nobody has to look at it again. The last ten versions that were in the gallery are kept.
+
+**Changing your mind.** `npx zwo withdraw` takes a version out of the queue.
+
+**Leaving the gallery.** On the phone, on the page of your creation, turn off **Show in the gallery**. Whoever has it goes on using it.
+
+## How it is doing
+
+```sh
+npx zwo stats
+npx zwo errors
+```
+
+You see how many people said yes to it, and never who. The errors are the ones of [your testers](testers.mdx), and those that somebody chose to send you.
+
+## If the team switches it off
+
+It happens when something hurts people, or is not what it said. It stops opening at once on the phones that are on line, and on the others as soon as they are. You get a notice with the reason, and you can answer it.
+
+Breaking the rules also counts: each time is a warning, and with the third the creator account closes, with what it made.
+
+**Next:** [let some people try it first](testers.mdx).

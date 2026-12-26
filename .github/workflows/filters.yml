@@ -91,10 +91,24 @@ jobs:
           ram-size: 4096M
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none
           working-directory: mobile/android
-          script: ./gradlew --console=plain -PreactNativeArchitectures=x86_64 :zwo-lens:connectedDebugAndroidTest
+          # The first one says something only in a process where nobody drew before it.
+          script: |
+            adb install -r -g -t ../modules/zwo-lens/android/build/outputs/apk/androidTest/debug/zwo-lens-debug-androidTest.apk
+            adb shell am instrument -w -e class expo.modules.zwolens.OpenTest expo.modules.zwolens.test/androidx.test.runner.AndroidJUnitRunner | tee open.txt; grep -q 'OK (1 test)' open.txt
+            ./gradlew --console=plain -PreactNativeArchitectures=x86_64 :zwo-lens:connectedDebugAndroidTest
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: filters-android, path: mobile/modules/zwo-lens/android/build/reports/androidTests, retention-days: 7, if-no-files-found: ignore }
+      # What failed is in files that are far from whoever reads the log.
+      - if: failure()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as xml
+          for file in glob.glob('mobile/modules/zwo-lens/android/build/outputs/androidTest-results/**/*.xml', recursive=True):
+              for case in xml.parse(file).iter('testcase'):
+                  for bad in list(case.findall('failure')) + list(case.findall('error')):
+                      print(case.get('classname'), case.get('name'), '\n  ' + '\n  '.join((bad.text or '').splitlines()[:12]))
+          PY
 
   # The same tests on Metal, in the simulator.
   iphone:
@@ -142,4 +156,5 @@ jobs:
             -derivedDataPath build ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO 2>&1 | tee "$RUNNER_TEMP/tests.log" | grep -E "error:|Test Case|Test Suite|\*\*|Executed" | tail -n 200
       - if: failure()
         run: |
-          grep -nE 'error[: ]|failed|FAILED' "$RUNNER_TEMP/tests.log" | head -80
+          grep -nE 'error[: ]|failed|FAILED' "$RUNNER_TEMP/tests.log" | grep -v warning | head -80
+          grep -n -A25 -E 'Undefined symbols|^ld: |duplicate symbol' "$RUNNER_TEMP/tests.log" | cut -c1-400 | head -200

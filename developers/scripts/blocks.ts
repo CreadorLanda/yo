@@ -8,6 +8,8 @@
  *   ```json title="public/zwo-mod.json" project="poll"
  *                                                  the same. Only the fields that are there
  *                                                  change, so a page shows one line of it
+ *                                                  `called="…"` is the name that people see
+ *                                                  `of="creations/…"` goes on with the one of another page
  *   ```ts                                          a piece, that has to build by itself
  *   ```ts none="why"                               not looked at, and why
  *
@@ -39,6 +41,10 @@ export type Block = {
   title?: string;
   project?: string;
   none?: string;
+  /** The page that the project is of, when it is another one. */
+  of?: string;
+  /** The name of the project, as people see it. */
+  called?: string;
   /** Declared over the block. */
   before: string;
   text: string;
@@ -59,7 +65,7 @@ const WITH_ALL = /(?:\{\/\*|<!--)\s*with everywhere:\s*([\s\S]*?)\s*(?:\*\/\}|--
 
 export function blocksOf(file: string, lang: Lang): Block[] {
   const lines = readFileSync(file, 'utf8').split('\n');
-  const page = relative(PAGES[lang], file).replace(/\.mdx?$/, '');
+  const page = file.startsWith(PAGES[lang]) ? relative(PAGES[lang], file).replace(/\.mdx?$/, '') : relative(REPO, file);
   const found: Block[] = [];
   const everywhere = WITH_ALL.exec(lines.join('\n'))?.[1] ?? '';
   for (let i = 0; i < lines.length; i++) {
@@ -71,7 +77,7 @@ export function blocksOf(file: string, lang: Lang): Block[] {
     if (end === lines.length) throw new Error(`${relative(REPO, file)}:${i + 1}: this block is never closed`);
     const said = Object.fromEntries([...meta.matchAll(/(\w+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
     found.push({
-      lang, page, language, title: said.title, project: said.project, none: said.none,
+      lang, page, language, title: said.title, project: said.project, none: said.none, called: said.called, of: said.of,
       file: relative(REPO, file),
       line: i + 2,
       before: [everywhere, WITH.exec(lines.slice(Math.max(0, i - 40), i).join('\n').trimEnd())?.[1]].filter(Boolean).join('\n'),
@@ -82,5 +88,11 @@ export function blocksOf(file: string, lang: Lang): Block[] {
   return found;
 }
 
-/** Every block of the half of the portal that is about creations. */
-export const creationBlocks = (lang: Lang): Block[] => pagesIn(join(PAGES[lang], 'creations')).flatMap((file) => blocksOf(file, lang));
+/** What an agent reads instead of the portal. It is in English, and its code is held to the same. */
+const FOR_AGENTS = [join(REPO, 'sdk/CREATORS.md'), ...pagesIn(join(REPO, 'sdk/skills'))];
+/**
+ * Every block of the half of the portal that is about creations. The reference is made from the types,
+ * by gen-reference.ts, and is not something that anybody would build.
+ */
+export const creationBlocks = (lang: Lang): Block[] =>
+  [...pagesIn(join(PAGES[lang], 'creations')), ...(lang === 'en' ? FOR_AGENTS : [])].flatMap((file) => blocksOf(file, lang)).filter((b) => !b.page.startsWith('creations/reference/'));

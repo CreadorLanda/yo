@@ -8,10 +8,12 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.view.Surface
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertTrue
 import java.io.File
 import java.nio.ByteBuffer
+import kotlin.concurrent.thread
 import kotlin.math.abs
 
 /**
@@ -59,6 +61,33 @@ internal object Known {
       paint.color = Color.rgb(r, g, b)
       val (x, y) = i % 2 * width / 2f to i / 2 * height / 2f
       canvas.drawRect(x, y, x + width / 2f, y + height / 2f, paint)
+    }
+  }
+
+  /** Draws the four colours on a surface, over and over, while `work` runs. */
+  fun <T> filming(surface: Surface, work: () -> T): T {
+    var on = true
+    val camera = thread {
+      while (on) {
+        val canvas = surface.lockCanvas(null)
+        corners(canvas, 640, 360)
+        surface.unlockCanvasAndPost(canvas)
+        Thread.sleep(33)
+      }
+    }
+    try {
+      return work()
+    } finally {
+      on = false
+      camera.join()
+    }
+  }
+
+  fun waitFor(what: String, so: () -> Boolean) {
+    val until = System.nanoTime() + 20_000_000_000
+    while (!so()) {
+      assertTrue("$what: not after 20 s", System.nanoTime() < until)
+      Thread.sleep(100)
     }
   }
 

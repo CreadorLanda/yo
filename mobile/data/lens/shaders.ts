@@ -66,7 +66,7 @@ half4 main(float2 at) {
 
 /**
  * Skin looked after: what is uneven in it is evened, and its edges and the light
- * on it stay. Every tone is known by the order of its colours, red above green
+ * on it stay, and none of it gets lighter. Every tone is known by the order of its colours, red above green
  * above blue, and not by how light it is.
  */
 export const SKIN = `uniform shader image;
@@ -101,8 +101,6 @@ half4 main(float2 at) {
   float3 even = sum / all;
   float3 fine = float3(c.rgb) - even;
   float3 kept = even + fine * 0.3;
-  float l = dot(even, float3(0.2126, 0.7152, 0.0722));
-  kept += (1.0 - kept) * even * 0.16 * (1.0 - l * 0.6);
   return half4(half3(mix(float3(c.rgb), kept, mask)), c.a);
 }
 `;

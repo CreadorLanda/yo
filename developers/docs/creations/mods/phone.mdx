@@ -1,0 +1,132 @@
+---
+description: 'Effects over the chat, sounds, touch, short questions, what a mod keeps, asking a site, and one photo, one recording or one position.'
+title: Effects, storage, network, camera
+---
+
+# What the phone does for you
+
+Everything here is one line of code. What needs a permission says which, and [when the person is asked](../permissions.mdx).
+
+## Effects over the chat
+
+Permission: `chat.effects`.
+
+```ts
+import { effects } from '@zwosocial/mod/ui';
+
+effects.confetti({ colors: ['#FFD166', 'primary'] });
+effects.rain('🥭', { durationMs: 2000 });
+effects.shake({ durationMs: 600 });
+effects.flash('success');
+effects.sound('drum.m4a');
+```
+
+They last a moment, pass over the chat and stop nothing: whoever is writing goes on. The place for them is `onReceive` of [a message](message.mdx), or a button. One every two seconds, and the ones in between are left out. Whoever asked their phone for less movement sees none that moves.
+
+## Touch and sound
+
+```ts
+import { sound } from '@zwosocial/mod/game';
+import { haptic } from '@zwosocial/mod/ui';
+
+haptic('light');           // a step; 'firm' for a hit, 'win' for the good moments
+sound('pop.m4a').play();
+```
+
+They need nothing when somebody has just touched your mod: 10 seconds for `haptic`, two minutes for a sound. Later than that, a sound is one over the chat, and takes `chat.effects`.
+
+## A word, and a question
+
+```ts
+import { confirm, toast } from '@zwosocial/mod/ui';
+
+toast('Saved', 'success');
+
+if (await confirm({ title: 'Clear the board?', text: 'It becomes empty for everybody.', yes: 'Clear', danger: true })) {
+  toast('Cleared');
+}
+```
+
+The app writes the name of your mod beside both, so that nobody takes your words for ours. Ask only before what cannot be undone.
+
+## Keeping things
+
+Permission: `storage.local`, which is told and not asked.
+
+```tsx
+import { useStored } from '@zwosocial/mod/storage';
+import { Button, Text, View } from '@zwosocial/mod/ui';
+
+function Counter() {
+  const [n, setN] = useStored('count', 0);
+  return (
+    <View style={{ gap: 12 }}>
+      <Text kind="title" align="center">{n}</Text>
+      <Button label="One more" onPress={() => setN(n + 1)} />
+    </View>
+  );
+}
+```
+
+`storage.get(key, other)`, `set`, `remove`, `keys` and `clear` do the same outside of a component. There is 1 MB, on this phone only, encrypted with the rest of the app, and gone when the mod is removed. What has to be on the phones of the others goes in [`chat.shared`](shared.mdx).
+
+## Asking a site
+
+Permission: `network`, with the names of the sites. It is off until the person turns it on.
+
+```ts title="src/main.tsx" project="rain" called="Rain"
+import { chat } from '@zwosocial/mod/chat';
+import { fetch } from '@zwosocial/mod/net';
+import { t, toast } from '@zwosocial/mod/ui';
+
+type Weather = { daily: { precipitation_sum: number[] } };
+
+// /rain
+chat.commands.register('rain', { about: { pt: 'Diz se amanhã chove em Luanda', en: 'Says whether it rains in Luanda tomorrow' } }, async ({ chat: here }) => {
+  try {
+    const answer = await fetch('https://api.open-meteo.com/v1/forecast', {
+      query: { latitude: -8.84, longitude: 13.23, daily: 'precipitation_sum', timezone: 'Africa/Luanda' },
+    });
+    const { daily } = await answer.json<Weather>();
+    await here.send(daily.precipitation_sum[1] > 1 ? t({ pt: 'Amanhã chove.', en: 'It rains tomorrow.' }) : t({ pt: 'Amanhã não chove.', en: 'No rain tomorrow.' }));
+  } catch {
+    toast(t({ pt: 'Não deu para saber. Vê a rede.', en: 'There was no answer. Check your network.' }), 'error');
+  }
+});
+```
+
+```json title="public/zwo-mod.json" project="rain"
+"script": { "entry": "main.js" },
+"permissions": ["message.send", "network"],
+"network": ["api.open-meteo.com"]
+```
+
+The app makes the call, over https, only to the names in `network`, and never to where one of them sends it on. It carries no cookies and says nothing of who the person is. An answer has up to 1 MB and 15 seconds. 10 calls at once, and 30 a minute.
+
+Say in the description what you ask and what the site gets to know. Never put a key in the code: whatever is in a package can be read by anybody. If a site wants one, put a small server of yours in between.
+
+## One photo, one recording, one position
+
+Permissions: `media.camera`, `media.mic` and `location`. The person says yes each time, in a sheet of the app.
+
+```tsx
+import { camera, location, mic } from '@zwosocial/mod/device';
+import { sound } from '@zwosocial/mod/game';
+import { Button, Image, useState, View } from '@zwosocial/mod/ui';
+
+function Postcard() {
+  const [photo, setPhoto] = useState<string | null>(null);
+  return (
+    <View style={{ gap: 12 }}>
+      {photo ? <Image src={photo} label="Your photo" style={{ width: '100%', aspectRatio: 1, radius: 14 }} /> : null}
+      <Button icon="camera" label="Take a photo" onPress={async () => setPhoto((await camera.photo())?.src ?? null)} />
+      <Button icon="mic" label="Record 5 seconds" onPress={async () => { const it = await mic.record({ seconds: 5 }); if (it) sound(it.src).play(); }} />
+      <Button icon="location" label="Where am I" onPress={async () => console.log(await location.now())} />
+    </View>
+  );
+}
+```
+
+You never have the camera, the microphone or the place: only what the person gave, and `null` when they gave nothing. Ask right after they touch something. What `src` names is on this phone and lasts while the mod is open. You can show it and play it, and you cannot send it.
+
+**Next:** [testing](testing.mdx).

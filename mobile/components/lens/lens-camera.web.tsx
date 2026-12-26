@@ -7,8 +7,8 @@ import { FILM_BPS } from '@/data/video-compress';
 import { useMade } from '@/hooks/use-lens';
 import { useWebLens } from '@/hooks/use-web-lens';
 
-type Clip = { uri: string; durationMs?: number; worn: boolean };
-type CameraHandle = { takePhoto: () => Promise<string | null>; startRecording: (onDone: (clip: Clip) => void) => Promise<void>; stopRecording: () => Promise<void>; still: () => Promise<string | null> };
+type Clip = { uri: string; durationMs?: number; worn: boolean; full?: boolean };
+type CameraHandle = { takePhoto: () => Promise<string | null>; startRecording: (filming: { done: (clip: Clip) => void; lost: (why: 'left' | 'full' | 'failed') => void }) => Promise<void>; stopRecording: () => Promise<void>; still: () => Promise<string | null> };
 type Props = {
   front: boolean;
   wear: Wear;
@@ -38,7 +38,7 @@ export const LensCamera = forwardRef<CameraHandle, Props>(function LensCamera({ 
   const [room, setRoom] = useState({ width: 0, height: 0 });
   const made = useMade(wear);
   const lens = useWebLens(canvas, wear, made, onWornOff);
-  const filming = useRef<{ recorder: MediaRecorder; sound: MediaStream | null } | null>(null);
+  const filming = useRef<{ stop: () => void; leave: () => void } | null>(null);
   const heard = useRef({ onReady, onDeviceAvailability });
   heard.current = { onReady, onDeviceAvailability };
 
@@ -52,12 +52,16 @@ export const LensCamera = forwardRef<CameraHandle, Props>(function LensCamera({ 
       const it = Object.assign(document.createElement('video'), { muted: true, playsInline: true, srcObject: stream });
       await it.play();
       if (!on) return;
+      // Taken by somebody else, or pulled out: what was filmed until then is a video.
+      stream.getVideoTracks()[0]?.addEventListener('ended', () => filming.current?.stop());
       setVideo(it);
       heard.current.onDeviceAvailability?.(true);
       heard.current.onReady?.();
     })().catch(() => on && heard.current.onDeviceAvailability?.(false));
     return () => {
       on = false;
+      // The page is going, and with it whoever would be given the video. The microphone must not stay.
+      filming.current?.leave();
       setVideo(null);
       stream?.getTracks().forEach((track) => track.stop());
     };
@@ -75,23 +79,38 @@ export const LensCamera = forwardRef<CameraHandle, Props>(function LensCamera({ 
     () => ({
       takePhoto: async () => (video ? pictureOf(video, 0.94) : null),
       still: async () => (video ? pictureOf(video, 0.8, STILL_WIDE) : null),
-      async startRecording(onDone) {
+      async startRecording({ done, lost }) {
         if (!video || !canvas || !drawn || typeof MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported(FILM)) throw new Error('camera_unavailable');
         const sound = micGranted ? await navigator.mediaDevices.getUserMedia({ audio: true }).catch(() => null) : null;
         const recorder = new MediaRecorder(new MediaStream([...canvas.captureStream(30).getVideoTracks(), ...(sound?.getAudioTracks() ?? [])]), { mimeType: FILM, videoBitsPerSecond: FILM_BPS });
         const parts: Blob[] = [];
         const began = performance.now();
         recorder.ondataavailable = (e) => parts.push(e.data);
+        let wanted = true;
         recorder.onstop = () => {
+          filming.current = null;
           sound?.getTracks().forEach((track) => track.stop());
-          onDone({ uri: URL.createObjectURL(new Blob(parts, { type: FILM })), durationMs: performance.now() - began, worn: true });
+          if (!wanted) return;
+          const film = new Blob(parts, { type: FILM });
+          if (film.size) done({ uri: URL.createObjectURL(film), durationMs: performance.now() - began, worn: true });
+          else lost('failed');
         };
-        recorder.start();
-        filming.current = { recorder, sound };
+        const stop = () => {
+          if (recorder.state !== 'inactive') recorder.stop();
+        };
+        filming.current = {
+          stop,
+          leave() {
+            wanted = false;
+            stop();
+          },
+        };
+        // A piece each second, so that what was filmed is there also when it ends badly.
+        recorder.start(1000);
       },
       async stopRecording() {
-        filming.current?.recorder.stop();
-        filming.current = null;
+        if (!filming.current) throw new Error('nothing is being filmed');
+        filming.current.stop();
       },
     }),
     [video, canvas, drawn, micGranted],

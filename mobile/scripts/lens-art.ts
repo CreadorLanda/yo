@@ -42,16 +42,25 @@ export type Look = {
   hues?: readonly { at: number; wide: number; turn?: number; colour?: number; light?: number }[];
   /** How much skin keeps of its own hue. */
   skin?: number;
+  /** How much lighter skin may get, from 0 to 1: the darkest tones first, and the lightest. A look is laid on a picture, and is not an opinion of a face. */
+  lifts?: readonly [dark: number, light: number];
+  /** Every colour stays as light as it was. */
+  still?: true;
   /** Grey, seen through a colour: how much of red, green and blue makes the light. */
   grey?: Three;
 };
 
 const LOOKS: Record<string, Look> = {
+  // Under the filter that looks after skin: what is around a face is quieter, and nothing at all is lighter or darker.
+  skin: {
+    still: true, warm: 0.02, colour: 1.02, even: 0.1, skin: 0.95,
+    hues: [{ at: 255, wide: 50, turn: -5, colour: 0.92 }, { at: 140, wide: 45, turn: 6, colour: 0.88 }],
+  },
   // Clean and light, as beside a large window.
   clear: {
     light: 0.12, warm: 0.04, colour: 1.04, even: 0.16, skin: 0.85,
     curve: [[0, 0.012], [0.12, 0.125], [0.3, 0.345], [0.55, 0.62], [0.8, 0.86], [1, 0.995]],
-    lights: [80, 0.006],
+    lights: [80, 0.006], lifts: [0.03, 0.055],
     hues: [{ at: 255, wide: 50, turn: -6, colour: 0.92, light: 1.03 }, { at: 140, wide: 45, turn: 8, colour: 0.88 }],
   },
   // The last hour of the sun: gold on what it touches, blue in the shade.
@@ -80,8 +89,8 @@ const LOOKS: Record<string, Look> = {
   // Salt in the air: pale, cool in the shade, nothing hard.
   sea: {
     light: 0.2, warm: -0.12, tint: -0.04, colour: 0.82, even: 0.16, skin: 0.9,
-    curve: [[0, 0.11], [0.14, 0.225], [0.4, 0.5], [0.7, 0.785], [1, 0.985]],
-    shadows: [212, 0.026], lights: [100, 0.008],
+    curve: [[0, 0.07], [0.14, 0.18], [0.4, 0.475], [0.7, 0.78], [1, 0.985]],
+    shadows: [212, 0.026], lights: [100, 0.008], lifts: [0.04, 0.065],
     hues: [{ at: 240, wide: 55, turn: -22, colour: 1.12, light: 1.03 }, { at: 140, wide: 50, turn: 24, colour: 0.85 }],
   },
   // After dark: ink in the shadows, amber where there are lamps.
@@ -94,24 +103,24 @@ const LOOKS: Record<string, Look> = {
   // A roll forgotten in a drawer: faded, a little pink, with a warm white.
   roll: {
     light: 0.1, warm: 0.12, tint: 0.09, colour: 0.86, even: 0.1, skin: 0.7,
-    curve: [[0, 0.115], [0.15, 0.2], [0.42, 0.455], [0.72, 0.755], [1, 0.935]],
+    curve: [[0, 0.1], [0.15, 0.188], [0.42, 0.455], [0.72, 0.755], [1, 0.935]],
     red: [[0, 0.02], [0.4, 0.41], [1, 1]],
     blue: [[0, 0.05], [0.4, 0.405], [0.8, 0.765], [1, 0.9]],
-    shadows: [330, 0.016], lights: [75, 0.016],
+    shadows: [330, 0.016], lights: [75, 0.016], lifts: [0.045, 0.06],
     hues: [{ at: 140, wide: 50, turn: -14, colour: 0.7 }, { at: 255, wide: 45, turn: -20, colour: 0.75 }],
   },
   // Late afternoon at home: soft pink, no weight in the shadows.
   sweet: {
     light: 0.18, warm: 0.03, tint: 0.12, colour: 0.95, even: 0.18, skin: 0.8,
     curve: [[0, 0.075], [0.15, 0.2], [0.42, 0.495], [0.72, 0.785], [1, 0.985]],
-    shadows: [325, 0.02], lights: [45, 0.01],
+    shadows: [325, 0.02], lights: [45, 0.01], lifts: [0.035, 0.065],
     hues: [{ at: 140, wide: 50, turn: 14, colour: 0.7, light: 1.03 }, { at: 255, wide: 50, turn: 16, colour: 0.85, light: 1.04 }, { at: 20, wide: 30, colour: 1.05 }],
   },
   // Black and white with all the greys between: light as if through a yellow glass, which is kind to skin.
   silver: {
     light: 0.04, grey: [0.42, 0.5, 0.08],
     curve: [[0, 0.018], [0.1, 0.082], [0.28, 0.275], [0.5, 0.535], [0.75, 0.8], [0.92, 0.94], [1, 0.985]],
-    shadows: [60, 0.004], lights: [85, 0.005],
+    shadows: [60, 0.004], lights: [85, 0.005], lifts: [0.04, 0.06],
   },
   // A tape recorded over many times.
   tape: {
@@ -166,7 +175,7 @@ const turned = (a: number, b: number) => ((((a - b) % 360) + 540) % 360) - 180;
 
 /** The way of one look with one colour, both as a screen writes them. */
 export function wayOf(look: Look): (rgb: Three) => Three {
-  const { light = 0, warm = 0, tint = 0, colour = 1, even = 0, shadows, lights, hues = [], skin = 0, grey } = look;
+  const { light = 0, warm = 0, tint = 0, colour = 1, even = 0, shadows, lights, hues = [], skin = 0, grey, lifts, still } = look;
   const curve = curveOf(look.curve ?? [[0, 0], [1, 1]]);
   const each = [look.red, look.green, look.blue].map((p) => (p ? curveOf(p) : (v: number) => v));
   const gain = 2 ** light;
@@ -197,7 +206,9 @@ export function wayOf(look: Look): (rgb: Three) => Three {
     // its own, and is the first to go green or blue when the shadows are tinted, so less colour is enough to know it by.
     const dark = 1 - smooth(0.28, 0.5, was[0]);
     const coloured = smooth(mix(0.012, 0.002, dark), mix(0.035, 0.007, dark), wasC);
-    const isSkin = grey ? 0 : Math.exp(-((turned(wasH, 58) / mix(24, 34, dark)) ** 2)) * coloured * (1 - smooth(0.13, 0.19, wasC)) * smooth(0.12, 0.22, was[0]);
+    const isTone = Math.exp(-((turned(wasH, 58) / mix(24, 34, dark)) ** 2)) * coloured * (1 - smooth(0.13, 0.19, wasC)) * smooth(0.12, 0.22, was[0]);
+    const isSkin = grey ? 0 : isTone;
+    if (lifts) L -= isTone * Math.max(0, L - was[0] - mix(...lifts, smooth(0.45, 0.8, was[0])));
     const keep = isSkin * skin;
     H += turned(wasH, H) * keep;
     C = mix(C, clamp(C, wasC * 0.92, wasC * 1.18), keep);
@@ -211,6 +222,8 @@ export function wayOf(look: Look): (rgb: Three) => Three {
     // The deepest shadows take less of it, whatever they are: between two steps of the table, dark skin is next to grey.
     lay(shadows, (1 - smooth(0.12, 0.62, L)) * smooth(0, 0.14, L) * (1 - keep) * mix(1, 0.3, dark));
     lay(lights, smooth(0.5, 0.92, L) * (1 - smooth(0.97, 1, L) * 0.7) * (1 - keep * 0.5));
+
+    if (still) L = was[0];
 
     // A colour that no screen has is brought in towards grey, and stays the same colour.
     let out = fromLab([L, a, b]);

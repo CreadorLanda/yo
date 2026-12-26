@@ -1,0 +1,157 @@
+---
+description: 'Um jogo web inteiro num só ficheiro: quem joga, as cores dessa pessoa, o que fica guardado, tabelas, um cartão para a conversa, e boas maneiras.'
+title: O SDK em dez minutos
+---
+
+# O SDK em dez minutos
+
+Um jogo web é uma página: HTML, um script, e o motor que quiseres, ou nenhum. O `@zwosocial/games` é o que o liga ao Zwo: quem está a jogar, com que cores, o que fica guardado, as tabelas, a conversa, e [salas com amigos](together.mdx). Pesa 12 KB.
+
+Se nunca fizeste um jogo, [uma ilha em 3D](../worlds/first.mdx) é um caminho mais curto: é este mesmo SDK, com um mundo já feito.
+
+```sh
+npx zwo new canvas --name "Mangas"
+```
+
+Isto faz um jogo já acabado, para mudares aos poucos. Para veres como tudo encaixa, aqui está um da primeira à última linha: aparecem mangas, e toca-se em tantas quantas se conseguir em vinte segundos.
+
+## A página
+
+```html title="public/index.html" project="mangoes"
+<!doctype html>
+<html lang="pt">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Mangas</title>
+<style>
+  body { margin: 0; height: 100vh; overflow: hidden; touch-action: none; user-select: none;
+         color: var(--zwo-ink); background: var(--zwo-ground);
+         font: 600 calc(17px * var(--zwo-letters)) system-ui; text-align: center; }
+  h1 { font-size: 48px; margin: 0; padding-top: calc(var(--zwo-top) + 24px); }
+  #mango { position: absolute; width: 72px; height: 88px; border: 0; border-radius: 50% 50% 46% 54%; background: #F2A33A; }
+  .end { position: absolute; inset: auto 24px calc(var(--zwo-bottom) + 24px); display: grid; gap: 12px; }
+  .end button { font: inherit; padding: 16px; border: 0; border-radius: 16px; color: var(--zwo-ink); background: var(--zwo-card); }
+  .end button:first-child { color: var(--zwo-on-main); background: var(--zwo-main); }
+  [hidden] { display: none !important; }
+</style>
+<h1 id="points">0</h1>
+<p id="words"></p>
+<button id="mango" aria-label="Manga" hidden></button>
+<div class="end" hidden><button id="send"></button><button id="again"></button></div>
+<script src="main.js"></script>
+</html>
+```
+
+`var(--zwo-main)` e as outras são as cores de quem joga, e mudam sozinhas quando a pessoa muda de tema. `--zwo-top` e `--zwo-bottom` são o que o telemóvel e a app tiram ao ecrã: nada que se toque ou se leia vai para lá.
+
+## O jogo
+
+```ts title="src/main.ts" project="mangoes" called="Mangas"
+import { zwo } from '@zwosocial/games';
+
+// Antes de tudo: quem joga, com que cores e em que língua.
+await zwo.ready();
+
+const say = zwo.pt
+  ? { start: 'Toca nas mangas', best: 'O teu melhor', send: 'Enviar', again: 'Outra vez', got: 'mangas' }
+  : { start: 'Touch the mangoes', best: 'Your best', send: 'Send', again: 'Again', got: 'mangoes' };
+const find = (what: string) => document.querySelector<HTMLElement>(what)!;
+const [points, words, mango, end] = [find('#points'), find('#words'), find('#mango'), find('.end')];
+find('#send').textContent = say.send;
+find('#again').textContent = say.again;
+
+let got = 0;
+let left = 0;
+
+function move() {
+  const { top, bottom } = zwo.insets;
+  mango.style.left = `${20 + Math.random() * (innerWidth - 112)}px`;
+  mango.style.top = `${top + 150 + Math.random() * (innerHeight - top - bottom - 400)}px`;
+}
+function begin() {
+  [got, left] = [0, 20];
+  points.textContent = '0';
+  words.textContent = say.start;
+  [mango.hidden, end.hidden] = [false, true];
+  move();
+}
+async function over() {
+  [mango.hidden, end.hidden] = [true, false];
+  const best = Math.max(got, zwo.storage.get('best', 0));
+  words.textContent = `${say.best}: ${best}`;
+  zwo.haptic(got === best ? 'win' : 'firm');
+  zwo.storage.set('best', best);
+  await zwo.leaderboard.submit({ score: got });
+}
+
+mango.onpointerdown = () => {
+  points.textContent = String(++got);
+  zwo.haptic('light');
+  move();
+};
+setInterval(() => {
+  // Toca uma chamada, ou a app está atrás de outra: o tempo pára.
+  if (zwo.paused || left <= 0) return;
+  if (--left === 0) void over();
+}, 1000);
+
+find('#again').onclick = begin;
+find('#send').onclick = () => zwo.share({ title: 'Mangas', text: `${got} ${say.got}`, data: { got } });
+
+begin();
+zwo.painted();
+```
+
+Guarda, e está nos telemóveis do Studio. Aqui está tudo o que o jogo pediu ao Zwo:
+
+| | |
+|---|---|
+| `await zwo.ready()` | a primeira linha de qualquer jogo. A partir dali já lá estão as cores, a língua e o que ficou guardado |
+| `zwo.storage` | coisas pequenas que estão lá da próxima vez, e noutro telemóvel também. 64 KB |
+| `zwo.leaderboard.submit` | um resultado, na [tabela da conversa](boards.mdx) |
+| `zwo.share` | um cartão para a conversa. A pessoa vê-o primeiro, e envia-o ou não |
+| `zwo.haptic` | um toque pequeno: `light`, `firm`, `win` |
+| `zwo.paused` | não está ninguém a olhar. Pára o tempo e o som |
+| `zwo.painted` | a primeira imagem está lá, e a app tira a capa |
+
+## O que o jogo é
+
+```json title="public/zwo-game.json" project="mangoes"
+"name": "Mangas",
+"about": { "pt": "Vinte segundos, e quantas mangas?", "en": "Twenty seconds, and how many mangoes?" },
+"permissions": ["storage", "share", "leaderboard"]
+```
+
+O ficheiro é `public/zwo-game.json`, e o `zwo new` já o escreveu. [Todos os campos estão aqui](../reference/manifest.md). Se usares alguma coisa e te esqueceres da permissão dela, a consola do Studio diz qual é.
+
+## Um teste que o joga
+
+```ts title="tests/mangoes.test.ts" project="mangoes"
+import { expect, test } from 'zwo/test';
+
+test('três toques são três mangas', async ({ play }) => {
+  const [yara] = await play(1, { lang: 'pt' });
+  for (let i = 0; i < 3; i++) await yara.tap('#mango');
+  expect(await yara.see('#points')).toBe('3');
+  await yara.see('text=Outra vez', { within: 25_000 });
+  expect(await yara.kept()).toEqual({ best: 3 });
+});
+```
+
+```sh
+npx zwo test
+npx zwo test --show
+```
+
+Abre o teu jogo no Chrome, em tantos telemóveis quantos pedires, e toca-lhe como um dedo tocaria. Com `--show` ficas a ver. Quando um falha, fica uma imagem dos telemóveis em `.zwo/failures`.
+
+## Boas maneiras
+
+- **Nada atira erros.** O que não se pode fazer responde `null` ou `false`. A pessoa pode dizer que não a qualquer coisa, e o jogo continua.
+- **Pergunta antes de oferecer.** `zwo.can('share')` diz se funciona aqui. Esconde o botão quando não funciona.
+- **`zwo.calm`** é quem pediu ao telemóvel menos movimento: nada de abanões nem clarões.
+- **`zwo.letters`** vai de 1 a 1,6, para quem lê com letras grandes.
+- **O som só começa depois de um toque.** É uma regra dos telemóveis.
+- **Não há `localStorage`.** [A página é fechada](closed-page.mdx), e é por isso que as pessoas abrem jogos de quem não conhecem.
+
+**A seguir:** [jogar com amigos](together.mdx).

@@ -19,7 +19,7 @@ Each one gets the chat that it happened in. Use that one, and not the `chat` tha
 
 ## A command
 
-```tsx title="src/main.tsx" project="draw"
+```tsx title="src/main.tsx" project="draw" called="Draw"
 import { chat, type Chat, type Person } from '@zwosocial/mod/chat';
 import { t, toast } from '@zwosocial/mod/ui';
 
@@ -76,12 +76,14 @@ chat.actions.add({
   label: { pt: 'Contar palavras', en: 'Count words' },
   onPress: ({ message }) => {
     const words = message.text.split(/\s+/).filter(Boolean).length;
-    openSheet(() => <Text kind="title" align="center">{words}</Text>, { title: message.from.name });
+    openSheet(() => <Text kind="title" align="center">{words}</Text>);
   },
 });
 ```
 
 A mod cannot read a chat. This is the way to work with one message: the person holds it, picks your action, and you get that one and nothing else. Up to 3 for each mod.
+
+Without the permission in `zwo-mod.json`, the action is not in the menu, and the console says so. The same goes for the two below.
 
 ## A word that sets something off
 

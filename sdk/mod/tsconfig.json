@@ -12,6 +12,7 @@
     "skipLibCheck": true,
     "types": [],
     "declaration": true,
+    "stripInternal": true,
     "noEmit": true,
     "paths": {
       "@/*": [

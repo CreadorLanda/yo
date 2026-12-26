@@ -6,7 +6,7 @@ card of the phone. It works on photos, on videos and in lives.
 ```sh
 npx zwo dev      # your filter on phones on this screen, on sample pictures or through your camera
 npx zwo check    # what the gallery would say of it, with the line of what does not compile
-npx zwo publish  # to the gallery
+npx zwo submit   # to the review, and from there to the gallery
 ```
 
 Change a number in `prism.sksl` and save: the phones change with it. When it does not compile they keep the last one that

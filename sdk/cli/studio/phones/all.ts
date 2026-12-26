@@ -182,11 +182,18 @@ export function begin(none = false): void {
   beginBoards();
   const was = (typeof saved?.phones === 'object' && saved.phones !== null ? saved.phones : {}) as { on?: unknown; all?: Record<string, KeptPhone> };
   for (const [id, it] of Object.entries(was.all ?? {})) if (Number(id) >= 1 && Number(id) <= NAMES.length) kept.set(Number(id), it);
-  if (!none) setCount(asked ?? (typeof was.on === 'number' ? was.on : stage().first()));
+  const said = asked ?? (typeof was.on === 'number' ? was.on : undefined);
+  if (!none) setCount(said ?? stage().first());
   let round = host.get().round;
+  // This page may open before the project was built for the first time, and until then nobody knows how many play it.
+  let early = !none && said === undefined && !round;
   host.hear(() => {
     const next = host.get().round;
     if (next === round) return;
+    if (early && next) {
+      early = false;
+      if (phones.get().list.length < stage().first()) setCount(stage().first());
+    }
     const goesOn = onlyWorlds(round, next);
     round = next;
     for (const p of phones.get().list) {

@@ -1,0 +1,113 @@
+---
+description: 'Um jogo inteiro com rondas: a maré sobe, e ganha o último que estiver seco. O que os amigos veem, e como experimentar sem ninguém por perto.'
+title: Rondas, e jogar com amigos
+---
+
+# Rondas, e jogar com amigos
+
+Há amigos em todos os mundos que abrem com `{ together: true }`, até 8 a jogar ao mesmo tempo, e outros a ver. Esta página faz da ilha um jogo inteiro: **a maré**. O mar sobe, toda a gente corre para o monte, e ganha o último que estiver seco.
+
+```ts title="src/main.ts" project="tide" called="A maré"
+import { open } from '@zwosocial/world';
+import ilha from './ilha.world.json';
+
+const world = await open(ilha, { together: true });
+const ronda = world.rounds({ least: 2, count: 3, lasts: 100, rest: 6 });
+
+ronda.on('start', () => {
+  world.water(0);
+  ronda.gather();
+  world.title({ pt: 'A maré vem aí', en: 'The tide is coming' });
+  world.water(15, 80);
+});
+
+// Quem nada está fora, e fica a ver os outros.
+world.on('frame', () => {
+  if (ronda.state === 'playing' && world.me.state === 'swim') world.me.out();
+});
+
+world.on('out', (who) => world.message(`${who.name} molhou-se`));
+ronda.on('end', (lugares) => world.podium(lugares));
+```
+
+É tudo. O que cada linha te dá:
+
+| | |
+|---|---|
+| `least: 2` | Espera por duas pessoas, e di-lo no ecrã |
+| `count: 3` | Três, dois, um |
+| `lasts: 100` | Um relógio em cima, e o fim ao cabo de 100 segundos. Sem isto, uma ronda acaba quando toda a gente chegou ou saiu |
+| `rest: 6` | Segundos até à seguinte |
+| `ronda.gather()` | Toda a gente nos começos, lado a lado |
+| `world.water(15, 80)` | O mar vai até aos 15 metros em 80 segundos |
+| `world.me.out()` | Fora da ronda. Fica a voar atrás dos outros, e um toque passa ao seguinte |
+| `ronda.on('end', …)` | `lugares` é quem ganhou, por ordem. Numa corrida, diz `ronda.arrive(who)` por cada um que chega |
+
+## O que toda a gente vê
+
+O que uma pessoa faz ouve-se uma vez, num telemóvel: o dela. O que o teu código lá muda, vê toda a gente. Por isso a mesma linha nunca corre duas vezes, e não há nada para enviar.
+
+O que todos têm de saber por igual guarda-se no mundo ou numa pessoa, e não numa variável tua:
+
+{/* with: import type { World } from '@zwosocial/world'; declare const world: World; */}
+
+```ts
+world.add('golos');                        // mais um. De dois no mesmo instante, nenhum se perde
+world.set('porta', 'aberta');              // vale o que disse o último
+world.get('golos');                        // 0 antes de alguém dizer alguma coisa
+world.on('value', 'golos', (n) => world.message(`${n} golos`));
+
+world.me.set('equipa', 'azul');            // o mesmo, de uma pessoa
+```
+
+`let golos = 0` seria um número diferente em cada telemóvel. Quem chega a meio de um jogo encontra estes valores como estão.
+
+Duas pessoas que tocam na mesma moeda no mesmo instante: só uma fica com ela, e é o servidor que diz qual.
+
+## Quem são
+
+Cada pessoa tem uma personagem que fez uma vez, no Zwo, e é essa em todos os mundos. Não tens de fazer nada: vem com a permissão `profile.basic`, que a ilha já pede. `who.portrait()` dá uma imagem pequena da cara dela, para um `<img>` teu, e `who.look` veste-a de outra maneira enquanto está no teu jogo.
+
+## Experimentar sem ninguém por perto
+
+O Studio põe dois telemóveis lado a lado, e **+** põe mais, até oito. Jogam na mesma sala. Carrega em **W** no teclado para um deles só ver, e em **F** para um ficar sem rede e voltar.
+
+Para jogares sozinho enquanto constróis, escreve `least: 1`.
+
+## Um teste que joga por ti
+
+Um teste abre o mundo sem ecrã, com as pessoas que disseres, e um minuto de jogo demora um instante.
+
+```ts title="tests/ilha.test.ts" project="tide"
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { play } from '@zwosocial/world/testing';
+
+test('quem fica na praia sai, e ganha quem está no monte', async () => {
+  const { phones: [yara, kiala], wait, until } = await play('src/main.ts', ['Yara', 'Kiala'], { lang: 'pt' });
+
+  // Três, dois, um.
+  await wait(5);
+  assert.ok(yara.read.includes('A maré vem aí'));
+
+  yara.me.put([6, 15, 15]);
+  await until(() => kiala.me.isOut, 60);
+  await wait(1);
+  assert.ok(yara.read.includes('Kiala molhou-se'));
+  assert.ok(!yara.me.isOut);
+});
+```
+
+```sh
+npx zwo test
+```
+
+`phones` são as pessoas. Cada uma pode ir a um sítio, `go([4, 0])` ou `go('tambor')`, saltar com `jump()`, carregar com `press()` e `button('…')`, e ficar sem rede com `falls(5)`. Olha para `read` (as palavras no ecrã dela), `heard` (sons), `at`, `get('moedas')`, e para como ela vê outra: `kiala.sees('Yara').at`.
+
+## O que um mundo com amigos não tem
+
+- **Conversa lá dentro.** As pessoas têm gestos e algumas frases. A conversa de onde vieram está a um toque.
+- **Um servidor teu.** Os telemóveis entendem-se entre si, e um deles conduz. Se o dono desse se for embora, outro continua dali.
+- **Desconhecidos sem ninguém pedir.** Quem joga foi convidado, ou veio da mesma conversa.
+
+**A seguir:** [no teu telemóvel, no deles, e para toda a gente](../publishing.mdx).

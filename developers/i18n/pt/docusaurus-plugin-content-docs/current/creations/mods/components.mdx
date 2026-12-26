@@ -3,7 +3,7 @@ description: 'Todas as peças com que um mod desenha, cada uma com o código e u
 title: Todas as peças
 ---
 
-{/* with everywhere: import { Avatar, Button, Card, Choice, Divider, Icon, Image, Input, Progress, Row, Slider, Spacer, Spinner, Switch, Text, View } from '@zwosocial/mod/ui'; */}
+{/* with everywhere: import { Avatar, Button, Card, Choice, Divider, Icon, Image, Input, Name, Progress, Row, Slider, Spacer, Spinner, Switch, Text, View } from '@zwosocial/mod/ui'; */}
 
 # Todas as peças
 
@@ -51,7 +51,7 @@ Vêm todas de `@zwosocial/mod/ui`. À esquerda está o que escreves, e à direit
 
 </Seen>
 
-Uma `View` põe as coisas umas por baixo das outras. Uma `Row` põe-nas lado a lado, ao centro, com algum espaço entre elas. Um `Card` é uma superfície da app, com os cantos dela. As três aceitam `onPress`. Um `Avatar` é a cara de alguém da conversa: dá-lhe um membro, ou o `from` de uma mensagem. `Spacer` afasta o que tem à volta.
+Uma `View` põe as coisas umas por baixo das outras. Uma `Row` põe-nas lado a lado, ao centro, com algum espaço entre elas. Um `Card` é uma superfície da app, com os cantos dela. As três aceitam `onPress`. Um `Avatar` é a cara de alguém da conversa, e `<Name of={…} />` o nome: dá-lhes um membro, ou o `from` de uma mensagem. É a app que os desenha, por isso não pedem permissão nenhuma. `Spacer` afasta o que tem à volta.
 
 ## Botões
 
@@ -138,17 +138,18 @@ Um `Slider` conta cada passo em `onChange`, e uma vez em `onEnd`, quando o dedo 
 
 ## Esperar
 
-<Seen name="ui-waiting" alt="Uma barra cheia até dois terços, uma barra sem quantidade, e uma rodinha.">
+<Seen name="ui-waiting" alt="Uma barra violeta cheia até dois terços, e por baixo uma rodinha.">
 
 ```tsx
 <View style={{ gap: 18 }}>
   <Progress value={0.66} label="4 de 6" />
-  <Progress />
   <Spinner />
 </View>
 ```
 
 </Seen>
+
+A `label` de um `Progress` é para quem ouve o ecrã em vez de o ver. Sem `value` é uma rodinha, como o `Spinner`.
 
 ## Cores
 

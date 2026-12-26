@@ -6,17 +6,35 @@
 
 #include "pixels.hpp"
 
-NSError *ZwoLensError(NSString *said) { return [NSError errorWithDomain:@"ZwoLens" code:1 userInfo:@{NSLocalizedDescriptionKey : said}]; }
+NSError *ZwoLensError(NSString *said) { return [NSError errorWithDomain:@"ZwoLens" code:ZwoLensAnyError userInfo:@{NSLocalizedDescriptionKey : said}]; }
+
+static std::atomic<bool> away{false};
+static std::atomic<int> departures{0};
 
 BOOL ZwoLensIsAway(void) {
-  static std::atomic<bool> away{false};
   static dispatch_once_t once;
   dispatch_once(&once, ^{
     NSNotificationCenter *centre = NSNotificationCenter.defaultCenter;
-    [centre addObserverForName:UIApplicationDidEnterBackgroundNotification object:nil queue:nil usingBlock:^(NSNotification *) { away = true; }];
+    [centre addObserverForName:UIApplicationDidEnterBackgroundNotification object:nil queue:nil usingBlock:^(NSNotification *) {
+      away = true;
+      departures++;
+    }];
     [centre addObserverForName:UIApplicationWillEnterForegroundNotification object:nil queue:nil usingBlock:^(NSNotification *) { away = false; }];
+    // It may have been away already when it was first asked.
+    dispatch_async(dispatch_get_main_queue(), ^{ away = UIApplication.sharedApplication.applicationState == UIApplicationStateBackground; });
   });
   return away;
+}
+
+BOOL ZwoLensWhileHere(BOOL (^work)(void)) {
+  for (int i = 0; i < 4; i++) {
+    // Whoever is away does not run either, or only for a while: this ends once the person is back.
+    while (ZwoLensIsAway()) [NSThread sleepForTimeInterval:0.1];
+    const int before = departures;
+    const BOOL done = work();
+    if (departures == before) return done;
+  }
+  return NO;
 }
 
 @interface ZwoLensWritten ()
@@ -42,6 +60,8 @@ BOOL ZwoLensIsAway(void) {
   CVPixelBufferPoolRef _pool;
   CMTime _first;
   CMTime _last;
+  /** Behind `self`, as all that goes into the file is: something that comes after its end would close the app. */
+  BOOL _over;
 }
 
 - (instancetype)initWithURL:(NSURL *)url width:(int)width height:(int)height bitRate:(NSInteger)bitRate turn:(NSInteger)turn live:(BOOL)live error:(NSError **)error {
@@ -115,17 +135,20 @@ BOOL ZwoLensIsAway(void) {
 }
 
 - (BOOL)write:(CVPixelBufferRef)buffer at:(CMTime)time {
-  if (_writer.status != AVAssetWriterStatusWriting) return NO;
-  if (CMTIME_IS_VALID(_last) && CMTimeCompare(time, _last) <= 0) return YES;
-  if (CMTIME_IS_INVALID(_first)) {
-    [_writer startSessionAtSourceTime:time];
-    @synchronized(self) {
+  @synchronized(self) {
+    if (_over || _writer.status != AVAssetWriterStatusWriting) return NO;
+    if (CMTIME_IS_VALID(_last) && CMTimeCompare(time, _last) <= 0) return YES;
+    if (!_picture.readyForMoreMediaData) return YES;
+    if (CMTIME_IS_INVALID(_first)) {
+      [_writer startSessionAtSourceTime:time];
       _first = time;
     }
+    _last = time;
+    return [_adaptor appendPixelBuffer:buffer withPresentationTime:time];
   }
-  _last = time;
-  return [_adaptor appendPixelBuffer:buffer withPresentationTime:time];
 }
+
+- (BOOL)hasFailed { return _writer.status == AVAssetWriterStatusFailed; }
 
 - (BOOL)begun {
   @synchronized(self) {
@@ -134,28 +157,33 @@ BOOL ZwoLensIsAway(void) {
 }
 
 - (void)writeSound:(CMSampleBufferRef)sound {
-  CMTime first;
-  // The sound of a recording comes on a queue of its own.
   @synchronized(self) {
-    first = _first;
+    if (_over || !_sound || CMTIME_IS_INVALID(_first) || _writer.status != AVAssetWriterStatusWriting) return;
+    if (CMTimeCompare(CMSampleBufferGetPresentationTimeStamp(sound), _first) < 0 || !_sound.readyForMoreMediaData) return;
+    [_sound appendSampleBuffer:sound];
   }
-  if (!_sound || CMTIME_IS_INVALID(first) || _writer.status != AVAssetWriterStatusWriting) return;
-  if (CMTimeCompare(CMSampleBufferGetPresentationTimeStamp(sound), first) < 0 || !_sound.readyForMoreMediaData) return;
-  [_sound appendSampleBuffer:sound];
 }
 
 - (void)finish:(void (^)(ZwoLensWritten *, NSError *))then {
-  if (_writer.status != AVAssetWriterStatusWriting || CMTIME_IS_INVALID(_first)) {
-    NSError *error = _writer.error ?: ZwoLensError(@"nothing was drawn");
-    [self cancel];
-    return then(nil, error);
+  NSError *why = nil;
+  double durationMs = 0;
+  @synchronized(self) {
+    if (_over || _writer.status != AVAssetWriterStatusWriting || CMTIME_IS_INVALID(_first)) {
+      why = _writer.error ?: ZwoLensError(@"nothing was drawn");
+    } else {
+      const CMTime end = CMTimeAdd(_last, CMTimeMake(1, 30));
+      [_writer endSessionAtSourceTime:end];
+      [_picture markAsFinished];
+      // Of a file, whoever copies its sound has already said that there is no more.
+      if (_picture.expectsMediaDataInRealTime) [_sound markAsFinished];
+      durationMs = CMTimeGetSeconds(CMTimeSubtract(end, _first)) * 1000;
+    }
+    _over = YES;
   }
-  const CMTime end = CMTimeAdd(_last, CMTimeMake(1, 30));
-  [_writer endSessionAtSourceTime:end];
-  [_picture markAsFinished];
-  // Of a file, whoever copies its sound has already said that there is no more.
-  if (_picture.expectsMediaDataInRealTime) [_sound markAsFinished];
-  const double durationMs = CMTimeGetSeconds(CMTimeSubtract(end, _first)) * 1000;
+  if (why) {
+    [self cancel];
+    return then(nil, why);
+  }
   [_writer finishWritingWithCompletionHandler:^{
     if (self->_writer.status == AVAssetWriterStatusCompleted) {
       then([[ZwoLensWritten alloc] initWithURL:self->_writer.outputURL durationMs:durationMs width:self->_width height:self->_height silent:self->_silent], nil);
@@ -167,6 +195,9 @@ BOOL ZwoLensIsAway(void) {
 }
 
 - (void)cancel {
+  @synchronized(self) {
+    _over = YES;
+  }
   if (_writer.status == AVAssetWriterStatusWriting) [_writer cancelWriting];
   [NSFileManager.defaultManager removeItemAtURL:_writer.outputURL error:nil];
 }

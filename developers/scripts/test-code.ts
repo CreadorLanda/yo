@@ -10,14 +10,16 @@
  * It needs the command line built: "node build.mjs" in sdk/cli.
  */
 import { spawn } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { join, relative } from 'node:path';
 
 import { readArgs } from '../../sdk/cli/src/args';
+import { readWorld } from '../../sdk/world/src/format';
+import { PIECES } from '../../sdk/world/src/pieces/index';
 import { en as WORDS } from '../../sdk/cli/src/words/en';
-import { creationBlocks, LANGS, type Block } from './blocks';
-import { bringPackages, CLI, kindOf, projectsOf, readPart, WORK, writeProject, ZWO, type Kind, type Project } from './projects';
+import { creationBlocks, LANGS, PAGES, pagesIn, REPO, type Block } from './blocks';
+import { bringPackages, CLI, isThings, kindOf, projectsOf, readPart, readThings, WORK, writeProject, ZWO, type Kind, type Project } from './projects';
 
 const args = process.argv.slice(2);
 const plays = args.includes('--play');
@@ -61,7 +63,8 @@ function tellTypes(out: string, folder: string, blockOf: (file: string) => { blo
 async function testProject(p: Project): Promise<void> {
   const where = `${p.lang} ${p.page} (${p.name})`;
   const block = (file: string) => p.blocks.find((b) => b.title === file);
-  const types = await run(p.folder, 'node', TSC, '-p', '.');
+  // A filter is a recipe and a program for the graphics card, which the check compiles.
+  const types = p.kind === 'filter' ? { code: 0, out: '' } : await run(p.folder, 'node', TSC, '-p', '.');
   if (types.code) return tellTypes(types.out, relative(WORK, p.folder), (file) => (block(file) ? { block: block(file)!, from: 0 } : undefined));
 
   const checked = await run(p.folder, 'node', ZWO, 'check', '--json');
@@ -81,7 +84,7 @@ async function testProject(p: Project): Promise<void> {
     if (tried.code) return say(where, tried.out);
   }
   const tests = p.blocks.filter((b) => b.title!.endsWith('.test.ts')).map((b) => b.title!);
-  if (!tests.length || (p.kind === 'game' && !plays)) return;
+  if (!tests.length || (p.kind !== 'mod' && p.kind !== 'world' && !plays)) return;
   const played = p.kind === 'mod' ? await run(p.folder, 'node', '--no-warnings', '--test', ...tests) : await run(p.folder, 'node', ZWO, 'test');
   if (played.code) say(at(block(tests[0])!), played.out);
 }
@@ -101,13 +104,15 @@ function pieceOf(b: Block): { text: string; from: number } {
   return { text: `${head}${imports} ${open}\n${rest}\n${close}\nexport {};\n`, from: head.split('\n').length };
 }
 
-const COMPILER: Record<Kind, object> = {
+const COMPILER: Record<Exclude<Kind, 'filter'>, object> = {
   mod: { jsx: 'react-jsx', jsxImportSource: '@zwosocial/mod', lib: ['ES2023'], target: 'ES2022' },
   game: { lib: ['ES2022', 'DOM', 'DOM.Iterable'], target: 'ES2022' },
+  world: { lib: ['ES2022', 'DOM', 'DOM.Iterable'], target: 'ES2022' },
 };
-async function testPieces(kind: Kind, pieces: Block[]): Promise<void> {
-  const folder = join(WORK, `pieces-${kind}`);
+async function testPieces(kind: keyof typeof COMPILER, pieces: Block[], node = false): Promise<void> {
+  const folder = join(WORK, `pieces-${kind}${node ? '-node' : ''}`);
   mkdirSync(folder, { recursive: true });
+  if (kind === 'world') cpSync(join(CLI, 'templates/world/src/ilha.world.json'), join(folder, 'ilha.world.json'));
   const known = new Map<string, { block: Block; from: number }>();
   pieces.forEach((b, i) => {
     const { text, from } = pieceOf(b);
@@ -115,7 +120,7 @@ async function testPieces(kind: Kind, pieces: Block[]): Promise<void> {
     known.set(file, { block: b, from });
     writeFileSync(join(folder, file), text);
   });
-  const compilerOptions = { ...COMPILER[kind], strict: true, noEmit: true, module: 'ESNext', moduleResolution: 'bundler', skipLibCheck: true, types: [], noFallthroughCasesInSwitch: true };
+  const compilerOptions = { ...COMPILER[kind], strict: true, noEmit: true, module: 'ESNext', moduleResolution: 'bundler', skipLibCheck: true, resolveJsonModule: true, types: node ? ['node'] : [], noFallthroughCasesInSwitch: true };
   writeFileSync(join(folder, 'tsconfig.json'), JSON.stringify({ compilerOptions, include: ['*.ts', '*.tsx'] }));
   const { code, out } = await run(folder, 'node', TSC, '-p', '.');
   if (code) tellTypes(out, relative(WORK, folder), (file) => known.get(file));
@@ -135,6 +140,28 @@ function testCommands(b: Block): void {
   });
 }
 
+/**
+ * What the console says is quoted in tables: `{/* said in: folder folder *\/}` over one means that the first cell of
+ * each row is in the code of those folders, word for word. `…` stands for what changes.
+ */
+function testQuotes(file: string): void {
+  const lines = readFileSync(file, 'utf8').split('\n');
+  lines.forEach((line, i) => {
+    const folders = /^\{\/\* said in: (.+) \*\/\}$/.exec(line)?.[1].split(' ');
+    if (!folders) return;
+    const read = (at: string): string => (statSync(at).isDirectory() ? readdirSync(at).filter((n) => !/^(gen|node_modules|tests?)$/.test(n)).map((n) => read(join(at, n))).join('\n') : /\.tsx?$/.test(at) ? readFileSync(at, 'utf8') : '');
+    const code = folders.map((f) => read(join(REPO, f))).join('\n');
+    let rows = 0;
+    for (let n = i + 1; n < lines.length && (lines[n] === '' || lines[n].startsWith('|')); n++) {
+      const quote = /^\| `([^`]+)` \|/.exec(lines[n])?.[1];
+      if (!quote) continue;
+      rows++;
+      for (const part of quote.split('…')) if (part.trim().length > 3 && !code.includes(part.trim())) say(`${relative(REPO, file)}:${n + 1}`, `Nothing says "${part.trim()}"`);
+    }
+    if (!rows) say(`${relative(REPO, file)}:${i + 1}`, 'There is no table under this');
+  });
+}
+
 if (!existsSync(ZWO)) {
   console.error('The command line is not built. Run "bun install" in sdk/mod, sdk/games and sdk/cli, and then "node build.mjs" in sdk/cli.');
   process.exit(1);
@@ -148,17 +175,24 @@ for (const b of blocks) {
   if (['sh', 'bash'].includes(b.language)) testCommands(b);
   if (b.language === 'json' && !b.project && !b.none) {
     try {
-      readPart(b);
+      if (isThings(b)) {
+        const things = readThings(b).map((t, i) => ({ id: `page${i}`, ...t }));
+        for (const f of readWorld({ format: 'zwo.world', version: 1, things }, PIECES).findings) if (f.level === 'error' || f.path.includes('things')) say(at(b), `${f.path}: ${f.message.en}`);
+      } else readPart(b);
     } catch (e) {
       say(at(b), (e as Error).message);
     }
   }
 }
+for (const lang of LANGS) for (const file of pagesIn(join(PAGES[lang], 'creations'))) if (wanted(relative(PAGES[lang], file))) testQuotes(file);
 const pieces = blocks.filter((b) => ['ts', 'tsx', 'js'].includes(b.language) && !b.project && !b.none);
 projects.forEach(writeProject);
-await Promise.all((['mod', 'game'] as const).map((kind) => {
-  const those = pieces.filter((b) => kindOf(b) === kind);
-  return those.length ? testPieces(kind, those) : undefined;
+await Promise.all((['mod', 'game', 'world'] as const).map((kind) => {
+  // Only a test runs in Node. To the rest, what Node has is not there.
+  return Promise.all([false, true].map((node) => {
+    const those = pieces.filter((b) => kindOf(b) === kind && b.text.includes("'node:") === node);
+    return those.length ? testPieces(kind, those, node) : undefined;
+  }));
 }));
 await each(projects, AT_ONCE, testProject);
 

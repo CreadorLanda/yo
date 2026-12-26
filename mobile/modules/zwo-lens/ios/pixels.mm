@@ -77,7 +77,7 @@ CVMetalTextureRef Pixels::plane(CVPixelBufferRef buffer, size_t which, MTLPixelF
   return done == kCVReturnSuccess ? texture : nullptr;
 }
 
-bool Pixels::paint(CVPixelBufferRef buffer, const Lies &lies, std::array<int, 2> size, float time, bool bare) {
+bool Pixels::look(CVPixelBufferRef buffer, const Lies &lies) {
   Held held{CVPixelBufferRetain(buffer), {nullptr, nullptr}};
   Frame frame;
   const OSType format = CVPixelBufferGetPixelFormatType(buffer);
@@ -100,16 +100,25 @@ bool Pixels::paint(CVPixelBufferRef buffer, const Lies &lies, std::array<int, 2>
   }
   frame.planes[0] = (__bridge void *)CVMetalTextureGetTexture(held.planes[0]);
   if (two) frame.planes[1] = (__bridge void *)CVMetalTextureGetTexture(held.planes[1]);
+  const auto own = sizeOf(buffer, lies);
+  frame.width = frame.ownWidth = own[0];
+  frame.height = frame.ownHeight = own[1];
+  frame.place = placeOf(lies);
+  frame_ = frame;
+  return true;
+}
+
+bool Pixels::paint(CVPixelBufferRef buffer, const Lies &lies, std::array<int, 2> size, float time, bool bare) {
+  if (!look(buffer, lies)) return false;
+  Frame frame = frame_;
   frame.width = size[0];
   frame.height = size[1];
-  const auto own = sizeOf(buffer, lies);
-  frame.ownWidth = own[0];
-  frame.ownHeight = own[1];
-  frame.place = placeOf(lies);
   return drawer_->paint(frame, time, bare);
 }
 
-bool Pixels::put(CVPixelBufferRef into) {
+bool Pixels::out(const Target &target, bool straight) { return straight ? drawer_->engine().pass(frame_, target) : drawer_->engine().put(target); }
+
+bool Pixels::put(CVPixelBufferRef into, bool straight) {
   const CVMetalTextureRef texture = plane(into, 0, MTLPixelFormatBGRA8Unorm, true);
   if (!texture) return false;
   Target target;
@@ -117,12 +126,12 @@ bool Pixels::put(CVPixelBufferRef into) {
   target.width = static_cast<int>(CVPixelBufferGetWidth(into));
   target.height = static_cast<int>(CVPixelBufferGetHeight(into));
   target.wait = true;
-  const bool done = drawer_->engine().put(target);
+  const bool done = out(target, straight);
   CFRelease(texture);
   return done;
 }
 
-bool Pixels::show(CAMetalLayer *layer, bool whole) {
+bool Pixels::show(CAMetalLayer *layer, bool whole, bool straight) {
   const id<CAMetalDrawable> drawable = [layer nextDrawable];
   if (!drawable) return false;
   Target target;
@@ -130,7 +139,7 @@ bool Pixels::show(CAMetalLayer *layer, bool whole) {
   target.width = static_cast<int>(drawable.texture.width);
   target.height = static_cast<int>(drawable.texture.height);
   target.whole = whole;
-  if (!drawer_->engine().put(target)) return false;
+  if (!out(target, straight)) return false;
   // On the same queue as what was just drawn, so it is shown after it is done.
   const id<MTLCommandBuffer> commands = [queue_ commandBuffer];
   [commands presentDrawable:drawable];

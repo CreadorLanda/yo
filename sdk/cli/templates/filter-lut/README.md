@@ -5,7 +5,7 @@ A filter of colour for the camera of Zwo: it works on photos, on videos and in l
 ```sh
 npx zwo dev      # your filter on phones on this screen, on sample pictures or through your camera
 npx zwo check    # what the gallery would say of it
-npx zwo publish  # to the gallery
+npx zwo submit   # to the review, and from there to the gallery
 ```
 
 ## Another look

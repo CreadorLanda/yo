@@ -143,11 +143,20 @@ sk_sp<SkShader> Lens::over(sk_sp<SkShader> before, bool drawn, const Moment &now
   return before;
 }
 
-sk_sp<SkImage> openPicture(const std::string &path) {
+int64_t Lens::points() const {
+  int64_t all = 0;
+  for (const auto &p : pictures_) all += static_cast<int64_t>(p->width()) * p->height();
+  return all;
+}
+
+sk_sp<SkImage> openPicture(const std::string &path, int64_t &left) {
   auto data = SkData::MakeFromFileName(path.c_str());
   if (!data) return nullptr;
   const auto image = SkImages::DeferredFromEncodedData(std::move(data));
   if (!image || image->width() > kPictureMost || image->height() > kPictureMost) return nullptr;
+  // Counted before it is opened, which is what takes the memory.
+  left -= static_cast<int64_t>(image->width()) * image->height();
+  if (left < 0) return nullptr;
   const auto raster = image->makeRasterImage(nullptr, SkImage::kDisallow_CachingHint);
   // The numbers of the file as they are: a table of colours must not be corrected on its way to the card.
   return raster ? raster->reinterpretColorSpace(SkColorSpace::MakeSRGB()) : nullptr;
