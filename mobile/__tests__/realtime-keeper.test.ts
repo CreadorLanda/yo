@@ -64,16 +64,19 @@ test('a dropped socket comes back and the screen is told to catch up', async () 
   const h = harness();
   const events: string[] = [];
   let catchUps = 0;
-  keepRealtimeWith(h.deps, (e) => events.push(e), () => catchUps++);
+  let firstOpens = 0;
+  keepRealtimeWith(h.deps, (e) => events.push(e), () => catchUps++, () => firstOpens++);
   await h.flush();
   h.sockets[0].open();
   expect(catchUps).toBe(0); // the first open is the screen's own load
+  expect(firstOpens).toBe(1);
 
   h.sockets[0].drop();
   expect(h.timers.length).toBe(1);
   await h.runTimers();
   h.sockets[1].open();
   expect(catchUps).toBe(1);
+  expect(firstOpens).toBe(1);
 
   h.sockets[1].emit('message.new');
   expect(events).toEqual(['message.new']);

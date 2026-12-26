@@ -60,5 +60,6 @@ test('a phone that already saved the sentence recovers', async () => {
   secrets.set(slot, JSON.stringify({ chatId: chat, epoch: 1, key: '[encrypted message — cannot decrypt]', sendN: 0 }));
   expect(await group.decryptFromGroup(chat, envelope)).toBeNull();
   await group.syncGroupKeys(chat);
-  expect(await group.decryptFromGroup(chat, envelope)).toBe('olá');
+  // Opened once already, in the test above: from here on it is history.
+  expect(await group.decryptFromGroup(chat, envelope, { history: true })).toBe('olá');
 });

@@ -9,6 +9,7 @@ type Row = { head?: string; emojis?: string[] };
 const kept = new Map<string, string>();
 let scrolledTo: { offset: number }[] = [];
 let list: { onScroll: (e: object) => void };
+mock.module('@/components/mods/mod-tiles', () => ({ ModTiles: () => null }));
 mock.module('react-native', () => {
   const FlatList = React.forwardRef(function FlatList(p: { data: Row[]; renderItem: (o: object) => React.ReactNode; onScroll: (e: object) => void }, ref) {
     React.useImperativeHandle(ref, () => ({ scrollToOffset: (o: { offset: number }) => scrolledTo.push(o) }));

@@ -24,6 +24,14 @@ test('six tiles fill rows of three, so no row ends with an empty cell', async ()
   expect(style).toContain("width: '33.333%'");
 });
 
+test('a group has a seventh, the event, and goes four to a row so the games stay in view (#336)', async () => {
+  const src = await Bun.file('components/chat/attach-panel.tsx').text();
+  expect(src).toContain("key: 'event'");
+  expect(src).toContain('events ? [...ATTACH_ITEMS, EVENT_ITEM] : ATTACH_ITEMS');
+  expect(src.slice(src.indexOf('tileOfFour: {'), src.indexOf('press: {'))).toContain("width: '25%'");
+  expect(await Bun.file('app/chat/[id].tsx').text()).toContain("events={isGroup && isMessageTypeAllowed('event')}");
+});
+
 test('the table games sit under the tiles, only where a table can be opened', async () => {
   const src = await Bun.file('app/chat/[id].tsx').text();
   expect(await Bun.file('components/chat/attach-panel.tsx').text()).toContain('offered.map((game');

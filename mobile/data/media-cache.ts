@@ -226,6 +226,7 @@ export async function mediaCacheSize(): Promise<number> {
 export function formatBytes(bytes: number): string {
   if (bytes <= 0) return '0 KB';
   const mb = bytes / (1024 * 1024);
+  if (mb >= 1024) return `${Number((mb / 1024).toFixed(1))} GB`;
   if (mb >= 1) return `${mb.toFixed(mb >= 10 ? 0 : 1)} MB`;
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }

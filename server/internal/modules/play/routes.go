@@ -39,6 +39,9 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	t.POST("/:id/move", c.PostMove)
 	t.POST("/:id/react", c.PostReact)
 	t.GET("/:id/media", c.GetMedia)
+	// A game that runs in a page: who plays, and where the moves go.
+	t.PUT("/:id/seat", c.PutSeat)
+	t.GET("/:id/wire", c.GetWire)
 	t.POST("/:id/report", c.PostReport)
 	// The host's answer to someone who asked to come in.
 	t.POST("/:id/requests/:uid", c.PostAnswer)

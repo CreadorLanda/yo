@@ -62,6 +62,7 @@ export function accessKey(table: { access: TableAccess; from_chat?: boolean }): 
 }
 
 const DOOR: Record<PlayCan, string> = {
+  testing: 'webgames.testing',
   in: 'play.resume',
   join: 'play.join',
   ask: 'play.ask',

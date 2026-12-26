@@ -1,0 +1,17 @@
+# A command of a mod: it asks once whether it may write here, and its message is drawn by the engine of this phone.
+appId: app.yo.messenger
+---
+- runFlow: { file: open.yaml, env: { WHERE: 'chat/${CHAT}' } }
+- extendedWaitUntil: { visible: 'Message', timeout: 30000 }
+- tapOn: 'Message'
+- eraseText
+- inputText: '/abanar'
+- extendedWaitUntil: { visible: '.*Shakes the chat.*', timeout: 20000 }
+- takeScreenshot: 06-command
+- tapOn: 'Send message'
+- extendedWaitUntil: { visible: 'Allow', timeout: 20000 }
+- takeScreenshot: 06-asks
+- tapOn: 'Allow'
+- extendedWaitUntil: { visible: '.*You shook the chat.*', timeout: 20000 }
+- assertVisible: '.*via Wave.*'
+- takeScreenshot: 06-message

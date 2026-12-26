@@ -119,3 +119,18 @@ func TestRepositoryAgainstPostgres(t *testing.T) {
 	}
 	_, _ = db.Exec(ctx, `DELETE FROM admin_audit WHERE actor_id = $1`, boss)
 }
+
+func adminTestBot(t *testing.T, ctx context.Context, db *pgxpool.Pool, owner uuid.UUID) uuid.UUID {
+	t.Helper()
+	var id uuid.UUID
+	name := uuid.NewString()[:8] + "_bot"
+	if err := db.QueryRow(ctx, `INSERT INTO users (username, display_name, kind) VALUES ($1, $1, 'bot') RETURNING id`, name).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `
+		WITH d AS (INSERT INTO devices (user_id, name, platform, signal_identity) VALUES ($1, 'bot', 'bot', ''::bytea) RETURNING id)
+		INSERT INTO bots (user_id, owner_id, device_id) SELECT $1, $2, id FROM d`, id, owner); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}

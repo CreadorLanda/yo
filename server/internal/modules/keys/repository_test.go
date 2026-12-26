@@ -99,7 +99,7 @@ func TestUploadWithNewIdentityDropsTheOldKeys(t *testing.T) {
 	}
 	want := bytes.Repeat([]byte{0xBB}, 32)
 	for _, wantID := range []int{900, 901} {
-		got, err := repo.FetchBundle(ctx, user)
+		got, err := repo.FetchBundle(ctx, user, false)
 		if err != nil {
 			t.Fatalf("FetchBundle: %v", err)
 		}
@@ -112,7 +112,7 @@ func TestUploadWithNewIdentityDropsTheOldKeys(t *testing.T) {
 		}
 	}
 	// With none left the bundle goes out without one, not with a dead one.
-	got, err := repo.FetchBundle(ctx, user)
+	got, err := repo.FetchBundle(ctx, user, false)
 	if err != nil {
 		t.Fatalf("FetchBundle: %v", err)
 	}
@@ -137,7 +137,7 @@ func TestUploadWithSameIdentityKeepsKeys(t *testing.T) {
 	mustUpload(t, svc, user, device, testUpload(0xAA, 1, 100, 101), 2)
 	mustUpload(t, svc, user, device, testUpload(0xAA, 1, 102, 103), 4)
 
-	got, err := svc.repo.FetchBundle(context.Background(), user)
+	got, err := svc.repo.FetchBundle(context.Background(), user, false)
 	if err != nil {
 		t.Fatalf("FetchBundle: %v", err)
 	}

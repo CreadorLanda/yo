@@ -41,10 +41,11 @@ Abuse protection, all answering `429` (with `Retry-After`) unless noted:
 
 - `POST /auth/start`: 5 codes a minute and 10 an hour per phone number, 10 per 10 minutes per IP address, and a global budget of `SMS_MAX_PER_HOUR` codes (default 500, `0` disables) so a script walking many numbers cannot run up the SMS bill.
 - `POST /auth/verify`: 30 attempts per 10 minutes per IP address, on top of the per-number attempt limit.
-- Authenticated writes (`POST`, `PUT`, `PATCH`, `DELETE`): 300 a minute per account. Reads are not limited.
+- Authenticated writes (`POST`, `PUT`, `PATCH`, `DELETE`): 300 a minute per account. Reads are not limited, except `GET /users/by-username/:username/keys`: 30 a minute per caller for people they share no chat with, 600 a minute for the others, and 10 per 10 minutes per caller→target. Over that limit: `429 {error: "rate_limited"}` with `Retry-After`. After 40 bundles of the same person in 10 minutes, the next ones go without a `one_time_pre_key`, as when there are none left: nobody is refused because of what others asked for. If Redis is down the same ceilings are kept in process memory.
+- `GET /users/by-username/:username/keys` and `/identity` honour `username_public` and blocks (either direction): the caller may look up their own handle, a public username, or someone they share a chat with (pending or active). A block wins. An unknown handle, a private username the caller may not see, a block, and a user with no published bundle all answer the same `404 {error: "not_found"}`.
 - JSON request bodies are capped at 1 MiB (`413 payload_too_large`); uploads keep their own limit.
 
-Per-IP limits read the client address from `X-Forwarded-For`, which the server only trusts from `TRUSTED_PROXIES`. Behind Caddy, set `TRUSTED_PROXIES=127.0.0.1,::1`, otherwise every client looks like the proxy and shares one limit (the server logs a warning at start-up in prod when it is empty).
+Per-IP limits read the client address from `X-Forwarded-For`, which the server only trusts from `TRUSTED_PROXIES`. Behind Caddy, set `TRUSTED_PROXIES=127.0.0.1,::1`, otherwise every client looks like the proxy and shares one limit. In prod the process refuses to start if `TRUSTED_PROXIES` is unset; an explicitly empty value is allowed and means trust no proxy (direct bind). If the list is empty in prod, the server logs an error at start-up because per-IP limits cannot tell clients apart behind a proxy.
 
 ---
 
@@ -189,9 +190,13 @@ Authorization: Bearer <token>
   "avatar_url": "https://cdn.yo.alexandrelanda.com/avatars/abc.jpg",
   "bio": "Hello! 👋",
   "status": "online",
-  "last_seen_at": "2026-05-14T12:00:00Z"
+  "last_seen_at": "2026-05-14T12:00:00Z",
+  "look": "1.s2h7k0f3t8b0o4w5n10.D9553F.F1E7D2",
+  "look_turn": 3
 }
 ```
+
+`look` is the character of the person in 3D games ([worlds.md](worlds.md), 5.1), and is not there while they have made none. It is only in the answers about oneself: another person's profile never has it. `PATCH /users/me` with `{"look": "…"}` changes it, `""` takes it away, and what is not a look is `422 invalid_look`. `look_turn` goes up by one with each change, and `PATCH` takes it too: one more than the last that the phone knows of. A turn that is taken is `409 { "error": "older", "look", "look_turn" }` with the one that stays, so a phone that was away does not undo what another one made since. Without `look_turn`, as apps from before send it, the change takes the next turn.
 
 ---
 
@@ -438,7 +443,7 @@ Optional `client_msg_id` (up to 64 characters): the id the device gave the messa
 
 #### View once and limited views
 
-A message sent with `view_limit: N` (photo, video or voice message; `1` is "view once") can be opened N times by each recipient, counted per person, also in groups. Listing a chat never uses a view: the client calls `POST /chats/:id/messages/:message_id/open` when the person opens it, which returns `{view_limit, views_left}`, or `410 views_exhausted` once they are spent. When a recipient has used every view, the message's file (`GET /api/media/:id/file`) closes to them too, two minutes after their last open (time for the app to fetch what it just opened). The sender keeps access, and so does every recipient with views left.
+A message sent with `view_limit: N` (photo, video or voice message; `1` is "view once") can be opened N times by each recipient, counted per person, also in groups. Listing a chat never uses a view: the client calls `POST /chats/:id/messages/:message_id/open` when the person opens it, which returns `{view_limit, views_left}`, or `410 views_exhausted` once they are spent. The message's file (`GET /api/media/:id/file`) stays closed to a recipient until they open it. After the last allowed open it stays readable for two minutes (time for the app to fetch what it just opened), then closes. Downloading without recording an open is refused. The sender keeps access, and so does every recipient with views left.
 
 Linking a file to a message (`media_ids`) gives it its full time on the server again (`MEDIA_TTL`, 30 days unless set), so one forwarded near its end lasts in the new chat as long as one just sent. The sender must still be able to read it: a file that is gone or not theirs to see answers `400 invalid_media_reference`.
 
@@ -497,6 +502,20 @@ Delete one of your own messages for everyone. It takes no body. Everyone in the 
 DELETE /api/chats/chat_uuid/messages/184
 Authorization: Bearer <token>
 ```
+
+---
+
+#### PUT /chats/:id/messages/:message_id/card
+
+Put the link card in one of your own messages that went before the card was ready. The body is the whole message sealed again, with the card inside it; the server cannot read it.
+
+```json
+{ "content": "soc1.…" }
+```
+
+Returns the message, now with `card_at`; `edited_at` does not change. Everyone in the chat gets the `message.edited` realtime event with that message, and nobody is notified again. `card_at` with no `edited_at` tells an app that only the card is new: it keeps the words it had.
+
+A message takes one card, within 24 hours, while nobody has edited it: `409 card_not_taken` otherwise, and also for anything that is not a text. `403` for someone else's message, `404` for one that was deleted. The server learns from this call that the message has a link, but not which one.
 
 ---
 
@@ -570,6 +589,10 @@ const ws = new WebSocket('wss://yo.alexandrelanda.com/ws?token=YOUR_TOKEN');
 | `typing.start` | `{chat_id, user_id}` |
 | `typing.stop` | `{chat_id, user_id}` |
 | `chat.read` | `{chat_id, user_id}` |
+| `import.answered` | `{message_id, user_id, is_ours, ours, not_ours}` |
+| `chat.shared` | `{seq, sender_id, body, created_at}`: something that the mods of a chat share ([below](#what-the-mods-of-a-chat-share)) |
+| `creations.revoked` | `{list, signature, key}`: the signed list of what no phone runs any more changed ([creators.md](creators.md), section 3) |
+| `creators.dev` | `{session, turn, kind, name}` or `{session, closed: true}`: what this person tries from their computer has a new turn, or is over |
 
 **Outgoing:**
 
@@ -603,7 +626,7 @@ With `ffmpeg` installed (`FFMPEG_PATH`, else the PATH) the server, in the backgr
 
 One shrunk video over a blurred background, or up to six photos and videos in a grid or scattered, become a single video on the server. Stories with only photos are put together on the phone and never come here.
 
-`GET /media/compose` answers `{available}`: `false` without `ffmpeg`, and the app then offers no layouts for videos. The files go up first as ordinary uploads (`video/mp4`, `video/quicktime` or `image/jpeg`, the caller's own). `POST /media/compose` then says where each one goes:
+`GET /media/compose` answers `{available, effects}`: `false` without `ffmpeg`, and the app then offers no layouts for videos and no effects in the camera. `effects` is missing from a server older than them. The files go up first as ordinary uploads (`video/mp4`, `video/quicktime` or `image/jpeg`, the caller's own). `POST /media/compose` then says where each one goes:
 
 ```json
 {
@@ -619,12 +642,29 @@ One shrunk video over a blurred background, or up to six photos and videos in a 
 
 Sizes are canvas pixels, `cx`/`cy` the middle of the item, `rotation` degrees clockwise and `crop` the part shown, as fractions of the file. Items are drawn in order. `blur` is the item the background is made of; without it, `color` (`#RRGGBB`). `audio` is the video heard; without it the result is silent. Clips shorter than `duration_ms` (at most five minutes) start over.
 
+`effect` is optional and is drawn over the finished picture, for the effects of the camera:
+
+```json
+"effect": {
+  "sheets": ["…", "…"],
+  "zoom": [[1800, 1], [2220, 1.45], [4580, 1.45], [5000, 1]],
+  "focus": { "x": 0.16, "y": 0.42 },
+  "dim": [[1800, 0], [2220, 0.45]],
+  "layers": [
+    { "sheet": 0, "x": 0.09, "w": 0.63, "h": 1.9, "y": [[700, 0.6], [1800, 0.35]],
+      "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }, "from_ms": 0, "fade_ms": 0 }
+  ]
+}
+```
+
+`sheets` are one to four `image/png` files of the caller's own, see-through, at most 24 megapixels each. A layer is a part of one of them (`crop`), its place (`x`, `w`, `h` and `y`) as fractions of the frame, seen from `from_ms` on and fading in over `fade_ms`. `y`, `zoom` and `dim` change over time: pairs of milliseconds and value, eased from one to the next and still before the first and after the last. `zoom` (1 to 3) moves in on `focus`, layers included, and `dim` (0 to 1) darkens the picture under them. At most 24 layers, 64 pairs for each value and two minutes of video.
+
 The answer is `202 {id, state}`, and `GET /media/compose/:id` tells how it goes: `queued`, `working`, `done` with the finished `media` object, or `failed`. One is made at a time. Jobs are the caller's alone, live in memory for 30 minutes after they end and are lost on a restart (`404 media_compose_not_found`: ask again). Other errors: `400 media_compose_invalid`, `404 media_not_found` for a file that is not the caller's, `429 media_compose_busy`, `501 media_compose_unavailable`. The result carries no metadata from the originals, such as where they were filmed, and one range and matrix of colour (BT.709, limited); clips filmed in HDR are converted.
 
 
 #### Resumable uploads (#535)
 
-A large file is sent in blocks that continue after a break. `POST /media/uploads` `{filename, content_type, size_bytes, width?, height?, duration_ms?}` opens a session (refused up front with `413` if the file could never be accepted, `429` after 3 open sessions) and answers `{id, offset: 0, size_bytes, chunk_bytes}` (8 MiB). `PUT /media/uploads/:id?offset=N` with the raw block as the body appends it at exactly `N`: `200 {offset}` on success, `409 {offset}` if the server is somewhere else (so a block whose answer was lost is harmless to send again), `400 {offset}` if the block was cut short (what arrived is kept). `GET /media/uploads/:id` answers where it got. `POST /media/uploads/:id/complete` hands the file to the ordinary upload (same type check, size limit, record and expiry) and answers the media object, `409` if bytes are missing. `DELETE /media/uploads/:id` cancels. Sessions are the caller's alone (another person's id is `404`), last 24 hours and are swept with the rest of the media.
+A large file is sent in blocks that continue after a break. `POST /media/uploads` `{filename, content_type, size_bytes, width?, height?, duration_ms?}` opens a session (refused up front with `413` if the file could never be accepted, `429` with 6 sessions open; at that limit, any without a byte for 10 minutes give way first, so an app closed halfway does not shut its owner out) and answers `{id, offset: 0, size_bytes, chunk_bytes}` (8 MiB). `PUT /media/uploads/:id?offset=N` with the raw block as the body appends it at exactly `N`: `200 {offset}` on success, `409 {offset}` if the server is somewhere else (so a block whose answer was lost is harmless to send again), `400 {offset}` if the block was cut short (what arrived is kept). `GET /media/uploads/:id` answers where it got. `POST /media/uploads/:id/complete` hands the file to the ordinary upload (same type check, size limit, record and expiry) and answers the media object, `409` if bytes are missing. `DELETE /media/uploads/:id` cancels. Sessions are the caller's alone (another person's id is `404`), last 24 hours and are swept with the rest of the media.
 
 Size limits: `MEDIA_MAX_BYTES` (25 MiB) for everything, `MEDIA_MAX_VIDEO_BYTES` (150 MiB) for video files. Encrypted chat attachments are opaque bytes, so they keep the first. The app uses blocks for files over 6 MiB and falls back to the single request on a server without these routes.
 
@@ -639,10 +679,29 @@ Size limits: `MEDIA_MAX_BYTES` (25 MiB) for everything, `MEDIA_MAX_VIDEO_BYTES` 
 }
 ```
 
-`kind` is `post` or `reel`. `visibility` is `contacts` (default: people the
-author has an active direct chat with) or `public`. `caption` is at most 2200
-characters. `media_ids` are in slide order and must be image or video objects
-the caller uploaded.
+`kind` is `post` or `reel`. `caption` is at most 2200 characters. `media_ids`
+are in slide order and must be image or video objects the caller uploaded.
+
+Who sees it, as with a story:
+
+| Field | Meaning |
+|-------|---------|
+| `visibility` | `contacts` (default: people the author has an active direct chat with), `public`, `close` (the author's close friends, as the list stands when it is read) or `custom` |
+| `only_share_with` | User ids. Required with `custom`, and allowed only with it |
+| `hide_from` | User ids that never see it, whatever the visibility. Someone on both lists does not see it |
+
+At most 1000 people in each list. The author is taken out of both. The audience
+is set when the post is published and does not change afterwards. A block in
+either direction hides the post, whatever the lists say.
+
+What people may do, each a boolean:
+
+| Field | Default | Meaning |
+|-------|---------|---------|
+| `allow_comments` | `true` | People who see it can comment |
+| `allow_anonymous_replies` | `false` | They can comment without their name |
+| `comments_private` | `false` | Only the author reads all of them; everyone else sees the threads they started |
+| `allow_reactions` | `true` | People who see it can react |
 
 Returns `201` with the post:
 
@@ -660,9 +719,21 @@ Returns `201` with the post:
     { "id": "…", "kind": "video", "url": "/api/media/…/file", "duration_ms": 8200 }
   ],
   "is_own": true,
-  "created_at": "2026-11-11T20:00:00Z"
+  "created_at": "2026-11-11T20:00:00Z",
+  "allow_comments": true,
+  "allow_anonymous_replies": false,
+  "comments_private": false,
+  "allow_reactions": true,
+  "comment_count": 0,
+  "reactions": [],
+  "my_reactions": []
 }
 ```
+
+`comment_count` counts the comments the caller may read. `reactions` is
+`[{emoji, count}]`, the most used first, and empty while reactions are off.
+The author also gets `only_count` and `hide_count`, how many people are on each
+list, when there are any; nobody else learns that a list exists.
 
 Publishing takes the media off the upload deadline, so it is kept for as long
 as a post shows it. Deleting the last post that shows it releases it again.
@@ -674,6 +745,7 @@ as a post shows it. Deleting the last post that shows it releases it again.
 | `reel_needs_one_video` | 400 | A reel is exactly one video |
 | `unsupported_media_type` | 400 | Not an image or a video |
 | `caption_too_long` | 400 | Over 2200 characters |
+| `invalid_post_audience` | 400 | `custom` with nobody, `only_share_with` without `custom`, or over 1000 people in a list |
 | `media_not_owned` | 403 | An id the caller did not upload, or already expired |
 
 #### GET /posts?author=&kind=&before=&limit=
@@ -691,7 +763,38 @@ see it.
 
 #### DELETE /posts/:id
 
-Author only; `204`. Anyone else gets `404`.
+Author only; `204`. Anyone else gets `404`. Its comments, reactions and
+activity entries go with it.
+
+#### PATCH /posts/:id/settings
+
+Author only (`404` for anyone else). Any of `allow_comments`,
+`allow_anonymous_replies`, `comments_private` and `allow_reactions`; returns the
+post. `400 no_policy_change` with none of them. Turning something off deletes
+nothing: the author still reads the comments and can delete them, and reactions
+come back when they are allowed again.
+
+#### Reactions on a post
+
+| Method | Path | Notes |
+|---|---|---|
+| `PUT` | `/posts/:id/reactions` | `{reactions: string[]}`: everything the caller leaves on it, at most 2, in place of what was there; `[]` takes them back. Returns the post. `400 invalid_emoji`, `too_many_reactions`; `403 reactions_disabled` |
+| `GET` | `/posts/:id/reactions` | Author only (`403 not_post_author`): `[{user_id, username, display_name, avatar_uri, emojis}]`, the last to react first |
+
+#### Comments on a post
+
+| Method | Path | Notes |
+|---|---|---|
+| `GET` | `/posts/:id/comments` | Oldest first, a flat list with `parent_id`. The caller's own threads when comments are private, and none when they are off; the author reads them all |
+| `POST` | `/posts/:id/comments` | `{body, parent_id?, is_anonymous?}` → `201` with the comment. Up to 500 characters; a reply to a reply goes under the same first comment. `400 empty_comment`, `comment_too_long`; `403 comments_disabled`, `anonymous_not_allowed`; `404 comment_not_found` |
+| `DELETE` | `/post-comments/:cid` | Its author, or the post's. The replies go with it. `204` |
+| `PUT` | `/post-comments/:cid/reactions` | `{reactions: string[]}`, as on a post. `204` |
+
+A comment has `id`, `post_id`, `parent_id`, `body`, `author_id`, `author_name`,
+`author_username`, `author_avatar`, `is_anonymous`, `is_mine`, `created_at`,
+`reactions` and `my_reactions`. An anonymous one comes with no author at all,
+for the post's author too. A post the caller may not see answers
+`404 post_not_found` everywhere.
 
 ---
 
@@ -705,13 +808,27 @@ How bots fit end-to-end encryption is decided in [ADR 0002](../decisions/0002-bo
 |---|---|---|
 | `POST` | `/bots` | `{username, display_name, description?}`. `username` is 4–32 of `a-z0-9_` and must end in `bot`. Returns `201 {bot, token}` — `token.token` is the secret, shown this once. Max 20 bots per owner. |
 | `GET` | `/bots` | Your bots. |
-| `GET` | `/bots/:idOrUsername` | A bot's public profile. |
+| `GET` | `/bots/:idOrUsername` | A bot's public profile. `owner_id` is there for its owner alone, here and wherever a bot is shown. |
 | `PATCH` | `/bots/:id` | Owner only: `display_name`, `description`, `avatar_url`, `privacy_mode`. Someone else's bot is `404`. |
 | `DELETE` | `/bots/:id` | Owner only. Removes the bot's account, memberships and keys. |
 | `GET` | `/bots/:id/tokens` | Live tokens (prefix and last use, never the secret). |
 | `POST` | `/bots/:id/tokens` | Rotate: a new secret, every previous one revoked. `201`. |
 | `DELETE` | `/bots/:id/tokens` | Revoke all; the bot stops until a new token is rotated in. |
 | `POST` | `/bots/:id/dm` | Open your direct chat with the bot (`201` new, `200` existing) → `{chat_id}`. Active at once, no request. |
+
+#### Directory and verification (#327)
+
+| Method | Path | Notes |
+|---|---|---|
+| `GET` | `/bots/directory` | `q?`, `category?` (`productivity`, `moderation`, `fun`, `dev_tools`), `limit?` (30, at most 50), `offset?`. `{items: [bot + category, groups]}`: verified bots that are not suspended, those in most groups first. `owner_id` is the zero id for anyone but the owner, here and in the profile. `400 invalid_category`. |
+| `GET` | `/bots/:idOrUsername/profile` | The bot, plus `category`, `groups`, `developer_name`, `website`, `privacy_url`, `requested_scopes` and its global `commands`. Works for any bot; without the badge the developer fields are empty. |
+| `GET` | `/bots/:id/verification-request` | Owner: `{request}`, the latest one or `null`. |
+| `POST` | `/bots/:id/verification-request` | Owner: `{category, developer_name, contact_email, privacy_url, website?, requested_scopes?, note?}`. Links are `https`. `201 {request}`; `400 invalid_verification_request` with `field`; `409 verification_pending`; `403 bot_suspended`. |
+| `DELETE` | `/bots/:id/verification-request` | Owner: withdraw the open request. `204`, or `404 verification_request_not_found`. |
+
+A request is `pending`, `approved`, `rejected` (with `reason`) or `withdrawn`. What a profile says about the developer only ever comes from an approved request; a verified bot sends another request to change it. The answer reaches the owner as a `bot_verified` or `bot_rejected` activity entry. The team's side is in [Admin panel](admin-panel.md).
+
+A bot without the badge is not listed. The app adds one only from its link (`/b/<username>`) and warns first; the server still accepts any bot in `POST /chats/:id/bots`, so that older apps keep working.
 
 #### Bots in a chat (user session)
 
@@ -738,7 +855,7 @@ Authenticate with `Authorization: Bot zsb_…`. Routes under `/chats/:id` answer
 | `GET` | `/me` | — |
 | `GET` | `/updates?offset=&limit=` | — Envelopes addressed to the bot, oldest first (max 100). Asking with `offset` confirms and deletes everything before it. Uncollected updates expire after 7 days. |
 | `PUT` | `/keys`, `GET /keys/count` | — (publish and top up the bot device's keys) |
-| `GET` | `/users/by-username/:username/keys` and `/identity` | — |
+| `GET` | `/users/by-username/:username/keys` and `/identity` | Honour `username_public` and blocks (either direction). Self, a public username, or a shared chat (pending or active) may look up; a block wins. Unknown, private, blocked, and a missing bundle all answer the same `404 {error: "not_found"}`. `identity_key` is the X25519 half; with `?identity=signed` it is X25519 \|\| Ed25519, which verifies the signed pre-key. `/keys` is rate-limited (see above) and consumes one one-time pre-key only after the lookup is allowed. |
 | `POST` | `/media/upload` | — |
 | `GET` | `/chats/:id` | installed (or the bot's own direct chat) — `{id, type}`, `type` is `direct` or `group` |
 | `GET` | `/chats/:id/members` | `members.read` |
@@ -772,7 +889,7 @@ People invoke a command as text — `/remind when:2026-11-26T09:00:00Z what:"dri
 
 #### Moderation (#333)
 
-A bot whose installation has `members.manage` can moderate. Admins grant it with "Let it moderate members", and granting or revoking it posts `bot:moderate:<actor>:<bot>:on|off`. Admins and moderators can never be targets: such a call is `403 cannot_moderate_admin`.
+A bot whose installation has `members.manage` can moderate. Admins grant it with "Allow it to moderate members", and granting or revoking it posts `bot:moderate:<actor>:<bot>:on|off`. Admins and moderators can never be targets: such a call is `403 cannot_moderate_admin`.
 
 | Method | Path | Notes |
 |---|---|---|
@@ -797,11 +914,25 @@ The code is 16 random URL-safe characters, never the group's name. A link works 
 | `POST` | `/groups/:id/invites` | Admins. `{expires_in_seconds}`: `3600`, `86400`, `604800`, or `0` for never. `201 {code, group_id, created_by, created_at, expires_at, uses}`. |
 | `GET` | `/groups/:id/invites` | Admins: `{invites: [...]}`, the links that still work. |
 | `DELETE` | `/groups/:id/invites/:code` | Admins revoke a link. `204`. |
-| `GET` | `/group-invites/:code` | Anyone signed in: `{group_id, title, avatar_url, description, member_count, is_member, expires_at}`. Never the member list. While the group has a live link, its photo (`/api/media/:id/file`) is readable by anyone signed in, not only members, so the invite card and screen can show it. |
+| `GET` | `/group-invites/:code` | Anyone signed in: `{group_id, title, avatar_url, description, member_count, is_member, expires_at}`. Never the member list. Previewing a live code records that this account may fetch the group photo (`/api/media/:id/file`); an active invite alone does not open the file to every signed-in user. The request may also carry `?invite=` or `X-Group-Invite`. |
 | `POST` | `/groups/:id/sender-keys/request` | Members. `{sender_ids: [uuid]}` (max 64): asks those members to seal their sender key to the caller again, for a message the caller cannot open. Non-members, the caller and duplicates are dropped; the same pair is accepted once every 30 s. Sends `group.key_requested` `{group_id, requester_id}` to each sender and answers `{requested: n}`. Nothing is stored. |
 | `POST` | `/group-invites/:code/join` | `{group_id, joined}`; `joined` is false for someone already in. |
 
 Links are `https://<link host>/i/<code>` or `zwosocial://i/<code>`.
+
+#### The link card of a channel post
+
+`PUT /channel-posts/:postId/link-preview` puts a card on a post with a link. Whoever may edit the post may do it, and a new card takes the place of the old one. The author's device reads the page and makes the card; the server never fetches the address.
+
+```json
+{ "url": "https://example.com/a", "title": "Page title", "site": "Example", "description": "Optional", "image": "/api/media/<id>/file" }
+```
+
+Returns `204`. `url` must be `http(s)` and `title` is required. `image` is optional and must be an image the caller uploaded with `POST /media/upload`; it is kept as long as the post and can be read by whoever can see the channel. Anything else is `400 invalid_link_card`. An empty object `{}` says that the page has no card and clears the one there was.
+
+The post then carries `link_preview` with the same fields. Followers get the `channel.post.card` realtime event, `{post_id, link_preview}`, where `link_preview` is `null` when there is none.
+
+`POST /channels/:id/posts` takes `card_pending: true` when a card will follow. It is not stored: it only appears in that answer and in the `channel.post.new` event, so that apps keep a place for the card.
 
 #### Previewing a shared channel link (#349)
 
@@ -818,15 +949,16 @@ Served at the root of the link host, not under `/api`, so the reverse proxy must
 | Path | What |
 |---|---|
 | `/.well-known/assetlinks.json` | Android App Links. Present only when `ANDROID_CERT_SHA256` (the signing key's SHA-256, comma separated) is set; `ANDROID_PACKAGE` defaults to `app.yo.messenger`. |
-| `/.well-known/apple-app-site-association` | iOS Universal Links for `/a/*`, `/i/*`, `/c/*`, `/u/*`, `/b/*`, `/l/*`, `/p/*`, `/s/*`. Present only when `IOS_APP_ID` (`<team id>.<bundle id>`) is set. |
+| `/.well-known/apple-app-site-association` | iOS Universal Links for `/a/*`, `/i/*`, `/c/*`, `/u/*`, `/b/*`, `/l/*`, `/p/*`, `/s/*`, `/z/*`. Present only when `IOS_APP_ID` (`<team id>.<bundle id>`) is set. |
 | `/_zwo/og.png`, `/_zwo/icon.png` | The link preview image (1200×630) that WhatsApp and others show beside a shared link, and the icon. |
 | `/a/:token`, `/i/:code`, `/c/:id`, `/b/:id`, `/l/:id`, `/p/:id`, `/s/:id` | A small page for when the app is not installed: an *Open in the app* button (`zwosocial://…`) and the store links (`PLAY_STORE_URL`, `APP_STORE_URL`, https only). It looks nothing up, so the same page answers any well-formed code and reveals nothing about what is behind it. Codes outside `[A-Za-z0-9_-]{2,64}` are `404`. Profiles (`/u/:username`) have their own page. |
+| `/z`, `/z/index.json`, `/z/:id`, `/z/@:handle` | What creators made, for anybody and for search engines: see [Creators](#creators-753-754). |
 
 The pages (`internal/platform/linkpage`) use the app's Liquid look: the dark background with its slow coloured light (still under reduced motion), a glass card, the logo, and on a profile the first letter of the name with the person's badge, never their photo. They speak Portuguese or English from `Accept-Language`, carry Open Graph tags (not on a not-found page), and have no script: their CSP allows only inline style and images from the page itself.
 
 The app side is switched on by building with `EXPO_PUBLIC_LINK_HOST` set: the `with-link-host` config plugin adds the Android intent filter (`autoVerify`) and the iOS associated domains, for the host and its `www.` form and for every link path, anonymous invites (`/a/`) included. Both hosts must serve the two `.well-known` files. Without it the app keeps only its `zwosocial://` scheme. The release profiles in `eas.json` set it (#703); `eas-update.yml` supplies the same host only to a profile without it. `eas.json` is part of the native fingerprint, so a change to it reaches phones only with a new store build (#705). Release builds and their updates use `zwosocial.com`, so shared links read `https://zwosocial.com/u/ana` and `https://zwosocial.com/i/<code>`. The app still reads links on `www.zwosocial.com` and on the API's host, so links shared before keep working.
 
-**The link domain.** `zwosocial.com` must send `/.well-known/assetlinks.json`, `/.well-known/apple-app-site-association`, `/_zwo/*` and `/a/*`, `/i/*`, `/c/*`, `/u/*`, `/b/*`, `/l/*`, `/p/*`, `/s/*` to the API server, unchanged and without a redirect (Android and iOS refuse a redirected `.well-known` file). The rest of the site stays where it is. On Vercel (the site's `vercel.json`) that is a rewrite per path to `https://api.zwosocial.com/<same path>`, with `zwosocial.com` set to serve the site rather than redirect to www and a `vercel.json` redirect sending every other path on it to `www.zwosocial.com`; the API then sees Vercel's address, not the visitor's, so the pages' per-IP limit is shared by everyone coming through the same Vercel edge; with Caddy on the VPS, a `zwosocial.com` site whose `handle` for those paths does `reverse_proxy 127.0.0.1:8080`. Until this is in place, a shared link opens the site rather than the page; the app itself still recognises the link. An installed app opens `zwosocial.com` links directly only from a build made with `EXPO_PUBLIC_LINK_HOST`; an older build gets the page, whose button opens the app.
+**The link domain.** `zwosocial.com` must send `/.well-known/assetlinks.json`, `/.well-known/apple-app-site-association`, `/_zwo/*`, `/z` and `/a/*`, `/i/*`, `/c/*`, `/u/*`, `/b/*`, `/l/*`, `/p/*`, `/s/*`, `/z/*` to the API server, unchanged and without a redirect (Android and iOS refuse a redirected `.well-known` file). The rest of the site stays where it is. On Vercel (the site's `vercel.json`) that is a rewrite per path to `https://api.zwosocial.com/<same path>`, with `zwosocial.com` set to serve the site rather than redirect to www and a `vercel.json` redirect sending every other path on it to `www.zwosocial.com`; the API then sees Vercel's address, not the visitor's, so the pages' per-IP limit is shared by everyone coming through the same Vercel edge; with Caddy on the VPS, a `zwosocial.com` site whose `handle` for those paths does `reverse_proxy 127.0.0.1:8080`. Until this is in place, a shared link opens the site rather than the page; the app itself still recognises the link. An installed app opens `zwosocial.com` links directly only from a build made with `EXPO_PUBLIC_LINK_HOST`; an older build gets the page, whose button opens the app.
 
 #### Safety
 
@@ -955,12 +1087,14 @@ Everything that is pushed and is not a chat message: replies and mentions, news 
 
 | Method | Path | Notes |
 |---|---|---|
-| `GET` | `/activity?before=&limit=` | Newest first, 30 a page (max 50); `before` is the last `id` seen. Returns `{items, unread}`. |
+| `GET` | `/activity?cursor=&limit=&kinds=&unread=` | Newest first, 30 a page (max 50). `cursor` is `0` for the first page and then the `next` of the page before. Returns `{items, unread, next}`. Released apps page with `before=<last id>` instead, and never get `story_recap`. `kinds=a,b` (64 at most) and `unread=1` narrow the list, page by page; `unread` in the answer still counts everything. |
 | `GET` | `/activity/unread` | `{unread}`. |
-| `POST` | `/activity/read` | `{ids?: number[], all?: bool, kind?, chat_id?}`. `kind` reads every entry of that kind, in one chat with `chat_id`: the app sends `call_missed` when the missed calls are seen in the call list or in their chat. Only the caller's own entries. `204`. |
+| `POST` | `/activity/read` | `{ids?: number[], all?: bool, kind?, chat_id?, story_id?, post_id?}`. `kind` reads every entry of that kind, in one chat with `chat_id`, about one story with `story_id` or about one post with `post_id`: the app sends `call_missed` when the missed calls are seen in the call list or in their chat, and `story_reaction`, `story_comment`, `post_reaction` or `post_comment` when who reacted or the comments are opened. Only the caller's own entries. `204`. |
+| `GET` | `/activity/rules` | `{rules: {<kind>: "quiet" \| "off"}}`: what the person chose to get less of. `quiet` stays in the list without a push, `off` is not recorded at all. A kind that is not there arrives in full. |
+| `PUT` | `/activity/rules` | `{kinds: string[], level: "all" \| "quiet" \| "off"}`, 64 kinds at most → the same as `GET`. It counts from then on. `new_login`, `credential_changed`, `app_expired` and `chat_no_contact` cannot be turned down: `400 invalid_rule`, and nothing changes. The switches in `/notifications/prefs` still apply to the push. |
 | `PUT` | `/channels/:id/notifications` | `{enabled}`. Whether the channel's posts and lives reach the caller. On when following; `409 not_following` otherwise. Returns the channel, whose `notifications` field is set for followers. |
 
-An item has `id`, `kind` (`story_mention`, `story_reshared`, `story_comment_reply`, `story_comment_mention`, `channel_comment_reply`, `channel_comment_mention`, `channel_post`, `channel_live`, and for collaborative stories `story_collab_invite`, `story_collab_accepted`, `story_collab_declined`, `story_collab_contribution`, `story_collab_left`, `story_collab_removed`, `story_collab_ended`), `created_at`, `read`, `actor` (`{id, name, username, avatar_url}`, or `null` when anonymous or when the channel itself posted), `preview` (up to 140 characters; a collab's name for the collab kinds) and whichever of `story_id`, `story_comment_id`, `channel_id`, `channel_title`, `channel_avatar`, `post_id`, `channel_comment_id`, `live_id`, `collab_id`, `chat_id`, `chat_title` (a group's name, only while the caller is in it), `conversation_id`, `table_id`, `detail` apply. Nobody gets an entry for their own doing, and someone replied to is not told again about a mention in the same comment.
+An item has `id`, `kind` (`story_mention`, `story_reshared`, `story_reaction`, `story_comment`, `story_recap`, `story_comment_reply`, `story_comment_mention`, `post_reaction`, `post_comment`, `post_comment_reply`, `post_comment_mention`, `channel_comment_reply`, `channel_comment_mention`, `channel_post`, `channel_live`, and for collaborative stories `story_collab_invite`, `story_collab_accepted`, `story_collab_declined`, `story_collab_contribution`, `story_collab_left`, `story_collab_removed`, `story_collab_ended`), `created_at`, `read`, `actor` (`{id, name, username, avatar_url}`, or `null` when anonymous or when the channel itself posted), `preview` (up to 140 characters; a collab's name for the collab kinds) and whichever of `story_id`, `story_comment_id`, `channel_id`, `channel_title`, `channel_avatar`, `post_id` (a channel's post, or one on a profile for the `post_` kinds), `post_comment_id`, `channel_comment_id`, `live_id`, `collab_id`, `chat_id`, `chat_title` (a group's name, only while the caller is in it), `conversation_id`, `table_id`, `detail` apply. Nobody gets an entry for their own doing, and someone replied to is not told again about a mention in the same comment.
 
 | `kind` | Push `type` | Carries |
 |---|---|---|
@@ -971,12 +1105,30 @@ An item has `id`, `kind` (`story_mention`, `story_reshared`, `story_comment_repl
 | `chat_no_contact` | `chat.no_contact` | `chat_id`, no `actor` |
 | `anon_invite` | `anon.invite` | `conversation_id`; `preview` is the group's name. No `actor`: it never says who invited |
 | `story_collab_expiring` | `story.collab_expiring` | `collab_id` |
+| `event_reminder`, `event_starting` | `event.reminder`, `event.starting` | `chat_id`; `detail` is the message that holds the event (`event_id` in the push). No `actor` |
+| `app_event`, `app_expired` | `activity` | No `actor`. `detail` is JSON, `{app, name, event?, where?, url?}`, and `preview` what happened. See [Connected apps](#13-connected-apps-337) |
 | `new_login` | `new_login` | `preview` is the device |
 | `credential_changed` | `credential_changed` | `detail`: `pin_set`, `pin_changed`, `pin_removed`, `pin_reset`, `email_verified`, `email_removed`, `phone_changed`, `session_revoked`, `sessions_revoked`, `new_login_rejected` |
 
+**One entry for many people.** `story_reaction` and `story_comment` are one entry per story, and `post_reaction` and `post_comment` one per post, however many people react or comment, so the app says "Ana and 30 others reacted to your story". Besides the fields above they carry:
+
+- `people`: how many people are in it (`1` for any other kind). Someone who reacts twice, or comments five times, is one. An anonymous commenter is counted and never named: they are not in `actors`, and `actor` is `null` when they were the last.
+- `actors`: up to three of them, the latest first. `actor` is the latest.
+- `emojis`: `[{emoji, count}]`, the most used first, for `story_reaction` and `post_reaction`. `detail` holds what `actor` left.
+- `preview`: the latest comment, for `story_comment` and `post_comment`.
+- `seq`: where the entry stands in the list, which news moves to the top. News after the entry was read makes it unread again. A changed emoji is not news, nor is taking a reaction back or deleting a comment: those only correct the entry, and it goes away with the last person in it.
+
+Their pushes (`data.type = "activity"`) are grouped too. The first one goes at once; after it the story or post stays quiet for 3 minutes, then 10, 30 and 60, and one push at the end tells all that came meanwhile, unless the entry was read by then. Each replaces the one before it on the phone (`collapse_key` and `tag` on Android, `apns-collapse-id` on iPhone), so there is one notification per story or post and kind, not one per person.
+
+`story_recap` is how the caller's stories did, once all of them ended (or once a day for someone who always has one up). It arrives read and is never pushed. `detail` is JSON, `{stories, views, reactions, comments, emojis}`, and `actor` is whoever reacted the most. Stories with fewer than 3 views and nothing else leave none.
+
 Collaborative stories (#654): an invite goes to each person invited, an accept to the owner, a decline or a leave to the owner, a new part to the owner and everyone who accepted (never its author), a removal to the person removed, the end to everyone who accepted. Declines, leaves and ends are not pushed. Pushes of new parts of one collab are grouped: at most one per person every 3 minutes, saying "N people added" when more than one did. Someone who accepted and has added nothing gets one push (`type: story.collab_expiring`, `collab_id`, `collab_title`) 2 hours before the story ends. Pushes are written in the language the app sent with its push token (`locale` on `PUT /notifications/devices`), English when none.
 
-Websocket: `activity.new` with `{item}`, to the recipient. `story.collab` with `{collab_id, event}` (`invited`, `accepted`, `removed`, `contribution`, `ended`) to everyone in the collab, invites included, and to someone just removed.
+Websocket: `activity.new` with `{item}`, to the recipient; a shared entry comes again with the same `id` when someone joins it. `activity.changed` with `{item}` corrects an entry without news in it, and `people: 0` means it is gone. `story.collab` with `{collab_id, event}` (`invited`, `accepted`, `removed`, `contribution`, `ended`) to everyone in the collab, invites included, and to someone just removed.
+
+#### Pausing notifications (#718)
+
+`PATCH /notifications/prefs` with `pause_seconds` (1 to 2592000, 30 days) holds back every push from now until then, and `0` ends the pause: `400 invalid_pause` for anything else. `GET` and `PATCH` return `paused_until`, or `null` when nothing is paused. The switches keep their values. What was held back is not sent later: messages wait in their chats and the rest in the Activity tab. Security notices (`new_login`, `credential_changed`) are sent all the same. The pause is the account's, so it holds on all its devices.
 
 ### 11. Live modes and seats (#575)
 
@@ -1029,6 +1181,8 @@ Up to 6 people at a table with voice and video, playing `uno` (Maka, 2 to 4; the
 | POST | `/play/tables/:id/join` | `{table}` when seated, `{requested: true}` when the host has to answer |
 | POST | `/play/tables/:id/requests/:uid` `{accept}` | The host's answer |
 | POST | `/play/tables/:id/invite` `{user_ids}` | Up to 30 friends. Invitations are to people: a `chat_id` answers `400 invalid_request` |
+| GET | `/play/tables/:id/wire` | Of a game that runs in a page: where its moves go, LiveKit `{url, token, room, seat}`, or `{place, seat}` in a call or a live |
+| PUT | `/play/tables/:id/seat` `{play, to?}` | Of the same: play, only watch, or give the seat to somebody |
 | POST | `/play/tables/:id/start`, `/move`, `/react`, `/leave` | Leaving a running game loses it, except in Sueca, where the table plays the hand out for whoever left |
 | POST | `/play/tables/:id/heartbeat` | Every 15 s, answers `{version}`; 45 s of silence loses the seat |
 | GET | `/play/tables/:id/media` | LiveKit `{url, token, publish}` |
@@ -1049,6 +1203,8 @@ Up to 6 people at a table with voice and video, playing `uno` (Maka, 2 to 4; the
 
 A table opened in a chat with `access` `friends` belongs to that chat. Its members sit down without asking; anyone else has to be invited, the host's friends included, who get `friends_only` and do not see it on their home. The members who are online get `play.home` when it opens and closes, with no `play.invite` and no push: the notice is the message. When the host changes `access` to `ask` or `open` it becomes a table like any other. Tables and cards carry `from_chat`, for everyone, and `chat_id`, only for that chat's members.
 
+**Games that run in a page (#770).** Their `game` is `web:<id>` and their tables carry `web` `{id, build, name, seats}`: up to 8 play and 16 are at the table, it never leaves the `lobby`, and nothing of what happens in the game comes here. With `?web=1` on `home`, `chats/:id`, `places/:kind/:id`, `tables/:id` and `card` an app says that it can draw them; without it they are left out, or `404`. `join` takes `{watch}`. People outside the table get `play.web.invite`, `play.web.answer` and `play.web.place` in the place of the names below. `409 old_build` is a table that began with a version that is gone. `build` on `POST` is a version under test: `web` then has `channel` and `by`, `can` is `testing` for whoever is not in the test, and they get `403 test_only`. [How the moves go](creators.md#6-rooms).
+
 **Strangers.** `POST /play/match` answers `403 consent_required` until `strangers_ok` is on, which the app only sends after the person says they are 18 and accepts the rules. Two strangers start with camera and microphone off, and neither is published until both agree. The same two are not put together again for 30 minutes, and never when one blocked the other. Table media is not end-to-end encrypted, and the app says so.
 
 **Moves.** `{"type": "play", "card", "color"?}`, `draw`, `pass`, `uno` (saying Maka) and `catch` for Maka; `{"type": "move", "from", "to", "promo"?}` for chess, `{"type": "move", "path"}` for checkers and `{"type": "drop", "col"}` for 4 in a row. These four may also say the turn they are for: `ply` is `plies` in the view of the games for two and `event.seq` in Maka's. With it, a move sent again counts once and gets the same answer, and one for a turn that has passed gets `stale_move`; without it, as older apps send them, nothing changes. Burro takes `{"type": "play", "card", "ply"}`, `{"type": "draw", "ply"}` and `{"type": "give", "to": "left" or "right", "ply"}`, where `ply` is the turn the move is for, as in the view: sent again it counts once. Sueca takes `{"type": "play", "card", "ply"}`, `{"type": "next", "ply"}` to move on to the next hand, and `{"type": "back"}` to take back the cards the table is playing for someone. Ludo takes `{"type": "roll", "ply"}` and `{"type": "move", "piece", "ply"}`. `life` takes `{"type": "spin"}`, whose number the server draws, `{"type": "choose", "option"}` with one of `match.view.options`, and `{"type": "repay"}`, 50 back to the bank before spinning; a turn there lasts 30 s, and then the server plays the safest. Games for two also take `resign`, and chess and checkers `draw_offer`, `draw_accept` and `draw_decline`. A turn lasts 25 s in Maka (then the server draws and passes) and in Burro (then it plays the lowest card), 20 s in Ludo (then it throws, and moves the best piece) and 30 s in Sueca (then it plays the card that gives the least away) and in 4 in a row; chess gives each side 10 minutes and checkers 8.
@@ -1061,15 +1217,67 @@ Errors: `404 no_table`, `not_at_table`; `400 invalid_request`, `unknown_game`; `
 
 ### 13. Connected apps (#337)
 
-A person links an account at another service (GitHub first) and may let **verified** bots act with it. Linking goes through the connector provider (Composio, with its own OAuth apps): the server keeps only the provider's id for the account, never a token. Without `COMPOSIO_API_KEY` and a toolkit's `COMPOSIO_AUTH_CONFIG_<TOOLKIT>`, that toolkit is listed with `available: false`.
+A person links an account at another service, is told of what happens there, and may let **verified** bots act with it. Linking goes through the connector provider (Composio, with its own OAuth apps): the server keeps only the provider's id for the account, its name there and what the person is told of, never a token.
+
+The services are Google Calendar, Gmail, Outlook, Calendly, Trello, Linear, Notion, Google Drive, GitHub, Slack, Instagram and Facebook, in the catalog of `server/internal/modules/integrations/toolkits.go`. Adding one that Composio has an OAuth app for is one more entry there, plus its logo and words in the app (`mobile/data/connected-apps.ts`).
+
+**Setting it up.** `COMPOSIO_API_KEY` is enough to link accounts: at start the server finds the auth config of each service at Composio and makes the ones that are missing. `COMPOSIO_AUTH_CONFIG_<TOOLKIT>` picks another. To be told of events, set `INTEGRATIONS_WEBHOOK_URL` to this server's public `https://…/api/integrations/webhook`: the server registers it at Composio when the project has no webhook yet, and finds its secret there. A project has one webhook, so one that points somewhere else is left alone; give its secret in `COMPOSIO_WEBHOOK_SECRET` when it does reach this server. A service with nothing to offer (no events without the webhook, and no actions for bots) is listed with `available: false`.
 
 | Method | Path | Notes |
 |---|---|---|
-| `GET` | `/integrations` | `{toolkits: [{slug, name, available, connection?}]}`. `connection` is `{status, account, connected_at, last_used_at, bots: [{id, username, display_name}]}`, only once active. |
+| `GET` | `/integrations` | `{toolkits: [{slug, name, group, available, events, connection?}]}`. `group` is `calendar`, `mail`, `tasks`, `files`, `code`, `chat` or `social`. `connection` is `{status, account, connected_at, last_used_at, bots: [{id, username, display_name}]}`, where `status` is `active`, or `expired` when it has to be linked again. `events` is `[{key, on, target?, targets?}]`: `target` is `repo` or `board` for an event about one of them, and `targets` (`[{id, name}]`) the ones chosen. Instagram and Facebook also have `social`, below. |
 | `POST` | `/integrations/:toolkit/link` | `{callback_url?}` → `{url}`, the provider's consent screen. The callback must be one of the app's schemes (`zwosocial://`, `exp+yo://`), otherwise the configured one is used. `409 already_connected`. |
 | `POST` | `/integrations/:toolkit/confirm` | After the redirect: the server asks the provider whether the account is active. `409 connection_pending`, `400 connection_failed`. Returns the toolkit. |
 | `DELETE` | `/integrations/:toolkit` | Revokes at the provider and forgets the account and its grants. `204`. |
 | `PUT` | `/integrations/:toolkit/bots/:bot` | `{allowed}`; `:bot` is an id or username. Only verified bots: `403 bot_not_verified`. |
+| `GET` | `/integrations/:toolkit/targets` | `{targets: [{id, name}]}`: the repositories or boards of the account that events can be about, 200 at most. |
+| `PUT` | `/integrations/:toolkit/events/:event` | `{on, target?: {id, name}}`, `target` for the events that have one, one call each. `400 target_needed`, `409 too_many_targets` (20 for one event), `422 action_failed` when the service refuses, for example a repository the person does not administer. Returns the toolkit. |
+| `POST` | `/integrations/webhook` | For Composio, not for the app. `401 bad_signature`. |
+
+#### Instagram and Facebook
+
+Stories, posts, reels and what a channel publishes can also go to the person's Instagram and Facebook, and the messages people write there can be read and answered here. Instagram takes this only from Business and Creator accounts, and Facebook only from Pages, so whoever has more than one Page picks which.
+
+Publishing needs `INTEGRATIONS_WEBHOOK_URL`, because Instagram and Facebook fetch the files from this server, and `ffmpeg`. Without them `can_share` is `false`.
+
+| Method | Path | Notes |
+|---|---|---|
+| `PUT` | `/integrations/:toolkit/settings` | `{page?: {id, name}, auto_stories?, auto_posts?, auto_channels?, inbox?, in_chats?}`, only what changes. The pages are in `/integrations/facebook/targets`. Returns the toolkit, whose `social` is `{needs_page, page?, auto_stories, auto_posts, auto_channels, inbox, in_chats, inbox_refused, can_share}`. The `auto_*` start off; they are what the app has switched on before the person publishes, and the server never publishes by itself. `inbox` starts on, and so does `in_chats`: whether its conversations stand among the chats. `400 page_needed`. |
+| `POST` | `/integrations/shares` | `{id, apps, kind, caption?, media_ids?, overlay_id?}` → `202 {shares}`, one for each app. `kind` is `story`, `post` or `reel`. `id` is made by the app: asking twice with it publishes once. `media_ids` are up to 10 of the person's own uploads, and `overlay_id` a see-through PNG with a story's words and stickers, put over the photo or video here. `400 invalid_share`, `429 too_many_shares` (30 on their way). |
+| `GET` | `/integrations/shares` | `{shares: [{id, app, kind, status, reason?, created_at}]}`: `status` is `queued`, `done` or `failed`. |
+| `GET` | `/integrations/shared/:token/:file` | Public: where Instagram and Facebook fetch a file. The token is made for one share and ends with it. |
+| `GET` | `/integrations/inbox` | `{threads: [{id, app, name, last_at, mine, sealed?, kind?, unread, reply_until?, pinned_at?, muted, archived}], unread, apps: [{app, account, refused, in_chats}]}`. `reply_until` is when the 24 hours to answer end: each message from the other person starts them again, and it is absent once they are over. `sealed` is the first words of the last message, closed for the phones of the person (see below), and `kind` what came with it, like `attachment`. |
+| `POST` | `/integrations/inbox/look` | Looks for new messages now, and returns the same. |
+| `GET` | `/integrations/inbox/:thread?older=` | `{thread, messages: [{id, mine, text, at, attachment?, url?, preview?, width?, height?, reply_to?, reactions?}], open, next?, max_bytes, can}`, oldest first, asked of the service each time. `older` asks for the page before, with the `next` of this one. `can` is what else can be done there:  It marks the conversation as read here, not there. |
+| `PUT` | `/integrations/inbox/:thread` | `{pinned?, muted?, archived?}`, only what changes. Returns the thread. A muted one still counts as unread, without a push. |
+| `POST` | `/integrations/inbox/:thread/messages` | `{text, media_id?, reply_to?}`, where `media_id` is a photo uploaded only for this and `reply_to` a message of an Instagram conversation → `201 {message, thread}`. `409 window_closed` after the 24 hours, `400 invalid_text`, `422 action_failed`, `502 reply_unknown` when the service did not say whether it was sent: look before sending again. |
+| `POST` | `/integrations/inbox/:thread/reactions` | `{message_id, emoji}`, only on Instagram; an empty `emoji` takes it back. `204`. |
+
+- **What does not go.** `reason` says why a share failed: `needs_photo` (Instagram has no posts of only words), `video_story` (Facebook does not take one through Composio), `mixed` (a Facebook post with photos and videos together), `long_video`, `needs_page`, `format`, `gone`, `refused`, `expired` (6 hours without getting there), `disconnected`, and `unknown`, when the service did not say whether it was published. A video longer than 60 seconds becomes several Instagram stories. The end of a share is an `app_event` entry in Activity.
+- **The 24 hours.** Both let an account answer only within 24 hours of the other person's last message, and a conversation cannot be started from here. The server checks before it asks, and believes the service when it refuses.
+- **New messages.** Neither tells Composio of one, so the server looks: every `INTEGRATIONS_INBOX_EVERY` (5 minutes unless set), five times as often while someone is writing and a third when it is quiet. Each look is a call to Composio. News comes as a push (`inbox.message`) with the app, the person and `sealed`, never the text in the clear, as `inbox.message` with the `thread` on the websocket, and as `inbox.changed` when something else about the list did.
+- **What is kept.** With whom, when, how many are unread, whether it is pinned, muted or archived, and `sealed`, until 30 days after the last message or until `inbox` is turned off. Nothing else of what was said is stored. A photo sent there can be fetched for 15 minutes, with a token of its own, and is deleted an hour later.
+- **`sealed`.** The server closes the words with the public identity keys of the person's devices as they arrive and forgets what it closed them with, so neither the database nor whoever carries the push can read them; the app opens them with its private key (`server/internal/crypto/seal.go`, `mobile/data/crypto/seal.ts`). An account with no device keys gets no `sealed`. It covers what is at rest here and is **not** end-to-end encryption: Meta holds these conversations, Composio carries them, and they pass through this server's memory when it looks, opens and answers.
+- **At Composio.** It keeps logs of the calls it makes, with what went in and came out, unless Zero Data Retention is on for the project. Turn it on, where the plan has it, before offering these conversations to people.
+
+**Events.** Linking an account turns on the events that are about the person; the ones about a repository or a board wait for one to be chosen, and the ones about a whole workspace are off.
+
+| Service | On when linked | To turn on |
+|---|---|---|
+| Google Calendar | `starting_soon` (10 minutes before), `event_created` | |
+| Gmail, Outlook | `new_message` | |
+| Calendly | `meeting_booked`, `meeting_canceled` (needs a paid Calendly plan) | |
+| Trello | | `assigned`, `new_card`, `comment`, by board |
+| Linear | | `issue`, `comment`, of the public teams |
+| Notion, Google Drive | `comment` | |
+| GitHub | `assigned` | `pull_request`, `issue`, `commit`, `star`, by repository |
+| Slack | `direct_message` | |
+
+Each becomes an `app_event` in the person's activity and a push, never for what they did themselves. Unread ones of the same kind, in the same place, are one entry: `people` counts them, `preview` is the latest, and the pushes follow the pace of the story ones above. A calendar event about to start always stands on its own. `url` in `detail` opens it, `https` and one of the service's own hosts only.
+
+One line is kept: a title, who it was, the start of a Drive comment. The body of an e-mail and the text of a Slack message pass through the server and are dropped, and are never logged. A delivery is checked against its signature (HMAC-SHA256, 5 minutes) and told once, however many times it is sent.
+
+`app_expired` tells the person to link an account again, or with `event` that only that one stopped.
 
 Bot API (`/api/bot/v1`), for verified bots only:
 
@@ -1083,6 +1291,30 @@ For GitHub the allowlist (`toolkits.go`) covers reading repositories, branches, 
 A bot sends people to link an account with `https://<link host>/b/<bot username>?connect=<toolkit>`: inside the app it opens Connected apps, which offers to link the account and to let that bot in. Opening the link allows nothing by itself.
 
 Deleting an account revokes every connected account first.
+
+### 14. Group events (#336)
+
+An event is a message of type `event`, whose encrypted body holds what it is about. `POST /chats/:id/messages` takes its times next to it, in a group only (`400 invalid_event` otherwise, or when they make no sense):
+
+```json
+{ "message_type": "event", "content": "soc1g.…",
+  "event": { "starts_at": "2027-03-23T18:00:00Z", "ends_at": "2027-03-23T19:00:00Z",
+             "time_zone": "Europe/Lisbon", "repeat": "weekly", "reminder_minutes": 30 } }
+```
+
+`repeat` is `none`, `daily`, `weekly` or `monthly`, kept at the same hour in `time_zone` when the clocks change; a month without that day is skipped. `reminder_minutes` is optional, 1 to 10080, and shorter than the repeat: under 1440 for `daily` and under 10080 for `weekly`. An `event` message without `event` is still accepted, as older apps send it: it has no reminders and cannot be answered.
+
+| Method | Path | Body / notes |
+|---|---|---|
+| `PUT` | `/chats/:id/messages/:mid/rsvp` | `{answer}`: `going`, `maybe`, `no`, or `""` to take it back. Returns `{counts: {going, maybe, no}, mine}` |
+| `GET` | `/calendar/feed` | `{feed}`: the caller's calendar link as `{path, created_at}`, or `null` |
+| `POST` | `/calendar/feed` | A new link. The one before stops working |
+| `DELETE` | `/calendar/feed` | Ends the link |
+| `GET` | `/calendar/feed/:token.ics` | No session: for calendar apps. `text/calendar` with the events the person said `going` or `maybe` to, from 30 days ago to a year ahead. `404` for a wrong or ended link. 60 requests a minute per address |
+
+Messages of this type come with `event_rsvp` (`{counts, mine}`) in history and in `message.new`. Websocket: `event.rsvp` with `{message_id, counts}` to the group; the person who answered also gets `mine`.
+
+The link's token is a random id signed with a key derived from `JWT_SECRET`: only the id is stored, and changing the secret ends every link. The server leaves these requests out of its access log, and a reverse proxy in front of it should do the same for `/api/calendar/feed/`.
 
 ## Error Handling
 
@@ -1143,6 +1375,27 @@ X-RateLimit-Remaining: 99
 X-RateLimit-Reset: 1620000000
 ```
 
+## Choosing what notifies
+
+`GET /notifications/prefs` answers with a switch for each category (`messages`, `groups`, `calls`, `stories`, `lives`, `channels`, `games`) and, in `only`, the ones that were narrowed to some people, groups, channels or games. A category that is not in `only` notifies of everybody. `PATCH` takes any of the switches and leaves the lists as they are, so an older app that turns one off and on again loses nothing.
+
+`PUT /notifications/only/:category` `{chosen: [{kind, id}]}` replaces one list and answers with the preferences. A list with something in it turns the category on; an empty one goes back to everybody and leaves the switch alone.
+
+| Category | `kind` it takes |
+|---|---|
+| `messages`, `stories` | `person` |
+| `groups` | `group` |
+| `calls` | `person`, `group` |
+| `lives` | `person` (a host, or whoever invites), `group`, `channel` |
+| `channels` | `channel` |
+| `games` | `game`, by the ids of `/play/games` |
+
+At most 200 in a list. Errors are `400 invalid_category`, `invalid_source` and `too_many_chosen`. In the answer each one also has `name`, `username` and `avatar`, under the same photo rule as everywhere else; they are missing for something that is gone, or for a group the person has left. It stays in the list all the same: if it went away with the group, the category would start notifying of everybody.
+
+What a push comes from goes with it from the module that sends it to the notifications module (`internal/platform/pushfrom`), which takes it out before the push is queued, so neither Google nor Apple sees it. A push with nothing to say who it comes from, such as an anonymous message, does not go out in a narrowed category: it is from nobody that was chosen, and telling would say who it was. Security notices (`security`) and a no-contact period always go out.
+
+Only the notification is held back. The message, the call on an open app and the entry in the activity tab arrive as before. The app applies the same choices to what it announces by itself: the message banner, and invitations to a table or to a live. `live.invite` carries `by_id` for that.
+
 ## Push delivery on iPhones (#477, #478, #479)
 
 Every iPhone token goes through Expo's push service. What the server does with it:
@@ -1153,7 +1406,7 @@ Every iPhone token goes through Expo's push service. What the server does with i
 
 ## Revoked sessions and the realtime socket (#590)
 
-Revoking a session (`DELETE /auth/sessions/:id`, sign out the others, "not me", a PIN reset, a phone change, or logging out) kills its refresh family, but the device's access token stays valid until it expires. So the hub now tracks the device of every WebSocket: after a revocation the server asks which devices still hold a live session and closes the sockets of the rest with close code `4001` (`session_revoked`), and `GET /ws` refuses a device with no live session (`401 session_revoked`). A failed lookup lets the socket in, so a database blip does not take realtime down. HTTP calls with the old access token still work until it expires.
+Revoking a session (`DELETE /auth/sessions/:id`, sign out the others, "not me", a PIN reset, a phone change, or logging out) kills its refresh family and the device's access token is refused immediately: every authenticated HTTP request looks up the live session, and a missing session answers `401 session_revoked`. The hub tracks the device of every WebSocket: after a revocation the server asks which devices still hold a live session and closes the sockets of the rest with close code `4001` (`session_revoked`), and `GET /ws` refuses a device with no live session (`401 session_revoked`). A failed session lookup fails closed (`503 session_unavailable`) on both HTTP and the WebSocket handshake.
 
 `POST /auth/pin/verify` has a per-address limit of 20 requests per 10 minutes, in front of the per-account lockout, against guessing spread across accounts.
 
@@ -1183,10 +1436,54 @@ All under `/api`, signed in. Binary values are base64url. See
 | Method | Path | Body | Answer |
 |---|---|---|---|
 | GET | `/keybackup` | | `{exists, has_blob, salt, kdf, attempts_left, locked_until?, updated_at?}` |
-| POST | `/keybackup` | `{salt, kdf, auth_key, write_token}` | `{server_key}`; replaces any backup |
+| POST | `/keybackup` | `{salt, kdf, auth_key, write_token}` | `{server_key}`; first setup is allowed; replacing an existing backup requires `X-Account-Pin` when the account has a PIN |
 | PUT | `/keybackup/blob` | `{write_token, blob}` | `204`; `403 bad_token` with another token |
 | POST | `/keybackup/unlock` | `{auth_key}` | `{server_key, blob}`; `403 wrong_pin` / `429 locked` with `{attempts_left, locked_until?}`; `410 backup_wiped` after the last; 60 an hour per IP |
-| DELETE | `/keybackup` | | `204` |
+| DELETE | `/keybackup` | | `204`; requires `X-Account-Pin` when the account has a PIN |
+
+## Conversations imported from WhatsApp (#771)
+
+All under `/api`, signed in, and only ever about one's own imports. The phone
+seals everything before sending it; see
+[encryption](../security/encryption.md#conversations-imported-from-whatsapp).
+`IMPORTS_MAX_BYTES` is the room each account has, text and files together (1 GiB
+by default). With `0`, every route that stores answers `503 imports_unavailable`
+and imports stay on the phone.
+
+| Method | Path | Body | Answer |
+|---|---|---|---|
+| GET | `/imports` | | `{imports: [{id, meta, parts, files, bytes, complete, created_at, updated_at}], used_bytes, max_bytes}` |
+| PUT | `/imports/:id` | `{meta, complete}` | `204`; `:id` is a UUID the phone chose, `meta` is base64url, at most 128 KiB. Creates it or replaces its header. `409 too_many_imports` after 200 |
+| GET | `/imports/:id/parts/:seq` | | `{data}` |
+| PUT | `/imports/:id/parts/:seq` | `{data}` | `204`; base64url, at most 700 KiB, at most 5000 parts. The same part again replaces it. `413 imports_full` |
+| POST | `/imports/:id/files` | `{media_ids}` | `204`; ties files already uploaded by this account to the import, so that they live as long as it does. `413 imports_full` |
+| DELETE | `/imports/:id` | | `204`; the parts and the files go too |
+
+An import of somebody else, like one that does not exist, is `404 import_not_found`.
+
+**Asking the other people.** The request is a message of type `import_request`
+sent with `POST /chats/:id/messages`, its body encrypted like any other. One every
+3 seconds and 20 an hour (`429`); `403` in a chat with oneself or one not accepted
+yet. In history it carries `import_answers: {ours, not_ours, mine?}`. In a chat of
+two the other person answers. In a group only its admins do (moderators do not),
+and one yes is enough; an admin who imports sends no request.
+
+| Method | Path | Body | Answer |
+|---|---|---|---|
+| PUT | `/chats/:id/messages/:message_id/import-answer` | `{ours: true \| false}` | `{ours, not_ours, mine}`; answering again replaces the answer. `403 own_import_request` for the one who asked, `403 import_answer_admins_only` in a group for who is not an admin |
+| GET | `/import-requests` | | `{requests: [{chat_id, message_id, ours, not_ours}]}`: one's own requests and where they stand |
+
+Everyone in the chat gets the WebSocket event `import.answered`
+`{message_id, user_id, is_ours, ours, not_ours}`; the one who asked gets a push
+when not connected.
+
+## Terms of Use
+
+`POST /terms/accept` `{version}` records on the account that it accepted a version of the [Terms of Use](../security/terms-of-use.md): `204`. The version is the date it took effect (`2026-12-26`). One that was never published is `400 unknown_version`. Accepting the same one again keeps the first time. The record goes with the account.
+
+The app asks before registration, so it sends this once somebody is signed in, and tries again on the next start if it fails. No other route refuses anybody for not having accepted: the question is asked by the app.
+
+**Changing the terms:** edit `mobile/data/terms/{pt,en}.ts`, set the new date in `TERMS_VERSION` (`mobile/data/terms/model.ts`) and add it to `versions` in `server/internal/modules/terms/model.go`, run `bun scripts/terms.mjs` in `mobile/` to write the pages in `docs/`, and publish the server before the app. Everybody is asked again on the next start. For a correction that changes nothing for anyone, leave the date as it is.
 
 ## Sticker sounds (#462)
 
@@ -1204,3 +1501,43 @@ A sticker may have one short sound. Upload it as ordinary media (`audio/*`, at m
 The app calls the provider itself with that key. Its rules leave out going through our server and keeping copies of the files, so nothing about a search reaches us, and the server has no list of what was sent. `name` is `klipy`; an app that does not know a name shows no search. The key ends up in every phone, so it is not a secret: limit it in the provider's panel, and turn its ads off there.
 
 A GIF from the search travels as an ordinary text message, inside the encrypted body, as a link with its size. A GIF from the phone is a photo (`image`) whose encrypted body also says `gif: true`.
+
+## Web games (#753)
+
+`GET /webgames` → `{games: [{id, release, name, about: {pt, en}, url, entry, cover, line, orientation, players: {min, max}, permissions, age_rating, size}], pages: […]}`. `pages` are pages of the house that are no games, like the mirror where one's character is made (`"unlisted": true` in the manifest): the same fields without a cover, and never shown in a list. Signed in only. `url` is the folder of the game, `/g/<id>/<hash>/`; `entry` and `cover` are files in it, and in `cover` the app puts each person's theme in the place of `{hue}` and `{scheme}`. `line` is the line the app draws over the cover.
+
+`GET /g/:id/:hash/:file`, at the root of the server and for anyone: the page of a game has nothing to sign in with. The hash is that of the content and of the rules it goes out with, so each file is kept for a year. They go out with the rules in `internal/modules/webgames/closed/`: no origin, no storage, no camera or location, and nothing within reach but their own folder. 6000 requests a minute for each address. The games of creators go out from the same place, with folders (`/g/:id/:hash/*file`), and only open inside the app (see below).
+
+`GAMES_ORIGIN` (`https://games.example`) puts the games on another domain that points at this same server. Empty, they come from this one. If it is not an address like that, with no slash at the end, the server does not start.
+
+A play that is sent travels as a normal `game` message, inside the encrypted body, with `game: "web"`. The server does not know which game it is, nor what was done in it.
+
+## Creators (#753, #754)
+
+What people from outside the team make: games, mods, themes and filters. The formats, the seal, every route and every shape are in the reference, [creators.md](creators.md); this is where each group is and who may call it. Code: `server/internal/modules/creators`, the checks in `internal/platform/creations`, the files in `internal/platform/packstore`. Without `CREATIONS_SIGNING_KEY` in prod all of it answers `503 creations_off`, and the games of the team go on.
+
+| Routes | Who | What |
+|---|---|---|
+| `POST /creators/login`, `/creators/login/poll` | anybody, by address (20 in 10 minutes to ask, 240 a minute to poll) | a command line asks to be let in, and gets its token once somebody says yes |
+| `GET /creations/revoked`, `/creations/keys` | anybody | the signed list of what no phone runs any more, and the public keys |
+| `/creators/me`, `/creators/by/:handle`, `/creators/login/:code`, `/creators/computers` | signed in | the account of a creator, and letting a computer in or out |
+| `GET`, `POST /creators/answers` | a creator, signed in in the app, also with a closed account | what they say back to the team, and what it answered. 3 waiting at a time and 5 a day |
+| `/creators/uploads`, `/creators/creations`, `/creators/versions`, `/creators/dev`, `/creators/computers/this` | a creator, signed in or with `Authorization: Creator zwc_…` | sending and following what is theirs. This is all that the token of a computer opens (`RegisterCreators` in `routes.go`), and a test asks every other route with one |
+| `/creations`, `/creations/:id/…` | signed in | the gallery, favourites, blocks, reports, progress and boards |
+| `/creators/dev/:session`, `/creators/dev/:session/log` | the account that opened the session | a phone tries what is still on a computer |
+| `/testing` | signed in | what somebody was invited to test |
+| `/admin/creations`, `/admin/creators` | the team | the review: see [admin panel](admin-panel.md) |
+
+At the root of the server, for anybody: `/g/:id/:hash/*file` (games), `/m/:id/:hash/*path` (the rest), and the pages under `/z`. A file has the hash of its whole package in its address, so it is kept for a year. Those of `/m` are data: opened in a browser, none of them is a page or runs anything. A page of a creator's game opens inside the app and in no browser.
+
+**Uploads** go file by file, by hash, in blocks of 8 MB as `application/octet-stream`. They do not count in the 300 writes a minute of an account, and have 6000 of their own.
+
+**The pages.** `/z` lists everything in the gallery with a link to each, which Apple asks for (4.7.4), and `/z/index.json` is the same for machines. `/z/:id` is the page of one: picture, who made it, age, and what it may do in words. `/z/@:handle` is the one of a creator. `/z/login/:code`, `/z/dev/:session` and `/z/test/:code` only open the app and look nothing up. While the gallery is not open they show the games of the team alone.
+
+**What is counted.** One number for each creation: how many people said yes to it. A person counts once in 30 days, by a keyed hash in Redis that nothing else remembers. No table says who has what, and a creator sees no other number of the gallery.
+
+### What the mods of a chat share
+
+`POST /chats/:id/shared` `{body}` → `201 {seq, created_at}` and `GET /chats/:id/shared?after=&limit=` → `{entries: [{seq, sender_id, body, created_at}], first}`, oldest first, up to 200. `body` is a `soc1.` or `soc1g.` envelope as messages demand it, up to 64 KB. `seq` goes up by one for each entry of that chat, so a gap is something missed; `first` is the lowest one there still is for whoever asks, the number after the last one when there is none for them, and 0 only where nothing was ever shared. The socket event `chat.shared` takes the entry to everybody in the chat, with `chat_id` in the frame. It makes no notification, no unread mark and no line in the list of chats.
+
+Who may write is decided by the rules of a message: `404 not_found` outside the chat, `403 cannot_write` (muted, blocked, only admins write, not accepted yet), `400 not_sealed`, `413 too_big`, `429 rate_limited` over 160 a minute for each person and chat. A chat keeps the last 2,000, up to 4 MB of them, for 180 days. Whoever came to a group that hides its past sees what came after them.

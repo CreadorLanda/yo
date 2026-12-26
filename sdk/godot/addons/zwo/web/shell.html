@@ -1,0 +1,20 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>$GODOT_PROJECT_NAME</title>
+<style>
+body { margin: 0; overflow: hidden; background: #f6f8fe; touch-action: none; }
+canvas { display: block; outline: none; }
+@media (prefers-color-scheme: dark) { body { background: #0f0f17; } }
+</style>
+$GODOT_HEAD_INCLUDE
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<script type="application/json" data-engine="godot">{ "config": $GODOT_CONFIG, "threads": $GODOT_THREADS_ENABLED }</script>
+<script src="zwo-engine.js"></script>
+<script src="$GODOT_URL"></script>
+</body>
+</html>

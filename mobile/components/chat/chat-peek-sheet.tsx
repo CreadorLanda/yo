@@ -66,7 +66,7 @@ export function ChatPeekSheet({
           picked.map(async (m) => {
             const isSealedKind = ['text', 'reply', 'image', 'video'].includes(m.message_type);
             const plain = isSealedKind
-              ? await decryptMessageContent(m, me, peerUserId ?? null).catch(() => null)
+              ? await decryptMessageContent(m, me, peerUserId ?? null, { history: true }).catch(() => null)
               : null;
             return {
               id: m.id,

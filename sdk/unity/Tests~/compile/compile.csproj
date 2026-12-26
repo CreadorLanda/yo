@@ -1,0 +1,22 @@
+<!-- Everything that Unity would compile, against the assemblies of Unity itself: `dotnet build -p:For=editor` (or web). -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <!-- What Unity 2021 knows. -->
+    <LangVersion>9.0</LangVersion>
+    <AssemblyName>Zwo.Games.Editor</AssemblyName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <NoWarn>NU1701;CS0436</NoWarn>
+    <For Condition="'$(For)' == ''">editor</For>
+    <DefineConstants>$(DefineConstants);UNITY_2021_3_OR_NEWER;UNITY_WEBGL</DefineConstants>
+    <DefineConstants Condition="'$(For)' == 'editor'">$(DefineConstants);UNITY_EDITOR</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Runtime/**/*.cs;../../Samples~/**/*.cs;../../../cli/templates/unity/Assets/**/*.cs" />
+    <Compile Include="../../Editor/**/*.cs" Condition="'$(For)' == 'editor'" />
+    <PackageReference Include="UnityEngine.Modules" Version="2021.3.33" Condition="'$(For)' == 'web'" />
+    <PackageReference Include="Unity3D.SDK" Version="2021.1.14.1" Condition="'$(For)' == 'editor'" />
+  </ItemGroup>
+</Project>

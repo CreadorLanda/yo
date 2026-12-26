@@ -22,6 +22,7 @@ import {
   type Size,
   type Spot,
   type StoryLayout,
+  withBackdrop,
 } from '@/data/story-layout';
 import { canRender } from '@/data/story-render';
 import type { TrimRange } from '@/data/story-trim';
@@ -57,9 +58,10 @@ function storyItem(source: CapturedItem, screen: Size): StoryItem {
  * `item` is what the camera or the library gave; more can be added from the
  * library. A video that does not simply fill the screen has to be put
  * together by the server, so where the server cannot, videos stay as they
- * always were and only photos can be laid out.
+ * always were and only photos can be laid out. `more` came with it from another
+ * app and is laid out beside it from the start.
  */
-export function useStoryLayout(item: CapturedItem | null, screen: Size) {
+export function useStoryLayout(item: CapturedItem | null, screen: Size, more: readonly CapturedItem[] = []) {
   const [items, setItems] = useState<StoryItem[]>(() =>
     item && item.kind !== 'audio' ? [storyItem(item, screen)] : [],
   );
@@ -74,9 +76,12 @@ export function useStoryLayout(item: CapturedItem | null, screen: Size) {
   const [adding, setAdding] = useState(false);
   /** The person has placed something themselves: nothing moves on its own any more. */
   const touched = useRef(false);
+  /** They made it smaller, and a crop of the photo does not undo that. */
+  const keepWhole = useRef(false);
 
   const hasVideo = items.some((it) => it.kind === 'video');
   const visual = items.length > 0;
+  const plain = isPlain(layout, items, canvas);
   useEffect(() => {
     if (!visual) return;
     let alive = true;
@@ -114,7 +119,7 @@ export function useStoryLayout(item: CapturedItem | null, screen: Size) {
   const canShrink = !hasVideo || server;
   useEffect(() => {
     if (!only || !measured || touched.current) return;
-    const fit = !!only.source.fromLibrary && canShrink && losesTooMuch(only, canvas);
+    const fit = canShrink && (keepWhole.current || (!!only.source.fromLibrary && losesTooMuch(only, canvas)));
     setLayout((cur) => ({ ...singleLayout(only, canvas, fit), backdrop: cur.backdrop }));
     // The item's size and file are what matter, not each new object.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -151,9 +156,9 @@ export function useStoryLayout(item: CapturedItem | null, screen: Size) {
       // Tapped again, the scattered ones go back to where they started.
       spots: template === 'free' ? scatter(items) : cur.spots,
     }));
-  const setBackdrop = (backdrop: string) => change((cur) => ({ ...cur, backdrop }));
+  const setBackdrop = (backdrop: string) => change((cur) => withBackdrop(cur, items, canvas, backdrop));
   const showWhole = (whole: boolean) => {
-    if (only) setSpot(only.key, whole ? fitSpot() : fillSpot(only, canvas));
+    if (only) setSpot(only.key, whole ? fitSpot(only, canvas) : fillSpot(only, canvas));
   };
 
   const put = (next: StoryItem[]) => {
@@ -177,10 +182,13 @@ export function useStoryLayout(item: CapturedItem | null, screen: Size) {
       orderedSelection: true,
     });
     if (picked.canceled || picked.assets.length === 0) return 'none';
+    return place(picked.assets.slice(0, room).map(fromLibrary), server);
+  };
+
+  const place = async (chosen: CapturedItem[], server: boolean): Promise<'added' | 'none'> => {
     setAdding(true);
     try {
       let videos = items.filter((it) => it.kind === 'video').length;
-      const chosen = picked.assets.slice(0, room).map(fromLibrary);
       const kept = chosen.filter((it) => it.kind !== 'video' || (server && ++videos <= MAX_LAYOUT_VIDEOS));
       if (kept.length < chosen.length) {
         appAlert(t('stories.layout'), t('stories.layout_max_videos', { max: MAX_LAYOUT_VIDEOS }));
@@ -193,6 +201,17 @@ export function useStoryLayout(item: CapturedItem | null, screen: Size) {
       setAdding(false);
     }
   };
+  // Once, and after asking what the server can do when there is a video.
+  const waitingMore = useRef(more);
+  useEffect(() => {
+    const chosen = waitingMore.current.slice(0, MAX_LAYOUT_ITEMS - 1);
+    waitingMore.current = [];
+    if (chosen.length === 0) return;
+    const withVideo = item?.kind === 'video' || chosen.some((it) => it.kind === 'video');
+    void (withVideo ? canRender() : Promise.resolve(false)).then((yes) => place(chosen, yes));
+    // What it opens with, and nothing that changes later.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const remove = (key: string) => {
     if (items.length > 1) put(items.filter((it) => it.key !== key));
   };
@@ -203,7 +222,10 @@ export function useStoryLayout(item: CapturedItem | null, screen: Size) {
     // A cut of the same video has the same shape; a cropped photo has not.
     const same = only.kind === 'video';
     setItems([{ ...only, ...file, range: file.range, tiny: same ? only.tiny : undefined }]);
-    if (!same) touched.current = false;
+    if (!same) {
+      keepWhole.current = (touched.current || keepWhole.current) && !plain;
+      touched.current = false;
+    }
   };
 
   return {
@@ -216,7 +238,7 @@ export function useStoryLayout(item: CapturedItem | null, screen: Size) {
     /** Whether anything but filling the screen can be made of these. */
     canShrink,
     /** Fills the screen on its own: published as the file it is. */
-    plain: isPlain(layout, items, canvas),
+    plain,
     durationMs: only ? only.durationMs : layoutDurationMs(items),
     tiny: items[0]?.tiny ?? null,
     adding,

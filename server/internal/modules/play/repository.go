@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -61,17 +62,23 @@ func apart(a, b string) string {
 }
 
 const tableColumns = `t.id, t.host_id, t.game, t.access, t.origin, t.chat_id, t.place_id, t.status, t.state, t.options,
-	t.version, t.deadline, t.created_at, t.closed_at`
+	t.version, t.deadline, t.created_at, t.closed_at, t.web_build, t.web_name, t.web_seats, t.web_channel, t.web_by`
 
 func scanTable(row pgx.Row) (Table, error) {
 	var t Table
+	var build, name *string
+	var seats *int
+	var channel, by string
 	err := row.Scan(&t.ID, &t.HostID, &t.Game, &t.Access, &t.Origin, &t.ChatID, &t.PlaceID, &t.Status, &t.State, &t.Options,
-		&t.Version, &t.Deadline, &t.CreatedAt, &t.ClosedAt)
+		&t.Version, &t.Deadline, &t.CreatedAt, &t.ClosedAt, &build, &name, &seats, &channel, &by)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Table{}, ErrNoTable
 	}
 	if err != nil {
 		return Table{}, fmt.Errorf("read table: %w", err)
+	}
+	if build != nil && name != nil && seats != nil {
+		t.Web = &Web{ID: strings.TrimPrefix(t.Game, webPrefix), Build: *build, Name: *name, Seats: *seats, Channel: channel, By: by}
 	}
 	return t, nil
 }
@@ -86,7 +93,7 @@ func seated(ctx context.Context, q querier, id uuid.UUID) ([]Person, error) {
 }
 
 const seatedSQL = `
-	SELECT user_id, seat, wins, media_ok, ready FROM play_people
+	SELECT user_id, seat, wins, media_ok, ready, watching FROM play_people
 	WHERE table_id = $1 AND left_at IS NULL ORDER BY seat, joined_at, user_id`
 
 func scanSeated(rows pgx.Rows, err error) ([]Person, error) {
@@ -97,7 +104,7 @@ func scanSeated(rows pgx.Rows, err error) ([]Person, error) {
 	out := []Person{}
 	for rows.Next() {
 		var p Person
-		if err := rows.Scan(&p.UserID, &p.Seat, &p.Wins, &p.MediaOK, &p.Ready); err != nil {
+		if err := rows.Scan(&p.UserID, &p.Seat, &p.Wins, &p.MediaOK, &p.Ready, &p.Watching); err != nil {
 			return nil, fmt.Errorf("scan person: %w", err)
 		}
 		out = append(out, p)
@@ -123,7 +130,7 @@ func (r *Repository) PeopleFor(ctx context.Context, viewer uuid.UUID, ids ...uui
 // it, and there are four people at some tables.
 var peopleFor = `
 	SELECT v.id, p.table_id, p.user_id, COALESCE(NULLIF(u.display_name, ''), u.username, ''), COALESCE(u.username, ''),
-	       ` + contacts.Avatar("u", "v.id") + `, p.seat, p.wins, p.media_ok, p.ready,
+	       ` + contacts.Avatar("u", "v.id") + `, p.seat, p.wins, p.media_ok, p.ready, p.watching,
 	       ` + friends("p.user_id", "v.id") + `
 	FROM unnest($2::uuid[]) AS v(id) CROSS JOIN play_people p JOIN users u ON u.id = p.user_id
 	WHERE p.table_id = ANY($1::uuid[]) AND p.left_at IS NULL
@@ -144,7 +151,7 @@ func scanPeople(rows pgx.Rows, err error) ([]seenPerson, error) {
 	for rows.Next() {
 		var p seenPerson
 		if err := rows.Scan(&p.viewer, &p.table, &p.UserID, &p.Name, &p.Username, &p.Avatar, &p.Seat, &p.Wins,
-			&p.MediaOK, &p.Ready, &p.Friend); err != nil {
+			&p.MediaOK, &p.Ready, &p.Watching, &p.Friend); err != nil {
 			return nil, fmt.Errorf("scan person: %w", err)
 		}
 		out = append(out, p)
@@ -325,14 +332,15 @@ func (tt *TableTx) save(ctx context.Context, conn *pgx.Conn) error {
 			continue
 		}
 		b.Queue(`
-			INSERT INTO play_people (table_id, user_id, seat, wins, media_ok, ready)
-			VALUES ($1, $2, $3, $4, $5, $6)
+			INSERT INTO play_people (table_id, user_id, seat, wins, media_ok, ready, watching)
+			VALUES ($1, $2, $3, $4, $5, $6, $7)
 			ON CONFLICT (table_id, user_id) DO UPDATE
 			SET seat = EXCLUDED.seat, wins = EXCLUDED.wins, media_ok = EXCLUDED.media_ok, ready = EXCLUDED.ready,
+			    watching = EXCLUDED.watching,
 			    joined_at = CASE WHEN play_people.left_at IS NULL THEN play_people.joined_at ELSE NOW() END,
 			    last_seen_at = CASE WHEN play_people.left_at IS NULL THEN play_people.last_seen_at ELSE NOW() END,
 			    left_at = NULL`,
-			tt.T.ID, p.UserID, p.Seat, p.Wins, p.MediaOK, p.Ready)
+			tt.T.ID, p.UserID, p.Seat, p.Wins, p.MediaOK, p.Ready, p.Watching)
 	}
 	b.Queue(`COMMIT`)
 	res := conn.SendBatch(ctx, b)
@@ -470,12 +478,17 @@ func (r *Repository) Create(ctx context.Context, t Table, people []Person) (uuid
 
 func create(ctx context.Context, tx pgx.Tx, t Table, people []Person) (uuid.UUID, error) {
 	var id uuid.UUID
+	var build, name, seats any
+	var channel, by string
+	if t.Web != nil {
+		build, name, seats, channel, by = t.Web.Build, t.Web.Name, t.Web.Seats, t.Web.Channel, t.Web.By
+	}
 	err := tx.QueryRow(ctx, `
-		INSERT INTO play_tables (host_id, game, access, origin, chat_id, place_id, status, state, deadline)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9)
+		INSERT INTO play_tables (host_id, game, access, origin, chat_id, place_id, status, state, deadline, web_build, web_name, web_seats, web_channel, web_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11, $12, $13, $14)
 		ON CONFLICT (place_id) WHERE closed_at IS NULL AND place_id IS NOT NULL DO NOTHING
 		RETURNING id`,
-		t.HostID, t.Game, t.Access, t.Origin, t.ChatID, t.PlaceID, t.Status, jsonOrNil(t.State), t.Deadline).Scan(&id)
+		t.HostID, t.Game, t.Access, t.Origin, t.ChatID, t.PlaceID, t.Status, jsonOrNil(t.State), t.Deadline, build, name, seats, channel, by).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return uuid.Nil, errPlaceTaken
 	}
@@ -532,13 +545,20 @@ func (r *Repository) ChatPeople(ctx context.Context, chat uuid.UUID) ([]uuid.UUI
 		WHERE p.chat_id = $1 AND c.status = 'active'`, chat)
 }
 
-// ReturnTo is the table to offer a way back to. One in a call or a live is
-// reached through it.
-func (r *Repository) ReturnTo(ctx context.Context, user uuid.UUID) ([]uuid.UUID, error) {
-	return r.uuids(ctx, `
-		SELECT p.table_id FROM play_people p JOIN play_tables t ON t.id = p.table_id
+// ReturnTo is the table to offer a way back to, nil when there is none, and
+// whether its game runs in a page. One in a call or a live is reached through it.
+func (r *Repository) ReturnTo(ctx context.Context, user uuid.UUID) (at *uuid.UUID, web bool, err error) {
+	err = r.db.QueryRow(ctx, `
+		SELECT p.table_id, t.web_build IS NOT NULL FROM play_people p JOIN play_tables t ON t.id = p.table_id
 		WHERE p.user_id = $1 AND p.left_at IS NULL AND t.closed_at IS NULL AND t.place_id IS NULL
-		ORDER BY p.joined_at DESC LIMIT 1`, user)
+		ORDER BY p.joined_at DESC LIMIT 1`, user).Scan(&at, &web)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("table to return to: %w", err)
+	}
+	return at, web, nil
 }
 
 // TablesOf is the tables this person is at, normally none or one.

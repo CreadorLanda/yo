@@ -4,6 +4,8 @@ package realtime
 
 import (
 	"encoding/json"
+	"iter"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -45,6 +47,11 @@ type client struct {
 	hub      *Hub
 }
 
+// sendBuffer is how many events may wait for one socket. A chat opened after a
+// while acknowledges a page of messages at once, one event each, and a buffer
+// smaller than that closed the sender's socket for being slow.
+const sendBuffer = 256
+
 // Subprotocol is what a browser asks for beside its token. A browser drops a
 // handshake that accepts none of the protocols it offered, and the only other
 // one carries the token, which is never sent back.
@@ -77,14 +84,34 @@ func NewHub() *Hub {
 
 // Publish sends an event to every open connection for the given users.
 func (h *Hub) Publish(userIDs []uuid.UUID, ev Event) {
+	h.publish(ev, func(yield func(map[*client]struct{}) bool) {
+		for _, uid := range userIDs {
+			if !yield(h.clients[uid]) {
+				return
+			}
+		}
+	})
+}
+
+// PublishAll sends an event to every open connection there is. It is for what
+// every phone has to know now, which is little and seldom.
+func (h *Hub) PublishAll(typ string, payload any) {
+	b, err := json.Marshal(payload)
+	if err != nil {
+		return
+	}
+	h.publish(Event{Type: typ, Payload: b}, maps.Values(h.clients))
+}
+
+func (h *Hub) publish(ev Event, to iter.Seq[map[*client]struct{}]) {
 	raw, err := json.Marshal(ev)
 	if err != nil {
 		return
 	}
 	var slow []*client
 	h.mu.RLock()
-	for _, uid := range userIDs {
-		for c := range h.clients[uid] {
+	for clients := range to {
+		for c := range clients {
 			select {
 			case c.send <- raw:
 			default:
@@ -130,7 +157,7 @@ func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request, userID, deviceID u
 		userID:   userID,
 		deviceID: deviceID,
 		conn:     conn,
-		send:     make(chan []byte, 64),
+		send:     make(chan []byte, sendBuffer),
 		hub:      h,
 	}
 	h.register(c)

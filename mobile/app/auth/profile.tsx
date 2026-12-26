@@ -7,6 +7,8 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { KeyboardStickyView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { LensPicker } from '@/components/lens/lens-picker';
+import { LensStill } from '@/components/lens/lens-still';
 import { Avatar } from '@/components/ui/avatar';
 import { DRAG_AWAY } from '@/components/ui/keyboard-away';
 import { PrimaryButton } from '@/components/ui/primary-button';
@@ -16,6 +18,8 @@ import { Palette, Radii, Spacing } from '@/constants/theme';
 import { appAlert } from '@/data/dialog-store';
 import { me } from '@/data/api/users';
 import { setUser } from '@/data/auth-store';
+import { bakeWear } from '@/data/lens/bake';
+import { BARE, isBare, type Wear } from '@/data/lens/look';
 import { updateProfile } from '@/data/profile-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
@@ -26,6 +30,7 @@ export default function ProfileScreen() {
   const { data, set } = useRegistration();
   const [name, setName] = useState(data.displayName);
   const [avatar, setAvatar] = useState<string | null>(data.avatarUri);
+  const [wear, setWear] = useState<Wear>(BARE);
   const [busy, setBusy] = useState(false);
   const { colors } = useTheme();
 
@@ -40,6 +45,7 @@ export default function ProfileScreen() {
    * a real answer rather than an empty circle.
    */
   const handlePickAvatar = async () => {
+    setWear(BARE);
     if (avatar) {
       setAvatar(null);
       return;
@@ -68,7 +74,7 @@ export default function ProfileScreen() {
       // of the app uses. It used to stay on the device under a comment saying
       // the real upload would land later — the media module it was waiting
       // for has existed since channels shipped.
-      await updateProfile({ name: display, avatarUri: avatar ?? undefined });
+      await updateProfile({ name: display, avatarUri: avatar ? ((await bakeWear(avatar, wear))?.uri ?? avatar) : undefined });
       const updated = await me();
       await setUser(updated);
       // Account PIN setup (#585) sits between profile and username. It is
@@ -111,12 +117,16 @@ export default function ProfileScreen() {
               it settles into a face as they choose one.
             */}
             <View style={[styles.avatar, { borderColor: colors.surface }]}>
-              <Avatar
-                uri={avatar}
-                username={name.trim() || undefined}
-                size={104}
-                changing
-              />
+              {avatar && !isBare(wear) ? (
+                <LensStill uri={avatar} wear={wear} style={styles.worn} />
+              ) : (
+                <Avatar
+                  uri={avatar}
+                  username={name.trim() || undefined}
+                  size={104}
+                  changing
+                />
+              )}
             </View>
             <View
               style={[
@@ -127,6 +137,12 @@ export default function ProfileScreen() {
               <Ionicons name="camera" size={16} color={colors.onPrimary} />
             </View>
           </Pressable>
+
+          {avatar ? (
+            <View style={styles.filters}>
+              <LensPicker ground="page" uri={avatar} wear={wear} onChange={setWear} doors={false} />
+            </View>
+          ) : null}
 
           <TextField
             label={t('auth.profile.label')}
@@ -184,6 +200,8 @@ const styles = StyleSheet.create({
     elevation: 5,
   },
   avatarImage: { width: '100%', height: '100%' },
+  worn: { width: 104, height: 104, borderRadius: 52, overflow: 'hidden' },
+  filters: { marginHorizontal: -Spacing.lg },
   avatarEdit: {
     position: 'absolute',
     right: 0,

@@ -1,0 +1,96 @@
+---
+description: 'O editor de mundos do Studio: olhar à volta, pôr peças, moldar e pintar o chão, a luz, os teus modelos, e o que ele diz que está mal.'
+title: Construir com as mãos
+---
+
+# Construir com as mãos
+
+Corre `npx zwo dev` na pasta do teu jogo, e carrega em **Mundo**, ao cimo, ou na tecla **U**. O que fazes aqui guarda-se logo no ficheiro do mundo (`src/ilha.world.json` na ilha; [cada modelo tem o seu](winning.mdx#começar-por-um-jogo-inteiro)), e os telemóveis mudam enquanto constróis.
+
+## Olhar à volta
+
+| | Com um rato | Com um trackpad |
+|---|---|---|
+| Dar a volta a uma coisa | arrastar com o botão direito | dois dedos |
+| Mais perto, mais longe | a roda | beliscar |
+| Para o lado | arrastar com o botão do meio, ou com a barra de espaço carregada | Shift e dois dedos |
+| Voar | **W A S D**, e **Q** e **E** para baixo e para cima | igual |
+
+**F** vai até ao que está escolhido, e **Home** mostra tudo.
+
+## Peças
+
+A prateleira da esquerda tem mais de cem peças, em nove grupos. Escreve na caixa para encontrares uma: `árvore`, `saltar`, `casa`.
+
+Arrasta uma peça até onde a queres, ou clica nela e depois no sítio. Com **Shift** pões várias. **R** roda-a. **Esc** larga.
+
+Clica numa coisa para a escolher:
+
+- **Arrasta-a** para a mover. Ela assenta sozinha no que tiver por baixo.
+- **As setas** movem-na para um lado de cada vez, **o anel** roda-a, e **o quadrado** fá-la maior ou mais pequena.
+- **No cartão** escolhes a cor e [o que ela faz](doing.mdx).
+
+| Tecla | |
+|---|---|
+| **Ctrl C**, **Ctrl V**, **Ctrl D** | copiar, colar, mais uma igual |
+| **Delete** | tira-a |
+| **G** | junta o que está escolhido, para se mover como uma coisa só. Dois cliques entram lá dentro |
+| **L** | prende-a, e os cliques passam através dela |
+| **N** | encaixa em meio metro e em 15 graus, ou não encaixa |
+| **Ctrl Z** | desfaz o que fizeste |
+
+Arrasta num sítio vazio para escolheres tudo o que fica dentro de uma caixa, ou segura **Shift** e clica numa coisa a seguir à outra.
+
+## Até onde chega um salto
+
+Toda a gente corre e salta da mesma maneira em todos os mundos: 1,6 m para cima, e 4,5 m para a frente quando vai a correr. Escolhe uma plataforma, e uma linha mostra até onde se chega dali. Quando não chega à seguinte, diz quanto falta.
+
+<Shot name="world-does" alt="Uma plataforma redonda escolhida na relva. O cartão diz: Vai 3 m para cima em 3 s e volta, à espera 0,5 s. Uma linha a tracejado mostra o caminho, e um arco verde mostra até onde chega um salto dali." />
+
+## Chão
+
+Carrega em **Chão**, ou em **2**. Agora o rato é uma mão em cima de barro.
+
+- **Subir**, **Descer**, **Alisar**, **Nivelar**, **Rampa**, **Enrugar**: carrega no botão e passa por cima do chão. Quanto mais tempo ficas, mais muda. A roda faz a mão maior.
+- **Pintar**: doze chãos, da relva à neve. Cada um soa de outra maneira debaixo dos pés.
+- **Semear**: um bosque, palmeiras, um prado. **Alt** tira o que lá cresce.
+- **Água**: a altura do mar, ou nenhuma.
+- **Outro lugar**: uma ilha nova, colinas, um desfiladeiro, um sítio plano, ou um mundo no céu. O que construíste fica.
+
+As pessoas sobem encostas até 48 graus. A **Rampa** mostra a inclinação enquanto arrastas, a vermelho quando é de mais.
+
+<Shot name="world-ground" alt="A ilha com o painel Chão: as ferramentas Subir, Descer, Alisar, Nivelar, Rampa e Enrugar, os chãos para pintar, e um monte novo na praia." />
+
+## Ar
+
+Carrega em **Ar**, ou em **3**: manhã, meio-dia, fim de tarde, noite, tempestade, sonho, e quantas nuvens, névoa e vento. **Do tema** é de dia para quem usa a app clara e de noite para quem a usa escura.
+
+<Shot name="world-air" alt="A mesma ilha de noite, com a lua no mar e as luzes acesas. À esquerda há imagens pequenas de cada luz: manhã, meio-dia, fim de tarde, noite, tempestade e sonho." />
+
+## Regras
+
+Carrega em **Regras**, ou em **4**, para escolheres quem ganha, quanto dura uma ronda, as vidas, as equipas e o pódio. [Tudo, sem código](winning.mdx).
+
+## Um modelo teu
+
+Larga um ficheiro `.glb` em cima do mundo, feito no Blender ou vindo de um site que os dá. Fica onde o deixaste cair, e na prateleira em **Tuas**. No ficheiro chama-se `my.` e o nome dele: `my.barco`.
+
+Usa só o que fizeste, ou o que o autor te deixa usar, e diz na descrição de quem é. Um modelo com mais de 1 MB demora a abrir com dados móveis.
+
+## O que ele diz que está mal
+
+Em baixo diz **Está tudo certo**, ou quantas coisas há a ver: uma plataforma a que ninguém chega, uma porta sem botão, um começo dentro de água. Clica numa para lá ires. Ao lado de quase todas há um botão que a corrige.
+
+A barra pequena ali ao pé diz quanto de um telemóvel o mundo usa, de onde estás a olhar. Quando está cheia, espalha as coisas.
+
+## O ficheiro
+
+O ficheiro do mundo, como `src/ilha.world.json`, tem uma coisa em cada linha, e podes mudá-lo à mão ou deixar que [um agente de IA](../agents.mdx) o faça. O Studio vê logo a mudança.
+
+```json
+{ "id": "p01", "piece": "pad.round", "at": [4, 2, 0], "color": "main", "does": { "move": { "by": [0, 4, 0], "in": 3 } } }
+```
+
+`at` está em metros: para o lado, para cima, e para a frente. [Todos os campos estão na referência](../reference/world.md).
+
+**A seguir:** [o que as coisas fazem](doing.mdx).

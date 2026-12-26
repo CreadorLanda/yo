@@ -1,0 +1,10 @@
+{
+  "name": "Zwo.Games.Editor",
+  "rootNamespace": "Zwo.Editor",
+  "references": ["Zwo.Games"],
+  "includePlatforms": ["Editor"],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "autoReferenced": true,
+  "noEngineReferences": false
+}

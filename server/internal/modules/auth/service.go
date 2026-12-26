@@ -418,23 +418,32 @@ func (s *Service) closeStaleSockets(ctx context.Context, userID uuid.UUID) {
 	s.sockets.KeepOnly(userID, live)
 }
 
-// DeviceHasSession says whether a device still holds a live session: what the
-// realtime socket asks when a device connects (#590).
-func (s *Service) DeviceHasSession(ctx context.Context, userID, deviceID uuid.UUID) (bool, error) {
-	rows, err := s.repo.ActiveSessions(ctx, userID)
+// DeviceSessionActive reports whether the device still holds a live session.
+// Read-only: HTTP middleware calls this on every authenticated request.
+// A positive result is never cached, so revocation is immediate.
+func (s *Service) DeviceSessionActive(ctx context.Context, userID, deviceID uuid.UUID) (bool, error) {
+	ok, err := s.repo.HasDeviceSession(ctx, userID, deviceID)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("device session: %w", err)
 	}
-	for _, r := range rows {
-		if r.DeviceID == deviceID {
-			// The device is here with its tokens: see retryRefresh.
-			if err := s.repo.MarkSessionsUsed(ctx, userID, deviceID); err != nil {
-				log.Warn().Err(err).Msg("mark session used failed")
-			}
-			return true, nil
-		}
+	return ok, nil
+}
+
+// DeviceHasSession says whether a device still holds a live session: what the
+// realtime socket asks when a device connects (#590). A successful check also
+// marks the session used, which is how retryRefresh tells a lost answer from
+// a stolen refresh token. HTTP auth uses DeviceSessionActive instead, so a
+// read stays a read.
+func (s *Service) DeviceHasSession(ctx context.Context, userID, deviceID uuid.UUID) (bool, error) {
+	ok, err := s.DeviceSessionActive(ctx, userID, deviceID)
+	if err != nil || !ok {
+		return ok, err
 	}
-	return false, nil
+	// The device is here with its tokens: see retryRefresh.
+	if err := s.repo.MarkSessionsUsed(ctx, userID, deviceID); err != nil {
+		log.Warn().Err(err).Msg("mark session used failed")
+	}
+	return true, nil
 }
 
 func (s *Service) notifyCredentialChange(ctx context.Context, userID uuid.UUID, change string) {
@@ -461,15 +470,15 @@ func (s *Service) tellSecurity(ctx context.Context, it activityfeed.Item) {
 }
 
 // notifyNewLogin warns existing sessions that a new login completed
-// (#585 section 2: "Novo início de sessão ... Foste tu?"). The credential
+// (#585 section 2: "Novo início de sessão ... Foi você?"). The credential
 // notifier fans out per user, not per device, so the just-created session
 // may also receive it; excluding it needs a per-device notify API that does
 // not exist yet. Callers only invoke this when another live session already
 // existed, so a first login stays silent.
 func (s *Service) notifyNewLogin(ctx context.Context, userID uuid.UUID, device string) {
-	body := "Novo início de sessão. Foste tu?"
+	body := "Novo início de sessão. Foi você?"
 	if device != "" {
-		body = fmt.Sprintf("Novo início de sessão em %s. Foste tu?", device)
+		body = fmt.Sprintf("Novo início de sessão em %s. Foi você?", device)
 	}
 	s.tellSecurity(ctx, activityfeed.Item{
 		UserID: userID, Kind: activityfeed.NewLogin, Preview: device,

@@ -28,8 +28,8 @@ is described under [At rest](#at-rest); it is not an E2EE key.
 
 | Key type          | Lifetime              | Purpose                                        |
 |-------------------|-----------------------|------------------------------------------------|
-| Identity key      | Long-lived per device | Pins the device identity                       |
-| Signed pre-key    | Uploaded per device   | Lets a peer start a session while you are offline |
+| Identity key      | Long-lived per device | X25519 for DH, plus an Ed25519 key that signs the SPK. Published as `identity_key` = X25519 \|\| Ed25519. This Ed25519 key is not the gallery signing key (#753). |
+| Signed pre-key    | Uploaded per device   | Lets a peer start a session while you are offline. The initiator refuses the handshake unless the Ed25519 signature verifies. |
 | One-time pre-keys | Batched, single-use   | Consumed at session start                      |
 | Group sender key  | Per group, per epoch  | Fan-out after pairwise distribution            |
 
@@ -63,8 +63,9 @@ Settings › Privacy › Key backup, so a new phone can open old messages.
   `KEY_BACKUP_SECRET` is in the server's environment, not its database, so a
   copy of the database has neither the share nor a way to check a PIN guess.
 - **The seal.** `HKDF-SHA256(pin_key ‖ server_key)` keys a secretbox over the
-  identity, signed pre-key, one-time keys, every pairwise session and every
-  group key. The server stores only the sealed bytes.
+  identity, signed pre-key, one-time keys, every pairwise session, every
+  group key and the key of every imported conversation. The server stores only
+  the sealed bytes.
 - **Counted guesses.** Three wrong PINs cost nothing; after that each one waits
   longer (1 h, 6 h, 24 h, 3 d, then 7 d). The tenth wrong PIN in a row deletes
   the backup. A wait is checked before the PIN, and the count is saved in the
@@ -77,6 +78,36 @@ Settings › Privacy › Key backup, so a new phone can open old messages.
 - **What it does not protect against:** someone with both the database and
   `KEY_BACKUP_SECRET` can try all million PINs offline. Losing or changing
   `KEY_BACKUP_SECRET` makes every backup impossible to open.
+
+### Conversations imported from WhatsApp
+
+A person can bring a conversation they exported from WhatsApp (#771). The export
+is read on the phone; the server gets a sealed copy, so that a lost phone does
+not lose the conversation.
+
+- **One key per import**, 32 random bytes, made on the phone. It stays there and
+  travels only inside the [PIN key backup](#pin-key-backup). Without that backup
+  the copy opens on this phone and nowhere else, and the import screen says so.
+- **The text** is packed in parts, compressed and sealed with
+  XSalsa20-Poly1305. Each part carries the import's id and its own place, so a
+  server that swaps or reorders parts produces a copy that does not open. Who is
+  in the conversation, its name and its dates are in a sealed header.
+- **Photos, voice notes and documents** are encrypted one by one like any media
+  in a chat, with a key of their own that is written only in the sealed parts.
+- **What the server still sees:** that an account has an import and when it was
+  made, how many parts and files it has, their sizes, and which files are its own.
+- **Only the importer sees it.** Nobody else in the chat receives the imported
+  messages.
+
+Before imported messages appear in a chat of two, the other person is asked
+whether the conversation is theirs. In a group, an admin is asked to authorise it;
+an admin who imports asks nobody. The request is an ordinary end-to-end encrypted
+message (`import_request`) with up to eight lines of the conversation, which in a
+group every member can read; the names the importer uses in WhatsApp are not in it. The answer, yes or no, is
+kept by the server in the clear, like a poll vote without its text. The rule is
+kept by the importer's app and not by the server, which cannot read an import and
+so cannot tell what one is for: a modified app could show its owner an import
+nobody confirmed. It would show it to its owner only.
 
 ### What this construction does not give you
 
@@ -177,6 +208,7 @@ threat model are in [decisions/0002](../decisions/0002-bots-and-e2ee.md).
 We say this aloud so it doesn't surprise anyone:
 
 - **Metadata.** The server sees who messages whom and when. Sealed-sender style mitigations are tracked as a follow-up.
+- **When a group event is.** Its start, end, time zone, repetition and reminder, and each person's answer, are in the clear so the server can remind people (#336). What the event is about is encrypted.
 - **Group call media.** Group calls currently omit LiveKit E2EE. The SFU can access call audio and video; the app now labels this on the call screen.
 - **A compromised device while unlocked.** Anyone holding the unlocked phone can read everything; SQLCipher cannot defend against that.
 - **Server-side data at rest.** Push tokens are plaintext. The server's `MESSAGE_KEY` is an environment secret, not a KMS/Vault-managed key, and the server can read data protected only by it. Host disk encryption and encrypted backups have not been verified.

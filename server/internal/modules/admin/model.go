@@ -62,6 +62,9 @@ const (
 	TargetUser    TargetType = "user"
 	TargetChannel TargetType = "channel"
 	TargetBot     TargetType = "bot"
+	// What the creators module writes in the same record.
+	TargetCreator  TargetType = "creator"
+	TargetCreation TargetType = "creation"
 )
 
 // Me is the signed-in team member.
@@ -174,6 +177,8 @@ type SetRoleRequest struct {
 const (
 	ActionSetVerification     = "set_verification"
 	ActionSetStaffRole        = "set_staff_role"
+	ActionBotRequestApproved  = "bot_request_approved" // a bot asked for the badge and got it
+	ActionBotRequestRejected  = "bot_request_rejected"
 	ActionVerificationPaid    = "verification_paid"    // a payment extended a badge
 	ActionVerificationExpired = "verification_expired" // a paid badge ran out
 )

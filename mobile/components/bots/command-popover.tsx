@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { BotBadge } from '@/components/bots/bot-badge';
@@ -48,7 +49,7 @@ export function CommandPopover({ commands, onPick }: { commands: ChatCommand[]; 
               <Text style={[styles.desc, { color: colors.textMuted }]} numberOfLines={1}>
                 {c.bot.display_name}
               </Text>
-              <BotBadge />
+              {c.mod ? <Ionicons name="extension-puzzle-outline" size={14} color={colors.textMuted} /> : <BotBadge />}
             </View>
           </Pressable>
         ))}

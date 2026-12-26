@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -19,38 +20,79 @@ const (
 	ctxDeviceID = "auth.device_id"
 )
 
+// SessionChecker reports whether a device still holds a live session.
+// Middleware never imports the auth module; the server wires the callback.
+type SessionChecker func(ctx context.Context, userID, deviceID uuid.UUID) (bool, error)
+
 // Auth verifies the Bearer access token and attaches the user/device IDs
 // to the request context. Apply with `router.Use(middleware.Auth(secret))`
 // or on subgroups for routes that need an authenticated principal.
+// JWT-only: tests that mint tokens with random device IDs keep using this.
 func Auth(secret []byte) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		h := c.GetHeader("Authorization")
-		if !strings.HasPrefix(h, "Bearer ") {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "missing_token"})
-			return
-		}
-		raw := strings.TrimSpace(strings.TrimPrefix(h, "Bearer "))
-		if raw == "" {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "missing_token"})
-			return
-		}
-		claims, err := tokens.Parse(secret, raw)
-		switch {
-		case errors.Is(err, tokens.ErrExpired):
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "expired_token"})
-			return
-		case err != nil:
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid_token"})
-			return
-		}
-		if claims.Type != tokens.TypeAccess {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "wrong_token_type"})
+		claims, ok := parseAccessToken(c, secret)
+		if !ok {
 			return
 		}
 		c.Set(ctxUserID, claims.UserID)
 		c.Set(ctxDeviceID, claims.DeviceID)
 		c.Next()
 	}
+}
+
+// AuthWithSession is Auth plus a live session lookup. A revoked or logged-out
+// device is refused immediately, even while its access JWT is still unexpired.
+// A nil checker fails closed: this middleware never skips the session check.
+func AuthWithSession(secret []byte, live SessionChecker) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		claims, ok := parseAccessToken(c, secret)
+		if !ok {
+			return
+		}
+		if live == nil {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "session_revoked"})
+			return
+		}
+		active, err := live(c.Request.Context(), claims.UserID, claims.DeviceID)
+		if err != nil {
+			c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"error": "session_unavailable"})
+			return
+		}
+		if !active {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "session_revoked"})
+			return
+		}
+		c.Set(ctxUserID, claims.UserID)
+		c.Set(ctxDeviceID, claims.DeviceID)
+		c.Next()
+	}
+}
+
+func parseAccessToken(c *gin.Context, secret []byte) (tokens.Claims, bool) {
+	h := c.GetHeader("Authorization")
+	if !strings.HasPrefix(h, "Bearer ") {
+		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "missing_token"})
+		return tokens.Claims{}, false
+	}
+	raw := strings.TrimSpace(strings.TrimPrefix(h, "Bearer "))
+	if raw == "" {
+		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "missing_token"})
+		return tokens.Claims{}, false
+	}
+	claims, err := tokens.Parse(secret, raw)
+	switch {
+	case errors.Is(err, tokens.ErrExpired):
+		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "expired_token"})
+		return tokens.Claims{}, false
+	case err != nil:
+		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid_token"})
+		return tokens.Claims{}, false
+	}
+	if claims.Type != tokens.TypeAccess {
+		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "wrong_token_type"})
+		return tokens.Claims{}, false
+	}
+	return claims, true
 }
 
 // ctxIsBot marks a principal that authenticated with a bot token rather

@@ -28,9 +28,13 @@
 - [Backend Go](./tech/backend-go.md)
 - [React Native](./tech/mobile-rn.md)
 - [Infraestrutura](./tech/infrastructure.md)
+- [Criações: mods, jogos web, temas, filtros](./tech/creators.md)
+- [Mundos 3D](./tech/worlds.md)
+- [Bots](./tech/bots-sdk.md)
 
 ### Segurança
 - [Criptografia E2E](./security/encryption.md)
+- [Termos de Utilização](./security/terms-of-use.md)
 - [Política de Privacidade](./security/privacy-policy.md)
 - [Boas Práticas](./security/best-practices.md)
 - [Auditoria](./security/audit.md)
@@ -40,6 +44,8 @@
 
 ### Decisões
 - [0001 — Sem ponte para o WhatsApp](../decisions/0001-no-whatsapp-bridge.md)
+- [0002 — Bots em conversas cifradas ponta a ponta](../decisions/0002-bots-and-e2ee.md)
+- [0003 — Código de criadores: jogos web e mods](../decisions/0003-code-by-creators.md)
 
 ### Roadmap
 - [Roadmap Geral](./roadmap/roadmap.md)

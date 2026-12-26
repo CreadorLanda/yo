@@ -1,0 +1,66 @@
+---
+description: 'From nothing to a 3D game of yours on your phone, with friends in it: one command, an island, and your hands.'
+title: Your first 3D world
+---
+
+# Your first 3D world
+
+At the end of this page an island of yours is on your phone, and your friends run on it with you. You need no experience: the island already works, and you change it with the mouse.
+
+<Shot name="world-first" alt="The Studio with the island seen from above: a hill in the middle, trees, a beach and the sea around it. On the left is a shelf with pieces, and at the bottom the button Play." />
+
+## 1. What you need
+
+- **A computer** with Windows, macOS or Linux, and Chrome or Edge in it. A slow one will do.
+- **Node 20 or newer.** Get it at [nodejs.org](https://nodejs.org). If the computer is the school's and does not let you install, choose there the download that is a compressed folder, and use it from where you opened it.
+- **Zwo on your phone**, for the last step.
+
+## 2. One command
+
+Open the terminal (on Windows it is called Terminal or PowerShell), and type:
+
+```sh
+npx zwo new my-island
+```
+
+The first time, it asks whether it may download `zwo`: say `y`. It makes a folder called `my-island`, brings what the game needs, and opens **the Studio**: two phones on your screen, with the island in both. Click one of them and run with **W A S D**, and jump with the space bar. In the other phone you see that person run.
+
+Another day, go back to it like this:
+
+```sh
+cd my-island
+npx zwo dev
+```
+
+## 3. Change it with your hands
+
+At the top of the Studio, press **World**.
+
+1. On the left is the shelf. Click **Spring**, and then click a place on the grass. Press **Esc** to let go of it.
+2. Click the spring that you put. A card opens, and says: *Throws whoever steps on it 6 m up*. Click the **6**, write **12**, and press Enter.
+3. Press **Play**. You fall on the island where you were looking. Run to your spring.
+
+<Shot name="world-card" alt="The spring up close, chosen, with arrows to move it. The card beside it says: Throws whoever steps on it 12 m up. Over the spring, a green line shows how far one gets." />
+
+**Esc** brings you back. Everything is saved as you go, and **Ctrl Z** takes back the last thing you did.
+
+If something broke and you do not know what, keep pressing **Ctrl Z**. If the island is nowhere to be seen, press **Home**.
+
+## 4. On your phone
+
+1. In Zwo, on the phone, open **Settings**, and then **Make for Zwo**. The first time, it asks what your name as a creator is.
+2. In the Studio, press **On my phone**. A code shows up. Point the camera of the phone at it, and say yes.
+
+The island opens on your phone. Leave it open and change something on the computer: it changes there too.
+
+## 5. With friends
+
+On the phone, invite them from inside the game, as in any other: they come from a chat, and land on the same beach. While the game is only yours, those who can open it are the people you name as testers. [How to invite them](../testers.mdx).
+
+## Where to go now
+
+- [Who wins, with no code](winning.mdx): a race, coins against the clock, lives, teams and a podium.
+- [Build with your hands](editor.mdx): shape a mountain, paint a path, make it night.
+- [What things do](doing.mdx): doors, keys, portals, platforms that move, with nothing to write.
+- [Rules in a few lines](rules.mdx): when you want something no other game has.
+- [Send it to everybody](../publishing.mdx).

@@ -8,6 +8,7 @@
 
 | Screen | Status | Priority |
 |--------|--------|----------|
+| Terms of Use | ✅ Built | - |
 | Login | ✅ Built | - |
 | Registration | ✅ Built | - |
 | Chats (Home) | ✅ Built | - |
@@ -18,6 +19,25 @@
 | Settings | 🔄 To Build | High |
 | Calls | 🔄 To Build | Medium |
 | Notifications | 🔄 To Build | Low |
+
+---
+
+## Terms of Use ✅
+
+Before registration and before anything else in the app (`components/terms/terms-gate.tsx`).
+
+### Elements
+- Logo, title and four points in short: privacy, rules, data and minimum age
+- Terms of Use, in full inside the app; Privacy Policy, in the in-app browser
+- A box to tick, then "Accept and continue"
+- "I do not accept": explains that it is not possible to continue; with an account, offers to log out or to delete it
+
+### Behaviour
+- It lies over the navigator, like the app lock, so no link or notification goes round it. What was about to open is there once the terms are accepted
+- The app lock opens first. An incoming call rings over it, and the terms are back when the call screen is left
+- Whoever already has an account is asked too. A new version asks everybody again
+- Logging out forgets it, so the next person to register on the phone is asked. A session that ended by itself does not
+- The terms stay available in Settings → About
 
 ---
 
@@ -41,6 +61,19 @@
 - Display name input
 - Username input (optional)
 - Continue button
+
+---
+
+## Welcome and what's new ✅
+
+A sheet of cards that come up over the chat list. Each has a drawing of its own, a title, two or three lines and, on some, a button that leads to what it explains.
+
+- **Welcome**: for an account less than 7 days old. What is in the app, privacy, stories, games, the account PIN.
+- **What's new**: for everybody else, only the cards they have not seen, at most five.
+- Each account sees a card once per device, and closing the sheet is what counts as seen. Both open again from *Settings › Help*.
+- Never over the app lock, a ringing call, a question or another sheet, nor when the app was opened to go somewhere else.
+
+To announce something, see `mobile/data/intro-cards.ts` and [design-system.md, 5.8](tech/design-system.md).
 
 ---
 
@@ -164,6 +197,7 @@
   - Message notifications
   - Group notifications
   - Call ringtones
+  - Specific notifications: for each category, all, only from the people, groups, channels or games selected, or none
 - Theme
   - Dark mode
   - Theme selection

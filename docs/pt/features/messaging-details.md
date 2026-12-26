@@ -122,9 +122,12 @@ A app não mostra aqui as últimas fotos. Não pede acesso à galeria, e "Fotos 
 ### Como funciona
 
 - Enquanto a mensagem é escrita, o dispositivo de quem envia lê a página do primeiro link e mostra um cartão por cima do compositor: miniatura, site, título e descrição. O **X** envia a mensagem sem ele.
-- O cartão viaja **dentro da mensagem cifrada de ponta a ponta**, junto ao texto. O servidor nunca sabe que a mensagem tinha um link, e quem recebe nunca vai à página para desenhar o cartão.
+- O cartão viaja **dentro da mensagem cifrada de ponta a ponta**, junto ao texto. O servidor nunca sabe qual é o link, e quem recebe nunca vai à página para desenhar o cartão. Quando o cartão é junto depois do envio, o servidor consegue saber que a mensagem tem um link, mas não qual.
 - A miniatura é reduzida no dispositivo de quem envia para um JPEG pequeno (no máximo 32 KB) e enviada como data URI.
-- O envio nunca espera pela página: se o cartão ainda estiver a carregar, a mensagem vai sem ele.
+- O envio nunca espera pela página. Se o cartão ainda estiver a ser feito, a mensagem segue de imediato e di-lo, e todos veem um esqueleto no lugar do cartão. O dispositivo de quem envia acaba o cartão e coloca-o na mensagem; o esqueleto dá lugar ao cartão sem que ninguém seja notificado outra vez e sem que a mensagem apareça como editada.
+- Quando a página não tem cartão, o dispositivo de quem envia também o diz e o esqueleto desaparece. Desaparece igualmente por si 20 segundos depois do envio. Um cartão que chegue mais tarde ainda aparece.
+- Um cartão que não se conseguiu juntar (sem ligação, app fechada) é junto na vez seguinte em que quem enviou abre a conversa, até 24 horas depois da mensagem.
+- Quem recebe mantém as palavras que já leu e aceita só o cartão, e só quando o cartão é do link que está nessas palavras. Mudar o que uma mensagem diz é editá-la, e aparece como tal.
 - Não se cria cartão em conversas com **Confirmar antes de abrir links**, porque ler a página seria abri-la. Editar uma mensagem mantém o cartão enquanto o link continuar no texto.
 - Tocar no cartão abre o link no browser da app (ver o browser da app, #348); no Android a página começa a carregar logo ao pressionar.
 
@@ -143,6 +146,18 @@ Uma mensagem de texto sem cartão é o próprio texto. Com cartão, o texto clar
 ```
 
 O dispositivo que recebe valida o cartão antes de o mostrar: só URLs `http(s)`, título obrigatório, comprimentos limitados e a imagem tem de ser um JPEG, PNG ou WebP pequeno e embutido. As notificações, a lista de conversas, as denúncias e os bots lêem só o `text`.
+
+Uma mensagem cujo cartão vem a caminho leva `wait` em vez de `preview`:
+
+```json
+{"zl1": {"text": "vê https://example.com", "wait": 1}}
+```
+
+A mesma mensagem com o cartão é cifrada de novo e enviada para `PUT /chats/:id/messages/:message_id/card` (ver [`api.md`](../tech/api.md)). Uma app anterior a isto mostra primeiro o texto e o cartão quando chega.
+
+### Nos canais
+
+Os posts de canal não são cifrados de ponta a ponta, por isso o cartão fica guardado no post. Continua a ser feito pelo dispositivo de quem publica: nem o servidor nem os seguidores leem a página. A miniatura é enviada como as outras imagens do canal, e um cartão nunca aponta para uma imagem de outro site. Editar o link de um post faz um cartão novo, e um cartão só aparece enquanto o seu link for o do texto.
 
 ---
 
@@ -195,6 +210,29 @@ mensagens com limite de visualizações (nem a legenda delas, que também não s
 apagadas, ficheiros que ainda estão a ser enviados, e localizações, contactos,
 sondagens, eventos, jogos, abanões e piscadelas. Numa seleção, esses ficam e o
 resto segue.
+
+### Enviar a Partir de Outra App
+
+*Enviar para… › ZwoSocial*, em qualquer outra app, abre uma lista como a de
+*Reencaminhar*, com o que foi partilhado no topo e um campo para uma legenda ou
+uma mensagem. É possível marcar até cinco conversas e o estado ao mesmo tempo.
+
+- **Conversas:** fotografias, vídeos, documentos, texto e links, até 30
+  ficheiros. Cada ficheiro é carregado uma só vez, seja qual for o número de
+  conversas, e segue encriptado ponta a ponta como qualquer outro. O limite é o
+  da conversa, 25 MB: um vídeo maior é reduzido primeiro; um documento maior não
+  segue, e a app indica qual foi.
+- **Estado:** abre o editor de estados com até 6 fotografias e vídeos, dos quais
+  3 vídeos, ou com o texto. Nada é publicado antes de ser confirmado no editor.
+- **Figurinhas:** quando todos os ficheiros podem ser figurinhas, a lista também
+  permite usá-los como tal.
+- **Uma conversa exportada do WhatsApp** abre a importação, em vez desta lista.
+- Um pedido de contacto por aceitar e um grupo que não aceita esse tipo de
+  mensagem aparecem na lista, mas não podem ser marcados.
+
+Num iPhone, funciona para um ficheiro aberto com o ZwoSocial ou copiado para ele
+no menu de partilha. Ver
+[a documentação da app](../tech/mobile-rn.md#receber-de-outras-apps).
 
 ---
 
@@ -259,9 +297,31 @@ Ir para mensagem
 
 O painel tem uma aba GIF entre os emojis e as figurinhas.
 
-- **Do telemóvel.** O ficheiro vai tal como é, a mexer, cifrado com a sua própria chave como uma foto, e com legenda se quiseres. O limite é 10 MB. Os últimos 24 que enviaste ficam em *Os teus GIF*, só neste telemóvel, para enviar outra vez; carrega e segura num para o tirar, e terminar sessão tira-os todos. Um GIF que te mandaram junta-se com *Guardar GIF*, no menu da mensagem.
+- **Do telemóvel.** O ficheiro vai tal como é, a mexer, cifrado com a sua própria chave como uma foto, e com legenda se quiseres. O limite é 10 MB. Os últimos 24 que enviaste ficam em *Os seus GIF*, só neste telemóvel, para enviar outra vez; carrega e segura num para o tirar, e terminar sessão tira-os todos. Um GIF que te mandaram junta-se com *Guardar GIF*, no menu da mensagem.
 - **Da procura.** Os que estão em alta e a procura por palavra, do [KLIPY](https://klipy.com). Só aparece quando o servidor tem uma chave (`KLIPY_API_KEY`, ver [a API](../tech/api.md)). O fornecedor não deixa fazer cópias nem pedir através do nosso servidor, por isso o telemóvel fala diretamente com ele e a mensagem leva a ligação, dentro do corpo cifrado.
 - **Pergunta primeiro.** Antes da primeira procura, e antes de mostrar o primeiro GIF que alguém lá encontrou, a app diz o que o KLIPY recebe (as palavras procuradas e o endereço de rede) e pergunta. *Definições → GIF do KLIPY* volta atrás.
 - **Ligações de outros sítios nunca se carregam.** Só os endereços de ficheiros do próprio fornecedor, por https. Uma ligação para outro lado diria ao dono dela o endereço de rede de quem lê, por isso fica como texto. O mesmo vale para fotos, vídeos, notas de voz, figurinhas e documentos: um ficheiro dentro de uma mensagem só se pede ao nosso servidor. Uma app anterior a isto também mostra a ligação como texto.
 - **Reduzir movimento.** Com essa opção ligada, um GIF fica parado até se abrir.
 - Um GIF da procura não se reencaminha para um story, que seria uma cópia.
+
+---
+
+## 15. Eventos nos grupos (#336)
+
+"+" → Evento, num grupo. Um evento tem nome, dia e hora num fuso horário, duração, repetição (todos os dias, semanas ou meses), lembrete, local, descrição e uma chamada: a do próprio grupo, ou uma ligação.
+
+- **O cartão** mostra quando é, na hora de quem lê, quantos disseram *Vou*, *Talvez* e *Não*, e a resposta de quem lê. Um segundo toque retira a resposta. Quem cria o evento vai.
+- **Desde 5 minutos antes** do início até ao fim, o cartão di-lo e tem um botão para entrar na chamada.
+- **Os lembretes** vão para quem disse *Vou* ou *Talvez*: um antes do início, se o evento o tiver, e outro quando começa. Ficam também no separador Atividade.
+- **Sem rede**, um evento espera na fila de envio como um texto, e uma resposta aparece logo e segue depois, mesmo que a app se feche.
+- **O seu calendário.** Tocar no cartão dá *Adicionar ao meu calendário* (o formulário do próprio telemóvel, já preenchido; a app não lê o calendário) e *Partilhar como ficheiro*, um `.ics` feito no telemóvel com tudo lá dentro.
+- **Uma ligação para o calendário.** *Definições → Eventos no seu calendário* dá um endereço privado que o Google Calendar, o Calendário da Apple ou o Outlook podem seguir. Pode mudar-se ou desligar-se, e o antigo acaba.
+- Apagar a mensagem para todos cancela o evento. Uma resposta vale para todas as vezes de um evento que se repete. Um evento reencaminhado é uma cópia: pode ir para um calendário, mas ninguém conta as respostas.
+
+### O que o servidor sabe
+
+O evento é uma mensagem como as outras, cifrada ponta a ponta: o servidor nunca consegue ler o nome, o local, a descrição nem a ligação. Ao lado da mensagem, a app envia às claras só o que os lembretes precisam: início, fim, fuso horário, repetição e quanto tempo antes lembrar. O servidor guarda também quem respondeu o quê, para contar e para lembrar.
+
+É por isso que um lembrete diz "Um evento começa daqui a 30 min" com o nome do grupo, e uma entrada da ligação do calendário diz "Evento no ZwoSocial": o servidor não tem mais nada para dizer. O `.ics` feito no telemóvel leva o nome.
+
+As outras pessoas do grupo recebem os números, e não quem respondeu o quê.

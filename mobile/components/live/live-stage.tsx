@@ -25,6 +25,7 @@ import {
 import { KeyboardAvoidingView, KeyboardEvents, useKeyboardState } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { OnAirPanel, useOnAirPanel } from '@/components/lens/on-air-panel';
 import { endLiveAsking } from '@/components/live/end-live';
 import { CommentStream, HeartLayer, shortCount, Watching, type FloatingHeart } from '@/components/live/live-overlay';
 import { LiveBackdrop, LiveGround, RoundBtn, Shade, Speaking, useLiveLook } from '@/components/live/live-parts';
@@ -64,7 +65,8 @@ import { addOwnComment, countHeart, patchRoom, useLiveRoom } from '@/data/live-r
 import { useLiveViewers } from '@/data/live-store';
 import { isTableGame } from '@/data/play-list';
 import { useRoomFaces } from '@/data/play-media';
-import { refreshPlace, startPlace, usePlace } from '@/data/play-place';
+import { gameAt, refreshPlace, startPlace, usePlace } from '@/data/play-place';
+import { buildToOpen } from '@/data/web-games/table-game';
 import { showToast } from '@/data/toast-store';
 import { t } from '@/i18n';
 
@@ -122,11 +124,12 @@ export function LiveStage({
   // the players' pictures and the board take the stage, and the live goes on
   // around them.
   const place = usePlace('live', liveId);
-  const faces = useRoomFaces(useRoomContext());
+  const media = useRoomContext();
+  const faces = useRoomFaces(media);
   const [picking, setPicking] = useState(false);
   const gamesButton = useRef<View>(null);
   const keyboard = useKeyboardState((k) => k.isVisible);
-  const game = !!place?.table;
+  const game = !!gameAt(place);
   useEffect(() => {
     void refreshPlace('live', liveId, publisher);
   }, [liveId, publisher]);
@@ -182,6 +185,9 @@ export function LiveStage({
       .setScreenShareEnabled(!isScreenShareEnabled)
       .catch(() => appAlert(t('live.screen_failed_title'), t('live.screen_failed_body')));
   };
+
+  const filters = useOnAirPanel();
+  const canWear = publisher && !voiceMode && isCameraEnabled;
 
   // ── hearts ──
   const [hearts, setHearts] = useState<FloatingHeart[]>([]);
@@ -374,11 +380,12 @@ export function LiveStage({
           {room.myStage === 'invited' ? <StageInvite by={room.stageInviteBy} onAnswer={answerStage} /> : null}
 
           <View style={styles.fill} pointerEvents="box-none">
-            {place?.table ? (
+            {place && gameAt(place) ? (
               <PlaceTable
                 place={place}
                 me={me ?? ''}
                 media={faces}
+                room={media}
                 leastFaces={84}
                 onMyFace={publisher && !voiceMode ? toggleCamera : undefined}
               />
@@ -421,7 +428,8 @@ export function LiveStage({
           {/* Not React Native's: Android draws edge to edge, and never resizes for
               the keyboard. */}
           <KeyboardAvoidingView behavior="padding">
-            <View style={styles.lower} pointerEvents="box-none">
+            {filters.open && canWear ? <OnAirPanel onClose={filters.close} /> : null}
+            <View style={[styles.lower, filters.open && canWear && styles.gone]} pointerEvents="box-none">
               <View style={[styles.comments, game && styles.commentsGame]} pointerEvents="box-none">
                 <CommentStream
                   comments={room.comments}
@@ -446,6 +454,7 @@ export function LiveStage({
                     onPress={toggleCamera}
                   />
                 ) : null}
+                {canWear ? <RoundBtn icon="color-filter-outline" label={t('lens.title')} tone={filters.open ? 'on' : 'plain'} onPress={filters.toggle} /> : null}
                 {publisher ? (
                   <RoundBtn
                     icon={isMicrophoneEnabled ? 'mic' : 'mic-off'}
@@ -500,6 +509,10 @@ export function LiveStage({
           truths={false}
           place="live"
           onClose={() => setPicking(false)}
+          onPage={(game) => {
+            setPicking(false);
+            void startPlace('live', liveId, `web:${game.id}`, buildToOpen(game)).catch((e) => showToast(playError(e), 'error'));
+          }}
           onPick={(g) => {
             setPicking(false);
             if (isTableGame(g)) void startPlace('live', liveId, g).catch((e) => showToast(playError(e), 'error'));

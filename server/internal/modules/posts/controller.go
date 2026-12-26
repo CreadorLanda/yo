@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/middleware"
+	platformreactions "github.com/CreadorLanda/zwosocial/server/internal/platform/reactions"
 )
 
 type Controller struct {
@@ -74,26 +75,126 @@ func (c *Controller) GetList(ctx *gin.Context) {
 }
 
 func (c *Controller) GetOne(ctx *gin.Context) {
-	id, err := uuid.Parse(ctx.Param("id"))
-	if err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_id"})
+	id, ok := postID(ctx)
+	if !ok {
 		return
 	}
 	post, err := c.svc.Get(ctx.Request.Context(), id, middleware.UserIDFrom(ctx))
+	answer(ctx, http.StatusOK, post, err)
+}
+
+func (c *Controller) Delete(ctx *gin.Context) {
+	id, ok := postID(ctx)
+	if !ok {
+		return
+	}
+	done(ctx, c.svc.Delete(ctx.Request.Context(), id, middleware.UserIDFrom(ctx)))
+}
+
+// PatchSettings: PATCH /posts/:id/settings {allow_comments?, allow_anonymous_replies?,
+// comments_private?, allow_reactions?}.
+func (c *Controller) PatchSettings(ctx *gin.Context) {
+	id, ok := postID(ctx)
+	var req PolicyRequest
+	if !ok || !bind(ctx, &req) {
+		return
+	}
+	post, err := c.svc.SetPolicy(ctx.Request.Context(), id, middleware.UserIDFrom(ctx), req)
+	answer(ctx, http.StatusOK, post, err)
+}
+
+// PutReactions: PUT /posts/:id/reactions {reactions: [...]} → the post, as the
+// caller wants the counts they just changed.
+func (c *Controller) PutReactions(ctx *gin.Context) {
+	id, ok := postID(ctx)
+	var req ReactRequest
+	if !ok || !bind(ctx, &req) {
+		return
+	}
+	post, err := c.svc.React(ctx.Request.Context(), id, middleware.UserIDFrom(ctx), *req.Reactions)
+	answer(ctx, http.StatusOK, post, err)
+}
+
+// GetReactors is who reacted, for the author of the post.
+func (c *Controller) GetReactors(ctx *gin.Context) {
+	id, ok := postID(ctx)
+	if !ok {
+		return
+	}
+	list, err := c.svc.Reactors(ctx.Request.Context(), id, middleware.UserIDFrom(ctx))
+	answer(ctx, http.StatusOK, list, err)
+}
+
+func (c *Controller) GetComments(ctx *gin.Context) {
+	id, ok := postID(ctx)
+	if !ok {
+		return
+	}
+	list, err := c.svc.Comments(ctx.Request.Context(), id, middleware.UserIDFrom(ctx))
+	answer(ctx, http.StatusOK, list, err)
+}
+
+func (c *Controller) PostComment(ctx *gin.Context) {
+	id, ok := postID(ctx)
+	var req CommentRequest
+	if !ok || !bind(ctx, &req) {
+		return
+	}
+	comment, err := c.svc.AddComment(ctx.Request.Context(), id, middleware.UserIDFrom(ctx), req)
+	answer(ctx, http.StatusCreated, comment, err)
+}
+
+func (c *Controller) DeleteComment(ctx *gin.Context) {
+	id, ok := commentID(ctx)
+	if !ok {
+		return
+	}
+	done(ctx, c.svc.DeleteComment(ctx.Request.Context(), id, middleware.UserIDFrom(ctx)))
+}
+
+func (c *Controller) PutCommentReactions(ctx *gin.Context) {
+	id, ok := commentID(ctx)
+	var req ReactRequest
+	if !ok || !bind(ctx, &req) {
+		return
+	}
+	done(ctx, c.svc.ReactComment(ctx.Request.Context(), id, middleware.UserIDFrom(ctx), *req.Reactions))
+}
+
+func postID(ctx *gin.Context) (uuid.UUID, bool) {
+	id, err := uuid.Parse(ctx.Param("id"))
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_id"})
+	}
+	return id, err == nil
+}
+
+func commentID(ctx *gin.Context) (int64, bool) {
+	id, err := strconv.ParseInt(ctx.Param("cid"), 10, 64)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_id"})
+	}
+	return id, err == nil
+}
+
+func bind(ctx *gin.Context, req any) bool {
+	err := ctx.ShouldBindJSON(req)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
+	}
+	return err == nil
+}
+
+func answer(ctx *gin.Context, status int, body any, err error) {
 	if err != nil {
 		writeErr(ctx, err)
 		return
 	}
-	ctx.JSON(http.StatusOK, post)
+	ctx.JSON(status, body)
 }
 
-func (c *Controller) Delete(ctx *gin.Context) {
-	id, err := uuid.Parse(ctx.Param("id"))
+func done(ctx *gin.Context, err error) {
 	if err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_id"})
-		return
-	}
-	if err := c.svc.Delete(ctx.Request.Context(), id, middleware.UserIDFrom(ctx)); err != nil {
 		writeErr(ctx, err)
 		return
 	}
@@ -102,14 +203,18 @@ func (c *Controller) Delete(ctx *gin.Context) {
 
 func writeErr(ctx *gin.Context, err error) {
 	switch {
-	case errors.Is(err, ErrNotFound):
+	case errors.Is(err, ErrNotFound), errors.Is(err, ErrCommentNotFound):
 		ctx.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-	case errors.Is(err, ErrMediaNotOwned):
+	case errors.Is(err, ErrMediaNotOwned), errors.Is(err, ErrNotAuthor),
+		errors.Is(err, ErrCommentsDisabled), errors.Is(err, ErrReactionsDisabled), errors.Is(err, ErrAnonNotAllowed):
 		ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrInvalidKind), errors.Is(err, ErrInvalidVis),
 		errors.Is(err, ErrNeedMedia), errors.Is(err, ErrTooManyMedia),
 		errors.Is(err, ErrDuplicateMedia), errors.Is(err, ErrUnsupportedType),
-		errors.Is(err, ErrReelNeedsVideo), errors.Is(err, ErrCaptionTooLong):
+		errors.Is(err, ErrReelNeedsVideo), errors.Is(err, ErrCaptionTooLong),
+		errors.Is(err, ErrInvalidAudience), errors.Is(err, ErrNoChange),
+		errors.Is(err, ErrEmptyComment), errors.Is(err, ErrCommentTooLong),
+		errors.Is(err, platformreactions.ErrInvalidEmoji), errors.Is(err, platformreactions.ErrTooMany):
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	default:
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "internal_error"})
