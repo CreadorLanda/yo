@@ -10,7 +10,7 @@ import * as uiModule from '../ui';
 import { answered, app, endTurn, log, safely, say, type Level } from './app';
 import { change, here, type ChatNow, type Start } from './here';
 import { clone } from './clone';
-import { keep, lost, placed, type Placed } from './shared';
+import { keepAll, lost, placed, type Placed } from './shared';
 import { putTimers, ring } from './timers';
 import { touched } from './tree';
 import { hide, show } from './views';
@@ -61,7 +61,7 @@ type FromApp =
   | { t: 'touch'; view: number; node: number; on: string; value: unknown }
   | { t: 'canvas'; node: number; width: number; height: number }
   | { t: 'event'; name: string; data: never }
-  | { t: 'shared'; chat: string; list: Placed[]; from?: { upto: number; states: Record<string, unknown> }; anew?: boolean }
+  | { t: 'shared'; chat: string; list: Placed[]; from?: { upto: number; states: Record<string, unknown> }; round?: number }
   | { t: 'shared.lost'; chat: string; k: string }
   | { t: 'reply'; id: number; value?: unknown; error?: { code: string; message: string } }
   | { t: 'rest' };
@@ -97,14 +97,14 @@ function hear(m: FromApp): void {
     case 'event':
       return void safely(() => heard[m.name]?.(m.data));
     case 'shared':
-      return placed(m.chat, m.list, m.from, m.anew);
+      return placed(m.chat, m.list, m.from, m.round);
     case 'shared.lost':
       return lost(m.chat, m.k);
     case 'reply':
       return answered(m.id, m.value, m.error);
-    // The app is about to stop this: what is only here is handed over.
+    // The app is about to stop this, or somebody asked: what is only here is handed over.
     case 'rest':
-      return here.chat ? keep(here.chat.id) : undefined;
+      return keepAll();
   }
 }
 

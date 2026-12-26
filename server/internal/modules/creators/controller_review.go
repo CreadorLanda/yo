@@ -90,7 +90,7 @@ func (c *Controller) PostFeatured(ctx *gin.Context) {
 // GetReports: ?state=open|closed
 func (c *Controller) GetReports(ctx *gin.Context) {
 	if part, ok := slice(ctx); ok {
-		p, err := c.svc.Reports(ctx.Request.Context(), ctx.Query("state") != "closed", part)
+		p, err := c.svc.Reports(ctx.Request.Context(), c.member(ctx), ctx.Query("state") != "closed", part)
 		reply(ctx, http.StatusOK, p, err)
 	}
 }

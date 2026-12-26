@@ -1,4 +1,4 @@
-import { allInstalled, installed, installedUnder, type Installed } from '@/data/creations/installed';
+import { allInstalled, installed, type Installed } from '@/data/creations/installed';
 import { keepsFor } from '@/data/creations/kept';
 import { manifestName, readManifest } from '@/data/creations/manifest';
 import type { Item } from '@/data/creations/model';
@@ -90,7 +90,6 @@ export function playCreatorGames(): void {
     size: async (id) => (boxText(boxNow(id)) === '{}' ? 0 : boxText(boxNow(id)).length),
     all: async (id) => JSON.parse(boxText(boxNow(id))) as Record<string, unknown>,
     empty: (id) => emptyBox(boxNow(id)),
-    // Of the one that is installed, whatever lies over it at that moment.
-    drop: (id) => dropBox(boxOf(installedUnder(id) ?? { id, channel: 'public' })),
+    drop: (id, channel) => dropBox(boxOf({ id, channel })),
   });
 }

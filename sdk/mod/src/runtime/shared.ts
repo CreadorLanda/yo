@@ -35,7 +35,7 @@ export type Placed = Entry & { seq: number; at: number; by: string };
 
 type Kind = { start: unknown; do: Record<string, Action<unknown>> };
 const kinds = new Map<string, Kind>();
-type Log = { sure: Map<string, unknown>; seen: Map<string, unknown>; upto: number; waiting: Entry[]; since: number };
+type Log = { sure: Map<string, unknown>; seen: Map<string, unknown>; upto: number; waiting: Entry[]; since: number; round: number };
 const logs = new Map<string, Log>();
 
 const copy = <T>(v: T): T => (v === undefined ? v : (JSON.parse(JSON.stringify(v)) as T));
@@ -56,7 +56,7 @@ const listen = (f: () => void): (() => void) => {
 
 const logOf = (chat: string): Log => {
   let it = logs.get(chat);
-  if (!it) logs.set(chat, (it = { sure: new Map(), seen: new Map(), upto: 0, waiting: [], since: 0 }));
+  if (!it) logs.set(chat, (it = { sure: new Map(), seen: new Map(), upto: 0, waiting: [], since: 0, round: 0 }));
   return it;
 };
 
@@ -92,6 +92,8 @@ function act(states: Map<string, unknown>, e: Entry & { by: string; at: number }
     // What it had done by then stays done: it is the same on every phone.
     log('error', `"${e.n}.${e.a}" threw.`, err);
   }
+  // As it is once it was kept, or told to somebody: `Infinity` and a `Map` do not get there, and would be there only for some.
+  states.set(e.n, copy(states.get(e.n)));
   return true;
 }
 
@@ -107,22 +109,23 @@ function look(l: Log): void {
 }
 
 /**
- * From the app: actions in their order, perhaps after a picture of how things were at
- * `upto`. With `anew`, what this phone had was missing something, and `list` has
- * everything that came after the picture.
+ * From the app: actions in their order. With `from`, how things were at `from.upto` takes
+ * the place of everything that was here, and `list` has all that came after it. `round`
+ * goes back with what is worked out from there, for the app to know what it stands on.
  */
-export function placed(chat: string, list: Placed[], from?: { upto: number; states: Record<string, unknown> }, anew = false): void {
+export function placed(chat: string, list: Placed[], from?: { upto: number; states: Record<string, unknown> }, round = 0): void {
   const l = logOf(chat);
-  if (from && (anew || from.upto >= l.upto)) {
+  if (from) {
     l.sure = new Map(Object.entries(from.states));
     l.upto = from.upto;
     l.since = 0;
+    l.round = round;
   }
   for (const e of list) {
+    l.waiting = l.waiting.filter((w) => w.k !== e.k);
     if (e.seq <= l.upto) continue;
     l.upto = e.seq;
     l.since++;
-    l.waiting = l.waiting.filter((w) => w.k !== e.k);
     // With the moment that the server wrote down, which whoever acts cannot know before.
     act(l.sure, e, `${e.seq}:${e.at}:${e.k}`);
   }
@@ -135,7 +138,11 @@ export function keep(chat: string): void {
   const l = logs.get(chat);
   if (!l?.since) return;
   l.since = 0;
-  tell('shared.keep', chat, l.upto, Object.fromEntries(l.sure));
+  tell('shared.keep', chat, l.upto, Object.fromEntries(l.sure), l.round);
+}
+/** Of every chat, and not only of the one that is open: somebody there may be asking. */
+export function keepAll(): void {
+  for (const chat of logs.keys()) keep(chat);
 }
 
 export function lost(chat: string, k: string): void {

@@ -22,7 +22,7 @@ mock.module('react-native', () => ({ Platform: { OS: 'ios', select: (o: Record<s
 mock.module('../data/this-phone', () => ({ phoneParts: () => ({ model: 'Spark', os: 'Android 12', app: '2.0' }) }));
 
 const store = await import('../data/creations/installed');
-const { install } = await import('../data/creations/install');
+const { install, uninstall } = await import('../data/creations/install');
 const { bringCreation, haveTest, stopBringing } = await import('../data/creations/flow');
 const updates = await import('../data/creations/updates');
 const asking = await import('../data/creations/asking');
@@ -312,4 +312,14 @@ describe('blocked', () => {
     expect((await gallery.askMaker('exemplo'))?.blocked).toBe(false);
     expect(gallery.isMakerBlocked('exemplo')).toBe(false);
   });
+});
+
+test('taken away, what goes is what that version kept, and nothing can start it again meanwhile', async () => {
+  const { keepsFor } = await import('../data/creations/kept');
+  const gone: unknown[] = [];
+  keepsFor('mod', { size: async () => 0, all: async () => ({}), empty: async () => {}, drop: async (what, channel) => void gone.push([what, channel, store.installed(what)]) });
+  allowTests(true);
+  await install(read(publish({ channel: 'beta' })), yes, { channels: ['beta'] });
+  await uninstall(id);
+  expect(gone).toEqual([[id, 'beta', undefined]]);
 });

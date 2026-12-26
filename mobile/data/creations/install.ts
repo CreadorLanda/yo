@@ -191,9 +191,9 @@ export async function uninstall(id: string): Promise<void> {
   if (!it) return;
   const held = holdAccount();
   tellStopped(id);
-  await dropKept(it.kind, id).catch(() => {});
-  // The rows of whoever signed out went with them, and what is here now is of somebody else.
-  if (held.aborted) return;
+  // First, or something could start it again while what it kept is wiped.
   forgetInstalled(id);
-  dropShelves(id);
+  await dropKept(it.kind, id, it.channel).catch(() => {});
+  // Somebody else by now may have the same one, and brought again meanwhile, its files are of the new one.
+  if (!held.aborted && !installedUnder(id)) dropShelves(id);
 }

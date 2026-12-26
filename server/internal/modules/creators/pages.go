@@ -105,6 +105,9 @@ func (s *Service) picture(ctx context.Context, id string) (b []byte, f *os.File,
 		return nil, nil, "", ErrNotFound
 	}
 	l, err := s.repo.Shown(ctx, id)
+	if err == nil && !l.Listed {
+		err = ErrNotFound // as its page
+	}
 	if err != nil {
 		return nil, nil, "", err
 	}

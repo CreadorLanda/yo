@@ -11,6 +11,7 @@ import { loadNotes, readNote, writeNote } from '@/data/creations/notes';
 import { onRunning, stopped } from '@/data/creations/running';
 import { modRests, modWoke } from '@/data/creations/runs';
 import { decryptMessageContent } from '@/data/message-map';
+import { isUnopenedBody } from '@/data/message-sync';
 import { dropKept, dropMod, listKept, listShared, readState, saveKept, saveShared, saveState, wipeMods } from '@/data/db/mods';
 import { canRunMods, startEngine } from '@/data/mods/engine/run';
 import { RUNTIME } from '@/data/mods/gen/runtime';
@@ -18,7 +19,8 @@ import { startMod, readOffers, type ChatNow, type Effect, type Look, type Mod, t
 import { chatIn, messageIn, newKey, personIn } from '@/data/mods/ids';
 import type { ModRef } from '@/data/mods/message';
 import { forgetLoaded, loadMod, type Loaded } from '@/data/mods/package';
-import { answerTo, beginning, LOG_LETTERS, LOG_MOST, sharedLog, unanswered, writeAsk, writeStates, type Opened, type SharedLog } from '@/data/mods/shared-log';
+import { follow, type Following } from '@/data/mods/shared-follow';
+import { LOG_LETTERS, LOG_MOST, sharedLog, type Opened, type SharedLog, type Worked } from '@/data/mods/shared-log';
 import * as phone from '@/data/mods/phone';
 import { clearModLines, modLog } from '@/data/mods/watch';
 import { encryptForChat } from '@/data/outbox';
@@ -52,9 +54,15 @@ const LEARNS_IN = 1500;
 /** What a mod keeps, in letters. Its own side counts them too, and may lie. */
 const KEPT_MOST = 1 << 20;
 
-/** What a mod has of a chat: `new` until the server was asked once, `whole` as it is for everybody, and `part` when it is missing what came before this phone. */
-type Has = { how: 'new' | 'part' | 'whole'; given: Promise<void> };
-type Job = { it: Installed; loaded: Loaded; mod: Mod; rest?: ReturnType<typeof setTimeout>; has: Map<string, Has>; given: Map<string, string> };
+type Job = {
+  it: Installed;
+  loaded: Loaded;
+  mod: Mod;
+  rest?: ReturnType<typeof setTimeout>;
+  /** How it follows what each chat shares, and when it was given what is on the phone. */
+  follows: Map<string, { it: Following; given: Promise<void> }>;
+  given: Map<string, string>;
+};
 const jobs = new Map<string, Job>();
 const starting = new Map<string, Promise<Job | null>>();
 const logs = new Map<string, SharedLog>();
@@ -101,6 +109,11 @@ const failures = new Map<string, { times: number; until: number }>();
 /** Written before one is started by itself, and taken away after: if the app closed meanwhile, it is not done again. */
 const triesNote = (id: string) => `mod-tries:${id}`;
 const TRIES_MOST = 2;
+/** Trying every second would only spend battery. */
+function failed(id: string): void {
+  const times = (failures.get(id)?.times ?? 0) + 1;
+  failures.set(id, { times, until: Date.now() + Math.min(600_000, 2000 * 2 ** times) });
+}
 /** Runs a mod for a moment, to know what it offers. */
 async function learn(it: Installed): Promise<void> {
   const { id, hash } = it;
@@ -113,12 +126,16 @@ async function learn(it: Installed): Promise<void> {
   const job = await wake(id);
   setTimeout(() => {
     if (job?.mod.ready()) noteOffers(job);
+    else failed(id);
     void writeNote(triesNote(id), null);
     learning.delete(id);
     tell();
   }, LEARNS_IN);
 }
-const noteOffers = (job: Job) => writeNote(offersNote(job.it.id), { hash: job.it.hash, offers: job.mod.offers() });
+const noteOffers = (job: Job) => {
+  failures.delete(job.it.id);
+  return writeNote(offersNote(job.it.id), { hash: job.it.hash, offers: job.mod.offers() });
+};
 
 // Who and where, as each mod may know it.
 
@@ -128,9 +145,9 @@ function meIn(id: string): Person | null {
   return { id: personIn(id, user.id), name: may(id, 'profile.basic') === 'yes' ? shownTo(id).name : '', isMe: true };
 }
 /** Somebody of the open chat, as this mod may know them: without `chat.context` it gets an id and no name. */
-export function personAs(id: string, userId: string, name: string): Person {
+export function personAs(id: string, chatId: string, userId: string, name: string): Person {
   if (userId === account()) return meIn(id) ?? { id: personIn(id, userId), name: '', isMe: true };
-  const known = !!here && may(id, 'chat.context', { chatId: here.id }) === 'yes';
+  const known = may(id, 'chat.context', { chatId }) === 'yes';
   return { id: personIn(id, userId), name: known ? name : '', isMe: false };
 }
 function chatFor(id: string, chat: Here | null): ChatNow | null {
@@ -169,116 +186,62 @@ function logOf(chat: Here): SharedLog {
       seal: (text) => encryptForChat(chat.id, text),
       open: async (it) => {
         const text = await decryptMessageContent({ content: it.body, chat_id: chat.id, sender_id: it.sender } as never, who, peer);
-        return text === '[encrypted]' || text === it.body ? null : text;
+        return isUnopenedBody(text) || text === it.body ? null : text;
       },
       kept: async () => (await listShared(who, chat.id)).flatMap((r) => JSON.parse(r.json) as Opened),
-      keep: (list) => void saveShared(who, chat.id, list.map((o) => ({ seq: o.seq, id: o.id, json: JSON.stringify(o) })), LOG_MOST, LOG_LETTERS).catch(() => {}),
+      keep: (list) => void inOrder(LOG, () => saveShared(who, chat.id, list.map((o) => ({ seq: o.seq, id: o.id, json: JSON.stringify(o) })), LOG_MOST, LOG_LETTERS)),
+      later: (f, ms) => void setTimeout(() => logs.get(chat.id) === log && f(), ms),
     },
-    (list, again) => news(chat.id, list, again),
+    (list, opened) => {
+      for (const job of jobs.values()) job.follows.get(chat.id)?.it.heard(list, opened);
+    },
   );
   logs.set(chat.id, log);
   return log;
 }
-
-/** Where each question of this phone went, by chat and mod: only an answer that came after it is believed. */
-const asked = new Map<string, number>();
-const place = (chatId: string, id: string) => `${chatId} ${id}`;
-
-function news(chatId: string, list: Opened[], again: boolean): void {
-  for (const job of jobs.values()) {
-    const has = job.has.get(chatId);
-    if (!has) continue;
-    const { id } = job.it;
-    const own = list.filter((it) => it.id === id);
-    if (!own.length) continue;
-    const person = (u: string) => personIn(id, u);
-    const ref = chatIn(id, chatId);
-    const log = logs.get(chatId)!;
-    const answer = has.how === 'part' ? answerTo(log.of(id), asked.get(place(chatId, id)) ?? Infinity) : null;
-    if (answer) {
-      has.how = 'whole';
-      const { from, list: placed } = beginning(log.of(id), answer, person);
-      job.mod.shared(ref, placed, from, true);
-      job.mod.handOver();
-    } else if (again && !log.late()) {
-      const { list: placed } = beginning(log.of(id), null, person);
-      job.mod.shared(ref, placed, { upto: 0, states: {} }, true);
-    } else job.mod.shared(ref, beginning(own, null, person).list);
-    if (has.how === 'whole' && own.some((it) => it.asks && it.by !== account())) answerAsk(job, chatId, own.at(-1)!.seq);
-  }
-}
-
-const answeredAt = new Map<string, number>();
-const ANSWERS_EVERY = 20_000;
-/** Somebody who came later cannot open what is from before them, and asks how things are. One phone answers, whichever is first. */
-function answerAsk(job: Job, chatId: string, question: number): void {
-  const at = place(chatId, job.it.id);
-  if (Date.now() - (answeredAt.get(at) ?? 0) < ANSWERS_EVERY) return;
-  answeredAt.set(at, Date.now());
-  job.mod.handOver();
-  setTimeout(() => {
-    void (async () => {
-      const log = logs.get(chatId);
-      if (!log || answerTo(log.of(job.it.id), question)) return;
-      const state = await readState(account(), chatId, job.it.id);
-      if (state) await log.tell(writeStates(job.it.id, state.upto, JSON.parse(state.json) as Record<string, unknown>));
-    })().catch(() => {});
-  }, 800 + Math.random() * 4000);
-}
-
-/** Asks the others how things are. It says nothing of what the mod does, only that it is here. */
-function askHow(job: Job, chat: Here): void {
-  const { id } = job.it;
-  const at = place(chat.id, id);
-  if (job.has.get(chat.id)?.how !== 'part' || !chat.canSend || asked.has(at) || may(id, 'message.send', { chatId: chat.id }) === 'no') return;
-  asked.set(at, Infinity);
-  logOf(chat).tell(writeAsk(id)).then(
-    (seq) => void asked.set(at, seq),
-    () => void asked.delete(at),
-  );
-}
+/** The rows of the logs go to the disk one after the other, whichever chat they are of. */
+const LOG = 'logs';
 
 /** Gives a mod what this chat shares: what is on the phone at once, and then what is new. */
 function beginShared(job: Job, chat: Here): Promise<void> {
-  const was = job.has.get(chat.id);
+  const was = job.follows.get(chat.id);
   if (was) {
-    askHow(job, chat);
+    was.it.settle();
     return was.given;
   }
   if (!job.it.permissions.includes('message.send')) return Promise.resolve();
   const { id } = job.it;
-  const has: Has = { how: 'new', given: Promise.resolve() };
-  job.has.set(chat.id, has);
+  const who = account();
   const log = logOf(chat);
-  has.given = (async () => {
-    const [state] = await Promise.all([readState(account(), chat.id, id).catch(() => null), log.load()]);
-    const own = state ? { upto: state.upto, states: JSON.parse(state.json) as Record<string, unknown> } : null;
-    if (own) has.how = 'whole';
-    const { from, list } = beginning(log.of(id), own, (u) => personIn(id, u));
-    job.mod.shared(chatIn(id, chat.id), list, from);
-  })();
-  void has.given
+  const it = follow({
+    id,
+    me: who,
+    log,
+    read: async () => {
+      const state = await readState(who, chat.id, id);
+      return state && { ...(JSON.parse(state.json) as Omit<Worked, 'upto'>), upto: state.upto };
+    },
+    save: (now) => void inOrder(id, () => saveState(who, chat.id, id, now && { upto: now.upto, json: JSON.stringify({ states: now.states, without: now.without }) })),
+    give: (list, from, round) => job.mod.shared(chatIn(id, chat.id), list, from, round),
+    handOver: () => job.mod.handOver(),
+    person: (u) => personIn(id, u),
+    mayWrite: () => chat.canSend && jobs.get(id) === job && may(id, 'message.send', { chatId: chat.id }) !== 'no',
+    warn: (words) => modLog(id, 'warn', words),
+    later: (f, ms) => void setTimeout(f, ms),
+  });
+  const given = it.begin();
+  job.follows.set(chat.id, { it, given });
+  void given
     .then(() => log.sync())
-    .then(() => settle(job, chat))
+    .then(() => it.settle())
     .catch(() => {});
-  return has.given;
-}
-/** The server was asked: now it is known whether something is missing, and whether somebody waits for an answer. */
-function settle(job: Job, chat: Here): void {
-  const has = job.has.get(chat.id);
-  const log = logs.get(chat.id);
-  if (!has || !log) return;
-  if (has.how === 'new') has.how = log.late() ? 'part' : 'whole';
-  askHow(job, chat);
-  const question = has.how === 'whole' ? unanswered(log.of(job.it.id), account()) : 0;
-  if (question) answerAsk(job, chat.id, question);
+  return given;
 }
 
 /** The socket fell and came back: something may have been said meanwhile. */
 export function syncShared(chatId: string): void {
   void logs.get(chatId)?.sync().then(() => {
-    const chat = here;
-    if (chat?.id === chatId) for (const job of jobs.values()) settle(job, chat);
+    for (const job of jobs.values()) job.follows.get(chatId)?.it.settle();
   }).catch(() => {});
 }
 /** From the socket: `chat.shared`. */
@@ -309,23 +272,24 @@ export function wake(id: string): Promise<Job | null> {
 
 async function start(id: string): Promise<Job | null> {
   const it = installed(id);
+  const who = account();
   if (!it || it.kind !== 'mod' || stopped(it) || !canRunMods()) return null;
   await goes.get(id);
-  const [loaded, kept] = await Promise.all([loadMod(it), listKept(account(), id).catch(() => ({}))]);
+  const [loaded, kept] = await Promise.all([loadMod(it), listKept(who, id).catch(() => ({}))]);
+  // It may have been taken away, or changed for another version, while its files were read.
+  if (installed(id)?.hash !== it.hash || stopped(it) || account() !== who) return null;
   if (!loaded) {
-    // Its files are missing or are not the ones that were sealed. Trying every second would only spend battery.
-    const times = (failures.get(id)?.times ?? 0) + 1;
-    failures.set(id, { times, until: Date.now() + Math.min(600_000, 2000 * 2 ** times) });
+    // Its files are missing or are not the ones that were sealed.
+    failed(id);
     return null;
   }
-  failures.delete(id);
   const values: Record<string, unknown> = {};
   const sizes = new Map<string, number>();
   let room = KEPT_MOST;
   for (const [k, json] of Object.entries(kept)) {
     values[k] = JSON.parse(json);
-    sizes.set(k, json.length);
-    room -= json.length;
+    sizes.set(k, json.length + k.length);
+    room -= json.length + k.length;
   }
   const given = new Map<string, string>();
   const chat = here;
@@ -360,12 +324,12 @@ async function start(id: string): Promise<Job | null> {
       insert: (words) => here?.insert(words),
       keep: (key, value) => {
         const json = value === null ? null : JSON.stringify(value);
-        const more = (json?.length ?? 0) - (sizes.get(key) ?? 0);
+        const more = (json === null ? 0 : json.length + key.length) - (sizes.get(key) ?? 0);
         if (more > room) return modLog(id, 'error', `"${key}" was not kept: a mod keeps up to 1 MB.`);
         room -= more;
         if (json === null) sizes.delete(key);
-        else sizes.set(key, json.length);
-        inOrder(id, () => saveKept(account(), id, key, json));
+        else sizes.set(key, json.length + key.length);
+        inOrder(id, () => saveKept(who, id, key, json));
       },
       net: (request) => phone.net(request, it.network),
       photo: () => patient(id, () => phone.photo(given)),
@@ -382,23 +346,21 @@ async function start(id: string): Promise<Job | null> {
         }
         void (async () => {
           if (!(await patient(id, () => askGrant(id, 'message.send', { chatId: now.id, chatName: now.name })))) return lost();
-          const job = jobs.get(id);
-          if (job) askHow(job, now);
+          job.follows.get(now.id)?.it.settle();
           await logOf(now).add(id, entry);
         })().catch(() => {
           modLog(id, 'warn', 'An action did not reach the others: there is no network. It was taken back.');
           lost();
         });
       },
-      sharedKeep: (chatRef, upto, states) => {
-        const chatId = [...logs.keys()].find((c) => chatIn(id, c) === chatRef);
-        // What is missing something is not kept, or it would be taken for the whole the next time.
-        if (chatId && job.has.get(chatId)?.how === 'whole') inOrder(id, () => saveState(account(), chatId, id, upto, JSON.stringify(states)));
+      sharedKeep: (chatRef, upto, states, round) => {
+        const chatId = [...job.follows.keys()].find((c) => chatIn(id, c) === chatRef);
+        if (chatId) job.follows.get(chatId)!.it.keep({ upto, states }, round);
       },
       log: (level, words) => modLog(id, level, words),
     },
   );
-  const job: Job = { it, loaded, mod, has: new Map(), given };
+  const job: Job = { it, loaded, mod, follows: new Map(), given };
   jobs.set(id, job);
   mod.listen(() => {
     const over = mod.over();
@@ -494,6 +456,8 @@ export function setHere(next: Here | null): void {
   const was = here;
   here = next;
   if (!next && was) for (const s of surfaces.filter((x) => x.chat === was.id)) dropSurface(s);
+  // A page has its own place under the next chat. A sheet would be over it.
+  if (next) for (const s of surfaces.filter((x) => x.kind === 'sheet' && x.chat && x.chat !== next.id)) dropSurface(s);
   for (const job of jobs.values()) {
     job.mod.chat(chatFor(job.it.id, next));
     if (next) void beginShared(job, next);
@@ -514,41 +478,46 @@ export function setLook(next: Look): void {
 }
 
 const SHARED_IN = 1500;
-/** Before a mod is used in a chat for the first time, what it wants to know of the chat is asked. */
-async function ready(id: string): Promise<Job | null> {
+/**
+ * The mod, ready for something that the person did in the chat that is open. Before the first time in a chat, what it
+ * wants to know of the chat is asked. Null too when the person went to another chat meanwhile: what they did was for this one.
+ */
+async function ready(id: string): Promise<{ job: Job; chat: Here | null } | null> {
+  const from = here?.id;
   const job = await wake(id);
   if (!job) return null;
   const chat = here;
+  if (chat?.id !== from) return null;
   if (chat && job.it.permissions.includes('chat.context') && may(id, 'chat.context', { chatId: chat.id }) === 'ask') {
     await patient(id, () => askGrant(id, 'chat.context', { chatId: chat.id, chatName: chat.name }));
+    if (here?.id !== from) return null;
     job.mod.chat(chatFor(id, here));
   }
   // What the chat shares is on the disk: with it, a command does not find everything as it was in the beginning.
   if (here) await Promise.race([beginShared(job, here), new Promise((r) => setTimeout(r, SHARED_IN))]);
-  return job;
+  return here?.id === from ? { job, chat: here } : null;
 }
 
 export async function runCommand(id: string, name: string, words: string, options: Record<string, unknown>): Promise<void> {
-  const job = await ready(id);
-  job?.mod.command(name, words, people(id, options));
+  const it = await ready(id);
+  it?.job.mod.command(name, words, it.chat ? people(id, it.chat, options) : {});
 }
 /** A person that was picked goes as this mod knows them. */
-const people = (id: string, options: Record<string, unknown>): Record<string, unknown> =>
+const people = (id: string, chat: Here, options: Record<string, unknown>): Record<string, unknown> =>
   Object.fromEntries(
     Object.entries(options).map(([k, v]) => {
       const user = (v as { userId?: unknown } | null)?.userId;
-      const person = typeof user === 'string' ? here?.people.find((p) => p.id === user) : undefined;
+      const person = typeof user === 'string' ? chat.people.find((p) => p.id === user) : undefined;
       // One that was picked by the person for this mod goes with its name.
-      return [k, person ? { ...personAs(id, person.id, person.name), name: person.name } : v];
+      return [k, person ? { ...personAs(id, chat.id, person.id, person.name), name: person.name } : v];
     }),
   );
 export async function pressButton(id: string, button: string): Promise<void> {
-  (await ready(id))?.mod.button(button);
+  (await ready(id))?.job.mod.button(button);
 }
 export async function runAction(id: string, action: string, m: { id: string; text: string; senderId: string; senderName: string; at: number; mine: boolean }): Promise<void> {
-  const allowed = may(id, 'message.selected') === 'yes';
-  const job = allowed ? await ready(id) : null;
-  if (here) job?.mod.action(action, { id: messageIn(id, here.id, m.id), text: m.text, from: personAs(id, m.senderId, m.senderName), at: m.at, mine: m.mine });
+  const it = may(id, 'message.selected') === 'yes' ? await ready(id) : null;
+  if (it?.chat) it.job.mod.action(action, { id: messageIn(id, it.chat.id, m.id), text: m.text, from: personAs(id, it.chat.id, m.senderId, m.senderName), at: m.at, mine: m.mine });
 }
 
 /** What this person wrote, after the mods that may change it. */
@@ -569,8 +538,9 @@ const folded = (words: string) => words.normalize('NFD').replace(/\p{M}/gu, '').
 export function heardMessage(m: { text: string; senderId: string; senderName: string; at: number; mine: boolean; mod?: ModRef }): void {
   if (m.mod?.t) {
     const { id, t: type, d: data, k = '' } = m.mod;
-    if (modOffering(id)?.offers.types.includes(type))
-      void wake(id).then((job) => job?.mod.receive({ id: k, type, data, from: personAs(id, m.senderId, m.senderName), mine: m.mine, at: m.at }));
+    const chat = here?.id;
+    if (chat && modOffering(id)?.offers.types.includes(type))
+      void wake(id).then((job) => job?.mod.receive({ id: k, type, data, from: personAs(id, chat, m.senderId, m.senderName), mine: m.mine, at: m.at }));
     return;
   }
   const said = ` ${folded(m.text)} `;
@@ -608,6 +578,7 @@ function closeSurface(id: string): void {
   const s = surfaces.findLast((x) => x.mod === id);
   if (s) dropSurface(s);
 }
+export const surfacesNow = (): readonly Surface[] => surfaces;
 export const useSurfaces = (): readonly Surface[] =>
   useSyncExternalStore(
     (f) => {
@@ -648,7 +619,17 @@ export function startMods(): () => void {
     size: async (id) => Object.values(await listKept(account(), id)).reduce((n, json) => n + json.length, 0),
     all: async (id) => Object.fromEntries(Object.entries(await listKept(account(), id)).map(([k, json]) => [k, JSON.parse(json) as unknown])),
     empty: (id) => afterwards(id, () => dropKept(account(), id)),
-    drop: (id) => afterwards(id, () => dropMod(account(), id)),
+    drop: async (id) => {
+      const who = account();
+      await afterwards(id, () => inOrder(LOG, () => dropMod(who, id)));
+      // What a chat shares has one order for all of its mods, so without what was of this one it is asked for again.
+      for (const [chatId, log] of [...logs]) {
+        if (!log.of(id).length) continue;
+        logs.delete(chatId);
+        for (const job of jobs.values()) job.follows.delete(chatId);
+      }
+      if (here) for (const job of jobs.values()) void beginShared(job, here);
+    },
   });
   // What each one offers is in the notes, so those come first.
   void loadNotes().then(loadInstalled).then(tell);
@@ -679,12 +660,13 @@ export async function resetMods(): Promise<void> {
   surfaces = [];
   here = null;
   logs.clear();
-  asked.clear();
-  answeredAt.clear();
   failures.clear();
   offering = NONE;
   forgetLoaded();
   clearModLines();
   tellSurfaces();
+  // What they were still handing over goes with the rest.
+  await Promise.all(goes.values());
+  await Promise.all(writing.values());
   await wipeMods().catch(() => {});
 }

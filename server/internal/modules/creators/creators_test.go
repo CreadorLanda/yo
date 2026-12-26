@@ -437,7 +437,7 @@ func out(t *testing.T, s *Service, c Creator, id string) (version, string) {
 	if err := s.seal(&v, c.Handle, files); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.repo.AddVersion(t.Context(), &v, files, arriving{gone: s.secrets.nameGone("id", id), now: now, decide: func(int, *version, *version) error { return nil },
+	if err := s.repo.AddVersion(t.Context(), &v, files, arriving{gone: nameGone("id", id), now: now, decide: func(known) error { return nil },
 		card: func() (card, string) { return cardOf(m, v.Hash, v.Size), searchOf(m, c) }}); err != nil {
 		t.Fatal(err)
 	}
@@ -543,6 +543,24 @@ func TestWhichVersionsATableMayOpen(t *testing.T) {
 	}
 	// A test is for testers, and a session for whoever opened it.
 	set(`state = 'testing', channel = 'beta', expires_at = NOW() + INTERVAL '1 day'`)
+	if _, err := db.Exec(ctx, `UPDATE creations SET build = NULL WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	now := func() error { _, err := s.Game(ctx, player.UserID, id, nil); return err }
+	if err := now(); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a test, for somebody else = %v", err)
+	}
+	for state, want := range map[string]error{"invited": ErrNotFound, "in": nil} {
+		if _, err := db.Exec(ctx, `INSERT INTO creation_testers (creation_id, user_id, state) VALUES ($1, $2, $3) ON CONFLICT (creation_id, user_id) DO UPDATE SET state = EXCLUDED.state`, id, player.UserID, state); err != nil {
+			t.Fatal(err)
+		}
+		if err := now(); !errors.Is(err, want) {
+			t.Errorf("a table of what was never in the gallery, for somebody who is %s = %v", state, err)
+		}
+	}
+	if _, err := db.Exec(ctx, `DELETE FROM creation_testers WHERE creation_id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
 	if err := open(player.UserID, v.Build); !errors.Is(err, ErrNotFound) {
 		t.Errorf("a test, for anybody = %v", err)
 	}

@@ -25,19 +25,17 @@ export async function saveShared(account: string, chatId: string, rows: readonly
 
 export const readState = async (account: string, chatId: string, id: string): Promise<{ upto: number; json: string } | null> => read(`state:${account}:${chatId}:${id}`, null);
 
-export async function saveState(account: string, chatId: string, id: string, upto: number, json: string): Promise<void> {
-  const was = await readState(account, chatId, id);
-  if (!was || upto > was.upto) write(`state:${account}:${chatId}:${id}`, { upto, json });
+export async function saveState(account: string, chatId: string, id: string, state: { upto: number; json: string } | null): Promise<void> {
+  const key = `state:${account}:${chatId}:${id}`;
+  if (state) write(key, state);
+  else localStorage.removeItem(PREFIX + key);
 }
 
 export async function dropMod(account: string, id: string): Promise<void> {
   await dropKept(account, id);
   for (const key of Object.keys(localStorage)) {
     if (key.startsWith(`${PREFIX}state:${account}:`) && key.endsWith(`:${id}`)) localStorage.removeItem(key);
-    else if (key.startsWith(`${PREFIX}shared:${account}:`)) {
-      const name = key.slice(PREFIX.length);
-      write(name, read<SharedRow[]>(name, []).filter((r) => r.id !== id));
-    }
+    else if (key.startsWith(`${PREFIX}shared:${account}:`) && read<SharedRow[]>(key.slice(PREFIX.length), []).some((r) => r.id === id)) localStorage.removeItem(key);
   }
 }
 

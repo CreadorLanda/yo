@@ -138,6 +138,8 @@ function frame(now: number) {
   for (; owed > STEP; owed -= STEP) world.step(STEP);
   if (world.begun && world.child.x > (way[way.length - 1]?.x ?? 0) + 40) way.push({ ...world.child });
   draw(world);
+  // There is a picture, and the app can take its cover away. Only the first time counts.
+  zwo.painted();
 }
 begin();
 requestAnimationFrame(frame);

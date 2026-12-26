@@ -130,7 +130,18 @@ func (s *Service) Accept(ctx context.Context, user uuid.UUID, id string) error {
 // Leave ends it. What they told the creator until then stays, but their name on
 // how it ran goes.
 func (s *Service) Leave(ctx context.Context, user uuid.UUID, id string) error {
-	return s.repo.LeaveTest(ctx, user, id)
+	if err := s.repo.LeaveTest(ctx, user, id); err != nil {
+		return err
+	}
+	s.testOver(user, id)
+	return nil
+}
+
+// testOver tells the phones of somebody that they are no longer in a test. The seal
+// they have holds for weeks, and a page has nobody to ask, so it is for the app to stop
+// it. One that was not open finds nothing when it asks for the test.
+func (s *Service) testOver(user uuid.UUID, id string) {
+	s.tell(user, "testing.over", map[string]any{"type": "testing.over", "creation": id})
 }
 
 // Device is what a phone says it is.
@@ -365,7 +376,7 @@ func (s *Service) Remove(ctx context.Context, c Creator, id string, user uuid.UU
 	if err := s.repo.Owns(ctx, c.ID, id); err != nil {
 		return err
 	}
-	return s.repo.LeaveTest(ctx, user, id)
+	return s.Leave(ctx, user, id)
 }
 
 // Link is an invitation for whoever has it.
@@ -680,6 +691,17 @@ func (r *Repository) JoinByLink(ctx context.Context, user uuid.UUID, hash []byte
 func (r *Repository) IsTester(ctx context.Context, user uuid.UUID, id string) (yes bool, err error) {
 	err = r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM creation_testers WHERE creation_id = $1 AND user_id = $2 AND state = 'in')`, id, user).Scan(&yes)
 	return yes, missing(err, "tester")
+}
+
+type trying struct {
+	id   string
+	user uuid.UUID
+}
+
+// TestersOf is everybody who tests something of a creator.
+func (r *Repository) TestersOf(ctx context.Context, creator uuid.UUID) ([]trying, error) {
+	rows, err := r.db.Query(ctx, `SELECT t.creation_id, t.user_id FROM creation_testers t JOIN creations n ON n.id = t.creation_id WHERE n.creator_id = $1 AND t.state = 'in'`, creator)
+	return collect(rows, err, "testers of a creator", func(rows pgx.Rows) (t trying, err error) { return t, rows.Scan(&t.id, &t.user) })
 }
 
 func (r *Repository) TesterIDs(ctx context.Context, id string) ([]uuid.UUID, error) {

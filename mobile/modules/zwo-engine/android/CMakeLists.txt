@@ -14,7 +14,7 @@ set(BOX
 add_library(ZwoEngine SHARED
   src/main/cpp/OnLoad.cpp
   ../cpp/HybridModEngine.cpp
-  ../cpp/engine.cpp
+  ../cpp/mod-engine.cpp
   ${BOX}
 )
 # Without it the engine would be ten times slower in a debug build, and need more stack than its thread has.
