@@ -1,4 +1,4 @@
-import { BatchedMesh, Box3, BufferAttribute, Color, Group, Matrix3, Matrix4, Sphere, Vector3, Vector4, type BufferGeometry, type PerspectiveCamera } from 'three';
+import { BatchedMesh, Box3, BufferAttribute, BufferGeometry, Color, Group, Matrix3, Matrix4, Sphere, Vector3, Vector4, type PerspectiveCamera } from 'three';
 import type { Chosen, Made, Piece, Surface } from '../piece.ts';
 import type { Detail, Lamp, Placed, Things } from '../seen.ts';
 import { fewer } from './fewer.ts';
@@ -236,8 +236,7 @@ export class WorldThings implements Things {
       const { way, turns } = form;
       const pool = this.pool(ghost && way !== 'glass' && way !== 'falls' ? 'ghost' : way, !it.moves && !turns);
       const g = this.shape(form, it.model, it.level);
-      if (ghost) whole(g, 'leaf');
-      const id = pool.put(pool.shape(g));
+      const id = pool.put(pool.shape(ghost ? asLeaf(g) : g));
       pool.mesh.setMatrixAt(id, it.at);
       if (it.hidden) pool.mesh.setVisibleAt(id, false);
       it.parts.push({ form, turns, pool, id });
@@ -286,7 +285,7 @@ export class WorldThings implements Things {
         for (const p of it.parts) {
           const g = this.shape(p.form, it.model, level);
           // What is seen through is drawn as leaves are, and every shape in that call has what they have.
-          p.pool.mesh.setGeometryIdAt(p.id, p.pool.shape(it.there < 1 ? whole(g, 'leaf') : g));
+          p.pool.mesh.setGeometryIdAt(p.id, p.pool.shape(it.there < 1 ? asLeaf(g) : g));
         }
       }
       if (hidden !== it.hidden) {
@@ -415,6 +414,22 @@ function whole(g: BufferGeometry, surface: Surface): BufferGeometry {
   g.setAttribute('color', new BufferAttribute(C, 4, true));
   g.setAttribute('more', new BufferAttribute(W, 4, true));
   return g;
+}
+
+/**
+ * What is seen through is drawn as leaves are, and every shape in that call has a `cut`. The shape itself stays as it is: it is
+ * also in the call of what is hard, where all of them have the same or none is drawn.
+ */
+const LEAVES = new WeakMap<BufferGeometry, BufferGeometry>();
+function asLeaf(g: BufferGeometry): BufferGeometry {
+  if (g.getAttribute('cut')) return g;
+  let it = LEAVES.get(g);
+  if (it) return it;
+  it = new BufferGeometry();
+  for (const [name, a] of Object.entries(g.attributes)) it.setAttribute(name, a);
+  it.setIndex(g.getIndex());
+  LEAVES.set(g, whole(it, 'leaf'));
+  return it;
 }
 
 /** Many shapes in one. */

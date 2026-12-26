@@ -186,6 +186,25 @@ test('every body fits in the room that it is given, whatever it wears, and all a
   }
 }, 120_000);
 
+test('a print goes round the back of somebody as it does in front, from any distance', () => {
+  // Where it ends and begins again, a triangle with both ends has all of the print in it: a stripe of another colour.
+  for (const top of [1, 5, 8, 13]) {
+    const [near, far, mid, small] = bodiesOf(readLook(`1.s2h1k5f0t${top}b8o0w0.E0582B.202030`));
+    for (const [level, g] of [near, far, mid, small].entries()) {
+      const [uv, at, i] = [g.getAttribute('uv'), g.getAttribute('position'), g.getIndex()!];
+      let bad = 0;
+      for (let k = 0; k < i.count; k += 3) {
+        const v = [0, 1, 2].map((e) => i.getX(k + e));
+        if (v.some((q) => at.getY(q) > 1)) continue;
+        const wide = Math.max(...v.map((q) => uv.getX(q))) - Math.min(...v.map((q) => uv.getX(q)));
+        const long = Math.max(...v.map((q) => Math.hypot(at.getX(q) - at.getX(v[0]), at.getZ(q) - at.getZ(v[0]))));
+        if (wide > 0.45 && long < 0.25) bad++;
+      }
+      expect(bad, `top ${top}, size ${level}`).toBeLessThanOrEqual(1);
+    }
+  }
+});
+
 test('the four sizes of whoever wears the most fit too, and nothing that somebody else sends is too much', () => {
   for (const text of ['1.s1h11k0f0t9b8o4w3n1.0587AC.F6D56B', '1.s1h9k0f0t13b8o4w4n1.0587AC.F6D56B', '1.s1h7k0f0t8b9o6w5n1.0587AC.F6D56B', '1.s1h11k0f0t13b8o6w12n1.0587AC.F6D56B']) {
     const all = bodiesOf(readLook(text)).map(sizeOf);
