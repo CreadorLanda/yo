@@ -8,6 +8,7 @@
     "zwo": "dist/zwo.mjs"
   },
   "exports": {
+    ".": "./dist/zwo.mjs",
     "./test": {
       "types": "./dist/test.d.ts",
       "default": "./dist/test.mjs"

@@ -6,7 +6,7 @@ import type { Run } from './run.ts';
 const GROUPS: readonly (readonly [name: 'make' | 'send' | 'after' | 'more', commands: readonly CommandName[]])[] = [
   ['make', ['new', 'dev', 'check', 'test', 'build']],
   ['send', ['login', 'beta', 'submit']],
-  ['after', ['status', 'publish', 'testers', 'errors', 'feedback', 'stats']],
+  ['after', ['status', 'publish', 'withdraw', 'testers', 'errors', 'feedback', 'stats']],
   ['more', ['mcp', 'whoami', 'logout']],
 ];
 
