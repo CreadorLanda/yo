@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
@@ -20,6 +21,7 @@ import { showToast } from '@/data/toast-store';
 import { pictureOf } from '@/data/web-games/creators';
 import { COVER_CUT, type WebGame, type WebPlay } from '@/data/web-games/model';
 import { loadWebGames, openWith, useWebGames, webGame } from '@/data/web-games/store';
+import { gameOfTable, isOfTable, sayTestOnly } from '@/data/web-games/table-game';
 import { cardDoor, openTableOf, seated, type CardDoor } from '@/data/web-games/table-look';
 import { useZoomFrom } from '@/hooks/use-zoom-from';
 import { getLocale, t } from '@/i18n';
@@ -67,8 +69,9 @@ export function WebGameCard({ play, row, chatId, mine, from, onLongPress }: Prop
   const table = play.table ? (tables?.find((x) => x.id === play.table && cardDoor(x) !== 'no') ?? openTableOf(tables, play.id)) : undefined;
   /** Not known yet whether it is still there. The way in finds out. */
   const waits = !!play.table && tables === null;
-  // Known and not there: it was taken off, or it is for a newer app.
-  const gone = ours ? !!games && !game : !!stop || look.state === 'missing';
+  const door = table && cardDoor(table);
+  // Known and not there: it was taken off, or it is for a newer app. At an open table there is a way in, whatever the gallery says.
+  const gone = !table && (ours ? !!games && !game : !!stop || look.state === 'missing');
   // Or the list is from before there was such a game.
   useEffect(() => {
     if (!gone || !ours || missed.has(play.id)) return;
@@ -78,7 +81,17 @@ export function WebGameCard({ play, row, chatId, mine, from, onLongPress }: Prop
   const w = Math.round(Math.min(CARD_MOST * Math.max(1, fontScale), width * (fontScale > 1.3 ? 0.72 : 0.62)));
 
   const press = async () => {
+    if (door === 'testing') {
+      setBusy(true);
+      await sayTestOnly(table!.web).finally(() => setBusy(false));
+      return;
+    }
     let it = here;
+    if (table?.web.channel && !(it && isOfTable(it, table.web))) {
+      setBusy(true);
+      it = (await gameOfTable(table.web).finally(() => setBusy(false))) ?? undefined;
+      if (!it) return;
+    }
     if (!it && !ours) {
       setBusy(true);
       const had = await haveCreation(play.id, game?.name ?? t('webgames.game')).finally(() => setBusy(false));
@@ -101,9 +114,9 @@ export function WebGameCard({ play, row, chatId, mine, from, onLongPress }: Prop
     void open('/games/web/[id]', { id: it.id, at: cardSpot(row), ...(chatId ? { chat: chatId } : {}), ...(table || waits ? { table: table?.id ?? play.table } : {}) });
   };
 
-  const label = gone ? t(stop ? 'gallery.do_stopped' : 'webgames.gone') : table ? t(DOORS[cardDoor(table)]) : waits ? t('webgames.enter') : t(play.data !== undefined && !mine ? 'webgames.your_turn' : 'webgames.play');
+  const label = gone ? t(stop ? 'gallery.do_stopped' : 'webgames.gone') : door ? t(DOORS[door]) : waits ? t('webgames.enter') : t(play.data !== undefined && !mine ? 'webgames.your_turn' : 'webgames.play');
   const line = table ? tableLine(table, me) : play.table && !waits ? t('webgames.table_over') : lineOf(play, game);
-  const name = game?.name ?? t('webgames.game');
+  const name = game?.name ?? table?.web.name ?? t('webgames.game');
   const [fresh] = useState(() => !drawn.has(row));
   if (fresh) drawn.add(row);
   return (
@@ -117,12 +130,12 @@ export function WebGameCard({ play, row, chatId, mine, from, onLongPress }: Prop
       aria-busy={busy}
       style={({ pressed }) => pressed && styles.pressed}
     >
-      <CardFace game={game} play={play} name={name} line={line} label={label} w={w} off={gone} busy={busy} draws={fresh} picture={ref} people={table?.people} />
+      <CardFace game={game} play={play} name={name} line={line} label={label} w={w} off={gone} busy={busy} draws={fresh} picture={ref} people={table?.people} test={!!table?.web.channel} />
     </Pressable>
   );
 }
 
-const DOORS: Record<CardDoor, string> = { in: 'webgames.return', join: 'webgames.enter', watch: 'webgames.watch', ask: 'play.ask', asked: 'play.asked', no: 'play.full' };
+const DOORS: Record<CardDoor, string> = { in: 'webgames.return', join: 'webgames.enter', watch: 'webgames.watch', ask: 'play.ask', asked: 'play.asked', testing: 'webgames.testing', no: 'play.full' };
 
 /** Who is at an open table: somebody who waits for this person, or how many of how many. */
 export function tableLine(table: WebTableCard, me: string | undefined): string {
@@ -139,7 +152,7 @@ function lineOf(play: WebPlay, game: WebGame | undefined): string {
 }
 
 /** The look of it, for a chat and for the sheet that shows it before it is sent. */
-export function CardFace({ game, play, name, line, label, w, off, busy, draws, picture, people }: {
+export function CardFace({ game, play, name, line, label, w, off, busy, draws, picture, people, test }: {
   game?: WebGame;
   play: WebPlay;
   name: string;
@@ -152,6 +165,8 @@ export function CardFace({ game, play, name, line, label, w, off, busy, draws, p
   picture?: React.Ref<View>;
   /** At its table now. */
   people?: WebTableCard['people'];
+  /** The table is of a version under test, whose picture is not in the gallery. */
+  test?: boolean;
 }) {
   const c = useTable();
   return (
@@ -160,7 +175,7 @@ export function CardFace({ game, play, name, line, label, w, off, busy, draws, p
         {game ? (
           <CoverPiece game={game} line={play.line ?? game.line} w={w} h={w} cut={COVER_CUT} draws={draws} />
         ) : (
-          <View style={{ width: w, height: off ? w * 0.4 : w, backgroundColor: c.quiet }} />
+          <View style={[styles.none, { width: w, height: off || test ? w * 0.4 : w, backgroundColor: c.quiet }]}>{test ? <Ionicons name="flask-outline" size={34} color={c.soft} /> : null}</View>
         )}
         {people?.length ? (
           <View style={styles.faces}>
@@ -196,6 +211,7 @@ export function CardPreview({ game, play, w }: { game: WebGame; play: WebPlay; w
 const FACES = 4;
 
 const styles = StyleSheet.create({
+  none: { alignItems: 'center', justifyContent: 'center' },
   faces: { position: 'absolute', left: Spacing.md, bottom: Spacing.sm, flexDirection: 'row' },
   face: { borderRadius: Radii.pill, padding: 2 },
   over: { marginLeft: -9 },

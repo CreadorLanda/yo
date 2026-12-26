@@ -17,7 +17,8 @@ import path from 'node:path';
 import { written } from '@/data/lens/program';
 import { writePng } from '@/data/lens/png';
 
-const { SCALE = '1', OUT = 'assets/lens-samples' } = process.env;
+const SCALE = process.env.SCALE ?? '1';
+const OUT = process.env.OUT ?? 'assets/lens-samples';
 const [WIDTH, HEIGHT] = [900, 1200].map((v) => Math.round(v * Number(SCALE)));
 
 const COMMON = `

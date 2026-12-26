@@ -7,8 +7,16 @@ import { isRaw } from '@/data/creations/model';
  * socket and from the server, twice, late or with some missing in the middle, and
  * go out once each and in order. Pure: the server, the keys and the disk are given.
  */
-/** How things are once everything up to `upto` is done, except for those `without` which it was worked out, as they did not open. */
-export type Worked = { upto: number; states: Record<string, unknown>; without?: number[] };
+/**
+ * How things are once everything up to `upto` is done, except for those `without` which it was worked out, as they did not
+ * open. `partial`: nobody who had it all said so, and it is the best that somebody had.
+ */
+export type Worked = { upto: number; states: Record<string, unknown>; without?: number[]; partial?: true };
+/**
+ * What is known of a log beyond the entries that are still here. `first`: from there on this phone saw them all. `lost`: the
+ * last action of each mod that was let go to make room. `ahead`: how much the clock of the server is ahead of this one.
+ */
+export type Mark = { first: number; lost: Record<string, number>; ahead: number };
 export type Sealed = { seq: number; sender: string; body: string; at: number };
 export type Opened = {
   seq: number;
@@ -23,6 +31,8 @@ export type Opened = {
    * that says nothing: they are kept so that this phone knows that it has them all.
    */
   shut?: string;
+  /** When one that is shut came to this phone, by its own clock. */
+  got?: number;
 };
 
 export type LogDoors = {
@@ -32,8 +42,9 @@ export type LogDoors = {
   seal: (text: string) => Promise<string>;
   /** Null when there is no key for it, and there may never be: it is from before this person came. */
   open: (it: Sealed) => Promise<string | null>;
-  kept: () => Promise<Opened[]>;
-  keep: (list: Opened[]) => void;
+  kept: () => Promise<{ list: Opened[]; mark: Mark | null }>;
+  /** `from`: the ones before it are let go. */
+  keep: (list: Opened[], from: number, mark: Mark) => void;
   later: (f: () => void, ms: number) => void;
 };
 
@@ -42,10 +53,10 @@ const ENTRY_MOST = 48 * 1024;
 export const LOG_LETTERS = 4 << 20;
 export const LOG_MOST = 2000;
 /**
- * How many that did not open are kept to be tried again, and for how long after they were sent. The key of a group comes
+ * How many that did not open are kept to be tried again, and for how long after they came. The key of a group comes
  * with a message and is mostly a moment behind, so they are tried soon, and then less and less often.
  */
-const SHUT_MOST = 50;
+const SHUT_MOST = 500;
 const TRIES_FOR = 3 * 24 * 3600_000;
 const TRY_FIRST = 2000;
 const TRY_LAST = 3600_000;
@@ -65,12 +76,12 @@ export function readShared(text: string | null, it: Pick<Sealed, 'seq' | 'sender
   if (!isRaw(raw) || !str(raw.m, 64)) return null;
   const head = { seq: it.seq, id: raw.m, by: it.sender, at: it.at };
   if (raw.ask === true) return { ...head, asks: true };
-  if (isRaw(raw.s) && typeof raw.u === 'number' && Number.isInteger(raw.u) && raw.u < it.seq) return { ...head, states: { upto: raw.u, states: raw.s } };
+  if (isRaw(raw.s) && typeof raw.u === 'number' && Number.isInteger(raw.u) && raw.u < it.seq) return { ...head, states: { upto: raw.u, states: raw.s, ...(raw.f === 1 ? { partial: true } : {}) } };
   const { n, a, x, k } = raw;
   return str(n, 40) && str(a, 40) && Array.isArray(x) && str(k, 40) ? { ...head, entry: { n, a, x, k } } : null;
 }
 export const writeShared = (id: string, entry: Entry): string => JSON.stringify({ m: id, ...entry });
-export const writeStates = (id: string, upto: number, states: Record<string, unknown>): string => JSON.stringify({ m: id, u: upto, s: states });
+export const writeStates = (id: string, { upto, states, partial }: Worked): string => JSON.stringify({ m: id, u: upto, s: states, ...(partial ? { f: 1 } : {}) });
 export const writeAsk = (id: string): string => JSON.stringify({ m: id, ask: true });
 
 export type SharedLog = {
@@ -85,11 +96,15 @@ export type SharedLog = {
   /** Everything known of one mod, for when it starts. */
   of: (id: string) => Opened[];
   /**
-   * From here on this phone has them all. Before it there is something that it does not have, because the server has it
-   * no more, because this person was not in the chat yet, or because it does not open. One in the middle that does not
-   * open is something else: it is tried again. 1 when nothing is missing.
+   * From here on this phone saw them all, though it may have let some go since. Before it there is something that it never
+   * had, because the server has it no more, because this person was not in the chat yet, or because it does not open. One in
+   * the middle that does not open is something else: it is tried again. 1 when nothing is missing.
    */
   begins: () => number;
+  /** The last action of a mod that was let go, or 0: how things are has to be known from there on. */
+  lost: (id: string) => number;
+  /** The time of the server, as well as this phone knows it. */
+  now: () => number;
   /** The last one that is known. */
   upto: () => number;
   /** Those that did not open, and may still. */
@@ -109,6 +124,7 @@ export function sharedLog(doors: LogDoors, news: (list: Opened[], again: boolean
   let running: Promise<void> | null = null;
   let again = false;
   const early = new Map<number, Sealed>();
+  let mark: Mark = { first: 1, lost: {}, ahead: 0 };
   const tries = new Map<number, { times: number; next: number }>();
   let planned = false;
 
@@ -125,11 +141,15 @@ export function sharedLog(doors: LogDoors, news: (list: Opened[], again: boolean
     letters.set(it.seq, much);
     for (const seq of all.keys()) {
       if (all.size <= LOG_MOST && size <= LOG_LETTERS) break;
+      const gone = all.get(seq)!;
+      if (gone.entry) mark.lost[gone.id] = seq;
       drop(seq);
     }
   };
-  const hopes = (it: Opened): boolean => !!it.shut && now() - it.at <= TRIES_FOR;
+  const hopes = (it: Opened): boolean => !!it.shut && now() - (it.got ?? 0) <= TRIES_FOR;
   const shut = (): Opened[] => [...all.values()].filter((it) => it.shut !== undefined);
+
+  const keep = (list: Opened[]): void => doors.keep(list, all.keys().next().value ?? upto + 1, { ...mark, lost: { ...mark.lost } });
 
   /** Opens some in their order, and tells of the ones that say something. */
   async function take(list: Sealed[]): Promise<void> {
@@ -138,15 +158,19 @@ export function sharedLog(doors: LogDoors, news: (list: Opened[], again: boolean
     for (const it of list) {
       if (it.seq <= upto) continue;
       const text = it.body.length > ENTRY_MOST * 4 ? '' : await doors.open(it);
+      // Some between them are gone from the server.
+      if (it.seq > upto + 1) mark.first = it.seq;
       upto = it.seq;
+      // Those that begin the log and do not open are from before this person came, or before this phone.
+      if (text === null && mark.first === it.seq) mark.first = it.seq + 1;
       const nothing = { seq: it.seq, id: '', by: it.sender, at: it.at };
-      const opened = text === null ? { ...nothing, shut: it.body } : (readShared(text, it) ?? nothing);
+      const opened = text === null ? { ...nothing, shut: it.body, got: now() } : (readShared(text, it) ?? nothing);
       put(opened);
       kept.push(opened);
       if (opened.id) fresh.push(opened);
     }
     for (const it of shut().slice(0, -SHUT_MOST)) put({ ...it, shut: '' });
-    if (kept.length) doors.keep(kept);
+    if (kept.length) keep(kept);
     if (fresh.length) news(fresh, false);
     plan();
   }
@@ -176,7 +200,8 @@ export function sharedLog(doors: LogDoors, news: (list: Opened[], again: boolean
       open.push(opened);
     }
     if (!open.length) return;
-    doors.keep(open);
+    for (let it = all.get(mark.first - 1); it && it.shut === undefined; it = all.get(mark.first - 1)) mark.first--;
+    keep(open);
     news(open, true);
   }
 
@@ -192,7 +217,12 @@ export function sharedLog(doors: LogDoors, news: (list: Opened[], again: boolean
 
   const load = (): Promise<void> =>
     (loading ??= (async () => {
-      for (const it of (await doors.kept().catch(() => [])).sort((a, b) => a.seq - b.seq)) {
+      const was = await doors.kept().catch(() => null);
+      if (was?.mark) mark = { ...was.mark, lost: { ...was.mark.lost } };
+      upto = mark.first - 1;
+      for (const it of (was?.list ?? []).sort((a, b) => a.seq - b.seq)) {
+        // One was never written, as the app was closed: what is before it does not count.
+        if (all.size && it.seq > upto + 1) mark.first = it.seq;
         put(it);
         upto = Math.max(upto, it.seq);
       }
@@ -202,22 +232,31 @@ export function sharedLog(doors: LogDoors, news: (list: Opened[], again: boolean
     await load();
     await retry();
     plan();
+    let still = 0;
     do {
       again = false;
+      const before = upto;
       // What the socket brought already is not asked for.
       await drain();
       for (;;) {
         const got = await doors.after(upto);
-        // What was before that is not to be had any more.
-        upto = Math.max(upto, got.first - 1);
+        if (got.first - 1 > upto) {
+          // What was before that is not to be had any more.
+          upto = got.first - 1;
+          mark.first = got.first;
+          keep([]);
+        }
         const next = got.entries.filter((e) => e.seq > upto).sort((a, b) => a.seq - b.seq);
         if (!next.length) break;
         await take(next);
         if (got.entries.length < 200) break;
       }
       await drain();
-      // Something in the middle is missing still.
-      if (early.size) again = true;
+      if (!early.size) continue;
+      // Something in the middle is missing still. What the server does not have either, nobody will bring.
+      still = upto > before ? 0 : still + 1;
+      if (still < 2) again = true;
+      else early.clear();
     } while (again);
   }
 
@@ -246,19 +285,17 @@ export function sharedLog(doors: LogDoors, news: (list: Opened[], again: boolean
     add: (id, entry) => log.tell(writeShared(id, entry)),
     async tell(text) {
       const body = await doors.seal(text);
-      const { seq } = await doors.add(body);
+      const { seq, at } = await doors.add(body);
+      if (at) mark.ahead = at - now();
       return seq;
     },
     of: (id) => [...all.values()].filter((it) => it.id === id).sort((a, b) => a.seq - b.seq),
-    begins() {
-      let at = upto + 1;
-      while (all.has(at - 1)) at--;
-      while (all.get(at)?.shut !== undefined) at++;
-      return at;
-    },
+    begins: () => mark.first,
+    lost: (id) => mark.lost[id] ?? 0,
+    now: () => now() + mark.ahead,
     upto: () => upto,
-    shut: () => shut().filter(hopes).map((it) => it.seq),
-    awaits: () => shut().some((it) => it.shut && now() - it.at < AWAITS_FOR && it.seq >= log.begins()),
+    shut: () => shut().filter((it) => it.shut).map((it) => it.seq),
+    awaits: () => shut().some((it) => it.shut && now() - (it.got ?? 0) < AWAITS_FOR && it.seq >= log.begins()),
   };
   return log;
 }
@@ -272,29 +309,33 @@ export const beginning = (list: Opened[], from: Worked | null, person: (userId: 
     .filter((it): it is Opened & { entry: Entry } => !!it.entry && (it.seq > (from?.upto ?? 0) || it.by === me))
     .map((it) => ({ ...it.entry, seq: it.seq, at: it.at, by: person(it.by) }));
 
+/** Whether something said in `it` answers a question asked at `asked`: it has to know of everything until then. */
+export const answers = (it: Opened, asked: number): boolean => !!it.states && it.states.upto >= asked - 1;
+
 /**
- * What this phone was told when it asked: the first answer after a question of its own, if
- * it says how things were at `least` or later. Nobody else says to it how things are.
+ * What this phone was told when it asked: the first answer after a question of its own, if it says how things were at
+ * `least` or later. Nobody else says to it how things are. One that is only the best that somebody had is taken when there
+ * is no other.
  */
-export function told(list: Opened[], me: string, least: number): Worked | null {
+export function told(list: Opened[], me: string, least: number, partial: boolean): Worked | null {
   let found: Worked | null = null;
-  let waits = false;
+  let asked = 0;
   for (const it of list) {
-    if (it.asks && it.by === me) waits = true;
-    else if (it.states && waits) {
-      waits = false;
+    if (it.asks && it.by === me) asked = it.seq;
+    else if (asked && it.states && !!it.states.partial === partial && answers(it, asked)) {
+      asked = 0;
       if (it.states.upto >= least) found = it.states;
     }
   }
   return found;
 }
 
-/** The last time that somebody else asked and nobody answered, or 0. */
-export function unanswered(list: Opened[], me: string): number {
+/** The last question that nobody answered, or 0. To whoever has no more than the best that somebody had, such an answer is one too. */
+export function unanswered(list: Opened[], partial: boolean): number {
   let asked = 0;
   for (const it of list) {
-    if (it.asks && it.by !== me) asked = it.seq;
-    else if (it.states) asked = 0;
+    if (it.asks) asked = it.seq;
+    else if (asked && answers(it, asked) && (partial || !it.states!.partial)) asked = 0;
   }
   return asked;
 }

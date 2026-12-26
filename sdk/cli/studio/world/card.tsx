@@ -109,7 +109,8 @@ function Inside({ all }: { all: readonly Thing[] }) {
   const together = all.length > 1 && !!first.group && all.every((t) => t.group === first.group);
   const locked = all.every((t) => t.locked);
   const face = same && piece ? pictureOf(piece) : null;
-  const does = shapes.does(first);
+  // Of many, what every one of them does.
+  const does = Object.fromEntries(Object.entries(shapes.does(first)).filter(([d]) => all.every((t) => shapes.does(t)[d as keyof Does]))) as Does;
   const can = all.filter((t) => {
     const p = pieceOf(t);
     const made = p && shapes.of(t);

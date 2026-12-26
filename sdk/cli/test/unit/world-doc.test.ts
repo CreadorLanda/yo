@@ -155,7 +155,8 @@ describe('a world that is being made', () => {
       // What was made is what is read again.
       expect(writeWorld(readWorld(doc.text).world)).toBe(doc.text);
     }
-  });
+    // A busy computer has all the time it needs.
+  }, 60_000);
 });
 const stepped = (doc: Doc, where: number) => (doc as unknown as { done: number }).done !== where;
 

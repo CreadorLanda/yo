@@ -3,6 +3,7 @@
  * everybody can read, so the server of one job and the app of another have the same.
  * Written as lines of an environment file.
  */
+import { Buffer } from 'node:buffer';
 import { createHash, createPrivateKey, createPublicKey } from 'node:crypto';
 
 const seed = createHash('sha256').update('app-proof: not a secret, and trusted by no phone of anybody').digest();

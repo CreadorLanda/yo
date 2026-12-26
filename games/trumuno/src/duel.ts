@@ -4,6 +4,11 @@
 export const PLAYS = 5;
 /** What one play is worth at most: the caps of its goal. */
 const MOST = 3;
+/** Aiming, in all of a try, in seconds. It hurries nobody, and is only seen when little is left. */
+export const AIMS = 30;
+export const SEEN = 10;
+/** A try that nobody ends, because the phone of whoever shoots is in a pocket, is ended by the other one after this long. */
+export const HELD = 75;
 /** Neither the ones that teach nor the ones that take many tries. */
 const FROM = 2,
   TO = 14;
@@ -35,6 +40,12 @@ export const winner = (d: Duel): Side | null => {
 };
 /** One number for this try, that no other try in this room has. */
 export const tryNo = (d: Duel) => d.k * PLAYS * 2 + d.got.length;
+
+/** What is left to aim, as it is shown: nothing for as long as there is no hurry. */
+export const clockOf = (aimed: number): number | null => {
+  const left = Math.ceil(AIMS - aimed);
+  return left > SEEN ? null : Math.max(0, left);
+};
 
 /** Five plays, from the easier to the harder. `luck` gives numbers from 0 up to 1, the same on every phone. */
 export function choose(luck: () => number): number[] {

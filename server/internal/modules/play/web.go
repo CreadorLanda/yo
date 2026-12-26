@@ -42,6 +42,10 @@ const (
 // out. Whoever has it open goes on, and nobody else can come in.
 var ErrOldBuild = errors.New("old_build")
 
+// ErrTestOnly: the table is for a version under test, and this person is not in
+// the test. They are told so, and by whom it is made, for them to ask.
+var ErrTestOnly = errors.New("test_only")
+
 // Web is the game of a table when it runs in a page, as the table began with it.
 type Web struct {
 	// ID is the game's own, without what a table puts before it.
@@ -49,13 +53,17 @@ type Web struct {
 	Build string `json:"build"`
 	Name  string `json:"name"`
 	Seats int    `json:"seats"`
+	// Channel is "beta" or "dev" for a version under test, and By who makes it.
+	Channel string `json:"channel,omitempty"`
+	By      string `json:"by,omitempty"`
 }
 
 // WebGames knows the games that run in a page.
 type WebGames interface {
 	// WebGame is what this person would open now or, with a build, that very one.
 	// It is engine.ErrUnknownGame when there is no such game to play with others, or
-	// none that they may open, and ErrOldBuild for a build that is gone.
+	// none that they may open, ErrOldBuild for a build that is gone, and ErrTestOnly
+	// for a build under test that others may open and this person may not.
 	WebGame(ctx context.Context, user uuid.UUID, id, build string) (Web, error)
 }
 
@@ -87,6 +95,22 @@ func (s *Service) mayOpen(ctx context.Context, t Table, user uuid.UUID) error {
 	}
 	_, err := s.openWeb(ctx, user, t.Game, t.Web.Build)
 	return err
+}
+
+// closedTo says that a table is for a version under test that this person is not
+// let into.
+func (s *Service) closedTo(ctx context.Context, t Table, user uuid.UUID) (bool, error) {
+	if t.Web == nil || t.Web.Channel == "" {
+		return false, nil
+	}
+	err := s.mayOpen(ctx, t, user)
+	if errors.Is(err, ErrTestOnly) {
+		return true, nil
+	}
+	if errors.Is(err, engine.ErrUnknownGame) || errors.Is(err, ErrOldBuild) {
+		return false, nil
+	}
+	return false, err
 }
 
 // most is how many fit at the table, players and those who watch.

@@ -6,6 +6,7 @@ import { FramesView } from '@/components/developer/frames-view';
 import { KeptView } from '@/components/developer/kept-view';
 import { MayView } from '@/components/developer/may-view';
 import { modRunsHow, ModRunsView, useModRuns } from '@/components/developer/mod-runs';
+import { RoomView } from '@/components/developer/room-view';
 import { ToolsPill } from '@/components/developer/tools-pill';
 import { ToolsSheet, type ToolPage } from '@/components/developer/tools-sheet';
 import { Spacing } from '@/constants/theme';
@@ -33,6 +34,7 @@ function Over({ tools }: { tools: Tools }) {
   const size = it.size;
   const pages: ToolPage[] = [
     ...(kind === 'game' ? [{ id: 'frames', label: t('developer.frames'), body: <FramesView tools={tools} size={size} /> }] : []),
+    ...(kind === 'game' ? [{ id: 'room', label: t('developer.room'), body: <RoomView id={it.id} asks={it.permissions.includes('rooms')} /> }] : []),
     ...(kind === 'mod' ? [{ id: 'frames', label: t('developer.frames'), body: <ModRunsView id={it.id} size={size} /> }] : []),
     ...(kind === 'game' || kind === 'mod' ? [{ id: 'kept', label: t('developer.kept'), body: <KeptView kind={kind} id={it.id} onEmptied={openAnew} /> }] : []),
     ...(tools.findings.length ? [{ id: 'check', label: t('developer.check'), body: <View style={styles.found}><Findings all={tools.findings} /></View> }] : []),
