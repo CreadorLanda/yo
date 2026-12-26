@@ -11,6 +11,7 @@ import type { Lang, Words } from '../lang.ts';
 import { libraryOf, Maps } from '../maps.ts';
 import { configFolder, DIST, versionOf } from '../places.ts';
 import { CONFIG_FILE, kindOf, openProject, type Project } from '../project.ts';
+import { teamOn } from '../server.ts';
 import type { Problem } from '../types.ts';
 import { watchTree, type Ear } from '../watch.ts';
 import { Host, type Actions } from './host.ts';
@@ -217,7 +218,7 @@ export class Studio {
 
   /** What the server would say of it, after the phones have it: nobody waits for this. */
   private async check(built: Built, round: Round | null): Promise<void> {
-    const report = await this.checker.check(built.manifest ? built.kind : null, built.files).catch(() => null);
+    const report = await this.checker.check(built.manifest ? built.kind : null, built.files, { team: !!this.o.api && (await teamOn(this.o.api, built.manifest?.id)) }).catch(() => null);
     // Something newer was saved meanwhile, and is on its way through here too.
     if (!report || this.built !== built) return;
     const maps = round && this.maps.get(round.folder);

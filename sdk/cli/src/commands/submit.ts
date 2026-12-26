@@ -111,7 +111,7 @@ const sending = (channel: 'public' | 'beta') =>
     const ask = canAsk() && !out.json && !flags.yes;
 
     out.now(`  ${ink.gold('◈')} ${w.send.looks}`);
-    let { findings, project, built } = await findingsOf(run, { maps: true });
+    let { findings, project, built } = await findingsOf(run, { maps: true, public: channel === 'public' });
     let m = built.manifest!;
     const [who, mine] = await speaking(run, base, () => Promise.all([whoIs(api), mineOf(api, String(m.id))]));
     out.wipe();
@@ -130,7 +130,7 @@ const sending = (channel: 'public' | 'beta') =>
       out.say(`\n  ${wrap(low.message, out.width - 4, '  ')}`);
       if (!(await agree({ in: process.stdin, out: process.stdout, ink }, w.send.raise(to), w.send.yes))) return EXIT.ok;
       writeFileSync(project.manifest, editJson(readFileSync(project.manifest, 'utf8'), ['release'], to));
-      ({ findings, project, built } = await findingsOf(run, { maps: true }));
+      ({ findings, project, built } = await findingsOf(run, { maps: true, public: channel === 'public' }));
       m = built.manifest!;
     }
 

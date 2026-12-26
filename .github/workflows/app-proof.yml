@@ -178,6 +178,8 @@ jobs:
           bunx expo prebuild --platform ios --no-install
       - working-directory: mobile/ios
         run: pod install
+      # Signed by nobody in particular: without the entitlements that a signature carries, the keychain of a
+      # simulator refuses the app, and nobody can sign in.
       - name: Build
         working-directory: mobile/ios
         run: |
@@ -185,7 +187,8 @@ jobs:
           name=$(basename *.xcworkspace .xcworkspace)
           xcodebuild -workspace "$name.xcworkspace" -scheme "$name" -configuration Release -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
-            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build 2>&1 | tee "$RUNNER_TEMP/xcodebuild.log" | grep -E '^(▸|\*\*)|error[: ]|fatal' | tail -n 300
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- AD_HOC_CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO \
+            DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= AppIdentifierPrefix=YVNU4SKRUT. COMPILER_INDEX_STORE_ENABLE=NO build 2>&1 | tee "$RUNNER_TEMP/xcodebuild.log" | grep -E '^(▸|\*\*)|error[: ]|fatal' | tail -n 300
       - if: failure()
         run: |
           grep -nE 'error[: ]|fatal|FAILED' "$RUNNER_TEMP/xcodebuild.log" | head -80

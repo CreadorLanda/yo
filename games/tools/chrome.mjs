@@ -18,7 +18,10 @@ const drawnBy = () => {
   return [`--use-angle=${process.env.ANGLE ?? (process.platform === 'linux' ? 'vulkan' : 'default')}`];
 };
 
-export async function openChrome(flags = []) {
+/** A busy machine takes its time, and now and then it does not open at all the first time. */
+export const openChrome = (flags = []) => open(flags).catch(() => open(flags));
+
+async function open(flags) {
   const bin = PLACES.find((p) => p && existsSync(p));
   if (!bin) throw new Error('No Chrome here. Say where it is with CHROME=/path/to/chrome');
   const dir = mkdtempSync(path.join(tmpdir(), 'zwo-games-'));
@@ -49,7 +52,7 @@ export async function openChrome(flags = []) {
   };
 
   let at;
-  for (let i = 0; i < 200 && !at; i++) {
+  for (let i = 0; i < 600 && !at && child.exitCode === null; i++) {
     await wait(50);
     if (existsSync(path.join(dir, 'DevToolsActivePort'))) at = readFileSync(path.join(dir, 'DevToolsActivePort'), 'utf8').split('\n');
   }

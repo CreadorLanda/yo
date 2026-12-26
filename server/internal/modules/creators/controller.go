@@ -3,6 +3,7 @@ package creators
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"slices"
 	"strconv"
@@ -423,6 +424,9 @@ func (c *Controller) PutFile(ctx *gin.Context) {
 		writeErr(ctx, ErrTooBig)
 		return
 	}
+	// Read to its end also when it is refused: a line that is cut while a block goes up says nothing to whoever sent
+	// it, and the answer has where to go on from.
+	defer func() { _, _ = io.CopyN(io.Discard, ctx.Request.Body, Block) }()
 	who := creator(ctx).ID
 	if !c.sending.enter(who, blocksAtOnce) {
 		ctx.Header("Retry-After", "2")

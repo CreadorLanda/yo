@@ -2,10 +2,12 @@ import path from 'node:path';
 import { Checker } from '../check.ts';
 import { EXIT, Fail } from '../fail.ts';
 import { libraryOf, Maps } from '../maps.ts';
+import { apiOf } from '../account.ts';
 import { builderOf } from '../build.ts';
 import { NoChrome } from '../chrome/browser.ts';
 import { mend } from '../mend.ts';
 import type { Run } from '../run.ts';
+import { teamOn } from '../server.ts';
 import type { Finding } from '../types.ts';
 import { buildFor } from './build.ts';
 import { sayFindings } from './say-findings.ts';
@@ -17,7 +19,7 @@ import { sayFindings } from './say-findings.ts';
  */
 export async function findingsOf(
   run: Run,
-  how: { maps?: boolean } = {},
+  how: { maps?: boolean; public?: boolean } = {},
 ): Promise<{
   findings: Finding[];
   report: Awaited<ReturnType<Checker['check']>>;
@@ -26,15 +28,16 @@ export async function findingsOf(
 }> {
   const { project, built } = await buildFor(run, how);
   const checker = new Checker();
+  const as = { team: await teamOn(apiOf(run.flags.api, run.w), built.manifest?.id), public: how.public };
   try {
-    const report = await checker.check(built.kind, built.files);
+    const report = await checker.check(built.kind, built.files, as);
     if (project.how !== 'build' || !report.findings.some((f) => f.line && !f.path.endsWith('.json')))
       return { findings: report.findings, report, project, built };
     const builder = builderOf(project, { dev: true }, run.w);
     const open = await builder.build();
     await builder.close();
     const maps = new Maps(open.maps, path.relative(project.root, project.out).replaceAll('\\', '/') || '.');
-    const readable = await checker.check(built.kind, open.files);
+    const readable = await checker.check(built.kind, open.files, as);
     const key = (f: Finding) => `${f.rule}\0${f.path}\0${f.message.en}`;
     const places = new Map<string, Finding[]>();
     for (const f of readable.findings) places.set(key(f), [...(places.get(key(f)) ?? []), f]);
