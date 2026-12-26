@@ -2,9 +2,9 @@
 // and one button. What is chosen goes back to the app, which keeps it.
 import '../../../sdk/world/src/old-phones.ts';
 import { zwo } from '@zwosocial/games';
-import { anyLook, isLook, lookFor, readLook, withChoice, writeLook, type PersonLook } from '../../../sdk/world/src/look.ts';
+import { isLook, lookFor, readLook, writeLook, type PersonLook } from '../../../sdk/world/src/look.ts';
 import { drawFace, Mirror } from './mirror';
-import { chosen, cutOf, forPicture, keyOf, PARTS, withOne, type List, type Part } from './parts';
+import { chosen, cutOf, forPicture, keyOf, numbersOf, PARTS, thrown, withOne, type List, type Part } from './parts';
 
 declare const DEV: boolean;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -124,12 +124,14 @@ async function open() {
       box.className = list.row ? 'row' : 'grid';
       box.setAttribute('role', 'radiogroup');
       box.setAttribute('aria-label', list.name[lang]);
-      list.names.forEach((name, n) => {
+      const numbers = numbersOf(list);
+      numbers.forEach((n, i) => {
+        const name = list.names[n];
         const el = document.createElement('button');
         el.type = 'button';
         el.className = 'pick';
         el.setAttribute('role', 'radio');
-        el.setAttribute('aria-label', say.of(list.name[lang], name[lang], n + 1, list.names.length));
+        el.setAttribute('aria-label', say.of(list.name[lang], name[lang], i + 1, numbers.length));
         const picture = document.createElement('canvas');
         picture.setAttribute('aria-hidden', 'true');
         el.append(picture);
@@ -199,16 +201,17 @@ async function open() {
     const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
     if (!at || !by) return;
     e.preventDefault();
-    const n = (at.n + by + at.list.names.length) % at.list.names.length;
+    const numbers = numbersOf(at.list);
+    const n = numbers[(numbers.indexOf(at.n) + by + numbers.length) % numbers.length];
     take(at.list, n);
     picks.find((p) => p.list === at.list && p.n === n)?.el.focus();
   };
   const WHOLE: Part = { ...PARTS[PARTS.length - 1], glad: ['cheer', 'laugh', 'clap', 'dance'] };
-  let thrown = 0;
+  let turns = 0;
   die.onclick = () => {
     // Who they are stays: a die is for clothes and hair, and not for the skin somebody has.
-    if (change(withChoice(look, { ...anyLook(), skin: look.skin, number: look.number ?? 10 }), WHOLE)) told.textContent = say.die_said;
-    if (!zwo.calm) (die.firstElementChild as SVGElement).style.transform = `rotate(${++thrown * 180}deg)`;
+    if (change(thrown(look), WHOLE)) told.textContent = say.die_said;
+    if (!zwo.calm) (die.firstElementChild as SVGElement).style.transform = `rotate(${++turns * 180}deg)`;
   };
   const goBack = () => {
     const was = before.pop();
