@@ -283,7 +283,8 @@ games go on.
 
 `Creator` is `{ handle, name, about, site, avatar, verified, created_at }`, and for whoever
 it is about also `strikes`, `closed` and `closed_reason?`. Nobody else is told which
-account it is. `avatar` is an address of the media routes. `GET …/by/:handle` says
+account it is: not by the picture, which cannot be the one of the account, nor by a bot
+that a creation names. `avatar` is an address of the media routes. `GET …/by/:handle` says
 `blocked` as well. The handle does not change: it is in every seal. The handle and the
 ids of whoever leaves are nobody's again.
 

@@ -245,9 +245,11 @@ func (r *Repository) SaveCreator(ctx context.Context, c Creator, newAvatar bool)
 	return r.in(ctx, func(tx pgx.Tx) error {
 		if newAvatar && c.AvatarID != nil {
 			var theirs bool
+			// The one of the account would say which account it is: the address is the same.
 			if err := tx.QueryRow(ctx, `
 				SELECT EXISTS (SELECT 1 FROM media_objects WHERE id = $1 AND owner_id = $2 AND kind = 'image' AND purged_at IS NULL
-				               AND (expires_at IS NULL OR expires_at > NOW()))`, *c.AvatarID, c.UserID).Scan(&theirs); err != nil {
+				               AND (expires_at IS NULL OR expires_at > NOW()))
+				   AND NOT EXISTS (SELECT 1 FROM users WHERE id = $2 AND avatar_uri LIKE '%' || $1::text || '%')`, *c.AvatarID, c.UserID).Scan(&theirs); err != nil {
 				return missing(err, "picture of a creator")
 			}
 			if !theirs {
