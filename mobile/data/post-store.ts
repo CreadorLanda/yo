@@ -13,7 +13,9 @@ import {
   type PostVisibility,
 } from './api/posts';
 import type { CapturedItem } from './camera-modes';
+import { effectRender } from './effect-render';
 import { shareOut, type ShareOut } from './share-out';
+import { renderStory } from './story-render';
 import { showToast } from './toast-store';
 
 /**
@@ -181,8 +183,16 @@ async function runPublish(localId: string, input: PostPublishInput): Promise<voi
     // One at a time, in order. Slides are large, and a failure halfway is
     // cheaper to retry than ten uploads racing each other on a phone link.
     const mediaIds: string[] = [];
-    for (const item of input.items) {
+    const drawnInto = new Set<number>();
+    for (const [i, item] of input.items.entries()) {
       const video = item.kind === 'video';
+      if (video && item.effect) {
+        // Filmed with an effect: the server draws it into the clip.
+        const done = await renderStory(await effectRender(item, item.effect));
+        mediaIds.push(done.id);
+        drawnInto.add(i);
+        continue;
+      }
       const up = await uploadMedia({
         uri: video ? (await prepareVideo(item.uri, { spanMs: item.durationMs ?? 60_000 })).uri : item.uri,
         mimeType: item.mimeType ?? (video ? 'video/mp4' : 'image/jpeg'),
@@ -200,8 +210,9 @@ async function runPublish(localId: string, input: PostPublishInput): Promise<voi
     });
     const mapped = mapPostDTO(dto);
     // Keep showing the local files: they are already on the device, and the
-    // server copies would have to be downloaded to show the same picture.
-    mapped.slides = mapped.slides.map((slide, i) => ({ ...slide, uri: input.items[i]?.uri ?? slide.uri }));
+    // server copies would have to be downloaded to show the same picture. Not
+    // where that copy is another video, the one with the effect in it.
+    mapped.slides = mapped.slides.map((slide, i) => ({ ...slide, uri: drawnInto.has(i) ? slide.uri : (input.items[i]?.uri ?? slide.uri) }));
     failedJobs.delete(localId);
     set({ posts: [mapped, ...state.posts.filter((p) => p.id !== localId && p.id !== mapped.id)] });
     showToast(t(input.kind === 'reel' ? 'posts.posted_reel' : 'posts.posted_post'), 'success', 2600);

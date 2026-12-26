@@ -12,7 +12,10 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { useSharedValue } from 'react-native-reanimated';
 
+import { EffectStage } from '@/components/camera/effect-stage';
+import { LoopingVideo } from '@/components/camera/looping-video';
 import { AlsoTo, useAlsoTo } from '@/components/connections/also-to';
 import { DRAG_AWAY } from '@/components/ui/keyboard-away';
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
@@ -54,6 +57,7 @@ export function PostComposer({
   const [visibility, setVisibility] = useState<PostVisibility>('contacts');
   const [page, setPage] = useState(0);
   const publishLock = useRef(false);
+  const clock = useSharedValue(0);
   const videos = items.filter((it) => it.kind === 'video').length;
   const to = useAlsoTo('posts', { kind, photos: items.length - videos, videos });
 
@@ -112,11 +116,19 @@ export function PostComposer({
               >
                 {items.map((item, index) => (
                   <View key={item.uri} style={{ width: slideW, height: slideH }}>
-                    <SlideThumb
-                      uri={item.uri}
-                      kind={item.kind === 'video' ? 'video' : 'image'}
-                      style={[styles.slide, kind === 'reel' && styles.slideReel]}
-                    />
+                    {item.effect ? (
+                      <View style={[styles.slide, kind === 'reel' && styles.slideReel, styles.effect]}>
+                        <EffectStage take={item.effect} clock={clock}>
+                          <LoopingVideo uri={item.uri} playing muted clock={clock} />
+                        </EffectStage>
+                      </View>
+                    ) : (
+                      <SlideThumb
+                        uri={item.uri}
+                        kind={item.kind === 'video' ? 'video' : 'image'}
+                        style={[styles.slide, kind === 'reel' && styles.slideReel]}
+                      />
+                    )}
                     {item.kind === 'video' ? (
                       <View style={styles.videoMark}>
                         <Ionicons name="videocam" size={14} color={CameraColors.onStage} />
@@ -273,6 +285,7 @@ const make = (c: PanelColors) => StyleSheet.create({
   reelStage: { alignItems: 'center', paddingVertical: Spacing.md },
   slide: { width: '100%', height: '100%', backgroundColor: c.quiet },
   slideReel: { borderRadius: Radii.lg },
+  effect: { overflow: 'hidden' },
   videoMark: {
     position: 'absolute',
     left: Spacing.md,

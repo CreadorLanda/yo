@@ -64,6 +64,7 @@ import { bakeFilter } from '@/data/bake-filter';
 import { bakeLayout } from '@/data/bake-layout';
 import { storyDurationSec, type CapturedItem } from '@/data/camera-modes';
 import { appAlert } from '@/data/dialog-store';
+import { effectRender } from '@/data/effect-render';
 import { MAX_TRIM_MS, autoCuts, isWholeClip } from '@/data/story-trim';
 import { buildRender, storyCanvas, type StoryRender } from '@/data/story-layout';
 import { trimVideoFile } from '@/data/story-trim-native';
@@ -209,6 +210,11 @@ export function StoryComposer({
   const story = useStoryLayout(item, stage, more);
   const { only, hasVideo, plain } = story;
   const onlyVideo = only?.kind === 'video';
+  // What it was filmed with, unless the person took it off again. Drawn over
+  // the clip here, and into the file on the way out.
+  const [effectOn, setEffectOn] = useState(true);
+  const filmedWith = onlyVideo ? (only.source.effect ?? null) : null;
+  const effect = filmedWith && effectOn ? { take: filmedWith, fromMs: only?.range?.startMs ?? 0 } : null;
   const isAudio = item?.kind === 'audio';
   const visual = story.items.length > 0;
   const mediaUri = story.items[0]?.uri ?? item?.uri ?? textBackgroundUri;
@@ -475,7 +481,10 @@ export function StoryComposer({
     let render: StoryRender | undefined;
     if (visual) {
       try {
-        if (hasVideo && !plain) {
+        if (effect && only) {
+          render = await effectRender(only, effect.take, { fromMs: effect.fromMs, silent: !!music });
+          outUri = only.uri;
+        } else if (hasVideo && !plain) {
           const parts = buildRender(story.layout, story.items, storyCanvas(stage, 720), !!music);
           for (const src of parts.sources) {
             if (src.kind === 'image') src.uri = await bakeFilter((await asJpeg(src.uri, 1600)).uri, filter);
@@ -657,8 +666,26 @@ export function StoryComposer({
       onPress: () => openTool('sticker'),
     },
     { id: 'draw', icon: 'brush-outline', label: t('stories.draw'), used: strokes.length > 0, onPress: () => openTool('draw') },
-    // Where the server cannot make videos, a video only fills the screen.
-    ...(visual && story.canShrink
+    // Tapped, it comes off, and tapped again it is back.
+    ...(filmedWith
+      ? [
+          {
+            id: 'effect',
+            icon: 'sparkles-outline' as const,
+            label: t('effects.title'),
+            used: effectOn,
+            onPress: () => {
+              Haptics.selectionAsync();
+              // Made smaller in the meantime, it fills the screen again.
+              if (!effectOn && !plain) story.showWhole(false);
+              setEffectOn((on) => !on);
+            },
+          },
+        ]
+      : []),
+    // Where the server cannot make videos, a video only fills the screen. An
+    // effect is made for the whole of it.
+    ...(visual && story.canShrink && !effect
       ? [{ id: 'layout', icon: 'grid-outline' as const, label: t('stories.layout'), used: !plain, onPress: () => openTool('layout') }]
       : []),
     // A voice story has a sound of its own.
@@ -727,7 +754,8 @@ export function StoryComposer({
           filter={filter}
           playing={step === 'edit'}
           silent={!!music}
-          editable={story.canShrink && !writing && (activeTool === null || activeTool === 'layout')}
+          effect={effect}
+          editable={story.canShrink && !effect && !writing && (activeTool === null || activeTool === 'layout')}
           onSpot={story.setSpot}
           onCrop={story.setCrop}
           onTouch={story.toFront}
