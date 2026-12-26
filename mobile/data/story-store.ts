@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 
 import { mediaFileURL, uploadMedia } from '@/data/api/media';
 import { renderStory } from '@/data/story-render';
+import type { Wear } from '@/data/lens/look';
 import { prepareVideo } from '@/data/video-upload';
 import {
   createStory,
@@ -111,6 +112,8 @@ export type StoryPublishInput = {
    * published. `localMediaUri` is then only what the card shows meanwhile.
    */
   render?: import('./story-layout').StoryRender;
+  /** What is still to be done to a video as it goes out: its filter, and the stretch of it. Everything in one encoding. */
+  film?: { wear: Wear; cut?: { startMs: number; endMs: number } };
   mediaMimeType?: string;
   audioDurationMs?: number;
   accent?: string;
@@ -467,10 +470,18 @@ async function runPublish(localId: string, input: StoryPublishInput): Promise<vo
       // A video goes out encoded down to a size that is quick to send and to
       // fetch; one already small enough, or already cut by the trim tool, is
       // sent as it is (#535).
-      const uri =
-        input.kind === 'video'
-          ? (await prepareVideo(input.localMediaUri, { spanMs: (input.durationSec ?? 30) * 1000 })).uri
-          : input.localMediaUri;
+      let uri = input.localMediaUri;
+      if (input.kind === 'video') {
+        const { wear, cut } = input.film ?? {};
+        uri = (await prepareVideo(uri, { ...cut, spanMs: cut ? cut.endMs - cut.startMs : (input.durationSec ?? 30) * 1000, wear })).uri;
+        if (input.film) {
+          // Its filter is on it from here on: what the card shows meanwhile, and
+          // what is sent again should this fail.
+          input = { ...input, localMediaUri: uri, film: undefined };
+          feed = feed.map((s) => (s.id === localId ? { ...s, coverUri: uri } : s));
+          emit();
+        }
+      }
       const up = await uploadMedia({
         uri,
         name:

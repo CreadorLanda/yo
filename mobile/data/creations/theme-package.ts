@@ -74,10 +74,11 @@ export function themePackage(pack: ThemePack, of: AboutTheme, { icon, screens, p
 const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 
 /** The name nobody else has for it: whose it is, and what it is called. `again`: that one was taken. */
-export function themeId(handle: string, name: string, again = 0): string | null {
-  const id = `tema.${plain(handle).slice(0, 30)}.${(plain(name) || 'tema').slice(0, 20)}${again ? `-${again + 1}` : ''}`;
+export function idFor(kind: 'tema' | 'filtro', handle: string, name: string, again = 0): string | null {
+  const id = `${kind}.${plain(handle).slice(0, 30)}.${(plain(name) || kind).slice(0, 20)}${again ? `-${again + 1}` : ''}`;
   return isCreationId(id) ? id : null;
 }
+export const themeId = (handle: string, name: string, again = 0): string | null => idFor('tema', handle, name, again);
 
 /** The next one after the last that was sent. */
 export function releaseAfter(last: string | null | undefined): string {

@@ -1,12 +1,15 @@
-import { Blur, Canvas, ColorMatrix, Fill, Image as SkiaImage, useImage } from '@shopify/react-native-skia';
+import { Blur, Canvas, Fill, Image as SkiaImage } from '@shopify/react-native-skia';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useState, type ReactNode } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
-import { FilteredPhoto } from '@/components/media/filtered-photo';
-import { filterById, type FilterId } from '@/data/photo-filters';
+import { LensPhoto } from '@/components/lens/lens-photo';
+import { LensStill } from '@/components/lens/lens-still';
+import { LensVideo } from '@/components/lens/lens-video';
+import type { Wear } from '@/data/lens/look';
+import { useWornImage } from '@/hooks/use-worn-image';
 import {
   BACKDROP_BLUR,
   BACKDROP_SHADE,
@@ -38,7 +41,8 @@ export function StoryCanvas({
   canvas,
   stage,
   tiny,
-  filter,
+  wear,
+  onWornOff,
   playing,
   silent,
   editable,
@@ -54,7 +58,9 @@ export function StoryCanvas({
   stage: Size;
   /** A tiny still of the first item, for the blurred background. */
   tiny: string | null;
-  filter: FilterId;
+  wear: Wear;
+  /** The phone could not go on with the filter. */
+  onWornOff: () => void;
   playing: boolean;
   /** A song plays over it: the videos keep quiet. */
   silent: boolean;
@@ -68,7 +74,7 @@ export function StoryCanvas({
   const loose = layout.template === 'free' || items.length < 2;
   const cells = loose ? [] : gridCells(layout.template, canvas);
   const media = (item: LayoutItem) => (
-    <ItemMedia item={item} filter={filter} playing={playing} muted={silent || item.key !== heard} />
+    <ItemMedia item={item} alone={items.length === 1} wear={wear} onWornOff={onWornOff} playing={playing} muted={silent || item.key !== heard} />
   );
   const ordered = loose ? resolveLayout(layout, items, canvas).map((p) => p.key) : items.map((it) => it.key);
 
@@ -83,7 +89,7 @@ export function StoryCanvas({
         overflow: 'hidden',
       }}
     >
-      <Backdrop tiny={tiny} backdrop={layout.backdrop} canvas={canvas} filter={filter} />
+      <Backdrop tiny={tiny} backdrop={layout.backdrop} canvas={canvas} wear={wear} />
       {/* Always in the same order, so bringing one forward never restarts a video. */}
       {items.map((item, i) =>
         loose ? (
@@ -118,15 +124,13 @@ export function StoryCanvas({
   );
 }
 
-function Backdrop({ tiny, backdrop, canvas, filter }: { tiny: string | null; backdrop: string; canvas: Size; filter: FilterId }) {
-  const image = useImage(backdrop === 'blur' ? tiny : null);
-  const matrix = filterById(filter).matrix;
+function Backdrop({ tiny, backdrop, canvas, wear }: { tiny: string | null; backdrop: string; canvas: Size; wear: Wear }) {
+  const image = useWornImage(backdrop === 'blur' ? tiny : null, wear, 256);
   if (backdrop !== 'blur') return <View style={[StyleSheet.absoluteFill, { backgroundColor: backdrop }]} />;
   if (!image) return null;
   return (
     <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
       <SkiaImage image={image} x={0} y={0} width={canvas.width} height={canvas.height} fit="cover">
-        {matrix ? <ColorMatrix matrix={matrix} /> : null}
         <Blur blur={BACKDROP_BLUR * canvas.width} mode="clamp" />
       </SkiaImage>
       <Fill color={`rgba(0,0,0,${BACKDROP_SHADE})`} />
@@ -134,12 +138,16 @@ function Backdrop({ tiny, backdrop, canvas, filter }: { tiny: string | null; bac
   );
 }
 
-function ItemMedia({ item, filter, playing, muted }: { item: LayoutItem; filter: FilterId; playing: boolean; muted: boolean }) {
-  return item.kind === 'video' ? (
-    <LoopingVideo uri={item.uri} playing={playing} muted={muted} />
-  ) : (
-    <FilteredPhoto uri={item.uri} filter={filter} style={StyleSheet.absoluteFill} />
-  );
+/** `alone`: the one there is, which has the card to itself. Of several photos each is drawn when something changes. */
+function ItemMedia({ item, alone, wear, onWornOff, playing, muted }: { item: LayoutItem; alone: boolean; wear: Wear; onWornOff: () => void; playing: boolean; muted: boolean }) {
+  if (item.kind === 'video') {
+    return (
+      <LensVideo uri={item.uri} wear={wear} turnedOff={onWornOff} playing={playing} muted={muted} style={StyleSheet.absoluteFill}>
+        <LoopingVideo uri={item.uri} playing={playing} muted={muted} />
+      </LensVideo>
+    );
+  }
+  return alone ? <LensPhoto uri={item.uri} wear={wear} turnedOff={onWornOff} style={StyleSheet.absoluteFill} /> : <LensStill uri={item.uri} wear={wear} style={StyleSheet.absoluteFill} />;
 }
 
 /** Moved, pinched and turned freely. Alone on the story, the whole screen takes the fingers. */

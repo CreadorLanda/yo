@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
+import { bakeWear } from '@/data/lens/bake';
+import { isBare } from '@/data/lens/look';
 import { t } from '@/i18n';
 
 import { uploadMedia } from './api/media';
@@ -173,12 +175,26 @@ export function discardPendingPost(localId: string): void {
   set({ posts: state.posts.filter((p) => p.id !== localId) });
 }
 
+/** The same one with its filter in the file, or as it is when it has none. */
+async function dressed(item: CapturedItem): Promise<CapturedItem> {
+  const { wear, ...rest } = item;
+  if (!wear || isBare(wear)) return item;
+  if (item.kind === 'video') return { ...rest, uri: (await prepareVideo(item.uri, { spanMs: item.durationMs ?? 60_000, wear })).uri, mimeType: 'video/mp4' };
+  return { ...rest, ...(await bakeWear(item.uri, wear, item.mimeType)), mimeType: 'image/jpeg' };
+}
+
 async function runPublish(localId: string, input: PostPublishInput): Promise<void> {
   try {
     // One at a time, in order. Slides are large, and a failure halfway is
     // cheaper to retry than ten uploads racing each other on a phone link.
     const mediaIds: string[] = [];
-    for (const item of input.items) {
+    for (let i = 0; i < input.items.length; i++) {
+      const item = await dressed(input.items[i]);
+      if (item !== input.items[i]) {
+        // Its filter is on it from here on: on the tile, and should it have to be sent again.
+        input = { ...input, items: input.items.map((was, at) => (at === i ? item : was)) };
+        set({ posts: state.posts.map((p) => (p.id === localId ? { ...p, slides: p.slides.map((s, at) => (at === i ? { ...s, uri: item.uri } : s)) } : p)) });
+      }
       const video = item.kind === 'video';
       const up = await uploadMedia({
         uri: video ? (await prepareVideo(item.uri, { spanMs: item.durationMs ?? 60_000 })).uri : item.uri,
