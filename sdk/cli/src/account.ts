@@ -7,7 +7,8 @@ import { configFolder } from './places.ts';
 /** Where creations are sent, unless ZWO_API or --api says another place. */
 const HOME_API = 'https://api.zwosocial.com';
 
-export type Account = { token: string; handle: string; name: string };
+/** `team`: they are of the team of Zwo, whose ids nobody else may use. */
+export type Account = { token: string; handle: string; name: string; team?: boolean };
 type Kept = { servers?: Record<string, Account> };
 
 const fileOf = () => path.join(configFolder(), 'account.json');

@@ -13,7 +13,7 @@ import { Maps } from '../maps.ts';
 import type { Project } from '../project.ts';
 import { Changed, NotTaken, send } from '../send.ts';
 import { keepMaps, memoryOf } from '../sent.ts';
-import { computerName, logIn, mineOf, whoIs } from '../server.ts';
+import { computerName, logIn, mineOf, teamOn, whoIs } from '../server.ts';
 import type { Sending } from '../types.ts';
 import { looksWhy, wayOf, whyWords } from '../way.ts';
 import { dayOf } from '../when.ts';
@@ -278,7 +278,7 @@ export class Ways {
     return this.speaking(lang, async () => {
       const { project, built } = await this.built(lang);
       const checker = new Checker();
-      const { findings } = await checker.check(built.kind, built.files).finally(() => checker.close());
+      const { findings } = await checker.check(built.kind, built.files, { team: await teamOn(this.o.api, built.manifest?.id), public: channel === 'public' }).finally(() => checker.close());
       if (findings.some((f) => f.level === 'error')) throw new Fail('findings', w.send.needs);
       try {
         const { version } = await send(api, built.files, {

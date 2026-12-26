@@ -1,4 +1,4 @@
-import { askNet } from '@/data/mods/net';
+import { askNet, type Get } from '@/data/mods/net';
 import type { Asked } from '@/data/mods/host';
 import { pictureSize } from '@/data/mods/picture-size';
 import { Fail } from '../fail.ts';
@@ -44,7 +44,7 @@ export async function fetchFor(manifest: Manifest | null, raw: unknown): Promise
     ...(typeof r.body === 'string' ? { body: r.body } : {}),
   };
   try {
-    return await askNet(request, hosts);
+    return await askNet(request, hosts, fetch as unknown as Get);
   } catch (e) {
     const { code, message } = e as Error & { code?: string };
     throw new Fail(code ?? 'offline', message);
