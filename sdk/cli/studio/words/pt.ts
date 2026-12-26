@@ -189,6 +189,7 @@ export const pt = {
     emptyMore: 'O que ficar guardado neste telemóvel aparece aqui, e podes mudá-lo.',
     of: (used: string) => `${used} de 64 KB`,
     wipe: 'Apagar tudo',
+    noScores: 'Ainda ninguém tem pontos aqui.',
     remove: 'Apagar',
     notJson: 'Isto não é JSON. As palavras vão entre aspas.',
     needsReload: 'Isto é lido ao abrir. Abre de novo para o veres.',

@@ -184,6 +184,7 @@ export const en: Words = {
     empty: 'Nothing kept yet',
     emptyMore: 'What is kept on this phone shows here, and you can change it.',
     of: (used) => `${used} of 64 KB`,
+    noScores: 'Nobody has points here yet.',
     wipe: 'Empty it',
     remove: 'Remove',
     notJson: 'This is not JSON. Words go between quotes.',
