@@ -1713,7 +1713,7 @@ export default {
     remove_body_theme: 'Se estiver em uso, volta o tema que tinhas antes.',
     remove_body_filter: 'Deixa de aparecer na câmara.',
     removed: '{{name}} saiu do telemóvel',
-    back_before: 'Voltar ao anterior',
+    back_before: 'Voltar atrás',
     door_body: 'Jogos, mods, filtros e temas feitos por outras pessoas.',
     visit: 'Abrir a galeria',
     mine_waits: 'Há perguntas por responder',

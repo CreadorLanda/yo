@@ -1713,7 +1713,7 @@ export default {
     remove_body_theme: 'If it is in use, the theme you had before comes back.',
     remove_body_filter: 'It stops appearing in the camera.',
     removed: '{{name}} left the phone',
-    back_before: 'Back to the last one',
+    back_before: 'Go back',
     door_body: 'Games, mods, filters and themes made by other people.',
     visit: 'Open the gallery',
     mine_waits: 'There are questions to answer',
