@@ -439,7 +439,7 @@ export default {
     bot_failed_body: 'O acesso do bot não mudou. Tenta de novo daqui a pouco.',
     needs_instagram: 'Só funciona com contas profissionais do Instagram (Empresa ou Criador). A mudança é grátis, nas definições do Instagram.',
     needs_facebook: 'Só funciona com Páginas do Facebook que tu geres. O Facebook não deixa publicar num perfil pessoal.',
-    privacy_social: 'Das mensagens guardamos só com quem é a conversa e quantas estão por ler. O texto é pedido lá quando abres a conversa e não fica connosco.',
+    privacy_social: 'Das conversas guardamos com quem são, quando, e quantas mensagens estão por ler. As primeiras palavras da última ficam fechadas com a chave do teu telemóvel: só ele as lê. O resto é pedido lá quando abres a conversa e não fica connosco. A Meta e o serviço que faz a ligação conseguem lê-las.',
     page: 'Página',
     choose_page: 'Escolhe a Página',
     search_page: 'Procurar Página',

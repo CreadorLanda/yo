@@ -439,7 +439,7 @@ export default {
     bot_failed_body: 'The bot’s access was not changed. Try again in a moment.',
     needs_instagram: 'Works only with professional Instagram accounts (Business or Creator). Switching is free, in the settings of Instagram.',
     needs_facebook: 'Works only with Facebook Pages you manage. Facebook does not allow posting to a personal profile.',
-    privacy_social: 'Of the messages we keep only who the conversation is with and how many are unread. The text is asked for there when you open the conversation, and does not stay with us.',
+    privacy_social: 'Of the conversations we keep who they are with, when, and how many messages are unread. The first words of the last one are closed with the key of your phone: only it reads them. The rest is asked for there when you open the conversation, and does not stay with us. Meta and the service that connects it can read them.',
     page: 'Page',
     choose_page: 'Choose the Page',
     search_page: 'Search Pages',
