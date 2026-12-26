@@ -203,6 +203,18 @@ describe('a room', () => {
     expect(a.game.people.size).toBe(2);
   });
 
+  test('the host knows how far everybody is, and each one how far the host is', () => {
+    const { world, phones: [a, b, c] } = table(['Nzinga', 'Beto', 'Yara']);
+    world.run(6000);
+    const trips = (p: typeof a) => Object.fromEntries(p.core.look().people.map((x) => [x.name, x.trip]));
+    for (const it of [trips(a).Beto, trips(a).Yara, trips(b).Nzinga, trips(c).Nzinga]) {
+      expect(it).toBeGreaterThan(20);
+      expect(it).toBeLessThan(400);
+    }
+    // Two who are not the host do not measure each other.
+    expect(trips(b).Yara).toBeNull();
+  });
+
   test('a name and a picture may come after the person', () => {
     const { phones: [a, b] } = table(['Nzinga', 'Beto']);
     const before = a.game.all.length;

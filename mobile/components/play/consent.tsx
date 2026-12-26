@@ -60,6 +60,10 @@ export function playError(e: unknown, at?: { from_chat: boolean }): string {
       return t(doorKey({ can: 'friends_only', ...at }));
     case 'declined':
       return t('play.declined');
+    case 'test_only':
+      return t('webgames.test_only');
+    case 'old_build':
+      return t('webgames.old_build');
     case 'illegal_move':
     case 'not_your_turn':
       return t('play.move_refused');

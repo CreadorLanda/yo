@@ -173,11 +173,13 @@ function readBeat(raw: unknown): Beat {
     beat.time = time;
     beat.sum = sum;
     beat.has = readBy(raw.has, readMark);
+  }
+  // Everybody answers the host, and the host answers everybody.
+  if (time !== undefined || raw.echo !== undefined)
     beat.echo = readBy(raw.echo, (v): readonly [number, number] => {
       must(Array.isArray(v) && isTime(v[0]) && isTime(v[1]));
       return [v[0], v[1]];
     });
-  }
   return beat;
 }
 function readAsk(raw: unknown): Ask {
