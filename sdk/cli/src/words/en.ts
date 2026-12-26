@@ -31,6 +31,7 @@ export const en: Words = {
           install: '!Installs nothing',
         },
         examples: [
+          ['zwo new my-island', 'A 3D island, that is made by hand'],
           ['zwo new together --name "Luanda Race"', 'A game for several people'],
           ['zwo new --list', 'The templates there are'],
         ],

@@ -7,6 +7,7 @@ import { isCalm } from '../look.ts';
 import { phones } from '../phones/all.ts';
 import { NAMES } from '../phones/people.ts';
 import { lookOf } from '../phones/themes.ts';
+import { shown } from './hand.ts';
 import { lang, now, work } from './work.ts';
 
 /**
@@ -46,6 +47,9 @@ export async function play(canvas: HTMLCanvasElement): Promise<void> {
   const theme = dress(lookOf(first?.theme ?? 'official-default', first?.dark ?? false).colors.primary, first?.dark ?? false);
   const around: Around = { pt: lang() === 'pt', calm: isCalm(), theme, mix, paused: false, haptic() {}, on: () => () => {} };
   const phone = new Phone(around, canvas, false, { gl: view.gl, lent: view.lend() });
+  // In an app the page of the game has these. Here the page is the Studio's, which has colours of its own.
+  for (const [k, v] of Object.entries(theme)) if (typeof v === 'string') phone.root.style.setProperty(`--zwo-${k.replace(/[A-Z]/g, (l) => `-${l.toLowerCase()}`)}`, v);
+  shown.set({ chip: null, box: null, ring: null });
   const began = performance.now();
   const game = new Game({ ...doc.world, starts: [{ at: [at[0], at[1] + (isCalm() ? 0 : FALLS), at[2]], turn }] }, physics, {
     pt: around.pt,

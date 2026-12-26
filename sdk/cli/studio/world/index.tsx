@@ -372,6 +372,8 @@ function press(e: KeyboardEvent, hand: Hand | null, canvas: HTMLCanvasElement): 
       groupChosen();
       return true;
     case 'KeyL':
+      // With Shift it is the language of the Studio.
+      if (e.shiftKey) return false;
       lockChosen();
       return true;
     case 'KeyN':

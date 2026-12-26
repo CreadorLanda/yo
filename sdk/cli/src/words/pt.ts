@@ -32,6 +32,7 @@ export const pt = {
           install: '!Não instala nada',
         },
         examples: [
+          ['zwo new minha-ilha', 'Uma ilha em 3D, que se faz com as mãos'],
           ['zwo new together --name "Corrida de Luanda"', 'Um jogo para várias pessoas'],
           ['zwo new --list', 'Os modelos que há'],
         ],

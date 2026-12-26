@@ -9,9 +9,10 @@ import type { Told } from './reporter.ts';
 import type { Result } from './run.ts';
 
 /**
- * The tests of a mod: `tests/*.test.ts` with `node:test` and the phones of
- * `@zwosocial/mod/testing`, which need no browser. Node runs them. They are put
- * together first, so that any Node will do and nothing has to be installed.
+ * The tests of a mod and of a world: `tests/*.test.ts` with `node:test` and the
+ * phones of `@zwosocial/mod/testing` or `@zwosocial/world/testing`, which need no
+ * browser. Node runs them. They are put together first, so that any Node will do
+ * and nothing has to be installed.
  */
 
 /** The one of the project when all that it needs is there too, and otherwise the one that came with this command. */
@@ -21,7 +22,14 @@ function testingOf(root: string): string {
   return whole ? own : path.join(DIST, 'packages/mod/dist/testing.js');
 }
 
-export async function runModTests({
+/** A test of a world plays it with no screen, and says so by what it asks for. */
+export const isOfWorld = (file: string): boolean => /['"]@zwosocial\/world\/testing['"]/.test(readFileSync(file, 'utf8'));
+function worldTestingOf(root: string): string {
+  const own = path.join(root, 'node_modules/@zwosocial/world/dist/testing.js');
+  return existsSync(own) ? own : path.join(DIST, 'packages/world/dist/testing.js');
+}
+
+export async function runNodeTests({
   root,
   files,
   only,
@@ -54,7 +62,15 @@ export async function runModTests({
           packages: 'external',
         },
         plugins: [
-          { name: 'zwo-testing', setup: (b) => b.onResolve({ filter: /^@zwosocial\/mod\/testing$/ }, () => ({ path: testing, external: true })) },
+          {
+            name: 'zwo-testing',
+            setup(b) {
+              b.onResolve({ filter: /^@zwosocial\/mod\/testing$/ }, () => ({ path: testing, external: true }));
+              // It goes inside, so that three.js is the one of the project and what puts scripts together is the one of this command.
+              b.onResolve({ filter: /^@zwosocial\/world\/testing$/ }, () => ({ path: worldTestingOf(root) }));
+              b.onResolve({ filter: /^esbuild$/ }, () => ({ path: import.meta.resolve('esbuild'), external: true }));
+            },
+          },
         ],
       });
       results.push(...(await runFile(root, file, out, only, told)));

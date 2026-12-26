@@ -1,5 +1,5 @@
 /* The place where a world is made. The world is all of it, and everything else floats over it and keeps quiet. */
-.world { position: absolute; inset: 0; overflow: hidden; background: var(--press); }
+.world { --shelf: 264px; position: absolute; inset: 0; overflow: hidden; background: var(--press); }
 .world h2, .world h3 { margin: 0; }
 .w-room { position: absolute; inset: 0; outline: none; touch-action: none; }
 .w-room canvas { display: block; width: 100%; height: 100%; }
@@ -7,7 +7,7 @@
 .w-drawer, .w-strip, .w-card .w-inner, .w-tells ul, .w-broken { background: var(--panel); box-shadow: 0 0 0 1px var(--line), 0 10px 30px -10px rgb(0 0 0 / 0.28); }
 
 /* The shelf, the clay and the air */
-.w-drawer { position: absolute; left: 12px; top: 12px; bottom: 12px; width: 244px; border-radius: var(--r-xl); display: flex; flex-direction: column; overflow: hidden; animation: w-left 0.32s var(--settle); }
+.w-drawer { position: absolute; left: 12px; top: 12px; bottom: 12px; width: var(--shelf); border-radius: var(--r-xl); display: flex; flex-direction: column; overflow: hidden; animation: w-left 0.32s var(--settle); }
 @keyframes w-left { from { opacity: 0; transform: translateX(-14px); } }
 .w-modes { flex: none; display: flex; gap: 2px; margin: 8px 8px 0; padding: 3px; border-radius: 13px; background: var(--well); }
 .w-modes button { flex: 1 1 auto; height: 32px; border-radius: 10px; display: flex; align-items: center; justify-content: center; gap: 6px; font-weight: 500; color: var(--soft); transition: color 0.12s, background-color 0.16s; }
@@ -19,11 +19,11 @@
 .w-search input:focus-visible { outline: none; }
 .w-search input::placeholder { color: var(--soft); }
 .w-groups { flex: none; display: flex; flex-wrap: wrap; gap: 1px; padding: 7px 8px 2px; }
-.w-groups button { height: 25px; padding: 0 7.5px; font-size: 12.5px; border-radius: 999px; color: var(--soft); font-weight: 500; }
+.w-groups button { height: 26px; padding: 0 7px; font-size: 12.5px; border-radius: 999px; color: var(--soft); font-weight: 500; }
 .w-groups button:hover { background: var(--hover); color: var(--text); }
 .w-groups button[aria-selected='true'] { background: var(--tint); color: var(--main-ink); font-weight: 600; }
 .w-pieces { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: thin; display: grid; grid-template-columns: repeat(3, 1fr); align-content: start; gap: 2px; padding: 4px 8px 14px; }
-.w-tile { min-width: 0; padding: 4px 3px 7px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 11px; line-height: 14px; text-align: center; color: var(--soft); touch-action: none; transition: background-color 0.12s, transform 0.16s var(--settle); overflow-wrap: anywhere; }
+.w-tile { min-width: 0; padding: 4px 3px 7px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 12px; line-height: 15px; text-align: center; color: color-mix(in srgb, var(--text) 82%, var(--soft)); touch-action: none; transition: background-color 0.12s, transform 0.16s var(--settle); overflow-wrap: anywhere; }
 .w-tile > span { width: 66px; height: 62px; display: grid; place-items: center; }
 .w-tile i { width: 66px; height: 66px; margin: -2px 0; animation: tip 0.2s ease-out; pointer-events: none; transition: transform 0.2s var(--settle); }
 .w-tile:hover { background: var(--hover); color: var(--text); }
@@ -44,7 +44,7 @@
 .w-tools button:hover, .w-recipe:hover { background: var(--hover); color: var(--text); }
 .w-tools button[aria-checked='true'], .w-recipe[aria-pressed='true'] { background: var(--tint); color: var(--main-ink); font-weight: 600; }
 .w-soils { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px 2px; }
-.w-soils button { display: grid; justify-items: center; gap: 4px; padding: 5px 0 4px; border-radius: 10px; font-size: 11px; line-height: 13px; color: var(--soft); }
+.w-soils button { display: grid; justify-items: center; align-content: start; gap: 4px; padding: 5px 0 4px; border-radius: 10px; font-size: 11.5px; line-height: 14px; color: var(--soft); }
 .w-soils i { width: 34px; height: 34px; border-radius: 34px; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08); }
 .w-soils button:hover { color: var(--text); background: var(--hover); }
 .w-soils button[aria-checked='true'] { color: var(--main-ink); font-weight: 600; }
@@ -76,7 +76,7 @@
 .slide input::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 18px; background: var(--raised); box-shadow: 0 0 0 1px var(--line), 0 1px 4px rgb(0 0 0 / 0.22); }
 
 /* Under the world */
-.w-strip { position: absolute; left: calc(50% + 128px); bottom: 12px; transform: translateX(-50%); height: 48px; padding: 0 8px; border-radius: 16px; display: flex; align-items: center; gap: 2px; animation: rises 0.32s var(--settle); }
+.w-strip { position: absolute; left: calc(50% + var(--shelf) / 2 + 6px); bottom: 12px; transform: translateX(-50%); height: 48px; padding: 0 8px; border-radius: 16px; display: flex; align-items: center; gap: 2px; animation: rises 0.32s var(--settle); }
 .w-gap { width: 1px; height: 20px; margin: 0 6px; background: var(--hair); }
 .w-strip .primary { padding: 0 15px 0 12px; }
 .w-weight { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 8px; border-radius: var(--r-md); color: var(--soft); }
@@ -165,15 +165,25 @@
 .w-box { position: absolute; border-radius: 4px; border: 1.5px solid var(--main); background: var(--tint); pointer-events: none; }
 .w-chip { position: absolute; left: 0; top: 0; padding: 4px 10px; border-radius: 9px; background: var(--text); color: var(--ground); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
 .w-chip.wrong { background: var(--danger); color: #fff; }
-.w-hint, .w-back, .w-opens, .w-dropping { position: absolute; left: calc(50% + 128px); transform: translateX(-50%); padding: 8px 16px; border-radius: 999px; background: var(--text); color: var(--ground); font-weight: 500; white-space: nowrap; }
-.w-hint { top: 16px; pointer-events: none; animation: tip 0.2s ease-out; max-width: calc(100% - 290px); overflow: hidden; text-overflow: ellipsis; }
+.w-hint, .w-back, .w-opens, .w-dropping { position: absolute; left: calc(50% + var(--shelf) / 2 + 6px); transform: translateX(-50%); padding: 8px 16px; border-radius: 999px; background: var(--text); color: var(--ground); font-weight: 500; white-space: nowrap; }
+.w-hint { top: 16px; pointer-events: none; animation: tip 0.2s ease-out; max-width: calc(100% - var(--shelf) - 46px); overflow: hidden; text-overflow: ellipsis; }
 .w-back { left: 14px; top: 14px; transform: none; opacity: 0.86; }
 .w-back:hover { opacity: 1; }
 .w-opens { left: 50%; top: 46%; background: none; color: var(--soft); }
 .w-dropping { left: 0; right: 0; top: 0; bottom: 0; transform: none; border-radius: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--main) 26%, transparent); color: var(--text); font-size: 17px; pointer-events: none; }
-.w-broken { position: absolute; top: 14px; left: calc(50% + 128px); transform: translateX(-50%); width: min(420px, calc(100% - 300px)); padding: 14px 16px; border-radius: var(--r-lg); display: grid; gap: 6px; }
+.w-broken { position: absolute; top: 14px; left: calc(50% + var(--shelf) / 2 + 6px); transform: translateX(-50%); width: min(420px, calc(100% - var(--shelf) - 56px)); padding: 14px 16px; border-radius: var(--r-lg); display: grid; gap: 6px; }
 .w-broken p { color: var(--soft); }
 .w-broken .w-row { justify-content: flex-end; }
 .w-aloud { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .world.playing { background: #000; }
+.world.playing .w-over { display: none; }
+.w-name .w-write { max-width: 158px; }
+@media (min-width: 1500px) {
+  .world { --shelf: 306px; }
+  .w-tile { font-size: 13px; line-height: 16px; }
+  .w-tile > span { width: 80px; height: 74px; }
+  .w-tile i { width: 80px; height: 80px; }
+  .w-groups button { font-size: 13px; padding: 0 9px; }
+  .w-soils button { font-size: 12px; line-height: 14px; }
+}
 @container stage (max-width: 1080px) { .w-strip .value:not(.always) { display: none; } }

@@ -6,7 +6,7 @@ import { MOD_FILE, openProject } from '../project.ts';
 import type { Run } from '../run.ts';
 import { seconds } from '../say.ts';
 import { NotBuilt, Play } from '../play/play.ts';
-import { runModTests } from '../test/mods.ts';
+import { isOfWorld, runNodeTests } from '../test/mods.ts';
 import { runTests, testFiles, type Result } from '../test/run.ts';
 import { sayProblems } from './say-problems.ts';
 
@@ -26,10 +26,15 @@ export async function test(run: Run): Promise<number> {
     if (r.how === 'failed') sayFailure(r, run, project.root);
   };
   const only = typeof flags.only === 'string' ? flags.only : undefined;
-  // The phones of a mod need no browser.
-  if (path.basename(project.manifest) === MOD_FILE) {
+  // The phones of a mod need no browser, and neither do those of a world.
+  const isMod = path.basename(project.manifest) === MOD_FILE;
+  const alone = files.filter((f) => isMod || isOfWorld(f));
+  const shown = files.filter((f) => !alone.includes(f));
+  let results: Result[] = [];
+  if (alone.length) {
     out.say();
-    return sum(await runModTests({ root: project.root, files, only, told }), began, run);
+    results = await runNodeTests({ root: project.root, files: alone, only, told });
+    if (!shown.length) return sum(results, began, run);
   }
   const play = await Play.open({ project, lang, w, show: !!flags.show, still: true }).catch((e: unknown) => {
     if (e instanceof NotBuilt) {
@@ -39,18 +44,17 @@ export async function test(run: Run): Promise<number> {
     if (e instanceof NoChrome) throw new Fail('chrome', w.test.noChrome, { why: w.test.noChromeWhy });
     throw e;
   });
-  let results: Result[];
   try {
     out.say();
-    results = await runTests(play, {
+    results = [...results, ...(await runTests(play, {
       root: project.root,
-      files,
+      files: shown,
       w,
       update: !!flags.update,
       only,
       begins: (_, name) => out.now(`    ${ink.gold('◈')} ${name}`),
       told,
-    });
+    }))];
   } finally {
     await play.close();
   }
