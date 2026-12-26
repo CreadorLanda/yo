@@ -128,11 +128,11 @@ func (s *Service) SetOnly(ctx context.Context, userID uuid.UUID, category string
 }
 
 // Wants says whether a push with this data would reach the person: the switch is
-// on, and it comes from somebody they want to hear from. For whoever has to do
+// on, nothing is paused, and it comes from somebody they want to hear from. For whoever has to do
 // something else when it will not.
 func (s *Service) Wants(ctx context.Context, userID uuid.UUID, category string, data map[string]string) bool {
 	prefs, err := s.repo.EnsurePrefs(ctx, userID)
-	if err != nil || !categoryEnabled(prefs, category) {
+	if err != nil || !wants(prefs, category) {
 		return false
 	}
 	from, _ := pushfrom.Take(data)
@@ -142,6 +142,10 @@ func (s *Service) Wants(ctx context.Context, userID uuid.UUID, category string, 
 
 // wanted says whether a push that comes from these is one the person asked for.
 func (s *Service) wanted(ctx context.Context, userID uuid.UUID, category string, from []string) (bool, error) {
+	// Events come from groups, so whoever chose some groups chose their events.
+	if category == "events" {
+		category = "groups"
+	}
 	if _, ok := choosable[category]; !ok || slices.Contains(from, pushfrom.Everyone) {
 		return true, nil
 	}

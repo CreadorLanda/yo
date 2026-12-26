@@ -150,6 +150,17 @@ Como os bots encaixam na cifra de ponta a ponta está decidido no [ADR 0002](../
 ### Gerir bots (sessão de utilizador)
 `POST /bots` cria um bot (`username` acaba em `bot`) e devolve o token uma única vez; `GET /bots` lista os teus; `PATCH`/`DELETE /bots/:id` só para o dono; `POST /bots/:id/tokens` roda o token (revoga os anteriores); `DELETE /bots/:id/tokens` revoga todos; `POST /bots/:id/dm` abre a conversa direta com o bot.
 
+### Diretório e verificação (#327)
+- `GET /bots/directory`: `q?`, `category?` (`productivity`, `moderation`, `fun`, `dev_tools`), `limit?` (30, no máximo 50), `offset?`. `{items: [bot + category, groups]}`: bots verificados e não suspensos, primeiro os que estão em mais grupos. `owner_id` vem a zeros para quem não é o dono, aqui e no perfil. `400 invalid_category`.
+- `GET /bots/:idOrUsername/profile`: o bot, com `category`, `groups`, `developer_name`, `website`, `privacy_url`, `requested_scopes` e os `commands` globais. Serve para qualquer bot; sem o selo, os campos do programador vêm vazios.
+- `GET /bots/:id/verification-request` (dono): `{request}`, o último pedido ou `null`.
+- `POST /bots/:id/verification-request` (dono): `{category, developer_name, contact_email, privacy_url, website?, requested_scopes?, note?}`, com ligações `https`. `201 {request}`; `400 invalid_verification_request` com `field`; `409 verification_pending`; `403 bot_suspended`.
+- `DELETE /bots/:id/verification-request` (dono): retira o pedido aberto. `204`, ou `404 verification_request_not_found`.
+
+Um pedido está `pending`, `approved`, `rejected` (com `reason`) ou `withdrawn`. O que o perfil diz sobre o programador vem sempre de um pedido aprovado; um bot verificado envia outro pedido para o mudar. A resposta chega ao dono como atividade `bot_verified` ou `bot_rejected`. O lado da equipa está no [painel de administração](admin-panel.md).
+
+Um bot sem selo não aparece no diretório. A app só o adiciona pela ligação (`/b/<username>`) e avisa antes; o servidor continua a aceitar qualquer bot em `POST /chats/:id/bots`, para as apps antigas não deixarem de funcionar.
+
 ### Bots numa conversa
 `GET /chats/:id/bots` para qualquer membro; `POST`, `PATCH` e `DELETE /chats/:id/bots[/:botId]` só para admins do grupo. Adicionar, remover e ligar ou desligar a leitura total deixam uma mensagem de sistema no grupo. Por omissão um bot recebe `messages.read.commands`, `messages.send` e `members.read`.
 
@@ -397,11 +408,11 @@ Quem silenciou a conversa, ou está bloqueado num dos sentidos, fica de fora. As
 
 ## Mesas de jogo
 
-Até 6 pessoas numa mesa com voz e vídeo, a jogar `uno` (Maka, 2 a 4; o id é mais antigo do que o nome e as apps lançadas dependem dele), `burro` (2 a 6), `sueca` (4), `ludo` (2 a 4), `chess`, `checkers` ou `connect4` (jogam duas, as outras veem). [Como se joga cada um](../features/games.md). Tudo fica em `/play` e precisa de sessão. O servidor guarda o jogo inteiro e decide cada jogada: cada pessoa recebe só o que pode ver (`match.view`), por isso as cartas dos outros nunca chegam a um telemóvel.
+Até 6 pessoas numa mesa com voz e vídeo, a jogar `uno` (Maka, 2 a 4; o id é mais antigo do que o nome e as apps lançadas dependem dele), `burro` (2 a 6), `sueca` (4), `ludo` (2 a 4), `life` (Kota, 2 a 6), `chess`, `checkers` ou `connect4` (jogam duas, as outras veem). [Como se joga cada um](../features/games.md). Tudo fica em `/play` e precisa de sessão. O servidor guarda o jogo inteiro e decide cada jogada: cada pessoa recebe só o que pode ver (`match.view`), por isso as cartas dos outros nunca chegam a um telemóvel.
 
 | Método | Rota | O que faz |
 |---|---|---|
-| GET | `/play/games` | `{games}`: os ids que este servidor oferece. A app mostra só os que conhece. `burro`, `sueca` e `ludo` ficam de fora enquanto `PLAY_NEW_GAMES` estiver desligado, porque as apps lançadas antes deles não os sabem desenhar |
+| GET | `/play/games` | `{games}`: os ids que este servidor oferece. A app mostra só os que conhece. `burro`, `sueca`, `ludo` e `life` ficam de fora enquanto `PLAY_NEW_GAMES` estiver desligado, porque as apps lançadas antes deles não os sabem desenhar |
 | GET | `/play/home` | Jogos com quantos jogam e esperam, mesas abertas, definições, e `current` quando há um lugar a que voltar |
 | PATCH | `/play/settings` | `notify_friends`, `notify_anyone`, `strangers_ok`, `ranking` (quem me vê nos rankings: `friends`, `everyone` ou `nobody`) |
 | GET | `/play/ranking/:game?scope=friends\|everyone` | `{game, scope, people, me?, total, shown}`, do melhor para o pior, até 100. Ver Ranking abaixo |
@@ -440,7 +451,7 @@ Uma mesa aberta numa conversa com `access` `friends` é dessa conversa. Os membr
 
 **Desconhecidos.** `POST /play/match` responde `403 consent_required` até `strangers_ok` estar ligado, o que a app só envia depois de a pessoa dizer que tem 18 anos e aceitar as regras. Dois desconhecidos começam com câmara e microfone desligados, e nada é publicado sem os dois concordarem. Os mesmos dois não voltam a ser juntos durante 30 minutos, e nunca se um bloqueou o outro. A voz e o vídeo da mesa não têm encriptação de ponta a ponta, e a app diz isso.
 
-**Jogadas.** `{"type": "play", "card", "color"?}`, `draw`, `pass`, `uno` (dizer Maka) e `catch` no Maka; `{"type": "move", "from", "to", "promo"?}` no xadrez, `{"type": "move", "path"}` nas damas e `{"type": "drop", "col"}` no 4 em linha. Estes quatro podem também dizer a vez a que dizem respeito: `ply` é `plies` na vista dos jogos a dois e `event.seq` na do Maka. Com ela, uma jogada repetida conta uma vez e recebe a mesma resposta, e a de uma vez que já passou recebe `stale_move`; sem ela, como a mandam as versões antigas da app, nada muda. O Burro aceita `{"type": "play", "card", "ply"}`, `{"type": "draw", "ply"}` e `{"type": "give", "to": "left" ou "right", "ply"}`, em que `ply` é a vez a que a jogada diz respeito, como vem na vista: repetida, conta uma vez. A Sueca aceita `{"type": "play", "card", "ply"}`, `{"type": "next", "ply"}` para passar à mão seguinte e `{"type": "back"}` para retomar as cartas que a mesa joga por alguém. O Ludo aceita `{"type": "roll", "ply"}` e `{"type": "move", "piece", "ply"}`. Os jogos a dois aceitam também `resign`, e o xadrez e as damas `draw_offer`, `draw_accept` e `draw_decline`. Uma vez dura 25 s no Maka (depois o servidor tira uma carta e passa) e no Burro (depois joga a carta mais baixa), 20 s no Ludo (depois lança e mexe a melhor peça) e 30 s na Sueca (depois joga a carta que menos dá) e no 4 em linha; o xadrez dá 10 minutos a cada lado e as damas 8.
+**Jogadas.** `{"type": "play", "card", "color"?}`, `draw`, `pass`, `uno` (dizer Maka) e `catch` no Maka; `{"type": "move", "from", "to", "promo"?}` no xadrez, `{"type": "move", "path"}` nas damas e `{"type": "drop", "col"}` no 4 em linha. Estes quatro podem também dizer a vez a que dizem respeito: `ply` é `plies` na vista dos jogos a dois e `event.seq` na do Maka. Com ela, uma jogada repetida conta uma vez e recebe a mesma resposta, e a de uma vez que já passou recebe `stale_move`; sem ela, como a mandam as versões antigas da app, nada muda. O Burro aceita `{"type": "play", "card", "ply"}`, `{"type": "draw", "ply"}` e `{"type": "give", "to": "left" ou "right", "ply"}`, em que `ply` é a vez a que a jogada diz respeito, como vem na vista: repetida, conta uma vez. A Sueca aceita `{"type": "play", "card", "ply"}`, `{"type": "next", "ply"}` para passar à mão seguinte e `{"type": "back"}` para retomar as cartas que a mesa joga por alguém. O Ludo aceita `{"type": "roll", "ply"}` e `{"type": "move", "piece", "ply"}`. O `life` aceita `{"type": "spin"}`, cujo número o servidor sorteia, `{"type": "choose", "option"}` com uma de `match.view.options`, e `{"type": "repay"}`, 50 de volta ao banco antes de girar; ali uma vez dura 30 s, e depois o servidor joga pelo mais seguro. Os jogos a dois aceitam também `resign`, e o xadrez e as damas `draw_offer`, `draw_accept` e `draw_decline`. Uma vez dura 25 s no Maka (depois o servidor tira uma carta e passa) e no Burro (depois joga a carta mais baixa), 20 s no Ludo (depois lança e mexe a melhor peça) e 30 s na Sueca (depois joga a carta que menos dá) e no 4 em linha; o xadrez dá 10 minutos a cada lado e as damas 8.
 
 **Partidas a pares.** `match.winner` é uma das pessoas que ganharam e `match.winners` são todas. Uma partida de Sueca a que falta alguém espera: a mesa volta a `lobby` com `match` presente e sem `over`, `start` responde `409 not_enough_players` e a partida continua sozinha quando houver quatro pessoas. `POST /play/match` responde `400 invalid_request` a um jogo que precise de mais de duas.
 
@@ -664,6 +675,36 @@ No GitHub, a lista permitida (`toolkits.go`) inclui ler repositórios, ramos, et
 Um bot leva as pessoas a ligar uma conta com `https://<domínio dos links>/b/<username do bot>?connect=<serviço>`: dentro da app abre as Apps ligadas, onde se pode ligar a conta e deixar esse bot usá-la. Abrir o link, só por si, não autoriza nada.
 
 Apagar a conta revoga primeiro todas as contas ligadas.
+
+## Pausar as notificações (#718)
+
+`PATCH /notifications/prefs` com `pause_seconds` (de 1 a 2592000, 30 dias) retém todos os push desde agora até lá, e `0` acaba com a pausa: qualquer outro valor dá `400 invalid_pause`. `GET` e `PATCH` devolvem `paused_until`, ou `null` quando nada está em pausa. Os interruptores mantêm os seus valores. O que foi retido não é enviado depois: as mensagens esperam nas conversas e o resto no separador Atividade. Os avisos de segurança (`new_login`, `credential_changed`) são enviados na mesma. A pausa é da conta, por isso vale em todos os seus dispositivos.
+
+## Eventos nos grupos (#336)
+
+Um evento é uma mensagem do tipo `event`, cujo corpo cifrado diz de que se trata. `POST /chats/:id/messages` recebe ao lado as horas, só num grupo (`400 invalid_event` fora dele, ou quando não fazem sentido):
+
+```json
+{ "message_type": "event", "content": "soc1g.…",
+  "event": { "starts_at": "2027-03-23T18:00:00Z", "ends_at": "2027-03-23T19:00:00Z",
+             "time_zone": "Europe/Lisbon", "repeat": "weekly", "reminder_minutes": 30 } }
+```
+
+`repeat` é `none`, `daily`, `weekly` ou `monthly`, sempre à mesma hora em `time_zone` quando os relógios mudam; um mês sem esse dia é saltado. `reminder_minutes` é opcional, de 1 a 10080, e mais curto do que a repetição: menos de 1440 em `daily` e menos de 10080 em `weekly`. Uma mensagem `event` sem `event` continua a ser aceite, como as apps antigas a enviam: não tem lembretes nem respostas.
+
+| Método | Caminho | Corpo / notas |
+|---|---|---|
+| `PUT` | `/chats/:id/messages/:mid/rsvp` | `{answer}`: `going`, `maybe`, `no`, ou `""` para retirar. Devolve `{counts: {going, maybe, no}, mine}` |
+| `GET` | `/calendar/feed` | `{feed}`: a ligação de quem pede, como `{path, created_at}`, ou `null` |
+| `POST` | `/calendar/feed` | Uma ligação nova. A anterior deixa de funcionar |
+| `DELETE` | `/calendar/feed` | Acaba com a ligação |
+| `GET` | `/calendar/feed/:token.ics` | Sem sessão: para apps de calendário. `text/calendar` com os eventos a que a pessoa respondeu `going` ou `maybe`, de há 30 dias até daqui a um ano. `404` para uma ligação errada ou terminada. 60 pedidos por minuto por endereço |
+
+As mensagens deste tipo trazem `event_rsvp` (`{counts, mine}`) no histórico e em `message.new`. Websocket: `event.rsvp` com `{message_id, counts}` para o grupo; quem respondeu recebe também `mine`.
+
+Os avisos são entradas da Atividade, `event_reminder` e `event_starting` (push `event.reminder` e `event.starting`), com `chat_id`; `detail` é a mensagem que tem o evento (`event_id` no push).
+
+O token da ligação é um id aleatório assinado com uma chave derivada de `JWT_SECRET`: só o id fica guardado, e mudar o segredo acaba com todas as ligações. O servidor não escreve estes pedidos no registo de acessos, e um proxy à frente dele deve fazer o mesmo com `/api/calendar/feed/`.
 
 ## Criadores (#753, #754)
 

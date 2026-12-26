@@ -4523,6 +4523,7 @@ useEffect(() => {
                     below={dock.tall - dock.rest + bottomInset}
                     onPick={stableAttachPick}
                     onGame={door ? stableGameCard : undefined}
+                    events={isGroup && isMessageTypeAllowed('event')}
                     mods={mods.mods}
                   />
                 ) : (
@@ -5191,6 +5192,7 @@ useEffect(() => {
           onClose={() => setComposeKind(null)}
           onSend={sendAttachment}
           onShareLive={shareLive}
+          canCall={canCallByPolicy}
         />
       ) : null}
       </Animated.View>

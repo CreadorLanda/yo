@@ -33,6 +33,7 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/calls"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/channels"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/creators"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/events"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/gifs"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/groups"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/health"
@@ -85,6 +86,7 @@ type Server struct {
 	retention    *retention.Sweeper
 	billing      *admin.BillingSweeper
 	collabRemind *stories.CollabReminders
+	eventSweeper *events.Sweeper
 	botWebhooks  *bots.WebhookWorker
 	creations    *creators.Sweeper
 	composio     *connectors.Composio
@@ -129,7 +131,9 @@ func New(cfg config.Config) (*Server, error) {
 	}
 	r.Use(middleware.RequestID(), middleware.Recovery(),
 		// What somebody opens, tests or looks for of what others made is not in the log.
-		middleware.Logger("/g", "/m", "/z", "/api/creations", "/api/creators", "/api/testing"),
+		middleware.Logger("/g", "/m", "/z", "/api/creations", "/api/creators", "/api/testing",
+			// The address of a calendar link is all it takes to read that calendar.
+			strings.TrimSuffix(events.FeedPath, "/")),
 		middleware.SecureHeaders(),
 		middleware.CORS(cfg.HTTP.CORSOrigins),
 		// The sealed key backup is bigger than any chat body and caps itself
@@ -192,7 +196,8 @@ func New(cfg config.Config) (*Server, error) {
 		payGateway = proxypay.New(cfg.ProxyPay.APIKey, cfg.ProxyPay.Sandbox)
 	}
 	billing := admin.NewBilling(adminRepo, payGateway, cfg.ProxyPay.Entity, cfg.ProxyPay.ReferenceDays)
-	adminCtl := admin.NewController(admin.NewService(adminRepo)).WithBilling(billing)
+	adminSvc := admin.NewService(adminRepo)
+	adminCtl := admin.NewController(adminSvc).WithBilling(billing)
 	admin.Register(authed, adminCtl)
 	admin.RegisterWebhooks(api, adminCtl)
 	billingSweeper := admin.NewBillingSweeper(billing, 5*time.Minute)
@@ -337,8 +342,15 @@ func New(cfg config.Config) (*Server, error) {
 	activitySvc := activity.NewService(activity.NewRepository(pg)).WithBroadcaster(hub).WithNotifier(notifSvc).
 		WithLocales(notifSvc)
 	authSvc.WithActivity(activitySvc)
+	adminSvc.WithActivity(activitySvc)
 	msgSvc.WithActivity(activitySvc)
 	activity.Register(authed, activity.NewController(activitySvc))
+
+	// Group events (#336): reminders, and each person's calendar link.
+	eventsSvc := events.NewService(events.NewRepository(pg), activitySvc, notifSvc, []byte(cfg.JWT.Secret))
+	eventsCtl := events.NewController(eventsSvc)
+	events.Register(authed, eventsCtl)
+	events.RegisterPublic(api, middleware.IPRateLimit(60, time.Minute), eventsCtl)
 
 	// Ephemeral stories (24h feed + views).
 	storiesRepo := stories.NewRepository(pg)
@@ -551,6 +563,7 @@ func New(cfg config.Config) (*Server, error) {
 		composio:     composio,
 		integrations: integrations.NewWorker(integrationsSvc),
 		botWebhooks:  botWebhooks,
+		eventSweeper: events.NewSweeper(eventsSvc, 15*time.Second),
 		creations:    creators.NewSweeper(creatorsSvc),
 		errCh:        make(chan error, 2),
 	}, nil
@@ -1276,6 +1289,9 @@ func (s *Server) ListenAndServe() {
 	if s.collabRemind != nil {
 		s.collabRemind.Start()
 	}
+	if s.eventSweeper != nil {
+		s.eventSweeper.Start()
+	}
 	if s.creations != nil {
 		s.creations.Start()
 	}
@@ -1336,6 +1352,9 @@ func (s *Server) Close() {
 	}
 	if s.collabRemind != nil {
 		s.collabRemind.Stop()
+	}
+	if s.eventSweeper != nil {
+		s.eventSweeper.Stop()
 	}
 	if s.creations != nil {
 		s.creations.Stop()

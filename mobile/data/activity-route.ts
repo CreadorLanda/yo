@@ -83,6 +83,9 @@ export function activityRoute(t: ActivityTarget): string | null {
     case 'chat_accepted':
     case 'chat_no_contact':
       return t.chat_id ? `/chat/${enc(t.chat_id)}` : null;
+    case 'event_reminder':
+    case 'event_starting':
+      return t.chat_id ? `/chat/${enc(t.chat_id)}${t.detail ? `?message=${enc(t.detail)}` : ''}` : null;
     case 'anon_invite':
       return t.conversation_id ? `/anon/join?id=${enc(t.conversation_id)}` : null;
     case 'creation_approved':
@@ -106,6 +109,9 @@ export function activityRoute(t: ActivityTarget): string | null {
     case 'new_login':
     case 'credential_changed':
       return '/sessions';
+    case 'bot_verified':
+    case 'bot_rejected':
+      return t.detail ? `/bots/verify?id=${enc(t.detail)}` : '/bots';
     // Where it is connected again, or told what to tell.
     case 'app_event':
     case 'app_expired': {
@@ -156,8 +162,12 @@ const IMPERSONAL = new Set<string>([
   'game_wanted_anyone',
   'chat_no_contact',
   'anon_invite',
+  'event_reminder',
+  'event_starting',
   'new_login',
   'credential_changed',
+  'bot_verified',
+  'bot_rejected',
   'creation_approved',
   'creation_refused',
   'creation_off',
@@ -204,11 +214,17 @@ export function activityIcon(kind: ActivityKind | string) {
       return 'hand-left' as const;
     case 'anon_invite':
       return 'eye-off' as const;
+    case 'event_reminder':
+    case 'event_starting':
+      return 'calendar' as const;
     case 'new_login':
     case 'credential_changed':
       return 'shield-checkmark' as const;
     case 'story_collab_expiring':
       return 'time' as const;
+    case 'bot_verified':
+    case 'bot_rejected':
+      return 'hardware-chip' as const;
     case 'app_event':
       return 'link' as const;
     case 'app_expired':
@@ -323,6 +339,11 @@ function labelKey(
       return 'activity.chat_no_contact';
     case 'anon_invite':
       return 'activity.anon_invite';
+    case 'bot_verified':
+    case 'bot_rejected':
+    case 'event_reminder':
+    case 'event_starting':
+      return where ? `activity.${kind}_in` : `activity.${kind}`;
     case 'creation_approved':
     case 'creation_refused':
     case 'creation_off':

@@ -29,6 +29,7 @@ import { relockAll } from './chat-lock';
 import { clearE2EEState } from './crypto';
 import { wipeLocalHistory } from './db/messages';
 import { forgetEmojis } from './emoji-recents';
+import { resetEventAnswers } from './event-rsvp';
 import { resetFilterStore } from './filter-store';
 import { resetIntro } from './intro-store';
 import { resetGroupStore } from './group-store';
@@ -50,6 +51,7 @@ import { resetBowling } from './bowling/store';
 import { resetGifConsent } from './gif/consent';
 import { resetMyGifs } from './gif/my-gifs';
 import { resetGifProvider } from './gif/provider';
+import { resetNotifPrefs } from './notif-prefs';
 import { resetFaces } from './character/faces';
 import { resetCharacter } from './character/store';
 import { resetCreations } from './creations/life';
@@ -83,6 +85,7 @@ export async function resetAllStores(): Promise<void> {
     ['push token', unregisterPushWithServer],
     // Before the session goes: the hangup has to be accepted by the server.
     ['call', endCall],
+    ['event answers', resetEventAnswers],
     ['live location', stopAllLiveShares],
     ['dialogs', resetDialogs],
     ['intro cards', resetIntro],
@@ -119,6 +122,7 @@ export async function resetAllStores(): Promise<void> {
     ['threads', resetThreads],
     ['thread sync', resetThreadSync],
     ['chat prefs', resetChatPrefsCache],
+    ['notification prefs', resetNotifPrefs],
     ['locks', relockAll],
     ['app-lock', resetAppLock],
     ['filters', resetFilterStore],

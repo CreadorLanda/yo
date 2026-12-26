@@ -241,6 +241,17 @@ export type MessageAttachment =
       weekday: string;
       time: string;
       location?: string;
+      // Group events (#336): the real times, in ISO 8601, and what older
+      // versions do not know. Read through `readEvent`, never straight.
+      startsAt?: string;
+      endsAt?: string;
+      timeZone?: string;
+      repeat?: string;
+      reminderMinutes?: number;
+      description?: string;
+      link?: string;
+      /** The call is the group's own. */
+      groupCall?: boolean;
     }
   | {
       kind: 'game';

@@ -30,6 +30,8 @@ export interface NotifPrefs {
   games?: boolean;
   /** The categories that notify only of some. One that is not here notifies of everybody. */
   only?: Partial<Record<NotifCategory, NotifSource[]>>;
+  /** When a pause of every notification ends (#718). Null: none. Older servers send none. */
+  paused_until?: string | null;
 }
 
 export interface PushDevice {
@@ -46,7 +48,8 @@ export function getNotifPrefs() {
   return api.get<NotifPrefs>('/api/notifications/prefs');
 }
 
-export function patchNotifPrefs(patch: Partial<Record<NotifCategory, boolean>>) {
+/** `pause_seconds` pauses everything for that long from now, and 0 ends the pause. */
+export function patchNotifPrefs(patch: Partial<Record<NotifCategory, boolean>> & { pause_seconds?: number }) {
   return api.patch<NotifPrefs>('/api/notifications/prefs', patch);
 }
 

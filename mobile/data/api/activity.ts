@@ -46,6 +46,9 @@ export type ServerActivityKind =
   | 'chat_accepted'
   | 'chat_no_contact'
   | 'anon_invite'
+  // Group events (#336): detail is the message that holds the event.
+  | 'event_reminder'
+  | 'event_starting'
   // What people make for Zwo: detail is the creation, and preview its name, or the reason or the words that came with it.
   | 'creation_approved'
   | 'creation_refused'
@@ -62,7 +65,11 @@ export type ServerActivityKind =
   | 'credential_changed'
   // An app I connected (#337): detail is a JSON object (see parseAppDetail).
   | 'app_event'
-  | 'app_expired';
+  | 'app_expired'
+  // The team answered a request to verify a bot (#327): detail is the bot's
+  // id, preview its @username.
+  | 'bot_verified'
+  | 'bot_rejected';
 
 export type ActivityActorDTO = { id: string; name: string; username: string; avatar_url: string };
 

@@ -11,6 +11,13 @@ import "github.com/gin-gonic/gin"
 func Register(rg *gin.RouterGroup, c *Controller) {
 	rg.POST("/bots", c.PostBot)
 	rg.GET("/bots", c.GetMine)
+	// The directory of verified bots, a bot's profile, and asking for the badge
+	// (#327). A username ends in "bot", so none is ever "directory".
+	rg.GET("/bots/directory", c.GetDirectory)
+	rg.GET("/bots/:id/profile", c.GetProfile)
+	rg.GET("/bots/:id/verification-request", c.GetRequest)
+	rg.POST("/bots/:id/verification-request", c.PostRequest)
+	rg.DELETE("/bots/:id/verification-request", c.DeleteRequest)
 	rg.GET("/bots/:id", c.GetBot)
 	rg.PATCH("/bots/:id", c.PatchBot)
 	rg.DELETE("/bots/:id", c.DeleteBot)

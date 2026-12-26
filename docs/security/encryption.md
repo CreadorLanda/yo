@@ -208,6 +208,7 @@ threat model are in [decisions/0002](../decisions/0002-bots-and-e2ee.md).
 We say this aloud so it doesn't surprise anyone:
 
 - **Metadata.** The server sees who messages whom and when. Sealed-sender style mitigations are tracked as a follow-up.
+- **When a group event is.** Its start, end, time zone, repetition and reminder, and each person's answer, are in the clear so the server can remind people (#336). What the event is about is encrypted.
 - **Group call media.** Group calls currently omit LiveKit E2EE. The SFU can access call audio and video; the app now labels this on the call screen.
 - **A compromised device while unlocked.** Anyone holding the unlocked phone can read everything; SQLCipher cannot defend against that.
 - **Server-side data at rest.** Push tokens are plaintext. The server's `MESSAGE_KEY` is an environment secret, not a KMS/Vault-managed key, and the server can read data protected only by it. Host disk encryption and encrypted backups have not been verified.

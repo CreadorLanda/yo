@@ -77,6 +77,7 @@ export const NOTIF_SECTIONS: readonly NotifSection[] = [
       { key: 'missed_calls', icon: 'call-outline', kinds: ['call_missed'] },
       { key: 'chat_accepted', icon: 'checkmark-circle-outline', kinds: ['chat_accepted'] },
       { key: 'anon_invites', icon: 'glasses-outline', kinds: ['anon_invite'] },
+      { key: 'group_events', icon: 'calendar-outline', kinds: ['event_reminder', 'event_starting'] },
       { key: 'group_mentions', icon: 'at-outline', kinds: ['group_mention'], fixed: 'group' },
     ],
   },
@@ -90,6 +91,7 @@ export const NOTIF_SECTIONS: readonly NotifSection[] = [
         icon: 'construct-outline',
         kinds: ['creation_approved', 'creation_refused', 'creation_off', 'creation_feedback', 'creation_error', 'creator_answered'],
       },
+      { key: 'my_bots', icon: 'hardware-chip-outline', kinds: ['bot_verified', 'bot_rejected'] },
       {
         key: 'security',
         icon: 'shield-checkmark-outline',
