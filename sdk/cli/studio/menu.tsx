@@ -59,9 +59,14 @@ export function Menu({
     const top = above ? Math.max(8, r.top - h - 8) : Math.min(r.bottom + 8, innerHeight - h - 8);
     setAt({ left, top, origin: `${r.left + r.width / 2 - left}px ${above ? '100%' : '0'}` });
   }, [from, side, items.length]);
+  // Only what is seen takes the focus, so it waits for the menu to have its place.
+  const placed = !!at;
   useEffect(() => {
     const b = box.current!;
-    (b.querySelector<HTMLElement>('[aria-checked=true]') ?? b.querySelector<HTMLElement>('[role^=menuitem]'))?.focus({ preventScroll: false });
+    if (placed) (b.querySelector<HTMLElement>('[aria-checked=true]') ?? b.querySelector<HTMLElement>('[role^=menuitem]'))?.focus();
+  }, [placed]);
+  useEffect(() => {
+    const b = box.current!;
     const out = (e: PointerEvent) => {
       if (!b.contains(e.target as Node) && !from.contains(e.target as Node)) onClose();
     };
