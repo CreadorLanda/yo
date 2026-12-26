@@ -94,6 +94,9 @@ test('a duracao da story e a do clip, dentro do que o servidor aceita', () => {
   expect(storyDurationSec('image')).toBe(5);
   expect(storyDurationSec('text')).toBe(6);
   expect(storyDurationSec('poll')).toBe(8);
+  // A photo with a poll on it stays long enough to vote; a video keeps its length.
+  expect(storyDurationSec('image', undefined, true)).toBe(8);
+  expect(storyDurationSec('video', 3000, true)).toBe(3);
 });
 
 test('o relogio da gravacao', () => {

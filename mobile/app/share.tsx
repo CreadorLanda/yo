@@ -12,6 +12,7 @@ import type { ChatDTO } from '@/data/api/messages';
 import { displayChatName } from '@/data/chat-identity';
 import { getCachedChat, refreshChats } from '@/data/chat-store';
 import { appAlert } from '@/data/dialog-store';
+import { importWaits } from '@/data/incoming-imports';
 import { finishShare, useIncomingShare, type IncomingShare } from '@/data/incoming-share';
 import { addIncomingStickerFile, isStickerFileUrl } from '@/data/incoming-sticker-files';
 import { firstLink, type LinkPreview } from '@/data/link-preview';
@@ -40,9 +41,10 @@ export default function ShareScreen() {
     else router.replace('/');
   }, []);
 
-  // Nothing came after all, or the session it was for is gone.
+  // Nothing came after all, the session it was for is gone, or it was a
+  // conversation to import.
   useEffect(() => {
-    if (!share) leave();
+    if (!share) leave(importWaits() ? '/whatsapp-import' : undefined);
   }, [share, leave]);
 
   return share ? <ShareTo key={share.id} share={share} leave={leave} /> : null;

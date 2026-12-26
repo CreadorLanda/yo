@@ -17,6 +17,8 @@ import {
   type PlayTable,
 } from '@/data/api/play';
 import { ApiError } from '@/data/api/client';
+import { getCurrentUser } from '@/data/auth-store';
+import { noticeWanted } from '@/data/notif-only';
 import { refreshChatTables } from '@/data/play-chat';
 import { knownGames, newerTable, readGameId } from '@/data/play-model';
 import { rememberPeople } from '@/data/play-people';
@@ -205,6 +207,9 @@ export function handlePlayEvent(type: string | undefined, payload: unknown): boo
       notice: { id: ++noticeSeq, kind, game: p.game as GameId, tableId, from: typeof p.from === 'string' ? p.from : '' },
     });
 
+  // Games are off, or only some of them: it waits in the activity tab.
+  const wanted = () => noticeWanted(getCurrentUser()?.id, 'games', { kind: 'game', id: String(p.game ?? '') });
+
   switch (type) {
     case 'play.table': {
       const table = p.table as PlayTable | undefined;
@@ -228,11 +233,11 @@ export function handlePlayEvent(type: string | undefined, payload: unknown): boo
       return true;
     case 'play.invite':
       // Not over a game: going would lose it, and the table stays in the list.
-      if (tableId !== state.table?.id && state.table?.status !== 'playing') notify('invite');
+      if (tableId !== state.table?.id && state.table?.status !== 'playing' && wanted()) notify('invite');
       void refreshChatTables();
       return true;
     case 'play.wanted':
-      if (!state.table) notify('wanted');
+      if (!state.table && wanted()) notify('wanted');
       return true;
     case 'play.answer':
       notify(p.accepted ? 'accepted' : 'declined');

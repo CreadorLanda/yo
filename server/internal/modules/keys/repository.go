@@ -139,7 +139,9 @@ type BundleRow struct {
 //
 // The share lock on the identity waits for a [SaveKeys] in progress, so the
 // bundle never mixes the keys of two identities.
-func (r *Repository) FetchBundle(ctx context.Context, userID uuid.UUID) (*BundleRow, error) {
+//
+// spare leaves the one-time keys alone, as if there were none.
+func (r *Repository) FetchBundle(ctx context.Context, userID uuid.UUID, spare bool) (*BundleRow, error) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return nil, err
@@ -171,6 +173,9 @@ func (r *Repository) FetchBundle(ctx context.Context, userID uuid.UUID) (*Bundle
 		return nil, err
 	}
 
+	if spare {
+		return &row, tx.Commit(ctx)
+	}
 	err = tx.QueryRow(ctx, `
 		DELETE FROM one_time_pre_keys
 		WHERE id = (

@@ -14,11 +14,11 @@ type Repository struct{ db *pgxpool.Pool }
 
 func NewRepository(db *pgxpool.Pool) *Repository { return &Repository{db: db} }
 
-const connectionColumns = `user_id, toolkit, provider, provider_account_id, status, account_label, connected_at, last_used_at`
+const connectionColumns = `user_id, toolkit, provider, provider_account_id, status, account_label, account_ref, connected_at, last_used_at`
 
 func scanConnection(row pgx.Row) (connectionRow, error) {
 	var c connectionRow
-	err := row.Scan(&c.UserID, &c.Toolkit, &c.Provider, &c.ProviderAccountID, &c.Status, &c.AccountLabel, &c.ConnectedAt, &c.LastUsedAt)
+	err := row.Scan(&c.UserID, &c.Toolkit, &c.Provider, &c.ProviderAccountID, &c.Status, &c.AccountLabel, &c.AccountRef, &c.ConnectedAt, &c.LastUsedAt)
 	return c, err
 }
 
@@ -49,25 +49,26 @@ func (r *Repository) ListByUser(ctx context.Context, userID uuid.UUID) ([]connec
 	return out, rows.Err()
 }
 
-// SavePending starts (or restarts) a link. A pending one is replaced: the
-// person may open the consent screen more than once.
+// SavePending starts (or restarts) a link. One that is not active is replaced:
+// the person may open the consent screen more than once, or link again what
+// expired. connected_at stays, and says that it was once.
 func (r *Repository) SavePending(ctx context.Context, userID uuid.UUID, toolkit, provider, accountID string) error {
 	_, err := r.db.Exec(ctx, `
 		INSERT INTO integration_connections (user_id, toolkit, provider, provider_account_id)
 		VALUES ($1, $2, $3, $4)
 		ON CONFLICT (user_id, toolkit) DO UPDATE
 		SET provider = EXCLUDED.provider, provider_account_id = EXCLUDED.provider_account_id,
-		    status = 'pending', account_label = '', created_at = now(), connected_at = NULL
-		WHERE integration_connections.status = 'pending'
+		    status = 'pending', account_label = '', account_ref = '', created_at = now()
+		WHERE integration_connections.status <> 'active'
 	`, userID, toolkit, provider, accountID)
 	return err
 }
 
-func (r *Repository) Activate(ctx context.Context, userID uuid.UUID, toolkit, label string) error {
+func (r *Repository) Activate(ctx context.Context, userID uuid.UUID, toolkit, label, ref string) error {
 	_, err := r.db.Exec(ctx, `
-		UPDATE integration_connections SET status = 'active', account_label = $3, connected_at = now()
+		UPDATE integration_connections SET status = 'active', account_label = $3, account_ref = $4, connected_at = now()
 		WHERE user_id = $1 AND toolkit = $2
-	`, userID, toolkit, label)
+	`, userID, toolkit, label, ref)
 	return err
 }
 

@@ -397,6 +397,19 @@ func (s *Service) Delete(ctx context.Context, id, ownerID uuid.UUID) error {
 	return nil
 }
 
+// RemoveFilesOf deletes everything a person uploaded, once their account is
+// gone. The rows went with the account, and without them nothing could reach
+// these files again, nor the sweeper find them.
+func (s *Service) RemoveFilesOf(_ context.Context, ownerID uuid.UUID) error {
+	if ownerID == uuid.Nil {
+		return nil
+	}
+	if err := os.RemoveAll(s.userDir(ownerID)); err != nil {
+		return fmt.Errorf("remove files of a deleted account: %w", err)
+	}
+	return nil
+}
+
 func (s *Service) userDir(ownerID uuid.UUID) string {
 	return filepath.Join(s.rootDir, ownerID.String())
 }

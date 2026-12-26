@@ -8,6 +8,7 @@ import { clearLies, secureLieStore } from './game-secrets';
 import { makeReadableWhileLocked } from './locked-readable';
 import { phoneIsLocked } from './phone-lock';
 import { sessionStarted } from './session-ended';
+import { forgetTerms } from './terms-store';
 
 /**
  * Authenticated-session store, persisted to the OS keychain via
@@ -207,6 +208,8 @@ export async function clearSession(): Promise<void> {
   ]);
   // A signed-out device keeps no game secrets of the account.
   await clearLies(secureLieStore).catch(() => {});
+  // Whoever registers next here is asked for themselves.
+  await forgetTerms();
   cachedUser = null;
   emit();
 }

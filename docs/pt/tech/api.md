@@ -7,7 +7,7 @@ Proteção contra abuso; as recusas respondem `429` (com `Retry-After`), salvo i
 
 - `POST /auth/start`: 5 códigos por minuto e 10 por hora por número, 10 por 10 minutos por endereço IP, e um orçamento global de `SMS_MAX_PER_HOUR` códigos (500 por omissão, `0` desliga) para um script que percorra muitos números não fazer subir a fatura de SMS.
 - `POST /auth/verify`: 30 tentativas por 10 minutos por IP, além do limite de tentativas por número.
-- Escritas autenticadas (`POST`, `PUT`, `PATCH`, `DELETE`): 300 por minuto por conta. As leituras não têm limite, excepto `GET /users/by-username/:username/keys`: 30 por minuto por conta, 10 por 10 minutos por par quem-pede→alvo, e 40 por 10 minutos por alvo. Acima do limite: `429 {error: "rate_limited"}` com `Retry-After`. Se o Redis falhar, os mesmos tectos ficam em memória no processo.
+- Escritas autenticadas (`POST`, `PUT`, `PATCH`, `DELETE`): 300 por minuto por conta. As leituras não têm limite, excepto `GET /users/by-username/:username/keys`: 30 por minuto por conta para pessoas com quem não se partilha uma conversa, 600 por minuto para as outras, e 10 por 10 minutos por par quem-pede→alvo. Acima do limite: `429 {error: "rate_limited"}` com `Retry-After`. Depois de 40 pacotes de uma mesma pessoa em 10 minutos, os seguintes vão sem `one_time_pre_key`, como quando já não há nenhuma: ninguém é recusado por causa do que outros pediram. Se o Redis falhar, os mesmos tectos ficam em memória no processo.
 - `GET /users/by-username/:username/keys` e `/identity` respeitam `username_public` e os bloqueios (nos dois sentidos): quem pede pode consultar o próprio nome, um nome público, ou alguém com quem partilha uma conversa (pendente ou activa). Um bloqueio ganha. Um nome desconhecido, um nome privado que quem pede não pode ver, um bloqueio e um utilizador sem pacote publicado respondem o mesmo `404 {error: "not_found"}`.
 - Os corpos JSON têm no máximo 1 MiB (`413 payload_too_large`); os uploads mantêm o seu limite.
 
@@ -64,7 +64,7 @@ A resposta é `202 {id, state}`, e `GET /media/compose/:id` diz como vai: `queue
 
 #### Uploads retomáveis (#535)
 
-Um ficheiro grande vai em blocos que continuam depois de uma quebra. `POST /media/uploads` `{filename, content_type, size_bytes, width?, height?, duration_ms?}` abre uma sessão (recusada logo com `413` se o ficheiro nunca seria aceite, `429` com 3 sessões abertas) e responde `{id, offset: 0, size_bytes, chunk_bytes}` (8 MiB). `PUT /media/uploads/:id?offset=N` com o bloco em bruto no corpo acrescenta-o exatamente em `N`: `200 {offset}` se correu bem, `409 {offset}` se o servidor está noutro ponto (por isso um bloco cuja resposta se perdeu pode ser reenviado sem problema), `400 {offset}` se o bloco ficou a meio (o que chegou fica). `GET /media/uploads/:id` diz até onde chegou. `POST /media/uploads/:id/complete` entrega o ficheiro ao upload normal (mesma verificação de tipo, limite de tamanho, registo e expiração) e responde o objeto de media, `409` se faltarem bytes. `DELETE /media/uploads/:id` cancela. As sessões são só de quem as abriu (o id de outra pessoa dá `404`), duram 24 horas e são limpas com o resto da media.
+Um ficheiro grande vai em blocos que continuam depois de uma quebra. `POST /media/uploads` `{filename, content_type, size_bytes, width?, height?, duration_ms?}` abre uma sessão (recusada logo com `413` se o ficheiro nunca seria aceite, `429` com 6 sessões abertas; nesse limite, as que não recebem um byte há 10 minutos dão primeiro o lugar, para que uma app fechada a meio não bloqueie quem a usa) e responde `{id, offset: 0, size_bytes, chunk_bytes}` (8 MiB). `PUT /media/uploads/:id?offset=N` com o bloco em bruto no corpo acrescenta-o exatamente em `N`: `200 {offset}` se correu bem, `409 {offset}` se o servidor está noutro ponto (por isso um bloco cuja resposta se perdeu pode ser reenviado sem problema), `400 {offset}` se o bloco ficou a meio (o que chegou fica). `GET /media/uploads/:id` diz até onde chegou. `POST /media/uploads/:id/complete` entrega o ficheiro ao upload normal (mesma verificação de tipo, limite de tamanho, registo e expiração) e responde o objeto de media, `409` se faltarem bytes. `DELETE /media/uploads/:id` cancela. As sessões são só de quem as abriu (o id de outra pessoa dá `404`), duram 24 horas e são limpas com o resto da media.
 
 Limites: `MEDIA_MAX_BYTES` (25 MiB) para tudo, `MEDIA_MAX_VIDEO_BYTES` (150 MiB) para ficheiros de vídeo. Os anexos cifrados dos chats são bytes opacos, por isso ficam no primeiro. A app usa blocos para ficheiros acima de 6 MiB e volta ao pedido único num servidor sem estas rotas.
 
@@ -105,7 +105,7 @@ Um bot regista os comandos a que responde com `PUT /api/bot/v1/commands` (globai
 
 ### Moderação (#333)
 
-Um bot cuja instalação tenha `members.manage` pode moderar. Os admins dão essa permissão com "Deixar moderar membros", e dar ou retirar a permissão publica `bot:moderate:<actor>:<bot>:on|off`. Admins e moderadores nunca podem ser alvo: um pedido desses dá `403 cannot_moderate_admin`.
+Um bot cuja instalação tenha `members.manage` pode moderar. Os admins dão essa permissão com "Permitir moderar membros", e dar ou retirar a permissão publica `bot:moderate:<actor>:<bot>:on|off`. Admins e moderadores nunca podem ser alvo: um pedido desses dá `403 cannot_moderate_admin`.
 
 Rotas, em `/api/bot/v1/chats/:id/moderation`:
 
@@ -239,12 +239,14 @@ Tudo o que chega por push e não é uma mensagem de conversa: respostas e menç�
 
 | Método | Caminho | Notas |
 |---|---|---|
-| `GET` | `/activity?before=&limit=` | Da mais recente, 30 por página (máx. 50); `before` é o último `id` visto. Devolve `{items, unread}`. |
+| `GET` | `/activity?cursor=&limit=&kinds=&unread=` | Da mais recente, 30 por página (máx. 50). `cursor` é `0` na primeira página e depois o `next` da página anterior. Devolve `{items, unread, next}`. As apps já lançadas usam `before=<último id>` e nunca recebem `story_recap`. `kinds=a,b` (até 64) e `unread=1` filtram a lista, página a página; o `unread` da resposta continua a contar tudo. |
 | `GET` | `/activity/unread` | `{unread}`. |
-| `POST` | `/activity/read` | `{ids?: number[], all?: bool, kind?, chat_id?}`. `kind` marca todas as entradas desse tipo, numa só conversa com `chat_id`: a app envia `call_missed` quando as chamadas perdidas são vistas na lista de chamadas ou na conversa. Só as entradas de quem pede. `204`. |
+| `POST` | `/activity/read` | `{ids?: number[], all?: bool, kind?, chat_id?, story_id?}`. `kind` marca todas as entradas desse tipo, numa só conversa com `chat_id` ou sobre uma só story com `story_id`: a app envia `call_missed` quando as chamadas perdidas são vistas na lista de chamadas ou na conversa, e `story_reaction` ou `story_comment` quando se abrem as visualizações ou os comentários da story. Só as entradas de quem pede. `204`. |
+| `GET` | `/activity/rules` | `{rules: {<kind>: "quiet" \| "off"}}`: o que a pessoa escolheu receber menos. `quiet` fica na lista sem push, `off` nem é registado. Um tipo que não está lá chega por inteiro. |
+| `PUT` | `/activity/rules` | `{kinds: string[], level: "all" \| "quiet" \| "off"}`, 64 tipos no máximo → o mesmo que o `GET`. Conta a partir daí. `new_login`, `credential_changed`, `app_expired` e `chat_no_contact` não se podem baixar: `400 invalid_rule`, e nada muda. Os interruptores de `/notifications/prefs` continuam a valer para o push. |
 | `PUT` | `/channels/:id/notifications` | `{enabled}`. Se os posts e lives do canal chegam a quem pede. Ligado ao seguir; `409 not_following` caso contrário. Devolve o canal, com o campo `notifications` para quem segue. |
 
-Uma entrada tem `id`, `kind` (`story_mention`, `story_reshared`, `story_comment_reply`, `story_comment_mention`, `channel_comment_reply`, `channel_comment_mention`, `channel_post`, `channel_live` e, para as stories colaborativas, `story_collab_invite`, `story_collab_accepted`, `story_collab_declined`, `story_collab_contribution`, `story_collab_left`, `story_collab_removed`, `story_collab_ended`), `created_at`, `read`, `actor` (`{id, name, username, avatar_url}`, ou `null` quando é anónimo ou foi o próprio canal a publicar), `preview` (até 140 caracteres; o nome da story nos tipos colaborativos) e os que se aplicam de `story_id`, `story_comment_id`, `channel_id`, `channel_title`, `channel_avatar`, `post_id`, `channel_comment_id`, `live_id`, `collab_id`, `chat_id`, `chat_title` (o nome do grupo, só enquanto quem pede estiver nele), `conversation_id`, `table_id`, `detail`. Ninguém recebe entradas do que fez, e quem recebeu a resposta não é avisado outra vez da menção no mesmo comentário.
+Uma entrada tem `id`, `kind` (`story_mention`, `story_reshared`, `story_reaction`, `story_comment`, `story_recap`, `story_comment_reply`, `story_comment_mention`, `channel_comment_reply`, `channel_comment_mention`, `channel_post`, `channel_live` e, para as stories colaborativas, `story_collab_invite`, `story_collab_accepted`, `story_collab_declined`, `story_collab_contribution`, `story_collab_left`, `story_collab_removed`, `story_collab_ended`), `created_at`, `read`, `actor` (`{id, name, username, avatar_url}`, ou `null` quando é anónimo ou foi o próprio canal a publicar), `preview` (até 140 caracteres; o nome da story nos tipos colaborativos) e os que se aplicam de `story_id`, `story_comment_id`, `channel_id`, `channel_title`, `channel_avatar`, `post_id`, `channel_comment_id`, `live_id`, `collab_id`, `chat_id`, `chat_title` (o nome do grupo, só enquanto quem pede estiver nele), `conversation_id`, `table_id`, `detail`. Ninguém recebe entradas do que fez, e quem recebeu a resposta não é avisado outra vez da menção no mesmo comentário.
 
 | `kind` | `type` do push | Traz |
 |---|---|---|
@@ -255,12 +257,25 @@ Uma entrada tem `id`, `kind` (`story_mention`, `story_reshared`, `story_comment_
 | `chat_no_contact` | `chat.no_contact` | `chat_id`, sem `actor` |
 | `anon_invite` | `anon.invite` | `conversation_id`; `preview` é o nome do grupo. Sem `actor`: nunca diz quem convidou |
 | `story_collab_expiring` | `story.collab_expiring` | `collab_id` |
+| `app_event`, `app_expired` | `activity` | Sem `actor`. `detail` é JSON, `{app, name, event?, where?, url?}`, e `preview` o que aconteceu. Ver [Apps ligadas](#apps-ligadas-337) |
 | `new_login` | `new_login` | `preview` é o aparelho |
 | `credential_changed` | `credential_changed` | `detail`: `pin_set`, `pin_changed`, `pin_removed`, `pin_reset`, `email_verified`, `email_removed`, `phone_changed`, `session_revoked`, `sessions_revoked`, `new_login_rejected` |
 
+**Uma entrada para muitas pessoas.** `story_reaction` e `story_comment` são uma entrada por story, reajam ou comentem quantas pessoas for, para a app dizer "Ana e mais 30 pessoas reagiram à tua story". Além dos campos acima trazem:
+
+- `people`: quantas pessoas estão nela (`1` em qualquer outro tipo). Quem reage duas vezes, ou comenta cinco, conta uma. Quem comenta como anónimo conta e nunca é nomeado: não está em `actors`, e `actor` é `null` quando foi o último.
+- `actors`: até três dessas pessoas, da mais recente para a mais antiga. `actor` é a mais recente.
+- `emojis`: `[{emoji, count}]`, do mais usado para o menos, em `story_reaction`. `detail` tem o que `actor` deixou.
+- `preview`: o comentário mais recente, em `story_comment`.
+- `seq`: o lugar da entrada na lista; uma novidade leva-a ao topo. Uma novidade depois de lida volta a pô-la por ler. Trocar de emoji não é novidade, nem retirar a reação ou apagar um comentário: isso só corrige a entrada, que desaparece com a última pessoa.
+
+Os pushes (`data.type = "activity"`) também vão agrupados. O primeiro sai logo; depois a story fica calada 3 minutos, a seguir 10, 30 e 60, e um só push no fim conta tudo o que chegou entretanto, a não ser que a entrada já tenha sido lida. Cada um substitui o anterior no telemóvel (`collapse_key` e `tag` no Android, `apns-collapse-id` no iPhone), por isso há uma notificação por story e por tipo, e não uma por pessoa.
+
+`story_recap` é como correram as stories de quem pede, quando todas acabaram (ou uma vez por dia para quem tem sempre alguma no ar). Chega já lida e nunca gera push. `detail` é JSON, `{stories, views, reactions, comments, emojis}`, e `actor` é quem mais reagiu. Stories com menos de 3 visualizações e mais nada não deixam nenhuma.
+
 Stories colaborativas (#654): o convite vai para cada convidado, a aceitação para o dono, a recusa ou a saída para o dono, uma parte nova para o dono e para quem aceitou (nunca para quem a publicou), a remoção para quem foi removido, o fim para quem aceitou. Recusas, saídas e fins não geram push. Os pushes de partes novas da mesma story são agrupados: no máximo um por pessoa a cada 3 minutos, com "N pessoas acrescentaram" quando foi mais do que uma. Quem aceitou e ainda não acrescentou recebe um push (`type: story.collab_expiring`, `collab_id`, `collab_title`) 2 horas antes de a story terminar. Os pushes são escritos no idioma que a app enviou com o token (`locale` em `PUT /notifications/devices`), em inglês quando não enviou nenhum.
 
-Websocket: `activity.new` com `{item}`, para quem a recebe. `story.collab` com `{collab_id, event}` (`invited`, `accepted`, `removed`, `contribution`, `ended`) para todos na story, convites incluídos, e para quem acabou de ser removido.
+Websocket: `activity.new` com `{item}`, para quem a recebe; uma entrada partilhada volta a chegar com o mesmo `id` quando entra mais alguém. `activity.changed` com `{item}` corrige uma entrada sem trazer novidade, e `people: 0` quer dizer que desapareceu. `story.collab` com `{collab_id, event}` (`invited`, `accepted`, `removed`, `contribution`, `ended`) para todos na story, convites incluídos, e para quem acabou de ser removido.
 
 ## Modos de live e lugares (#575)
 
@@ -343,6 +358,27 @@ Uma mesa aberta numa conversa com `access` `friends` é dessa conversa. Os membr
 
 Erros: `404 no_table`, `not_at_table`; `400 invalid_request`, `unknown_game`; `403 forbidden`, `friends_only`, `declined`, `consent_required`; `409 table_full`, `not_enough_players`, `game_running`, `no_game_running`, `not_your_turn`, `game_over`, `stale_move` (para uma vez que já passou); `422 illegal_move`; `503 media_disabled`.
 
+## Escolher o que notifica
+
+`GET /notifications/prefs` responde com um interruptor por categoria (`messages`, `groups`, `calls`, `stories`, `lives`, `channels`, `games`) e, em `only`, as que foram limitadas a algumas pessoas, grupos, canais ou jogos. Uma categoria que não está em `only` notifica de toda a gente. O `PATCH` aceita qualquer dos interruptores e deixa as listas como estão, por isso uma app mais antiga que desligue e volte a ligar não perde nada.
+
+`PUT /notifications/only/:category` `{chosen: [{kind, id}]}` substitui uma lista e responde com as preferências. Uma lista com alguma coisa liga a categoria; uma lista vazia volta a toda a gente e não mexe no interruptor.
+
+| Categoria | `kind` que aceita |
+|---|---|
+| `messages`, `stories` | `person` |
+| `groups` | `group` |
+| `calls` | `person`, `group` |
+| `lives` | `person` (um anfitrião, ou quem convida), `group`, `channel` |
+| `channels` | `channel` |
+| `games` | `game`, pelos ids de `/play/games` |
+
+No máximo 200 por lista. Os erros são `400 invalid_category`, `invalid_source` e `too_many_chosen`. Na resposta, cada um traz também `name`, `username` e `avatar`, com a mesma regra da foto que vale em todo o lado; faltam quando já não existe, ou quando é um grupo de que a pessoa saiu. Continua na lista na mesma: se desaparecesse com o grupo, a categoria passava a notificar de toda a gente.
+
+De onde vem um push segue com ele desde o módulo que o envia até ao das notificações (`internal/platform/pushfrom`), que o retira antes de o push entrar na fila, por isso nem a Google nem a Apple o veem. Um push que não diz de quem vem, como uma mensagem anónima, não sai numa categoria limitada: não é de ninguém que tenha sido escolhido, e dizê-lo revelaria quem foi. Os avisos de segurança (`security`) e um período sem contacto saem sempre.
+
+Só a notificação fica retida. A mensagem, a chamada com a app aberta e a entrada na Atividade chegam como antes. A app aplica as mesmas escolhas ao que anuncia por si: o aviso de mensagem, e os convites para uma mesa ou para uma live. O `live.invite` traz `by_id` para isso.
+
 ## Entrega de push nos iPhones (#477, #478, #479)
 
 Todos os tokens de iPhone passam pelo serviço de push do Expo. O que o servidor faz:
@@ -392,6 +428,50 @@ Tudo em `/api`, com sessão iniciada. Valores binários em base64url. Ver
 | POST | `/keybackup/unlock` | `{auth_key}` | `{server_key, blob}`; `403 wrong_pin` / `429 locked` com `{attempts_left, locked_until?}`; `410 backup_wiped` depois da última; 60 por hora por IP |
 | DELETE | `/keybackup` | | `204`; pede `X-Account-Pin` quando a conta tem PIN |
 
+## Conversas importadas do WhatsApp (#771)
+
+Tudo em `/api`, com sessão iniciada, e sempre só sobre as importações da própria
+conta. O telemóvel sela tudo antes de enviar; ver
+[encriptação](../security/encryption.md#conversas-importadas-do-whatsapp).
+`IMPORTS_MAX_BYTES` é o espaço de cada conta, texto e ficheiros juntos (1 GiB por
+omissão). Com `0`, as rotas que guardam respondem `503 imports_unavailable` e as
+importações ficam no telemóvel.
+
+| Método | Caminho | Corpo | Resposta |
+|---|---|---|---|
+| GET | `/imports` | | `{imports: [{id, meta, parts, files, bytes, complete, created_at, updated_at}], used_bytes, max_bytes}` |
+| PUT | `/imports/:id` | `{meta, complete}` | `204`; `:id` é um UUID escolhido pelo telemóvel, `meta` é base64url, até 128 KiB. Cria a importação ou troca-lhe o cabeçalho. `409 too_many_imports` a partir de 200 |
+| GET | `/imports/:id/parts/:seq` | | `{data}` |
+| PUT | `/imports/:id/parts/:seq` | `{data}` | `204`; base64url, até 700 KiB, até 5000 partes. A mesma parte outra vez substitui a anterior. `413 imports_full` |
+| POST | `/imports/:id/files` | `{media_ids}` | `204`; liga à importação ficheiros já carregados por esta conta, para durarem tanto como ela. `413 imports_full` |
+| DELETE | `/imports/:id` | | `204`; as partes e os ficheiros também são apagados |
+
+Uma importação de outra pessoa, tal como uma que não existe, é `404 import_not_found`.
+
+**Perguntar às outras pessoas.** O pedido é uma mensagem do tipo `import_request`,
+enviada com `POST /chats/:id/messages` e cifrada como as outras. Um a cada 3
+segundos e 20 por hora (`429`); `403` na conversa consigo próprio ou numa ainda não
+aceite. No histórico traz `import_answers: {ours, not_ours, mine?}`. Numa conversa a
+dois responde a outra pessoa. Num grupo respondem apenas os admins (os moderadores
+não), e basta um sim; um admin que importa não envia pedido.
+
+| Método | Caminho | Corpo | Resposta |
+|---|---|---|---|
+| PUT | `/chats/:id/messages/:message_id/import-answer` | `{ours: true \| false}` | `{ours, not_ours, mine}`; responder outra vez substitui a resposta. `403 own_import_request` para quem pediu, `403 import_answer_admins_only` num grupo para quem não é admin |
+| GET | `/import-requests` | | `{requests: [{chat_id, message_id, ours, not_ours}]}`: os próprios pedidos e o estado de cada um |
+
+Todos na conversa recebem o evento WebSocket `import.answered`
+`{message_id, user_id, is_ours, ours, not_ours}`; quem pediu recebe uma notificação
+quando não está ligado.
+
+## Termos de Utilização
+
+`POST /terms/accept` `{version}` regista na conta que aceitou uma versão dos [Termos de Utilização](../security/terms-of-use.md): `204`. A versão é a data em que entrou em vigor (`2026-12-26`). Uma que nunca foi publicada dá `400 unknown_version`. Aceitar a mesma outra vez mantém a primeira data. O registo desaparece com a conta.
+
+A app pede-o antes do registo, por isso envia isto quando já há sessão, e volta a tentar no arranque seguinte se falhar. Nenhuma outra rota recusa alguém por não ter aceitado: o pedido é feito pela app.
+
+**Alterar os termos:** edite `mobile/data/terms/{pt,en}.ts`, ponha a nova data em `TERMS_VERSION` (`mobile/data/terms/model.ts`) e acrescente-a a `versions` em `server/internal/modules/terms/model.go`, corra `bun scripts/terms.mjs` em `mobile/` para escrever as páginas em `docs/`, e publique o servidor antes da app. A app volta a pedir a todas as pessoas no arranque seguinte. Numa correção que não muda nada para ninguém, deixe a data como está.
+
 ## Sons de figurinhas (#462)
 
 Uma figurinha pode ter um som curto. Envia-se como media normal (`audio/*`, até 300 KB, `duration_ms` até 6000) e liga-se:
@@ -420,15 +500,67 @@ Uma jogada enviada viaja como uma mensagem `game` normal, dentro do corpo cifrad
 
 ## Apps ligadas (#337)
 
-Uma pessoa liga uma conta noutro serviço (primeiro o GitHub) e pode deixar bots **verificados** agir com ela. A ligação passa pelo fornecedor de conectores (Composio, com as suas próprias apps OAuth): o servidor guarda só o id da conta no fornecedor, nunca um token. Sem `COMPOSIO_API_KEY` e o `COMPOSIO_AUTH_CONFIG_<TOOLKIT>` de um serviço, esse serviço aparece com `available: false`.
+Uma pessoa liga uma conta noutro serviço, é avisada do que lá acontece e pode deixar bots **verificados** agir com ela. A ligação passa pelo fornecedor de conectores (Composio, com as suas próprias apps OAuth): o servidor guarda só o id da conta no fornecedor, o nome dela lá e do que a pessoa quer ser avisada, nunca um token.
+
+Os serviços são o Google Calendar, o Gmail, o Outlook, o Calendly, o Trello, o Linear, o Notion, o Google Drive, o GitHub, o Slack, o Instagram e o Facebook, no catálogo de `server/internal/modules/integrations/toolkits.go`. Juntar outro para o qual o Composio tenha uma app OAuth é mais uma entrada ali, e o logótipo e os textos na app (`mobile/data/connected-apps.ts`).
+
+**Pôr a funcionar.** `COMPOSIO_API_KEY` chega para ligar contas: ao arrancar, o servidor procura no Composio a configuração de cada serviço e cria as que faltam. `COMPOSIO_AUTH_CONFIG_<TOOLKIT>` escolhe outra. Para haver avisos, põe em `INTEGRATIONS_WEBHOOK_URL` o endereço público deste servidor, `https://…/api/integrations/webhook`: o servidor regista-o no Composio quando o projeto ainda não tem webhook, e vai lá buscar o segredo. Um projeto tem um só webhook, por isso um que aponte para outro sítio fica como está; se esse chegar a este servidor, põe o segredo dele em `COMPOSIO_WEBHOOK_SECRET`. Um serviço sem nada para oferecer (sem webhook não há avisos, e não tem ações para bots) aparece com `available: false`.
 
 | Método | Caminho | Notas |
 |---|---|---|
-| `GET` | `/integrations` | `{toolkits: [{slug, name, available, connection?}]}`. `connection` é `{status, account, connected_at, last_used_at, bots: [{id, username, display_name}]}`, só depois de ativa. |
+| `GET` | `/integrations` | `{toolkits: [{slug, name, group, available, events, connection?}]}`. `group` é `calendar`, `mail`, `tasks`, `files`, `code`, `chat` ou `social`. `connection` é `{status, account, connected_at, last_used_at, bots: [{id, username, display_name}]}`, com `status` `active`, ou `expired` quando é preciso ligar outra vez. `events` é `[{key, on, target?, targets?}]`: `target` é `repo` ou `board` num aviso sobre um deles, e `targets` (`[{id, name}]`) os escolhidos. O Instagram e o Facebook têm também `social`, mais abaixo. |
 | `POST` | `/integrations/:toolkit/link` | `{callback_url?}` → `{url}`, o ecrã de consentimento do fornecedor. O callback tem de ser um dos esquemas da app (`zwosocial://`, `exp+yo://`); senão usa-se o configurado. `409 already_connected`. |
 | `POST` | `/integrations/:toolkit/confirm` | Depois do redirecionamento: o servidor pergunta ao fornecedor se a conta está ativa. `409 connection_pending`, `400 connection_failed`. Devolve o serviço. |
 | `DELETE` | `/integrations/:toolkit` | Revoga no fornecedor e esquece a conta e as permissões. `204`. |
 | `PUT` | `/integrations/:toolkit/bots/:bot` | `{allowed}`; `:bot` é um id ou username. Só bots verificados: `403 bot_not_verified`. |
+| `GET` | `/integrations/:toolkit/targets` | `{targets: [{id, name}]}`: os repositórios ou quadros da conta sobre os quais pode haver avisos, 200 no máximo. |
+| `PUT` | `/integrations/:toolkit/events/:event` | `{on, target?: {id, name}}`, com `target` nos avisos que o têm, um por pedido. `400 target_needed`, `409 too_many_targets` (20 por aviso), `422 action_failed` quando o serviço recusa, por exemplo um repositório que a pessoa não administra. Devolve o serviço. |
+| `POST` | `/integrations/webhook` | Para o Composio, não para a app. `401 bad_signature`. |
+
+#### Instagram e Facebook
+
+As stories, os posts, os reels e o que um canal publica podem ir também para o Instagram e o Facebook da pessoa, e as mensagens que lá lhe escrevem leem-se e respondem-se aqui. O Instagram só o permite a contas Business e Creator, e o Facebook só a Páginas, por isso quem tem mais do que uma escolhe qual.
+
+Publicar precisa de `INTEGRATIONS_WEBHOOK_URL`, porque o Instagram e o Facebook vêm buscar os ficheiros a este servidor, e de `ffmpeg`. Sem isso, `can_share` é `false`.
+
+| Método | Caminho | Notas |
+|---|---|---|
+| `PUT` | `/integrations/:toolkit/settings` | `{page?: {id, name}, auto_stories?, auto_posts?, auto_channels?, inbox?, in_chats?}`, só o que muda. As páginas estão em `/integrations/facebook/targets`. Devolve o serviço, com `social` a ser `{needs_page, page?, auto_stories, auto_posts, auto_channels, inbox, in_chats, inbox_refused, can_share}`. Os `auto_*` começam desligados; são o que a app já traz ligado quando a pessoa vai publicar, e o servidor nunca publica por si. `inbox` começa ligado, e `in_chats` também: diz se as conversas de lá ficam na lista de chats. `400 page_needed`. |
+| `POST` | `/integrations/shares` | `{id, apps, kind, caption?, media_ids?, overlay_id?}` → `202 {shares}`, um por app. `kind` é `story`, `post` ou `reel`. O `id` é feito pela app: pedir duas vezes com o mesmo publica uma. `media_ids` são até 10 ficheiros enviados pela própria pessoa, e `overlay_id` um PNG transparente com os textos e stickers de uma story, posto aqui por cima da foto ou do vídeo. `400 invalid_share`, `429 too_many_shares` (30 a caminho). |
+| `GET` | `/integrations/shares` | `{shares: [{id, app, kind, status, reason?, created_at}]}`: `status` é `queued`, `done` ou `failed`. |
+| `GET` | `/integrations/shared/:token/:file` | Público: onde o Instagram e o Facebook vêm buscar um ficheiro. O token é feito para uma partilha e acaba com ela. |
+| `GET` | `/integrations/inbox` | `{threads: [{id, app, name, last_at, mine, sealed?, kind?, unread, reply_until?, pinned_at?, muted, archived}], unread, apps: [{app, account, refused, in_chats}]}`. `reply_until` é quando acabam as 24 horas para responder: cada mensagem da outra pessoa recomeça-as, e depois de acabarem não vem. `sealed` são as primeiras palavras da última mensagem, fechadas para os telemóveis da pessoa (ver abaixo), e `kind` o que veio com ela, como em `attachment`. |
+| `POST` | `/integrations/inbox/look` | Procura já mensagens novas, e devolve o mesmo. |
+| `GET` | `/integrations/inbox/:thread?older=` | `{thread, messages: [{id, mine, text, at, attachment?, url?, preview?, width?, height?, reply_to?, reactions?}], open, next?, max_bytes, can}`, da mais antiga, pedidas ao serviço de cada vez. `older` pede a página anterior, com o `next` desta. `can` diz o que mais se pode fazer lá:  Marca a conversa como lida aqui, não lá. |
+| `PUT` | `/integrations/inbox/:thread` | `{pinned?, muted?, archived?}`, só o que muda. Devolve a conversa. Uma silenciada continua a contar como por ler, sem push. |
+| `POST` | `/integrations/inbox/:thread/messages` | `{text, media_id?, reply_to?}`, em que `media_id` é uma foto carregada só para isto e `reply_to` uma mensagem de uma conversa do Instagram → `201 {message, thread}`. `409 window_closed` depois das 24 horas, `400 invalid_text`, `422 action_failed`, `502 reply_unknown` quando o serviço não disse se foi enviada: convém ver antes de enviar outra vez. |
+| `POST` | `/integrations/inbox/:thread/reactions` | `{message_id, emoji}`, só no Instagram; com `emoji` vazio, tira-a. `204`. |
+
+- **O que não vai.** `reason` diz porque falhou uma partilha: `needs_photo` (o Instagram não tem posts só de texto), `video_story` (o Facebook não aceita uma pelo Composio), `mixed` (um post do Facebook com fotos e vídeos juntos), `long_video`, `needs_page`, `format`, `gone`, `refused`, `expired` (6 horas sem lá chegar), `disconnected`, e `unknown`, quando o serviço não disse se foi publicado. Um vídeo com mais de 60 segundos passa a várias stories do Instagram. O fim de uma partilha é uma entrada `app_event` na Atividade.
+- **As 24 horas.** Os dois só deixam uma conta responder nas 24 horas a seguir à última mensagem da outra pessoa, e não se começa uma conversa a partir daqui. O servidor confirma antes de pedir, e acredita no serviço quando este recusa.
+- **Mensagens novas.** Nenhum dos dois avisa o Composio, por isso o servidor procura: a cada `INTEGRATIONS_INBOX_EVERY` (5 minutos, se não disseres outra coisa), cinco vezes mais quando alguém está a escrever e um terço quando está tudo calmo. Cada procura é um pedido ao Composio. As novidades chegam por push (`inbox.message`) com a app, a pessoa e `sealed`, nunca o texto à vista, por `inbox.message` com a `thread` no websocket, e por `inbox.changed` quando mudou outra coisa na lista.
+- **O que fica guardado.** Com quem, quando, quantas estão por ler, se está fixada, silenciada ou arquivada, e `sealed`, até 30 dias depois da última mensagem ou até se desligar `inbox`. Mais nada do que foi dito é guardado. Uma foto enviada para lá pode ser pedida durante 15 minutos, com um token só dela, e é apagada uma hora depois.
+- **`sealed`.** O servidor fecha as palavras com as chaves públicas de identidade dos aparelhos da pessoa mal chegam e esquece com que as fechou, por isso nem a base de dados nem quem transporta o push as consegue ler; a app abre-as com a sua chave privada (`server/internal/crypto/seal.go`, `mobile/data/crypto/seal.ts`). Uma conta sem chaves de aparelho não recebe `sealed`. Isto protege o que fica guardado aqui e **não** é encriptação de ponta a ponta: a Meta tem estas conversas, o Composio transporta-as, e elas passam pela memória deste servidor quando ele procura, abre e responde.
+- **No Composio.** Guarda registos dos pedidos que faz, com o que entrou e saiu, a não ser que o projeto tenha Zero Data Retention ligado. Liga-o, onde o plano o tiver, antes de oferecer estas conversas às pessoas.
+
+**Avisos.** Ligar uma conta liga os avisos que são sobre a pessoa; os que são sobre um repositório ou um quadro esperam que se escolha um, e os de um espaço de trabalho inteiro ficam desligados.
+
+| Serviço | Ligados à partida | Para ligar |
+|---|---|---|
+| Google Calendar | `starting_soon` (10 minutos antes), `event_created` | |
+| Gmail, Outlook | `new_message` | |
+| Calendly | `meeting_booked`, `meeting_canceled` (precisa de um plano pago do Calendly) | |
+| Trello | | `assigned`, `new_card`, `comment`, por quadro |
+| Linear | | `issue`, `comment`, das equipas públicas |
+| Notion, Google Drive | `comment` | |
+| GitHub | `assigned` | `pull_request`, `issue`, `commit`, `star`, por repositório |
+| Slack | `direct_message` | |
+
+Cada um fica como `app_event` na atividade da pessoa e gera um push, nunca pelo que ela própria fez. Os que estão por ler, do mesmo tipo e no mesmo sítio, são uma só entrada: `people` conta-os, `preview` é o mais recente, e os pushes seguem o ritmo dos das stories, acima. Um evento do calendário quase a começar fica sempre sozinho. O `url` em `detail` abre-o, só com `https` e num dos domínios do próprio serviço.
+
+Guarda-se uma linha: um título, quem foi, o começo de um comentário do Drive. O corpo de um e-mail e o texto de uma mensagem do Slack passam pelo servidor e são deitados fora, e nunca vão para os registos. Cada entrega é confirmada pela assinatura (HMAC-SHA256, 5 minutos) e contada uma só vez, por muitas que chegue.
+
+`app_expired` diz à pessoa para ligar a conta outra vez ou, com `event`, que só esse aviso parou.
 
 API de bots (`/api/bot/v1`), só para bots verificados:
 

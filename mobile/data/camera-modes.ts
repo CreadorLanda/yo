@@ -175,13 +175,18 @@ export function libraryRequest(
  * The server clamps to 30, and a recorded clip should play for as long as it
  * actually is rather than a guess per mode.
  */
-export function storyDurationSec(kind: 'image' | 'video' | 'audio' | 'text' | 'poll' | 'question', durationMs?: number): number {
+export function storyDurationSec(
+  kind: 'image' | 'video' | 'audio' | 'text' | 'poll' | 'question',
+  durationMs?: number,
+  /** It carries a poll or a question: a still stays long enough to answer. */
+  asks = false,
+): number {
   if (kind === 'video' || kind === 'audio') {
     const sec = Math.ceil((durationMs ?? 0) / 1000);
     const floor = kind === 'audio' ? 5 : 1;
     return Math.min(300, Math.max(floor, sec || (kind === 'audio' ? 5 : 10)));
   }
-  if (kind === 'poll' || kind === 'question') return 8;
+  if (asks || kind === 'poll' || kind === 'question') return 8;
   if (kind === 'text') return 6;
   return 5;
 }

@@ -40,6 +40,7 @@ class Entry {
   }
 }
 mock.module('expo-file-system', () => ({ File: Entry, Directory: Entry, Paths: { cache: 'file:///cache' } }));
+mock.module('@/data/whatsapp/files', () => ({ holdsChatAt: () => false }));
 
 /** O que o ecrã veria. */
 let seen: (() => { id: number; files: Shared['files']; text: string | null; receiving?: boolean } | null) | null = null;
@@ -69,7 +70,7 @@ test('Android: o que abriu a app e o que chega com ela aberta', async () => {
   let shown = 0;
   let failed = 0;
   shared = one('a.jpg');
-  startReceivingShares(() => shown++, () => failed++);
+  startReceivingShares(() => shown++, () => failed++, () => failed++);
   await Bun.sleep(1);
   expect([shown, now()?.files[0].name]).toEqual([1, 'a.jpg']);
 
@@ -97,7 +98,7 @@ test('Android: o que abriu a app e o que chega com ela aberta', async () => {
 test('sem nada partilhado, abrir a app não mostra nada nem diz que falhou', async () => {
   let shown = 0;
   disk.add('file:///cache/shared-in/antigo/0/x.jpg');
-  startReceivingShares(() => shown++, () => shown++);
+  startReceivingShares(() => shown++, () => shown++, () => shown++);
   await Bun.sleep(1);
   expect([shown, now()]).toEqual([0, null]);
   // O que uma partilha anterior deixou é apagado.
@@ -111,7 +112,7 @@ test('iPhone: um ficheiro aberto com a app espera por ela, fora da caixa de entr
     { name: 'conta de luz.pdf', uri: expect.stringContaining('file:///cache/shared-in/'), mimeType: null, size: 42 },
   ] as never);
   expect([...disk].some((f) => f.startsWith('file:///Inbox'))).toBe(false);
-  startReceivingShares(() => shown++, () => {});
+  startReceivingShares(() => shown++, () => {}, () => {});
   await Bun.sleep(1);
   expect(shown).toBe(1);
   // Já estava à espera quando a app abriu: não é apagado com os restos.
@@ -147,7 +148,7 @@ test('depois de enviado é apagado, menos o que um estado ainda está a usar', a
   // Um ficheiro que não é da pasta nunca é apagado.
   deleted.length = 0;
   shared = { files: [{ name: 'x', uri: 'file:///outro/sitio/x', mimeType: null, size: 1 }], text: null };
-  startReceivingShares(() => {}, () => {});
+  startReceivingShares(() => {}, () => {}, () => {});
   await Bun.sleep(1);
   deleted.length = 0;
   finishShare();

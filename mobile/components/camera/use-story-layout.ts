@@ -22,6 +22,7 @@ import {
   type Size,
   type Spot,
   type StoryLayout,
+  withBackdrop,
 } from '@/data/story-layout';
 import { canRender } from '@/data/story-render';
 import type { TrimRange } from '@/data/story-trim';
@@ -75,9 +76,12 @@ export function useStoryLayout(item: CapturedItem | null, screen: Size, more: re
   const [adding, setAdding] = useState(false);
   /** The person has placed something themselves: nothing moves on its own any more. */
   const touched = useRef(false);
+  /** They made it smaller, and a crop of the photo does not undo that. */
+  const keepWhole = useRef(false);
 
   const hasVideo = items.some((it) => it.kind === 'video');
   const visual = items.length > 0;
+  const plain = isPlain(layout, items, canvas);
   useEffect(() => {
     if (!visual) return;
     let alive = true;
@@ -115,7 +119,7 @@ export function useStoryLayout(item: CapturedItem | null, screen: Size, more: re
   const canShrink = !hasVideo || server;
   useEffect(() => {
     if (!only || !measured || touched.current) return;
-    const fit = !!only.source.fromLibrary && canShrink && losesTooMuch(only, canvas);
+    const fit = canShrink && (keepWhole.current || (!!only.source.fromLibrary && losesTooMuch(only, canvas)));
     setLayout((cur) => ({ ...singleLayout(only, canvas, fit), backdrop: cur.backdrop }));
     // The item's size and file are what matter, not each new object.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -152,9 +156,9 @@ export function useStoryLayout(item: CapturedItem | null, screen: Size, more: re
       // Tapped again, the scattered ones go back to where they started.
       spots: template === 'free' ? scatter(items) : cur.spots,
     }));
-  const setBackdrop = (backdrop: string) => change((cur) => ({ ...cur, backdrop }));
+  const setBackdrop = (backdrop: string) => change((cur) => withBackdrop(cur, items, canvas, backdrop));
   const showWhole = (whole: boolean) => {
-    if (only) setSpot(only.key, whole ? fitSpot() : fillSpot(only, canvas));
+    if (only) setSpot(only.key, whole ? fitSpot(only, canvas) : fillSpot(only, canvas));
   };
 
   const put = (next: StoryItem[]) => {
@@ -218,7 +222,10 @@ export function useStoryLayout(item: CapturedItem | null, screen: Size, more: re
     // A cut of the same video has the same shape; a cropped photo has not.
     const same = only.kind === 'video';
     setItems([{ ...only, ...file, range: file.range, tiny: same ? only.tiny : undefined }]);
-    if (!same) touched.current = false;
+    if (!same) {
+      keepWhole.current = (touched.current || keepWhole.current) && !plain;
+      touched.current = false;
+    }
   };
 
   return {
@@ -231,7 +238,7 @@ export function useStoryLayout(item: CapturedItem | null, screen: Size, more: re
     /** Whether anything but filling the screen can be made of these. */
     canShrink,
     /** Fills the screen on its own: published as the file it is. */
-    plain: isPlain(layout, items, canvas),
+    plain,
     durationMs: only ? only.durationMs : layoutDurationMs(items),
     tiny: items[0]?.tiny ?? null,
     adding,

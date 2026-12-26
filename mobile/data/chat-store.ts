@@ -88,6 +88,29 @@ function persist(list: ChatDTO[], isArchived: boolean) {
   saveCachedChats(list, isArchived).catch(() => {});
 }
 
+const PAGE = 200;
+const MAX_PAGES = 10;
+
+/**
+ * Every chat, not only the first page. The server answers fifty when it is not
+ * told how many, and nothing asked for the rest: past that, a conversation was
+ * in no list, and one opened from a notification stayed empty and could not
+ * send, because the app did not know who it was with.
+ */
+async function fetchAll(isArchived: boolean): Promise<ChatDTO[]> {
+  const all = new Map<string, ChatDTO>();
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const list = await listChats({ limit: PAGE, offset: page * PAGE, ...(isArchived ? { archived: true } : {}) });
+    // A chat that moved up between two pages comes twice; the first is newer.
+    for (const c of list) if (!all.has(c.id)) all.set(c.id, c);
+    if (list.length < PAGE) break;
+  }
+  return [...all.values()];
+}
+
+/** An event arrived while a list was on its way: that list may predate it. */
+let stale = false;
+
 /**
  * Fetch the list. Concurrent callers share one request — the screen
  * refreshes on focus and the socket can reconnect at the same moment.
@@ -97,7 +120,7 @@ export async function refreshChats(opts: { archived?: boolean } = {}): Promise<v
   const started = session;
   if (opts.archived) {
     try {
-      const list = await listChats({ archived: true });
+      const list = withReads(await fetchAll(true));
       if (started !== session) return;
       archived = list;
       fetched.archived = true;
@@ -111,7 +134,7 @@ export async function refreshChats(opts: { archived?: boolean } = {}): Promise<v
   if (inFlight) return inFlight;
   inFlight = (async () => {
     try {
-      const list = await listChats();
+      const list = withReads(await fetchAll(false));
       if (started !== session) return;
       chats = list;
       // What arrived while the app was closed: tell the senders. Only chats
@@ -132,6 +155,10 @@ export async function refreshChats(opts: { archived?: boolean } = {}): Promise<v
       loaded = true;
     } finally {
       inFlight = null;
+      if (stale) {
+        stale = false;
+        if (started === session) void refreshChats();
+      }
     }
   })();
   return inFlight;
@@ -156,6 +183,9 @@ export function applyRealtimeEvent(type: string): void {
     case 'group.members.changed':
     // My request was accepted: the row stops being a pending one.
     case 'chat.accepted':
+      // Sharing a request that left before this happened would leave the new
+      // message out of the list until the next one.
+      if (inFlight) stale = true;
       void refreshChats();
       break;
     default:
@@ -183,8 +213,27 @@ export function applyPresence(userId: string, online: boolean, lastSeenAt?: stri
   if (changed) emit();
 }
 
-/** Optimistically clear a chat's unread badge (called when opening it). */
-export function markChatRead(chatId: string): void {
+/**
+ * How far each chat has been read here. A list asked for before a read was
+ * recorded can arrive after it, still counting what was just read, and put the
+ * badge back on a conversation that is open.
+ */
+const readTo = new Map<string, number>();
+
+function withReads(list: ChatDTO[]): ChatDTO[] {
+  return list.map((c) => {
+    const last = c.last_message?.id;
+    return c.unread_count > 0 && last && last <= (readTo.get(c.id) ?? 0) ? { ...c, unread_count: 0 } : c;
+  });
+}
+
+/**
+ * Clear a chat's unread badge at once. `upTo` is the message that was read;
+ * without it, the last one the list knows.
+ */
+export function markChatRead(chatId: string, upTo?: number): void {
+  const known = upTo ?? getCachedChat(chatId)?.last_message?.id ?? 0;
+  readTo.set(chatId, Math.max(readTo.get(chatId) ?? 0, known));
   const i = chats.findIndex((c) => c.id === chatId);
   if (i !== -1 && chats[i].unread_count !== 0) {
     chats[i] = { ...chats[i], unread_count: 0 };
@@ -358,6 +407,7 @@ export function resetChatStore(): void {
   loaded = false;
   inFlight = null;
   previews = new Map();
+  readTo.clear();
   hydration = null;
   fetched = { active: false, archived: false };
   session += 1;

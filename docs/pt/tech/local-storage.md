@@ -140,6 +140,20 @@ CREATE TABLE custom_filters (
   name TEXT NOT NULL,
   chat_ids TEXT NOT NULL                       -- JSON array
 );
+
+-- Conversas importadas do WhatsApp (#771), à parte de `messages`: não têm id no
+-- servidor, e só esta conta as vê.
+CREATE TABLE chat_imports (
+  id         TEXT PRIMARY KEY,
+  chat_id    TEXT,                             -- nulo enquanto fica à parte
+  meta       TEXT NOT NULL,                    -- JSON: pessoas, datas, conversa, pedido
+  state      TEXT NOT NULL,                    -- sending | done | here (sem cópia no servidor)
+  next_part  INTEGER NOT NULL,                 -- onde continua o envio da cópia
+  sent_seq   INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+);
+-- mais `imported_messages` (uma linha cada, por importação e lugar) e `imported_files`
+-- (onde está cada fotografia, áudio ou documento, e a sua chave).
 ```
 
 Migrações em `mobile/db/migrations/*.sql`, aplicadas no primeiro arranque e em cada upgrade.

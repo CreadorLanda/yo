@@ -36,6 +36,7 @@ export function ForwardPicker({
   count,
   note,
   excludeChatId,
+  only,
   onClose,
   onPick,
   onPickMany,
@@ -57,6 +58,8 @@ export function ForwardPicker({
   note?: string;
   /** Hidden from the list — forwarding into the chat you are already in. */
   excludeChatId?: string;
+  /** Just the groups, or just the chats with one person. */
+  only?: 'direct' | 'group';
   onClose: () => void;
   onPick: (chatId: string) => void;
   /**
@@ -112,7 +115,7 @@ export function ForwardPicker({
   // Real chats from the store — forwarding to a fixture went nowhere.
   // Groups are included: they are chats with type 'group'.
   const list = chats
-    .filter((c) => c.id !== excludeChatId)
+    .filter((c) => c.id !== excludeChatId && (!only || (c.type === 'group') === (only === 'group')))
     .map((c) => ({
       id: c.id,
       name: displayChatName(c, t('chats.saved_messages'), 'Chat'),

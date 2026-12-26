@@ -279,6 +279,7 @@ five chats and the story can be ticked together.
   videos, or with the text. Nothing is published before it is confirmed there.
 - **Stickers:** when every file can be one, the list also offers to make
   stickers of them.
+- **A conversation exported from WhatsApp** opens its import instead.
 - A chat request not yet accepted, and a group that does not take that kind of
   message, are shown and cannot be ticked.
 

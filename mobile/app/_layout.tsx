@@ -18,12 +18,14 @@ import { storyRoute } from '@/components/motion/zoom-route';
 import { TAP_AWAY } from '@/components/ui/keyboard-away';
 import { BelowOfflineBanner, OfflineBanner } from '@/components/ui/offline-banner';
 import { refreshBackupIfDue } from '@/data/key-backup-store';
+import { IntroHost } from '@/components/intro/intro-host';
 import { BadgeSheetHost } from '@/components/ui/badge-sheet-host';
 import { DialogHost } from '@/components/ui/dialog-host';
 import { IncomingCallHost } from '@/components/ui/incoming-call';
 import { LiveInviteHost } from '@/components/ui/live-invite';
 import { PlayNoticeHost } from '@/components/play/play-notice';
 import { AppLockGate } from '@/components/ui/app-lock-gate';
+import { TermsGate } from '@/components/terms/terms-gate';
 import { ScreenPrivacy } from '@/components/ui/screen-privacy';
 import { AnimatedSplash } from '@/components/ui/splash';
 import {
@@ -43,6 +45,7 @@ import { useStartedUnlocked } from '@/data/phone-lock';
 import { officialLinkRoute, routeForUrl } from '@/data/official-link-route';
 import { installCallTeardownGuard } from '@/data/call-teardown';
 import { ensureKeysPublished } from '@/data/crypto';
+import { runImports, syncImports } from '@/data/imports-store';
 import { startReceivingShares } from '@/data/incoming-share';
 import { resumeLiveShares } from '@/data/live-location';
 import { setRingCanceller, setVoipEnder } from '@/data/incoming-call';
@@ -51,8 +54,10 @@ import { cancelIncomingCallRing, ensureIncomingCallChannel } from '@/modules/inc
 import { dismissVoipRinging, endVoipCall } from '@/modules/voip-calls';
 import { ensureOutboxRunning } from '@/data/outbox';
 import { registerPushWithServer } from '@/data/push';
+import { bootstrapTerms, recordTerms } from '@/data/terms-store';
 import { bootstrapThemes } from '@/data/theme-store';
 import { setOfficialLinkHandler, warmUpBrowser } from '@/data/browser';
+import { useTermsGate } from '@/hooks/use-terms-gate';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
@@ -93,6 +98,8 @@ export default function RootLayout() {
 
 function App() {
   const { colors: palette, isDark } = useTheme();
+  // Nothing in the app is reached before the terms are accepted.
+  const terms = useTermsGate();
   // Restore the persisted session before the first navigation. We always
   // render the Stack (so the navigator is mounted and router.replace works),
   // but cover it with a splash backstop until boot resolves — this hides the
@@ -140,6 +147,7 @@ function App() {
       startReceivingShares(
         () => void whenAppEntered(() => router.navigate('/share')),
         () => appAlert(t('share_in.nothing_title'), t('share_in.nothing_body')),
+        () => void whenAppEntered(() => router.push('/whatsapp-import')),
       ),
     [],
   );
@@ -151,7 +159,7 @@ function App() {
     // first frame is drawn in the default palette and then visibly flips to
     // the one the person actually chose. It never rejects — a theme that
     // cannot be read falls back to the default inside the store.
-    Promise.all([bootstrapAuth(), bootstrapThemes(), bootstrapAppLock()])
+    Promise.all([bootstrapAuth(), bootstrapThemes(), bootstrapAppLock(), bootstrapTerms()])
       .then(([user]) => {
         if (!mounted) return;
         // The galleries of a dev build need no session, and are opened by address.
@@ -175,12 +183,16 @@ function App() {
           registerPushWithServer().catch(() => {});
           // Generate / publish Signal-style pre-key material for E2EE.
           ensureKeysPublished().catch(() => {});
+          // The terms accepted on this phone, if the account does not have them yet.
+          void recordTerms(user.id);
           // Resume any message queued offline before the app was closed,
           // and again on every foreground — not just on reopening the one
           // chat that queued it.
           ensureOutboxRunning();
           // A share that was running when the app was closed carries on, if it still may.
           void resumeLiveShares();
+          // What was imported on another phone, and what is still to be sent.
+          void syncImports();
         } else {
           // Send signed-out users to onboarding explicitly rather than
           // relying on the anchor to resolve "/". A standalone build opens
@@ -229,6 +241,7 @@ function App() {
         noteForegrounded();
         // Keep the PIN key backup current; does nothing when it is fresh.
         void refreshBackupIfDue();
+        void runImports();
       } else noteBackgrounded();
     });
     return () => sub.remove();
@@ -265,7 +278,7 @@ function App() {
           </BelowOfflineBanner>
           {/* Its own provider so the insets are measured from below the bar:
               screens would otherwise add the status bar a second time. */}
-          <SafeAreaProvider style={{ flex: 1 }}>
+          <SafeAreaProvider style={{ flex: 1 }} aria-hidden={terms}>
           <Stack
             screenOptions={{
               contentStyle: { backgroundColor: palette.background },
@@ -310,12 +323,17 @@ function App() {
             <Stack.Screen name="bot-link/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="live-link/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="settings" options={{ headerShown: false }} />
+            <Stack.Screen name="terms" options={{ headerShown: false }} />
+            <Stack.Screen name="notify-only" options={{ headerShown: false }} />
             {/* Each draws its own header with a back button. Unregistered, they
                 also got the default one: "(tabs)" and the raw route name, and
                 two back arrows (#653). */}
             <Stack.Screen name="story-collabs" options={{ headerShown: false }} />
             <Stack.Screen name="account-pin" options={{ headerShown: false }} />
+            <Stack.Screen name="change-phone" options={{ headerShown: false }} />
             <Stack.Screen name="key-backup" options={{ headerShown: false }} />
+            <Stack.Screen name="whatsapp-import/index" options={{ headerShown: false }} />
+            <Stack.Screen name="whatsapp-import/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="sessions" options={{ headerShown: false }} />
             <Stack.Screen name="blocked" options={{ headerShown: false }} />
             <Stack.Screen name="share" options={{ headerShown: false, animation: 'slide_from_bottom' }} />
@@ -390,7 +408,11 @@ function App() {
             <Stack.Screen name="bots/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="bots/add" options={{ headerShown: false }} />
             <Stack.Screen name="bots/audit" options={{ headerShown: false }} />
+            <Stack.Screen name="inbox/index" options={{ headerShown: false }} />
+            <Stack.Screen name="inbox/[id]" options={{ headerShown: false }} />
+            <Stack.Screen name="notification-choices" options={{ headerShown: false }} />
             <Stack.Screen name="connections/index" options={{ headerShown: false }} />
+            <Stack.Screen name="connections/[app]" options={{ headerShown: false }} />
             <Stack.Screen name="connections/callback" options={{ headerShown: false }} />
             <Stack.Screen name="dev/bot-components" options={{ headerShown: false }} />
             <Stack.Screen name="dev/games" options={{ headerShown: false }} />
@@ -408,6 +430,8 @@ function App() {
           {/* A live goes on in a small window over the rest of the app. Under the
               lock and the splash, which cover everything. */}
           <LiveHost />
+          {/* Under the lock, which opens first, and under the splash. */}
+          {terms ? <TermsGate /> : null}
           {/*
             Covers the app until boot resolves, and says so while it does.
             `booted` starts the exit; `splashGone` removes the cover once the
@@ -428,19 +452,29 @@ function App() {
           <AppToast />
           {/* A message from another chat while the app is open, and the mini
               chat it opens over the current screen (#656). */}
-          <InAppMessageBanner />
-          <MiniChatHost />
+          {terms ? null : (
+            <>
+              <InAppMessageBanner />
+              <MiniChatHost />
+            </>
+          )}
           {/* One dialog host for the whole app — see data/dialog-store. */}
           <DialogHost />
           {/* What a verification badge means, from a tap on any badge. */}
           <BadgeSheetHost />
+          {/* The welcome, and what is new. */}
+          <IntroHost />
           {/*
             The ringing screen. Mounted here for the same reason as the dialog
             host: a call arrives while whatever screen happens to be on top.
           */}
           <IncomingCallHost />
-          <LiveInviteHost />
-          <PlayNoticeHost />
+          {terms ? null : (
+            <>
+              <LiveInviteHost />
+              <PlayNoticeHost />
+            </>
+          )}
         </View>
         <StatusBar style={isDark ? 'light' : 'dark'} />
       </ThemeProvider>

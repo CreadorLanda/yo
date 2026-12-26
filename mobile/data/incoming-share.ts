@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 
 import { onShared, takeShared, type Shared, type SharedFile } from '@/modules/shared-files';
 
+import { importWaits, setIncomingImport, takeSharedExport } from './incoming-imports';
 import { fileNameOf } from './incoming-sticker-files';
 
 /**
@@ -86,8 +87,12 @@ export function finishShare(keepFiles = false): void {
 
 let stop: (() => void) | null = null;
 
-/** Take what is shared with the app from now on, and what it was opened with. */
-export function startReceivingShares(open: () => void, failed: () => void): () => void {
+/**
+ * Take what is shared with the app from now on, and what it was opened with.
+ * A conversation exported from WhatsApp is not for somebody else: it goes to
+ * the import screen (#771).
+ */
+export function startReceivingShares(open: () => void, failed: () => void, importing: () => void): () => void {
   show = open;
   const take = async (told: boolean) => {
     if (told) {
@@ -95,7 +100,11 @@ export function startReceivingShares(open: () => void, failed: () => void): () =
       open();
     }
     const shared = await takeShared();
-    if (shared && (shared.files.length > 0 || shared.text?.trim())) {
+    if (shared && takeSharedExport(shared.files)) {
+      // The screen that asks where to is open already: it gives way to the other.
+      set(null);
+      if (!told) importing();
+    } else if (shared && (shared.files.length > 0 || shared.text?.trim())) {
       set({ ...shared, id: ++count });
       if (!told) open();
     } else if (told) {
@@ -111,6 +120,7 @@ export function startReceivingShares(open: () => void, failed: () => void): () =
   };
   // An iPhone opened by a file has it here already.
   if (waiting) open();
+  else if (importWaits()) importing();
   else {
     // What an earlier run left behind, before the new files go in its place.
     try {
@@ -126,4 +136,5 @@ export function startReceivingShares(open: () => void, failed: () => void): () =
 /** What waited was for the account that is gone. */
 export function resetIncomingShare(): void {
   finishShare();
+  setIncomingImport(null);
 }

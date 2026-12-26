@@ -20,8 +20,14 @@ test('the chat composer keeps the native edit menu and long-press', async () => 
 
 test('story text and sticker fields stand their gestures down while typed in', async () => {
   const src = await Bun.file('components/camera/story-composer.tsx').text();
-  expect(src).toContain('enabled={!captionEditing}');
-  expect(src).toContain('onFocus={() => setCaptionEditing(true)}');
+  // The words are written in a field with no gesture around it, and moved as
+  // plain text: a field takes the drag for itself on Android.
+  const [placed, editor] = (await Bun.file('components/camera/story-words.tsx').text()).split('export function WordsEditor');
+  expect(editor).toContain('<TextInput');
+  expect(editor).not.toContain('GestureDetector');
+  expect(placed).toContain('<GestureDetector');
+  expect(placed).not.toContain('<TextInput');
+  expect(src).toContain('{!writing && (caption');
   expect(src).toContain('drag.enabled(!fieldEditing)');
   // Every sticker field reports its focus to the sticker it sits in.
   // (poll question, question, @mention, poll option).

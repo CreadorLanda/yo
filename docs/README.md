@@ -31,6 +31,7 @@
 
 ### Security
 - [E2E Encryption](./security/encryption.md)
+- [Terms of Use](./security/terms-of-use.md)
 - [Privacy Policy](./security/privacy-policy.md)
 - [Best Practices](./security/best-practices.md)
 - [Audit & Compliance](./security/audit.md)

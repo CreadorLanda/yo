@@ -109,6 +109,42 @@ test('ping-pong replay A→B→A→B no mesmo n é sempre rejeitado', async () =
   await expect(bot.decrypt('ana-id', envelopeA)).rejects.toBeInstanceOf(DecryptError);
 });
 
+test('a chave do grupo abre depois de muitas mensagens diretas da mesma pessoa', async () => {
+  const server = new FakeServer();
+  const ana = await party(server, 'ana-id', 'ana');
+  const bot = await party(server, 'bot-id', 'helper_bot');
+  const members = [
+    { user_id: 'ana-id', username: 'ana' },
+    { user_id: 'bot-id', username: 'helper_bot' },
+  ];
+  const g = await ana.encryptForGroup('g1', 'grupo', 1, members);
+  for (let i = 0; i < 80; i += 1) {
+    expect(await bot.decrypt('ana-id', await ana.encrypt('bot-id', `m${i}`, 'helper_bot'))).toBe(`m${i}`);
+  }
+  expect(await bot.decryptGroup('g1', g)).toBe('grupo');
+});
+
+test('quem recomeça a sessão é lido, por muito que se tenha falado antes', async () => {
+  const server = new FakeServer();
+  const store = new MemoryStore();
+  const ana = new E2EE(store, 'ana-id', server.keyServer('ana', 'ana-id'));
+  await ana.publishKeys();
+  const bot = await party(server, 'bot-id', 'helper_bot');
+  let late = '';
+  for (let i = 0; i < 80; i += 1) {
+    late = await ana.encrypt('bot-id', `m${i}`, 'helper_bot');
+    if (i < 79) await bot.decrypt('ana-id', late);
+  }
+  // The same identity, with the session gone: counters start at zero again.
+  await store.delete('session:bot-id');
+  const again = await ana.encrypt('bot-id', 'de novo', 'helper_bot');
+  expect(await bot.decrypt('ana-id', again)).toBe('de novo');
+  expect(await bot.decrypt('ana-id', late)).toBe('m79');
+  const next = await ana.encrypt('bot-id', 'e mais');
+  expect(await bot.decrypt('ana-id', next)).toBe('e mais');
+  await expect(bot.decrypt('ana-id', again)).rejects.toBeInstanceOf(DecryptError);
+});
+
 test('webhook com corpo acima de 1 MiB é rejeitado', async () => {
   const handler = webhookHandler('secret', async () => {});
   const huge = 'x'.repeat(MAX_WEBHOOK_BODY_BYTES + 8);
