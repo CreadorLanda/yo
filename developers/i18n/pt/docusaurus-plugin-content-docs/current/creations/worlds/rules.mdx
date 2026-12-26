@@ -1,0 +1,135 @@
+---
+description: 'O código de um mundo 3D: o que alguém fez, o que acontece então, nomes e etiquetas, pontos, palavras, sons, botões e personagens.'
+title: Regras em poucas linhas
+---
+
+# Regras em poucas linhas
+
+Um mundo funciona sem código: [o que as coisas fazem](doing.mdx) está no ficheiro dele. O código é para o que mais nenhum mundo tem, e é sempre a mesma frase: **quando alguém faz isto, acontece aquilo**.
+
+Vai em `src/main.ts`, que o `zwo new` já escreveu:
+
+{/* with everywhere: import type { World } from '@zwosocial/world'; declare const world: World; */}
+
+```ts title="src/main.ts" project="coins"
+import { open } from '@zwosocial/world';
+import ilha from './ilha.world.json';
+
+const world = await open(ilha, { together: true });
+
+world.on('take', 'moeda', (who) => who.say(`${who.get('moedas')}`));
+```
+
+A última linha lê-se: quando alguém **apanha** (`take`) uma coisa com a etiqueta `moeda`, essa pessoa diz quantas moedas tem. Guarda o ficheiro, e os telemóveis do Studio mudam.
+
+## De que coisa é que se fala
+
+A segunda palavra de `on` diz que coisas são. Pode ser:
+
+- **um nome.** Clica numa coisa no editor e escreve em **Chama-se**. Uma coisa, um nome: `tambor`.
+- **uma etiqueta.** Em **Etiquetas**, para muitas coisas ao mesmo tempo: as moedas da ilha têm `moeda`.
+- **uma peça.** `'tree.palm'` são todas as palmeiras. O nome de cada peça está [na lista delas](../reference/world.md#pieces).
+
+Se não a puseres, é sobre tudo: `world.on('take', (who, coisa) => …)`.
+
+## Um tambor que põe as pessoas a dançar
+
+Clica no tambor que está ao pé da fogueira, e chama-lhe `tambor`. No ficheiro fica esta linha:
+
+```json title="src/ilha.world.json" project="drum"
+{ "id": "keot", "piece": "drum", "name": "tambor", "at": [9, 1.53, -26.2], "turn": 30 }
+```
+
+```ts title="src/main.ts" project="drum" called="Ilha do tambor"
+import { open } from '@zwosocial/world';
+import ilha from './ilha.world.json';
+
+const world = await open(ilha, { together: true });
+
+world.on('press', 'tambor', (who, tambor) => {
+  tambor.shake();
+  world.sound('hit', { at: tambor });
+  who.play('dance');
+  who.add('batidas');
+});
+
+world.points('batidas', { words: { pt: 'batidas', en: 'beats' } });
+```
+
+Como o código está à escuta de `press`, aparece um botão ao lado do polegar de quem lá chega perto. Toda a gente vê a dança e ouve o tambor. Não escreveste nada sobre telemóveis nem redes, e não há nada para escrever.
+
+## O que pode acontecer
+
+| | É quando alguém |
+|---|---|
+| `touch` | lhe toca, ou a pisa |
+| `take` | a apanha: uma moeda, uma estrela, uma chave |
+| `press` | carrega no botão ao lado dela |
+| `enter`, `exit` | entra num sítio, e sai dele |
+| `finish`, `check` | chega à meta, ou a um lugar a que se volta |
+| `land` | cai de um salto |
+| `out`, `back` | sai da ronda, e volta a ela |
+| `join`, `leave` | chega ao mundo, e vai-se embora |
+
+## O que podes fazer então
+
+```ts
+world.on('enter', 'gruta', (who, gruta) => {
+  who.push([0, 12, 0]);                       // atira-a para cima, a 12 metros por segundo
+  who.add('estrelas', 1);                     // pontos dela, que toda a gente vê
+  who.say('Oh');                              // palavras por cima da cabeça
+  who.tell('Encontraste a gruta');            // palavras no ecrã, só para ela
+  who.put('praia');                           // leva-a para a coisa chamada praia
+  who.play('cheer');                          // também wave, clap, laugh, cry, bow, sleep, throw, kick
+  gruta.color('sun');                         // ou hide(), show(), shake(), go([0, 5, 0], 2)
+  world.title('A gruta abriu');               // palavras grandes, para toda a gente
+  world.puff('confetti', who);                // uma explosão de alguma coisa
+  world.sky({ look: 'night' });               // outra hora do dia
+});
+```
+
+Os sons do kit não precisam de ficheiro: `coin`, `bounce`, `jump`, `land`, `splash`, `door`, `click`, `win`, `lose`, `pop`, `hit`, `whoosh`, `tick`, `go`, `check`, `step`. Um teu vai em `public/`, e chama-se pelo nome: `world.sound('cabra.mp3')`.
+
+Todas as palavras que se leem podem estar em duas línguas, `{ pt: '…', en: '…' }`, e cada pessoa vê as da sua.
+
+## Sozinho, de tantos em tantos segundos
+
+```ts
+// De dez em dez segundos cai uma prenda do céu, por cima do meio da ilha.
+world.each(10, () => {
+  const [x, z] = [Math.random() * 20 - 10, Math.random() * 20 - 10];
+  if (world.all('prenda').length < 8) world.spawn({ piece: 'gift', at: [x, 25, z], tags: ['prenda'], still: false });
+});
+
+world.on('touch', 'prenda', (who, prenda) => {
+  prenda.drop();
+  who.add('prendas');
+});
+```
+
+O `world.each` corre num só telemóvel, e o que faz vê-se em todos. `still: false` faz uma coisa cair e rolar. `drop()` tira-a do mundo: sem isso, e sem o 8, a ilha enchia-se.
+
+## Uma personagem
+
+```ts
+const vo = world.bot({ name: 'Avó Rosa', at: [9, 1.6, -22], look: { hair: 3 } });
+
+vo.on('near', (who) => vo.face(who));
+vo.on('press', async (who) => {
+  vo.say(`${who.name}, traz-me dez moedas.`);
+  if (who.get('moedas') >= 10) {
+    vo.play('cheer');
+    await vo.go('tambor', { run: true });
+  }
+});
+```
+
+Uma personagem dá a volta ao que tiver no caminho. O que ela sabe é o que o teu código diz: ninguém lhe escreve, e ela não inventa nada.
+
+## Quando não funciona
+
+- **Não acontece nada quando lhe toco.** Vê se o nome no código é o que está no cartão, letra a letra. A consola do Studio, ao lado dos telemóveis, diz o que partiu e em que linha.
+- **Acontece uma vez por cada pessoa.** O que está fora de `on` e de `each` corre em todos os telemóveis. Um `spawn` aí faz oito prendas para oito pessoas. Põe-no dentro de `world.each`, ou usa `world.add` para o que está sempre lá.
+- **`Cannot find name`.** Falta uma letra, ou um `}`. O editor de código sublinha-o antes de guardares.
+
+**A seguir:** [um jogo com rondas, e amigos lá dentro](rounds.mdx).

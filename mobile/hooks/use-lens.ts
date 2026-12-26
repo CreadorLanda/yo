@@ -3,15 +3,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { holdOpen } from '@/data/creations/updates';
 import { engineFell } from '@/data/lens/engine';
 import { BARE, isBare, placed, type Wear } from '@/data/lens/look';
+import type { Trial } from '@/data/lens/ledger';
 import { tryOn } from '@/data/lens/trying';
-import { madeNow, ready, type Made } from '@/data/lens/wardrobe';
+import { CannotWear, madeNow, nameOf, ready, type Made } from '@/data/lens/wardrobe';
 import { showToast } from '@/data/toast-store';
 import { useStableCallback } from '@/hooks/use-stable-callback';
+import { FINE_MS } from '@/hooks/use-trial';
 import { t } from '@/i18n';
 import type { Engine, Lens } from '@/modules/zwo-lens';
 
-/** Worn this long, a filter is not one that closes the app. */
-const FINE_MS = 2500;
+/** Why one that was chosen is not on, for whoever chose it. */
+export const whyNot = (e: unknown): string => t(e instanceof CannotWear && e.why === 'closed' ? 'lens.closed_app' : 'lens.cannot');
 
 /**
  * A lens of our module that wears what somebody chose. When the filter has to
@@ -46,7 +48,10 @@ export function useLens(engine: Engine | null, wear: Wear, turnedOff: (said: str
           // Nothing was on: what is wrong is not for the person to hear of.
           return isBare(now.current) ? undefined : say(t('lens.cannot'));
         case 'hot':
-          return showToast(t('lens.hot'), 'info', 3600);
+          // On a smaller picture first. It comes off only if that was not enough.
+          return isBare(now.current) ? undefined : showToast(t('lens.hot'), 'info', 3600);
+        case 'burning':
+          return say(t('lens.too_hot'));
         case 'broken':
           engineFell();
           return setTurn((n) => n + 1);
@@ -72,7 +77,7 @@ function useWorn(lens: Lens | null, wear: Wear, cannot: (said: string) => void):
   useEffect(() => {
     if (!lens) return;
     let wanted = true;
-    let fine: (() => void) | null = null;
+    let trial: Trial | null = null;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const put = (made: Made | null) => {
       if (!wanted) return;
@@ -81,8 +86,8 @@ function useWorn(lens: Lens | null, wear: Wear, cannot: (said: string) => void):
       if (had?.lens === lens && had.made === made) return;
       // One of ours was tried by us. One of somebody else is written down first.
       if (made?.look.by) {
-        fine = tryOn(nameOf(made));
-        timer = setTimeout(fine, FINE_MS);
+        trial = tryOn(nameOf(made.look));
+        timer = setTimeout(trial.fine, FINE_MS);
       }
       lens.wear(made?.text ?? '', made ? [...made.files] : [], made ? placed(made.controls, controls) : []);
     };
@@ -91,16 +96,16 @@ function useWorn(lens: Lens | null, wear: Wear, cannot: (said: string) => void):
       const now = madeNow(id);
       if (now) put(now);
       else {
-        ready(id).then(put, () => {
-          if (wanted) cannot(t('lens.cannot'));
+        ready(id).then(put, (e) => {
+          if (wanted) cannot(whyNot(e));
         });
       }
     }
     return () => {
       wanted = false;
       if (timer) clearTimeout(timer);
-      // It was taken off by hand, which nobody can do in an app that closed.
-      fine?.();
+      // Taken off by hand, which nobody can do in an app that closed. It says nothing of how it would have gone on.
+      trial?.over();
     };
     // The controls go by themselves, below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -115,8 +120,6 @@ function useWorn(lens: Lens | null, wear: Wear, cannot: (said: string) => void):
     if (lens) lens.seed = seed;
   }, [lens, seed]);
 }
-
-export const nameOf = (made: Made): string => `${made.look.id}@${made.look.version}`;
 
 /** What is chosen, made ready: what its controls are, and what an editor draws and writes. Null while it is not, and when there is none. */
 export function useMade(wear: Wear): Made | null {

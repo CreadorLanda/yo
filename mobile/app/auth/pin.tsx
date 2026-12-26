@@ -120,11 +120,11 @@ export default function AccountPinSetupScreen() {
         subtitle={t('account_pin.skip_warning')}
       />
 
-      {/* On a short screen the pad is taller than what is left, and "Not now" has to be reached all the same. */}
+      {/* On a short screen the pad is taller than what is left. "Not now" is under it, always in sight. */}
       <ScrollView contentContainerStyle={styles.body} alwaysBounceVertical={false} keyboardShouldPersistTaps="handled">
         {statusChecked ? (
           <PinCreateFlow
-            title={t('account_pin.create_title')}
+            title=""
             subtitle={t('account_pin.create_subtitle')}
             onSubmit={handleCreate}
             busy={busy}
@@ -134,19 +134,18 @@ export default function AccountPinSetupScreen() {
             {t('account_pin.status_loading')}
           </Text>
         )}
-
-        <Pressable
-          onPress={goNext}
-          disabled={busy}
-          style={({ pressed }) => [styles.skip, pressed && { opacity: 0.6 }]}
-          accessibilityRole="button"
-          accessibilityLabel={t('account_pin.skip_now')}
-        >
-          <Text style={[styles.skipText, { color: colors.textSecondary }]}>
-            {t('account_pin.skip_now')}
-          </Text>
-        </Pressable>
       </ScrollView>
+      <Pressable
+        onPress={goNext}
+        disabled={busy}
+        style={({ pressed }) => [styles.skip, pressed && { opacity: 0.6 }]}
+        accessibilityRole="button"
+        accessibilityLabel={t('account_pin.skip_now')}
+      >
+        <Text style={[styles.skipText, { color: colors.textSecondary }]}>
+          {t('account_pin.skip_now')}
+        </Text>
+      </Pressable>
     </SafeAreaView>
   );
 }

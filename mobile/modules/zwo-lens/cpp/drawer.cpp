@@ -10,21 +10,29 @@ Drawer::Drawer(std::unique_ptr<Engine> engine, std::shared_ptr<Worn> worn, float
     : engine_(std::move(engine)), worn_(std::move(worn)), measured_(budget > 0), gauge_(budget > 0 ? budget : 1) {}
 
 std::array<int, 2> Drawer::sizeOf(int width, int height) const {
-  const float scale = measured_ ? gauge_.scale() : 1;
+  const float scale = !measured_ ? 1 : heat_ > 0 ? std::min(gauge_.scale(), Gauge::kScales.back()) : gauge_.scale();
   const auto even = [&](int v) { return std::max(2, static_cast<int>(std::lround(static_cast<float>(v) * scale / 2)) * 2); };
   return {even(width), even(height)};
+}
+
+void Drawer::meet(const Wear &wear) {
+  if (wear.recipes[0] != last_) {
+    last_ = wear.recipes[0];
+    gauge_.again();
+    toldOfHeat_ = false;
+  }
+  if (!measured_ || heat_ < 2) toldOfHeat_ = false;
+  else if (last_ && !std::exchange(toldOfHeat_, true)) worn_->say("burning", "");
 }
 
 Wear Drawer::dressed(float time, bool bare) {
   Wear wear = worn_->now();
   wear.time = time;
-  if (wear.recipes[0] != last_) {
-    last_ = wear.recipes[0];
-    gauge_.again();
-  }
-  if (bare || (measured_ && gauge_.off())) wear.recipes = {nullptr, nullptr};
+  meet(wear);
+  if (bare || rests()) wear.recipes = {nullptr, nullptr};
   std::string why;
-  if (!engine_->dress(wear, why)) worn_->say("bad", why);
+  bad_ = !engine_->dress(wear, why);
+  if (bad_ && !why.empty()) worn_->say("bad", why);
   return wear;
 }
 
@@ -39,7 +47,10 @@ void Drawer::measure() {
 }
 
 bool Drawer::paint(const Frame &frame, float time, bool bare) {
-  const bool done = engine_->paint(frame, dressed(time, bare));
+  const Wear wear = dressed(time, bare);
+  // What is seen goes on without it. What is written would be taken for one that has it.
+  if (bad_ && !measured_) return false;
+  const bool done = engine_->paint(frame, wear);
   measure();
   return done;
 }
@@ -50,11 +61,15 @@ bool Drawer::paintHeld(int width, int height, float time, bool bare) {
   return done;
 }
 
-bool Drawer::save(const std::string &path, int quality) { return engine_->save(path, quality, dressed(0, false)); }
+bool Drawer::save(const std::string &path, int quality) {
+  const Wear wear = dressed(0, false);
+  return !bad_ && engine_->save(path, quality, wear);
+}
 
-bool Drawer::idle() const {
+bool Drawer::idle() {
   const Wear wear = worn_->now();
-  return (!wear.recipes[0] || (measured_ && gauge_.off())) && wear.split == 0;
+  meet(wear);
+  return rests() || (!wear.recipes[0] && wear.split == 0);
 }
 
 bool Drawer::prepareOne() {

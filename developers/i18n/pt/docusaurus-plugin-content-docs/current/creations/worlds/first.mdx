@@ -1,0 +1,65 @@
+---
+description: 'Do nada a um jogo 3D teu no telemóvel, com amigos lá dentro: um comando, uma ilha, e as tuas mãos.'
+title: O teu primeiro mundo 3D
+---
+
+# O teu primeiro mundo 3D
+
+No fim desta página há uma ilha tua no teu telemóvel, e os teus amigos correm nela contigo. Não precisas de saber nada: a ilha já funciona, e tu mudas-la com o rato.
+
+<Shot name="world-first" alt="O Studio com a ilha vista de cima: um monte no meio, árvores, uma praia e o mar à volta. À esquerda há uma prateleira com peças, e em baixo o botão Jogar." />
+
+## 1. O que precisas
+
+- **Um computador** com Windows, macOS ou Linux, e com Chrome ou Edge. Pode ser lento.
+- **Node 20 ou mais novo.** Está em [nodejs.org](https://nodejs.org). Se o computador é da escola e não te deixa instalar, escolhe lá a versão que é uma pasta comprimida, e usa-a de onde a abriste.
+- **O Zwo no teu telemóvel**, para o último passo.
+
+## 2. Um comando
+
+Abre o terminal (no Windows chama-se Terminal ou PowerShell) e escreve:
+
+```sh
+npx zwo new minha-ilha
+```
+
+Da primeira vez pergunta se pode descarregar o `zwo`: responde `y`. Faz uma pasta chamada `minha-ilha`, traz o que o jogo precisa, e abre **o Studio**: dois telemóveis no teu ecrã, com a ilha nos dois. Clica num deles e corre com **W A S D**. A barra de espaço salta. No outro telemóvel vês essa pessoa a correr.
+
+Noutro dia, voltas a ela assim:
+
+```sh
+cd minha-ilha
+npx zwo dev
+```
+
+## 3. Muda-a com as mãos
+
+Ao cimo do Studio, carrega em **Mundo**.
+
+1. À esquerda está a prateleira. Clica em **Mola**, e depois num sítio da relva. **Esc** larga-a.
+2. Clica na mola que puseste. Abre-se um cartão que diz: *Atira quem a pisa 6 m para cima*. Clica no **6**, escreve **12**, e carrega em Enter.
+3. Carrega em **Jogar**. Cais na ilha, no sítio para onde olhavas. Corre até à tua mola.
+
+<Shot name="world-card" alt="A mola vista de perto, escolhida, com setas para a mover. O cartão ao lado diz: Atira quem a pisa 12 m para cima. Por cima da mola, uma linha verde mostra até onde se chega." />
+
+**Esc** traz-te de volta. Tudo se guarda enquanto fazes, e **Ctrl Z** desfaz a última coisa.
+
+Se alguma coisa se estragou e não sabes o quê, vai carregando em **Ctrl Z**. Se perdeste a ilha de vista, carrega em **Home**.
+
+## 4. No teu telemóvel
+
+1. No Zwo, no telemóvel, abre **Definições**, e depois **Criar para o Zwo**. Da primeira vez pergunta-te que nome tens como criador.
+2. No Studio, carrega em **No meu telemóvel**. Aparece um código. Aponta-lhe a câmara do telemóvel, e diz que sim.
+
+A ilha abre no teu telemóvel. Deixa-a aberta e muda alguma coisa no computador: muda lá também.
+
+## 5. Com amigos
+
+No telemóvel, convida-os de dentro do jogo, como em qualquer outro: vêm de uma conversa, e caem na mesma praia. Enquanto o jogo é só teu, quem o pode abrir são as pessoas que escolheste como testadores. [Como as convidar](../testers.mdx).
+
+## Para onde ir agora
+
+- [Construir com as mãos](editor.mdx): moldar uma montanha, pintar um caminho, pôr de noite.
+- [O que as coisas fazem](doing.mdx): portas, chaves, portais, plataformas que se mexem, sem escrever nada.
+- [Regras em poucas linhas](rules.mdx): quando queres uma coisa que mais nenhum jogo tem.
+- [Enviá-la a toda a gente](../publishing.mdx).

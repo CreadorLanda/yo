@@ -3,6 +3,7 @@
 #import <ImageIO/ImageIO.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
+#import "ZwoLensWriter.h"
 #include "pixels.hpp"
 #include "../cpp/worn.hpp"
 
@@ -60,12 +61,19 @@ CGSize ZwoLensBake(NSString *path, ZwoLensDress *dress, NSString *to, NSInteger 
     return CGSizeZero;
   }
   [dress on:lens];
-  const auto size = pixels->drawer().engine().hold(path.fileSystemRepresentation, kBakedLong);
-  if (size[0] == 0 || !pixels->drawer().save(to.fileSystemRepresentation, static_cast<int>(quality))) return CGSizeZero;
-  return CGSizeMake(size[0], size[1]);
+  auto *drawer = &pixels->drawer();
+  __block std::array<int, 2> size{0, 0};
+  // A phone gives back black pictures to whoever draws while the app is away, and this one is sent.
+  const BOOL done = ZwoLensWhileHere(^{
+    size = drawer->engine().hold(path.fileSystemRepresentation, kBakedLong);
+    return static_cast<BOOL>(size[0] > 0 && drawer->save(to.fileSystemRepresentation, static_cast<int>(quality)));
+  });
+  if (done) return CGSizeMake(size[0], size[1]);
+  if (said && size[0] > 0) *said = @"the photo was not written with its filter";
+  return CGSizeZero;
 }
 
-NSString *ZwoLensTry(void) {
+static NSString *tryOut(void) {
   using namespace zwo::lens;
   const auto lens = once();
   const auto pixels = Pixels::make(lens, 0);
@@ -115,5 +123,14 @@ NSString *ZwoLensTry(void) {
   CVPixelBufferRelease(in);
   CVPixelBufferRelease(out);
   CVPixelBufferPoolRelease(pool);
+  return said;
+}
+
+NSString *ZwoLensTry(void) {
+  __block NSString *said = @"the app was away";
+  ZwoLensWhileHere(^{
+    said = tryOut();
+    return YES;
+  });
   return said;
 }

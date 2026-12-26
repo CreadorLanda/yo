@@ -137,3 +137,19 @@ test('the line of a place in a text that somebody wrote by hand', () => {
   expect(lineOf(text, ['nowhere', 3])).toBe(1);
   for (const bad of ['', '{', '{"a"', '[[[', '{"a":}', '"']) expect(lineOf(bad, ['a', 0])).toBeGreaterThanOrEqual(1);
 });
+
+/** Thirty-two pictures, each as large as one may be, weigh half a megabyte in the package and half a gigabyte on the phone. */
+test('all the pictures together are held to what the memory of a phone can take', () => {
+  const images = (n: number) => Object.fromEntries(['a', 'b', 'c', 'd'].map((k, i) => [k, `${n * 4 + i}.webp`]));
+  const looks = `${['a', 'b', 'c', 'd'].map((k) => `uniform shader ${k};`).join('\n')}\nuniform shader image;\nhalf4 main(float2 at) { return image.eval(at) + a.eval(at) + b.eval(at) + c.eval(at) + d.eval(at); }`;
+  const said = (steps: number, side: number) => {
+    const text = JSON.stringify({ format: 'zwo.filter', version: 1, steps: Array.from({ length: steps }, (_, n) => ({ shader: 'a.sksl', images: images(n) })) });
+    const { findings } = checkFilter({ files: { has: () => true, text: (p) => (p === 'filter.json' ? text : looks), sizeOf: () => ({ width: side, height: side }) }, compile });
+    return findings.filter((f) => f.rule === 'filter.picture').map((f) => f.message.en);
+  };
+  expect(said(8, 2048)).toEqual(['The pictures of the filter have 134.3 million points, and the most is 16.']);
+  expect(said(8, 700)).toEqual([]);
+  // One that is used twice is one picture.
+  const twice = JSON.stringify({ format: 'zwo.filter', version: 1, steps: Array.from({ length: 6 }, () => ({ picture: 'one.webp' })) });
+  expect(checkFilter({ files: { has: () => true, text: () => twice, sizeOf: () => ({ width: 2048, height: 2048 }) }, compile }).findings).toEqual([]);
+});

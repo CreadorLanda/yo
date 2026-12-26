@@ -51,10 +51,11 @@
   padding: 0;
   list-style: none;
 }
-.more li {
+.more li,
+.more li + li {
   margin: 0;
 }
-.more a {
+.more li a {
   position: relative;
   display: block;
   padding: 0.22rem 0.75rem;
@@ -65,7 +66,7 @@
   font-weight: 550;
   text-decoration: none;
 }
-.more a:hover {
+.more li a:hover {
   background: var(--tint);
   color: var(--ifm-color-primary);
 }

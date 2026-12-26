@@ -13,21 +13,21 @@ npx zwo new mod-message
 
 Put this in `src/main.tsx`:
 
-```tsx title="src/main.tsx" project="invite"
+```tsx title="src/main.tsx" project="invite" called="Invites"
 import { chat, messages } from '@zwosocial/mod/chat';
-import { effects, Icon, Row, Text, View } from '@zwosocial/mod/ui';
+import { effects, Icon, Name, Row, Text, View } from '@zwosocial/mod/ui';
 
 /** What travels inside the message. */
 type Invite = { what: string };
 
 messages.defineType<Invite>('invite', {
   // How it looks, for whoever has the mod.
-  render: ({ data, from }) => (
+  render: ({ data, from, mine }) => (
     <Row style={{ gap: 12 }}>
       <Icon name="restaurant" size={28} color="primary" />
       <View style={{ flex: 1 }}>
         <Text weight="bold">{data.what}</Text>
-        <Text kind="caption">From {from.name}</Text>
+        <Text kind="caption">{mine ? 'You invited everybody' : <><Name of={from} /> invites you</>}</Text>
       </View>
     </Row>
   ),
@@ -53,10 +53,7 @@ It asks for two things, and says so in `public/zwo-mod.json`:
 
 Save, and write `/invite funge on Saturday` on one of the phones of the Studio.
 
-<Phones>
-  <Phone name="invite" alt="A chat with a message that has an icon, the words “funge on Saturday” in bold and “From Yara” under them. Below it says “via” and the name of the mod.">With the mod</Phone>
-  <Phone name="invite-words" alt="The same chat on a phone that does not have the mod: the message is plain words, “You are invited: funge on Saturday”, and beside the name of the mod there is a link to install it.">Without it</Phone>
-</Phones>
+<Phone name="invite" alt="A chat with a message that has an icon, the words “Funge on Saturday” in bold and “Yara invites you” under them. Below it says “via Invites”.">Whoever does not have the mod reads “You are invited: Funge on Saturday”, and beside its name there is “Install”</Phone>
 
 ## What each part is
 
@@ -87,6 +84,10 @@ messages.defineType<{ stars: number }>('rate', {
 ```
 
 If `render` throws, the message shows its words, and the console says where.
+
+## Whose name
+
+`<Name of={from} />` writes the name of somebody, by itself or inside a `Text`. The app writes it, so it is right even when your mod may not know who they are: `from.name` is empty until the person says yes to `chat.context`. If all you want is to show a name, use `Name`, and ask for nothing.
 
 ## When you change it later
 

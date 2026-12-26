@@ -21,7 +21,7 @@ function Taken({ name, alt, wide }: Picture & { wide: number }) {
   const { i18n } = useDocusaurusContext();
   const at = useBaseUrl(`/img/creations/${name}.${i18n.currentLocale}`);
   const size = sizes[name as Name] as readonly [number, number] | undefined;
-  if (!size) throw new Error(`There is no picture "${name}". Add it to scripts/pictures.config.ts and run "bun run pictures".`);
+  if (!size) throw new Error(`There is no picture "${name}". Add it to scripts/pictures.mods.ts or pictures.studio.ts and run "bun run pictures".`);
   return <ThemedImage sources={{ light: `${at}.light.webp`, dark: `${at}.dark.webp` }} alt={alt} width={wide} height={Math.round((wide * size[1]) / size[0])} loading="lazy" decoding="async" />;
 }
 

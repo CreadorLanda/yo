@@ -193,7 +193,7 @@ onMessage((m) => {
   return null;
 });
 
-/** What the app tells of what happened in the chat. Not for creators. */
+/** What the app tells of what happened in the chat. @internal */
 export const heard: Record<string, (e: never) => unknown> = {
   command: ({ name, chat: c, text, options }: { name: string; chat: ChatNow; text: string; options: CommandEvent['options'] }) => commands.get(name)?.run({ chat: of(c), text, options }),
   button: ({ id, chat: c }: { id: string; chat: ChatNow }) => buttons.get(id)?.({ chat: of(c) }),
@@ -209,8 +209,10 @@ export const heard: Record<string, (e: never) => unknown> = {
     tell('composed', id, typeof got === 'string' ? got : null);
   },
 };
+/** @internal */
 export function moved(was: ChatNow | null, now: ChatNow | null): void {
   if (was && was.id !== now?.id) for (const f of ears.close) safely(() => f(of(was)));
   if (now && was?.id !== now.id) for (const f of ears.open) safely(() => f(of(now)));
 }
+/** @internal */
 export { listen };

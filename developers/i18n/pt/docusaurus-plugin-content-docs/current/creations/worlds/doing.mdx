@@ -1,0 +1,89 @@
+---
+description: 'Plataformas, molas, moedas, portas, botões, portais, lugares a que se volta e a meta: o que cada coisa pode fazer sem código, e como se juntam várias.'
+title: O que as coisas fazem
+---
+
+# O que as coisas fazem
+
+Escolhe uma coisa no editor, e carrega em **Fazer mais** no cartão dela. Cada escolha fica uma frase com números lá dentro: *Vai 3 m para cima em 3 s e volta*. Clica num número para escreveres outro, ou arrasta-o. Não há nada para programar.
+
+<Shot name="world-more" alt="A lista que se abre com Fazer mais: Vai e vem, Roda, Balança, Atira para cima, Apanha-se, Volta-se aqui, É a meta e outras." />
+
+## Tudo o que há
+
+| No cartão | No ficheiro | |
+|---|---|---|
+| Vai e vem | `move` | Uma plataforma, um elevador. Quem está em cima vai com ela |
+| Roda | `spin` | Como um pião, uma roda ou um rolo |
+| Balança | `swing` | Como um sino |
+| Atira para cima | `bounce` | À altura que disseres, até 40 m |
+| Apanha-se | `take` | Dá pontos, e volta passado um tempo ou nunca |
+| Volta-se aqui | `check` | Quem cai do mundo, ou toca numa coisa que magoa, volta ao último por onde passou |
+| É a meta | `finish` | Quem aqui chega, chegou |
+| Cai quando a pisam | `crumble` | Primeiro treme, e depois volta |
+| Aparece e desaparece | `blink` | Está lá, e depois não está |
+| Abre | `opens` | Quando alguém chega perto, quando carregam num botão, ou quando alguém tem que chegue de alguma coisa |
+| É um botão | `button` | Para pisar, ou para carregar |
+| Leva a outro lado | `send` | Um portal para outro |
+| Diz alguma coisa | `says` | A quem chega perto |
+| Magoa | `hurt` | De volta ao último lugar, ou fora da ronda |
+| Empurra | `push` | Um tapete, um vento |
+| Escorrega | `slip` | Gelo, lama |
+| Dá para sentar, para trepar, conduz-se | `sits`, `climbs`, `rides` | Um banco, uma escada, um carro, um barco, uma asa |
+| Faz um som | `sound` | Um ficheiro teu, na pasta `public` |
+
+Muitas peças já fazem alguma coisa quando as pões: uma moeda apanha-se, uma escada trepa-se, um carro conduz-se.
+
+## Quatro coisas para construir
+
+Faz-as com as mãos, no editor. Por baixo de cada uma está o que fica no ficheiro, se quiseres comparar.
+
+### Uma porta que custa cinco moedas
+
+Põe uma **Porta de correr**. No cartão, troca *alguém chega perto* por **alguém tem**, e escreve 5 e `moedas`, que é o que as moedas da ilha dão.
+
+```json
+{ "piece": "door.slide", "at": [2, 4, 0], "does": { "opens": { "by": [0, 3, 0], "when": { "moedas": 5 }, "stays": 3 } } }
+```
+
+Experimenta com quatro moedas, e depois com cinco.
+
+### Um botão e a sua porta
+
+Põe uma **Porta de correr** e um **Botão no chão**. No cartão do botão, escolhe que porta é que ele abre.
+
+```json
+{ "piece": "door.slide", "name": "portão", "at": [6, 4, 0], "does": { "opens": { "by": [0, 3, 0], "when": "button", "stays": 4 } } },
+{ "piece": "button.floor", "at": [6, 4, 5], "does": { "button": { "for": "portão" } } }
+```
+
+Quatro segundos não é muito. Fica um jogo para dois: um fica no botão, e o outro passa.
+
+### Uma ponte que não espera
+
+Três **Nuvens** em fila, à distância de um salto umas das outras, cada uma com **Cai quando a pisam**.
+
+```json
+{ "piece": "pad.cloud", "at": [0, 8, 0], "does": { "crumble": { "after": 0.7, "back": 4 } } },
+{ "piece": "pad.cloud", "at": [0, 8, 5], "does": { "crumble": { "after": 0.7, "back": 4 } } },
+{ "piece": "pad.cloud", "at": [0, 8, 10], "does": { "crumble": { "after": 0.7, "back": 4 } } }
+```
+
+### Dois portais
+
+Põe dois **Portais**. No cartão de cada um, escolhe o outro.
+
+```json
+{ "piece": "portal", "name": "praia", "at": [-10, 1.5, -20], "does": { "send": { "to": "céu" } } },
+{ "piece": "portal", "name": "céu", "at": [10.5, 18.8, 30], "does": { "send": { "to": "praia" } } }
+```
+
+## Um percurso que dá gosto jogar
+
+- **Põe um lugar a que se volta depois de cada parte difícil.** Ninguém gosta de fazer outra vez a metade fácil. O número no cartão é a ordem dele: quem já passou pelo lugar 3 não volta ao lugar 2.
+- **Diz o que faz voltar atrás.** Numa ilha ninguém cai do mundo: aterra na relva, ou nada. Se uma queda tem de custar alguma coisa, começa com um lugar **No céu**, ou põe por baixo da parte difícil uma coisa que **Magoa**. Com *Vê-se, e passa-se através dela*, pode estar no chão como lava.
+- **Ensina cada coisa onde não se cai**, e só depois a põe por cima do mar.
+- **Joga-o no telemóvel** antes de o fazeres mais difícil. O que é fácil com um teclado não o é com o polegar.
+- **Pede a alguém que jogue, e não digas nada.** Onde parar é onde falta alguma coisa.
+
+**A seguir:** [regras em poucas linhas](rules.mdx), para o que não está nesta lista.

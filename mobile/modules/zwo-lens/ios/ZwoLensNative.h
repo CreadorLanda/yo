@@ -54,7 +54,8 @@ NS_SWIFT_SENDABLE
 /** What is there is put on the layer again, as after a change of its size. */
 - (void)putAgain;
 
-- (void)recordTo:(NSURL *)url bitRate:(NSInteger)bitRate sound:(BOOL)sound then:(void (^)(NSError *_Nullable))then;
+/** `ended`: only of a video that ends by itself, with the reason and with the file, if there is one (ZwoLensFilm.h). The error of `then` has a code of ZwoLensWriter.h. */
+- (void)recordTo:(NSURL *)url bitRate:(NSInteger)bitRate sound:(BOOL)sound ended:(void (^)(NSString *why, ZwoLensWritten *_Nullable written))ended then:(void (^)(NSError *_Nullable))then;
 - (void)stopRecording:(void (^)(ZwoLensWritten *_Nullable, NSError *_Nullable))then;
 /** A small still of what is seen, as it is without a filter. */
 - (void)stillTo:(NSURL *)url width:(NSInteger)width height:(NSInteger)height then:(void (^)(BOOL done))then;

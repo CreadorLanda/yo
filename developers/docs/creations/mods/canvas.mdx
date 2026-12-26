@@ -1,0 +1,156 @@
+---
+description: 'A small game inside a chat with Canvas: drawing many times a second, the finger, pictures and sounds, and what keeps it smooth.'
+title: A game with Canvas
+---
+
+# A game with Canvas
+
+`Canvas` is the drawing of the web that everybody knows (`fillRect`, `arc`, `drawImage`…), done by the graphics card of the phone. It is for small games: cards, a board, something that falls. For a world of its own, make [a web game](../games/sdk.mdx).
+
+```sh
+npx zwo new mod-game
+```
+
+A whole game: mangoes fall, a finger moves the basket, and it ends when one gets to the ground.
+
+```tsx title="src/main.tsx" project="mangoes" called="Mangoes"
+import { chat, type Chat } from '@zwosocial/mod/chat';
+import { Canvas } from '@zwosocial/mod/game';
+import { Button, close, haptic, t, Text, useRef, useState, View } from '@zwosocial/mod/ui';
+
+const TITLE = { pt: 'Mangas', en: 'Mangoes' };
+type Mango = { x: number; y: number; speed: number };
+const fresh = () => ({ basket: 180, mangoes: [] as Mango[], next: 0, caught: 0 });
+
+function Game({ into }: { into: Chat }) {
+  // What moves lives here, and not in useState: it changes sixty times a second.
+  const game = useRef(fresh());
+  const [round, setRound] = useState(0);
+  const [over, setOver] = useState(false);
+  const { caught } = game.current;
+
+  const again = () => {
+    game.current = fresh();
+    setOver(false);
+    setRound(round + 1);
+  };
+  const send = async () => {
+    await into.send(t({ pt: `Apanhei ${caught} mangas. E tu?`, en: `I caught ${caught} mangoes. And you?` }));
+    close();
+  };
+
+  return (
+    <View style={{ flex: 1 }}>
+      <Canvas
+        key={round}
+        paused={over}
+        label={t(TITLE)}
+        style={{ flex: 1 }}
+        onTouch={({ x }) => { game.current.basket = x; }}
+        onFrame={(c, { dt, time, width, height }) => {
+          const g = game.current;
+          const ground = height - 70;
+
+          // One more, sooner and faster as it goes on.
+          if (!over && time > g.next) {
+            g.mangoes.push({ x: 30 + Math.random() * (width - 60), y: -20, speed: 150 + time * 5 });
+            g.next = time + Math.max(0.35, 1.1 - time / 50);
+          }
+          if (!over) g.mangoes = g.mangoes.filter((m) => {
+            m.y += m.speed * dt;
+            if (m.y > ground && Math.abs(m.x - g.basket) < 48) {
+              g.caught++;
+              haptic();
+              return false;
+            }
+            if (m.y > height) setOver(true);
+            return true;
+          });
+
+          for (const m of g.mangoes) {
+            c.fillStyle = '#F2A33A';
+            c.beginPath();
+            c.ellipse(m.x, m.y, 13, 17, 0.4, 0, Math.PI * 2);
+            c.fill();
+            c.fillStyle = '#3E8E4F';
+            c.beginPath();
+            c.ellipse(m.x + 8, m.y - 18, 8, 3.5, -0.6, 0, Math.PI * 2);
+            c.fill();
+          }
+          c.fillStyle = 'primary';
+          c.beginPath();
+          c.roundRect(g.basket - 44, ground, 88, 34, 14);
+          c.fill();
+          c.fillStyle = 'text';
+          c.font = 'bold 40px sans-serif';
+          c.textAlign = 'center';
+          c.fillText(String(g.caught), width / 2, 60);
+        }}
+      />
+      {over ? (
+        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 20, gap: 12, background: 'background' }}>
+          <Text kind="title" align="center">{t({ pt: `${caught} mangas`, en: `${caught} mangoes` })}</Text>
+          <Button kind="main" icon="send" label={t({ pt: 'Enviar para a conversa', en: 'Send to the chat' })} onPress={send} />
+          <Button label={t({ pt: 'Outra vez', en: 'Again' })} onPress={again} />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+chat.composer.addButton({
+  icon: 'basket',
+  label: TITLE,
+  onPress: ({ chat: here }) => here.openScreen(() => <Game into={here} />, { title: t(TITLE) }),
+});
+```
+
+```json title="public/zwo-mod.json" project="mangoes"
+"category": "games",
+"permissions": ["message.send"]
+```
+
+<Phone name="mangoes" alt="A page with the title “Mangoes”: three orange mangoes with a green leaf are falling, a violet basket waits at the bottom, and the number of the ones that were caught is on top." />
+
+## What `onFrame` gets
+
+| | |
+|---|---|
+| `c` | What you draw on. It begins empty in each frame, so draw everything each time |
+| `dt` | Seconds since the frame before. Move things by `speed * dt`, and they go at the same pace on a slow phone and on a fast one |
+| `time` | Seconds since the first one |
+| `width`, `height` | The room that there is, in points. It is another one on each phone |
+
+Colours are the ones of the theme (`'primary'`, `'text/20'`), `#rrggbb` or `rgba(…)`. The letters are the app's: of `font`, only the size and the weight count. `setShadow` gives a soft shadow. There are gradients, clipping, and the blends that small games use. [All of it is in the reference](../reference/mod.md#context2d).
+
+## The finger
+
+`onTouch` gets `kind` (`down`, `move`, `up` or `cancel`), where it is in the same points as the drawing, and `id`, which is 0 for the first finger, 1 for the second.
+
+## Pictures and sounds
+
+```tsx
+import { Canvas, image, sound } from '@zwosocial/mod/game';
+
+const kite = image('kite.webp');
+const pluck = sound('pluck.m4a');
+
+const Kite = () => (
+  <Canvas
+    style={{ width: '100%', aspectRatio: 1 }}
+    onFrame={(c, { time, width }) => c.drawImage(kite, width / 2 - 40, 60 + Math.sin(time * 2) * 20, 80, 80)}
+    onTouch={({ kind }) => { if (kind === 'down') pluck.play({ rate: 0.9 + Math.random() * 0.2 }); }}
+  />
+);
+```
+
+They go in `public/resources/`, with `"resources": "resources/"` in `zwo-mod.json`. Load them once, outside of the component. Use M4A or MP3 for sounds: an iPhone does not play OGG.
+
+## To keep it smooth
+
+- **Stand still when nothing moves.** `paused` stops the drawing and spares the battery. A board needs it: set it to false when a piece moves, and back when it is there. While it is paused, it is drawn once more each time that the component is: that is why the game above looks at `over` before it moves anything.
+- **Draw pictures, not many small pieces.** A drawing has up to 131,072 numbers and 20,000 letters. The console says when the end of one was left out.
+- **You have 120 ms for a frame, and should use less than 8.** The Studio shows how long each one takes, and on a cheap phone it is five times as much as on your computer.
+- **Do not count on every frame.** A phone that is busy skips some, and `dt` says how much time went by.
+
+**Next:** [make it one game for the whole chat](shared.mdx), or [effects, sounds and what the phone does](phone.mdx).

@@ -203,7 +203,7 @@ internal class Export(private val context: Context, private val of: ExportOf, pr
       t.setDefaultBufferSize(about.raw.width, about.raw.height)
       t.setOnFrameAvailableListener({ landed.release() }, Handler(ears.looper))
       surface = Surface(t)
-      out = gl.surfaceOn(writer.surface)
+      out = gl.surfaceOnEncoder(writer.surface)
       return out != null
     }
 

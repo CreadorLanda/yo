@@ -48,7 +48,7 @@ const app = (esbuild) => ({
     build.onResolve({ filter: /.*/ }, async ({ path: at, resolveDir, kind, pluginData }) => {
       if (pluginData === 'done' || kind === 'entry-point') return;
       if (STANDS_IN[at]) return { path: STANDS_IN[at] };
-      if (at === 'react-native') at = 'react-native-web';
+      if (at === 'react-native') return { path: shim('letters.tsx') };
       if (at.startsWith('@/')) return again(`./${at.slice(2)}`, mobile);
       if (at.startsWith('.') || at.startsWith('/')) return;
       // Always the same copy of each package, whoever asks: two of React do not know each other.

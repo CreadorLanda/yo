@@ -12,7 +12,7 @@ const { permissions } = JSON.parse(readFileSync('public/zwo-mod.json', 'utf8'));
 /** What in a program shows that it needs each permission. */
 const NEEDS = {
   'profile.basic': /\bme\?*\.name\b/,
-  'chat.context': /\.members\b/,
+  'chat.context': /\bmembers\b/,
   'message.send': /\.send\(|chat\.shared\(/,
   'message.selected': /actions\.add\(/,
   'message.compose': /composer\.transform\(/,
