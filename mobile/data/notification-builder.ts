@@ -87,6 +87,8 @@ export type MessageNotice = {
   senderId?: string;
   /** The group's name, for a group message. */
   groupTitle?: string;
+  /** Written on Instagram or Facebook (#337): `chatId` is the conversation there. */
+  app?: string;
 };
 
 /**

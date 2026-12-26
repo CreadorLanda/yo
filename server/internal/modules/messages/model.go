@@ -258,6 +258,18 @@ type Receipt struct {
 	DeliveredTo int `json:"delivered_to,omitempty"`
 	ReadBy      int `json:"read_by,omitempty"`
 	Recipients  int `json:"recipients,omitempty"`
+	// Earlier are the messages before this one that the same read covers.
+	// In one event, not one each: a long backlog would fill the socket's
+	// buffer and close it.
+	Earlier []ReceiptState `json:"earlier,omitempty"`
+}
+
+// ReceiptState is where one message stands, the counts only in a group.
+type ReceiptState struct {
+	MessageID   int64 `json:"message_id"`
+	DeliveredTo int   `json:"delivered_to,omitempty"`
+	ReadBy      int   `json:"read_by,omitempty"`
+	Recipients  int   `json:"recipients,omitempty"`
 }
 
 type Reaction struct {

@@ -57,6 +57,8 @@ export type ViewerItem = {
   mime?: string;
   /** Only to be looked at: it is not a message anyone could answer. */
   lookOnly?: boolean;
+  /** Kept somewhere else, and shown from its own address: Meta's, for Instagram and Facebook. */
+  elsewhere?: boolean;
 };
 
 /** What a photo is called when it is looked for on its page. */
@@ -72,6 +74,7 @@ export function MediaViewer({
   items: ViewerItem[];
   startIndex: number;
   onClose: () => void;
+  /** Without them there is no button for it. */
   onReply?: (id: string) => void;
   onForward?: (id: string) => void;
 }) {
@@ -202,18 +205,20 @@ export function MediaViewer({
               ) : null}
             </View>
 
-            {current.lookOnly ? null : (
-              <View style={[styles.footer, { paddingBottom: insets.bottom + Spacing.md }]}>
-                <Pressable onPress={() => stage.close(() => onReply?.(current.id))} style={styles.action}>
+            <View style={[styles.footer, { paddingBottom: insets.bottom + Spacing.md }]}>
+              {onReply && !current.lookOnly ? (
+                <Pressable onPress={() => stage.close(() => onReply(current.id))} style={styles.action}>
                   <Ionicons name="arrow-undo-outline" size={22} color="#fff" />
                   <Text style={styles.actionLabel}>{t('chat.reply')}</Text>
                 </Pressable>
-                <Pressable onPress={() => stage.close(() => onForward?.(current.id))} style={styles.action}>
+              ) : null}
+              {onForward && !current.lookOnly ? (
+                <Pressable onPress={() => stage.close(() => onForward(current.id))} style={styles.action}>
                   <Ionicons name="arrow-redo-outline" size={22} color="#fff" />
                   <Text style={styles.actionLabel}>{t('chat.forward')}</Text>
                 </Pressable>
-              </View>
-            )}
+              ) : null}
+            </View>
           </Animated.View>
         ) : null}
 
@@ -269,7 +274,7 @@ function Page({
   // be handed to <Image>/<VideoView> as a URL — resolve to a local file.
   const cache = useCacheState(mediaIdFromURL(item.uri) ?? undefined);
   const onPhone = /^(file|blob):/.test(item.uri) ? item.uri : null;
-  const localUri = cache.status === 'ready' ? cache.uri : onPhone;
+  const localUri = item.elsewhere ? item.uri : cache.status === 'ready' ? cache.uri : onPhone;
 
   useEffect(() => {
     const id = mediaIdFromURL(item.uri);

@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 
 import {
   addPostComment as apiAddComment,
@@ -294,6 +294,13 @@ export function useFollowedCount(): number {
   return useSyncExternalStore(subscribe, () => followed.size);
 }
 
+/** The channels this account hears from: those it follows, and its own. */
+export function useMyChannels(): ManagedChannel[] {
+  const all = useSyncExternalStore(subscribe, () => channels);
+  const mine = useSyncExternalStore(subscribe, () => followed);
+  return useMemo(() => all.filter((c) => mine.has(c.id) || c.isOwned), [all, mine]);
+}
+
 // ── Channels ────────────────────────────────────────────────────────────────
 
 export function useChannels(): ManagedChannel[] {
@@ -493,63 +500,10 @@ export async function publishChannelPost(
   return mapped;
 }
 
-export function addChannelPost(
-  channelId: string,
-  textOrInput: string | AddPostInput,
-): ChannelPost | undefined {
-  const channel = channels.find((c) => c.id === channelId);
-  if (!channel || !canPublish(channel)) return undefined;
-
-  const input: AddPostInput =
-    typeof textOrInput === 'string' ? { text: textOrInput } : textOrInput;
-
-  const post: ChannelPost = {
-    id: `p_${Date.now().toString(36)}`,
-    text: input.text.trim(),
-    timestamp: 'now',
-    views: 1,
-    reactions: [],
-    comments: [],
-    type: input.type ?? (input.mediaUri ? 'image' : 'text'),
-    mediaUri: input.mediaUri,
-    gameKind: input.gameKind,
-    gamePayload: input.gamePayload,
-  };
-
-  channels = channels.map((c) =>
-    c.id === channelId ? { ...c, posts: [post, ...c.posts] } : c,
-  );
+/** Out of the channel, here only. */
+export function takeOutPost(channelId: string, postId: string): void {
+  channels = channels.map((c) => (c.id === channelId ? { ...c, posts: c.posts.filter((p) => p.id !== postId) } : c));
   emit();
-
-  if (isUUID(channelId)) {
-    // Prefer relative media path for the API when given a full URL.
-    let mediaUrl = post.mediaUri;
-    if (mediaUrl?.includes('/api/media/')) {
-      const idx = mediaUrl.indexOf('/api/media/');
-      mediaUrl = mediaUrl.slice(idx);
-    }
-    apiCreatePost(channelId, {
-      text: post.text,
-      post_type: post.type,
-      media_url: mediaUrl,
-      game_payload: post.gamePayload,
-    })
-      .then((dto) => {
-        const mapped = mapPostDTO(dto);
-        channels = channels.map((c) => {
-          if (c.id !== channelId) return c;
-          return {
-            ...c,
-            // The realtime echo of this post can land first; keep one copy.
-            posts: [mapped, ...c.posts.filter((p) => p.id !== post.id && p.id !== mapped.id)],
-          };
-        });
-        emit();
-      })
-      .catch(() => {});
-  }
-
-  return post;
 }
 
 /** Optimistic reaction replacement; persists for UUID posts. */
@@ -623,7 +577,8 @@ export async function loadPostComments(
   }
 }
 
-function updateStorePost(
+/** Change a post, here only. */
+export function updateStorePost(
   channelId: string,
   postId: string,
   update: (post: ChannelPost) => ChannelPost,

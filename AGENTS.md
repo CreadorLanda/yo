@@ -29,6 +29,8 @@ Copy `server/.env.example` to `.env` first.
 
 TypeScript is `strict` with the `@/*` path alias, linted by `eslint-config-expo`. Go is formatted with `gofmt -s`. Wrap errors (`fmt.Errorf("...: %w", err)`) and expose package sentinels (`ErrInvalidCode`) that controllers map to HTTP. Every service and repository method takes `context.Context` first. JSON is `snake_case`, Go identifiers `CamelCase`, times UTC/RFC 3339.
 
+Text people read (app locales, notifications, link pages, official bots) is formal. In Portuguese, address the reader in the third person (*o seu*, *toque*, *escolha*), never as *tu*; prefer gender-neutral wording and avoid slang. In English, avoid contractions.
+
 ## Testing Guidelines
 
 Go tests are `*_test.go` beside the code, mostly `service_test.go` per module. The three integration tests in `internal/modules/messages` self-skip unless `TEST_POSTGRES_URL` is exported — run `make docker-up-local` and set it, or a green `make test` is hiding them. Mobile tests are in `mobile/__tests__`; run them with `bun scripts/test.mjs` (add a name to choose files), not `bun test`: each file needs its own process.

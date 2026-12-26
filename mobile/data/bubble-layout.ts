@@ -79,6 +79,8 @@ export type MetaParts = {
   tick?: boolean;
   /** The mark of the app it was brought from. */
   imported?: boolean;
+  /** How many saw it, on a channel post. */
+  views?: string;
 };
 
 /** Width of the time row, erring wide: too short a gap would cover a word. */
@@ -90,6 +92,7 @@ export function metaWidth(p: MetaParts, size: number): number {
   if (p.starred) w += size + 3;
   if (p.tick) w += size + 6;
   if (p.imported) w += size + 5;
+  if (p.views) w += text(p.views) + size + 7;
   return w;
 }
 
@@ -135,7 +138,12 @@ const MEDIA_MIN = 132;
  * older version does not say its size, and stays square rather than jumping
  * once it loads. `room` is what the screen leaves for it, on a narrow one.
  */
-export function mediaBox(width?: number, height?: number, room = MEDIA_W): { width: number; height: number } {
+export function mediaBox(width?: number, height?: number, room = MEDIA_W, wide = false): { width: number; height: number } {
+  // From side to side, whatever its shape: a tall one shows its middle.
+  if (wide) {
+    const ratio = width && height && width > 0 && height > 0 ? height / width : 1;
+    return { width: room, height: Math.round(room * Math.min(1.25, Math.max(0.5, ratio))) };
+  }
   const full = Math.min(MEDIA_W, room);
   if (!width || !height || width <= 0 || height <= 0) return { width: full, height: full };
   const ratio = height / width;

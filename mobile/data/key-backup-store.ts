@@ -1,5 +1,6 @@
 import nacl from 'tweetnacl';
 
+import { withAccountPin } from '@/data/account-pin-gate';
 import { ApiError } from '@/data/api/client';
 import {
   deleteKeyBackup,
@@ -95,25 +96,31 @@ export async function uploadBackup(): Promise<void> {
   await setSecret(localKey(), JSON.stringify({ ...local, uploadedAt: new Date().toISOString() }));
 }
 
-/** Make (or replace) the backup under a new PIN. */
-export async function setUpBackup(pin: string): Promise<void> {
+/**
+ * Make (or replace) the backup under a new PIN. Replacing one asks for the
+ * account PIN; false when the person gave up there and nothing was changed.
+ */
+export async function setUpBackup(pin: string): Promise<boolean> {
   // Make sure there is something to back up before asking the server.
   await ensureKeysPublished();
   const salt = nacl.randomBytes(16);
   const writeToken = nacl.randomBytes(32);
   const { authKey, pinKey } = await stretchPin(pin, salt, DEFAULT_KDF);
-  const res = await setupKeyBackup({
+  const request = {
     salt: bytesToB64url(salt),
     kdf: DEFAULT_KDF,
     auth_key: bytesToB64url(authKey),
     write_token: bytesToB64url(writeToken),
-  });
-  const key = sealingKey(pinKey, b64urlToBytes(res.server_key));
+  };
+  const res = await withAccountPin((accountPin) => setupKeyBackup(request, accountPin));
+  if (!res) return false;
+  const key = sealingKey(pinKey, b64urlToBytes(res.value.server_key));
   await setSecret(
     localKey(),
     JSON.stringify({ sealKey: bytesToB64url(key), writeToken: bytesToB64url(writeToken) } satisfies Local),
   );
   await uploadBackup();
+  return true;
 }
 
 export type RestoreResult =
@@ -166,10 +173,14 @@ export async function restoreFromBackup(pin: string): Promise<RestoreResult> {
   return { kind: 'restored', sessions: payload.sessions.length, groups };
 }
 
-/** Delete the backup on the server and stop updating it here. */
-export async function turnOffBackup(): Promise<void> {
-  await deleteKeyBackup();
+/**
+ * Delete the backup on the server and stop updating it here. Asks for the
+ * account PIN; false when the person gave up there and the backup stays.
+ */
+export async function turnOffBackup(): Promise<boolean> {
+  if (!(await withAccountPin(deleteKeyBackup))) return false;
   await deleteSecret(localKey());
+  return true;
 }
 
 const REFRESH_EVERY_MS = 12 * 60 * 60 * 1000;

@@ -41,6 +41,7 @@ import {
   setGroupMemberRole,
   type GroupDTO,
 } from '@/data/api/groups';
+import { identityForUsername } from '@/data/api/keys';
 import { GroupPickerSheet } from '@/components/chat/group-picker-sheet';
 import { ForwardPicker } from '@/components/chat/forward-picker';
 import { ProfileShareSheet } from '@/components/profile/profile-share-sheet';
@@ -368,7 +369,13 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
         const local = await getIdentityPublic();
         if (!local || cancelled) return;
         const session = await loadSession(apiChat.peer_user_id!);
-        const digits = safetyNumber(local, session?.peerIdentityPublic);
+        // No session right after their identity changed, which is when the
+        // number is looked for: the one they publish now, then.
+        const theirs =
+          session?.peerIdentityPublic ??
+          (apiChat.peer_username ? (await identityForUsername(apiChat.peer_username)).identity_key : undefined);
+        if (!theirs) return;
+        const digits = safetyNumber(local, theirs);
         if (!cancelled) setSafetyDigits(digits);
       } catch {
         /* keys not ready */
@@ -377,7 +384,7 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
     return () => {
       cancelled = true;
     };
-  }, [apiChat?.peer_user_id]);
+  }, [apiChat?.peer_user_id, apiChat?.peer_username]);
 
   // Measured from disk rather than guessed from the message count, which
   // bore no relation to what media was actually cached.

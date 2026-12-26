@@ -4,7 +4,7 @@
   "id": "trumuno",
   "release": "1.0.0",
   "name": "Trumuno",
-  "about": { "pt": "Desenha o remate com o dedo", "en": "Draw the shot with your finger" },
+  "about": { "pt": "Desenhe o remate com o dedo", "en": "Draw the shot with your finger" },
   "entry": "index.html",
   "cover": "cover-{hue}-{scheme}.webp",
   "line": [[515, 769], [431, 734], [358, 702], [295, 673], [242, 646], [197, 622], [161, 599], [131, 578], [109, 559], [94, 541], [84, 525], [80, 511], [81, 497], [86, 485], [96, 474], [110, 465], [129, 456], [150, 448], [175, 441], [203, 435], [234, 430]],

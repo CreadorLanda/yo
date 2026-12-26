@@ -10,5 +10,6 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	g.DELETE("/devices", c.DeleteDevice)
 	g.GET("/prefs", c.GetPrefs)
 	g.PATCH("/prefs", c.PatchPrefs)
+	g.PUT("/only/:category", c.PutOnly)
 	g.POST("/test", c.PostTest)
 }
