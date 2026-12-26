@@ -330,7 +330,7 @@ var (
 	newMail    = words{EN: [2]string{"New e-mail", "%d new e-mails"}, PT: [2]string{"E-mail novo", "%d e-mails novos"}}
 	newIssue   = words{EN: [2]string{"New issue", "%d new issues"}, PT: [2]string{"Issue nova", "%d issues novas"}}
 	newComment = words{EN: [2]string{"New comment", "%d new comments"}, PT: [2]string{"Comentário novo", "%d comentários novos"}}
-	assigned   = words{EN: [2]string{"Assigned to you", "%d tasks assigned to you"}, PT: [2]string{"Tarefa para ti", "%d tarefas para ti"}}
+	assigned   = words{EN: [2]string{"Assigned to you", "%d tasks assigned to you"}, PT: [2]string{"Tarefa para si", "%d tarefas para si"}}
 )
 
 var trelloID = regexp.MustCompile(`^[0-9a-f]{24}$`)

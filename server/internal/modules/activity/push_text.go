@@ -49,9 +49,9 @@ func pushText(it Item, locale string) (title, body string) {
 	}
 	switch activityfeed.Kind(it.Kind) {
 	case activityfeed.StoryReaction:
-		return crowd(it, who, pt), pick("Reacted ", "Reagiu ", "Reagiram ") + faces(it) + pick("to your story", "à tua story")
+		return crowd(it, who, pt), pick("Reacted ", "Reagiu ", "Reagiram ") + faces(it) + pick("to your story", "à sua story")
 	case activityfeed.StoryComment:
-		return crowd(it, who, pt), quote(pick("Commented on your story", "Comentou a tua story", "Comentaram a tua story"))
+		return crowd(it, who, pt), quote(pick("Commented on your story", "Comentou a sua story", "Comentaram a sua story"))
 	case activityfeed.StoryMention:
 		return who, pick("Mentioned you in their story", "Fez-lhe uma menção numa story")
 	case activityfeed.StoryReshared:
