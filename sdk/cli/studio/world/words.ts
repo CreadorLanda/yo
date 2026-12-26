@@ -143,6 +143,12 @@ const pt = {
   cameIn: 'O mundo mudou fora daqui',
 
   playing: 'Esc para voltar',
+  scriptSays: 'O teu código disse:',
+  whyAlone: {
+    broken: 'O código do jogo tem um erro. Este é o mundo sem ele.',
+    other: 'O teu código não abre este mundo. Este é o mundo sem ele.',
+    late: 'O jogo demorou demasiado a abrir. Este é o mundo sem o teu código.',
+  },
   dead: 'O desenho parou',
 };
 type Words = typeof pt;
@@ -272,6 +278,12 @@ const en: Words = {
   openFile: 'Open the file',
   cameIn: 'The world changed outside of here',
   playing: 'Esc to come back',
+  scriptSays: 'Your code said:',
+  whyAlone: {
+    broken: 'The code of the game has an error. This is the world without it.',
+    other: 'Your code does not open this world. This is the world without it.',
+    late: 'The game took too long to open. This is the world without your code.',
+  },
   dead: 'The drawing stopped',
 };
 export const useWorldWords = (): Words => (use(ui, (u) => u.lang) === 'pt' ? pt : en);

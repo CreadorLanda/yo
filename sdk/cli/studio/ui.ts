@@ -22,6 +22,8 @@ export type Ui = {
   aside: boolean;
   /** The phones can be seen. Behind the world, on a small screen, nobody plays. */
   table: boolean;
+  /** Somebody fell into the world that is being made: every key is for the game. */
+  plays: boolean;
   sound: Sound;
   /** The phones have the dots of the real ones, whatever this screen has. */
   sharp: boolean;
@@ -45,6 +47,7 @@ export const ui = store<Ui>({
   place: 'phones',
   aside: false,
   table: true,
+  plays: false,
   sound: 'one',
   sharp: true,
   picked: null,

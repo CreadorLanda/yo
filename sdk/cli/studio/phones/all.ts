@@ -201,7 +201,7 @@ export function begin(none = false): void {
 }
 
 /** Who is heard: with several phones that play the same, one is enough. */
-function balance(): void {
+export function balance(): void {
   const { sound, picked } = ui.get();
   for (const p of phones.get().list) p.sounds(sound === 'all' || (sound === 'one' && p.id === (picked ?? 1)));
 }

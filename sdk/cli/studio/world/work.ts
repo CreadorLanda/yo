@@ -33,6 +33,8 @@ export type Work = {
   /** What moves by itself does, here in the editor. */
   runs: boolean;
   playing: boolean;
+  /** On the way down: the game is opening, and the eye goes there. */
+  falls: boolean;
   wrongs: readonly Wrong[];
   /** How much of what a phone can draw is used, where the most is seen at once. */
   weight: { much: number; at: V3 };
@@ -50,6 +52,7 @@ export const work = store<Work>({
   snaps: true,
   runs: false,
   playing: false,
+  falls: false,
   wrongs: [],
   weight: { much: 0, at: [0, 0, 0] },
   held: false,

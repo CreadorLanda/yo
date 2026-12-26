@@ -11,7 +11,7 @@ import { chooseAll, copyChosen, flipClock, give, goTo, groupChosen, lockChosen, 
 import { GroundPanel } from './ground.tsx';
 import { Hand, shown } from './hand.ts';
 import { Over } from './over.ts';
-import { play, prepare, stop } from './play.ts';
+import { isDrawing, play, prepare, stop } from './play.ts';
 import { colorOf } from './scene.ts';
 import { Shelf } from './shelf.tsx';
 import { Strip } from './strip.tsx';
@@ -31,12 +31,13 @@ const MODES: readonly { id: Mode; icon: IconName; keys: string }[] = [
 export default function World() {
   const w = useWorldWords();
   const worlds = use(host, (h) => h.worlds);
-  const { file, mode, playing, armed } = use(work, (s) => s);
+  const { file, mode, playing, falls, armed } = use(work, (s) => s);
   const here = use(ui, (u) => u.place === 'world');
   const [trouble, setTrouble] = useState<string | null>(null);
   const [dropping, setDropping] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const svg = useRef<SVGSVGElement>(null);
+  const game = useRef<HTMLDivElement>(null);
   const room = useRef<HTMLDivElement>(null);
   const hand = useRef<Hand | null>(null);
   const over = useRef<Over | null>(null);
@@ -97,10 +98,10 @@ export default function World() {
       asked = requestAnimationFrame(frame);
       const ms = at - last;
       last = at;
-      if (!isOpen() || work.get().playing) return;
+      if (!isOpen() || isDrawing() || (work.get().playing && !work.get().falls)) return;
       const { view, space } = now();
       view.eye.floor = (x, z) => space.height(x, z) ?? -Infinity;
-      hand.current?.step();
+      if (!work.get().playing) hand.current?.step();
       view.draw(ms);
       over.current?.update();
     };
@@ -137,7 +138,7 @@ export default function World() {
       if (writing || takes(e)) return;
       // Whoever goes about with Tab sees where they are. Nobody else needs a line around the whole world.
       if (e.key === 'Tab') room.current?.setAttribute('data-keys', '');
-      if (press(e, hand.current, canvas.current!)) {
+      if (press(e, hand.current, canvas.current!, game.current!)) {
         e.preventDefault();
         e.stopImmediatePropagation();
       }
@@ -148,9 +149,18 @@ export default function World() {
       if (e.code === 'Space') hand.current?.holdSpace(false);
       now().view.eye.fast = e.shiftKey;
     };
+    // The page of the game has the keyboard, and gives this one back.
+    const within = (e: Event) => {
+      if (work.get().playing && (e as CustomEvent<{ code?: string }>).detail.code === 'Escape') {
+        stop();
+        room.current?.focus({ preventScroll: true });
+      }
+    };
+    addEventListener('zwo:key', within);
     addEventListener('keydown', down, true);
     addEventListener('keyup', up, true);
     return () => {
+      removeEventListener('zwo:key', within);
       removeEventListener('keydown', down, true);
       removeEventListener('keyup', up, true);
     };
@@ -216,6 +226,7 @@ export default function World() {
       <div ref={room} className="w-room" tabIndex={0} role="application" aria-label={ready ? w.place(w.chosen(now().doc.chosen.size)) : w.world}>
         <canvas ref={canvas} />
       </div>
+      <div ref={game} className={falls ? 'w-game opens' : 'w-game'} />
       <svg ref={svg} className="w-over" aria-hidden={playing} />
       <Shows />
       {ready && !playing ? (
@@ -232,7 +243,7 @@ export default function World() {
             {mode === 'things' ? <Shelf hand={hand} /> : mode === 'ground' ? <GroundPanel /> : <AirPanel />}
           </div>
           <Card />
-          <Strip onPlay={() => void play(canvas.current!)} onOpen={(f) => void open(f)} />
+          <Strip onPlay={() => void play(canvas.current!, game.current!)} onOpen={(f) => void open(f)} />
           {piece ? (
             <p className="w-hint" role="status">
               {w.armed(say(piece.name).toLowerCase())}
@@ -291,7 +302,7 @@ function takes({ key, target }: KeyboardEvent): boolean {
   return /^(Enter| )$/.test(key) && !!it.matches?.('button:focus-visible, summary:focus-visible, a:focus-visible');
 }
 
-function press(e: KeyboardEvent, hand: Hand | null, canvas: HTMLCanvasElement): boolean {
+function press(e: KeyboardEvent, hand: Hand | null, canvas: HTMLCanvasElement, game: HTMLElement): boolean {
   if (!hand) return false;
   const { doc, view } = now();
   const ctrl = e.ctrlKey || e.metaKey;
@@ -406,7 +417,7 @@ function press(e: KeyboardEvent, hand: Hand | null, canvas: HTMLCanvasElement): 
       flipClock();
       return true;
     case 'KeyP':
-      void play(canvas);
+      void play(canvas, game);
       return true;
     case 'Digit1':
     case 'Digit2':
