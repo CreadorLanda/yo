@@ -456,6 +456,7 @@ O que fazem pessoas de fora da equipa: jogos, mods, temas e filtros. Os formatos
 | `POST /creators/login`, `/creators/login/poll` | qualquer pessoa, por endereço (20 em 10 minutos para pedir, 240 por minuto para perguntar) | uma linha de comandos pede para entrar, e recebe o token quando alguém diz que sim |
 | `GET /creations/revoked`, `/creations/keys` | qualquer pessoa | a lista assinada do que nenhum telemóvel corre mais, e as chaves públicas |
 | `/creators/me`, `/creators/by/:handle`, `/creators/login/:code`, `/creators/computers` | com sessão iniciada | a conta de um criador, e deixar um computador entrar ou sair |
+| `GET`, `POST /creators/answers` | um criador, com sessão na app, também com a conta fechada | o que responde à equipa, e o que ela lhe respondeu. 3 à espera de cada vez e 5 por dia |
 | `/creators/uploads`, `/creators/creations`, `/creators/versions`, `/creators/dev`, `/creators/computers/this` | um criador, com sessão ou com `Authorization: Creator zwc_…` | enviar e acompanhar o que é seu. É tudo o que o token de um computador abre (`RegisterCreators` em `routes.go`), e há um teste que experimenta todas as outras rotas com um |
 | `/creations`, `/creations/:id/…` | com sessão iniciada | a galeria, favoritos, bloqueios, denúncias, progresso e quadros |
 | `/creators/dev/:session`, `/creators/dev/:session/log` | a conta que abriu a sessão | um telemóvel experimenta o que ainda está num computador |

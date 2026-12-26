@@ -157,3 +157,25 @@ func (c *Controller) DeleteGuest(ctx *gin.Context) {
 		done(ctx, c.svc.DropGuest(ctx.Request.Context(), c.member(ctx), user))
 	}
 }
+
+// GetSaidBack: ?state=open|closed
+func (c *Controller) GetSaidBack(ctx *gin.Context) {
+	if part, ok := slice(ctx); ok {
+		p, err := c.svc.SaidBack(ctx.Request.Context(), ctx.Query("state") != "closed", part)
+		reply(ctx, http.StatusOK, p, err)
+	}
+}
+
+func (c *Controller) PostAnswerSaid(ctx *gin.Context) {
+	said, ok := id(ctx, "id")
+	if !ok {
+		return
+	}
+	var req struct {
+		Note string `json:"note"`
+	}
+	if !bind(ctx, little, &req) {
+		return
+	}
+	done(ctx, c.svc.AnswerSaid(ctx.Request.Context(), c.member(ctx), said, req.Note))
+}
