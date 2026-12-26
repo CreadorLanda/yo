@@ -23,6 +23,15 @@ function emptyOf(recipe: Recipe): string {
   return doc.text;
 }
 
+/** Among templates it matters that they are in 3D. Here everything is. */
+function plain(title: Both): Both {
+  const without = (s: string) => {
+    const it = s.replace(/\b3D\b/, '').trim();
+    return it[0].toUpperCase() + it.slice(1);
+  };
+  return { pt: without(title.pt), en: without(title.en) };
+}
+
 export function Begin({ onOpen, onClose }: { onOpen(file: string): void; onClose(): void }) {
   const w = useWorldWords();
   const box = useRef<HTMLDivElement>(null);
@@ -77,7 +86,7 @@ export function Begin({ onOpen, onClose }: { onOpen(file: string): void; onClose
         <h3>{w.begin.empty}</h3>
         <div className="w-tiles">{EMPTY.map((it) => tile(it.id, it.name, null, () => ({ text: emptyOf(it.recipe) })))}</div>
         <h3>{w.begin.ready}</h3>
-        <div className="w-tiles">{ready.map((it) => tile(it.id, it.title, it.about, () => ({ from: it.id })))}</div>
+        <div className="w-tiles">{ready.map((it) => tile(it.id, plain(it.title), it.about, () => ({ from: it.id })))}</div>
       </div>
     </div>
   );
