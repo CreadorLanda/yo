@@ -116,6 +116,49 @@ export class Riding {
       }
     }
   }
+  /** What somebody is in, and whether they hold the wheel. */
+  under(who: Somebody): { item: Item; drives: boolean } | null {
+    const r = who.kept.r;
+    const item = r && this.game.byId(r[0]);
+    return item && item.what.rides ? { item, drives: r[1] === 0 } : null;
+  }
+  /** What it goes through or runs into, from one end to the other. */
+  meets(item: Item): Item[] {
+    const { game } = this;
+    const { r, long } = this.of(item);
+    // On the phone of whoever only goes along its wheels are not worked out, and where it is is all that is known.
+    const ahead = spin(item.is.q, { x: 0, y: 0, z: long / 2 });
+    const out = new Set<Item>();
+    const high = max(0.2, (item.model.size[1] * item.size[1]) / 2 - r);
+    for (const k of [-1, 0, 1]) {
+      const at = { x: item.is.x + ahead.x * k, y: item.is.y + ahead.y * k + r + high + 0.1, z: item.is.z + ahead.z * k };
+      for (const m of game.physics.near(at, r, high, 0.08, GHOST | STILL | MOVING, item.body)) {
+        const it = game.bodies.get(m.body);
+        if (it?.solid && (it.kind === 'ghost' || it.what.hurt || it.what.check || it.what.finish || it.what.send)) out.add(it);
+      }
+    }
+    return [...out];
+  }
+  /** Somewhere else, at once, with everybody who is in it. */
+  place(item: Item, at: Three, turn: number) {
+    const ride = this.of(item);
+    ride.wet = ride.side = ride.lean = 0;
+    ride.front.on = ride.rear.on = true;
+    this.put(item, ride, { x: at.x, y: at.y + 0.1, z: at.z }, turned(turn));
+    Object.assign(item.was, item.is);
+  }
+  /**
+   * For another round, everything that somebody took away is where it was put. What somebody drives is put there by their own
+   * phone, `mine`, before they get out, and the rest by the phone that decides.
+   */
+  home(mine?: Somebody) {
+    for (const [item, ride] of this.rides) {
+      if (item.gone || !item.what.rides || !item.driven || this.driver(item) !== mine) continue;
+      ride.track.length = 0;
+      this.put(item, ride, item.base, item.base.q);
+      this.rest(item);
+    }
+  }
   /** Where it was left, for whoever comes later. */
   private rest(item: Item) {
     const { game } = this;
@@ -211,13 +254,17 @@ export class Riding {
         continue;
       }
       const driver = this.driver(item);
-      if (driver?.walker) this.drive(item, ride, driver, driver.isBot ? STILL_ : driver.wish);
+      if (driver?.walker) this.drive(item, ride, driver, driver.isBot || this.game.ruled?.holds ? STILL_ : driver.wish);
       else if (driver) this.follow(item, ride);
       else {
         // Nobody holds the wheel: it rolls to a stop where it is, on the phone of whoever left it and on all of them.
         ride.still += STEP;
         if (ride.still < 4 && (abs(ride.speed) > 0.05 || !ride.front.on || !ride.rear.on)) {
           this.go(item, ride, STILL_, false);
+          if (item.is.y < this.game.below) {
+            this.put(item, ride, item.base, item.base.q);
+            ride.still = 4;
+          }
           if (ride.still + STEP >= 4 || abs(ride.speed) <= 0.05) this.rest(item);
         }
       }
@@ -247,10 +294,10 @@ export class Riding {
   private drive(item: Item, ride: Ride, who: Somebody, wish: Wish) {
     this.go(item, ride, wish, true);
     if (item.is.y < this.game.below || ride.wet > 2.2) {
-      // It fell out of the world, or went into the sea: it is back where it was, and so is whoever drove it.
+      // It fell out of the world, or went into the sea: whoever drives it is back at the last place that they reached, and it with them.
       ride.wet = 0;
-      this.put(item, ride, item.base, item.base.q);
       if (who.isMe) this.game.comeBack(0);
+      else this.put(item, ride, item.base, item.base.q);
     }
   }
 

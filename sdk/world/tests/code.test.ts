@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Button, World } from '../src/api';
-import { play, type Script } from '../src/testing';
+import { play, type Phone, type Script } from '../src/testing';
 
 /** Section 5 of the contract: what a script may say, and what of it the other phone sees. */
 const far = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -332,4 +332,43 @@ test('every sound that the types promise is made', () => {
   const promised = /export type KitSound = ([^;]+);/.exec(read('api.ts'))![1].split('|').map((w) => w.trim().slice(1, -1));
   const made = [...read('sound.ts').matchAll(/case '(\w+)'/g)].map((m) => m[1]);
   expect(promised.filter((name) => !made.includes(name))).toEqual([]);
+});
+
+test('an arrow is for everybody, also for who comes later, or for one', async () => {
+  // What each phone is shown now, by whom it is for.
+  const shown = (p: Phone) => {
+    const now: Record<string, string> = {};
+    p.game.face.arrow = (id, to) => void (to ? (now[id] = to.words) : delete now[id]);
+    return now;
+  };
+  const t = await play(async ({ open }) => void (await open({ format: 'zwo.world', version: 1, things: [{ id: 'x', piece: 'tree.palm', name: 'palmeira', at: [20, 0, 0] }] }, { together: true })), ['Yara', 'Kiala']);
+  const [yara, kiala] = t.phones;
+  const [y, k] = [shown(yara), shown(kiala)];
+  await t.wait(0.3);
+  yara.world.arrow('palmeira', { pt: 'Ali', en: 'There' });
+  await t.wait(0.5);
+  expect([y, k]).toEqual([{ all: 'Ali' }, { all: 'Ali' }]);
+  yara.world.arrow([0, 0, 30], 'Farol');
+  yara.world.arrow(yara.me, 'Só tua', { to: yara.sees('Kiala') });
+  await t.wait(0.5);
+  expect([y, k]).toEqual([{ all: 'Farol' }, { all: 'Farol', mine: 'Só tua' }]);
+  const z = shown(await t.joins('Zuri'));
+  await t.wait(0.5);
+  expect(z).toEqual({ all: 'Farol' });
+  // Nobody is shown the way to themselves.
+  yara.world.arrow(yara.sees('Kiala'), 'Apanha');
+  await t.wait(0.5);
+  expect([y, k, z]).toEqual([{ all: 'Apanha' }, { mine: 'Só tua' }, { all: 'Apanha' }]);
+  kiala.world.arrow(null);
+  await t.wait(0.5);
+  expect([y, z]).toEqual([{}, {}]);
+});
+
+test('a value may have any name, and stays', async () => {
+  const t = await play(async ({ open }) => void (await open({ format: 'zwo.world', version: 1 }, { together: true })), ['Yara', 'Kiala']);
+  const [yara, kiala] = t.phones;
+  yara.world.set('nível~1', 7);
+  yara.world.add('são~tomé', 2);
+  await t.wait(3);
+  expect([kiala.world.get('nível~1'), kiala.world.get('são~tomé')]).toEqual([7, 2]);
 });

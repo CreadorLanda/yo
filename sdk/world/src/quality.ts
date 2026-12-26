@@ -11,6 +11,15 @@ const LONG = 1700;
 const SLOW = 20.5;
 /** So many good looks in a row, and it tries for more again. Each time that it was too much, it waits longer. */
 const GOOD = 14;
+/** In the first looks, a picture that takes this long says it all: a great deal is given up at once, and not one thing after another. */
+const HEAVY = 38;
+const YOUNG = 3;
+
+/**
+ * With how much detail it begins. Only what has little memory begins with less. How many cores there are says nothing: many good
+ * computers have four, and phones that are slow have eight. How it goes is measured.
+ */
+export const beginsAt = ({ deviceMemory = 8 }: { deviceMemory?: number }): Detail => (deviceMemory <= 3 ? 1 : 3);
 
 export class Quality {
   /** Points of the picture for each one of the screen. */
@@ -23,6 +32,7 @@ export class Quality {
   private wait = GOOD;
   private from: { sharp: number; detail: Detail; ms: number } | null = null;
   private rest = 0;
+  private looks = 0;
   readonly least: number;
 
   constructor(
@@ -51,6 +61,12 @@ export class Quality {
   }
 
   private look(ms: number) {
+    if (this.looks++ < YOUNG && ms > HEAVY && this.detail > 0) {
+      this.detail = Math.max(0, this.detail - 2) as Detail;
+      this.sharp = Math.max(this.least, this.sharp * 0.72);
+      this.slow = 0;
+      return;
+    }
     if (this.rest > 0) {
       this.rest--;
       return;

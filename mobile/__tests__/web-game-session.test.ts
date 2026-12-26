@@ -59,8 +59,8 @@ describe('a table on a few phones', () => {
     }
     expect(b.session.look().stage).toBe('fallen');
     expect(a.session.look()).toEqual({ stage: 'in', here: new Set(['nzinga']) });
-    // Beto's game is not told that Nzinga fell, nor that it is the host now.
-    expect(b.game.all.filter((e) => e[0] === 'out' || e[0] === 'host')).toEqual([]);
+    // Beto's game is not told that Nzinga fell, nor that it is the host now: only that nobody it knows of is.
+    expect(b.game.all.filter((e) => e[0] === 'out' || e[0] === 'host')).toEqual([['host', null]]);
     for (let i = 10; i < 20; i++) {
       w.did(a, ['msg', i], ['set', 'ball', i]);
       await w.run(500);

@@ -1,6 +1,6 @@
 import type { Thing, Value, Where } from './api.ts';
 import { blinks, crumbles, goes, opened, placed, together, upright } from './does.ts';
-import type { Does, Doings, Thing as ThingFile } from './format.ts';
+import { isColor, readDoings, type Does, type Doings, type Thing as ThingFile } from './format.ts';
 import type { Game } from './game.ts';
 import { GHOST, LOOSE, MOVING, STILL, spin, turned, type Going, type Pose } from './physics/index.ts';
 import type { Made, Piece, Solid, V3 } from './piece.ts';
@@ -23,6 +23,23 @@ export type Changed = {
 };
 /** A door: where to, since when, where it was then, and until when it stays open (0: until it is told). */
 export type Door = [to: 0 | 1, at: number, was: number, until: number];
+
+const isAny = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const numbers = (v: unknown, n: number, most: number) => Array.isArray(v) && v.length === n && v.every((x) => typeof x === 'number' && Math.abs(x) < most);
+/** What another phone says of a thing, as far as it can be read. */
+export function readChanged(v: unknown): Changed | null {
+  if (!isAny(v)) return null;
+  const { h, u, p, g, c, d, v: kept } = v;
+  const out: Changed = {};
+  if (h) out.h = 1;
+  if (u) out.u = 1;
+  if (numbers(p, 4, 1e4)) out.p = p as Changed['p'];
+  if (Array.isArray(g) && g.length === 4 && numbers(g[0], 3, 1e4) && numbers(g[1], 3, 1e4) && numbers(g.slice(2), 2, 1e9) && g[3] >= 0.05) out.g = g as Changed['g'];
+  if (isColor(c)) out.c = c;
+  if (isAny(d)) out.d = readDoings(d).does;
+  if (isAny(kept)) out.v = kept as Record<string, Value>;
+  return out;
+}
 
 const cm = (v: number) => Math.round(v * 1000) / 1000;
 export const v3 = (p: { x: number; y: number; z: number }): V3 => [cm(p.x), cm(p.y), cm(p.z)];
@@ -130,10 +147,12 @@ export class Item implements Thing {
     this.keep({ v });
   }
   put(at: Where, turn = this.turn) {
+    if (!this.game.can('put', at, turn)) return;
     const to = this.game.where(at);
     this.keep({ p: [...to, turn], g: undefined });
   }
   go(to: Where, seconds = 1) {
+    if (!this.game.can('go', to, seconds)) return;
     const from = v3(this.base);
     this.keep({ g: [from, this.game.where(to), this.game.time, Math.max(0.05, seconds)] });
   }
@@ -145,12 +164,16 @@ export class Item implements Thing {
     if (this.taken) this.game.untake(this);
   }
   color(name: string) {
-    this.keep({ c: name });
+    if (isColor(name)) this.keep({ c: name });
+    else this.game.wrong({ pt: `color(${JSON.stringify(name)}): isso não é uma cor. Usa uma do kit, como "coral", ou uma como "#FF7A59".`, en: `color(${JSON.stringify(name)}): that is not a colour. Use one of the kit, like "coral", or one like "#FF7A59".` });
   }
-  does(what: Doings) {
-    this.keep({ d: { ...this.changed.d, ...what } });
+  does(what: { [K in keyof Doings]: Doings[K] | true }) {
+    const { does, findings } = readDoings(what, this.what);
+    this.game.found(findings);
+    if (Object.keys(does).length) this.keep({ d: { ...this.changed.d, ...does } });
   }
   push(by: V3) {
+    if (!this.game.can('push', by)) return;
     this.game.throwItem(this, by);
   }
   shake() {
