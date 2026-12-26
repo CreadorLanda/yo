@@ -438,8 +438,8 @@ export class Walker {
       }
       this.touching.add(m.body);
       let [nx, ny, nz] = [m.nx, m.ny, m.nz];
-      if (ground && wish !== undefined && !dy) {
-        // On the ground whatever stops them is a wall, however it leans.
+      if (wish !== undefined && ((ground && !dy) || (physics.loose(m.body) && abs(ny) < 0.8))) {
+        // On the ground whatever stops them is a wall, however it leans, and so is what floats beside them in the water.
         const flat = hypot(nx, nz);
         if (flat < 1e-3) [nx, nz] = [-x / long, -z / long];
         else [nx, nz] = [nx / flat, nz / flat];
@@ -833,6 +833,12 @@ export class Walker {
         this.tell({ kind: 'bounce', body });
         return;
       }
+      if (does.bounce && this.ground && this.ground.body !== body && this.goesFor(body, wish)) {
+        // A trampoline is too high to be stepped on, and whoever runs into it means to be thrown.
+        this.throwUp(does.bounce);
+        this.tell({ kind: 'bounce', body });
+        return;
+      }
       if (does.climbs && !this.climbing && !this.off) {
         const m = around.physics.near(this.middle(), this.r, this.half, 0.09, SOLID, this.body).find((it) => it.body === body);
         const flat = m ? hypot(m.nx, m.nz) : 0;
@@ -849,6 +855,15 @@ export class Walker {
         this.doing = 'climb';
       }
     }
+  }
+  /** They are going for the top of something that is right in front of them, and not higher than their chest. */
+  private goesFor(body: number, wish: Wish): boolean {
+    const { at, size } = this;
+    const long = hypot(wish.x, wish.z);
+    if (long < 0.3) return false;
+    const far = (this.r + 0.25) / long;
+    const top = this.around.physics.ray({ x: at.x + wish.x * far, y: at.y + 1.15 * size, z: at.z + wish.z * far }, DOWN, 1.1 * size, SOLID, this.body);
+    return !!top && top.body === body && top.ny > FLAT;
   }
 }
 

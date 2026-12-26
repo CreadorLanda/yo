@@ -58,6 +58,7 @@ export class Eyes implements Camera {
   private jolt = 0;
   private t = 0;
   private born = false;
+  private falls = 0;
 
   constructor(
     private readonly physics: Physics,
@@ -156,7 +157,7 @@ export class Eyes implements Camera {
     const up = s.y - middle.y;
     if (s.stands || s.rides) middle.y = ease(middle.y, s.y, abs(up) > 1.2 ? 9 : 6, dt);
     else if (up > 1.7) middle.y = ease(middle.y, s.y - 1.7, 8, dt);
-    else if (up < -0.4) middle.y = ease(middle.y, s.y + 0.4, 11, dt);
+    else if (up < -0.4) middle.y = min(s.y + 1.5, ease(middle.y, s.y + 0.4, 11, dt));
     const ahead = this.calm ? 0 : min(1.25, speed * 0.17) * (s.rides ? 1.5 : 1);
     lead.x = ease(lead.x, speed > 0.5 ? (s.vx / speed) * ahead : 0, 2.6, dt);
     lead.z = ease(lead.z, speed > 0.5 ? (s.vz / speed) * ahead : 0, 2.6, dt);
@@ -191,14 +192,17 @@ export class Eyes implements Camera {
       const much = s.rides ? clamp(goes, -70, 70) * 2.1 : sin(goes / DEG) * min(1, speed / 6) * (abs(goes) > 155 ? 0.2 : 1) * (this.calm ? 26 : 44);
       this.yaw += much * dt;
     }
-    if (free) this.pitch = ease(this.pitch, s.rides ? 15 : 14, speed > 1 ? 0.9 : 0.15, dt);
+    // From high up they look at where they will come down.
+    this.falls = !s.stands && s.vy < -9 ? this.falls + dt : 0;
+    if (this.falls > 0.25) this.pitch = ease(this.pitch, 42, 2.4, dt);
+    else if (free) this.pitch = ease(this.pitch, s.rides ? 17 : 14, speed > 1 ? 0.9 : 0.15, dt);
 
     const size = 0.45 + s.size * 0.55;
     const wants = (this.far + (s.rides ? s.rides * 0.9 : 0)) * size;
     const eye = { x: middle.x, y: middle.y + (this.high + 0.15) * s.size + (s.rides ? 0.5 : 0), z: middle.z };
     const way = (yaw: number, pitch: number) => ({ x: -sin(yaw / DEG) * cos(pitch / DEG), y: sin(pitch / DEG), z: -cos(yaw / DEG) * cos(pitch / DEG) });
-    const room = (yaw: number) => {
-      const w = way(yaw, this.pitch);
+    const room = (yaw: number, pitch = this.pitch) => {
+      const w = way(yaw, pitch);
       const m = this.physics.cast(eye, { x: w.x * wants, y: w.y * wants, z: w.z * wants }, 0.22, 0, WALLS);
       return m ? m.far * wants : wants;
     };
@@ -206,7 +210,9 @@ export class Eyes implements Camera {
     if (has < wants * 0.8 && free) {
       // Something is in the way. If there is more room to one side, it steps there.
       const [left, right] = [room(this.yaw - 24), room(this.yaw + 24)];
-      if (max(left, right) > has + 0.6) this.yaw += (left > right ? -1 : 1) * 46 * dt;
+      const over = this.pitch < 50 ? room(this.yaw, this.pitch + 22) : 0;
+      if (over > has + 0.6 && over >= max(left, right)) this.pitch += 55 * dt;
+      else if (max(left, right) > has + 0.6) this.yaw += (left > right ? -1 : 1) * 46 * dt;
     }
     // Nearer at once, or it would see through walls. Away again without a hurry.
     this.now = has < this.now ? max(has, ease(this.now, has, 26, dt)) : ease(this.now, has, 2.8, dt);
