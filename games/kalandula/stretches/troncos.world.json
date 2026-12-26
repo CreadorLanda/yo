@@ -16,10 +16,11 @@
     { "id": "v7", "piece": "island.small", "at": [3.8, 5.5, 17.3], "turn": 358, "size": 0.8, "tags": ["via"] },
     { "id": "v8", "piece": "roller", "at": [1.4, 5.5, 19], "tags": ["via"], "color": "wood", "turn": 30, "does": { "spin": { "in": 6}} },
     { "id": "v9", "piece": "island.small", "at": [0.8, 7.1, 21], "turn": 219, "size": 0.75, "tags": ["via"] },
-    { "id": "a1", "piece": "log", "at": [-2.8, 2, 6.6], "tags": ["atalho"], "turn": 85 },
-    { "id": "a2", "piece": "log", "at": [-2.8, 3.3, 10.7], "tags": ["atalho"], "turn": 95 },
-    { "id": "a3", "piece": "log", "at": [-2.8, 4.7, 14.8], "tags": ["atalho"], "turn": 85 },
-    { "id": "a4", "piece": "log", "at": [-2.8, 6.1, 18.9], "tags": ["atalho"], "turn": 95 },
+    { "id": "a1", "piece": "log", "at": [-2.7, 1.2, 5.9], "tags": ["atalho"], "turn": 85, "size": 0.85 },
+    { "id": "a2", "piece": "log", "at": [-2.7, 2.5, 9.4], "tags": ["atalho"], "turn": 95, "size": 0.85 },
+    { "id": "a3", "piece": "log", "at": [-2.7, 3.8, 12.9], "tags": ["atalho"], "turn": 85, "size": 0.85 },
+    { "id": "a4", "piece": "log", "at": [-2.7, 5.1, 16.4], "tags": ["atalho"], "turn": 95, "size": 0.85 },
+    { "id": "a5", "piece": "log", "at": [-2.7, 6.3, 19.9], "tags": ["atalho"], "turn": 85, "size": 0.85 },
     { "id": "luz0", "piece": "lantern", "at": [0.9, 4, 12.8], "size": 0.8 }
   ]
 }

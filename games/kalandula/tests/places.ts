@@ -23,8 +23,18 @@ const turn = (t: Inside, [x, y, z]: V3): V3 => {
   return [t.is.x + x + q.w * a + q.y * c - q.z * b, t.is.y + y + q.w * b + q.z * a - q.x * c, t.is.z + z + q.w * c + q.x * b - q.y * a];
 };
 
-/** The place of a thing where somebody gets on it, or off it, now. `near`: where they are. */
-export function foot(thing: Thing, side: 'on' | 'off', near: V3): Foot {
+/** Where the head of a hammer is at a moment: what is under it then is no place to be. */
+export function head(thing: Thing, time: number): V3 {
+  const t = thing as Inside;
+  const s = t.what.swing!;
+  const a = ((s.angle * Math.PI) / 180) * Math.sin((2 * Math.PI * (time - (s.late ?? 0))) / s.in);
+  const [x, y] = [Math.sin(a) * 3.9, -Math.cos(a) * 3.9];
+  const b = (t.turn * Math.PI) / 180;
+  return [t.is.x + x * Math.cos(b), t.is.y + y, t.is.z - x * Math.sin(b)];
+}
+
+/** The place of a thing where somebody gets on it, or off it, now. `near`: where they are, and `to`: where they go next. */
+export function foot(thing: Thing, side: 'on' | 'off', near: V3, to: V3 = near): Foot {
   const t = thing as Inside;
   const [sx, sy, sz] = t.size;
   const flat = (p: V3) => Math.hypot(p[0] - near[0], p[2] - near[2]);
@@ -33,8 +43,9 @@ export function foot(thing: Thing, side: 'on' | 'off', near: V3): Foot {
     return { at: side === 'on' ? ends[0] : ends[1], r: 0.6 };
   }
   if (t.piece === 'log') {
-    const ends = [-1.45, 1.45].map((x) => turn(t, [x * sx, 0.72 * sy, 0])).sort((a, b) => flat(a) - flat(b));
-    return side === 'on' ? { at: ends[0], r: 0.5 } : { at: ends[1], r: 0.5 };
+    const from = side === 'on' ? near : to;
+    const far = (p: V3) => Math.hypot(p[0] - from[0], p[2] - from[2]);
+    return { at: [-1.45, 1.45].map((x) => turn(t, [x * sx, 0.72 * sy, 0])).sort((a, b) => far(a) - far(b))[0], r: 0.5 };
   }
   if (t.piece === 'swing') return { at: turn(t, [0, -4.5, 0]), r: 0.8 };
   if (t.piece === 'wheel.big') {

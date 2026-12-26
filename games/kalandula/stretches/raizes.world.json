@@ -17,11 +17,11 @@
     { "id": "v8", "piece": "island.small", "at": [4.01, 5.76, 16.05], "turn": 327, "size": 0.8, "tags": ["via"] },
     { "id": "v9", "piece": "island.small", "at": [3.29, 6.48, 18], "turn": 337, "size": 0.8, "tags": ["via"] },
     { "id": "v10", "piece": "island.small", "at": [0.85, 7.2, 19.95], "turn": 180, "size": 0.8, "tags": ["via"] },
-    { "id": "a1", "piece": "rope.climb", "at": [-2.1, 1, 5.3], "tags": ["atalho"], "with": { "high": 6} },
-    { "id": "a2", "piece": "island.small", "at": [-2.4, 6.7, 7.1], "turn": 58, "size": 0.7, "tags": ["atalho"] },
-    { "id": "a3", "piece": "island.small", "at": [-2.8, 7, 11.6], "turn": 134, "size": 0.6, "tags": ["atalho"] },
-    { "id": "a4", "piece": "island.small", "at": [-2.57, 7.3, 15.9], "turn": 8, "size": 0.6, "tags": ["atalho"] },
-    { "id": "a5", "piece": "island.small", "at": [-2.99, 7.6, 20.2], "turn": 178, "size": 0.6, "tags": ["atalho"] },
+    { "id": "a1", "piece": "rope.climb", "at": [-2.1, 1, 5.3], "tags": ["atalho"], "with": { "high": 4} },
+    { "id": "a2", "piece": "island.small", "at": [-2.4, 4.7, 7.1], "turn": 58, "size": 0.7, "tags": ["atalho"] },
+    { "id": "a3", "piece": "island.small", "at": [-2.9, 5.7, 11], "turn": 170, "size": 0.6, "tags": ["atalho"] },
+    { "id": "a4", "piece": "island.small", "at": [-2.7, 6.7, 15.2], "turn": 1, "size": 0.6, "tags": ["atalho"] },
+    { "id": "a5", "piece": "island.small", "at": [-2, 7.5, 19.5], "turn": 246, "size": 0.6, "tags": ["atalho"] },
     { "id": "luz0", "piece": "lantern", "at": [0.46, 4.32, 12.55], "size": 0.8 }
   ]
 }

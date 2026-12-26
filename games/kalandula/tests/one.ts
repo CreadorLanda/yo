@@ -14,7 +14,7 @@ for (let k = 0; k < Number(many); k++) {
   await test.wait(0.4);
   const steps = file.things.filter((t: any) => t.tags?.includes(way)).map((t: any) => world.things.find((x) => x.id === t.id)!);
   try {
-    const it = await climbs({ phone: test.phones[0], wait: test.wait, start: [0, 0, -1], steps, end: [0, 8, 24.4] });
+    const it = await climbs({ phone: test.phones[0], wait: test.wait, start: [0, 0, -1], steps, end: [0, 8, 24.4], hammers: world.all('hammer'), time: () => world.time });
     console.log(name, way, `${it.seconds.toFixed(1)} s, ${it.falls} falls, ${it.hangs} hangs`);
   } catch (e) {
     console.log(name, way, 'NO', (e as Error).message);
