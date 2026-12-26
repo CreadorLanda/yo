@@ -308,6 +308,14 @@ internal static class Program
         Must(Says("Ganhaste") && ZwoGames.Room.Me.Get("wins", 0) == 1, "the last one in the ring wins");
         Beat(6);
         Must(ZwoGames.Room.Get<Game.Round>("round").number == 2, "and another round begins");
+        // For the cover and the icon: two more come, and while it counts to three everybody stands still.
+        ZwoGames.Room.Hear((List<object>)Json.Read("[[\"in\",{\"id\":\"d\",\"name\":\"Bento\",\"seat\":3}],[\"in\",{\"id\":\"e\",\"name\":\"Lweji\",\"seat\":4}]]"));
+        void Stand(string at) => Beat(0.7f, () => ZwoGames.Room.Hear((List<object>)Json.Read(at)));
+        Screen.height = 1560;
+        Stand("[[\"mine\",\"b\",\"at\",[1.75,0.4]],[\"mine\",\"c\",\"at\",[-1.7,1.1]],[\"mine\",\"d\",\"at\",[0.8,-1.72]],[\"mine\",\"e\",\"at\",[0.1,2.2]]]");
+        Shoot("cover");
+        Shoot("icon");
+        Screen.height = 1280;
         var strange = Debug.Said.Where(it => !it.StartsWith("Zwo:")).ToList();
         Must(strange.Count == 0, string.Join("\n", strange));
         if (folder != null)

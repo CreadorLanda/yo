@@ -10,7 +10,6 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <NoWarn>NU1701;CS0436</NoWarn>
     <For Condition="'$(For)' == ''">editor</For>
-    <!-- obj/ is told on the command line -->
     <DefineConstants>$(DefineConstants);UNITY_2021_3_OR_NEWER;UNITY_WEBGL</DefineConstants>
     <DefineConstants Condition="'$(For)' == 'editor'">$(DefineConstants);UNITY_EDITOR</DefineConstants>
   </PropertyGroup>
