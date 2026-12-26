@@ -199,12 +199,22 @@ class LiveTest {
     untilTheCameraSees()
     val red = intArrayOf(220, 50, 30)
     for (round in 0 until 3) {
-      wear(if (round == 1) "" else Known.SWAP)
-      // Held together, so that each is on a texture of its own.
-      val held = List(4) { next() }
-      held.forEachIndexed { i, frame -> Known.assertNear("round $round, frame $i, turned ${frame.rotation}", blueOf(frame), if (frame.rotation == 0) red else Known.BLUE, 16) }
+      val on = round != 1
+      wear(if (on) Known.SWAP else "")
+      // Ours are held together, so that each is on a texture of its own. One that goes by untouched is on the only
+      // texture that the camera has, and it gives no other until that one is let go of.
+      val held = ArrayList<VideoFrame>()
+      var seen = 0
+      while (if (on) held.size < 4 else seen < 8) {
+        val frame = next()
+        val ours = frame.rotation == 0
+        Known.assertNear("round $round, frame $seen, turned ${frame.rotation}", blueOf(frame), if (ours) red else Known.BLUE, 16)
+        if (ours) held += frame else frame.release()
+        assertTrue("the filter comes on", ++seen < 200)
+      }
       held.forEach(VideoFrame::release)
     }
+    assertEquals(0, Live.owed(lens))
   }
 
   private companion object {
