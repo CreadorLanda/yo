@@ -44,7 +44,7 @@ let shared = { ms: 0, way: 0 };
 /** A friend who opens the card climbs the same way. */
 const tell = world.button({ words: { pt: 'Partilhar', en: 'Share' }, icon: 'heart', key: 'KeyP' }, () => {
   const time = clock(shared.ms);
-  zwo.share({ title: 'Kalandula', text: zwo.pt ? `Cheguei ao sino em ${time}. Sobes mais depressa?` : `I got to the bell in ${time}. Can you be faster?`, data: { way: shared.way } }).catch(() => {});
+  zwo.share({ title: 'Kalandula', text: zwo.pt ? `Cheguei ao sino em ${time}. Quem sobe mais depressa?` : `I got to the bell in ${time}. Can you be faster?`, data: { way: shared.way } }).catch(() => {});
 });
 tell.show(false);
 
@@ -89,7 +89,7 @@ if (race.state === 'playing') {
   else {
     me.out();
     world.camera.follow({ far: 16, high: 7 });
-    world.message({ pt: 'Entras na próxima ronda', en: 'You are in the next round' }, { to: me, seconds: 5 });
+    world.message({ pt: 'Entra na próxima ronda', en: 'You are in the next round' }, { to: me, seconds: 5 });
   }
 }
 world.on('back', (who) => who.isMe && world.camera.follow());
@@ -113,7 +113,7 @@ world.on('value', 'rung', () => {
   ring();
   bell.shake();
 });
-world.on('help', (who) => who.say({ pt: 'Dá cá a mão', en: 'Give me your hand' }));
+world.on('help', (who) => who.say({ pt: 'Aqui está a mão', en: 'Give me your hand' }));
 
 race.on('end', (places) => {
   if (!alone() && places.length === world.people.filter((p) => !p.isOut).length) world.add('together');
@@ -126,7 +126,7 @@ world.on('value', 'over', () => {
   if (race.state !== 'over' || world.get('over') !== race.number) return;
   const [first] = race.places;
   const [up, all] = [race.places.includes(me), world.people.every((p) => p.isOut || race.places.includes(p))];
-  const words = up && all && !alone() ? { pt: 'Subimos todos', en: 'We all got up' } : up ? { pt: 'Chegaste lá acima', en: 'You got up there' } : first ? { pt: `${first.name} chegou lá acima`, en: `${first.name} got up there` } : { pt: 'O rio ganhou desta vez', en: 'The river won this time' };
+  const words = up && all && !alone() ? { pt: 'Subimos todos', en: 'We all got up' } : up ? { pt: 'Chegou lá acima', en: 'You got up there' } : first ? { pt: `${first.name} chegou lá acima`, en: `${first.name} got up there` } : { pt: 'O rio ganhou desta vez', en: 'The river won this time' };
   world.title(words, { small: race.places.map((p) => `${alone() ? '' : `${p.name} `}${clock(p.get('ms'))}`).join('  ·  '), seconds: 5, to: me });
   if (me.isOut) return;
   still = up && zwo.can('share');
@@ -189,7 +189,7 @@ world.on('frame', (dt) => {
   // With no torch left below the top they are up there with the others, but it was the river that did it.
   if (to === STRETCHES && !me.get('ms') && !me.get('swept')) {
     me.set('swept', true);
-    world.message({ pt: 'O rio trouxe-te ao colo', en: 'The river carried you up' }, { to: me });
+    world.message({ pt: 'O rio deu uma ajuda', en: 'The river carried you up' }, { to: me });
   }
   const [lx, ly, lz] = ledge(to);
   world.puff('splash', me.at, { much: 3 });

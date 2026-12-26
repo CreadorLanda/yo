@@ -439,19 +439,19 @@ export class WorldRounds implements Rounds {
     const own = countOf(me.get(this.how.by ?? ''));
     if (this.many < 2) {
       // Alone nobody is beaten: what they did is said, and nothing else.
-      const long = { big: pt ? 'Aguentaste' : 'You held on', small: rules.wins.who === 'longest' ? `${own} s` : clockOf(Math.max(0, (countOf(me.get(WENT)) || now.at) - this.startedAt)) };
+      const long = { big: pt ? 'Resistiu' : 'You held on', small: rules.wins.who === 'longest' ? `${own} s` : clockOf(Math.max(0, (countOf(me.get(WENT)) || now.at) - this.startedAt)) };
       if (rules.wins.who === 'last' || rules.wins.who === 'longest') return long;
-      if (rules.wins.who === 'first') return won.length ? { big: pt ? 'Conseguiste' : 'You did it', small: this.score(undefined) } : { big: pt ? 'Acabou o tempo' : 'Time is up', small: '' };
-      return { big: own && rules.wins.who === 'most' ? (pt ? 'Conseguiste' : 'You did it') : pt ? 'Acabou o tempo' : 'Time is up', small: this.score([own]) };
+      if (rules.wins.who === 'first') return won.length ? { big: pt ? 'Conseguiu' : 'You did it', small: this.score(undefined) } : { big: pt ? 'Acabou o tempo' : 'Time is up', small: '' };
+      return { big: own && rules.wins.who === 'most' ? (pt ? 'Conseguiu' : 'You did it') : pt ? 'Acabou o tempo' : 'Time is up', small: this.score([own]) };
     }
     if (this.tied) return { big: pt ? 'Empate' : 'A tie', small: `${this.teamName(0)} ${pt ? 'e' : 'and'} ${this.teamName(1)}` };
     if (!won.length) return { big: pt ? 'Acabou o tempo' : 'Time is up', small: pt ? 'Ninguém chegou' : 'Nobody arrived' };
     if (now.w !== undefined) {
       const ours = this.teamOf(me.id) === now.w;
-      return { big: ours ? (pt ? 'A tua equipa ganhou' : 'Your team won') : pt ? `Ganhou a equipa ${this.teamName(now.w)}` : `Team ${this.teamName(now.w)} won`, small: this.score(this.teams(this.how.by ?? '')?.map((t) => t.n).sort((a, b) => (this.how.order === 'less' ? a - b : b - a))) };
+      return { big: ours ? (pt ? 'A sua equipa ganhou' : 'Your team won') : pt ? `Ganhou a equipa ${this.teamName(now.w)}` : `Team ${this.teamName(now.w)} won`, small: this.score(this.teams(this.how.by ?? '')?.map((t) => t.n).sort((a, b) => (this.how.order === 'less' ? a - b : b - a))) };
     }
     if (won.length > 1) return { big: pt ? 'Empate' : 'A tie', small: won.slice(0, 4).map((p) => p.name).join(pt ? ' e ' : ' and ') };
-    return { big: won[0] === me ? (pt ? 'Ganhaste' : 'You won') : pt ? `${won[0].name} ganhou` : `${won[0].name} won`, small: mine > 1 ? (pt ? `Ficaste em ${placeOf(mine, pt)}` : `You came ${placeOf(mine, pt)}`) : '' };
+    return { big: won[0] === me ? (pt ? 'Vitória' : 'You won') : pt ? `${won[0].name} ganhou` : `${won[0].name} won`, small: mine > 1 ? (pt ? `Ficou em ${placeOf(mine, pt)}` : `You came ${placeOf(mine, pt)}`) : '' };
   }
   /** With how much. */
   private score(all: number[] | undefined): string {
@@ -526,7 +526,7 @@ export class WorldRounds implements Rounds {
 }
 
 /** For whoever watches until then. */
-export const NEXT: Both = { pt: 'Entras na próxima ronda', en: 'You are in the next round' };
+export const NEXT: Both = { pt: 'Entra na próxima ronda', en: 'You are in the next round' };
 
 /** What another phone says of a round, as far as it can be read. */
 function readState(v: unknown): State | null {

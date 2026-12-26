@@ -45,8 +45,8 @@ type Timer = { every: number; from: number; last: number; does: () => void; host
 type Claim = { at: number; asked: number; gives: Record<string, number> };
 const PHRASES: readonly Both[] = [
   { pt: 'Olá!', en: 'Hi!' },
-  { pt: 'Vem comigo', en: 'Come with me' },
-  { pt: 'Espera por mim', en: 'Wait for me' },
+  { pt: 'Vamos juntos', en: 'Come with me' },
+  { pt: 'Esperem por mim', en: 'Wait for me' },
   { pt: 'Boa!', en: 'Nice!' },
   { pt: 'Ajuda', en: 'Help' },
   { pt: 'Outra vez?', en: 'Again?' },

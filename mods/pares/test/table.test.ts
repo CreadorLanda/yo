@@ -24,12 +24,12 @@ const deal = async (people?: string[]) => {
   return g;
 };
 /** Turns a card on the phone of whoever's turn it is. */
-const playing = (phones: Phone[]) => phones.find((p) => p.page().text().includes('É a tua vez'));
+const playing = (phones: Phone[]) => phones.find((p) => p.page().text().includes('É a sua vez'));
 
 test('whoever deals plays first, and the chat gets one invitation', async () => {
   const { phones: [yara, kiala], settle } = await deal();
-  expect(yara.sent).toEqual([{ type: 'table', data: null, text: 'Pus uma mesa de Pares. Vens?', from: 'Yara' }]);
-  expect(yara.page().text()).toContain('É a tua vez');
+  expect(yara.sent).toEqual([{ type: 'table', data: null, text: 'Pus uma mesa de Pares. Quem joga?', from: 'Yara' }]);
+  expect(yara.page().text()).toContain('É a sua vez');
   const invitation = kiala.message(yara.sent[0]);
   invitation.press('Jogar');
   await settle();
@@ -54,8 +54,8 @@ test('two play a whole game, and both see the same end', async () => {
     await wait(700);
   }
   const [one, two] = [yara.page().text(), kiala.page().text()];
-  expect(one).toMatch(/Ganhaste|ganhou|Empate/);
-  expect(two).toMatch(/Ganhaste|ganhou|Empate/);
+  expect(one).toMatch(/Vitória|ganhou|Empate/);
+  expect(two).toMatch(/Vitória|ganhou|Empate/);
   const points = (text: string) => text.split('\n').slice(0, 2).map(Number);
   expect(points(one)).toEqual(points(two));
   expect(points(one).reduce((a, b) => a + b, 0)).toBe(8);
@@ -72,7 +72,7 @@ test('nobody plays in the turn of somebody else', async () => {
   await kiala.page().run(0.1, SIZE);
   tap(kiala.page(), 0);
   await settle();
-  expect(kiala.did).toContainEqual({ what: 'toast', text: 'Espera por Yara', kind: 'info' });
+  expect(kiala.did).toContainEqual({ what: 'toast', text: 'É preciso esperar por Yara', kind: 'info' });
   expect(kiala.page().text()).toContain('É a vez de Yara');
 });
 
@@ -96,6 +96,6 @@ test('the turn of somebody who went away is passed', async () => {
   await wait(22_000);
   kiala.page().press('Passar a vez de Yara');
   await settle();
-  expect(kiala.page().text()).toContain('É a tua vez');
+  expect(kiala.page().text()).toContain('É a sua vez');
   expect(yara.page().text()).toContain('É a vez de Kiala');
 });

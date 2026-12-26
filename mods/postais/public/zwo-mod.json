@@ -6,11 +6,11 @@
   "release": "1.0.0",
   "name": "Postais",
   "about": {
-    "pt": "Cinco postais que se mexem, com palavras tuas.",
+    "pt": "Cinco postais que se mexem, com palavras suas.",
     "en": "Five cards that move, with words of yours."
   },
   "description": {
-    "pt": "Escolhe um postal, escreve o que queres dizer e envia. Quem o recebe vê-o a mexer-se dentro da conversa: uma festa, uma flor que abre, um barco ao fim da tarde, um papagaio a subir e uma noite de lua.\n\nQuem não tiver os Postais lê as palavras à mesma.",
+    "pt": "Escolha um postal, escreva o que quer dizer e envie. Quem o recebe vê-o a mexer-se dentro da conversa: uma festa, uma flor que abre, um barco ao fim da tarde, um papagaio a subir e uma noite de lua.\n\nQuem não tiver os Postais lê as palavras à mesma.",
     "en": "Pick a card, write what you want to say and send it. Whoever gets it sees it move inside the chat: a party, a flower that opens, a boat at sunset, a kite on its way up and a night with a moon.\n\nWhoever does not have Cards still reads the words."
   },
   "category": "messages",

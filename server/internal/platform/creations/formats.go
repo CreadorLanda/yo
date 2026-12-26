@@ -108,22 +108,22 @@ const Network = "network"
 
 // Permissions in the order they are shown.
 var Permissions = []Permission{
-	{"profile.basic", []Kind{Game, Mod}, Text{"Saber o teu primeiro nome, e ver a tua foto e o teu boneco", "Know your first name, and see your picture and your character"}},
-	{"storage", []Kind{Game}, Text{"Guardar o teu progresso", "Keep your progress"}},
+	{"profile.basic", []Kind{Game, Mod}, Text{"Saber o seu primeiro nome, e ver a sua foto e o seu boneco", "Know your first name, and see your picture and your character"}},
+	{"storage", []Kind{Game}, Text{"Guardar o seu progresso", "Keep your progress"}},
 	{"storage.local", []Kind{Mod}, Text{"Guardar dados seus neste telemóvel", "Keep data of its own on this phone"}},
-	{"share", []Kind{Game}, Text{"Propor um cartão para a conversa. És tu que o envias", "Suggest a card for the chat. You are the one who sends it"}},
+	{"share", []Kind{Game}, Text{"Propor um cartão para a conversa. Só segue quando tocar em enviar", "Suggest a card for the chat. You are the one who sends it"}},
 	{"rooms", []Kind{Game}, Text{"Jogar com outras pessoas", "Play with other people"}},
-	{"leaderboard", []Kind{Game}, Text{"Pôr os teus resultados nos quadros do jogo", "Put your results on the boards of the game"}},
+	{"leaderboard", []Kind{Game}, Text{"Pôr os seus resultados nos quadros do jogo", "Put your results on the boards of the game"}},
 	{Network, []Kind{Game, Mod}, Text{"Falar com os sites que declara", "Talk to the sites it names"}},
 	{"chat.context", []Kind{Mod}, Text{"Saber o nome da conversa aberta e de quem está nela", "Know the name of the open chat and of who is in it"}},
 	{"message.send", []Kind{Mod}, Text{"Enviar mensagens na conversa aberta, com o nome do mod à vista", "Send messages to the open chat, with the name of the mod on them"}},
-	{"message.selected", []Kind{Mod}, Text{"Ler a mensagem em que tocares, quando o escolheres", "Read the message you touch, when you pick it"}},
-	{"message.compose", []Kind{Mod}, Text{"Ler e mudar o que escreves, antes de enviares", "Read and change what you write, before you send it"}},
+	{"message.selected", []Kind{Mod}, Text{"Ler a mensagem em que tocar, quando o escolher", "Read the message you touch, when you pick it"}},
+	{"message.compose", []Kind{Mod}, Text{"Ler e mudar o que escreve, antes de enviar", "Read and change what you write, before you send it"}},
 	{"chat.effects", []Kind{Mod}, Text{"Mostrar efeitos e tocar sons por cima da conversa", "Show effects and play sounds over the chat"}},
 	{"app.screens", []Kind{Mod}, Text{"Abrir ecrãs seus na app", "Open screens of its own in the app"}},
-	{"media.camera", []Kind{Mod}, Text{"Pedir-te uma foto, uma de cada vez", "Ask you for a photo, one at a time"}},
-	{"media.mic", []Kind{Mod}, Text{"Pedir-te uma gravação, uma de cada vez", "Ask you for a recording, one at a time"}},
-	{"location", []Kind{Mod}, Text{"Pedir-te onde estás, uma vez de cada vez", "Ask you where you are, once at a time"}},
+	{"media.camera", []Kind{Mod}, Text{"Pedir uma foto, uma de cada vez", "Ask you for a photo, one at a time"}},
+	{"media.mic", []Kind{Mod}, Text{"Pedir uma gravação, uma de cada vez", "Ask you for a recording, one at a time"}},
+	{"location", []Kind{Mod}, Text{"Perguntar onde está, uma vez de cada vez", "Ask you where you are, once at a time"}},
 }
 
 func permission(name string) (Permission, bool) {

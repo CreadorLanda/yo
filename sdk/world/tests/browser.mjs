@@ -320,7 +320,7 @@ try {
     for (let i = 0; i < 200 && document.querySelector('.zw-out'); i++) await new Promise((r) => setTimeout(r, 50));
     return [...out, seen('.zw-jump')];
   });
-  must(/^A ver \S+ Entras na próxima ronda$/.test(watching[0]) && !watching[1] && !watching[2] && watching[3], `who watches reads when they play, with no stick and no jump (${watching})`);
+  must(/^A ver \S+ Entra na próxima ronda$/.test(watching[0]) && !watching[1] && !watching[2] && watching[3], `who watches reads when they play, with no stick and no jump (${watching})`);
 
   await page.run(() => app.say(0, { say: 'theme', hello: { theme: { dark: true, main: '#2E9E6B' }, insets: [48, 0, 0, 0] } }));
   must(await until(() => on(0, () => getComputedStyle(document.querySelector('.zw-jump')).backgroundColor === 'rgb(46, 158, 107)' || document.querySelector('.zw').style.getPropertyValue('--zw-glass').endsWith('0.76)'))), 'another theme changes the buttons without opening again');

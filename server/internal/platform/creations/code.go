@@ -28,7 +28,7 @@ var sdkMark = []byte("@zwosocial/games")
 func (c *checker) look(path string, kind fileKind, src []byte) {
 	if bytes.HasPrefix(src, []byte{0xff, 0xfe}) || bytes.HasPrefix(src, []byte{0xfe, 0xff}) {
 		c.add(Error, "file.text", path, 1, Text{"Este ficheiro está em UTF-16, e não se consegue ver o que faz.", "This file is in UTF-16, and what it does cannot be looked at."},
-			Text{"Grava-o como UTF-8.", "Save it as UTF-8."})
+			Text{"Grave-o como UTF-8.", "Save it as UTF-8."})
 		return
 	}
 	c.secrets(path, src)
@@ -98,7 +98,7 @@ func (c *checker) trackers(path string, src []byte) {
 func (c *checker) tracker(path string, line int, name string) {
 	c.add(Error, "code.tracker", path, line,
 		Text{fmt.Sprintf("Aqui está o %s, que mede pessoas ou mostra anúncios.", name), fmt.Sprintf("Here is %s, which measures people or shows ads.", name)},
-		Text{"Tira-o do teu projeto. No Zwo ninguém é medido por quem cria, nem sem nome.", "Take it out of your project. In Zwo nobody is measured by who creates, not even without a name."})
+		Text{"Tire-o do seu projeto. No Zwo ninguém é medido por quem cria, nem sem nome.", "Take it out of your project. In Zwo nobody is measured by who creates, not even without a name."})
 }
 
 // lines says on which line a place is. It goes through a file once, however many
@@ -178,8 +178,8 @@ func (c *checker) words(src []byte, from, to int, line func(int) int, path strin
 			if c.kind == Game && enginesEval.Match(src[at:min(at+160, len(src))]) {
 				// Under a name of its own: only so many of one rule are said of a file, and one that
 				// somebody wrote beside the engine has to be among them.
-				once(Hint, "engine.eval", at, Text{fmt.Sprintf("O teu motor traz %s, que a página de um jogo não deixa correr.", name), fmt.Sprintf("Your engine brings %s, which the page of a game does not let run.", name)},
-					Text{"Não tens de mudar nada: o jogo não precisa dele, a não ser que uses JavaScriptBridge.eval no Godot, ou no Phaser cenas que vêm em texto.",
+				once(Hint, "engine.eval", at, Text{fmt.Sprintf("O seu motor traz %s, que a página de um jogo não deixa correr.", name), fmt.Sprintf("Your engine brings %s, which the page of a game does not let run.", name)},
+					Text{"Não tem de mudar nada: o jogo não precisa dele, a não ser que use JavaScriptBridge.eval no Godot, ou no Phaser cenas que vêm em texto.",
 						"There is nothing to change: the game does not need it, unless you use JavaScriptBridge.eval in Godot, or scenes that come as text in Phaser."})
 				break
 			}
@@ -191,20 +191,20 @@ func (c *checker) words(src []byte, from, to int, line func(int) int, path strin
 		case "import":
 			if c.kind == Mod && next(src, i) == call && ownWord(src, at) {
 				c.add(Error, "code.import", path, line(at), Text{"Um mod é um só ficheiro: import() não existe.", "A mod is a single file: import() does not exist."},
-					Text{`Importa no princípio do ficheiro. "zwo build" junta tudo num só.`, `Import at the top of the file. "zwo build" puts it all in one.`})
+					Text{`Importe no princípio do ficheiro. "zwo build" junta tudo num só.`, `Import at the top of the file. "zwo build" puts it all in one.`})
 			}
 		case "RTCPeerConnection", "webkitRTCPeerConnection", "WebTransport":
 			once(Hint, "code.webrtc", at, Text{"Ligações diretas entre telemóveis (WebRTC) não existem no Zwo.", "Direct connections between phones (WebRTC) do not exist in Zwo."},
-				Text{"Para jogar com outros, usa zwo.rooms. Se é o teu motor que traz isto, não faz mal.", "To play with others, use zwo.rooms. If this comes with your engine, it does no harm."})
+				Text{"Para jogar com outros, use zwo.rooms. Se é o seu motor que traz isto, não faz mal.", "To play with others, use zwo.rooms. If this comes with your engine, it does no harm."})
 		case "localStorage", "sessionStorage", "indexedDB":
 			if c.kind == Game && !bytes.Contains(src, sdkMark) {
 				once(Hint, "code.storage", at, Text{fmt.Sprintf("%s não existe numa página fechada, e usá-lo é um erro.", src[at:i]), fmt.Sprintf("%s does not exist in a closed page, and using it is an error.", src[at:i])},
-					Text{"Usa zwo.storage: guarda o progresso no telemóvel, e volta noutro.", "Use zwo.storage: it keeps the progress on the phone, and brings it back on another one."})
+					Text{"Use zwo.storage: guarda o progresso no telemóvel, e volta noutro.", "Use zwo.storage: it keeps the progress on the phone, and brings it back on another one."})
 			}
 		case "document", "window", "XMLHttpRequest", "fetch", "WebAssembly":
 			if c.kind == Mod && ownWord(src, at) && nextByte(src, i) != ':' {
 				once(Hint, "code.browser", at, Text{fmt.Sprintf("Um mod não corre num navegador: %s não existe.", src[at:i]), fmt.Sprintf("A mod does not run in a browser: %s does not exist.", src[at:i])},
-					Text{"Usa os módulos de @zwosocial/mod para desenhar, guardar e falar com sites.", "Use the modules of @zwosocial/mod to draw, to keep things and to talk to sites."})
+					Text{"Use os módulos de @zwosocial/mod para desenhar, guardar e falar com sites.", "Use the modules of @zwosocial/mod to draw, to keep things and to talk to sites."})
 			}
 		}
 	}
@@ -280,12 +280,12 @@ var enginesEval = regexp.MustCompile("^(?:" + strings.Join([]string{
 func (c *checker) eval(path string, line int, name string) {
 	if c.kind == Mod {
 		c.add(Error, "code.eval", path, line, Text{fmt.Sprintf("%s faz código a partir de texto, e o motor dos mods não o tem.", name), fmt.Sprintf("%s makes code out of text, and the engine of mods does not have it.", name)},
-			Text{`Escreve o código no próprio ficheiro. Se vem de uma biblioteca, troca-a por outra; "return this" passa a ser globalThis.`,
+			Text{`Escreva o código no próprio ficheiro. Se vem de uma biblioteca, troque-a por outra; "return this" passa a ser globalThis.`,
 				`Write the code in the file itself. If it comes from a library, use another one; "return this" becomes globalThis.`})
 		return
 	}
 	c.add(Warning, "code.eval", path, line, Text{fmt.Sprintf("%s faz código a partir de texto, e a página de um jogo não o deixa correr.", name), fmt.Sprintf("%s makes code out of text, and the page of a game does not let it run.", name)},
-		Text{"Se é o teu motor que o traz e o jogo funciona no Studio, não faz mal. Se é teu, escreve o código no próprio ficheiro.",
+		Text{"Se é o seu motor que o traz e o jogo funciona no Studio, não faz mal. Se é seu, escreva o código no próprio ficheiro.",
 			"If your engine brings it and the game works in the Studio, it does no harm. If it is yours, write the code in the file itself."})
 }
 
@@ -307,7 +307,7 @@ func (c *checker) literal(src []byte, from, to int, line func(int) int, path str
 	}
 	if bytes.Contains(text, []byte("pixi.js/unsafe-eval")) {
 		once(Hint, "engine.pixi", from, Text{"O PixiJS faz código a partir de texto, e uma página fechada não o deixa: sem uma linha a mais, não desenha nada.", "PixiJS makes code out of text, and a closed page does not let it: without one more line, it draws nothing."},
-			Text{"Escreve import 'pixi.js/unsafe-eval' antes de tudo o resto. Se já lá está, não faz mal.", "Write import 'pixi.js/unsafe-eval' before anything else. If it is there already, it does no harm."})
+			Text{"Escreva import 'pixi.js/unsafe-eval' antes de tudo o resto. Se já lá está, não faz mal.", "Write import 'pixi.js/unsafe-eval' before anything else. If it is there already, it does no harm."})
 	}
 	if len(text) < 80 {
 		s := string(text)
@@ -320,7 +320,7 @@ func (c *checker) literal(src []byte, from, to int, line func(int) int, path str
 		}
 		if s == "iframe" && bytes.HasSuffix(tail(src, from-1, 24), []byte("createElement(")) {
 			once(Warning, "code.frame", from, Text{"Uma janela dentro da página de um jogo é tirada assim que aparece.", "A window inside the page of a game is taken out as soon as it appears."},
-				Text{"Desenha o que precisas na própria página.", "Draw what you need in the page itself."})
+				Text{"Desenhe o que precisa na própria página.", "Draw what you need in the page itself."})
 		}
 	}
 	// With the quote before it, by which an address without a scheme is known.
@@ -335,7 +335,7 @@ func (c *checker) literal(src []byte, from, to int, line func(int) int, path str
 		case c.reaches(host):
 		case goesOut.Match(before):
 			c.add(Warning, "code.host", path, line(from), Text{fmt.Sprintf("Fala com %s, que não está em \"network\": não vai chegar lá.", host), fmt.Sprintf("It talks to %s, which is not in \"network\": it will not get there.", host)},
-				Text{fmt.Sprintf("Junta %q a \"network\" e a permissão \"network\", ou tira a chamada.", host), fmt.Sprintf("Add %q to \"network\" and the permission \"network\", or take the call out.", host)})
+				Text{fmt.Sprintf("Junte %q a \"network\" e a permissão \"network\", ou tire a chamada.", host), fmt.Sprintf("Add %q to \"network\" and the permission \"network\", or take the call out.", host)})
 		case !under(host, quietHosts):
 			c.unnamed(path, line(from), host)
 		}
@@ -350,7 +350,7 @@ func (c *checker) unnamed(path string, line int, host string) {
 	}
 	c.hosts[host] = true
 	c.add(Hint, "code.host", path, line, Text{fmt.Sprintf("Este ficheiro conhece %s, que não está em \"network\".", host), fmt.Sprintf("This file knows %s, which is not in \"network\".", host)},
-		Text{"Se o jogo precisa de falar com esse site, junta-o a \"network\". Se é só texto de uma biblioteca, não faz mal.",
+		Text{"Se o jogo precisa de falar com esse site, junte-o a \"network\". Se é só texto de uma biblioteca, não faz mal.",
 			"If the game has to talk to that site, add it to \"network\". If it is only text of a library, it does no harm."})
 }
 
@@ -360,7 +360,7 @@ func (c *checker) reaches(host string) bool {
 
 func (c *checker) remote(path string, line int, host string) {
 	c.add(Error, "code.remote", path, line, Text{fmt.Sprintf("Traz um programa de %s. Só corre o que está no pacote, porque é o que foi revisto.", host), fmt.Sprintf("It brings a program from %s. Only what is in the package runs, because that is what was reviewed.", host)},
-		Text{"Descarrega esse ficheiro para a tua pasta e usa o caminho dele.", "Download that file into your folder and use its path."})
+		Text{"Descarregue esse ficheiro para a sua pasta e use o caminho dele.", "Download that file into your folder and use its path."})
 }
 
 func inBase64(b byte) bool {
@@ -384,7 +384,7 @@ func (c *checker) unreadable(path string, src []byte, before int) {
 
 func (c *checker) hidden(path string, line int) {
 	c.add(Warning, "code.hidden", path, line, Text{"Este código foi escondido, e quem o revê tem de o conseguir ler.", "This code was hidden, and whoever reviews it has to be able to read it."},
-		Text{"Envia o que o teu empacotador faz, sem o passar por um ofuscador. O que for dados, põe num ficheiro à parte.", "Send what your bundler makes, without passing it through an obfuscator. What is data, put in a file of its own."})
+		Text{"Envie o que o seu empacotador faz, sem o passar por um ofuscador. O que for dados, ponha num ficheiro à parte.", "Send what your bundler makes, without passing it through an obfuscator. What is data, put in a file of its own."})
 }
 
 var remoteStyle = regexp.MustCompile(`(?i)(?:url\(\s*["']?|@import\s+["'])(?:https?:)?//([a-z0-9.-]+)`)
@@ -402,7 +402,7 @@ func (c *checker) away(path string, line int, host string) {
 		return
 	}
 	c.add(Warning, "code.remote", path, line, Text{fmt.Sprintf("Vai buscar um ficheiro a %s, e a página de um jogo não o deixa sair.", host), fmt.Sprintf("It fetches a file from %s, and the page of a game does not let it out.", host)},
-		Text{"Põe esse ficheiro no pacote e usa o caminho dele.", "Put that file in the package and use its path."})
+		Text{"Ponha esse ficheiro no pacote e use o caminho dele.", "Put that file in the package and use its path."})
 }
 
 var threads = regexp.MustCompile(`GODOT_THREADS_ENABLED\s*=\s*true`)
@@ -412,11 +412,11 @@ func (c *checker) page(path string, src []byte) {
 	if at := frames.FindIndex(src); at != nil {
 		what := clip(string(src[at[0]:at[1]]))
 		c.add(Error, "code.frame", path, lineAt(src, int64(at[0])), Text{fmt.Sprintf("%q abre uma janela dentro da página, e essa ninguém consegue fechar.", what), fmt.Sprintf("%q opens a window inside the page, and nobody can close that one.", what)},
-			Text{"Tira-a, e desenha o que precisas na própria página.", "Take it out, and draw what you need in the page itself."})
+			Text{"Tire-a, e desenhe o que precisa na própria página.", "Take it out, and draw what you need in the page itself."})
 	}
 	if at := threads.FindIndex(src); at != nil {
 		c.add(Error, "engine.threads", path, lineAt(src, int64(at[0])), Text{"Este jogo do Godot foi exportado com threads, e uma página fechada não as tem: não abre.", "This Godot game was exported with threads, and a closed page does not have them: it does not open."},
-			Text{`Na exportação para a web, desliga "Thread Support" e exporta outra vez.`, `In the web export, turn "Thread Support" off and export again.`})
+			Text{`Na exportação para a web, desligue "Thread Support" e exporte outra vez.`, `In the web export, turn "Thread Support" off and export again.`})
 	}
 	line, handlers, inside := lines(src, 0), false, 0
 	elements(src, func(e element) {
@@ -424,14 +424,14 @@ func (c *checker) page(path string, src []byte) {
 		if e.name == "script" && e.end > e.begin {
 			if inside++; inside == MaxInline+1 {
 				c.add(Error, "code.inline", path, at, Text{fmt.Sprintf("Esta página tem mais de %d scripts escritos dentro dela, e os que vêm depois não correm.", MaxInline), fmt.Sprintf("This page has more than %d scripts written inside it, and the ones that come after do not run.", MaxInline)},
-					Text{"Junta-os num ficheiro .js.", "Put them together in a .js file."})
+					Text{"Junte-os num ficheiro .js.", "Put them together in a .js file."})
 			}
 		}
 		for name := range e.attributes {
 			if strings.HasPrefix(name, "on") && len(name) > 3 && !handlers {
 				handlers = true
 				c.add(Hint, "code.inline", path, at, Text{fmt.Sprintf("O que está em %s=\"…\" não corre numa página fechada.", clip(name)), fmt.Sprintf("What is in %s=\"…\" does not run in a closed page.", clip(name))},
-					Text{"Usa addEventListener num ficheiro .js.", "Use addEventListener in a .js file."})
+					Text{"Use addEventListener num ficheiro .js.", "Use addEventListener in a .js file."})
 			}
 		}
 		c.element(path, at, src, e)
@@ -466,7 +466,7 @@ func (c *checker) element(path string, line int, src []byte, e element) {
 		case strings.Contains(rel, "preconnect"), strings.Contains(rel, "dns-prefetch"):
 			// No rule of a page stops these two, and a name can carry a few letters out.
 			c.add(Error, "code.remote", path, line, Text{fmt.Sprintf("Avisa %s de que alguém abriu o jogo.", host), fmt.Sprintf("It tells %s that somebody opened the game.", host)},
-				Text{"Apaga esta linha: nada do jogo vem de lá.", "Delete this line: nothing of the game comes from there."})
+				Text{"Apague esta linha: nada do jogo vem de lá.", "Delete this line: nothing of the game comes from there."})
 		case rel != "canonical" && rel != "license" && rel != "author":
 			c.away(path, line, host)
 		}
@@ -479,7 +479,7 @@ func (c *checker) element(path string, line int, src []byte, e element) {
 	case "meta":
 		if strings.EqualFold(e.attributes["http-equiv"], "refresh") && strings.Contains(strings.ToLower(e.attributes["content"]), "url") {
 			c.add(Error, "code.leave", path, line, Text{"Esta página vai sozinha para outra.", "This page goes to another one by itself."},
-				Text{`Abre logo a página do jogo: escreve-a em "entry".`, `Open the page of the game right away: write it in "entry".`})
+				Text{`Abra logo a página do jogo: escreva-a em "entry".`, `Open the page of the game right away: write it in "entry".`})
 		}
 	}
 }

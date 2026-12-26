@@ -25,7 +25,7 @@ test('two friends drive from one end of the canyon to the other, and the first o
       }
     }),
   );
-  await until(() => phones.some((phone) => phone.read.includes('Ganhaste')), 15, 'Somebody winning');
-  const [won, lost] = yara.read.includes('Ganhaste') ? [yara, kiala] : [kiala, yara];
+  await until(() => phones.some((phone) => phone.read.includes('Vitória')), 15, 'Somebody winning');
+  const [won, lost] = yara.read.includes('Vitória') ? [yara, kiala] : [kiala, yara];
   await until(() => lost.read.some((words) => words.startsWith(`${won.name} ganhou`)), 5, 'The other one hearing of it');
 });

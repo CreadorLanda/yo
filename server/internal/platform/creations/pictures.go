@@ -105,10 +105,10 @@ func (c *checker) picture(name string, from io.Reader) {
 	if err != nil {
 		if level := Error; c.kind != Game || slices.Contains(c.drawn(), name) {
 			c.add(level, "picture.kind", name, 0, Text{"Este ficheiro não é uma imagem PNG, JPEG ou WebP, diga o nome o que disser.", "This file is not a PNG, JPEG or WebP picture, whatever its name says."},
-				Text{"Abre-o num editor de imagens e exporta-o outra vez.", "Open it in a picture editor and export it again."})
+				Text{"Abra-o num editor de imagens e exporte-o outra vez.", "Open it in a picture editor and export it again."})
 		} else {
 			c.add(Hint, "picture.kind", name, 0, Text{"Este ficheiro tem nome de imagem e não é uma.", "This file is called a picture and is none."},
-				Text{"Se o teu motor o faz assim, não faz mal.", "If your engine makes it this way, it does no harm."})
+				Text{"Se o seu motor o faz assim, não faz mal.", "If your engine makes it this way, it does no harm."})
 		}
 		return
 	}
@@ -119,12 +119,12 @@ func (c *checker) picture(name string, from io.Reader) {
 	}
 	if want != p.Type {
 		c.add(Warning, "picture.kind", name, 0, Text{fmt.Sprintf("O nome diz %s, e lá dentro está um %s.", want, p.Type), fmt.Sprintf("The name says %s, and inside there is a %s.", want, p.Type)},
-			Text{fmt.Sprintf("Muda o fim do nome para .%s.", p.Type), fmt.Sprintf("Change the end of the name to .%s.", p.Type)})
+			Text{fmt.Sprintf("Mude o fim do nome para .%s.", p.Type), fmt.Sprintf("Change the end of the name to .%s.", p.Type)})
 	}
 	// Inside a page a picture is the browser's to draw. The others the app draws itself.
 	if (c.kind != Game || slices.Contains(c.drawn(), name)) && (p.Width > maxSide || p.Height > maxSide) {
 		c.add(Error, "picture.size", name, 0, Text{fmt.Sprintf("Tem %d por %d pontos: num telemóvel barato fecha a app.", p.Width, p.Height), fmt.Sprintf("It is %d by %d pixels: on a cheap phone it closes the app.", p.Width, p.Height)},
-			Text{fmt.Sprintf("Encolhe-a para %d de lado, no máximo.", maxSide), fmt.Sprintf("Shrink it to %d on a side, at most.", maxSide)})
+			Text{fmt.Sprintf("Encolha-a para %d de lado, no máximo.", maxSide), fmt.Sprintf("Shrink it to %d on a side, at most.", maxSide)})
 	}
 }
 
@@ -201,7 +201,7 @@ func (c *checker) faces() {
 func (c *checker) heavy(name string, most int64) {
 	if size := c.sizes[name]; size > most {
 		c.add(Hint, "picture.heavy", name, 0, Text{fmt.Sprintf("Pesa %s, e quem só passa pela galeria já a descarrega.", weight(size)), fmt.Sprintf("It weighs %s, and whoever only passes by in the gallery downloads it.", weight(size))},
-			Text{"Exporta-a em WebP: fica igual e pesa muito menos.", "Export it as WebP: it looks the same and weighs far less."})
+			Text{"Exporte-a em WebP: fica igual e pesa muito menos.", "Export it as WebP: it looks the same and weighs far less."})
 	}
 }
 

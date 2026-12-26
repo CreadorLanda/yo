@@ -37,6 +37,6 @@ test('who gets to the finish first wins', async (t) => {
     phone.go(ahead(2));
     await until(() => phone.puffs.some((puff) => puff.kind === 'confetti'), 5, `${phone.name} at the finish`);
   }
-  await until(() => yara.read.includes('Ganhaste'), 10, 'Yara winning');
+  await until(() => yara.read.includes('Vitória'), 10, 'Yara winning');
   await until(() => kiala.read.some((words) => words.startsWith('Yara ganhou')), 5, 'The other one hearing of it');
 });

@@ -4,7 +4,7 @@
   "id": "kalandula",
   "release": "1.0.0",
   "name": "Kalandula",
-  "about": { "pt": "O rio sobe. Sobe mais depressa.", "en": "The river rises. Climb faster." },
+  "about": { "pt": "O rio sobe. Suba mais depressa.", "en": "The river rises. Climb faster." },
   "category": "action",
   "entry": "index.html",
   "cover": "cover-{hue}-{scheme}.webp",

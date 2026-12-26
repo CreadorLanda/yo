@@ -73,8 +73,8 @@ test('most: coins count from nothing in each round, are there again, and two wit
   await until('over');
   expect(ends).toEqual([['Yara', 'Kiala', 'Zuri']]);
   await wait(0.3);
-  expect(yara.read).toContain('Ganhaste');
-  expect(kiala.read).toContain('Yara ganhou Ficaste em 2.º');
+  expect(yara.read).toContain('Vitória');
+  expect(kiala.read).toContain('Yara ganhou Ficou em 2.º');
   // What is taken when the round is over is of no round.
   phones.forEach((p) => p.stop());
   await until('playing');
@@ -101,7 +101,7 @@ test('last: who falls is out and watches, and the one who is left wins', async (
   await wait(0.3);
   // The later somebody went, the better.
   for (const p of phones) expect(round(p).places.map((a) => a.name)).toEqual(['Zuri', 'Yara', 'Kiala']);
-  expect(zuri.read).toContain('Ganhaste');
+  expect(zuri.read).toContain('Vitória');
   await until('playing');
   expect(phones.map((p) => p.me.isOut)).toEqual([false, false, false]);
 });
@@ -172,7 +172,7 @@ test('teams: even, in their colours on every phone, and what each one has counts
   await until('over');
   await wait(0.4);
   const won = teams[0];
-  for (const [i, p] of phones.entries()) expect(p.read.at(-1)).toBe(`${teams[i] === won ? 'A tua equipa ganhou' : `Ganhou a equipa ${won ? 'Mar' : 'Coral'}`} 2 : 0`);
+  for (const [i, p] of phones.entries()) expect(p.read.at(-1)).toBe(`${teams[i] === won ? 'A sua equipa ganhou' : `Ganhou a equipa ${won ? 'Mar' : 'Coral'}`} 2 : 0`);
   expect(round(late).places.slice(0, 2).every((p) => p.team === won)).toBe(true);
 });
 
@@ -184,7 +184,7 @@ test('who comes in the middle plays at once, but where it would be an advantage'
     const zuri = await joins('Zuri');
     await wait(1);
     expect([round(zuri).state, zuri.me.isOut]).toEqual(['playing', out]);
-    if (out) expect(zuri.read).toContain('Entras na próxima ronda');
+    if (out) expect(zuri.read).toContain('Entra na próxima ronda');
     await until('over');
     await until('playing');
     expect(zuri.me.isOut).toBe(false);
@@ -217,7 +217,7 @@ test('in code it is the same thing: the round of the file, or the same words in 
   yara.go([0, 18]);
   await until('over');
   expect(heard).toEqual(['start', 'Yara']);
-  expect(yara.read.at(-1)).toMatch(/^Conseguiste 0:0\d\.\d$/);
+  expect(yara.read.at(-1)).toMatch(/^Conseguiu 0:0\d\.\d$/);
 });
 
 test('rules that a script gets wrong are said, and the world goes on', async () => {
@@ -323,7 +323,7 @@ test('water: with a sea the last one who did not get wet wins, unless the rules 
     expect([yara.state, yara.me.isOut]).toEqual(out ? ['out', true] : ['swim', false]);
     await t.wait(1);
     expect(kiala.world.rounds().state).toBe(out ? 'over' : 'playing');
-    if (out) expect(kiala.read).toContain('Ganhaste');
+    if (out) expect(kiala.read).toContain('Vitória');
     t.close();
   }
 });
@@ -433,7 +433,7 @@ test('12: alone what one did is said, and with a friend who did not arrive one w
   await last.wait(1.2);
   await last.falls(last.phones[0]);
   await last.until('over');
-  expect(last.phones[0].read.at(-1)).toMatch(/^Aguentaste 0:0\d\.\d$/);
+  expect(last.phones[0].read.at(-1)).toMatch(/^Resistiu 0:0\d\.\d$/);
   const most = await game({ wins: { who: 'most', of: 'moedas' }, round: { lasts: 2 } }, 1);
   await most.until('playing');
   await most.until('over');
@@ -464,5 +464,5 @@ test('14: what somebody gave to their team stays there when they leave', async (
   phones[1].leaves();
   await wait(7);
   const mate = [0, 2, 3].map((i) => phones[i]).find((p) => p.me.team === team)!;
-  expect(mate.read.at(-1)).toBe('A tua equipa ganhou 3 : 0');
+  expect(mate.read.at(-1)).toBe('A sua equipa ganhou 3 : 0');
 });

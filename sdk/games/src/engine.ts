@@ -69,10 +69,10 @@ const asks: { [what: string]: (given: never) => Promise<unknown> } = {
 
 const PT = {
   ios: 'Este jogo precisa do iOS 16.4 ou mais recente.',
-  android: 'Para abrir este jogo, atualiza o Android System WebView na Play Store.',
+  android: 'Para abrir este jogo, atualize o Android System WebView na Play Store.',
   old: 'Este jogo precisa de um browser mais recente.',
   draw: 'Este telemóvel não consegue desenhar este jogo.',
-  load: 'O jogo não chegou todo. Vê a tua ligação e tenta outra vez.',
+  load: 'O jogo não chegou todo. Verifique a sua ligação e tente outra vez.',
   broke: 'O jogo não conseguiu abrir.',
   again: 'Tentar outra vez',
 };

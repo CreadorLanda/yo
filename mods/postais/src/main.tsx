@@ -72,7 +72,7 @@ function Write({ into }: { into: Chat }) {
           </View>
         ))}
       </ScrollView>
-      <Input value={words} onChange={setWords} max={WORDS_MOST} placeholder={t(cardOf(card).words)} label={t({ pt: 'O que queres dizer', en: 'What you want to say' })} />
+      <Input value={words} onChange={setWords} max={WORDS_MOST} placeholder={t(cardOf(card).words)} label={t({ pt: 'O que quer dizer', en: 'What you want to say' })} />
       <Button kind="main" icon="send" label={t({ pt: 'Enviar', en: 'Send' })} busy={sending} onPress={send} />
     </View>
   );
@@ -89,7 +89,7 @@ messages.defineType<Sent>('postal', {
 });
 
 chat.composer.addButton({ icon: 'gift', label: { pt: 'Postal', en: 'Card' }, onPress: open });
-chat.commands.register('postal', { about: { pt: 'Envia um postal que se mexe', en: 'Send a card that moves' } }, ({ chat: into, text }) => {
+chat.commands.register('postal', { about: { pt: 'Enviar um postal que se mexe', en: 'Send a card that moves' } }, ({ chat: into, text }) => {
   if (!text.trim()) return open({ chat: into });
   return into.send({ type: 'postal', data: { card: 'festa', words: text.trim().slice(0, WORDS_MOST) } satisfies Sent });
 });

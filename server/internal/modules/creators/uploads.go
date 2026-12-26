@@ -279,8 +279,8 @@ func (s *Service) look(ctx context.Context, c Creator, u upload) (creations.Repo
 		if !theirs {
 			report.Findings = append([]creations.Finding{{
 				Rule: "manifest.bot", Level: creations.Error, Path: m.Kind.ManifestPath(),
-				Message: Words{PT: fmt.Sprintf("O bot %q não é teu.", m.Bot), EN: fmt.Sprintf("The bot %q is not yours.", m.Bot)},
-				Fix:     Words{PT: "Usa um bot criado com esta conta, ou deixa \"bot\": null.", EN: "Use a bot made with this account, or leave \"bot\": null."},
+				Message: Words{PT: fmt.Sprintf("O bot %q não é seu.", m.Bot), EN: fmt.Sprintf("The bot %q is not yours.", m.Bot)},
+				Fix:     Words{PT: "Use um bot criado com esta conta, ou deixe \"bot\": null.", EN: "Use a bot made with this account, or leave \"bot\": null."},
 			}}, report.Findings...)
 		}
 	}

@@ -13,9 +13,9 @@ const list = (names: string[]) => (names.length < 2 ? (names[0] ?? '') : `${name
 function result(s: Table): string {
   const won = winners(s);
   const pairs = won.length ? pairsOf(s, won[0].id) : 0;
-  if (s.seats.length === 1) return t({ pt: 'Encontraste todos', en: 'You found them all' });
+  if (s.seats.length === 1) return t({ pt: 'Encontrou todos', en: 'You found them all' });
   if (won.length > 1) return t({ pt: `Empate entre ${list(won.map(nameOf))}, com ${pairs} pares`, en: `A tie between ${list(won.map(nameOf))}, with ${pairs} pairs` });
-  if (won[0]?.id === me()) return t({ pt: `Ganhaste, com ${pairs} pares`, en: `You won, with ${pairs} pairs` });
+  if (won[0]?.id === me()) return t({ pt: `Vitória, com ${pairs} pares`, en: `You won, with ${pairs} pairs` });
   return t({ pt: `${nameOf(won[0])} ganhou, com ${pairs} pares`, en: `${nameOf(won[0])} won, with ${pairs} pairs` });
 }
 
@@ -94,7 +94,7 @@ function Page() {
   if (!s.cards.length) {
     return (
       <View style={{ flex: 1, justify: 'center', padding: 24, gap: 24 }}>
-        <Text kind="title" align="center">{t({ pt: 'Vira duas. Se forem iguais, são tuas.', en: 'Turn two. If they match, they are yours.' })}</Text>
+        <Text kind="title" align="center">{t({ pt: 'Vire duas. Se forem iguais, são suas.', en: 'Turn two. If they match, they are yours.' })}</Text>
         <Deal />
       </View>
     );
@@ -103,9 +103,9 @@ function Page() {
     <View style={{ flex: 1, padding: 12, gap: 12 }}>
       <Players s={s} />
       <Text align="center" weight="medium" color={mine && !over ? 'text' : 'textSecondary'}>
-        {over ? result(s) : mine ? t({ pt: 'É a tua vez', en: 'It is your turn' }) : t({ pt: `É a vez de ${nameOf(now)}`, en: `It is ${nameOf(now)}'s turn` })}
+        {over ? result(s) : mine ? t({ pt: 'É a sua vez', en: 'It is your turn' }) : t({ pt: `É a vez de ${nameOf(now)}`, en: `It is ${nameOf(now)}'s turn` })}
       </Text>
-      <Board s={s} mine={mine} onFlip={over ? undefined : (i) => (mine ? table.flip(i) : seated ? toast(t({ pt: `Espera por ${nameOf(now)}`, en: `Wait for ${nameOf(now)}` })) : undefined)} />
+      <Board s={s} mine={mine} onFlip={over ? undefined : (i) => (mine ? table.flip(i) : seated ? toast(t({ pt: `É preciso esperar por ${nameOf(now)}`, en: `Wait for ${nameOf(now)}` })) : undefined)} />
       {over ? (
         <Deal again />
       ) : !seated && s.seats.length < SEATS_MOST ? (
@@ -121,7 +121,7 @@ const TITLE = { pt: 'Pares', en: 'Pairs' };
 const open = ({ chat: into }: { chat: Chat }) => into.openScreen(() => <Page />, { title: t(TITLE) });
 
 messages.defineType('table', {
-  words: () => ({ pt: 'Pus uma mesa de Pares. Vens?', en: 'I set a table of Pairs. Coming?' }),
+  words: () => ({ pt: 'Pus uma mesa de Pares. Quem joga?', en: 'I set a table of Pairs. Who will play?' }),
   render: () => <Invitation />,
 });
 function Invitation() {

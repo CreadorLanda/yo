@@ -53,7 +53,7 @@ func (c *checker) secrets(path string, src []byte) {
 				line = lineAt(src, int64(i))
 			}
 			c.add(s.level, "secret.key", path, line, Text{fmt.Sprintf("Aqui está %s, e tudo o que está num pacote é público.", pt), fmt.Sprintf("Here is %s, and everything in a package is public.", en)},
-				Text{"Apaga-a daqui, e muda-a onde a criaste: já não é segredo se o pacote saiu do teu computador.", "Delete it from here, and change it where you made it: it is no longer a secret if the package left your computer."})
+				Text{"Apague-a daqui, e mude-a onde a criou: já não é segredo se o pacote saiu do seu computador.", "Delete it from here, and change it where you made it: it is no longer a secret if the package left your computer."})
 		}
 	}
 }
