@@ -91,6 +91,9 @@ export const CSS = `
 .zw-wipe.on{animation:zw-wipe .86s both}
 .zw-out{position:absolute;left:0;right:0;bottom:calc(max(26px,var(--zwo-bottom,0px) + 20px));text-align:center}
 .zw-out span{padding:9px 18px;display:inline-block}
+.zw-out small{display:block;font-weight:500;opacity:.85}
+.zw-out small:empty{display:none}
+.zw.outside .zw-stick,.zw.outside .zw-thumb{display:none}
 
 @keyframes zw-pop{from{opacity:0;transform:scale(.6)}}
 @keyframes zw-leaf{from{opacity:0;transform:none}}

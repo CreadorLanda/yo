@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode } from 'react';
-import { inFull, type Rules } from '../../../world/src/format.ts';
+import { hasSea, inFull, type Rules } from '../../../world/src/format.ts';
 import type { Both } from '../../../world/src/piece.ts';
 import { Icon } from '../icon.tsx';
 import type { IconName } from '../drawn.ts';
@@ -85,7 +85,7 @@ export function RulesPanel() {
       </div>
     );
 
-  const { wins, round, lives, back, water, teams, podium } = inFull(rules);
+  const { wins, round, lives, back, water, teams, podium } = inFull(rules, hasSea(doc.land));
   const { shapes } = now();
   // The water of the land, or a pool that somebody put.
   const wet = !!rules.water || typeof doc.land?.water === 'number' || doc.things.some((t) => shapes.does(t).swims);

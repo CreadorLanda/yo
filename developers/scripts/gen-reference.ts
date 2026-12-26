@@ -150,8 +150,7 @@ function named(all: Shown[]): Shown[] {
 
 /** What the modules export for the app, and not for whoever makes a mod. */
 const INSIDE: Record<string, readonly string[]> = {
-  '@zwosocial/mod/chat': ['moved', 'heard', 'listen'],
-  '@zwosocial/mod/game': ['DO', 'sized', 'draw', 'dropped', 'forgetColors', 'now'],
+  '@zwosocial/mod/game': ['now'],
 };
 function exportsOf(m: Module): Shown[] {
   const file = program.getSourceFile(join(PACKAGES, m.file));

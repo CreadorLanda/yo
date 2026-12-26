@@ -140,8 +140,9 @@ way. It needs `esbuild` to put your script together.
 
 ## What it weighs
 
-A game with nothing in it but the kit is 688 KB to download, three.js included. `node build.mjs --check` says how much of it is what.
-The kit runs in web views from Chrome 83 and Safari 15.1 on, measures itself while it runs, and draws less where a phone cannot keep up.
+A game with nothing in it but the kit is 692 KB to download, three.js included. `node build.mjs --check` says how much of it is what.
+A world runs in web views from Chrome 97 and iOS 16 on: its physics is WebAssembly, and the closed page of a game cannot let it run in
+an older one. The code itself can be read by a phone of 2020, and there the person is told what to update. The kit measures itself while it runs, and draws less where a phone cannot keep up.
 
 ## In this folder
 

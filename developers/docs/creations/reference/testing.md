@@ -201,6 +201,13 @@ class Phone {
   /** Pushes the stick that way and leaves it there. Degrees: 0 is +z and 90 is +x. */
   push(degrees: number, much?: number): void;
   stop(): void;
+  /**
+   * Goes over the things with this name or tag, in the order of the file, as somebody who has done it before: jumps where the
+   * ground ends, waits for what moves, and goes on from where they are put back when they fall.
+   */
+  through(which: string, { seconds }?: {
+    seconds?: number;
+  }): Promise<Through>;
   /** Presses the jump, and holds it for so many seconds. */
   jump(held?: number): void;
   /** Presses the button beside the thumb: what it does is in `offers`. */
@@ -300,6 +307,20 @@ Named in the types above, and not exported.
 
 ```ts
 type Group = 'nature' | 'land' | 'houses' | 'street' | 'play' | 'things' | 'light' | 'water' | 'rides';
+```
+
+#### Through {#through}
+
+Goes over some things of a world, one after the other, as somebody would who has done it before: runs, jumps where the
+ground ends, waits for what is on its way, and goes on from where they are put back when they fall.
+
+```ts
+type Through = {
+  arrived: boolean;
+  falls: number;
+  seconds: number; /** How many of them they got to. */
+  got: number;
+};
 ```
 
 ## zwo/test {#zwo-test}

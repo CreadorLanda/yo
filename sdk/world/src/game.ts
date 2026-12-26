@@ -442,6 +442,7 @@ export class Game implements World {
     this.begun = true;
     this.time = this.clockNow = this.shared.time();
     for (const it of this.live) it.step(this.time, true);
+    this.known();
     this.points_();
     this.face.phrases(this.allPhrases);
     this.fire('join', null, this.me);
@@ -450,6 +451,17 @@ export class Game implements World {
     });
   }
 
+  /**
+   * What was there before this phone is no news on it: a script reads it with `get`. A value that it had already, and that is
+   * another one in the room, is.
+   */
+  private known(before?: ReadonlyMap<string, string>) {
+    for (const key of Object.keys(this.shared.all())) {
+      const name = key.startsWith('w.') ? key.slice(2) : key.startsWith('a.') ? key.slice(2, key.lastIndexOf(' ')) : null;
+      if (name === null || before?.has(name)) continue;
+      this.toldOf.set(name, JSON.stringify(this.get(name, null as Value)));
+    }
+  }
   /** Goes on to now, in steps. Answers how far now is between the last step and the next one, 0 to 1. */
   advance(): number {
     this.clockNow = this.shared.time();
@@ -513,7 +525,7 @@ export class Game implements World {
     const w = who.walker;
     if (!w) return this.shell(who);
     Object.assign(who.was, { x: w.at.x, y: w.at.y + w.lift, z: w.at.z, turn: w.turn });
-    const wish = who instanceof Robot ? who.thinks() : this.returning > 0 || this.ruled?.holds || (who.isOut && this.rounds_.some((r) => r.state === 'playing')) ? STILL : this.champions.includes(who.id) ? { ...STILL, jump: who.wish.jump } : who.wish;
+    const wish = who instanceof Robot ? who.thinks() : this.returning > 0 || this.holds || (who.isOut && this.rounds_.some((r) => r.state === 'playing')) ? STILL : this.champions.includes(who.id) ? { ...STILL, jump: who.wish.jump } : who.wish;
     if (this.sitsAt(who, wish)) {
       w.step(wish);
     } else if (!this.riding.takes(who, wish)) {
@@ -572,7 +584,11 @@ export class Game implements World {
   private readonly gone_: Somebody[] = [];
   private clocks() {
     const { time } = this;
-    for (const who of this.gone_.splice(0)) if (this.isHost) this.fire('leave', null, who);
+    for (const who of this.gone_.splice(0))
+      if (this.isHost) {
+        this.ruled?.gave(who);
+        this.fire('leave', null, who);
+      }
     for (const t of [...this.timers]) {
       const n = Math.floor((time - t.from) / t.every);
       if (n <= t.last) continue;
@@ -1196,6 +1212,14 @@ export class Game implements World {
     this.shared.tell(['s', who.id, it]);
   }
   /** One of the phrases, picked by the person. */
+  /** It counts, and nobody goes before the end of it. */
+  get holds(): boolean {
+    return this.rounds_.some((r) => r.holds);
+  }
+  /** They are out, and a round goes on without them. */
+  get waits(): boolean {
+    return this.me.isOut && this.rounds_.some((r) => r.state === 'playing');
+  }
   sayPhrase(n: number) {
     const words = this.allPhrases[n];
     if (!words) return;
@@ -2053,7 +2077,9 @@ export class Game implements World {
   }
 
   joins(room: Room) {
+    const had = new Map(this.toldOf);
     this.shared.join(room);
+    if (this.begun) this.known(had);
     // Each one has a place of their own to begin at.
     if (!this.begun && !this.shared.watching) this.again(this.me);
   }

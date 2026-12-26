@@ -365,6 +365,8 @@ interface Person {
   readonly state: Doing;
   /** Out of the round: they watch until they are back. */
   readonly isOut: boolean;
+  /** Which of the two teams they are in, when the rules of the game make teams. */
+  readonly team: 0 | 1 | null;
   /** What they carry, and what they ride. */
   readonly holding: Thing | null;
   readonly riding: Thing | null;
@@ -427,8 +429,8 @@ interface Rounds {
   readonly left: number;
   /** Who arrived, in their order. */
   readonly places: readonly Person[];
-  /** `start` and `end` are heard on one phone, and what they do is seen by all. */
-  on(event: 'start', hear: () => void): Stop;
+  /** All three are heard on one phone, and what they do is seen by all. `count`: the count begins, and nobody walks until it ends. */
+  on(event: 'count' | 'start', hear: () => void): Stop;
   on(event: 'end', hear: (places: Person[]) => void): Stop;
   /** Puts everybody at the starts, side by side. */
   gather(): void;
@@ -512,8 +514,10 @@ interface Thing {
   show(): void;
   /** One of the kit, of the theme (`main`, `pop`), or `#RRGGBB`. */
   color(name: string): void;
-  /** What it does from now on, as in the file: `door.does({ spin: { in: 4 } })`. `false` takes one away. */
-  does(what: Doings): void;
+  /** What it does from now on, as in the file: `door.does({ spin: { in: 4 } })`. `true` is the usual measures, and `false` takes one away. */
+  does(what: {
+    [K in keyof Doings]: Doings[K] | true;
+  }): void;
   /** A knock, in metres a second, for what falls and rolls. */
   push(by: V3): void;
   /** Trembles for a moment. */
@@ -628,7 +632,7 @@ interface World {
   /** Once, so many seconds from now, on this phone. */
   after(seconds: number, does: () => void): Stop;
   wait(seconds: number): Promise<void>;
-  rounds(how?: RoundsHow): Rounds;
+  rounds(how?: RoundsHow | Rules): Rounds;
   /** The first three on a podium where the game begins, with confetti, and everybody else behind them. */
   podium(places: readonly Person[], seconds?: number): void;
   bot(how: {
@@ -659,8 +663,10 @@ interface World {
     icon?: string;
     show?: boolean;
   }): void;
-  /** An arrow at the edge of the screen to what is far away. `null` takes it away. */
-  arrow(to: Where | null, words?: Words): void;
+  /** An arrow at the edge of the screen to what is far away, for everybody or for one. `null` takes it away. */
+  arrow(at: Where | null, words?: Words, how?: {
+    to?: Person;
+  }): void;
   /** The list of everybody by a value. `null` takes it away. */
   places(by: string | null, order?: 'more' | 'less'): void;
   /** Plays a sound of the kit, or a file of the game. */
@@ -669,6 +675,14 @@ interface World {
   music(file: string | null, how?: {
     loud?: number;
   }): void;
+  /**
+   * Where a game that makes its own sounds puts them: `null` until the first touch, which is when a phone lets a page sound. The
+   * kit wakes it, and hushes it in a pause.
+   */
+  readonly audio: {
+    context: AudioContext;
+    out: AudioNode;
+  } | null;
   /** A burst of something. */
   puff(kind: Puff, at: Where, how?: {
     color?: string;
@@ -870,6 +884,64 @@ type Land = {
 };
 ```
 
+### Rules {#rules}
+
+How it is played, with no code (docs/tech/worlds.md, 4.1). `world.rounds` takes the same.
+
+```ts
+type Rules = {
+  wins?: {
+    who: 'first' | 'most' | 'fewest' | 'last' | 'longest' | 'nobody';
+    of?: string;
+  };
+  round?: {
+    lasts?: number;
+    count?: number;
+    least?: number;
+    rest?: number;
+  };
+  lives?: {
+    n: number;
+  };
+  back?: {
+    to: 'check' | 'start';
+  };
+  water?: {
+    is: 'swim' | 'fall';
+  };
+  teams?: {
+    colors: readonly [string, string];
+  };
+  podium?: Record<string, never> | false;
+};
+```
+
+### RulesInFull {#rulesinfull}
+
+The same with nothing left to guess.
+
+```ts
+type RulesInFull = {
+  wins: {
+    who: NonNullable<Rules['wins']>['who'];
+    of?: string;
+  };
+  round: {
+    lasts: number;
+    count: number;
+    least: number;
+    rest: number;
+  };
+  /** Null: nobody goes out for falling. */
+  lives: number | null;
+  back: 'check' | 'start';
+  /** Who gets into the water swims there, or fell. */
+  water: 'swim' | 'fall';
+  teams: readonly [string, string] | null;
+  podium: boolean;
+};
+```
+
 ### Sky {#sky}
 
 ```ts
@@ -926,6 +998,7 @@ type WorldFile = {
     at: V3;
     turn: number;
   }[];
+  rules?: Rules;
   things: readonly Thing[];
 };
 ```
@@ -934,7 +1007,8 @@ type WorldFile = {
 
 What a person looks like, as a short text that travels with them: `1.s2h3k1f0t2b1o0w0.5B3DF5.FFB90F`.
 One letter for each choice and a number of its list, and then their two colours. What an
-app does not know yet is left as it would be without it, so a new hat breaks no old game.
+app does not know yet is drawn as it would be without it, so a new hat breaks no old game,
+and is written back as it came, so an old app takes nothing away from a newer one.
 
 ```ts
 type PersonLook = {
@@ -946,13 +1020,28 @@ type PersonLook = {
   top: number;
   bottom: number;
   shoes: number;
-  /** Something on the head or on the face: 0 is nothing. */
+  /** Something on the head: 0 is nothing. */
   wear: number;
+  /** These came later, and whoever has none of them says nothing of them: 0 is none, and for the build the first one. */
+  glasses?: number;
+  beard?: number;
+  earrings?: number;
+  build?: number;
   /** On the back of a football shirt, 0 to 99. */
   number?: number;
   /** `#RRGGBB` of the top, and of the rest. */
   main: string;
   other: string;
+  /**
+   * What a newer app wrote and this one does not know, by its letter: the number, and what is there in its place when the
+   * letter is known and only the number is not. Whoever chooses something else for that letter says so with `withChoice`.
+   */
+  newer?: {
+    readonly [letter: string]: {
+      is: number;
+      as?: number;
+    };
+  };
 };
 ```
 
@@ -1172,7 +1261,7 @@ type Move = 'wave' | 'cheer' | 'dance' | 'clap' | 'point' | 'laugh' | 'cry' | 'b
 ### Puff {#puff}
 
 ```ts
-type Puff = 'dust' | 'splash' | 'sparkle' | 'confetti' | 'smoke' | 'leaves' | 'ring' | 'hit' | 'petals' | 'bubbles' | 'birds';
+type Puff = 'dust' | 'splash' | 'sparkle' | 'confetti' | 'smoke' | 'leaves' | 'ring' | 'hit' | 'petals' | 'bubbles' | 'birds' | 'wind';
 ```
 
 ### What these are made of {#world-inside}
@@ -1213,7 +1302,10 @@ class Clay {
   detail: 0 | 1, seed?: number, 
   /** Whether it stands on something that keeps the light away from below. */
   stands?: boolean);
-  /** As many as this when it is near, and fewer when it is far. */
+  /**
+   * As many as this when it is near, and fewer when it is far. What goes round keeps two thirds of its sides at least: with half
+   * of them a coin is seen to have corners where the one shape takes the place of the other.
+   */
   n(near: number, far?: number): number;
   /** A number between two, by luck. */
   between(a: number, b: number): number;
@@ -1255,6 +1347,7 @@ What has to be known of the pieces to look at a file.
 ```ts
 type Known = Readonly<Record<string, {
   options?: Readonly<Record<string, Option>>;
+  does?: unknown;
 }>>;
 ```
 

@@ -10,6 +10,7 @@
     "closed": "node tests/closed.mjs && node tests/closed.mjs --open",
     "line": "node tests/line.mjs",
     "mirror": "node tests/mirror.mjs",
+    "old": "node tests/old.mjs",
     "probe": "node tests/probe.mjs",
     "phone": "node tests/phone.mjs",
     "dev": "node dev.mjs",

@@ -9,6 +9,7 @@ import { el, Hands } from './hands.ts';
 import type { Item } from './item.ts';
 import type { V3 } from './piece.ts';
 import { beginsAt, Quality } from './quality.ts';
+import { NEXT } from './rounds.ts';
 import type { Somebody } from './somebody.ts';
 import { Sound } from './sound.ts';
 import { View, type Lent } from './view.ts';
@@ -224,13 +225,16 @@ export class Phone implements Face {
     const outside = game.shared.watching || (me.isOut && game.people.some((p) => !p.isMe && !p.isOut));
     if (!outside) {
       if (this.after) this.words.outside(null);
+      this.root.classList.remove('outside');
       this.after = null;
       return me;
     }
     const all = [...game.everybody].filter((p) => p !== me && !p.isOut && !p.isBot);
     if (!this.after || !all.includes(this.after)) this.after = all[0] ?? null;
     if (!this.after) return me;
-    this.words.outside(this.zwo.pt ? `A ver ${this.after.name}` : `Watching ${this.after.name}`);
+    // There is nobody to move, so there is nothing for the thumbs. A touch goes on to the next one.
+    this.root.classList.add('outside');
+    this.words.outside(this.zwo.pt ? `A ver ${this.after.name}` : `Watching ${this.after.name}`, game.waits ? game.words(NEXT) : '');
     return this.after;
   }
   private listen(subject: Somebody) {
