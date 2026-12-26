@@ -5,7 +5,7 @@ title: Construir com as mãos
 
 # Construir com as mãos
 
-Corre `npx zwo dev` na pasta do teu jogo, e carrega em **Mundo**, ao cimo, ou na tecla **U**. O que fazes aqui guarda-se logo em `src/ilha.world.json`, e os telemóveis mudam enquanto constróis.
+Corre `npx zwo dev` na pasta do teu jogo, e carrega em **Mundo**, ao cimo, ou na tecla **U**. O que fazes aqui guarda-se logo no ficheiro do mundo (`src/ilha.world.json` na ilha; [cada modelo tem o seu](winning.mdx#começar-por-um-jogo-inteiro)), e os telemóveis mudam enquanto constróis.
 
 ## Olhar à volta
 
@@ -67,6 +67,10 @@ Carrega em **Ar**, ou em **3**: manhã, meio-dia, fim de tarde, noite, tempestad
 
 <Shot name="world-air" alt="A mesma ilha de noite, com a lua no mar e as luzes acesas. À esquerda há imagens pequenas de cada luz: manhã, meio-dia, fim de tarde, noite, tempestade e sonho." />
 
+## Regras
+
+Carrega em **Regras**, ou em **4**, para escolheres quem ganha, quanto dura uma ronda, as vidas, as equipas e o pódio. [Tudo, sem código](winning.mdx).
+
 ## Um modelo teu
 
 Larga um ficheiro `.glb` em cima do mundo, feito no Blender ou vindo de um site que os dá. Fica onde o deixaste cair, e na prateleira em **Tuas**. No ficheiro chama-se `my.` e o nome dele: `my.barco`.
@@ -81,7 +85,7 @@ A barra pequena ali ao pé diz quanto de um telemóvel o mundo usa, de onde est�
 
 ## O ficheiro
 
-`src/ilha.world.json` tem uma coisa em cada linha, e podes mudá-lo à mão ou deixar que [um agente de IA](../agents.mdx) o faça. O Studio vê logo a mudança.
+O ficheiro do mundo, como `src/ilha.world.json`, tem uma coisa em cada linha, e podes mudá-lo à mão ou deixar que [um agente de IA](../agents.mdx) o faça. O Studio vê logo a mudança.
 
 ```json
 { "id": "p01", "piece": "pad.round", "at": [4, 2, 0], "color": "main", "does": { "move": { "by": [0, 4, 0], "in": 3 } } }

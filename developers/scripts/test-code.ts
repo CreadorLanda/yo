@@ -15,7 +15,7 @@ import { cpus } from 'node:os';
 import { join, relative } from 'node:path';
 
 import { readArgs } from '../../sdk/cli/src/args';
-import { readWorld } from '../../sdk/world/src/format';
+import { DOINGS, readWorld, RULE_NAMES } from '../../sdk/world/src/format';
 import { PIECES } from '../../sdk/world/src/pieces/index';
 import { en as WORDS } from '../../sdk/cli/src/words/en';
 import { creationBlocks, LANGS, PAGES, pagesIn, REPO, type Block } from './blocks';
@@ -162,6 +162,30 @@ function testQuotes(file: string): void {
   });
 }
 
+const ISLAND = JSON.parse(readFileSync(join(CLI, 'templates/world/src/ilha.world.json'), 'utf8')) as { things: object[] };
+/** Rules of a world, said over the island of the template: the kit has nothing to say of them. */
+function testRules(place: string, rules: unknown): void {
+  for (const f of readWorld({ ...ISLAND, rules }, PIECES).findings) if (f.path.startsWith('rules')) say(place, `${f.path}: ${f.message.en}`);
+}
+/** A sentence of the rules inside a line of a page, and every one of them on the page that is about them. */
+function testSentences(file: string): void {
+  const text = readFileSync(file, 'utf8');
+  text.split('\n').forEach((line, i) => {
+    for (const m of line.matchAll(new RegExp(`\`("(?:${RULE_NAMES.join('|')})": .+?)\``, 'g'))) {
+      try {
+        testRules(`${relative(REPO, file)}:${i + 1}`, JSON.parse(`{ ${m[1]} }`));
+      } catch (e) {
+        say(`${relative(REPO, file)}:${i + 1}`, (e as Error).message);
+      }
+    }
+  });
+  const has = (words: readonly string[], as: (word: string) => string) => {
+    for (const w of words) if (!text.includes(as(w))) say(relative(REPO, file), `"${w}" is in the kit, and not on this page`);
+  };
+  if (file.endsWith('/worlds/winning.mdx')) has(RULE_NAMES, (w) => `\`"${w}": `);
+  if (file.endsWith('/worlds/doing.mdx')) has(DOINGS, (w) => `\`${w}\``);
+}
+
 if (!existsSync(ZWO)) {
   console.error('The command line is not built. Run "bun install" in sdk/mod, sdk/games and sdk/cli, and then "node build.mjs" in sdk/cli.');
   process.exit(1);
@@ -178,13 +202,19 @@ for (const b of blocks) {
       if (isThings(b)) {
         const things = readThings(b).map((t, i) => ({ id: `page${i}`, ...t }));
         for (const f of readWorld({ format: 'zwo.world', version: 1, things }, PIECES).findings) if (f.level === 'error' || f.path.includes('things')) say(at(b), `${f.path}: ${f.message.en}`);
-      } else readPart(b);
+      } else {
+        const part = readPart(b);
+        if (part.rules) testRules(at(b), part.rules);
+      }
     } catch (e) {
       say(at(b), (e as Error).message);
     }
   }
 }
-for (const lang of LANGS) for (const file of pagesIn(join(PAGES[lang], 'creations'))) if (wanted(relative(PAGES[lang], file))) testQuotes(file);
+for (const lang of LANGS) for (const file of pagesIn(join(PAGES[lang], 'creations'))) if (wanted(relative(PAGES[lang], file))) {
+  testQuotes(file);
+  testSentences(file);
+}
 const pieces = blocks.filter((b) => ['ts', 'tsx', 'js'].includes(b.language) && !b.project && !b.none);
 projects.forEach(writeProject);
 await Promise.all((['mod', 'game', 'world'] as const).map((kind) => {
@@ -194,7 +224,10 @@ await Promise.all((['mod', 'game', 'world'] as const).map((kind) => {
     return those.length ? testPieces(kind, those, node) : undefined;
   }));
 }));
-await each(projects, AT_ONCE, testProject);
+// A game is played in a browser, against the clock: beside others it is slow for a reason that is not its own.
+const inChrome = (p: Project) => plays && p.kind === 'game';
+await each(projects.filter((p) => !inChrome(p)), AT_ONCE, testProject);
+await each(projects.filter(inChrome), 1, testProject);
 
 if (wrong.length) {
   for (const { at: place, what } of wrong) console.error(`${place}\n  ${what.split('\n').join('\n  ')}\n`);

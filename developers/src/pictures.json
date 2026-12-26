@@ -75,6 +75,10 @@
     1920,
     1140
   ],
+  "world-begins": [
+    1920,
+    1140
+  ],
   "world-card": [
     1920,
     1140
@@ -94,5 +98,17 @@
   "world-more": [
     1275,
     840
+  ],
+  "world-rules": [
+    1920,
+    1140
+  ],
+  "world-rules-more": [
+    1140,
+    1140
+  ],
+  "world-rules-none": [
+    1920,
+    1140
   ]
 }

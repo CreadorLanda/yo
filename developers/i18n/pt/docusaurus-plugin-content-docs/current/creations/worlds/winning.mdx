@@ -1,0 +1,147 @@
+---
+description: 'Uma corrida, moedas contra o relógio, o último de pé: rondas, vidas, equipas e pódio, escolhidos no editor sem código, e o que cada um escreve no ficheiro.'
+title: Quem ganha, sem código
+---
+
+# Quem ganha, sem código
+
+Um mundo passa a ser um jogo quando alguém pode ganhar. É uma escolha no editor. Com ela vêm a contagem, o relógio, as rondas, o nome de quem ganhou em todos os ecrãs e o pódio.
+
+Carrega em **Mundo**, ao cimo do Studio, e depois em **Regras**, ou na tecla **4**.
+
+<Shot name="world-rules" alt="O editor com o painel Regras aberto ao lado de uma ilha cheia de moedas. Diz: Ganha quem tem mais de moedas. Cada ronda dura 90 s, depois de contar 3. Quem cai volta à última passagem. Quem cai na água nada. No fim os três primeiros sobem ao pódio." />
+
+O jogo está ali escrito como alguém o diria. O que está a violeta pode ser outra coisa: clica. Os telemóveis mudam logo, e começam outra ronda.
+
+## Começar por um jogo inteiro
+
+| Queres | Escreve | O mundo está em |
+|---|---|---|
+| Um percurso de obstáculos no céu. Ganha quem chega primeiro à meta | `npx zwo new world-course` | `src/percurso.world.json` |
+| Moedas contra o relógio. Ganha quem tem mais | `npx zwo new world-coins` | `src/moedas.world.json` |
+| Oito buggies numa estrada. Ganha quem chega primeiro à meta | `npx zwo new world-race` | `src/corrida.world.json` |
+| Uma aldeia para estar com amigos. Ninguém ganha, até dizeres quem | `npx zwo new world-village` | `src/aldeia.world.json` |
+
+O `npx zwo new minha-ilha` dá a ilha da [primeira página](first.mdx), em `src/ilha.world.json`: é uma corrida até à meta. O `npx zwo new world-empty` dá uma praia sem nada, em `src/mundo.world.json`.
+
+Já tens um projeto? Em baixo, no editor, clica no nome do mundo, e em **Mundo novo**: estão lá os mesmos.
+
+<Shot name="world-begins" alt="A janela Mundo novo, com imagens pequenas. Em Vazio: Plano, Praia e Colinas. Em Já é um jogo, e fazes dele o teu: Ilha, Percurso, Moedas, Corrida e Aldeia." />
+
+## Quem ganha
+
+Um mundo sem regras mostra quatro jogos por onde começar. Escolhe um.
+
+<Shot name="world-rules-none" alt="A aldeia com o painel Regras, que tem quatro escolhas: Corrida, Apanhar, Último de pé e Aguentar." />
+
+| Ganha | No ficheiro | O mundo precisa de |
+|---|---|---|
+| quem chega primeiro à meta | `"wins": { "who": "first" }` | a peça **Meta**, ou uma coisa com **É a meta** |
+| quem tem mais | `"wins": { "who": "most", "of": "moedas" }` | coisas que o deem. Uma moeda dá `moedas` |
+| quem tem menos | `"wins": { "who": "fewest", "of": "moedas" }` | o mesmo |
+| o último de pé | `"wins": { "who": "last" }` | sítio por onde cair: água, o céu, ou uma coisa que **Magoa** |
+| quem aguenta mais tempo sem cair | `"wins": { "who": "longest" }` | o mesmo. Numa ilha, muda também a água: está mais abaixo |
+| ninguém | `"wins": { "who": "nobody" }` | nada. Há rondas, e é tudo |
+
+Quando falta alguma coisa, o editor di-lo em baixo, e o `npx zwo check` também: *Ganha quem chegar primeiro, e não há onde chegar.*
+
+**Só conta uma coisa.** Uma moeda dá `moedas`, uma pedra preciosa `joias`, uma estrela `estrelas`. Se o que conta são as moedas, uma estrela não vale nada até o cartão dela dizer que dá `moedas`, e quantas. O editor repara nisso, e fá-lo com um clique.
+
+## As outras frases
+
+| No painel | No ficheiro | Se não disseres nada |
+|---|---|---|
+| Cada ronda dura **120 s** | `"round": { "lasts": 120 }` | 120 s. Com o último de pé, e com ninguém, dura até se decidir, que é `0` |
+| depois de contar **3** | `"round": { "count": 3 }` | 3, e ninguém anda antes do fim. De 0 a 10 |
+| Começa com **2** pessoas | `"round": { "least": 2 }` | 1. Até 8 |
+| e a seguinte vem **7 s** depois do fim | `"round": { "rest": 7 }` | 7 s |
+| Cada pessoa tem **3** vidas | `"lives": { "n": 3 }` | ninguém fica de fora por cair. Com o último de pé, uma vida |
+| Quem cai volta **à última passagem** | `"back": { "to": "check" }` | isso. A outra é `"start"`, ao princípio |
+| Quem cai na água **perde uma vida**, ou **volta atrás** | `"water": { "is": "fall" }` | com vidas, ou o último de pé, isso. Com os outros nada-se, que é `"swim"` |
+| Há duas equipas, **coral** e **mar** | `"teams": { "colors": ["coral", "sea"] }` | cada um por si |
+| No fim os três primeiros **só são ditos** | `"podium": false` | sobem ao pódio |
+
+O que é de `round` vai junto numa linha: `"round": { "lasts": 90, "least": 2 }`.
+
+<Shot name="world-rules-more" alt="O painel Regras com mais duas frases: Cada pessoa tem 3 vidas. Sem nenhuma, espera pela ronda seguinte. Há duas equipas, coral e mar. O que é de cada um conta para a sua." />
+
+- **Vidas.** Cair e ser magoado tiram uma. Um **Coração** dá uma de volta. Quem fica sem nenhuma vê os outros até à ronda seguinte.
+- **Equipas.** É o kit que as faz, tão iguais quanto pode, e veste cada pessoa com a cor da sua. O que todos os de uma equipa têm soma-se, também o que alguém deu antes de sair. Em quem aguenta mais tempo, é o que cada um tem em média, para que uma equipa grande não ganhe por ser grande.
+- **Dois que têm o mesmo** ficam no mesmo lugar.
+- **Quem chega a meio** joga logo. Com vidas, com o último de pé e com quem aguenta mais tempo, vê até à ronda seguinte.
+- **Em cada ronda** as moedas estão outra vez lá, as portas fechadas, e os carros, as bolas e os caixotes nos seus lugares.
+
+## O ficheiro
+
+É uma parte do ficheiro do mundo, ao lado de `things`. Isto faz da ilha um jogo de moedas contra o relógio:
+
+```json title="src/ilha.world.json" project="coins-first" called="Moedas a correr"
+"rules": {
+  "wins": { "who": "most", "of": "moedas" },
+  "round": { "lasts": 60 }
+}
+```
+
+O código do jogo fica como o `zwo new` o escreveu, e não diz nada sobre ganhar:
+
+```ts title="src/main.ts" project="coins-first"
+import { open } from '@zwosocial/world';
+import ilha from './ilha.world.json';
+
+await open(ilha, { together: true });
+```
+
+## Três jogos para experimentar
+
+**Uma corrida em que o mar te manda para trás.** Na ilha, *quem chega primeiro à meta*, e *Quem cai na água* **volta atrás**.
+
+```json
+"rules": { "wins": { "who": "first" }, "water": { "is": "fall" } }
+```
+
+**Três vidas por cima da lava.** Põe uma coisa larga por baixo de um percurso, dá-lhe **Magoa**, e espalha um ou dois corações.
+
+```json
+"rules": { "wins": { "who": "last" }, "lives": { "n": 3 } }
+```
+
+**Duas equipas, um minuto.** Com quatro pessoas é que tem graça: espera por elas.
+
+```json
+"rules": {
+  "wins": { "who": "most", "of": "moedas" },
+  "round": { "lasts": 60, "least": 4 },
+  "teams": { "colors": ["sun", "night"] }
+}
+```
+
+## Um teste disto
+
+As pessoas de um teste jogam pelas mesmas regras. O `npx zwo test` corre isto num instante:
+
+```ts title="tests/ilha.test.ts" project="coins-first"
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { play } from '@zwosocial/world/testing';
+
+test('quem apanha uma moeda ganha a quem não apanha nenhuma', async () => {
+  const { phones: [yara, kiala], until, wait } = await play('src/main.ts', ['Yara', 'Kiala']);
+  const ronda = yara.world.rounds();
+  await until(() => ronda.state === 'playing', 20, 'A contagem');
+
+  const [moeda] = yara.world.all('coin');
+  yara.me.put(moeda.at);
+  await until(() => yara.get('moedas') === 1, 5, 'A moeda');
+
+  await until(() => ronda.state === 'over', 90, 'O fim');
+  await wait(1); // O que um telemóvel sabe chega ao outro um instante depois.
+  assert.ok(yara.read.some((words) => words.startsWith('Vitória')));
+  assert.ok(kiala.read.some((words) => words.startsWith('Yara ganhou')));
+});
+```
+
+## Quando queres mais do que isto
+
+O que acontece ao começar uma ronda, pontos que querem dizer outra coisa, um vencedor à tua maneira: são poucas linhas de código, por cima destas regras e não em vez delas. `world.rounds()` é a ronda que fizeste aqui. [Rondas, com código](rounds.mdx).
+
+**A seguir:** [o que as coisas fazem](doing.mdx).

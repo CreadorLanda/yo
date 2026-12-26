@@ -5,43 +5,43 @@ title: Rondas, e jogar com amigos
 
 # Rondas, e jogar com amigos
 
-Há amigos em todos os mundos que abrem com `{ together: true }`, até 8 a jogar ao mesmo tempo, e outros a ver. Esta página faz da ilha um jogo inteiro: **a maré**. O mar sobe, toda a gente corre para o monte, e ganha o último que estiver seco.
+Há amigos em todos os mundos que abrem com `{ together: true }`, até 8 a jogar ao mesmo tempo, e outros a ver. **Para haver quem ganhe não é preciso código:** [quem ganha, quanto dura uma ronda, vidas e equipas](winning.mdx) escolhem-se no editor. O código vem depois, para o que acontece à volta. Esta página faz da ilha um jogo inteiro: **a maré**. O mar sobe, toda a gente corre para o monte, e ganha o último que estiver seco.
 
 ```ts title="src/main.ts" project="tide" called="A maré"
 import { open } from '@zwosocial/world';
 import ilha from './ilha.world.json';
 
 const world = await open(ilha, { together: true });
-const ronda = world.rounds({ least: 2, count: 3, lasts: 100, rest: 6 });
+const ronda = world.rounds({ wins: { who: 'last' }, round: { least: 2, lasts: 100, rest: 6 } });
 
+ronda.on('count', () => world.water(0));
 ronda.on('start', () => {
-  world.water(0);
-  ronda.gather();
   world.title({ pt: 'A maré vem aí', en: 'The tide is coming' });
   world.water(15, 80);
 });
 
-// Quem nada está fora, e fica a ver os outros.
-world.on('frame', () => {
-  if (ronda.state === 'playing' && world.me.state === 'swim') world.me.out();
-});
-
-world.on('out', (who) => world.message(`${who.name} molhou-se`));
-ronda.on('end', (lugares) => world.podium(lugares));
+// Quem cai na água sai: são as regras que o fazem. Isto só o diz aos outros.
+world.on('out', (who) => world.message({ pt: `${who.name} molhou-se`, en: `${who.name} got wet` }));
+ronda.on('end', (lugares) => lugares[0]?.play('dance'));
 ```
 
 É tudo. O que cada linha te dá:
 
 | | |
 |---|---|
+| `wins`, `round` | As mesmas palavras do [ficheiro](winning.mdx#as-outras-frases), e em vez do que ele diz. Só com `world.rounds()`, é a ronda do ficheiro |
 | `least: 2` | Espera por duas pessoas, e di-lo no ecrã |
-| `count: 3` | Três, dois, um |
-| `lasts: 100` | Um relógio em cima, e o fim ao cabo de 100 segundos. Sem isto, uma ronda acaba quando toda a gente chegou ou saiu |
-| `rest: 6` | Segundos até à seguinte |
-| `ronda.gather()` | Toda a gente nos começos, lado a lado |
+| `ronda.on('count', …)` | Começa o três, dois, um: o mar desce |
+| `ronda.on('start', …)` | Já se pode andar |
 | `world.water(15, 80)` | O mar vai até aos 15 metros em 80 segundos |
-| `world.me.out()` | Fora da ronda. Fica a voar atrás dos outros, e um toque passa ao seguinte |
-| `ronda.on('end', …)` | `lugares` é quem ganhou, por ordem. Numa corrida, diz `ronda.arrive(who)` por cada um que chega |
+| `world.on('out', …)` | Alguém saiu. Fica a voar atrás dos outros, e um toque passa ao seguinte |
+| `ronda.on('end', …)` | `lugares` é quem ganhou, por ordem. O pódio vem sozinho |
+
+Mais três coisas que um script faz, por cima das mesmas regras:
+
+- **Pontos teus.** `who.add('estrelas', 1)` dá-os, `world.points('estrelas')` mostra-os no canto, e `wins: { who: 'most', of: 'estrelas' }` faz com que contem.
+- **Um fim teu.** `ronda.end([who])` acaba-a já, e ganhou essa pessoa.
+- **Um pódio quando quiseres.** `podium: false` nas regras, e `world.podium(lugares)` onde o quiseres.
 
 ## O que toda a gente vê
 
@@ -55,14 +55,14 @@ O que todos têm de saber por igual guarda-se no mundo ou numa pessoa, e não nu
 world.add('golos');                        // mais um. De dois no mesmo instante, nenhum se perde
 world.set('porta', 'aberta');              // vale o que disse o último
 world.get('golos');                        // 0 antes de alguém dizer alguma coisa
-world.on('value', 'golos', (n) => world.message(`${n} golos`));
+world.on('value', 'golos', (n) => world.message({ pt: `${n} golos`, en: `${n} goals` }));
 
 world.me.set('equipa', 'azul');            // o mesmo, de uma pessoa
 ```
 
 `let golos = 0` seria um número diferente em cada telemóvel. Quem chega a meio de um jogo encontra estes valores como estão.
 
-Duas pessoas que tocam na mesma moeda no mesmo instante: só uma fica com ela, e é o servidor que diz qual.
+Duas pessoas que tocam na mesma moeda no mesmo instante: só uma fica com ela. É um dos telemóveis que decide de quem é.
 
 ## Quem são
 

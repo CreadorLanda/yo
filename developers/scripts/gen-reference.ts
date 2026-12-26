@@ -42,6 +42,7 @@ const PAGES_OF: Page[] = [
       { from: '@zwosocial/mod/storage', file: 'mod/dist/storage.d.ts', about: { en: 'What stays on this phone.', pt: 'O que fica neste telemóvel.' } },
       { from: '@zwosocial/mod/net', file: 'mod/dist/net.d.ts', about: { en: 'Asking a site.', pt: 'Perguntar a um site.' } },
       { from: '@zwosocial/mod/device', file: 'mod/dist/device.d.ts', about: { en: 'A photo, a recording, a position.', pt: 'Uma foto, uma gravação, uma posição.' } },
+      { from: '@zwosocial/mod', file: 'mod/dist/index.d.ts', about: { en: 'What a compiler asks for by itself. You need none of it.', pt: 'O que um compilador pede sozinho. Não precisas de nada disto.' } },
     ],
   },
   {
@@ -62,7 +63,10 @@ const PAGES_OF: Page[] = [
       en: 'For [3D worlds](../worlds/rules.mdx). Measures are metres, seconds and degrees, and `y` goes up. Its tests are in [another page](testing.md).',
       pt: 'Para [mundos 3D](../worlds/rules.mdx). As medidas são metros, segundos e graus, e `y` é para cima. Os testes estão [noutra página](testing.md).',
     },
-    modules: [{ from: '@zwosocial/world', file: 'world/dist/types/index.d.ts', about: { en: 'Opens a world, and everything there is in it.', pt: 'Abre um mundo, e tudo o que há nele.' } }],
+    modules: [
+      { from: '@zwosocial/world', file: 'world/dist/types/index.d.ts', about: { en: 'Opens a world, and everything there is in it.', pt: 'Abre um mundo, e tudo o que há nele.' } },
+      { from: '@zwosocial/world/format', file: 'world/dist/types/format.d.ts', about: { en: 'The world file by itself, with no drawing: to read one, write one or look for what is wrong, in a script of yours.', pt: 'O ficheiro do mundo sozinho, sem desenhar nada: para ler um, escrever um ou procurar o que está mal, num script teu.' } },
+    ],
     more: pieces,
   },
   {
@@ -148,19 +152,25 @@ function named(all: Shown[]): Shown[] {
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** What the modules export for the app, and not for whoever makes a mod. */
-const INSIDE: Record<string, readonly string[]> = {
-  '@zwosocial/mod/game': ['now'],
-};
+/** What only a compiler imports, by itself. */
+const FOR_COMPILERS = ['@zwosocial/mod/jsx-runtime', '@zwosocial/mod/jsx-dev-runtime'];
+/** Every way into a package that has types is on some page. */
+function everyWayIn(): void {
+  const known = new Set(PAGES_OF.flatMap((p) => p.modules.map((m) => m.from)));
+  for (const at of ['mod', 'games', 'world'].map((n) => join(PACKAGES, n)).concat(CLI)) {
+    const { name, exports } = JSON.parse(readFileSync(join(at, 'package.json'), 'utf8')) as { name: string; exports: Record<string, string | { types?: string }> };
+    for (const [way, to] of Object.entries(exports)) {
+      const from = join(name, way);
+      if (typeof to === 'object' && to.types && !known.has(from) && !FOR_COMPILERS.includes(from)) throw new Error(`${from} has no place in the reference: add it to PAGES_OF`);
+    }
+  }
+}
+everyWayIn();
 function exportsOf(m: Module): Shown[] {
   const file = program.getSourceFile(join(PACKAGES, m.file));
   const symbol = file && checker.getSymbolAtLocation(file);
   if (!symbol) throw new Error(`${m.from} has no types: ${m.file}`);
-  const all = checker.getExportsOfModule(symbol).map((s) => ({ name: s.name, symbol: real(s) }));
-  const inside = INSIDE[m.from] ?? [];
-  const gone = inside.filter((n) => !all.some((it) => it.name === n));
-  if (gone.length) throw new Error(`${m.from} no longer has ${gone.join(', ')}: take it out of INSIDE`);
-  return all.filter((it) => !inside.includes(it.name));
+  return checker.getExportsOfModule(symbol).map((s) => ({ name: s.name, symbol: real(s) }));
 }
 /** Everything that is exported somewhere has a place of its own. */
 const placed = new Set(PAGES_OF.flatMap((p) => p.modules).flatMap((m) => exportsOf(m).map((it) => it.symbol)));
@@ -236,9 +246,9 @@ function manifest(lang: Lang): string {
   if (lost.length) throw new Error(`These fields of the manifest are not on the page: ${lost.join(', ')}`);
   const t = lang === 'pt'
     ? { every: 'Em todos', game: 'Só em zwo-game.json', mod: 'Só em zwo-mod.json', field: '| Campo | |', must: ' Obrigatório.', whole: 'Inteiro', kinds: 'Categorias', kindsHead: '| | Categorias |', sizes: 'Tamanhos', sizesHead: '| | O pacote | Ficheiros | Cada ficheiro |', files: 'Ficheiros que entram', filesHead: '| | |',
-        first: 'O manifesto diz ao Zwo o que o teu pacote é. Num jogo chama-se `zwo-game.json`. Em tudo o resto, `zwo-mod.json`. Fica na raiz do pacote, que num projeto do `zwo new` é a pasta `public/`. O `zwo new` escreve-o, e o `npx zwo check` diz o que está mal, com a linha.' }
+        first: 'O manifesto diz ao Zwo o que o teu pacote é. Num jogo chama-se `zwo-game.json`. Em tudo o resto, `zwo-mod.json`. Fica na raiz do pacote, que num jogo, num mundo 3D e num mod do `zwo new` é a pasta `public/`, e num tema e num filtro é a própria pasta do projeto. O `zwo new` escreve-o, e o `npx zwo check` diz o que está mal, com a linha.' }
     : { every: 'In all of them', game: 'Only in zwo-game.json', mod: 'Only in zwo-mod.json', field: '| Field | |', must: ' Needed.', whole: 'A whole one', kinds: 'Categories', kindsHead: '| | Categories |', sizes: 'Sizes', sizesHead: '| | The package | Files | Each file |', files: 'Files that go in', filesHead: '| | |',
-        first: 'The manifest tells Zwo what your package is. In a game it is called `zwo-game.json`. In everything else, `zwo-mod.json`. It is at the root of the package, which in a project of `zwo new` is the folder `public/`. `zwo new` writes it, and `npx zwo check` says what is wrong, with the line.' };
+        first: 'The manifest tells Zwo what your package is. In a game it is called `zwo-game.json`. In everything else, `zwo-mod.json`. It is at the root of the package, which in a game, a 3D world and a mod of `zwo new` is the folder `public/`, and in a theme and a filter the folder of the project itself. `zwo new` writes it, and `npx zwo check` says what is wrong, with the line.' };
   const table = (list: string[]) => [t.field, '|---|---|', ...list.map((f) => `| \`${f}\` | ${plain(fields[f][lang]).replaceAll('|', '\\|')}${NEEDED.has(f) ? t.must : ''} |`)].join('\n');
   const example = {
     format: 'zwo.game', version: 1, id: 'ao.exemplo.corrida', release: '1.0.0', name: 'Corrida de Luanda', about: { pt: 'Chega primeiro à Marginal.', en: 'Be first to the Marginal.' }, category: 'racing',

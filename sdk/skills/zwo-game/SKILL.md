@@ -13,7 +13,8 @@ A game is a page that runs closed inside the app: it has its own files, and talk
 
    | | |
    |---|---|
-   | `world` | a place in 3D where people run and jump. Hardly any code. Choose it when they say island, world, parkour, race on foot |
+   | `world` | a place in 3D where people run and jump, with no code. Choose it when they say island, world |
+   | `world-course`, `world-coins`, `world-race`, `world-village` | the same, and a game already: parkour, coins against the clock, buggies, a village |
    | `canvas` | one finger, no engine |
    | `phaser`, `three` | with an engine, in two and in three dimensions |
    | `together`, `turns` | several people, at once or one after the other |
@@ -80,7 +81,22 @@ A game is a page that runs closed inside the app: it has its own files, and talk
 
 ## A 3D world
 
-The world is a file, `src/ilha.world.json`, and is not written by hand: use the tools of `npx zwo mcp`, in this order.
+**Winning needs no code. Do this first**, and write a script only for what is left. `rules` in the world file, beside `things`, says it, and the kit does the count, the clock, the rounds, the winner and the podium:
+
+```json
+"rules": { "wins": { "who": "most", "of": "moedas" }, "round": { "lasts": 90 } }
+```
+
+| `who` | Wins | The world needs |
+|---|---|---|
+| `first` | who gets to the finish first | something with `finish` |
+| `most`, `fewest` | who has more, or less, of `of` | things whose `take` gives it |
+| `last` | the last one standing | somewhere to fall: water, the sky, or `hurt` |
+| `longest` | who goes longest without falling | the same, and on an island `"water": { "is": "fall" }` |
+
+Also `"lives": { "n": 3 }`, `"teams": { "colors": ["coral", "sea"] }`, `"back": { "to": "start" }`, `"podium": false`. With the tools, `world_change` takes `rules`.
+
+The world is one file, `src/*.world.json` (`ilha` in the template `world`), and is not written by hand: use the tools of `npx zwo mcp`, in this order.
 
 1. `world_look`: what there is.
 2. `world_ground`: the land. An island, hills, a canyon, something flat, or the sky; then raise, flatten, paint.
@@ -88,11 +104,11 @@ The world is a file, `src/ilha.world.json`, and is not written by hand: use the 
 4. `world_see` from two sides after each change. Look at the picture: is anything in the air, inside something else, or in a straight line like a shelf?
 5. `world_check`: until nobody is left without a way to anything.
 
-Without those tools, add lines to `things` in the file, one for each, and run `npx zwo test`: a piece whose name does not exist, or a number that is too large, is written there as `[world] things[3]…`. The game opens without that thing, and `npx zwo check` does not look at it.
+Without those tools, add lines to `things` in the file, one for each, and run `npx zwo test`: a piece whose name does not exist, or a number that is too large, is written there as `[world] things[3]…`. The game opens without that thing. `npx zwo check` says the same with the line, and also what nobody gets to and what the rules lack.
 
-Code (`src/main.ts`) is only for what no thing does by itself: rounds, points that mean something, characters. Test it with `@zwosocial/world/testing`, which needs no Chrome.
+Code (`src/main.ts`) is only for what neither the things nor the rules do: `world.rounds()` is the round of the file, and `round.on('start' | 'end' | 'count', …)` adds to it; `world.points` shows a value of yours; `world.podium` calls one when you want; and characters. Test it with `@zwosocial/world/testing`, which needs no Chrome.
 
-People jump 1.6 m up and 4.5 m far. Put a place to come back to (`check`) after each hard part. One comes back to it on falling out of the world, or on touching something with `hurt`: on an island people land on the ground or swim, and nothing sends them back unless you put it there.
+People jump 1.6 m up and 4.5 m far. Put a place to come back to (`check`) after each hard part. One comes back to it on falling out of the world, or on touching something with `hurt`: on an island people land on the ground or swim, and nothing sends them back unless the rules say `"water": { "is": "fall" }`.
 
 In a test, what one phone did reaches the others a moment later: `await wait(1)` before you look at them.
 

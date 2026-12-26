@@ -86,7 +86,7 @@ A page only opens within 5 seconds of a touch on something of yours, and one tou
 ## Long lists
 
 ```tsx
-import { Avatar, List, Row, Text } from '@zwosocial/mod/ui';
+import { Avatar, List, Row, t, Text } from '@zwosocial/mod/ui';
 import { useChat } from '@zwosocial/mod/chat';
 
 function People() {
@@ -98,7 +98,7 @@ function People() {
       gap={8}
       style={{ flex: 1, padding: 16 }}
       render={(m) => <Row><Avatar of={m} /><Text>{m.name}</Text></Row>}
-      empty={<Text align="center" color="textSecondary">Nobody yet</Text>}
+      empty={<Text align="center" color="textSecondary">{t({ pt: 'Ainda ninguém', en: 'Nobody yet' })}</Text>}
     />
   );
 }

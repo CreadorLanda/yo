@@ -3,7 +3,7 @@ description: 'Todas as peças com que um mod desenha, cada uma com o código e u
 title: Todas as peças
 ---
 
-{/* with everywhere: import { Avatar, Button, Card, Choice, Divider, Icon, Image, Input, Name, Progress, Row, Slider, Spacer, Spinner, Switch, Text, View } from '@zwosocial/mod/ui'; */}
+{/* with everywhere: import { Avatar, Button, Card, Choice, Divider, Icon, Image, Input, Name, Progress, Row, Slider, Spacer, Spinner, Switch, t, Text, View } from '@zwosocial/mod/ui'; */}
 
 # Todas as peças
 
@@ -15,13 +15,13 @@ Vêm todas de `@zwosocial/mod/ui`. À esquerda está o que escreves, e à direit
 
 ```tsx
 <View style={{ gap: 6 }}>
-  <Text kind="title">Kizomba na sexta</Text>
-  <Text kind="heading">Às oito, em casa da Yara</Text>
+  <Text kind="title">{t({ pt: 'Kizomba na sexta', en: 'Kizomba on Friday' })}</Text>
+  <Text kind="heading">{t({ pt: 'Às oito, em casa da Yara', en: 'At eight, at Yara’s' })}</Text>
   <Text>
-    Cada um traz <Text weight="bold" color="primary">uma bebida</Text>.
+    {t({ pt: 'Cada um traz ', en: 'Bring ' })}<Text weight="bold" color="primary">{t({ pt: 'uma bebida', en: 'one drink' })}</Text>.
   </Text>
-  <Text kind="label">Quem vem</Text>
-  <Text kind="caption">11 pessoas disseram que sim</Text>
+  <Text kind="label">{t({ pt: 'Quem vem', en: 'Who is coming' })}</Text>
+  <Text kind="caption">{t({ pt: '11 pessoas disseram que sim', en: '11 people said yes' })}</Text>
 </View>
 ```
 
@@ -59,10 +59,10 @@ Uma `View` põe as coisas umas por baixo das outras. Uma `Row` põe-nas lado a l
 
 ```tsx
 <View style={{ gap: 10 }}>
-  <Button kind="main" label="Entrar" onPress={() => {}} />
-  <Button icon="shuffle" label="Tirar outra" onPress={() => {}} />
-  <Button kind="quiet" label="Hoje não" onPress={() => {}} />
-  <Button kind="danger" label="Limpar a lista" onPress={() => {}} />
+  <Button kind="main" label={t({ pt: 'Entrar', en: 'Join' })} onPress={() => {}} />
+  <Button icon="shuffle" label={t({ pt: 'Tirar outra', en: 'Draw another' })} onPress={() => {}} />
+  <Button kind="quiet" label={t({ pt: 'Hoje não', en: 'Not today' })} onPress={() => {}} />
+  <Button kind="danger" label={t({ pt: 'Limpar a lista', en: 'Clear the list' })} onPress={() => {}} />
 </View>
 ```
 
@@ -74,8 +74,8 @@ Um só `main` em cada sítio: o que há para fazer ali. `busy` põe-no a rodar e
 
 ```tsx
 <View style={{ gap: 10 }}>
-  <Button kind="main" label="A enviar" busy onPress={() => {}} />
-  <Button label="Ainda não há ninguém" disabled onPress={() => {}} />
+  <Button kind="main" label={t({ pt: 'A enviar', en: 'Sending' })} busy onPress={() => {}} />
+  <Button label={t({ pt: 'Ainda não há ninguém', en: 'Nobody is here yet' })} disabled onPress={() => {}} />
 </View>
 ```
 
@@ -87,9 +87,9 @@ Um só `main` em cada sítio: o que há para fazer ali. `busy` põe-no a rodar e
 
 ```tsx
 <View style={{ gap: 16 }}>
-  <Input label="O quê" placeholder="Pão e fiambre" />
-  <Input label="Quanto" kind="decimal" start="12,5,0" error="Escreve um valor, como 1500 ou 12,50" />
-  <Input label="Mais alguma coisa" lines={3} max={200} />
+  <Input label={t({ pt: 'O quê', en: 'What' })} placeholder={t({ pt: 'Pão e fiambre', en: 'Bread and ham' })} />
+  <Input label={t({ pt: 'Quanto', en: 'How much' })} kind="decimal" start="12,5,0" error={t({ pt: 'Escreve um valor, como 1500 ou 12,50', en: 'Write an amount, like 1500 or 12.50' })} />
+  <Input label={t({ pt: 'Mais alguma coisa', en: 'Something to add' })} lines={3} max={200} />
 </View>
 ```
 
@@ -101,12 +101,12 @@ Com `value` e `onChange`, o campo mostra o que disseres. Sem `value`, guarda as 
 
 ```tsx
 <View style={{ gap: 20 }}>
-  <Switch label="Avisar a conversa" hint="Quando alguém ganha" value onChange={() => {}} />
-  <Slider label="Cartas: 6" min={2} max={10} step={1} value={6} />
+  <Switch label={t({ pt: 'Avisar a conversa', en: 'Tell the chat' })} hint={t({ pt: 'Quando alguém ganha', en: 'When somebody wins' })} value onChange={() => {}} />
+  <Slider label={t({ pt: 'Cartas: 6', en: 'Cards: 6' })} min={2} max={10} step={1} value={6} />
   <Choice
-    label="Dificuldade"
+    label={t({ pt: 'Dificuldade', en: 'How hard' })}
     value="fair"
-    options={[{ value: 'easy', label: 'Fácil' }, { value: 'fair', label: 'Justa' }, { value: 'hard', label: 'Difícil' }]}
+    options={[{ value: 'easy', label: t({ pt: 'Fácil', en: 'Easy' }) }, { value: 'fair', label: t({ pt: 'Justa', en: 'Fair' }) }, { value: 'hard', label: t({ pt: 'Difícil', en: 'Hard' }) }]}
   />
 </View>
 ```
@@ -121,7 +121,7 @@ Um `Slider` conta cada passo em `onChange`, e uma vez em `onEnd`, quando o dedo 
 
 ```tsx
 <View style={{ gap: 14 }}>
-  <Image src="kites.webp" label="Uma criança pendurada num papagaio" style={{ width: '100%', aspectRatio: 1.6, radius: 14 }} />
+  <Image src="kites.webp" label={t({ pt: 'Uma criança pendurada num papagaio', en: 'A child hanging from a kite' })} style={{ width: '100%', aspectRatio: 1.6, radius: 14 }} />
   <Row style={{ justify: 'between' }}>
     <Icon name="heart" color="danger" />
     <Icon name="trophy" color="warning" />
@@ -142,7 +142,7 @@ Um `Slider` conta cada passo em `onChange`, e uma vez em `onEnd`, quando o dedo 
 
 ```tsx
 <View style={{ gap: 18 }}>
-  <Progress value={0.66} label="4 de 6" />
+  <Progress value={0.66} label={t({ pt: '4 de 6', en: '4 of 6' })} />
   <Spinner />
 </View>
 ```

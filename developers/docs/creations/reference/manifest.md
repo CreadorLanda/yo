@@ -7,7 +7,7 @@ title: 'The manifest'
 
 # The manifest
 
-The manifest tells Zwo what your package is. In a game it is called `zwo-game.json`. In everything else, `zwo-mod.json`. It is at the root of the package, which in a project of `zwo new` is the folder `public/`. `zwo new` writes it, and `npx zwo check` says what is wrong, with the line.
+The manifest tells Zwo what your package is. In a game it is called `zwo-game.json`. In everything else, `zwo-mod.json`. It is at the root of the package, which in a game, a 3D world and a mod of `zwo new` is the folder `public/`, and in a theme and a filter the folder of the project itself. `zwo new` writes it, and `npx zwo check` says what is wrong, with the line.
 
 ## A whole one {#example}
 

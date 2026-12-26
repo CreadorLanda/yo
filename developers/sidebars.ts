@@ -10,6 +10,7 @@ const sidebars: SidebarsConfig = {
       collapsed: false,
       items: [
         'creations/worlds/first',
+        'creations/worlds/winning',
         'creations/worlds/editor',
         'creations/worlds/doing',
         'creations/worlds/rules',
