@@ -42,7 +42,7 @@ zwo new [modelo]
 |---|---|
 | `--name "…"` | O nome, até 40 letras |
 | `--id "…"` | O id, como ao.exemplo.corrida |
-| `--in "…"` | Em que pasta |
+| `--in "…"` | A pasta do próprio projeto |
 | `--list` | Os modelos que há |
 | `--yes` | Não pergunta nada |
 | `--no-open` | Não abre o Studio |
@@ -85,6 +85,7 @@ zwo check [pasta]
 | Opção | |
 |---|---|
 | `--fix` | Corrige o que se pode corrigir sozinho |
+| `--no-run` | Usa o que está em "out", sem correr o "run" do zwo.config.json |
 
 ```sh
 zwo check --fix   # ver e corrigir
@@ -109,20 +110,6 @@ zwo test [ficheiros]
 zwo test --show   # ver os testes a jogar
 ```
 
-Um tema ou um filtro também tem testes, sem telemóvel e num instante. Um filtro é desenhado como num telemóvel, e cada ponto tem uma cor:
-
-```ts
-import { expect, test } from 'zwo/test';
-
-test('quanto mais força, mais muda a imagem', async ({ filter }) => {
-  const plain = await filter.plain();
-  const [half, all] = [await filter.draw({ strength: 0.5 }), await filter.draw({ strength: 1 })];
-  expect(all.differs(plain)).toBeGreaterThan(half.differs(plain));
-});
-```
-
-Um tema dá `theme.light` e `theme.dark`, cada um com `.colors`, `.chat` e `.contrast(ink, on)`. Os testes nunca vão no pacote.
-
 ### zwo build {#build}
 
 Escreve o pacote tal como vai para o servidor.
@@ -134,6 +121,7 @@ zwo build [pasta]
 | Opção | |
 |---|---|
 | `--out "…"` | Em que pasta |
+| `--no-run` | Usa o que está em "out", sem correr o "run" do zwo.config.json |
 
 ### zwo login {#login}
 
@@ -175,6 +163,7 @@ zwo beta [pasta]
 |---|---|
 | `--notes "…"` | O que é para experimentar |
 | `--yes` | Não pergunta nada |
+| `--no-run` | Usa o que está em "out", sem correr o "run" do zwo.config.json |
 
 ### zwo submit {#submit}
 
@@ -188,6 +177,7 @@ zwo submit [pasta]
 |---|---|
 | `--notes "…"` | Uma nota para quem revê |
 | `--yes` | Não pergunta nada |
+| `--no-run` | Usa o que está em "out", sem correr o "run" do zwo.config.json |
 
 ### zwo status {#status}
 

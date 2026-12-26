@@ -231,7 +231,7 @@ class Phone {
 ### Network {#network}
 
 A table where phones play, with no server and no time of its own. It does what the app does (sections 6.2 to 6.4 of
-docs/tech/creators.md): packets twenty times a second, the last one written wins, whoever sits first decides, and a phone
+the contract of rooms): packets twenty times a second, the last one written wins, whoever sits first decides, and a phone
 that falls gets what it missed. On the other side is the very room of `@zwosocial/games`.
 
 ```ts
@@ -442,10 +442,106 @@ interface Player {
 }
 ```
 
+### Color {#color}
+
+A colour, each part from 0 to 255. `light`: how bright it looks, from 0 to 1.
+
+```ts
+type Color = { r: number; g: number; b: number; a: number; hex: string; light: number };
+```
+
+### Drawn {#drawn}
+
+What came out of a filter, point by point.
+
+```ts
+interface Drawn {
+  readonly width: number;
+  readonly height: number;
+  /** The colour of a point: `at(10, 20)`, or `at('50%', '50%')`. */
+  at(x: At, y: At): Color;
+  /** The colour of all of it, or of a part: `[x, y, width, height]`. */
+  average(part?: readonly [x: At, y: At, width: At, height: At]): Color;
+  /** How different it is from another one, from 0 to 1. */
+  differs(other: Drawn): number;
+  /**
+   * Compares it with the picture kept in `tests/pictures/<name>.png`, and keeps it the first time.
+   * `off`: how different it may be, from 0 to 1 (0.01). `zwo test --update` keeps them again.
+   */
+  looksLike(name: string, how?: { off?: number }): void;
+  png(): Uint8Array;
+}
+```
+
+### DrawHow {#drawhow}
+
+```ts
+type DrawHow = {
+  /** `friends`, `bay` or `table`, which the Studio has too; a colour, `'#808080'`; or the path of a picture of yours. `friends`, when it is not said. */
+  picture?: string;
+  /** In points. 240 wide, when it is not said, and 64 by 64 for a colour. */
+  size?: readonly [width: number, height: number];
+  /** The seconds that have gone by, for what moves by itself. */
+  time?: number;
+  /** Where the finger is, from 0 to 1 across and down. Nowhere, when it is not said. */
+  touch?: readonly [x: number, y: number] | null;
+  /** What makes one time different from another, from 0 to 1. */
+  seed?: number;
+};
+```
+
+### FilterBench {#filterbench}
+
+The filter of this project, drawn as a phone draws it.
+
+```ts
+interface FilterBench {
+  /** The controls that people move. */
+  readonly controls: readonly { id: string; name: { pt: string; en: string }; min: number; max: number; start: number }[];
+  /** Draws it. The controls that are not said are where they begin. */
+  draw(controls?: Record<string, number>, how?: DrawHow): Promise<Drawn>;
+  /** The same picture with no filter on it. */
+  plain(how?: DrawHow): Promise<Drawn>;
+}
+```
+
+### WornTheme {#worntheme}
+
+One side of a theme, with everything that it did not say as the app fills it in.
+
+```ts
+interface WornTheme {
+  readonly colors: Readonly<Record<string, string>>;
+  readonly chat: Readonly<Record<string, string>>;
+  readonly layout: Readonly<Record<string, unknown>>;
+  /** The path of the picture behind the chat. */
+  readonly wallpaper: string | null;
+  /** How well one colour is read over another, from 1 to 21, by their names or as `#RRGGBB`. Words are read with no effort from 4.5 on. */
+  contrast(ink: string, on: string): number;
+  /** What the Studio says that can hardly be read where the app uses it, each with the nearest colour that can. */
+  hard(): { ink: string; on: string; ratio: number; better: string }[];
+}
+```
+
+### ThemeBench {#themebench}
+
+The theme of this project, read as the app reads it.
+
+```ts
+interface ThemeBench {
+  readonly light: WornTheme;
+  readonly dark: WornTheme;
+}
+```
+
 ### Given {#given}
 
 ```ts
 type Given = {
+  /** In the project of a filter. */
+  filter: FilterBench;
+  /** In the project of a theme. */
+  theme: ThemeBench;
   /**
    * Puts so many phones there, from 1 to 8, each with its first picture. With two or more, a game that asks for
    * `rooms` opens at the same table for all of them, and the first one decides. `room: false`: each opens by itself.

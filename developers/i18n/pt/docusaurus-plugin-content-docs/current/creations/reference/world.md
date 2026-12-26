@@ -78,7 +78,7 @@ each finding says its line; give it what `JSON.parse` or an `import` made of it,
 `known` are the pieces there are (`PIECES`). Without them, nothing is said about a piece that does not exist.
 
 ```ts
-function readWorld(from: unknown, known?: Known): {
+function readWorld(from: unknown, known?: Known, how?: ReadHow): {
   world: WorldFile;
   findings: Finding[];
 };
@@ -864,7 +864,7 @@ type Finding = {
 
 ### Ground {#ground}
 
-The world file, as docs/tech/worlds.md says it. Nothing here draws: the game, the editor and `zwo check` use the same.
+The world file. Nothing here draws: the game, the editor and `zwo check` use the same.
 
 ```ts
 type Ground = 'grass' | 'dry' | 'sand' | 'red' | 'earth' | 'stone' | 'path' | 'snow' | 'mud' | 'moss' | 'flowers' | 'tiles';
@@ -886,7 +886,7 @@ type Land = {
 
 ### Rules {#rules}
 
-How it is played, with no code (docs/tech/worlds.md, 4.1). `world.rounds` takes the same.
+How it is played, with no code: who wins, rounds, lives, teams. `world.rounds` takes the same.
 
 ```ts
 type Rules = {
@@ -999,6 +999,8 @@ type WorldFile = {
     turn: number;
   }[];
   rules?: Rules;
+  /** What people read for what is counted here, by its name in `take.gives`: `{ "luzes": { "pt": "luzes", "en": "lanterns" } }`. */
+  words?: Readonly<Record<string, Both>>;
   things: readonly Thing[];
 };
 ```
@@ -1152,10 +1154,12 @@ type Piece = {
   words?: string;
   /** Wide, high and deep, as it comes. */
   size: V3;
+  /** The lowest and the highest corner of what is seen of it, from the place that it is held by (`at`), as it comes. */
+  readonly box?: readonly [V3, V3];
   /** The colour of the thing when nobody chose one. */
   color?: string;
   options?: Record<string, Option>;
-  /** What it does from the beginning, as in section 4 of docs/tech/worlds.md: a coin is taken, a spring throws. */
+  /** What it does from the beginning, in the words of `Does`: a coin is taken, a spring throws. */
   does?: Record<string, unknown>;
   /** As a body: how heavy it is, in kilos, and how much it bounces and slides, 0 to 1. Only for what can be moved. */
   body?: {
@@ -1491,6 +1495,20 @@ const isColor: (v: unknown) => v is string;
 
 ```ts
 const RULE_NAMES: readonly (keyof Rules)[];
+```
+
+### ReadHow {#readhow}
+
+```ts
+type ReadHow = {
+  /**
+   * The scripts of the game, one after the other. With them it is said when nothing gives what a rule counts, in the world or in
+   * the code. Without them it is not known, and nothing is said.
+   */
+  code?: string;
+  /** The world is about to be played: what is only of use to whoever makes it is not looked at. */
+  plays?: boolean;
+};
 ```
 
 ### Known {#known}

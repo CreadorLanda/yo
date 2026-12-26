@@ -42,7 +42,7 @@ zwo new [template]
 |---|---|
 | `--name "…"` | Its name, up to 40 letters |
 | `--id "…"` | Its id, like ao.example.race |
-| `--in "…"` | In which folder |
+| `--in "…"` | The folder of the project itself |
 | `--list` | The templates there are |
 | `--yes` | Asks nothing |
 | `--no-open` | Does not open the Studio |
@@ -85,6 +85,7 @@ zwo check [folder]
 | Option | |
 |---|---|
 | `--fix` | Repairs what can be repaired by itself |
+| `--no-run` | Uses what is in "out", without running the "run" of zwo.config.json |
 
 ```sh
 zwo check --fix   # look and repair
@@ -109,20 +110,6 @@ zwo test [files]
 zwo test --show   # watch the tests play
 ```
 
-A theme or a filter has tests too, with no phone and in a moment. A filter is drawn as on a phone, and each point has a colour:
-
-```ts
-import { expect, test } from 'zwo/test';
-
-test('the more strength, the more it changes the picture', async ({ filter }) => {
-  const plain = await filter.plain();
-  const [half, all] = [await filter.draw({ strength: 0.5 }), await filter.draw({ strength: 1 })];
-  expect(all.differs(plain)).toBeGreaterThan(half.differs(plain));
-});
-```
-
-A theme gives `theme.light` and `theme.dark`, each with `.colors`, `.chat` and `.contrast(ink, on)`. Tests never go in the package.
-
 ### zwo build {#build}
 
 Writes the package just as it goes to the server.
@@ -134,6 +121,7 @@ zwo build [folder]
 | Option | |
 |---|---|
 | `--out "…"` | In which folder |
+| `--no-run` | Uses what is in "out", without running the "run" of zwo.config.json |
 
 ### zwo login {#login}
 
@@ -175,6 +163,7 @@ zwo beta [folder]
 |---|---|
 | `--notes "…"` | What there is to try |
 | `--yes` | Asks nothing |
+| `--no-run` | Uses what is in "out", without running the "run" of zwo.config.json |
 
 ### zwo submit {#submit}
 
@@ -188,6 +177,7 @@ zwo submit [folder]
 |---|---|
 | `--notes "…"` | A note for the reviewer |
 | `--yes` | Asks nothing |
+| `--no-run` | Uses what is in "out", without running the "run" of zwo.config.json |
 
 ### zwo status {#status}
 
