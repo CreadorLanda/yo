@@ -8,7 +8,9 @@ import { objectOf, readMine, type Mine } from './creations.ts';
 export type Creator = { handle: string; name: string; strikes: number; team: boolean };
 const creatorIn = (raw: unknown): Creator => {
   const c = objectOf(objectOf(raw).creator);
-  return { handle: String(c.handle ?? ''), name: String(c.name ?? ''), strikes: Number(c.strikes) || 0, team: c.team === true };
+  // Something else answered in the place of the server.
+  if (typeof c.handle !== 'string' || !c.handle) throw new Refused(502, '', {}, null);
+  return { handle: c.handle, name: String(c.name ?? ''), strikes: Number(c.strikes) || 0, team: c.team === true };
 };
 /** Who this computer is signed in as, by the server and not by what is written here. */
 export const whoIs = async (api: Api): Promise<Creator> => creatorIn(await api.get('/creators/computers/this'));
@@ -33,7 +35,9 @@ export async function logIn(base: string, name: string, { shown, signal }: { sho
   const asked = objectOf(await api.post('/creators/login', { name }, { tries: 2 }));
   const seconds = Number(asked.expires_in) || 600;
   const every = Math.min(30, Math.max(1, Number(asked.interval) || 2)) * 1000;
-  shown({ code: String(asked.code), link: String(asked.link), seconds });
+  const { code, link } = asked;
+  if (typeof code !== 'string' || typeof link !== 'string' || !code || !link) throw new Refused(502, '', {}, null);
+  shown({ code, link, seconds });
   for (const end = Date.now() + seconds * 1000; Date.now() < end && !signal?.aborted;) {
     await new Promise((r) => setTimeout(r, every));
     if (signal?.aborted) break;

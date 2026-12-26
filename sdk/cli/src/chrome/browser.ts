@@ -68,7 +68,14 @@ export type Opening = {
 function profile(kept: boolean, bin: string): { dir: string; leave: () => void } {
   if (!kept) {
     const dir = mkdtempSync(path.join(tmpdir(), 'zwo-'));
-    return { dir, leave: () => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) };
+    const leave = () => {
+      try {
+        rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      } catch {
+        // Something of it still writes there. The system empties this folder, and the command did what it was asked.
+      }
+    };
+    return { dir, leave };
   }
   const home = isSnap(bin) ? path.join(homedir(), 'snap/chromium/common/zwo') : path.join(configFolder(), 'window');
   for (let i = 1; ; i++) {

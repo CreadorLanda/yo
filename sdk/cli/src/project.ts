@@ -92,7 +92,9 @@ export function openProject(folder: string | undefined, cwd: string, w: Words): 
   const { entry, public: open, out } = build as Record<string, unknown>;
   const full = { entry: within(entry, 'build.entry'), public: within(open, 'build.public', 'public'), out: within(out, 'build.out', 'dist') };
   if (!isFile(full.entry)) throw wrong('build.entry', w.project.missing(path.relative(root, full.entry)));
-  if (full.out === root || full.out === full.public) throw wrong('build.out', w.project.outIsRoot);
+  // What is built is written over, so nothing that somebody wrote may be in it.
+  const holds = (folder: string, it: string) => !path.relative(folder, it).startsWith('..');
+  if (holds(full.out, full.public) || holds(full.out, full.entry) || holds(full.public, full.out)) throw wrong('build.out', w.project.outIsRoot);
   const manifest = manifestIn(full.public) ?? manifestIn(root);
   if (!manifest) throw new Fail('project.manifest', w.project.noManifest(path.relative(root, full.public) || '.'), { next: 'zwo new' });
   return { root, how: 'build', ...full, manifest };
