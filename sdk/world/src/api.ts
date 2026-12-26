@@ -268,7 +268,7 @@ export interface World {
   set(name: string, value: Value | undefined): void;
   /** One more of a value of the world, or so many. */
   add(name: string, much?: number): void;
-  /** Puts something in the world as a part of it: every phone runs this line. */
+  /** Puts something in the world as a part of it: every phone runs this line, right after `open` or after a `model`. */
   add(thing: NewThing): Thing;
   /** Puts something in the world for everybody: one phone says it, as in `each` or in what somebody does. */
   spawn(thing: NewThing): Thing;
@@ -312,7 +312,7 @@ export interface World {
   /** Phrases that people can say here. Six fit: the ones of the kit take the places that are left. */
   phrases(all: readonly Words[]): void;
 
-  /** A model of the game, `casa.glb`, as a piece: from then on it is `my.casa`. What is not said is seen in the file. */
+  /** A model of the game, `casa.glb`, as a piece: from then on it is `my.casa`, and what is that in the world file appears. */
   model(file: string, how?: ModelHow): Promise<Piece>;
   /** Another hour of the day, for everybody. */
   sky(sky: Partial<Sky>): void;

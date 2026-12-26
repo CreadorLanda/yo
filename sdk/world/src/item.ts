@@ -11,6 +11,8 @@ import type { Feel } from './walk.ts';
 export type Changed = {
   /** Hidden. */
   h?: 1;
+  /** Out of the world for good. */
+  u?: 1;
   /** Somewhere else, and turned. */
   p?: [x: number, y: number, z: number, turn: number];
   /** On its way: from where, to where, from when, and for how long. */
@@ -296,12 +298,25 @@ export class Item implements Thing {
         if (since > 0.3) this.taken = null;
       }
     }
-    if (this.held) there = false;
+    if (this.held) {
+      there = false;
+      this.carried(this.held);
+    }
     this.fades = seen;
     if (there !== this.solid) {
       this.solid = there;
       physics.there(this.body, there);
     }
+  }
+
+  /** In somebody's hands it is where they are. */
+  private carried(by: string) {
+    const who = this.game.person(by);
+    if (!who) return;
+    const at = who.walker?.at ?? who.seen;
+    const turn = ((who.walker?.turn ?? who.seen.turn) * Math.PI) / 180;
+    Object.assign(this.was, this.is);
+    Object.assign(this.is, { x: at.x + Math.sin(turn) * 0.4 * who.size, y: at.y + 0.6 * who.size, z: at.z + Math.cos(turn) * 0.4 * who.size });
   }
 
   /** What it does to whoever stands on it or touches it. */

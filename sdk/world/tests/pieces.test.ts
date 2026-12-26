@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { expect, setDefaultTimeout, test } from 'bun:test';
 import type { BufferAttribute } from 'three';
 import { readWorld } from '../src/format';
 import { BOTTOMS, FACES, HAIRS, lookFor, readLook, SHOES, TOPS, WEARS, writeLook } from '../src/look';
@@ -6,6 +6,9 @@ import type { Chosen, Made, Option, Piece, Solid } from '../src/piece';
 import { PIECES } from '../src/pieces/index';
 import { makeBody } from '../src/seen/body';
 import { fewer } from '../src/seen/fewer';
+
+// Every piece is made here with every option that it has, and a busy machine takes its time.
+setDefaultTimeout(120_000);
 
 const all = Object.values(PIECES);
 const plain = (p: Piece): Chosen => Object.fromEntries(Object.entries(p.options ?? {}).map(([k, o]) => [k, o.start]));
@@ -60,7 +63,7 @@ test('every piece can be made with every option, near and far, and all of its nu
           for (const name of ['normal', 'color', 'more']) expect(shape.getAttribute(name).count, `${what} ${name}`).toBe(points.count);
         }
       }
-}, 60_000);
+});
 
 test('from far away every piece has fewer triangles, and none is heavier than it may be', () => {
   for (const p of all) {

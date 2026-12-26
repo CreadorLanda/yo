@@ -4,9 +4,11 @@ import path from 'node:path';
 import { Vector3 } from 'three';
 import { readWorld, type Land } from '../src/format';
 import { heightOf, surface } from '../src/land';
+import type { World } from '../src/index';
 import { PIECES } from '../src/pieces/index';
 import { Rig } from '../src/seen/rig';
 import type { Doing, Now } from '../src/seen';
+import { play } from '../src/testing/index';
 
 const now = (doing: Doing, more: Partial<Now> = {}): Now => ({ at: new Vector3(), turn: 0, doing, speed: 0, rise: 0, ...more });
 
@@ -98,20 +100,55 @@ test('the Largo is a world without a fault, and everybody appears on its ground'
   }
 });
 
-test('the way up to the islands can be jumped from one step to the next', () => {
-  const { world } = readWorld(file, PIECES);
-  // What one stands on, in the order in which it is written, from the hill to the cup.
-  const steps = world.things.filter((t) => /^(pad\.(round|cloud)|island\.(wide|long))$/.test(t.piece));
-  const wide = (t: (typeof steps)[number]) => (Math.min(PIECES[t.piece].size[0], PIECES[t.piece].size[2]) / 2) * (typeof t.size === 'number' ? t.size : 1) * 0.86;
-  let hops = 0;
-  for (let i = 0; i + 1 < steps.length; i++) {
-    const [a, b] = [steps[i], steps[i + 1]];
-    // Between the first two islands there is a bridge, and the last one is reached from the spring.
-    if (a.piece.startsWith('island') && b.piece.startsWith('island')) continue;
-    const gap = Math.hypot(a.at[0] - b.at[0], a.at[2] - b.at[2]) - wide(a) - wide(b);
-    hops++;
-    expect(b.at[1] - a.at[1], `${a.id} to ${b.id}, up`).toBeLessThan(1.45);
-    expect(gap, `${a.id} to ${b.id}, across`).toBeLessThan(3.6);
+test('somebody climbs all the way up the islands, one jump after the other, and takes the cup', async () => {
+  const json = JSON.parse(file) as { things: { id: string; piece: string; at: [number, number, number] }[] };
+  let world!: World;
+  const { phones, wait } = await play(async ({ open }) => {
+    world = await open(json);
+  }, ['Yara']);
+  const [yara] = phones;
+  // What one stands on, in the order in which it is written, and how far from its middle there is something of it.
+  const wide: Record<string, number> = { 'pad.round': 1.3, 'pad.cloud': 1.2, 'island.wide': 4.2, 'pad.spring': 0.8, 'island.long': 1.8 };
+  const steps = json.things.filter((t) => t.piece in wide);
+  // Pads move, so it is where they are now that counts.
+  const where = (id: string) => world.things.find((t) => t.id === id)!.at;
+  const far = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[2] - b[2]);
+  world.me.put([-29, 9.5, 10.5], 180);
+  await wait(0.6);
+  let from: (typeof steps)[number] | null = null;
+  for (const to of steps) {
+    let there = false;
+    // Whoever falls tries again from the last one, as a person does.
+    for (let once = 0; once < 5 && !there; once++) {
+      if (once && from) {
+        const [x, y, z] = where(from.id);
+        yara.stop();
+        world.me.put([x, y + 0.6, z], 0);
+        await wait(0.5 + once * 0.35);
+      }
+      // A spring throws by itself, a bridge is walked over, and everything else is jumped.
+      let jumps = to.piece !== 'pad.spring' && from?.piece !== 'pad.spring' && !(from?.piece === 'island.wide' && to.piece === 'island.wide');
+      for (let k = 0; k < 240 && !there; k++) {
+        const [me, goal] = [yara.at, where(to.id)];
+        yara.go([goal[0], goal[1], goal[2]], 'run', 0.25);
+        // The edge on the side of where they go, and not the one that they came over.
+        const edge = !from ? far(me, goal) < wide[to.piece] + 2.2 : far(me, where(from.id)) > wide[from.piece] * (from.piece === 'island.wide' ? 0.86 : 0.35) && far(me, goal) < far(where(from.id), goal);
+        if (jumps && edge) {
+          yara.jump(0.35);
+          jumps = false;
+        }
+        await wait(1 / 30);
+        const [now, on] = [yara.at, where(to.id)];
+        if (now[1] < on[1] - 7) break;
+        const stands = ['stand', 'walk', 'run'].includes(world.me.state) || (to.piece === 'pad.spring' && world.me.state === 'jump');
+        there = stands && now[1] > on[1] - 0.25 && far(now, on) < wide[to.piece] * 1.05;
+      }
+    }
+    if (!there) throw new Error(`nobody gets from ${from?.id ?? 'the hill'} to ${to.id} (${to.piece})`);
+    from = to;
   }
-  expect(hops).toBeGreaterThan(7);
-});
+  expect(steps.length).toBeGreaterThan(9);
+  yara.go('cup');
+  await wait(2.5);
+  expect(world.me.get('moedas')).toBeGreaterThan(4);
+}, 120_000);

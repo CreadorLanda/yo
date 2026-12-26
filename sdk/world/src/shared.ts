@@ -65,7 +65,7 @@ export class Shared {
   /** Something of the person of this phone. */
   mine(key: string, value: unknown) {
     this.own.set(key, value);
-    this.room?.me.set(key, value);
+    if (!this.watching) this.room?.me.set(key, value);
   }
   of(who: string, key: string): unknown {
     if (who === this.me) return this.own.get(key);
@@ -95,7 +95,7 @@ export class Shared {
     const first = room.isHost && !Object.keys(there).length;
     this.alone.clear();
     if (first) for (const [key, value] of Object.entries(had)) room.set(key, value);
-    for (const [key, value] of this.own) room.me.set(key, value);
+    if (!this.watching) for (const [key, value] of this.own) room.me.set(key, value);
     if (!first) {
       for (const key of Object.keys(had)) if (!(key in there)) this.heard(key, undefined, null);
       for (const [key, value] of Object.entries(there)) this.heard(key, value, null);

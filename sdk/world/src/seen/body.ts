@@ -519,7 +519,7 @@ function head(t: Tailor, look: PersonLook, c: Colors) {
   const skin = c.skin;
   const warm = (k: number) => tone(skin, -0.05 * k, 1 + 0.35 * k, -8 * k);
   t.add(
-    ball(1, t.n(6, 3)).each((x, y, z) => skull(x, y, z)),
+    ball(1, t.n(6, 4)).each((x, y, z) => skull(x, y, z)),
     { color: skin, is: IS.face, bones: H, uv: ([x, y]) => [x, y - C] },
   );
   // The nose: the light falls on it nearly as on the face that it is in the middle of.

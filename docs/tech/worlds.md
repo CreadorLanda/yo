@@ -62,7 +62,13 @@ Studio, `zwo check` and the game use the same function.
   of the game (`my.<name>`). `turn` is around `y`; `tilt: [x, z]` is for the rest. `size` is a number or
   `[x, y, z]`, 0.1 to 20. `color`: 2.2. `name` is one for the code to find it by, and `tags` are up to 8.
   `with` are the options of the piece. `does`: section 4. `still: false` makes it a body that falls and
-  rolls. `ghost: true`: it is seen and not touched.
+  rolls: without it a ball or a crate of the file stays where it was put, and one that code puts there falls by itself.
+  `ghost: true`: it is seen and not touched.
+
+`readWorld(json, pieces)` never throws. Each finding has a `rule`, a `level` (`error`, `warning`), the `path` in the file, the
+`line`, what is wrong and how to put it right, in Portuguese and in English. With `pieces` (the ones of the kit, and those of the
+game) it also knows names and options. `writeWorld(world)` writes the same bytes for the same world, one line for each thing. Both
+are in `@zwosocial/world/format`, which weighs 9 KB and draws nothing, and the list of pieces is in `@zwosocial/world/pieces.json`.
 
 ### 2.1 Kinds of ground
 
@@ -82,7 +88,7 @@ chosen to be good together and in every light.
 A piece is a shape with its colours, what of it can be touched, and a few options. They are
 made of numbers when the game opens, so the whole kit weighs nothing to download, and each one
 exists once for the graphics card however many there are of it. A game brings its own with
-`world.model('casa.glb')`.
+`world.model('casa.glb')`: from then on it is `my.casa`, and what is that in the world file appears.
 
 The interface is in `sdk/world/src/piece.ts`. Groups: `nature`, `land` (rocks, islands, bridges),
 `houses`, `street`, `play` (what games are made of: pads, bars, springs, gates), `things` (what is
@@ -119,6 +125,9 @@ bun run look place largo --look night --people 8 --cost 1   # a whole world, and
 Without code, in the file or with `thing.does({ … })`. What moves by itself is worked out from
 the clock of the room, so it is at the same place on every phone and nobody has to be told.
 
+A piece has its own to begin with (a ladder is climbed, a trampoline throws), and what is written here goes over it, name by name:
+`true` is the usual measures, and `false` takes one away.
+
 | | |
 |---|---|
 | `move` | `{ by: [x, y, z], in: 3, wait: 0.5, ease: "soft"\|"even"\|"snap", way: "back"\|"loop"\|"once", late: 0 }`: goes and comes back; people on it go with it |
@@ -127,7 +136,7 @@ the clock of the room, so it is at the same place on every phone and nobody has 
 | `blink` | `{ on: 2, off: 1.5, late: 0 }`: there, and then not |
 | `crumble` | `{ after: 0.7, back: 4 }`: shakes when somebody steps on it, and falls |
 | `bounce` | `{ high: 6 }`: throws whoever steps on it that high |
-| `push` | `{ by: [0, 0, 4] }`: a belt when it is solid, wind when it is a ghost |
+| `push` | `{ by: [0, 0, 4] }`, in the directions of the thing itself: a belt when it is solid, wind when it is a ghost. Upwards it is always wind, over the thing |
 | `slip` | `{ much: 0.8 }`: ice, mud |
 | `take` | `{ gives: { moedas: 1 }, back: 8 }`: gone for everybody, and back after 8 s (without `back`, never) |
 | `check` | `{ n: 3 }`: whoever falls comes back here. One with a lower `n` does not take the place of a higher one |
@@ -137,6 +146,8 @@ the clock of the room, so it is at the same place on every phone and nobody has 
 | `opens` | `{ by: [0, 3, 0], when: "near"\|"button"\|{ moedas: 10 }, button: "name", stays: 3 }`: a door |
 | `button` | `{ for: "name" }`: something to step on or to press |
 | `says` | `{ text: { pt, en }, near: 3 }` |
+| `climbs` | `{}`: a ladder, a rope, a net: up and down with the stick, and off with a jump |
+| `swims` | `{}`: water in it, as deep as it is high |
 | `sits` | `{}`: a place to sit |
 | `rides` | `{ speed: 14, seats: 4, kind: "car"\|"boat"\|"kite" }` |
 | `sound` | `{ file: "mar.mp3", near: 12 }` |
@@ -162,17 +173,28 @@ race.on('end', (places) => world.podium(places));
 ```
 
 **Where code runs.** Every phone runs the same script. What a person does (`touch`, `take`,
-`press`, `finish`, `enter`, `leave`) is heard once, on the phone of that person, and what the
+`press`, `finish`, `enter`, `exit`…) is heard once, on the phone of that person, and what the
 code changes there (`who.add`, `thing.hide`, `world.set`) is seen by everybody. What nobody does,
 like time, is heard on one phone: `world.each(5, () => world.spawn({ … }))`. So nothing has to be
 sent, and nothing happens twice.
 
-- `world.add(thing)`: part of the world; every phone runs this line. `world.spawn(thing)`: one phone says it, and
-  it is there for all.
+- `world.add(thing)`: part of the world; every phone runs this line, after `open` or after a `model`, always in the same order.
+  `world.spawn(thing)`: one phone says it (in `each`, in what somebody does), and it is there for all.
+- `world.set(name, value)` right after `open` is what a value begins with: whoever comes later finds the one that is there.
+- `world.set` is the last word of whoever says it last. `world.add(name, 1)` counts: of two who add in the same moment none is lost.
 - Two people who touch the same coin in the same moment: the room decides, and only one has it.
 - Whoever pushes a ball or a crate moves it on their own phone at once, and it is theirs until somebody else does.
 
-The whole of it is in the types (`sdk/world/src/index.ts`), with a line about each.
+The whole of it is in the types (`sdk/world/src/api.ts`), with a line about each:
+
+- **What happens**: `on` with `join`, `leave`, `touch`, `enter`, `exit`, `take`, `press`, `finish`, `check`, `land`, `out`, `back`, `say`, and
+  `value` (something that `world.set` changed) and `frame`. Which things it is about is a name, a tag or a piece.
+- **Things**: `find`, `all`, and of each one `put`, `go`, `hide`, `show`, `color`, `does`, `push`, `shake`, `open`, `set`, `get`, `drop`.
+- **Time**: `each`, `after`, `wait`, `time`, `rounds`, `podium`. A round goes through `waiting`, `counting`, `playing` and `over`; one phone
+  leads it, and if that one leaves another goes on from there.
+- **Words**: `title`, `message`, `count`, `clock`, `points`, `places`, `arrow`. For all, or for one with `to`.
+- **More**: `bot`, `button`, `phrases`, `sound`, `music`, `puff`, `sky`, `model`, `height`, `ground`, `camera`, and three.js itself in `scene`,
+  `camera3` and `renderer`.
 
 ### 5.1 People
 
@@ -195,7 +217,12 @@ People do not write to each other in a game. They have moves and a few phrases, 
 
 `world.camera`: `follow` (as it is), `side`, `above`, `first`, `still`, `path`. It never goes through a wall.
 A stick appears where the left thumb falls, the right one turns the camera, and there is a button to jump and up to three
-more (`world.button({ … })`). With a keyboard: WASD or arrows, space, the mouse. With a controller too.
+more (`world.button({ … })`). What can be done with what is near (sit, press, ride, talk) is a button of its own that comes and goes.
+Moves and phrases are in a fan at the top. With a keyboard: WASD or arrows, shift to walk, space, `E` for what is near, `Q` for the
+fan, `1` to `8` for the moves, and the mouse. With a controller too.
+
+Whoever is out of a round, or only watches, flies after one of the others, and a touch goes to the next one. Who asked the phone for
+less movement gets a camera that does not shake, lean or run ahead.
 
 ---
 
@@ -210,17 +237,21 @@ more (`world.button({ … })`). With a keyboard: WASD or arrows, space, the mous
 - 60 pictures a second on a phone of the middle range from four years ago, and 30 on the cheapest one that runs the app: at most 120
   calls and 150,000 triangles for each picture. It measures itself while it runs, and gives up, in this order: points of the
   screen, grass, how far shadows go, shadows.
-- The kit is at most 1 MB to download, with physics, and everything after that is what the game brings.
+- The kit is at most 1 MB to download, with physics, and everything after that is what the game brings. Now it is 666 KB, three.js included
+  (`bun run check` in `sdk/world` says what each part weighs). Physics is Rapier 0.34, built by us with only what the kit uses
+  (`sdk/world/physics`): 287 KB instead of the 586 KB of the package that is on npm.
 - It stops when the app says `pause`, and gives everything back when it is closed.
 
 ---
 
 ## 7. Trying it with no screen
 
-`@zwosocial/world/testing` opens a world in Node, with physics and rooms and without pictures, and with a time of its own:
+`@zwosocial/world/testing` opens a world in Node or Bun, with physics and rooms and without pictures, and with a time of its own, so
+that a minute of playing takes a moment and always goes the same way. The rooms are those of `@zwosocial/games`, and the network
+between the phones is as bad as one wants.
 
 ```ts
-const { phones: [yara, kiala], wait } = await play('src/main.ts', ['Yara', 'Kiala']);
+const { phones: [yara, kiala], wait, until, joins } = await play('src/main.ts', ['Yara', 'Kiala'], { network: { delay: 120, jitter: 60, loss: 3 } });
 yara.go([4, 0], 'run');
 await wait(3);
 yara.jump();
@@ -228,3 +259,8 @@ await wait(1);
 assert.equal(yara.get('moedas'), 1);
 assert.equal(kiala.sees('Yara').get('moedas'), 1);
 ```
+
+`play` takes the script of the game (each phone has a copy of its own, put together with esbuild), a world file, or a function that
+is given `open`. A phone can `go`, `push`, `stop`, `jump`, `press`, `button`, `say`, `play`, lose its network with `falls`, and
+`leaves`. What it was told is in `read` (words), `heard` (sounds), `said`, `points`, `offers` (the button beside the thumb) and
+`buttons`. `joins('Zuri')` is somebody who comes in the middle, and with `{ watch: true }` somebody who only watches.

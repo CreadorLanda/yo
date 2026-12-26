@@ -251,8 +251,14 @@ export class Sound {
         [0, 3, 6, 8].forEach((i) => this.drum(to, t + i * beat, 0.8));
         break;
       }
-      default:
+      case 'step': {
+        const [air, hz, q, long, loud, knock] = STEPS.path;
+        this.burst(to, t, long, air, hz * k, q, loud * 1.6, undefined, 0.004);
+        this.tone(to, t, 0.05, knock * k * 1.4, loud, knock * k);
         break;
+      }
+      default:
+        console.warn(`[world] There is no sound "${name}" in the kit. A file of the game has its ending: "${name}.mp3".`);
     }
     return quiet;
   }

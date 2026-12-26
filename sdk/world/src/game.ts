@@ -83,10 +83,18 @@ export class Game implements World {
   private allPhrases: string[];
   private readonly rounds_: WorldRounds[] = [];
   private counter = 0;
+  private added = 0;
+  /** Things by their number, and those whose model did not come yet. */
+  private readonly numbered: (Item | undefined)[] = [];
+  private waiting: { file: ThingFile; number: number }[] = [];
   private botCount = 0;
   private act: { item: Item | null; bot: Robot | null; does: string } | null = null;
   private returning = -1;
   private listed: { by: string; order: 'more' | 'less' } | null = null;
+  /** Who added to each value of the world, the values that may have changed, and what was last said of them. */
+  private readonly adders = new Map<string, Set<string>>();
+  private readonly turned_ = new Set<string>();
+  private readonly toldOf = new Map<string, string>();
   private podiumUntil = 0;
   private champions: string[] = [];
   private readonly pedestals: Item[] = [];
@@ -139,7 +147,7 @@ export class Game implements World {
     this.me.kept.l = writeLook(this.me.look_);
     shared.mine('p', this.me.kept);
     this.stand(this.me);
-    file.things.forEach((t) => this.place(t, true));
+    file.things.forEach((t, i) => this.place(t, i));
     physics.step();
     this.again(this.me);
     this.me.walker!.turn = this.me.was.turn = this.startOf(this.me).turn;
@@ -154,25 +162,37 @@ export class Game implements World {
     if (!it) this.madeOf.set(key, (it = piece.make(chosen, 0)));
     return it;
   }
-  private place(file: ThingFile, shared: boolean): Item | null {
+  /** `number`: the same on every phone, for what is in the file and what every script adds. Below 0 for what one phone puts there. */
+  private place(file: ThingFile, number: number): Item | null {
     const piece = this.pieces[file.piece];
+    if (!piece && file.piece.startsWith('my.')) {
+      // Its model may still be on the way.
+      this.waiting.push({ file, number });
+      return null;
+    }
     if (!piece) {
       console.warn(`[world] There is no piece "${file.piece}".`);
       return null;
     }
     if (this.named.has(file.id)) return this.named.get(file.id)!;
     const item = new Item(this, file, piece);
-    if (shared) item.number = this.items.length;
+    item.number = number;
+    if (number >= 0) this.numbered[number] = item;
     this.items.push(item);
     this.named.set(item.id, item);
     item.build();
     this.face.add(item);
     const known = this.shared.get<Changed>(`x.${item.id}`);
+    if (known?.u) {
+      this.lose(item);
+      return item;
+    }
     if (known) item.apply(known);
     for (const k of ['t', 'c', 'o', 'l', 'd']) {
       const v = this.shared.get(`${k}.${item.id}`);
       if (v !== undefined) this.stateOf(`${k}.${item.id}`, v);
     }
+    if (item.what.take && this.bitOf(item)) item.taken = { by: '', at: -1e9 };
     return item;
   }
   /** What a thing does decides where it is looked for. */
@@ -198,7 +218,7 @@ export class Game implements World {
     return id === undefined ? undefined : this.named.get(id);
   }
   carrier(on: number) {
-    return this.items[on]?.is ?? null;
+    return this.numbered[on]?.is ?? null;
   }
   get things(): readonly Thing[] {
     return this.items.filter((i) => !i.gone);
@@ -236,7 +256,12 @@ export class Game implements World {
   }
 
   get people(): readonly Person[] {
-    return [...this.all_.values()].filter((p) => !p.isBot);
+    return this.players;
+  }
+  /** Whoever only watches is not one of them. */
+  private get players(): Somebody[] {
+    const { watching } = this.shared;
+    return [...this.all_.values()].filter((p) => !p.isBot && !(watching && p.isMe));
   }
   get everybody(): Iterable<Somebody> {
     return this.all_.values();
@@ -365,6 +390,9 @@ export class Game implements World {
     this.points_();
     this.face.phrases(this.allPhrases);
     this.fire('join', null, this.me);
+    this.after(12, () => {
+      for (const name of new Set(this.waiting.map((w) => w.file.piece))) console.warn(`[world] There are things that are "${name}", and it never came. Its line is: await world.model('${name.slice(3)}.glb');`);
+    });
   }
 
   /** Goes on to now, in steps. Answers how far now is between the last step and the next one, 0 to 1. */
@@ -397,6 +425,7 @@ export class Game implements World {
   private step() {
     this.time += STEP;
     this.steps++;
+    if (this.turned_.size) this.values();
     const { time, physics } = this;
     for (const it of this.live) {
       it.step(time);
@@ -528,6 +557,7 @@ export class Game implements World {
     let gone: Uint8Array | null = null;
     for (const key of Object.keys(all)) {
       const item = this.named.get(key.slice(2));
+      if (!item && this.waiting.some((w) => w.file.id === key.slice(2))) continue;
       if (key.startsWith('t.')) {
         const at = Number((all[key] as unknown[])?.[1]) || 0;
         const back = item?.what.take?.back;
@@ -535,7 +565,7 @@ export class Game implements World {
         else if (back === undefined && time > at + 3) {
           // Gone for good: one bit in a list of all of them, and not a line of its own.
           if (item.number >= 0) {
-            gone ??= bitsOf(shared.get<string>('gone'), this.items.length);
+            gone ??= bitsOf(shared.get<string>('gone'), this.counted);
             gone[item.number >> 3] |= 1 << (item.number & 7);
           } else shared.set(`s.${item.id}`, undefined);
           shared.set(key, undefined);
@@ -1100,7 +1130,7 @@ export class Game implements World {
     for (const name of new Set([...this.gives, ...this.showing.keys()])) {
       const how = this.showing.get(name);
       const mine = this.me.kept.v?.[name];
-      const value = Number(mine ?? this.shared.get(`w.${name}`) ?? 0) || 0;
+      const value = Number(mine ?? this.get(name)) || 0;
       const show = how ? how.show : mine !== undefined;
       this.face.points(name, show ? { value, words: how?.words ?? name, of: how?.of, icon: how?.icon } : null);
     }
@@ -1121,7 +1151,7 @@ export class Game implements World {
     const { listed } = this;
     if (!listed) return this.face.places(null);
     const way = listed.order === 'less' ? 1 : -1;
-    const rows = [...this.all_.values()].filter((p) => !p.isBot).map((p) => ({ id: p.id, name: p.name, color: p.color, n: p.get(listed.by), me: p.isMe }));
+    const rows = this.players.map((p) => ({ id: p.id, name: p.name, color: p.color, n: p.get(listed.by), me: p.isMe }));
     rows.sort((a, b) => (a.n - b.n) * way);
     this.face.places(rows.map(({ n, ...r }) => ({ ...r, value: String(n) })));
   }
@@ -1207,7 +1237,7 @@ export class Game implements World {
     PLACES.forEach(([aside, wide, high, color], i) => {
       const on = place(aside, i ? -0.1 : 0);
       if (!who[i] || !on) return;
-      const it = this.place({ id: `podium-${i}`, piece: 'pad.round', at: on, turn, size: [wide, high, wide], color }, false);
+      const it = this.place({ id: `podium-${i}`, piece: 'pad.round', at: on, turn, size: [wide, high, wide], color }, -1);
       if (!it) return;
       this.pedestals.push(it);
       if (who[i] === this.me || (who[i] instanceof Robot && this.isHost)) who[i].put(it.top, turn);
@@ -1243,7 +1273,7 @@ export class Game implements World {
   }
   dropItem(it: Item) {
     if (it.number < 0) this.shared.set(`s.${it.id}`, undefined);
-    else if (this.begun) return this.changeItem(it, { ...it.changed, h: 1 });
+    else if (this.begun) this.shared.set(`x.${it.id}`, { u: 1 });
     this.lose(it);
   }
   private lose(it: Item) {
@@ -1272,10 +1302,23 @@ export class Game implements World {
   add(name: string, much?: number): void;
   add(thing: NewThing): Thing;
   add(it: string | NewThing, much = 1): Thing | void {
-    if (typeof it === 'string') return this.set(it, this.get(it) + much);
-    if (this.begun) return this.spawn(it);
-    const file = this.asFile(it, `a${(this.counter++).toString(36)}`);
-    return this.place(file, true)!;
+    if (typeof it === 'string') {
+      if (!this.begun) return this.set(it, this.get(it) + much);
+      // Each phone keeps what it added, so that of two who add in the same moment none is lost.
+      const key = `a.${it} ${this.shared.me}`;
+      this.shared.set(key, (this.shared.get<number>(key) ?? 0) + much);
+      this.addsTo(it, this.shared.me);
+      return;
+    }
+    // In what somebody does only their phone runs the line.
+    if (this.begun && this.hearing) return this.spawn(it);
+    const n = this.added++;
+    const file = this.asFile(it, `a${n.toString(36)}`);
+    return this.named.get(file.id) ?? this.place(file, this.file.things.length + n)!;
+  }
+  /** How many things have a number. */
+  private get counted() {
+    return this.file.things.length + this.added;
   }
   spawn(it: NewThing): Thing {
     if (!this.begun) return this.add(it);
@@ -1283,7 +1326,7 @@ export class Game implements World {
     const file = this.asFile(it, `z${seat}${(this.counter++).toString(36)}${Math.floor((this.time * 1000) % 46656).toString(36)}`.slice(0, 12));
     if (this.items.filter((i) => i.number < 0).length >= 300) console.warn('[world] There are 300 things that were put by code. Take some out with drop().');
     this.shared.set(`s.${file.id}`, file);
-    return this.place(file, false)!;
+    return this.place(file, -1)!;
   }
   private asFile(it: NewThing, id: string): ThingFile {
     const at = this.where(it.at);
@@ -1291,6 +1334,7 @@ export class Game implements World {
     for (const f of findings) if (f.rule !== 'name.nobody') console.warn(`[world] ${this.words(f.message)} ${this.words(f.fix)}`);
     const file = world.things[0];
     if (!file) throw new Error(findings[0] ? findings[0].message.en : 'That is not a thing.');
+    if (!this.pieces[file.piece]) throw new Error(`There is no "${file.piece}" yet. A model is there after its line: await world.model('${file.piece.slice(3)}.glb');`);
     // In code, what has a body falls, but if it is said that it does not.
     if (it.still === undefined && this.pieces[file.piece]?.body && !file.does) return { ...file, still: false };
     return file;
@@ -1303,11 +1347,36 @@ export class Game implements World {
   get(name: string, other: boolean): boolean;
   get<T extends Value>(name: string, other: T): T;
   get(name: string, other: Value = 0): Value {
-    return this.shared.get<Value>(`w.${name}`) ?? other;
+    const is = this.shared.get<Value>(`w.${name}`);
+    let more: number | null = null;
+    for (const who of this.adders.get(name) ?? []) {
+      const n = this.shared.get(`a.${name} ${who}`);
+      if (typeof n === 'number') more = (more ?? 0) + n;
+    }
+    return more === null ? (is ?? other) : more + (typeof is === 'number' ? is : 0);
+  }
+  private addsTo(name: string, who: string) {
+    const all = this.adders.get(name) ?? new Set();
+    this.adders.set(name, all.add(who));
+    this.turned_.add(name);
+  }
+  /** Values that may be other ones now are looked at once in a step: what is written in more than one place is told once. */
+  private values() {
+    for (const name of [...this.turned_]) {
+      this.turned_.delete(name);
+      const is = this.get(name, null as Value);
+      const text = JSON.stringify(is);
+      if (this.toldOf.get(name) === text) continue;
+      this.toldOf.set(name, text);
+      for (const e of [...this.ears]) if (e.event === 'value' && e.which === name) this.heardBy(() => (e.hear as (v: unknown) => void)(is ?? undefined));
+      this.points_();
+    }
   }
   set(name: string, value: Value | undefined) {
-    if (!this.begun && this.shared.get(`w.${name}`) !== undefined) return;
+    if (!this.begun && this.get(name, null as Value) !== null) return;
+    for (const who of this.adders.get(name) ?? []) if (this.shared.get(`a.${name} ${who}`) !== undefined) this.shared.set(`a.${name} ${who}`, undefined);
     this.shared.set(`w.${name}`, value);
+    this.turned_.add(name);
   }
 
   // ---- what is heard
@@ -1387,6 +1456,15 @@ export class Game implements World {
   async model(file: string, how?: ModelHow): Promise<Piece> {
     const piece = await this.modelOf(file, how);
     this.pieces[piece.id] = piece;
+    const mine = this.waiting.filter((w) => w.file.piece === piece.id);
+    this.waiting = this.waiting.filter((w) => w.file.piece !== piece.id);
+    for (const { file: it, number } of mine) {
+      // Its options can be read only now.
+      const { world, findings } = readWorld({ format: 'zwo.world', version: 1, things: [it] }, this.pieces);
+      for (const f of findings) if (f.rule !== 'name.nobody') console.warn(`[world] ${this.words(f.message)} ${this.words(f.fix)}`);
+      const item = world.things[0] && this.place(world.things[0], number);
+      if (item && this.begun) item.step(this.time, true);
+    }
     return piece;
   }
   height(x: number, z: number): number {
@@ -1466,17 +1544,19 @@ export class Game implements World {
         if (it && (value === undefined || (Array.isArray(value) && value.length === 4 && value.every((n) => typeof n === 'number' && isFinite(n)))) && JSON.stringify(it.door) !== JSON.stringify(value)) this.doorIs(it, value as Door | undefined);
         break;
       case 'x':
-        if (it && (value === undefined || isChanged(value)) && JSON.stringify(value ?? {}) !== JSON.stringify(it.changed)) {
+        if (it && isChanged(value) && value.u) this.lose(it);
+        else if (it && (value === undefined || isChanged(value)) && JSON.stringify(value ?? {}) !== JSON.stringify(it.changed)) {
           it.apply((value as Changed) ?? {});
           this.live.add(it);
         }
         break;
       case 's':
         if (value === undefined) {
+          this.waiting = this.waiting.filter((w) => w.file.id !== id);
           if (it && it.number < 0) this.lose(it);
         } else if (!it) {
           const { world } = readWorld({ format: 'zwo.world', version: 1, things: [value] }, this.pieces);
-          if (world.things[0]?.id === id) this.place(world.things[0], false);
+          if (world.things[0]?.id === id) this.place(world.things[0], -1);
         }
         break;
       case 'l':
@@ -1489,9 +1569,13 @@ export class Game implements World {
         this.bitsAre(value);
         break;
       case 'w':
-        for (const e of this.ears) if (e.event === 'value' && e.which === id) this.heardBy(() => (e.hear as (v: unknown) => void)(value));
-        this.points_();
+        this.turned_.add(id);
         break;
+      case 'a': {
+        const cut = id.lastIndexOf(' ');
+        if (cut > 0) this.addsTo(id.slice(0, cut), id.slice(cut + 1));
+        break;
+      }
       case 'r':
         this.rounds_[Number(id)]?.hear(value);
         break;
@@ -1549,7 +1633,7 @@ export class Game implements World {
     return it.number >= 0 && !!((this.goneBits[it.number >> 3] ?? 0) & (1 << (it.number & 7)));
   }
   private bitsAre(value: unknown) {
-    this.goneBits = typeof value === 'string' ? bitsOf(value, this.items.length) : new Uint8Array(0);
+    this.goneBits = typeof value === 'string' ? bitsOf(value, this.counted) : new Uint8Array(0);
     for (const it of this.items) {
       if (it.number < 0 || !it.what.take) continue;
       if (this.bitOf(it)) {

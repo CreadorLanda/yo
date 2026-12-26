@@ -43,9 +43,10 @@ export class Written {
     setTimeout(() => it.remove(), 230);
   }
 
-  title(words: string, small: string, seconds: number) {
+  /** `high`: at the top, with somebody's face below it. */
+  title(words: string, small: string, seconds: number, high = false) {
     this.title_?.remove();
-    const it = (this.title_ = el('div', 'zw-title', this.root));
+    const it = (this.title_ = el('div', `zw-title${high ? ' high' : ''}`, this.root));
     const b = el('b', '', it, words);
     // A few words stay in one line, and more go down a size, and not out of the screen.
     const [long, all] = [Math.max(1, ...words.split(/\s/).map((w) => w.length)), words.length];
