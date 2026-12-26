@@ -19,9 +19,8 @@ import {
 import { DRAG_AWAY } from '@/components/ui/keyboard-away';
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
 import { LensPhoto } from '@/components/lens/lens-photo';
-import { LensSliders } from '@/components/lens/lens-sliders';
+import { LensPicker } from '@/components/lens/lens-picker';
 import { LensStill } from '@/components/lens/lens-still';
-import { LensStrip } from '@/components/lens/lens-strip';
 import { useCanWearVideo } from '@/components/lens/lens-video';
 import { SlideThumb } from '@/components/post/slide-thumb';
 import { Text, TextInput } from '@/components/ui/text';
@@ -32,8 +31,6 @@ import { POST_CAPTION_MAX, POST_MAX_ITEMS, type CapturedItem } from '@/data/came
 import { BARE, isBare, type Wear } from '@/data/lens/look';
 import { queuePostPublish } from '@/data/post-store';
 import { useProfile } from '@/data/profile-store';
-import { useMade } from '@/hooks/use-lens';
-import { useFirstPicture } from '@/hooks/use-tiles';
 import { t } from '@/i18n';
 
 /**
@@ -71,12 +68,9 @@ export function PostComposer({
   const at = Math.min(page, items.length - 1);
   const seen = items[at];
   const wear = seen?.wear ?? BARE;
-  const made = useMade(wear);
   const canWearVideo = useCanWearVideo();
   const canWear = seen?.kind === 'image' || (seen?.kind === 'video' && canWearVideo);
-  /** The row of filters, or the sliders of the one that is on, under the picture. */
-  const [filters, setFilters] = useState<'row' | 'controls' | null>(null);
-  const still = useFirstPicture(filters ? (seen?.uri ?? null) : null, seen?.kind === 'video' ? 'video' : 'image');
+  const [filters, setFilters] = useState(false);
 
   // A post is framed 4:5, as the camera showed it. A reel is tall, so it is
   // shown smaller to leave the caption on screen.
@@ -154,10 +148,10 @@ export function PostComposer({
                     ) : null}
                     {index === at && canWear ? (
                       <Pressable
-                        onPress={() => setFilters((open) => (open ? null : 'row'))}
+                        onPress={() => setFilters((open) => !open)}
                         style={[styles.wear, (filters || !isBare(wear)) && styles.wearOn]}
                         accessibilityRole="button"
-                        accessibilityState={{ expanded: !!filters }}
+                        accessibilityState={{ expanded: filters }}
                         accessibilityLabel={t('lens.title')}
                       >
                         <Ionicons name="color-filter-outline" size={20} color={CameraColors.onStage} />
@@ -168,15 +162,11 @@ export function PostComposer({
               </ScrollView>
             </View>
 
-            {!filters || !canWear ? null : filters === 'controls' && made ? (
+            {filters && canWear ? (
               <View style={styles.filters}>
-                <LensSliders ground="page" made={made} wear={wear} onChange={(next) => onWear(at, next)} onClose={() => setFilters('row')} />
+                <LensPicker ground="page" uri={seen.uri} kind={seen.kind === 'video' ? 'video' : 'image'} wear={wear} onChange={(next) => onWear(at, next)} />
               </View>
-            ) : (
-              <View style={styles.filters}>
-                <LensStrip ground="page" still={still} wear={wear} onChange={(next) => onWear(at, next)} onControls={() => setFilters('controls')} />
-              </View>
-            )}
+            ) : null}
 
             {kind === 'post' ? (
               <View style={styles.pager}>

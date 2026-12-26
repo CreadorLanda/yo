@@ -6,6 +6,7 @@ import { bodyCaption, type MediaJob } from '@/data/outbox-media';
 import { forgetOutboxFile, keepForOutbox } from '@/data/outbox-files';
 import { getGroup } from '@/data/api/groups';
 import { deliverToBots } from '@/data/bot-delivery';
+import { exportWear } from '@/data/lens/bake';
 import { textOfBody } from '@/data/link-preview';
 import { ApiError } from '@/data/api/client';
 import { getCachedChat } from '@/data/chat-store';
@@ -18,6 +19,7 @@ import {
   invalidateGroupEpoch,
 } from '@/data/crypto';
 import {
+  changeJob,
   deletePendingSend,
   insertPendingMessage,
   listChatsWithPendingSends,
@@ -32,6 +34,8 @@ import {
 } from '@/data/db/messages';
 import { isDefinitiveFailure, nextToSend, retryDelayMs } from '@/data/outbox-policy';
 import { onRealtimeOpen } from '@/data/realtime-keeper';
+import { showToast } from '@/data/toast-store';
+import { FILM_BPS } from '@/data/video-compress';
 
 /**
  * The offline outbox for chat messages.
@@ -53,6 +57,8 @@ import { onRealtimeOpen } from '@/data/realtime-keeper';
  * was rendered under, and either the confirmed message or the new status. */
 export type OutboxEvent =
   | { messageId: string; outcome: 'sent'; dto: MessageDTO; uploaded?: MediaJob['uploaded'] }
+  /** A video was given its filter, and is another file from here on. */
+  | { messageId: string; outcome: 'worn'; job: MediaJob }
   | { messageId: string; outcome: 'gave_up' }
   /** Deleted by the person while it was on its way. */
   | { messageId: string; outcome: 'discarded' }
@@ -180,6 +186,26 @@ function scheduleRetry(chatId: string, attempts: number) {
   retryTimers.set(chatId, timer);
 }
 
+/** Tried this often, a filter that does not go on a video never will. */
+const WEAR_TRIES = 2;
+
+/** It cannot be sent as it was seen, so it is not sent. */
+class NotWorn extends Error {}
+
+/** Gives a video its filter, once, however often it has to be sent. */
+async function putOn({ id, chatId }: PendingSend, { wear, ...job }: MediaJob): Promise<MediaJob> {
+  try {
+    const made = await exportWear(job.uri, wear!, { bitRate: FILM_BPS });
+    const done: MediaJob = { ...job, uri: keepForOutbox(made.uri, id), mimeType: 'video/mp4', width: made.width, height: made.height, durationMs: Math.round(made.durationMs) };
+    await changeJob(id, { ...done, wear: undefined });
+    if (done.uri !== job.uri) forgetOutboxFile(job.uri);
+    emit(chatId, { messageId: id, outcome: 'worn', job: done });
+    return done;
+  } catch (e) {
+    throw new NotWorn(e instanceof Error ? e.message : String(e));
+  }
+}
+
 async function attemptSend(next: PendingSend): Promise<OutboxEvent> {
   let retriedEpoch = false;
   for (;;) {
@@ -188,6 +214,7 @@ async function attemptSend(next: PendingSend): Promise<OutboxEvent> {
       let dto: MessageDTO;
       let uploaded: MediaJob['uploaded'];
       let storedBody: string | undefined;
+      if (next.job?.wear) next.job = await putOn(next, next.job);
       const job = next.job;
       if (job) {
         // Upload once. The key is made with the upload, so keep both: a
@@ -268,7 +295,9 @@ async function recordFailure(next: PendingSend, err: unknown): Promise<OutboxEve
     return { messageId: next.id, outcome: 'discarded' };
   }
   const attempts = await recordSendAttemptFailed(next.id, String(err));
-  if (isDefinitiveFailure(err)) {
+  const unworn = err instanceof NotWorn && attempts >= WEAR_TRIES;
+  if (unworn) showToast(err.message, 'error', 4200);
+  if (unworn || isDefinitiveFailure(err)) {
     await markSendGivenUp(next.id);
     return { messageId: next.id, outcome: 'gave_up' };
   }

@@ -6,7 +6,6 @@ import {
 } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
-import { router, type Href } from 'expo-router';
 import { forwardRef, memo, useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,

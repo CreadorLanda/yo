@@ -59,12 +59,14 @@ test('as ferramentas da story nao vazam para os outros modos', () => {
   expect(shutterPlan('post', 'boomerang')).toEqual(shutterPlan('post'));
 });
 
-test('o filtro so e oferecido onde o toque tira uma foto', () => {
-  // The live filter is preview-only; the recorder writes the stream without it.
+test('o filtro e oferecido onde a lente faz alguma coisa', () => {
+  // What is filmed goes through the same card as what is seen. In a live it is chosen once the live is on.
   expect(offersFilter('post')).toBe(true);
   expect(offersFilter('story', 'camera')).toBe(true);
-  expect(offersFilter('reel')).toBe(false);
-  expect(offersFilter('story', 'boomerang')).toBe(false);
+  expect(offersFilter('reel')).toBe(true);
+  expect(offersFilter('story', 'boomerang')).toBe(true);
+  expect(offersFilter('story', 'text')).toBe(false);
+  expect(offersFilter('story', 'voice')).toBe(false);
   expect(offersFilter('live')).toBe(false);
 });
 
@@ -109,9 +111,9 @@ test('so um sitio monta a lente', async () => {
   const mounts: string[] = [];
   const glob = new Glob('{app,components}/**/*.tsx');
   for await (const file of glob.scan('.')) {
-    if (file === 'components/media/filtered-camera.tsx') continue;
+    if (file === 'components/lens/lens-camera.tsx') continue;
     const src = await Bun.file(file).text();
-    if (src.includes('<FilteredCamera') || /<Camera\b/.test(src)) mounts.push(file);
+    if (src.includes('<LensCamera') || /<Camera\b/.test(src)) mounts.push(file);
   }
   expect(mounts).toEqual(['components/camera/camera-capture.tsx']);
 });
