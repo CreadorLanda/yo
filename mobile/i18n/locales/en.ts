@@ -1454,6 +1454,16 @@ export default {
     tt_paused: 'The other person left the call. The game is paused.',
     tt_open: 'Game',
   },
+  character: {
+    title: 'Your character',
+    line: 'Who you are in 3D games',
+    you: 'This is you in 3D games',
+    change: 'Change',
+    close: 'Close without changing',
+    away_title: 'The mirror did not open',
+    away_body: 'Check your connection and try again. Your character stays as it is.',
+    again: 'Try again',
+  },
   webgames: {
     game: 'Game',
     play: 'Play',

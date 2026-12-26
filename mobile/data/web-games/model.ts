@@ -120,6 +120,12 @@ export function readWebGames(raw: unknown, api: string): WebGame[] {
   });
 }
 
+/** The pages of the house that are no games, like the mirror of the character. They have no cover, and nobody asks for one. */
+export function readHousePages(raw: unknown, api: string): WebGame[] {
+  const pages = (raw as { pages?: unknown } | null | undefined)?.pages;
+  return Array.isArray(pages) ? readWebGames({ games: pages.map((p) => ({ ...(p as object), cover: 'none.webp' })) }, api) : [];
+}
+
 const jsonOf = (v: unknown): string | null => {
   try {
     return JSON.stringify(v) ?? null;

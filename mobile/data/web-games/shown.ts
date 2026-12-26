@@ -1,7 +1,7 @@
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 
 import { getCurrentUser } from '@/data/auth-store';
-import { myLook } from '@/data/character/store';
+import { freshenLook, myLook } from '@/data/character/store';
 import { ask, may, shownTo } from '@/data/creations/grants';
 import { ensureLocal, mediaIdFromURL } from '@/data/media-cache';
 import { personIn } from '@/data/mods/ids';
@@ -60,10 +60,14 @@ export function myCard(game: string): Card {
   return { name: name || NAMELESS, picture, look: myLook() };
 }
 
+/** A game that draws people waits this long for what another phone of this person may have changed. */
+const FRESHENS_WITHIN = 700;
+
 /** Who plays, as the game asks it. The person may be asked whether it may know. */
-export async function whoPlays(game: string): Promise<Shown> {
+export async function whoPlays(game: string, { draws = false } = {}): Promise<Shown> {
   const me = getCurrentUser();
   await ask(game, 'profile.basic');
+  if (draws) await Promise.race([freshenLook(), new Promise((done) => setTimeout(done, FRESHENS_WITHIN))]);
   const { name, picture, look } = myCard(game);
   const avatar = picture ? await smallPicture(me?.avatar_uri) : undefined;
   return { id: personIn(game, me?.id ?? ''), name, ...(avatar ? { avatar } : {}), ...(look ? { look } : {}) };

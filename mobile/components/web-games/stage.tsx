@@ -9,6 +9,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeInUp, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { MeetCharacter } from '@/components/character/meet';
 import { TestMark } from '@/components/creations/test-mark';
 import { clamp, coverFrame, letGo } from '@/components/motion/zoom';
 import { useZoomStage, type Stage } from '@/components/motion/zoom-stage';
@@ -39,6 +40,8 @@ import { t } from '@/i18n';
 const STRIP = 48;
 /** The page has grown by now. A web view that comes up meanwhile would hold it back. */
 const GROWN_MS = Platform.OS === 'web' ? 0 : 360;
+/** What a game shows at its top is clear of a line that is there for a moment. */
+const UNDER = 62;
 /** How long the strip says that something was sent. */
 const SAID_MS = 2200;
 /** A game that takes longer than this shows that it is on its way. */
@@ -203,6 +206,7 @@ export function WebGameStage({ game, opened, door, at, chat, enter, onVersion, o
           </Animated.View>
           <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, over]}>
             <Strip name={game.name} mark={mark} sent={said} side={side} height={strip} edge={Math.max(safe.left, safe.right)} stage={stage} onClose={close} onLeave={() => setLeaving(true)} onAbout={() => setAbout(true)} />
+            {line.draws && shown ? <MeetCharacter top={strip + UNDER} /> : null}
             {line.trouble ? (
               <TroubleCard name={game.name} by={game.by} trouble={line.trouble} alone={!chat} bottom={safe.bottom} onAgain={line.again} onClose={close} onTell={onTell} />
             ) : null}

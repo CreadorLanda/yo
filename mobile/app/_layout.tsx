@@ -372,6 +372,8 @@ function App() {
               name="games/web/[id]"
               options={({ route }) => ({ ...storyRoute(Platform.OS, (route.params as { zoom?: string } | undefined)?.zoom), gestureEnabled: false })}
             />
+            {/* It turns with a finger from side to side, so there is no back swipe. */}
+            <Stack.Screen name="character" options={{ headerShown: false, gestureEnabled: false, presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
             <Stack.Screen name="gallery/index" options={{ headerShown: false }} />
             {/* It grows out of its picture, over the list it was in. */}
             <Stack.Screen

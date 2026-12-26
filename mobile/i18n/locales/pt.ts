@@ -1454,6 +1454,16 @@ export default {
     tt_paused: 'A outra pessoa saiu da chamada. O jogo está em pausa.',
     tt_open: 'Jogo',
   },
+  character: {
+    title: 'O teu boneco',
+    line: 'Quem tu és nos jogos em 3D',
+    you: 'És este nos jogos em 3D',
+    change: 'Mudar',
+    close: 'Fechar sem mudar',
+    away_title: 'O espelho não abriu',
+    away_body: 'Vê a tua ligação e tenta outra vez. O teu boneco fica como está.',
+    again: 'Tentar outra vez',
+  },
   webgames: {
     game: 'Jogo',
     play: 'Jogar',

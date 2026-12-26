@@ -14,8 +14,9 @@ const out = path.join(here, '../server/internal/modules/webgames/content');
 const check = process.argv.includes('--check');
 const stale = [];
 
-/** The last one is not a game but a page of the house: the mirror where a person makes their character. */
-export const GAMES = ['papagaio', 'trumuno', 'espelho'];
+export const GAMES = ['papagaio', 'trumuno'];
+/** A page of the house that is no game: the mirror where a person makes their character. */
+export const PAGES = ['espelho'];
 
 /** Every file of a game, as the server will hand it out. */
 export async function pack(id, dev = false) {
@@ -55,7 +56,7 @@ export async function pack(id, dev = false) {
 }
 
 if (process.argv[1] === import.meta.filename) {
-  for (const id of GAMES) {
+  for (const id of [...GAMES, ...PAGES]) {
     const { manifest, files } = await pack(id);
     const to = path.join(out, id);
     const was = existsSync(to) ? readdirSync(to) : [];

@@ -87,12 +87,20 @@ func Load(root fs.FS) (*Library, error) {
 	return lib, nil
 }
 
-func (l *Library) Games() []Game {
-	games := make([]Game, len(l.packs))
-	for i, p := range l.packs {
-		games[i] = p.game
+// Games are the ones to play.
+func (l *Library) Games() []Game { return l.those(false) }
+
+// Pages are the ones of the house that are no games.
+func (l *Library) Pages() []Game { return l.those(true) }
+
+func (l *Library) those(unlisted bool) []Game {
+	some := make([]Game, 0, len(l.packs))
+	for _, p := range l.packs {
+		if p.game.Unlisted == unlisted {
+			some = append(some, p.game)
+		}
 	}
-	return games
+	return some
 }
 
 // find answers only to the address of the content that is here now.
@@ -153,6 +161,9 @@ func read(root fs.FS, dir string) (*pack, error) {
 		}
 	}
 	for _, hue := range hues {
+		if m.Unlisted {
+			break
+		}
 		for _, scheme := range schemes {
 			name := creations.CoverIn(m.Cover, hue, scheme)
 			data, ok := p.files[name]
@@ -165,7 +176,7 @@ func read(root fs.FS, dir string) (*pack, error) {
 	p.game = Game{
 		ID: m.ID, Release: m.Release, Name: m.Name, About: m.About, Entry: m.Entry, Cover: m.Cover, Line: m.Line,
 		Orientation: m.Orientation, Players: m.Players, Permissions: m.Permissions, AgeRating: m.AgeRating,
-		Size: all - covers, Category: m.Category, Leaderboards: m.Leaderboards,
+		Size: all - covers, Category: m.Category, Leaderboards: m.Leaderboards, Unlisted: m.Unlisted,
 	}
 	if p.game.Category == "" {
 		p.game.Category = "other"
