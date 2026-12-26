@@ -31,6 +31,7 @@ async function put(s: Studio, piece: string, x: number, y: number) {
   await s.key('f');
   await wait(2500);
 }
+const COINS = { template: 'world-coins', called: b('Coin bay', 'Baía das moedas') };
 const ISLAND = { template: 'world', called: b('My island', 'Minha ilha') };
 
 export const STUDIO: readonly StudioShot[] = [
@@ -102,6 +103,48 @@ export const STUDIO: readonly StudioShot[] = [
       await s.tap(b('Night', 'Noite'));
       await s.over(760, 400);
       await wait(12_000);
+    },
+  },
+  {
+    ...COINS,
+    name: 'world-rules',
+    async does(s) {
+      await intoWorld(s);
+      await s.key('4');
+      await wait(900);
+    },
+  },
+  {
+    ...COINS,
+    name: 'world-rules-more',
+    clip: { x: 0, y: 0, width: 760, height: 760 },
+    async does(s) {
+      await intoWorld(s);
+      await s.key('4');
+      await s.tap(b('Lives', 'Vidas'));
+      await s.tap(b('Teams', 'Equipas'));
+      await s.over(900, 400);
+      await wait(900);
+    },
+  },
+  {
+    name: 'world-rules-none',
+    template: 'world-village',
+    called: b('My village', 'Minha aldeia'),
+    async does(s) {
+      await intoWorld(s);
+      await s.key('4');
+      await wait(900);
+    },
+  },
+  {
+    ...ISLAND,
+    name: 'world-begins',
+    async does(s) {
+      await intoWorld(s);
+      await s.click(...(await s.at('.w-strip button')));
+      await s.tap(b('New world', 'Mundo novo'));
+      await wait(1500);
     },
   },
   {

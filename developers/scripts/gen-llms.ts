@@ -77,6 +77,7 @@ const HALVES = [
       '',
       '- Begin with `npx zwo new <template> --name "…" --yes --no-open`; `npx zwo new --list` has the templates. Never begin from an empty folder.',
       '- See it with `npx zwo dev`; try it with `npx zwo test`; ask the server with `npx zwo check`. An agent has all of it as tools, with `npx zwo mcp`.',
+      '- A 3D world is a game with no code: `rules` in the world file says who wins (`{ "wins": { "who": "first" } }`; also `most`, `fewest`, `last`, `longest`), and the kit does the count, the clock, the winner and the podium. Use it before writing any script. `world.rounds()` in code goes on from there.',
       '- A mod is TypeScript and JSX with `@zwosocial/mod`: no DOM, no Node, no `fetch` but the one of `@zwosocial/mod/net`. The app draws it.',
       '- A web game runs in a closed page: no network but the hosts of its manifest, no `localStorage`, no `eval`. `await zwo.ready()` comes first.',
       '- What several people see is in `chat.shared` (a mod), `room.set` (a game) or `world.set` (a 3D world), and never in a variable.',

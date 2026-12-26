@@ -51,8 +51,8 @@ Permission: `share`.
 
 ```ts
 const sent = await zwo.share({
-  title: 'Mangoes',
-  text: '23 in twenty seconds',
+  title: zwo.pt ? 'Mangas' : 'Mangoes',
+  text: zwo.pt ? '23 em vinte segundos' : '23 in twenty seconds',
   line: [[100, 800], [400, 300], [900, 200]],
   data: { got: 23 },
 });

@@ -15,7 +15,7 @@ Put this in `src/main.tsx`:
 
 ```tsx title="src/main.tsx" project="invite" called="Invites"
 import { chat, messages } from '@zwosocial/mod/chat';
-import { effects, Icon, Name, Row, Text, View } from '@zwosocial/mod/ui';
+import { effects, Icon, Name, Row, t, Text, View } from '@zwosocial/mod/ui';
 
 /** What travels inside the message. */
 type Invite = { what: string };
@@ -27,7 +27,7 @@ messages.defineType<Invite>('invite', {
       <Icon name="restaurant" size={28} color="primary" />
       <View style={{ flex: 1 }}>
         <Text weight="bold">{data.what}</Text>
-        <Text kind="caption">{mine ? 'You invited everybody' : <><Name of={from} /> invites you</>}</Text>
+        <Text kind="caption">{mine ? t({ pt: 'Convidaste toda a gente', en: 'You invited everybody' }) : <><Name of={from} /> {t({ pt: 'convida-te', en: 'invites you' })}</>}</Text>
       </View>
     </Row>
   ),
@@ -97,6 +97,7 @@ A message that was sent last week has the data of last week. Keep reading the ol
 
 - Up to 12 types for each mod. A name has up to 32 letters: `a-z`, `0-9`, `-` and `_`.
 - A mod sends only within 15 seconds of a touch on something of its own: a command, a button, a page. It may send 5 messages at once, and then one every 5 seconds.
+- **It is as wide as the bubble:** 70% of the phone, and never over 300 points. On a phone 360 wide that is 252. What is wider is cut, so use `flex: 1` and `'100%'`, and not a number.
 - A drawing taller than 460 points is cut. For more room, open [a page](page.mdx).
 
 **Next:** [a command](command.mdx), and the other ways in.

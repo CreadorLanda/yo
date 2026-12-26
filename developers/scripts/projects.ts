@@ -18,7 +18,7 @@ export type Project = { lang: Lang; page: string; name: string; kind: Kind; fold
 
 const TEMPLATE: Record<Kind, string> = { mod: 'mod-message', game: 'canvas', world: 'world', filter: 'filter-lut' };
 /** By where it is, or by what it imports when it is in a page about all of them. */
-export const kindOf = (b: Block): Kind => (b.page.startsWith('sdk/') ? (b.text.includes('@zwosocial/world') ? 'world' : /@zwosocial\/games|zwo\/test/.test(b.text) ? 'game' : 'mod') : b.page.endsWith('/filters') ? 'filter' : b.page.includes('/worlds/') ? 'world' : b.page.includes('/games/') || b.title?.endsWith('zwo-game.json') ? 'game' : 'mod');
+export const kindOf = (b: Block): Kind => (b.page.startsWith('sdk/') ? (b.text.includes('@zwosocial/world') || b.title?.endsWith('.world.json') ? 'world' : /@zwosocial\/games|zwo\/test/.test(b.text) ? 'game' : 'mod') : b.page.endsWith('/filters') ? 'filter' : b.page.includes('/worlds/') ? 'world' : b.page.includes('/games/') || b.title?.endsWith('zwo-game.json') ? 'game' : 'mod');
 const slug = (page: string) => page.replace(/^creations\//, '').replaceAll('/', '-');
 
 /** The packages as `zwo new` brings them along, and what TypeScript and the tests of a mod need. */
@@ -58,6 +58,8 @@ export function readThings(b: Block): Record<string, unknown>[] {
     throw new Error(`${b.file}:${b.line}: these are not things of a world: ${(e as Error).message}`);
   }
 }
+/** Another part of a world file than its things: its rules, its sky. */
+export const isPart = (b: Block): boolean => /\.world\.json$/.test(b.title ?? '') && !isThings(b);
 export const isThings = (b: Block): boolean => /^\{\s*"(?:id|piece)"/.test(b.text);
 
 const isFolder = (at: string) => existsSync(at) && statSync(at).isDirectory();
@@ -104,7 +106,7 @@ export function writeProject(p: Project): void {
       writeFileSync(at, JSON.stringify(world));
       continue;
     }
-    if (/zwo-(mod|game)\.json$/.test(b.title!) && existsSync(at)) {
+    if ((/zwo-(mod|game)\.json$/.test(b.title!) || isPart(b)) && existsSync(at)) {
       const now = { ...(JSON.parse(readFileSync(at, 'utf8')) as object), ...readPart(b) };
       writeFileSync(at, `${JSON.stringify(now, null, 2)}\n`);
     } else writeFileSync(at, `${b.text}\n`);

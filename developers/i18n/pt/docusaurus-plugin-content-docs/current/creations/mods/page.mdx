@@ -86,7 +86,7 @@ Um ecrã só abre nos 5 segundos a seguir a um toque em alguma coisa tua, e cada
 ## Listas compridas
 
 ```tsx
-import { Avatar, List, Row, Text } from '@zwosocial/mod/ui';
+import { Avatar, List, Row, t, Text } from '@zwosocial/mod/ui';
 import { useChat } from '@zwosocial/mod/chat';
 
 function Pessoas() {
@@ -98,7 +98,7 @@ function Pessoas() {
       gap={8}
       style={{ flex: 1, padding: 16 }}
       render={(m) => <Row><Avatar of={m} /><Text>{m.name}</Text></Row>}
-      empty={<Text align="center" color="textSecondary">Ainda ninguém</Text>}
+      empty={<Text align="center" color="textSecondary">{t({ pt: 'Ainda ninguém', en: 'Nobody yet' })}</Text>}
     />
   );
 }

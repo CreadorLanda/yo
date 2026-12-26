@@ -61,17 +61,17 @@ Themes and filters ask for nothing.
 
 ```tsx
 import type { Chat } from '@zwosocial/mod/chat';
-import { Button, toast } from '@zwosocial/mod/ui';
+import { Button, t, toast } from '@zwosocial/mod/ui';
 
 const Invite = ({ here }: { here: Chat }) => (
   <Button
     icon="send"
-    label="Send the invite"
+    label={t({ pt: 'Enviar o convite', en: 'Send the invite' })}
     onPress={async () => {
       try {
-        await here.send('Funge on Saturday?');
+        await here.send(t({ pt: 'Funge no sábado?', en: 'Funge on Saturday?' }));
       } catch {
-        toast('Without your yes, it stays with you.');
+        toast(t({ pt: 'Sem o teu sim, fica contigo.', en: 'Without your yes, it stays with you.' }));
       }
     }}
   />

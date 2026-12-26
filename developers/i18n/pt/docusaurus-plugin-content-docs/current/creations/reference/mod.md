@@ -1100,6 +1100,14 @@ class Context2D {
 }
 ```
 
+### now {#now}
+
+Now, in milliseconds, for measuring.
+
+```ts
+const now: () => number;
+```
+
 ### Picture {#picture}
 
 ```ts
@@ -1279,3 +1287,7 @@ const location: {
   } | null>;
 };
 ```
+
+## @zwosocial/mod {#mod}
+
+O que um compilador pede sozinho. Não precisas de nada disto.

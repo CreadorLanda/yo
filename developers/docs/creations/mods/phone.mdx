@@ -38,12 +38,12 @@ They need nothing when somebody has just touched your mod: 10 seconds for `hapti
 ## A word, and a question
 
 ```ts
-import { confirm, toast } from '@zwosocial/mod/ui';
+import { confirm, t, toast } from '@zwosocial/mod/ui';
 
-toast('Saved', 'success');
+toast(t({ pt: 'Guardado', en: 'Saved' }), 'success');
 
-if (await confirm({ title: 'Clear the board?', text: 'It becomes empty for everybody.', yes: 'Clear', danger: true })) {
-  toast('Cleared');
+if (await confirm({ title: t({ pt: 'Limpar o quadro?', en: 'Clear the board?' }), text: t({ pt: 'Fica vazio para toda a gente.', en: 'It becomes empty for everybody.' }), yes: t({ pt: 'Limpar', en: 'Clear' }), danger: true })) {
+  toast(t({ pt: 'Limpo', en: 'Cleared' }));
 }
 ```
 
@@ -55,14 +55,14 @@ Permission: `storage.local`, which is told and not asked.
 
 ```tsx
 import { useStored } from '@zwosocial/mod/storage';
-import { Button, Text, View } from '@zwosocial/mod/ui';
+import { Button, t, Text, View } from '@zwosocial/mod/ui';
 
 function Counter() {
   const [n, setN] = useStored('count', 0);
   return (
     <View style={{ gap: 12 }}>
       <Text kind="title" align="center">{n}</Text>
-      <Button label="One more" onPress={() => setN(n + 1)} />
+      <Button label={t({ pt: 'Mais um', en: 'One more' })} onPress={() => setN(n + 1)} />
     </View>
   );
 }
@@ -112,16 +112,16 @@ Permissions: `media.camera`, `media.mic` and `location`. The person says yes eac
 ```tsx
 import { camera, location, mic } from '@zwosocial/mod/device';
 import { sound } from '@zwosocial/mod/game';
-import { Button, Image, useState, View } from '@zwosocial/mod/ui';
+import { Button, Image, t, useState, View } from '@zwosocial/mod/ui';
 
 function Postcard() {
   const [photo, setPhoto] = useState<string | null>(null);
   return (
     <View style={{ gap: 12 }}>
-      {photo ? <Image src={photo} label="Your photo" style={{ width: '100%', aspectRatio: 1, radius: 14 }} /> : null}
-      <Button icon="camera" label="Take a photo" onPress={async () => setPhoto((await camera.photo())?.src ?? null)} />
-      <Button icon="mic" label="Record 5 seconds" onPress={async () => { const it = await mic.record({ seconds: 5 }); if (it) sound(it.src).play(); }} />
-      <Button icon="location" label="Where am I" onPress={async () => console.log(await location.now())} />
+      {photo ? <Image src={photo} label={t({ pt: 'A tua foto', en: 'Your photo' })} style={{ width: '100%', aspectRatio: 1, radius: 14 }} /> : null}
+      <Button icon="camera" label={t({ pt: 'Tirar uma foto', en: 'Take a photo' })} onPress={async () => setPhoto((await camera.photo())?.src ?? null)} />
+      <Button icon="mic" label={t({ pt: 'Gravar 5 segundos', en: 'Record 5 seconds' })} onPress={async () => { const it = await mic.record({ seconds: 5 }); if (it) sound(it.src).play(); }} />
+      <Button icon="location" label={t({ pt: 'Onde estou', en: 'Where am I' })} onPress={async () => console.log(await location.now())} />
     </View>
   );
 }

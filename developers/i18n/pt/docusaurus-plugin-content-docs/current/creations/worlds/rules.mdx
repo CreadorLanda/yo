@@ -5,7 +5,7 @@ title: Regras em poucas linhas
 
 # Regras em poucas linhas
 
-Um mundo funciona sem código: [o que as coisas fazem](doing.mdx) está no ficheiro dele. O código é para o que mais nenhum mundo tem, e é sempre a mesma frase: **quando alguém faz isto, acontece aquilo**.
+Um mundo funciona sem código: [o que as coisas fazem](doing.mdx) e [quem ganha](winning.mdx) estão no ficheiro dele. O código é para o que mais nenhum mundo tem, e é sempre a mesma frase: **quando alguém faz isto, acontece aquilo**.
 
 Vai em `src/main.ts`, que o `zwo new` já escreveu:
 
@@ -78,11 +78,12 @@ world.on('enter', 'gruta', (who, gruta) => {
   who.push([0, 12, 0]);                       // atira-a para cima, a 12 metros por segundo
   who.add('estrelas', 1);                     // pontos dela, que toda a gente vê
   who.say('Oh');                              // palavras por cima da cabeça
-  who.tell('Encontraste a gruta');            // palavras no ecrã, só para ela
+  // Palavras no ecrã, só para ela. E depois palavras grandes, para toda a gente.
+  who.tell({ pt: 'Encontraste a gruta', en: 'You found the cave' });
+  world.title({ pt: 'A gruta abriu', en: 'The cave is open' });
   who.put('praia');                           // leva-a para a coisa chamada praia
   who.play('cheer');                          // também wave, clap, laugh, cry, bow, sleep, throw, kick
   gruta.color('sun');                         // ou hide(), show(), shake(), go([0, 5, 0], 2)
-  world.title('A gruta abriu');               // palavras grandes, para toda a gente
   world.puff('confetti', who);                // uma explosão de alguma coisa
   world.sky({ look: 'night' });               // outra hora do dia
 });
@@ -116,7 +117,7 @@ const vo = world.bot({ name: 'Avó Rosa', at: [9, 1.6, -22], look: { hair: 3 } }
 
 vo.on('near', (who) => vo.face(who));
 vo.on('press', async (who) => {
-  vo.say(`${who.name}, traz-me dez moedas.`);
+  vo.say({ pt: `${who.name}, traz-me dez moedas.`, en: `${who.name}, bring me ten coins.` });
   if (who.get('moedas') >= 10) {
     vo.play('cheer');
     await vo.go('tambor', { run: true });

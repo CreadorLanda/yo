@@ -27,7 +27,7 @@ Everything there is to read is in one file: <https://creadorlanda.github.io/yo/l
    cd shopping
    ```
 
-2. **Read its README and its code before writing.** Each template is small, whole, and shows how it is done here.
+2. **Read its code before writing, and its README when it has one.** Each template is small, whole, and shows how it is done here.
 3. **Change a little, and look.** With the tools of `npx zwo mcp`: `look` after each change, on two phones, in dark, on a small phone, in the other language. Without them: `npx zwo test` and `npx zwo check`.
 4. **Write tests as you go**, in `tests/*.test.ts`: what it does with two people, and what it does when the person says no and when there is no network.
 5. **Finish with both of these in green**, and say so with what they printed:
@@ -120,18 +120,31 @@ zwo.painted();
 
 ## A 3D world, whole
 
-```ts title="src/main.ts" project="race" called="Race"
+**Winning needs no code.** It is one part of the world file, and the kit does the count, the clock, the rounds, the winner and the podium:
+
+```json title="src/ilha.world.json" project="race" called="Race"
+"rules": {
+  "wins": { "who": "first" },
+  "round": { "lasts": 90 }
+}
+```
+
+`who` is `first` (the world needs a `finish`), `most` or `fewest` with `"of": "moedas"` (it needs things that give them), `last` or `longest` (somewhere to fall). There are also `lives`, `teams`, `back`, `water` and `podium`: [all of it](https://creadorlanda.github.io/yo/creations/worlds/winning). Games that are whole already: `world-course`, `world-coins`, `world-race`, `world-village`.
+
+Code is for what happens on top of the rules:
+
+```ts title="src/main.ts" project="race"
 import { open } from '@zwosocial/world';
 import ilha from './ilha.world.json';
 
 const world = await open(ilha, { together: true });
-const race = world.rounds({ least: 1, count: 3, lasts: 120 });
-race.on('start', () => race.gather());
-world.on('finish', (who) => race.arrive(who));
-race.on('end', (places) => world.podium(places));
+const race = world.rounds(); // the round of the file
+race.on('start', () => world.title({ pt: 'Corre', en: 'Run' }));
+race.on('end', (places) => places[0]?.play('dance'));
+world.points('moedas', { words: { pt: 'moedas', en: 'coins' } });
 ```
 
-The world itself is `src/ilha.world.json`, one thing on each line. Change it with the tools `world_*` of `npx zwo mcp`, and end with `world_check`: it says what nobody can get to.
+The world itself is `src/ilha.world.json` (each template has its own name for it), one thing on each line. Change it with the tools `world_*` of `npx zwo mcp`, and end with `world_check`: it says what nobody can get to.
 
 ## Limits
 

@@ -96,7 +96,7 @@ setInterval(() => {
 }, 1000);
 
 find('#again').onclick = begin;
-find('#send').onclick = () => zwo.share({ title: 'Mangoes', text: `${got} ${say.got}`, data: { got } });
+find('#send').onclick = () => zwo.share({ title: zwo.pt ? 'Mangas' : 'Mangoes', text: `${got} ${say.got}`, data: { got } });
 
 begin();
 zwo.painted();

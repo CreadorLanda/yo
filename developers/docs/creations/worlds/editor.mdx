@@ -5,7 +5,7 @@ title: Build with your hands
 
 # Build with your hands
 
-Run `npx zwo dev` in the folder of your game, and press **World** at the top, or the key **U**. What you do here is saved at once in `src/ilha.world.json`, and the phones change while you build.
+Run `npx zwo dev` in the folder of your game, and press **World** at the top, or the key **U**. What you do here is saved at once in the file of the world (`src/ilha.world.json` in the island; [each template has its own](winning.mdx#begin-from-a-game-that-is-whole)), and the phones change while you build.
 
 ## Look around
 
@@ -67,6 +67,10 @@ Press **Air**, or **3**: morning, noon, sunset, night, storm, dream, and how muc
 
 <Shot name="world-air" alt="The same island at night, with a moon on the sea and the lights on. On the left are small pictures of each light: morning, noon, sunset, night, storm and dream." />
 
+## Rules
+
+Press **Rules**, or **4**, to choose who wins, how long a round lasts, lives, teams and the podium. [All of it, with no code](winning.mdx).
+
 ## A model of yours
 
 Drop a `.glb` file on the world, from Blender or from a site that gives them away. It stays where you let it go, and on the shelf under **Yours**. In the file it is called `my.` and its name: `my.boat`.
@@ -81,7 +85,7 @@ The small bar next to it says how much of a phone the world uses from where you 
 
 ## The file
 
-`src/ilha.world.json` has one thing on each line, and you may change it by hand or let an [AI agent](../agents.mdx) do it. The Studio sees the change at once.
+The file of the world, like `src/ilha.world.json`, has one thing on each line, and you may change it by hand or let an [AI agent](../agents.mdx) do it. The Studio sees the change at once.
 
 ```json
 { "id": "p01", "piece": "pad.round", "at": [4, 2, 0], "color": "main", "does": { "move": { "by": [0, 4, 0], "in": 3 } } }

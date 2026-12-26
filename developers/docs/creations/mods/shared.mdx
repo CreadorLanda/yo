@@ -11,7 +11,7 @@ This is the invitation of [the first page](message.mdx), now with an answer:
 
 ```tsx title="src/main.tsx" project="coming" called="Invites"
 import { chat, messages, useChat } from '@zwosocial/mod/chat';
-import { Avatar, Button, Row, Text, View } from '@zwosocial/mod/ui';
+import { Avatar, Button, Row, t, Text, View } from '@zwosocial/mod/ui';
 
 /** Who said yes to each invitation. */
 type Coming = Record<string, string[]>;
@@ -35,9 +35,9 @@ function Invite({ id, what }: { id: string; what: string }) {
       <Text kind="heading">{what}</Text>
       <Row style={{ gap: 6 }}>
         {members.filter((m) => yes.includes(m.id)).map((m) => <Avatar key={m.id} of={m} size={30} />)}
-        <Text kind="caption">{yes.length ? `${yes.length} coming` : 'Nobody has answered yet'}</Text>
+        <Text kind="caption">{yes.length ? t({ pt: `${yes.length} ${yes.length === 1 ? 'vem' : 'vêm'}`, en: `${yes.length} coming` }) : t({ pt: 'Ainda ninguém respondeu', en: 'Nobody has answered yet' })}</Text>
       </Row>
-      <Button kind={mine ? 'plain' : 'main'} label={mine ? 'I cannot, after all' : 'I am coming'} onPress={() => coming.answer(id, !mine)} />
+      <Button kind={mine ? 'plain' : 'main'} label={mine ? t({ pt: 'Afinal não posso', en: 'I cannot, after all' }) : t({ pt: 'Eu vou', en: 'I am coming' })} onPress={() => coming.answer(id, !mine)} />
     </View>
   );
 }
@@ -67,7 +67,7 @@ What you call does not change the state by itself. It is sealed and sent to ever
 - `coming.use()`, in a component, gives what it is now, and draws it again when it changes.
 - `coming.state` gives it anywhere else.
 
-It takes the permission `message.send`, the same one as messages.
+It takes the permission `message.send`, the same one as messages. **The person is asked at their first action in each chat**, with the sheet "Send messages for you". So let the first one come from a button that says what it does, and never from the end of a game, where the sheet would cover the result.
 
 ## Three rules for an action
 

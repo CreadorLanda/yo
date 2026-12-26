@@ -11,7 +11,7 @@ Este é o convite da [primeira página](message.mdx), agora com resposta:
 
 ```tsx title="src/main.tsx" project="coming" called="Convites"
 import { chat, messages, useChat } from '@zwosocial/mod/chat';
-import { Avatar, Button, Row, Text, View } from '@zwosocial/mod/ui';
+import { Avatar, Button, Row, t, Text, View } from '@zwosocial/mod/ui';
 
 /** Quem disse que sim a cada convite. */
 type Vem = Record<string, string[]>;
@@ -35,9 +35,9 @@ function Convite({ id, what }: { id: string; what: string }) {
       <Text kind="heading">{what}</Text>
       <Row style={{ gap: 6 }}>
         {members.filter((m) => sim.includes(m.id)).map((m) => <Avatar key={m.id} of={m} size={30} />)}
-        <Text kind="caption">{sim.length ? `${sim.length} ${sim.length === 1 ? 'vem' : 'vêm'}` : 'Ainda ninguém respondeu'}</Text>
+        <Text kind="caption">{sim.length ? t({ pt: `${sim.length} ${sim.length === 1 ? 'vem' : 'vêm'}`, en: `${sim.length} coming` }) : t({ pt: 'Ainda ninguém respondeu', en: 'Nobody has answered yet' })}</Text>
       </Row>
-      <Button kind={eu ? 'plain' : 'main'} label={eu ? 'Afinal não posso' : 'Eu vou'} onPress={() => vem.responde(id, !eu)} />
+      <Button kind={eu ? 'plain' : 'main'} label={eu ? t({ pt: 'Afinal não posso', en: 'I cannot, after all' }) : t({ pt: 'Eu vou', en: 'I am coming' })} onPress={() => vem.responde(id, !eu)} />
     </View>
   );
 }
@@ -67,7 +67,7 @@ O que chamas não muda o estado por si. Vai cifrado para toda a gente, o servido
 - `vem.use()`, num componente, dá o que é agora, e volta a desenhá-lo quando muda.
 - `vem.state` dá-o em qualquer outro sítio.
 
-Pede a permissão `message.send`, a mesma das mensagens.
+Pede a permissão `message.send`, a mesma das mensagens. **A pessoa é perguntada na sua primeira ação em cada conversa**, com a folha «Enviar mensagens por si». Por isso a primeira deve vir de um botão que diz o que faz, e nunca do fim de um jogo, onde a folha taparia o resultado.
 
 ## Três regras para uma ação
 

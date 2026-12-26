@@ -1340,17 +1340,6 @@ type Greens = [deep: Lab, mid: Lab, light: Lab];
 type Group = 'nature' | 'land' | 'houses' | 'street' | 'play' | 'things' | 'light' | 'water' | 'rides';
 ```
 
-#### Known {#known}
-
-What has to be known of the pieces to look at a file.
-
-```ts
-type Known = Readonly<Record<string, {
-  options?: Readonly<Record<string, Option>>;
-  does?: unknown;
-}>>;
-```
-
 #### Lab {#lab}
 
 Colours are worked out in OKLab, where the same step looks the same in every hue, so one set
@@ -1439,6 +1428,90 @@ type Turns = NonNullable<Part['turns']>;
 
 ```ts
 type Words = [pt: string, en: string];
+```
+
+## @zwosocial/world/format {#world-format}
+
+O ficheiro do mundo sozinho, sem desenhar nada: para ler um, escrever um ou procurar o que está mal, num script teu.
+
+### inFull {#infull}
+
+What is meant by the rules of a file: the editor shows this, and the game plays it. `sea`: whether the land has water.
+
+```ts
+function inFull({ wins, round, lives, back, water, teams, podium }: Rules, sea?: boolean): RulesInFull;
+```
+
+### readDoings {#readdoings}
+
+What a script says that a thing does while the game runs, or another phone: read as the file is. `now` is what it does
+already, for whoever only says what is another measure of it.
+
+```ts
+function readDoings(v: unknown, now?: Does): {
+  does: Doings;
+  findings: Finding[];
+};
+```
+
+### readRulesOf {#readrulesof}
+
+The rules that a script gives: read as those of a file are.
+
+```ts
+function readRulesOf(v: unknown, gives: ReadonlySet<string>, ends: boolean): {
+  rules?: Rules;
+  findings: Finding[];
+};
+```
+
+### hasSea {#hassea}
+
+Whether there is a sea around or in this land.
+
+```ts
+const hasSea: (land: Pick<Land, "water"> | null | undefined) => boolean;
+```
+
+### DOINGS {#doings-type}
+
+```ts
+const DOINGS: readonly Doing[];
+```
+
+### isColor {#iscolor}
+
+A colour of the kit, or `#RRGGBB`.
+
+```ts
+const isColor: (v: unknown) => v is string;
+```
+
+### RULE_NAMES {#rule_names}
+
+```ts
+const RULE_NAMES: readonly (keyof Rules)[];
+```
+
+### Known {#known}
+
+What has to be known of the pieces to look at a file.
+
+```ts
+type Known = Readonly<Record<string, {
+  options?: Readonly<Record<string, Option>>;
+  does?: unknown;
+}>>;
+```
+
+### De que são feitos {#world-format-inside}
+
+Aparecem nos tipos de cima, e não se exportam.
+
+#### Doing {#doing-type}
+
+```ts
+type Doing = keyof Does;
 ```
 
 ## As peças {#pieces}
