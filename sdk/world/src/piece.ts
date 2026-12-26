@@ -1,4 +1,4 @@
-import type { BufferGeometry } from 'three';
+import type { AnimationClip, BufferGeometry, Object3D } from 'three';
 
 /**
  * A piece of the kit: what it looks like, and what of it can be touched. It is made
@@ -52,8 +52,9 @@ export type Part = {
 };
 
 /**
- * What can be touched, in the measures of the piece. A rounded one is smooth to walk along. `at` is the middle of a
- * box and of a ball, and the middle of the bottom of a post and of a cone, which stand up from there.
+ * What can be touched, in the measures of the piece. `at` is the middle of a box and of a ball, and the middle of the bottom of a
+ * post and of a cone, which stand up from there. How `round` a box is says how it is drawn: whoever moves is round already, and
+ * goes smoothly along any of them.
  */
 export type Solid =
   | { kind: 'box'; half: V3; at?: V3; turn?: number; tilt?: [x: number, z: number]; round?: number }
@@ -90,6 +91,8 @@ export type Piece = {
   does?: Record<string, unknown>;
   /** As a body: how heavy it is, in kilos, and how much it bounces and slides, 0 to 1. Only for what can be moved. */
   body?: { kilos: number; bounce?: number; slide?: number };
+  /** It came from a file (`model.ts`): this is what is seen of it, and what moves in it by itself. `make` only says what can be touched. */
+  model?: { scene: Object3D; plays: AnimationClip | null };
   /** Makes it. Called once for each set of options, and then drawn as many times as it is wanted. `detail`: 0 for far away, 1 for near. */
   make(chosen: Chosen, detail: 0 | 1): Made;
 };

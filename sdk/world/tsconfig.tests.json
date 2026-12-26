@@ -1,11 +1,23 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "types": ["bun"],
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": [
+      "bun",
+      "node"
+    ],
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
     "allowJs": true,
     "noUnusedLocals": false,
     "noUnusedParameters": false
   },
-  "include": ["src", "tests/**/*.ts", "tools/**/*.ts"]
+  "include": [
+    "src",
+    "tests/**/*.ts",
+    "tools/**/*.ts"
+  ],
+  "exclude": []
 }
