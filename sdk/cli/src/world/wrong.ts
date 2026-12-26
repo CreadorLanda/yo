@@ -203,6 +203,8 @@ export function goodPlace(space: Space, at: V3): V3 | null {
       const a = (k / 16) * 2 * Math.PI;
       const it = space.under(at[0] + Math.sin(a) * d, at[2] + Math.cos(a) * d);
       if (!it || it.at[1] < water + 0.3 || it.way[1] < 0.85 || space.room(it.at).length) continue;
+      // The top of a roof is dry too, and nobody wants to begin there.
+      if (it.id !== null && Math.abs(it.at[1] - at[1]) > 1.6 && space.land) continue;
       return it.at.map((v) => Math.round(v * 100) / 100) as V3;
     }
   return null;
