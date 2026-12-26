@@ -25,6 +25,7 @@ import {
 import { KeyboardAvoidingView, KeyboardEvents, useKeyboardState } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { OnAirPanel, useOnAirPanel } from '@/components/lens/on-air-panel';
 import { endLiveAsking } from '@/components/live/end-live';
 import { CommentStream, HeartLayer, shortCount, Watching, type FloatingHeart } from '@/components/live/live-overlay';
 import { LiveBackdrop, LiveGround, RoundBtn, Shade, Speaking, useLiveLook } from '@/components/live/live-parts';
@@ -184,6 +185,9 @@ export function LiveStage({
       .setScreenShareEnabled(!isScreenShareEnabled)
       .catch(() => appAlert(t('live.screen_failed_title'), t('live.screen_failed_body')));
   };
+
+  const filters = useOnAirPanel();
+  const canWear = publisher && !voiceMode && isCameraEnabled;
 
   // ── hearts ──
   const [hearts, setHearts] = useState<FloatingHeart[]>([]);
@@ -424,7 +428,8 @@ export function LiveStage({
           {/* Not React Native's: Android draws edge to edge, and never resizes for
               the keyboard. */}
           <KeyboardAvoidingView behavior="padding">
-            <View style={styles.lower} pointerEvents="box-none">
+            {filters.open && canWear ? <OnAirPanel onClose={filters.close} /> : null}
+            <View style={[styles.lower, filters.open && canWear && styles.gone]} pointerEvents="box-none">
               <View style={[styles.comments, game && styles.commentsGame]} pointerEvents="box-none">
                 <CommentStream
                   comments={room.comments}
@@ -449,6 +454,7 @@ export function LiveStage({
                     onPress={toggleCamera}
                   />
                 ) : null}
+                {canWear ? <RoundBtn icon="color-filter-outline" label={t('lens.title')} tone={filters.open ? 'on' : 'plain'} onPress={filters.toggle} /> : null}
                 {publisher ? (
                   <RoundBtn
                     icon={isMicrophoneEnabled ? 'mic' : 'mic-off'}

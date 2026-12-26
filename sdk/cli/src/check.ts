@@ -22,7 +22,7 @@ export class Checker {
   }
   private start(): Worker {
     if (!existsSync(path.join(VENDOR, 'check.wasm'))) throw new Error(`The check is missing from ${VENDOR}. Run server/cmd/creations-wasm/build.sh`);
-    const worker = new Worker(path.join(DIST, 'check-worker.mjs'), { workerData: { vendor: VENDOR } });
+    const worker = new Worker(path.join(DIST, 'check-worker.mjs'), { workerData: { vendor: VENDOR, lens: path.join(DIST, 'studio/lens') } });
     // It must not keep a command from ending that has nothing left to ask.
     worker.unref();
     worker.on('message', ({ id, answer }: { id: number; answer: { error?: string } }) => {

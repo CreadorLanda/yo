@@ -156,7 +156,7 @@ export const pt = {
   },
 
   // The panel.
-  tabs: { console: 'Consola', frames: 'Fluidez', room: 'Sala', kept: 'Guardado', page: 'Página', check: 'Verificação' },
+  tabs: { console: 'Consola', frames: 'Fluidez', room: 'Sala', kept: 'Guardado', page: 'Página', check: 'Verificação', controls: 'Controlos' },
   hidePanel: 'Esconder o painel',
   showPanel: 'Mostrar o painel',
 
@@ -268,7 +268,23 @@ export const pt = {
   },
 
   filter: {
-    where: 'Um filtro vê-se na câmara de um telemóvel. Abre-o no teu: muda lá cada vez que guardas.',
+    on: 'Ver o filtro em',
+    sees: { friends: 'Dois amigos', bay: 'Uma baía ao fim da tarde', table: 'Uma mesa com fruta', camera: 'A câmara deste computador', own: 'Uma imagem tua' },
+    before: 'Antes',
+    noCard: 'Este browser não tem placa gráfica para desenhar filtros. Abre o Studio no Chrome, ou o filtro no teu telemóvel.',
+    noCamera: 'O browser não deu a câmara. Autoriza-a ao lado do endereço, e toca outra vez.',
+    slow: 'Este filtro é pesado demais: num telemóvel como este computador, a app desligava-o.',
+    smaller: 'Este filtro é pesado: a app desenha-o mais pequeno para acompanhar.',
+    sliders: 'Controlos',
+    slidersMore: 'O que a pessoa pode mudar, como a app lho mostra. Prime a imagem para veres como era.',
+    noSliders: 'Este filtro não tem controlos. Uma força entre 0 e 1 deixa cada pessoa escolher quanto quer.',
+    reset: 'Repor',
+    another: 'Outra foto',
+    anotherMore: 'O grão e as luzes caem noutro sítio em cada foto, pelo "seed" que lhes dás.',
+    anotherGo: 'Ver noutra',
+    cost: 'O que pede à placa',
+    took: (ms: number, most: number) => `${ms.toFixed(1)} ms por imagem neste computador. Num telemóvel, acima de ${most} a app começa a ceder.`,
+    noCost: 'Vê-o na câmara para saberes quanto demora.',
   },
 
   design: {

@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
 import java.io.File
@@ -51,6 +52,33 @@ internal class VideoWriter(private val path: String, asked: Size, bitRate: Int, 
   private class Waiting(val isSound: Boolean, val bytes: ByteBuffer, val info: MediaCodec.BufferInfo)
   private val waiting = ArrayList<Waiting>()
   private val ended = CountDownLatch(1)
+  /** When the encoder last gave something. */
+  @Volatile private var heard = 0L
+
+  // Before what hands it over: until its own line is reached, it is nothing.
+  private val coming = object : MediaCodec.Callback() {
+    override fun onInputBufferAvailable(codec: MediaCodec, index: Int) = Unit
+
+    override fun onOutputFormatChanged(codec: MediaCodec, format: MediaFormat) = safely {
+      if (picture < 0) picture = muxer.addTrack(format)
+      begin()
+    }
+
+    override fun onOutputBufferAvailable(codec: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
+      heard = SystemClock.elapsedRealtime()
+      safely {
+        val bytes = codec.getOutputBuffer(index)
+        if (bytes != null && info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
+          bytes.position(info.offset).limit(info.offset + info.size)
+          write(false, bytes, info)
+        }
+      }
+      runCatching { codec.releaseOutputBuffer(index, false) }
+      if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) ended.countDown()
+    }
+
+    override fun onError(codec: MediaCodec, e: MediaCodec.CodecException) = fail(e)
+  }
 
   init {
     try {
@@ -115,29 +143,6 @@ internal class VideoWriter(private val path: String, asked: Size, bitRate: Int, 
     return maxOf(step, Math.round(v / step.toFloat()) * step)
   }
 
-  private val coming = object : MediaCodec.Callback() {
-    override fun onInputBufferAvailable(codec: MediaCodec, index: Int) = Unit
-
-    override fun onOutputFormatChanged(codec: MediaCodec, format: MediaFormat) = safely {
-      if (picture < 0) picture = muxer.addTrack(format)
-      begin()
-    }
-
-    override fun onOutputBufferAvailable(codec: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
-      safely {
-        val bytes = codec.getOutputBuffer(index)
-        if (bytes != null && info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
-          bytes.position(info.offset).limit(info.offset + info.size)
-          write(false, bytes, info)
-        }
-      }
-      runCatching { codec.releaseOutputBuffer(index, false) }
-      if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) ended.countDown()
-    }
-
-    override fun onError(codec: MediaCodec, e: MediaCodec.CodecException) = fail(e)
-  }
-
   private fun safely(work: () -> Unit) {
     try {
       synchronized(muxer) { if (failed == null) work() }
@@ -166,14 +171,16 @@ internal class VideoWriter(private val path: String, asked: Size, bitRate: Int, 
     begin()
   }
 
+  /** With the first picture in hand, since the sound that waits is counted from it. */
   private fun begin() {
     if (started || picture < 0 || (hasSound && sound < 0)) return
+    val first = waiting.firstOrNull { !it.isSound } ?: return
     muxer.setOrientationHint((hint + if (turned) 270 else 0) % 360)
     muxer.start()
     started = true
     // In order, or the first second of the file would have its sound after its pictures.
     waiting.sortBy { it.info.presentationTimeUs }
-    firstUs = waiting.firstOrNull { !it.isSound }?.info?.presentationTimeUs ?: -1
+    firstUs = first.info.presentationTimeUs
     for (w in waiting) put(w.isSound, w.bytes, w.info)
     waiting.clear()
   }
@@ -185,14 +192,11 @@ internal class VideoWriter(private val path: String, asked: Size, bitRate: Int, 
     if (isSound && !hasSound) return
     val copy = ByteBuffer.allocateDirect(info.size).put(bytes).also { it.flip() }
     waiting.add(Waiting(isSound, copy, MediaCodec.BufferInfo().apply { set(0, info.size, info.presentationTimeUs, info.flags) }))
+    if (!isSound) begin()
   }
 
   private fun put(isSound: Boolean, bytes: ByteBuffer, info: MediaCodec.BufferInfo) {
     // Everything is counted from the first picture, and what was heard before it is not there.
-    if (firstUs < 0) {
-      if (isSound) return
-      firstUs = info.presentationTimeUs
-    }
     var at = info.presentationTimeUs - firstUs
     if (at < 0 || (isSound && sound < 0)) return
     if (isSound) {
@@ -212,7 +216,11 @@ internal class VideoWriter(private val path: String, asked: Size, bitRate: Int, 
   fun finish(): Written {
     try {
       codec.signalEndOfInputStream()
-      check(ended.await(20, TimeUnit.SECONDS)) { "the encoder does not answer" }
+      heard = SystemClock.elapsedRealtime()
+      // However long it takes, for as long as it goes on.
+      while (!ended.await(1, TimeUnit.SECONDS)) {
+        check(SystemClock.elapsedRealtime() - heard < PATIENCE_MS) { "the encoder does not answer after ${pictureUs / 1000} ms of video" }
+      }
       synchronized(muxer) {
         failed?.let { throw it }
         check(started) { "nothing was drawn" }
@@ -245,5 +253,6 @@ internal class VideoWriter(private val path: String, asked: Size, bitRate: Int, 
 
   private companion object {
     const val MIME = MediaFormat.MIMETYPE_VIDEO_AVC
+    const val PATIENCE_MS = 20_000L
   }
 }

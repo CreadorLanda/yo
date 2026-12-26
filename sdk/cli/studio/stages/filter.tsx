@@ -1,41 +1,31 @@
-import { actionOf } from '../actions.ts';
-import { host } from '../host.ts';
 import { Check } from '../panel/check.tsx';
 import { Page } from '../panel/page.tsx';
-import { coverOf, useFiles } from '../phones/app-parts.tsx';
-import { QuietPhone } from '../phones/quiet-phone.ts';
 import { use } from '../store.ts';
 import { useWords } from '../words/index.ts';
 import { noTies, type Stage } from './stage.ts';
+import { FilterPhone } from './filter/filter-phone.ts';
+import { FilterScreen } from './filter/screen.tsx';
+import { Sliders } from './filter/sliders.tsx';
 
-/**
- * A filter is drawn by the camera of a phone, and this page has neither: it says
- * where the filter is seen, and what the check says of it as it is saved. When
- * there is an engine for a browser, it is this file that puts it on the screen.
- */
-const Inside: Stage['Inside'] = ({ look }) => {
+const Inside: Stage['Inside'] = ({ phone }) => <FilterScreen phone={phone as FilterPhone} />;
+
+const Says: NonNullable<Stage['Says']> = ({ phone }) => {
   const w = useWords();
-  const manifest = use(host, (h) => h.manifest);
-  const cover = coverOf(manifest, useFiles(), look);
-  return (
-    <div className="filter-where">
-      {cover ? <img src={cover} alt="" /> : null}
-      <p>{w.filter.where}</p>
-      <button type="button" className="a-button" onClick={() => actionOf('device').run()}>
-        {w.onPhone}
-      </button>
-    </div>
-  );
+  return <>{w.filter.sees[use((phone as FilterPhone).shows, (s) => s.at)]}</>;
 };
 
+/** The camera of the app, drawn by the engine that the app itself has for a browser. */
 export const filter: Stage = {
-  phone: (id, set, box = {}, start) => new QuietPhone(id, set, box, start),
+  phone: (id, set, box = {}, start) => new FilterPhone(id, set, box, start),
   Inside,
+  Says,
   ties: noTies,
   tabs: [
+    { id: 'controls', name: (w) => w.tabs.controls, icon: 'options', Inside: Sliders },
     { id: 'check', name: (w) => w.tabs.check, icon: 'shield', Inside: Check },
     { id: 'page', name: (w) => w.tabs.page, icon: 'image', Inside: Page },
   ],
-  first: () => 1,
-  can: ['theme'],
+  // A face, and a sky: what is good to one may not be to the other.
+  first: () => (innerWidth < 1600 ? 2 : 3),
+  can: [],
 };

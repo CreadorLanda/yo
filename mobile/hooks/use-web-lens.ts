@@ -10,7 +10,7 @@ import { t } from '@/i18n';
 
 const bytesOf = new Map<string, Promise<Uint8Array>>();
 /** The pictures of a filter, brought once for as long as the page is open. */
-const bytesAt = (address: string): Promise<Uint8Array> => {
+export const bytesAt = (address: string): Promise<Uint8Array> => {
   const had = bytesOf.get(address);
   if (had) return had;
   const coming = fetch(address).then(async (r) => new Uint8Array(await r.arrayBuffer()));

@@ -1,5 +1,6 @@
 import * as Haptics from 'expo-haptics';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
+import type { GestureResponderEvent } from 'react-native';
 import { Gesture } from 'react-native-gesture-handler';
 import { NitroModules } from 'react-native-nitro-modules';
 import { runOnJS, useAnimatedReaction, useSharedValue, withSpring } from 'react-native-reanimated';
@@ -106,5 +107,20 @@ export function useLensSwipe({ lens, looks, wear, onChange, enabled }: { lens: L
       });
     });
 
-  return { pan, onLayout: (w: number) => (width.value = Math.max(1, w)) };
+  /** Where the finger is, for a filter that follows it. It takes nothing from the gestures. */
+  const size = useRef({ width: 1, height: 1 });
+  const touch = (e: GestureResponderEvent | null) => {
+    if (!lens || !enabled) return;
+    if (!e) return lens.touch(-1, -1);
+    const { locationX, locationY } = e.nativeEvent;
+    lens.touch(Math.min(1, Math.max(0, locationX / size.current.width)), Math.min(1, Math.max(0, locationY / size.current.height)));
+  };
+  return {
+    pan,
+    hand: { onTouchStart: touch, onTouchMove: touch, onTouchEnd: () => touch(null), onTouchCancel: () => touch(null) },
+    onLayout: (w: number, h: number) => {
+      width.value = Math.max(1, w);
+      size.current = { width: Math.max(1, w), height: Math.max(1, h) };
+    },
+  };
 }

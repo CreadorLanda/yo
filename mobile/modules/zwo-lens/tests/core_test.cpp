@@ -94,7 +94,7 @@ void program() {
 
   for (size_t cut = 0; cut < good.size() - 1; cut++) check(!Program::read(good.substr(0, cut)).has_value(), "one that was cut at " + std::to_string(cut));
   for (const char *bad : {
-         "", "\n", "zwo.lens 2 0 0\nend\n", "zwo.lens 1 -1 0\nend\n", "zwo.lens 1 99999999999 0\nend\n", "zwo.lens 1 0 9\nend\n",
+         "", "\n", "zwo.lens 2 0 0\nend\n", "zwo.lens 1 -1 0\nend\n", "zwo.lens 1 99999999999 0\nend\n", "zwo.lens 1 0 25\nend\n",
          "zwo.lens 1 0 0\nstage sideways\nend\n", "zwo.lens 1 0 0\nuniform a 1 time\nend\n", "zwo.lens 1 0 0\nstage through\nuniform a 5 time\nsksl 1\nx\nend\n",
          "zwo.lens 1 0 0\nstage through\nuniform a 1 control 0\nsksl 1\nx\nend\n", "zwo.lens 1 1 0\nstage through\nlook p picture 1 table\nsksl 1\nx\nend\n",
          "zwo.lens 1 1 0\nstage through\nlook p picture 0 upside\nsksl 1\nx\nend\n", "zwo.lens 1 0 0\nstage through\nuniform a 1 numbers nan\nsksl 1\nx\nend\n",

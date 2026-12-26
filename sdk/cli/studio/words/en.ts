@@ -151,7 +151,7 @@ export const en: Words = {
     never: 'It never sees your chats, your contacts or your number.',
   },
 
-  tabs: { console: 'Console', frames: 'Frames', room: 'Room', kept: 'Kept', page: 'Page', check: 'Check' },
+  tabs: { console: 'Console', frames: 'Frames', room: 'Room', kept: 'Kept', page: 'Page', check: 'Check', controls: 'Controls' },
   hidePanel: 'Hide the panel',
   showPanel: 'Show the panel',
 
@@ -263,7 +263,23 @@ export const en: Words = {
   },
 
   filter: {
-    where: 'A filter is seen through the camera of a phone. Open it on yours: it changes there each time you save.',
+    on: 'See the filter on',
+    sees: { friends: 'Two friends', bay: 'A bay at the end of the day', table: 'A table with fruit', camera: 'The camera of this computer', own: 'A picture of yours' },
+    before: 'Before',
+    noCard: 'This browser has no graphics card to draw filters with. Open the Studio in Chrome, or the filter on your phone.',
+    noCamera: 'The browser did not give the camera. Allow it beside the address, and touch it again.',
+    slow: 'This filter is too heavy: on a phone like this computer, the app would switch it off.',
+    smaller: 'This filter is heavy: the app draws it smaller to keep up.',
+    sliders: 'Controls',
+    slidersMore: 'What people can change, as the app shows it to them. Press the picture to see it as it was.',
+    noSliders: 'This filter has no controls. A strength between 0 and 1 lets each person choose how much they want.',
+    reset: 'Reset',
+    another: 'Another photo',
+    anotherMore: 'Grain and light fall somewhere else on each photo, by the "seed" that you give them.',
+    anotherGo: 'See it on another',
+    cost: 'What it asks of the card',
+    took: (ms, most) => `${ms.toFixed(1)} ms for each picture on this computer. On a phone, above ${most} the app begins to give way.`,
+    noCost: 'See it through the camera to know how long it takes.',
   },
 
   design: {

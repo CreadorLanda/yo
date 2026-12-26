@@ -21,6 +21,9 @@
       "@/data/creations/seal": [
         "./studio/shims/seal.d.ts"
       ],
+      "@/data/mock": [
+        "./studio/shims/mock.d.ts"
+      ],
       "@/*": [
         "../../mobile/*"
       ]

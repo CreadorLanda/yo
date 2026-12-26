@@ -107,7 +107,7 @@ internal class Live private constructor(override val lens: String) : VideoFrameP
       frame.release()
       return null
     }
-    return answer.take(PATIENCE_MS)
+    return answer.take(PATIENCE_MS * Drawer.patience)
   }
 
   private fun open(): Boolean {
