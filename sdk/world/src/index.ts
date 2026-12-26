@@ -1,6 +1,8 @@
 import './old-phones.ts';
 import { zwo } from '@zwosocial/games';
 import type { ModelHow, OpenHow, World } from './api.ts';
+import { readWorld } from './format.ts';
+import type { Game } from './game.ts';
 import type { Piece } from './piece.ts';
 import { ready } from './ready.ts';
 
@@ -43,9 +45,17 @@ export async function open(file: unknown, how: OpenHow = {}): Promise<World> {
     else await Promise.race([room, new Promise((done) => setTimeout(done, 400))]);
   }
   phone.begin(game);
+  follow(file, game);
   zwo.progress(1);
   requestAnimationFrame(() => requestAnimationFrame(() => zwo.painted(phone.gl.getContext())));
   return game;
+}
+
+/** On the table of the Studio, somebody may still be making this world: what they change in its file comes here (sdk/cli/studio/within.ts). */
+function follow(file: unknown, game: Game) {
+  const from = typeof file === 'object' && file !== null ? (file as Record<symbol, unknown>)[Symbol.for('zwo.file')] : undefined;
+  const hear = (globalThis as { zwoWorld?: (file: unknown, ear: (next: unknown) => void) => void }).zwoWorld;
+  if (from && hear) hear(from, (next) => void game.become(readWorld(next, game.pieces).world));
 }
 
 async function modelOf(file: string, how?: ModelHow): Promise<Piece> {
@@ -57,6 +67,8 @@ async function modelOf(file: string, how?: ModelHow): Promise<Piece> {
 export { closest, COLORS, GROUNDS, MOST, readWorld, SKIES, writeWorld } from './format.ts';
 export { anyLook, lookFor, readLook, writeLook } from './look.ts';
 export { PIECES } from './pieces/index.ts';
+/** What the pieces of the kit are made with, for a game that makes one of its own: `clay.piece('things', 'my.sino', …)`. */
+export * as clay from './pieces/tools.ts';
 export type {
   Bot,
   Button,
@@ -65,6 +77,7 @@ export type {
   ModelHow,
   NewThing,
   OpenHow,
+  Laid,
   Person,
   Playing,
   Rounds,

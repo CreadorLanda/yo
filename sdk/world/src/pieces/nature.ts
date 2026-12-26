@@ -361,6 +361,26 @@ export const NATURE: Piece[] = [
     for (const [x, z, s] of [[-0.9, 0.36, 1], [-0.72, 0.38, 0.7], [-1.05, 0.35, 0.6]]) c.add(ball([0.13 * s, 0.035, 0.12 * s], c.n(3, 1)).at(x, 0.42 + s * 0.06, z), { color: lch(0.77, 0.1, 62) });
     c.solid.push({ kind: 'post', r: 0.36, high: 3.5, at: [1.75, 0.36, 0], tilt: [0, 90] });
   }),
+  piece('nature', 'log.roll', ['Tronco que roda', 'Rolling log'], 'tronco roda gira madeira rio log roll spin turn wood', [5.3, 1.75, 1.75], { stands: false, does: { spin: { in: 6, around: 'x' } } }, (c) => {
+    const bark = tone(BARK, -0.09);
+    const body = tube(line3([[-2.6, 0, 0], [2.6, 0, 0]], c.n(16, 8)), (u) => 0.72 - 0.03 * u, c.n(22, 11), { round: false }).each((x, y, z) => {
+      const a = atan2(y, z);
+      const k = 1 + (abs(x) > 2.59 ? 0 : 0.035 * sin(a * 9 + x * 1.3) + 0.02 * sin(a * 17 - x * 2));
+      return [x, y * k, z * k];
+    });
+    // Moss on one side of it, and the bark gone from another: so one sees that it turns.
+    c.add(body, {
+      color: ([x, y, z]) => {
+        const a = atan2(y, z);
+        if (abs(x) > 2.592) return tone(lch(0.78, 0.06, 74), 0.05 * sin(hypot(y, z) * 42));
+        const skin = grain(bark, (p) => atan2(p[1], p[2]) * 16 + p[0], 0.05)([x, y, z]);
+        const bald = smooth(0.8, 0.95, Math.cos(a + 1.9) + 0.12 * sin(x * 5) - 0.1 * abs(x));
+        return mix(mix(skin, lch(0.6, 0.075, 62), bald), lch(0.6, 0.12, 128), 0.9 * smooth(0.45, 0.75, Math.cos(a - 0.9) + 0.2 * sin(x * 3.1) + 0.1 * sin(x * 9 + z * 7)));
+      },
+    });
+    for (const [x, a, s] of [[-1.6, 0.4, 1], [0.7, 2.5, 0.85], [1.9, 4.4, 1], [-0.6, 5.2, 0.7]]) c.add(tube([[x, sin(a) * 0.6, Math.cos(a) * 0.6], [x + 0.05, sin(a) * 0.84 * (0.9 + 0.1 * s), Math.cos(a) * 0.84 * (0.9 + 0.1 * s)]], 0.12 * s, c.n(8, 5)), { color: tone(lch(0.7, 0.06, 72), 0) });
+    c.solid.push({ kind: 'post', r: 0.71, high: 5.2, at: [2.6, 0, 0], tilt: [0, 90] });
+  }),
   piece('nature', 'stump', ['Cepo', 'Stump'], 'cepo tronco cortado banco madeira stump wood seat', [1.15, 0.62, 1.15], { does: { sits: {} } }, (c) => {
     trunk(c, [[0.42, -0.15], [0.4, 0.04], [0.35, 0.22], [0.335, 0.4], [0.33, 0.52], [0.31, 0.55]], { sides: 18, roots: 6, flare: 0.5, folds: 0.045 });
     c.add(lathe([[0.315, 0.548], [0.2, 0.556], [0, 0.558]], c.n(18, 9)), { color: ([x, , z]) => tone(lch(0.79, 0.062, 76), 0.055 * sin(hypot(x * 1.08, z) * 62 + sin(atan2(x, z) * 3))) });

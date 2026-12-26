@@ -34,6 +34,10 @@ what is kept; how the gallery will show it; and what the check says, as you save
 Everything has a key, shown when you point at it. **Ctrl K** finds anything by its name. While a game has the keyboard, hold
 **Alt**.
 
+A 3D world is made with your hands. In **World**, at the top, you take pieces off a shelf and drop them, shape and paint the
+ground, choose the light, say what each thing does in sentences whose numbers you drag, and press **P** to fall into it.
+It shows how far a jump goes, says what nobody can get to, and puts it right with one touch. The phones change while you build.
+
 What you are making decides what is there:
 
 | | On the phones | At the side |
@@ -53,6 +57,7 @@ want. What can hardly be read is said, with the nearest colour that can. Each ch
 
 | | |
 |---|---|
+| `world` | an island in 3D with friends in it, made by hand; `zwo new my-island` makes one with that name |
 | `canvas` | a game with one finger and no engine |
 | `phaser`, `three` | the same with an engine, in two and in three dimensions |
 | `together`, `turns` | games for friends: at the same time, or one after the other |
@@ -109,7 +114,8 @@ A player can `tap`, `hold`, `drag` and press a `key`; wait for something with `s
 every run, so what passes once passes again. `zwo test --show` lets you watch, and what fails leaves a picture in `.zwo/failures`.
 All of it, with a word on each, is in the types of `zwo/test`.
 
-Mods are tested with `node:test` and the phones of `@zwosocial/mod/testing`, which need no browser. `zwo test` runs those too.
+Mods are tested with `node:test` and the phones of `@zwosocial/mod/testing`, which need no browser. `zwo test` runs those too,
+and so it does with the tests of a 3D world that import `@zwosocial/world/testing`. A game may have some of each.
 
 ## Your phone, your testers, the gallery
 
@@ -132,7 +138,8 @@ The token of this computer is in your settings folder, for you alone to read. It
 ## For an agent
 
 `zwo mcp` is an MCP server over stdio. An agent can start a project, open it on up to eight phones, look at them, touch, drag, press
-keys, read the console and the room, measure the frames, run the tests and the check. Sending to your testers needs you to have
+keys, read the console and the room, measure the frames, run the tests and the check. It can make a 3D world too: read it, see it
+from any side, put and move many things at once, shape the ground, and ask what nobody can get to. Sending to your testers needs you to have
 started it with `--yes`. Sending to the review is always yours: it answers with what would be sent, and the command to type.
 
 ```json

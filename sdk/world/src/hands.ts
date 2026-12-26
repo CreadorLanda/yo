@@ -53,6 +53,7 @@ export class Hands {
   private readonly touch: HTMLElement;
   private readonly ring: HTMLElement;
   private readonly knob: HTMLElement;
+  private readonly finger: HTMLElement;
   private readonly thumb: HTMLElement;
   private readonly jumper: HTMLButtonElement;
   private readonly fan: HTMLButtonElement;
@@ -79,6 +80,9 @@ export class Hands {
     this.touch = el('div', 'zw-touch', root);
     this.ring = el('div', 'zw-stick rests', root);
     this.knob = el('i', '', this.ring);
+    this.finger = el('b', '', this.ring);
+    this.finger.innerHTML = glyph('hand');
+    this.ring.classList.add('shows');
     this.thumb = el('div', 'zw-thumb', root);
     this.jumper = this.round('zw-round zw-jump', 'jump', pt ? 'Saltar' : 'Jump', this.thumb);
     this.fan = this.round('zw-fan zw-pill', 'smile', pt ? 'Gestos e frases' : 'Moves and phrases', root);
@@ -164,7 +168,10 @@ export class Hands {
     const kind = e.pointerType !== 'mouse' && free && e.clientX < innerWidth * 0.46 ? 'stick' : 'look';
     this.fingers.set(e.pointerId, { kind, x: e.clientX, y: e.clientY, from: [e.clientX, e.clientY], at: performance.now(), far: 0 });
     if (kind !== 'stick') return;
+    // Whoever has used it once needs no finger to show it.
     this.used = true;
+    this.finger.remove();
+    this.ring.classList.remove('shows');
     this.ring.classList.remove('rests');
     this.ring.classList.add('on');
     this.place(e.clientX, e.clientY);

@@ -1,12 +1,14 @@
 import type { Room } from '@zwosocial/games';
 import type { PerspectiveCamera, Scene, WebGLRenderer } from 'three';
-import type { Bot, Button, Camera, KitSound, ModelHow, NewThing, Person, Playing, Rounds, RoundsHow, SoundHow, Stop, Thing, Value, Where, Which, Words, World, WorldEvents } from './api.ts';
+import type { Bot, Button, Camera, KitSound, ModelHow, NewThing, Laid, Person, Playing, Rounds, RoundsHow, SoundHow, Stop, Thing, Value, Where, Which, Words, World, WorldEvents } from './api.ts';
 import { Robot } from './bot.ts';
 import { NOBODY, type Face } from './face.ts';
-import type { Finding, Ground, Sky, Thing as ThingFile, WorldFile } from './format.ts';
+import type { Finding, Ground, Land, Sky, Thing as ThingFile, WorldFile } from './format.ts';
 import { readWorld } from './format.ts';
 import { v3, Item, blows, type Changed, type Door } from './item.ts';
-import { groundOf, heightOf, surface, type Surface3 } from './land.ts';
+import { groundOf, heightOf, resurface, surface, type Surface3 } from './land.ts';
+import { Ghost, readRun, Recorder } from './ghost.ts';
+import { laid } from './lay.ts';
 import { Loose } from './loose.ts';
 import { lookFor, readLook, writeLook, type PersonLook } from './look.ts';
 import { GHOST, LAND, PERSON, SOLID, STEP, spin, times, type Physics, type Three } from './physics/index.ts';
@@ -33,6 +35,9 @@ const RIVAL = 4;
 const SETTLES = 0.35;
 /** How far away something is that is pressed, sat on or got into. */
 const REACH = 1.15;
+/** Things that are laid have their numbers after all others, so many for each place. */
+const LAID = 4096;
+const SLOT = 256;
 
 type Hearing = { event: string; which: Which | null; hear: (...given: never[]) => void };
 type Timer = { every: number; from: number; last: number; does: () => void; host: boolean };
@@ -45,7 +50,7 @@ const PHRASES: readonly Both[] = [
   { pt: 'Ajuda', en: 'Help' },
   { pt: 'Outra vez?', en: 'Again?' },
 ];
-export type GameHow = { pt?: boolean; face?: Face; pieces: Readonly<Record<string, Piece>>; clock: () => number; below?: number; me: { id: string; name: string; look?: string }; findings?: Finding[]; bare?: boolean };
+export type GameHow = { pt?: boolean; face?: Face; pieces: Readonly<Record<string, Piece>>; clock: () => number; below?: number; me: { id: string; name: string; look?: string }; findings?: Finding[]; bare?: boolean; hands?: boolean };
 
 export class Game implements World {
   readonly shared: Shared;
@@ -88,7 +93,13 @@ export class Game implements World {
   private readonly numbered: (Item | undefined)[] = [];
   private waiting: { file: ThingFile; number: number }[] = [];
   private botCount = 0;
-  private act: { item: Item | null; bot: Robot | null; does: string } | null = null;
+  private act: { item: Item | null; bot: Robot | null; friend: Somebody | null; does: string } | null = null;
+  private readonly parts = new Map<number, Item[]>();
+  /** The way that the water goes: from where, to where, since when, and for how long. */
+  private tide: [from: number, to: number, at: number, long: number] | null = null;
+  private readonly recorders = new Set<Recorder>();
+  private readonly ghosts = new Map<number, Ghost>();
+  private ghostCount = 0;
   private returning = -1;
   private listed: { by: string; order: 'more' | 'less' } | null = null;
   /** Who added to each value of the world, the values that may have changed, and what was last said of them. */
@@ -113,8 +124,11 @@ export class Game implements World {
   sky_: Sky;
   readonly pt: boolean;
 
+  /** The body of the land, in the physics. */
+  private earth = -1;
+
   constructor(
-    readonly file: WorldFile,
+    public file: WorldFile,
     readonly physics: Physics,
     readonly how: GameHow,
   ) {
@@ -129,7 +143,7 @@ export class Game implements World {
     this.allPhrases = PHRASES.map((p) => this.words(p));
     if (file.land) {
       this.land = surface(file.land);
-      physics.land(this.land.side, this.land.cells, this.land.heights);
+      this.earth = physics.land(this.land.side, this.land.cells, this.land.heights);
     }
     const lowest = Math.min(this.land ? this.land.heights.reduce((a, b) => Math.min(a, b), 0) : Infinity, ...file.things.map((t) => t.at[1]), 0);
     this.below = how.below ?? lowest - 12;
@@ -160,7 +174,8 @@ export class Game implements World {
     return it;
   }
   /** `number`: the same on every phone, for what is in the file and what every script adds. Below 0 for what one phone puts there. */
-  private place(file: ThingFile, number: number): Item | null {
+  private place(file: ThingFile, number: number, laid = false): Item | null {
+    if (file.guide) return null;
     const piece = this.pieces[file.piece];
     if (!piece && file.piece.startsWith('my.')) {
       // Its model may still be on the way.
@@ -174,6 +189,7 @@ export class Game implements World {
     if (this.named.has(file.id)) return this.named.get(file.id)!;
     const item = new Item(this, file, piece);
     item.number = number;
+    item.laid = laid;
     if (number >= 0) this.numbered[number] = item;
     this.items.push(item);
     this.named.set(item.id, item);
@@ -297,6 +313,7 @@ export class Game implements World {
   stand(who: Somebody) {
     if (who.walker) return;
     const walker = new Walker(this.around(who), (news) => this.news(who, news));
+    walker.hands = !!this.how.hands;
     walker.body = this.physics.body('moved', { x: 0, y: -900, z: 0 });
     this.physics.part(walker.body, PERSON, { kind: 'post', r: PACE.wide * 0.9, high: PACE.high - 0.1, at: [0, 0.1, 0] }, [1, 1, 1], { hold: 0.2 });
     who.begin(walker);
@@ -338,7 +355,7 @@ export class Game implements World {
     return { x: is.x + to.x, y: is.y + to.y, z: is.z + to.z };
   }
   waterAt(at: Three): number | null {
-    let high = this.file.land?.water ?? null;
+    let high = this.sea;
     for (const it of this.pools) {
       const [w, h, d] = it.model.size;
       if (Math.hypot((at.x - it.is.x) / (w * it.size[0]), (at.z - it.is.z) / (d * it.size[2])) > 0.47) continue;
@@ -346,6 +363,24 @@ export class Game implements World {
       if (at.y > it.is.y - 0.3 && at.y < top && (high === null || top > high)) high = top;
     }
     return high;
+  }
+  /** How high the water of the land is now. */
+  get sea(): number | null {
+    const { tide } = this;
+    if (!tide) return this.file.land?.water ?? null;
+    const [from, to, at, long] = tide;
+    return from + (to - from) * (long ? Math.min(1, Math.max(0, (this.time - at) / long)) : 1);
+  }
+  water(): number | null;
+  water(high: number, seconds?: number): void;
+  water(high?: number, seconds = 0): number | null | void {
+    if (high === undefined) return this.sea;
+    const way = [this.sea ?? high, num(high), Math.round(this.time * 1000) / 1000, Math.max(0, num(seconds))];
+    this.shared.set('sea', way);
+    this.tideIs(way);
+  }
+  private tideIs(v: unknown) {
+    this.tide = Array.isArray(v) && v.length === 4 && v.every((n) => typeof n === 'number' && Math.abs(n) < 1e9) ? (v as [number, number, number, number]) : null;
   }
   private windAt(who: Somebody, at: Three): Three | null {
     let out: Three | null = null;
@@ -439,6 +474,7 @@ export class Game implements World {
     for (const it of this.loose.all) if (!it.going.rests && !it.held && physics.awake === 0) this.settled(it);
     for (const who of this.all_.values()) this.move(who);
     this.meet(this.me);
+    for (const it of this.recorders) it.step();
     if (this.steps % LOOKS === 0) this.lookAround();
     this.clocks();
     if (this.steps % TELLS === 0) this.tellOthers();
@@ -555,12 +591,18 @@ export class Game implements World {
     for (const key of Object.keys(all)) {
       const item = this.named.get(key.slice(2));
       if (!item && this.waiting.some((w) => w.file.id === key.slice(2))) continue;
+      // Of a world that was laid here and is no longer, nothing is kept.
+      if (!item && key[1] === '.' && key.includes('~')) {
+        shared.set(key, undefined);
+        continue;
+      }
       if (key.startsWith('t.')) {
         const at = Number((all[key] as unknown[])?.[1]) || 0;
         const back = item?.what.take?.back;
         if (!item || (back !== undefined && time > at + back + 2)) shared.set(key, undefined);
         else if (back === undefined && time > at + 3) {
           // Gone for good: one bit in a list of all of them, and not a line of its own.
+          if (item.laid) continue;
           if (item.number >= 0) {
             gone ??= bitsOf(shared.get<string>('gone'), this.counted);
             gone[item.number >> 3] |= 1 << (item.number & 7);
@@ -620,6 +662,18 @@ export class Game implements World {
         }
         break;
       }
+      case 'hang':
+        face.sound('land', { at, loud: 0.5, pitch: 1.5 });
+        this.mood(who, 'wow');
+        if (mine) face.haptic('light');
+        break;
+      case 'up':
+        if (!news.helped) break;
+        this.mood(who, 'happy');
+        face.sound('jump', { at, loud: 0.6 });
+        this.puff('sparkle', at, { much: 0.6 });
+        if (mine) face.haptic('firm');
+        break;
       case 'tight':
         if (mine) this.comeBack();
         else this.again(who);
@@ -828,9 +882,9 @@ export class Game implements World {
     const { me, time, shared } = this;
     const w = me.walker;
     if (!w) return;
-    let best: { item: Item | null; bot: Robot | null; does: string; far: number } | null = null;
-    const may = (does: string, far: number, item: Item | null, bot: Robot | null = null) => {
-      if (!best || far < best.far) best = { item, bot, does, far };
+    let best: { item: Item | null; bot: Robot | null; friend: Somebody | null; does: string; far: number } | null = null;
+    const may = (does: string, far: number, item: Item | null, bot: Robot | null = null, friend: Somebody | null = null) => {
+      if (!best || far < best.far) best = { item, bot, friend, does, far };
     };
     const busy = me.isOut || shared.watching;
     for (const it of this.beside) {
@@ -858,12 +912,20 @@ export class Game implements World {
         bot.passes(far);
         if (bot.pressed && far < REACH + 0.3) may('talk', far, null, bot);
       }
-    const now = me.kept.r ? { item: null, bot: null, does: 'leave' } : me.kept.s ? { item: null, bot: null, does: 'stand' } : me.kept.i ? { item: null, bot: null, does: 'throw' } : (best as { item: Item | null; bot: Robot | null; does: string } | null);
-    if (now?.does !== this.act?.does || now?.item !== this.act?.item || now?.bot !== this.act?.bot) {
+    if (!busy && this.how.hands && w.ground)
+      for (const friend of this.all_.values()) {
+        const at = friend.walker ? friend.walker.at : friend.seen;
+        const up = w.at.y - at.y;
+        // Somebody who hangs is before anything else that could be done here.
+        if (friend !== me && friend.state === 'hang' && up > 0.6 && up < 2.3 && Math.hypot(w.at.x - at.x, w.at.z - at.z) < 2.4) may('help', -1, null, null, friend);
+      }
+    const none = { item: null, bot: null, friend: null };
+    const now = me.kept.r ? { ...none, does: 'leave' } : me.kept.s ? { ...none, does: 'stand' } : me.kept.i ? { ...none, does: 'throw' } : (best as { item: Item | null; bot: Robot | null; friend: Somebody | null; does: string } | null);
+    if (now?.does !== this.act?.does || now?.item !== this.act?.item || now?.bot !== this.act?.bot || now?.friend !== this.act?.friend) {
       this.act = now;
       const words = now ? ACTS[now.does] : null;
       const kind = now?.does === 'ride' ? now.item?.what.rides?.kind : undefined;
-      this.face.act(words ? { words: this.words(words), icon: kind && kind !== 'car' ? kind : now!.does } : null);
+      this.face.act(words ? { words: this.words(words), icon: kind && kind !== 'car' ? kind : now!.does === 'help' ? 'hand' : now!.does } : null);
     }
     for (const [name, a] of this.arrows) {
       const at = this.where(a.to);
@@ -885,6 +947,14 @@ export class Game implements World {
     }
     else if (act.does === 'press') this.press(me, act.item!);
     else if (act.does === 'talk') act.bot!.press(me);
+    else if (act.does === 'help') {
+      const friend = act.friend!;
+      me.walker!.turn = (Math.atan2(friend.at[0] - me.at[0], friend.at[2] - me.at[2]) * 180) / Math.PI;
+      this.play(me, 'bow');
+      friend.lifted();
+      this.face.haptic('firm');
+      this.fire('help', null, me, friend);
+    }
     this.act = null;
     this.lookAround();
   }
@@ -1283,7 +1353,8 @@ export class Game implements World {
     this.loose.forget(it);
     this.named.delete(it.id);
     // Things that every phone counts keep their numbers.
-    if (it.number < 0) this.items.splice(this.items.indexOf(it), 1);
+    if (it.number < 0 || it.laid) this.items.splice(this.items.indexOf(it), 1);
+    if (it.laid && this.numbered[it.number] === it) delete this.numbered[it.number];
     this.face.drop(it);
   }
   throwItem(it: Item, by: V3) {
@@ -1316,6 +1387,55 @@ export class Game implements World {
   /** How many things have a number. */
   private get counted() {
     return this.file.things.length + this.added;
+  }
+  lay(file: unknown, how: { slot: number; at: V3; turn?: number; flip?: boolean }): Laid {
+    const slot = Math.min(31, Math.max(0, Math.floor(num(how.slot))));
+    for (const it of this.parts.get(slot) ?? []) this.lose(it);
+    const { world } = readWorld(file, this.pieces);
+    const [x, y, z] = how.at;
+    // Laid somewhere else it is another part, and what was taken or fell in the one before is nothing to it.
+    const of = `${slot}${how.flip ? 'f' : ''}${[x, y, z, how.turn ?? 0, ...world.name.slice(0, 24)].reduce((n: number, v) => (Math.imul(n, 33) ^ (typeof v === 'number' ? Math.round(v * 100) : v.charCodeAt(0))) >>> 0, 5381).toString(36)}`;
+    const items: Item[] = [];
+    laid(world.things.slice(0, SLOT), { at: [num(x), num(y), num(z)], turn: num(how.turn), flip: !!how.flip }).forEach((t, i) => {
+      const it = this.place({ ...t, id: `${of}~${t.id}` }, LAID + slot * SLOT + i, true);
+      if (!it) return;
+      items.push(it);
+      if (this.begun) it.step(this.time, true);
+    });
+    this.parts.set(slot, items);
+    const there = () => items.filter((i) => !i.gone);
+    return {
+      get things() {
+        return there();
+      },
+      find: (which) => there().find((i) => i.name === which) ?? there().find((i) => this.matches(i, which)),
+      drop: () => {
+        for (const it of items) this.lose(it);
+        if (this.parts.get(slot) === items) this.parts.delete(slot);
+      },
+    };
+  }
+  record() {
+    const it = new Recorder(this);
+    this.recorders.add(it);
+    return {
+      stop: () => {
+        this.recorders.delete(it);
+        return it.stop();
+      },
+    };
+  }
+  ghost(run: string): Stop {
+    const all = readRun(run);
+    if (all.length < 2) return () => {};
+    const n = ++this.ghostCount;
+    const ghost = new Ghost(this, n, all, this.clockNow || this.time);
+    ghost.see(this.clockNow);
+    this.ghosts.set(n, ghost);
+    this.face.join(ghost);
+    return () => {
+      if (this.ghosts.delete(n)) this.face.leave(ghost);
+    };
   }
   spawn(it: NewThing): Thing {
     if (!this.begun) return this.add(it);
@@ -1393,6 +1513,7 @@ export class Game implements World {
   }
   /** Each picture, for whoever draws. */
   frame(seconds: number) {
+    for (const it of this.ghosts.values()) it.see(this.clockNow);
     for (const e of this.ears) if (e.event === 'frame') this.heardBy(() => (e.hear as (s: number) => void)(seconds));
   }
   /** Runs what somebody wrote. What breaks in it is told, and holds nothing back here. */
@@ -1547,6 +1668,9 @@ export class Game implements World {
           this.live.add(it);
         }
         break;
+      case 'sea':
+        this.tideIs(value);
+        break;
       case 's':
         if (value === undefined) {
           this.waiting = this.waiting.filter((w) => w.file.id !== id);
@@ -1695,6 +1819,8 @@ export class Game implements World {
     if (what === 'set' && typeof a === 'string') who.set(a.slice(0, 40), b === null ? undefined : (b as Value));
     else if (what === 'add' && typeof a === 'string') who.add(a.slice(0, 40), n(b, 1));
     else if (what === 'put' && isPlace(a)) who.put(a, b === null ? undefined : n(b, 0));
+    else if (what === 'carry' && isPlace(a)) who.carry(a, Math.min(20, Math.max(0.1, n(b, 1.2))), Math.min(60, Math.max(0, n(given[2], 1.5))));
+    else if (what === 'lift') who.lifted();
     else if (what === 'push' && isPlace(a)) who.push(a.map((v) => Math.min(80, Math.max(-80, v))) as V3);
     else if (what === 'hold' && typeof a === 'string') who.hold(a);
     else if (what === 'drop') who.drop();
@@ -1705,7 +1831,73 @@ export class Game implements World {
     else if (what === 'look' && typeof a === 'string') who.look = readLook(a, who.look);
   }
 
-  /** Friends came, or are gone. */
+  /**
+   * The file of the world is another one, because somebody is making it now. What is the same goes on as it was, what is not
+   * takes its new place, and everybody stays where they are. The Studio says it to the phones on its table; a game that is
+   * played never hears of it.
+   */
+  async become(next: WorldFile): Promise<void> {
+    for (const id of new Set(next.things.map((t) => t.piece))) {
+      if (this.pieces[id] || !id.startsWith('my.')) continue;
+      const piece = await this.modelOf(`${id.slice(3)}.glb`).catch(() => null);
+      if (piece) this.pieces[id] = { ...piece, id };
+    }
+    const was = this.file;
+    const alike = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+    this.file = next;
+    this.landIs(was.land, next.land);
+
+    // Those of the file, and those that the code of the game put beside them: these keep their place after the others.
+    const ours = this.numbered.slice(0, was.things.length).filter((it): it is Item => !!it && !it.gone);
+    const added = this.numbered.slice(was.things.length);
+    const before = this.numbered.map((it) => it?.id);
+    this.waiting = this.waiting.filter((w) => w.number >= was.things.length).map((w) => ({ ...w, number: w.number - was.things.length + next.things.length }));
+    this.numbered.length = 0;
+    const known = new Map(ours.map((it) => [it.id, it]));
+    const wanted = new Map(next.things.map((t) => [t.id, t]));
+    for (const it of ours)
+      if (!alike(it.file, wanted.get(it.id))) {
+        known.delete(it.id);
+        this.lose(it);
+        this.items.splice(this.items.indexOf(it), 1);
+      }
+    next.things.forEach((t, i) => {
+      const it = known.get(t.id);
+      if (it) this.numbered[(it.number = i)] = it;
+      else this.place(t, i);
+    });
+    // What is laid has its number from its place, and keeps it.
+    added.forEach((it, i) => it && (this.numbered[it.laid ? it.number : (it.number = next.things.length + i)] = it));
+    // What was taken for good is known by its number: when the numbers are others, all of it is there again.
+    if (this.numbered.some((it, i) => before[i] !== undefined && before[i] !== it?.id)) this.renew();
+    if (!alike(was.sky, next.sky)) this.skyIs({ ...next.sky });
+    this.points_();
+  }
+  private landIs(was: Land | null, is: Land | null) {
+    const { physics } = this;
+    if (!was && !is) return;
+    const shaped = !!was && !!is && was.side === is.side && was.cells === is.cells && was.water === is.water && was.beyond === is.beyond;
+    if (shaped && was.heights.every((h, i) => h === is.heights[i]) && was.paint.every((k, i) => k === is.paint[i])) {
+      this.file = { ...this.file, land: was };
+      return;
+    }
+    if (shaped) {
+      was.heights.set(is.heights);
+      was.paint.set(is.paint);
+      this.file = { ...this.file, land: was };
+      resurface(was, [0, 0, was.cells, was.cells]);
+    } else this.land = is && surface(is);
+    if (this.earth >= 0) physics.drop(this.earth);
+    this.earth = this.land ? physics.land(this.land.side, this.land.cells, this.land.heights) : -1;
+    // Whoever has the ground over them now stands on it.
+    const w = this.me.walker;
+    if (w && this.land) {
+      const high = heightOf(this.land, w.at.x, w.at.z);
+      if (w.at.y < high) w.put({ x: w.at.x, y: high + 0.02, z: w.at.z });
+    }
+    this.face.land(shaped);
+  }
+
   joins(room: Room) {
     this.shared.join(room);
     // Each one has a place of their own to begin at.
@@ -1731,7 +1923,7 @@ const SEATS = ['seat', 'left', 'right', 'middle'];
 const DOWN = { x: 0, y: -1, z: 0 };
 const STRAIGHT = { x: 0, y: 0, z: 0, w: 1 };
 const STILL: Wish = { x: 0, z: 0, jump: false };
-const STILL_CAMERA: Camera = { follow() {}, side() {}, above() {}, first() {}, still() {}, path: () => Promise.resolve(), shake() {} };
+const STILL_CAMERA: Camera = { follow() {}, side() {}, above() {}, first() {}, still() {}, path: () => Promise.resolve(), shake() {}, wet() {}, look() {} };
 const ACTS: Record<string, Both> = {
   ride: { pt: 'Entrar', en: 'Get in' },
   leave: { pt: 'Sair', en: 'Get out' },
@@ -1740,10 +1932,11 @@ const ACTS: Record<string, Both> = {
   press: { pt: 'Tocar', en: 'Press' },
   throw: { pt: 'Atirar', en: 'Throw' },
   talk: { pt: 'Falar', en: 'Talk' },
+  help: { pt: 'Dar a mão', en: 'Give a hand' },
 };
 const MOVES = new Set<Move>(['wave', 'cheer', 'dance', 'clap', 'point', 'laugh', 'cry', 'bow', 'sleep', 'throw', 'kick', 'push']);
 const MOODS = new Set<Mood>(['calm', 'happy', 'shout', 'sad', 'wow']);
-const PUFFS = new Set<Puff>(['dust', 'splash', 'sparkle', 'confetti', 'smoke', 'leaves', 'ring', 'hit', 'petals', 'bubbles']);
+const PUFFS = new Set<Puff>(['dust', 'splash', 'sparkle', 'confetti', 'smoke', 'leaves', 'ring', 'hit', 'petals', 'bubbles', 'birds']);
 
 const num = (v: unknown) => (typeof v === 'number' && isFinite(v) ? v : 0);
 const isPlace = (v: unknown): v is V3 => Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number' && Math.abs(n) < 1e4);

@@ -198,7 +198,7 @@ varying vec3 vAt;
 ${SKY}${OUT}${LIGHT}
 uniform vec3 lit,dim;
 uniform float uTime;
-float heap(vec2 p){vec4 a=texture(uNoise,p*.0021+uTime*.00035),b=texture(uNoise,p*.0083-uTime*.0005),d=texture(uNoise,p*.031+uTime*.0009);return a.r*.62+b.b*.2+b.a*.16+d.r*.09;}
+float heap(vec2 p){vec4 a=texture(uNoise,p*.0021+uTime*.00035),b=texture(uNoise,p*.0083-uTime*.0005),d=texture(uNoise,p*.031+uTime*.0009);return a.r*.62+b.r*.22+b.a*.14+d.r*.09;}
 void main(){
   vec2 p=vAt.xz;
   float far=length(p-cameraPosition.xz);
