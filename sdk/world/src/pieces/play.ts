@@ -6,6 +6,7 @@ import {
   abs,
   atan2,
   ball,
+  blade,
   circle,
   cos,
   curve,
@@ -19,6 +20,7 @@ import {
   line3,
   max,
   min,
+  mist,
   mix,
   number,
   oneOf,
@@ -174,6 +176,25 @@ export const PLAY: Piece[] = [
     for (const z of [-0.35, 0.35]) c.add(hoop(0.585, 0.045, c.n(22, 11), c.n(6, 4)).tip(90).at(0, -3.9, z), { color: KIT.sun });
     c.post(0.1, 3.4, [0, -3.4, 0]);
     c.solid.push({ kind: 'post', r: 0.62, high: 2.2, at: [0, -3.9, -1.1], tilt: [90, 0] });
+  }),
+  piece('play', 'swing', ['Baloiço', 'Swing'], 'baloiço balouço tábua cipó pendurado balança swing plank vine hanging', [3, 4.35, 1.75], { color: 'wood', stands: false, options: { high: number(['Altura', 'Height'], 2, 10, 4, 0.5) }, does: { swing: { angle: 24, in: 3.4, around: 'x' } } }, (c, w) => {
+    // It hangs from where it is put, on two vines that were tied under a plank.
+    const h = w.high as number;
+    for (const k of [-1, 0, 1]) c.add(slab(2.9, 0.13, 0.52, 0.045, [c.n(3, 1), 1, 1]).lean(c.between(-0.8, 0.8)).at(c.between(-0.04, 0.04), -h - 0.07, k * 0.55), dyed(k * 0.02));
+    for (const x of [-1.12, 1.12]) {
+      c.add(slab(0.16, 0.12, 1.7, 0.04).at(x, -h - 0.19, 0), wood(-0.05));
+      for (const z of [-0.78, 0.78]) {
+        const top: V3 = [x * 0.32, 0, 0];
+        c.add(tube(curve<V3>([top, [x * 0.7, -h * 0.5, z * 0.4 + c.between(-0.05, 0.05)], [x, -h + 0.1, z], [x, -h - 0.22, z]], c.n(9, 4)), 0.045, c.n(6, 4)), { color: tone(KIT.olive, -0.06) });
+        if (c.detail) for (let k = 0; k < 3; k++) c.add(blade(0.3, 0.13, 0.5, { steps: 2, fold: 0.3 }).turn(k * 130 + x * 40).at(x * (0.45 + k * 0.2), -h * (0.28 + k * 0.24), z * (0.25 + k * 0.25)), { color: KIT.leaf, sway: 0.2 }, 'leaf');
+      }
+    }
+    c.add(ball([0.42, 0.16, 0.16], c.n(3, 1)), wood(0.02));
+    c.box([2.9, 0.16, 1.66], [0, -h - 0.08, 0], { round: 0.04 });
+  }),
+  piece('play', 'gust', ['Rajada', 'Gust'], 'rajada vento sopro névoa empurra corrente gust wind blow mist push', [4, 3.2, 4], { does: { push: { by: [0, 0, 7] } } }, (c) => {
+    // Air that is seen: mist that goes by. It is felt in all of its room, and touched nowhere.
+    for (let k = 0; k < c.n(7, 4); k++) c.add(mist([c.between(-1.5, 1.5), 0.6 + (k / 7) * 1.9, c.between(-1.5, 1.5)], c.between(2, 3.2)), { color: KIT.snow, open: 1 }, 'falls');
   }),
   piece('play', 'roller', ['Rolo', 'Roller'], 'rolo tronco roda cilindro roller log spin', [5.2, 1.5, 1.5], { color: 'sun', stands: false, does: { spin: { in: 5, around: 'x' } } }, (c) => {
     const n = c.n(24, 12);

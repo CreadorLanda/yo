@@ -1,0 +1,30 @@
+{
+  "format": "zwo.world",
+  "version": 1,
+  "name": "Rajadas",
+  "sky": { "look": "noon", "clouds": 0.4, "haze": 0.2, "wind": 0.3 },
+  "starts": [{ "at": [0, 0.1, -1.5], "turn": 0 }],
+  "things": [
+    { "id": "de", "piece": "island.small", "at": [0, 0, -2.4], "turn": 262, "size": 1.25, "tags": ["guia"] },
+    { "id": "para", "piece": "island.small", "at": [0, 8, 24.4], "turn": 280, "size": 1.25, "tags": ["guia"] },
+    { "id": "v1", "piece": "island.small", "at": [0.48, 0.72, 2.4], "turn": 145, "size": 0.85, "tags": ["via", "atalho"] },
+    { "id": "v2", "piece": "island.small", "at": [2.92, 1.44, 4.35], "turn": 102, "size": 0.95, "tags": ["via"] },
+    { "id": "v3", "piece": "island.small", "at": [4.09, 2.16, 6.3], "turn": 295, "size": 0.85, "tags": ["via"] },
+    { "id": "v4", "piece": "island.small", "at": [2.55, 2.88, 8.25], "turn": 226, "size": 0.85, "tags": ["via"] },
+    { "id": "v5", "piece": "island.small", "at": [0.21, 3.6, 10.2], "turn": 79, "size": 0.95, "tags": ["via"] },
+    { "id": "v6", "piece": "island.small", "at": [-0.04, 4.32, 12.15], "turn": 134, "size": 0.85, "tags": ["via"] },
+    { "id": "v7", "piece": "island.small", "at": [2.11, 5.04, 14.1], "turn": 63, "size": 0.85, "tags": ["via"] },
+    { "id": "v8", "piece": "island.small", "at": [4.01, 5.76, 16.05], "turn": 327, "size": 0.95, "tags": ["via"] },
+    { "id": "v9", "piece": "island.small", "at": [3.29, 6.48, 18], "turn": 337, "size": 0.85, "tags": ["via"] },
+    { "id": "v10", "piece": "island.small", "at": [0.85, 7.2, 19.95], "turn": 180, "size": 0.85, "tags": ["via"] },
+    { "id": "s1", "piece": "gust", "at": [2.92, 1.44, 4.35], "does": { "push": { "by": [5, 0, 0]}, "blink": { "on": 1.4, "off": 1.8, "late": 0}} },
+    { "id": "s2", "piece": "gust", "at": [0.21, 3.6, 10.2], "does": { "push": { "by": [5, 0, 0]}, "blink": { "on": 1.4, "off": 1.8, "late": 0.9}} },
+    { "id": "s3", "piece": "gust", "at": [4.01, 5.76, 16.05], "does": { "push": { "by": [5, 0, 0]}, "blink": { "on": 1.4, "off": 1.8, "late": 1.8}} },
+    { "id": "a1", "piece": "gust", "at": [-2.8, 0.4, 5.3], "tags": ["atalho"], "size": [0.7, 2.3, 0.7], "does": { "push": { "by": [0, 9, 0]}} },
+    { "id": "a2", "piece": "island.small", "at": [-2.8, 6.6, 8.6], "turn": 81, "size": 0.55, "tags": ["atalho"] },
+    { "id": "a3", "piece": "island.small", "at": [-2.57, 7, 12.47], "turn": 262, "size": 0.55, "tags": ["atalho"] },
+    { "id": "a4", "piece": "island.small", "at": [-2.99, 7.3, 16.33], "turn": 20, "size": 0.55, "tags": ["atalho"] },
+    { "id": "a5", "piece": "island.small", "at": [-2.87, 7.6, 20.2], "turn": 190, "size": 0.55, "tags": ["atalho"] },
+    { "id": "luz0", "piece": "lantern", "at": [0.46, 4.32, 12.55], "size": 0.8 }
+  ]
+}

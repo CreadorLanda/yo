@@ -27,6 +27,8 @@ const HOW: Record<string, Stands> = {
   // They turn around their middle, or around what they hang from.
   hammer: { on: 'air', lift: 4.8 },
   roller: { on: 'air', lift: 0.45 },
+  swing: { on: 'air', lift: 4.6 },
+  gust: { on: 'floor', lift: 0 },
   'wheel.big': { on: 'air', lift: 4 },
   ring: { on: 'air', lift: 1.9 },
   bunting: { on: 'air', lift: 3.4 },

@@ -342,6 +342,9 @@ export class Walker {
     const far = front ? hypot(front.x - at.x, front.z - at.z) + 0.16 : r + 0.22 * size;
     const top = physics.ray({ x: at.x - nx * far, y: at.y + HANDS.high * size, z: at.z - nz * far }, DOWN, (HANDS.high - HANDS.low) * size, SOLID & ~LOOSE, this.body);
     if (!top || top.ny < FLAT || around.feel(top.body)?.bounce) return;
+    // What flies by is not caught: a swing is, and a hammer is not.
+    const goes = around.gone(top.body, top);
+    if (goes && hypot(goes.x - top.x, goes.y - top.y, goes.z - top.z) > 3.4 * STEP) return;
     // Nobody hangs where there is no room to get up.
     const middle = { x: top.x - nx * 0.12, y: top.y + ((PACE.high + PACE.step) * size) / 2 + 0.03, z: top.z - nz * 0.12 };
     if (physics.near(middle, r, this.half, 0, LAND | STILL, this.body).some((m) => m.far < -0.01)) return;

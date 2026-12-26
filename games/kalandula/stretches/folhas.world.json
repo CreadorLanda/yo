@@ -1,0 +1,27 @@
+{
+  "format": "zwo.world",
+  "version": 1,
+  "name": "Folhas",
+  "sky": { "look": "noon", "clouds": 0.4, "haze": 0.2, "wind": 0.3 },
+  "starts": [{ "at": [0, 0.1, -1.5], "turn": 0 }],
+  "things": [
+    { "id": "de", "piece": "island.small", "at": [0, 0, -2.4], "turn": 262, "size": 1.25, "tags": ["guia"] },
+    { "id": "para", "piece": "island.small", "at": [0, 8, 24.4], "turn": 280, "size": 1.25, "tags": ["guia"] },
+    { "id": "v1", "piece": "pad.leaf", "at": [0.48, 0.37, 2.4], "tags": ["via", "atalho"], "size": 0.9, "turn": 0, "does": { "crumble": { "after": 1, "back": 2.5}} },
+    { "id": "v2", "piece": "pad.leaf", "at": [2.92, 1.09, 4.35], "tags": ["via"], "size": 0.9, "turn": 40, "does": { "crumble": { "after": 1, "back": 2.5}} },
+    { "id": "v3", "piece": "island.small", "at": [4.09, 2.16, 6.3], "turn": 295, "size": 0.8, "tags": ["via"] },
+    { "id": "v4", "piece": "pad.leaf", "at": [2.55, 2.53, 8.25], "tags": ["via"], "size": 0.9, "turn": 120, "does": { "crumble": { "after": 1, "back": 2.5}} },
+    { "id": "v5", "piece": "pad.leaf", "at": [0.21, 3.25, 10.2], "tags": ["via"], "size": 0.9, "turn": 160, "does": { "crumble": { "after": 1, "back": 2.5}} },
+    { "id": "v6", "piece": "island.small", "at": [-0.04, 4.32, 12.15], "turn": 134, "size": 0.8, "tags": ["via"] },
+    { "id": "v7", "piece": "pad.leaf", "at": [2.11, 4.69, 14.1], "tags": ["via"], "size": 0.9, "turn": 240, "does": { "crumble": { "after": 1, "back": 2.5}} },
+    { "id": "v8", "piece": "pad.leaf", "at": [4.01, 5.41, 16.05], "tags": ["via"], "size": 0.9, "turn": 280, "does": { "crumble": { "after": 1, "back": 2.5}} },
+    { "id": "v9", "piece": "island.small", "at": [3.29, 6.48, 18], "turn": 337, "size": 0.8, "tags": ["via"] },
+    { "id": "v10", "piece": "pad.leaf", "at": [0.85, 6.85, 19.95], "tags": ["via"], "size": 0.9, "turn": 360, "does": { "crumble": { "after": 1, "back": 2.5}} },
+    { "id": "a1", "piece": "pad.leaf", "at": [-2.8, 1.6, 5.6], "turn": 318, "size": 0.75, "tags": ["atalho"], "color": "olive", "does": { "crumble": { "after": 0.45, "back": 2.5}} },
+    { "id": "a2", "piece": "pad.leaf", "at": [-2.57, 2.95, 9.25], "turn": 130, "size": 0.75, "tags": ["atalho"], "color": "olive", "does": { "crumble": { "after": 0.45, "back": 2.5}} },
+    { "id": "a3", "piece": "pad.leaf", "at": [-2.99, 4.3, 12.9], "turn": 239, "size": 0.75, "tags": ["atalho"], "color": "olive", "does": { "crumble": { "after": 0.45, "back": 2.5}} },
+    { "id": "a4", "piece": "pad.leaf", "at": [-2.87, 5.65, 16.55], "turn": 40, "size": 0.75, "tags": ["atalho"], "color": "olive", "does": { "crumble": { "after": 0.45, "back": 2.5}} },
+    { "id": "a5", "piece": "pad.leaf", "at": [-2.55, 6.95, 20.2], "turn": 221, "size": 0.75, "tags": ["atalho"], "color": "olive", "does": { "crumble": { "after": 0.45, "back": 2.5}} },
+    { "id": "luz0", "piece": "lantern", "at": [0.46, 4.32, 12.55], "size": 0.8 }
+  ]
+}
