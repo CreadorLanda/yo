@@ -5,7 +5,7 @@ import { readWorld } from './format.ts';
 import type { Game } from './game.ts';
 import { lookFor, readLook, writeLook } from './look.ts';
 import type { Piece } from './piece.ts';
-import { ready } from './ready.ts';
+import { fileOf, ready } from './ready.ts';
 
 /**
  * Opens a world: the ground, the light, the things of the file and the person of this phone in it, who walks, runs and jumps
@@ -66,7 +66,7 @@ export async function open(file: unknown, how: OpenHow = {}): Promise<World> {
 
 /** On the table of the Studio, somebody may still be making this world: what they change in its file comes here (sdk/cli/studio/within.ts). */
 function follow(file: unknown, game: Game) {
-  const from = typeof file === 'object' && file !== null ? (file as Record<symbol, unknown>)[Symbol.for('zwo.file')] : undefined;
+  const from = fileOf(file);
   const hear = (globalThis as { zwoWorld?: (file: unknown, ear: (next: unknown) => void) => void }).zwoWorld;
   if (from && hear) hear(from, (next) => void game.become(readWorld(next, game.pieces).world));
 }

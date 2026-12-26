@@ -137,12 +137,12 @@ export interface RoomEvents {
   join(player: Player): void;
   /** Somebody left for good. */
   leave(player: Player): void;
-  /** Somebody's network fell, or they are back: look at `player.away`. */
+  /** Somebody's network fell or their phone is showing something else, or they are back: look at `player.away`. */
   away(player: Player): void;
   /** Somebody sat down, or got up to watch. */
   seat(player: Player): void;
-  /** There is another host. */
-  host(player: Player): void;
+  /** There is another host. `null` while nobody is sitting. */
+  host(player: Player | null): void;
   /** Somebody sent this with `room.send`. It comes from another phone: look at it before you use it. */
   message(from: Player, data: unknown): void;
   /** Something of the room changed, by anybody, you included. */
@@ -257,7 +257,10 @@ export interface Zwo {
   };
   /** The boards that `zwo-game.json` lists. */
   readonly leaderboard: {
-    /** Sends a result. Answers with the best of this person and their place, or `null` when it was not kept. */
+    /**
+     * Sends a result. Answers with the best of this person and their place, or `null` when it was not kept. `board` may be
+     * left out when there is only one.
+     */
     submit(result: { score: number; board?: string }): Promise<{ best: number; rank?: number } | null>;
     /** The first ones of a board, best first. `scope`: this chat (as it is without one), friends, or everybody. */
     top(which?: { board?: string; scope?: 'chat' | 'friends' | 'all'; limit?: number }): Promise<Score[]>;

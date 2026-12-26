@@ -41,6 +41,10 @@ Studio, `zwo check` and the game use the same function.
   "land": { "side": 160, "cells": 128, "heights": "<base64>", "paint": "<base64>", "water": 0, "beyond": "sea" },
   "sky": { "look": "theme", "clouds": 0.4, "haze": 0.3, "wind": 0.35 },
   "starts": [{ "at": [0, 0, 12], "turn": 180 }],
+  "rules": {
+    "wins": { "who": "most", "of": "moedas" },
+    "round": { "lasts": 90 }
+  },
   "things": [
     { "id": "k3f", "piece": "tree.baobab", "at": [14, 0, -6], "turn": 40, "size": 1.2 },
     { "id": "p01", "piece": "pad.round", "at": [4, 2, 0], "color": "main", "does": { "move": { "by": [0, 4, 0], "in": 3 } } },
@@ -58,6 +62,7 @@ Studio, `zwo check` and the game use the same function.
 - `sky.look`: `theme` (the light of the person's theme: a warm afternoon in light ones, a night
   with a moon in dark ones), `morning`, `noon`, `sunset`, `night`, `storm`, `dream`.
 - `starts`: where people appear, up to 16. Without any, on the ground in the middle.
+- `rules`: how it is played: who wins, how long a round lasts, lives, teams (4.1). Without it people are there as long as they like.
 - `things`: up to 4,000. `id` is up to 12 of `a-z0-9`, one for each. `piece` is one of the kit (3) or
   of the game (`my.<name>`). `turn` is around `y`; `tilt: [x, z]` is for the rest. `size` is a number or
   `[x, y, z]`, 0.1 to 20. `color`: 2.2. `name` is one for the code to find it by, and `tags` are up to 8.
@@ -154,6 +159,42 @@ A piece has its own to begin with (a ladder is climbed, a trampoline throws), an
 | `rides` | `{ speed: 14, seats: 4, kind: "car"\|"boat"\|"kite" }` |
 | `sound` | `{ file: "mar.mp3", near: 12 }` |
 
+### 4.1 The rules of the game
+
+`rules` in the world file says how it is played, with no code, in sentences like those of `does`: `true` is the usual measures.
+
+| | |
+|---|---|
+| `wins` | `{ who: "first" }`: who gets to a `finish` first |
+| | `{ who: "most", of: "moedas" }`: who has more of what things give; `"fewest"`, who has less |
+| | `{ who: "last" }`: the last one standing. Who falls is out, but if `lives` says otherwise |
+| | `{ who: "longest" }`: who goes longest without falling |
+| | `{ who: "nobody" }`: there are rounds, and nobody wins |
+| `round` | `{ lasts: 120, count: 3, least: 1, rest: 7 }`: two minutes, after three, two, one; it takes one person to begin, and the next one comes 7 s after the end. `lasts: 0` goes on until it is decided, which is the usual with `last` and `nobody` |
+| `lives` | `{ n: 3 }`: who falls or is hurt loses one, and with none left is out until the next round. They are the value `vidas`, so a `heart` gives one more |
+| `back` | `{ to: "check" }`: who falls comes back at the last `check` they reached; `"start"`, always where they began |
+| `teams` | `{ colors: ["coral", "sea"] }`: two teams, as even as can be, each one dressed in its colour. What its people have counts together. `main` and `pop` cannot be used, because each phone has its own |
+| `podium` | `{}`: at the end the first three go up on it. It is there whenever somebody wins, and `false` takes it away |
+
+One sentence is enough. With `"rules": { "wins": { "who": "first" } }` and a `finish` in the world there is a race: everybody goes
+to the starts, there is a count and nobody runs before it ends, the clock is seen, coins are there again and doors are shut in each
+round, the winner is said, there is a podium, and another one begins. Two who have as much share the place.
+
+Who comes in the middle plays at once, but in `last`, `longest` and with `lives`, where they would have an advantage: there they
+watch until the next round. When everybody is out, or everybody has arrived, the round is over before its time.
+
+In code it is the same thing. `world.rounds()` is the round that the file made, and `world.rounds({ wins: …, round: … })`
+makes the same out of a script, with the same words. It is heard, and more is done on top:
+
+```ts
+const round = world.rounds();
+round.on('start', () => world.message({ pt: 'A maré sobe', en: 'The tide rises' }));
+round.on('end', (places) => places[0]?.play('dance'));
+```
+
+`{ least, count, lasts, rest, by, order }` by themselves are a round that does only the counting: it waits for the script to
+`gather`, to say who `arrive`d, and to call `world.podium`.
+
 ---
 
 ## 5. In code
@@ -192,7 +233,7 @@ The whole of it is in the types (`sdk/world/src/api.ts`), with a line about each
 - **What happens**: `on` with `join`, `leave`, `touch`, `enter`, `exit`, `take`, `press`, `finish`, `check`, `land`, `out`, `back`, `say`, and
   `value` (something that `world.set` changed) and `frame`. Which things it is about is a name, a tag or a piece.
 - **Things**: `find`, `all`, and of each one `put`, `go`, `hide`, `show`, `color`, `does`, `push`, `shake`, `open`, `set`, `get`, `drop`.
-- **Time**: `each`, `after`, `wait`, `time`, `rounds`, `podium`. A round goes through `waiting`, `counting`, `playing` and `over`; one phone
+- **Time**: `each`, `after`, `wait`, `time`, `rounds` (4.1), `podium`. A round goes through `waiting`, `counting`, `playing` and `over`; one phone
   leads it, and if that one leaves another goes on from there.
 - **Words**: `title`, `message`, `count`, `clock`, `points`, `places`, `arrow`. For all, or for one with `to`.
 - **More**: `bot`, `button`, `phrases`, `sound`, `music`, `puff`, `sky`, `model`, `height`, `ground`, `camera`, and three.js itself in `scene`,

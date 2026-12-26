@@ -1,6 +1,6 @@
 import nacl from 'tweetnacl';
 
-import { bytesToB64url, utf8Decode, utf8Encode } from '@/data/crypto/encoding';
+import { b64urlToBytes, bytesToB64url, utf8Decode, utf8Encode } from '@/data/crypto/encoding';
 
 /**
  * What the phones at a table say to each other, sealed with the key of the
@@ -13,7 +13,13 @@ import { bytesToB64url, utf8Decode, utf8Encode } from '@/data/crypto/encoding';
  *
  *   1 | which key, 4 | nonce, 24 | box of: what it is, 1 | session, 6 | number, 6 | part, 2 | of, 2 | text
  */
-export type TableKey = { kid: string; key: Uint8Array };
+export type TableKey = {
+  /** Made from the two below, so that nobody can pass a key on as newer than it is. */
+  kid: string;
+  key: Uint8Array;
+  /** The version that the table had when it was made. A new one is made when somebody leaves for good. */
+  gen: number;
+};
 
 /** What is inside: something of the room (room.ts), or how somebody is shown to the game. */
 export type Inside = 'room' | 'card';
@@ -32,7 +38,7 @@ const PARTS_MOST = 96;
 const LATE = 512;
 const SESSIONS_MOST = 64;
 
-const named = (key: Uint8Array): Uint8Array => nacl.hash(join(utf8Encode('zwo.game.kid\n'), key)).slice(0, KID);
+const named = (key: Uint8Array, gen: number): Uint8Array => nacl.hash(join(utf8Encode(`zwo.game.kid\n${gen}\n`), key)).slice(0, KID);
 
 function join(...parts: Uint8Array[]): Uint8Array {
   const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
@@ -45,10 +51,11 @@ function join(...parts: Uint8Array[]): Uint8Array {
 }
 
 /** Null when it is no key. */
-export const keyFrom = (key: Uint8Array): TableKey | null => (key.length === nacl.secretbox.keyLength ? { kid: bytesToB64url(named(key)), key } : null);
-export const makeKey = (random = nacl.randomBytes): TableKey => keyFrom(random(nacl.secretbox.keyLength))!;
+export const keyFrom = (key: Uint8Array, gen: number): TableKey | null =>
+  key.length === nacl.secretbox.keyLength && Number.isSafeInteger(gen) && gen >= 0 ? { kid: bytesToB64url(named(key, gen)), key, gen } : null;
+export const makeKey = (gen: number, random = nacl.randomBytes): TableKey => keyFrom(random(nacl.secretbox.keyLength), gen)!;
 /** In a live everybody who watches sees the moves, and anybody may make this. */
-export const openKey = (table: string): TableKey => keyFrom(nacl.hash(utf8Encode(`zwo.game.live\n${table}`)).slice(0, nacl.secretbox.keyLength))!;
+export const openKey = (table: string): TableKey => keyFrom(nacl.hash(utf8Encode(`zwo.game.live\n${table}`)).slice(0, nacl.secretbox.keyLength), 0)!;
 
 /** The key of one phone at one table. */
 const keyOf = (table: string, who: string, key: Uint8Array): Uint8Array =>
@@ -61,7 +68,7 @@ export function sealer({ table, who, random = nacl.randomBytes }: { table: strin
   return {
     /** In as many packets as it takes, to be sent in this order. */
     seal({ kid, key }: TableKey, inside: Inside, text: string): Uint8Array[] {
-      if (last?.kid !== kid) last = { kid, front: join(new Uint8Array([VERSION]), named(key)), key: keyOf(table, who, key) };
+      if (last?.kid !== kid) last = { kid, front: join(new Uint8Array([VERSION]), b64urlToBytes(kid)), key: keyOf(table, who, key) };
       const bytes = utf8Encode(text);
       const of = Math.max(1, Math.ceil(bytes.length / PART_MOST));
       return Array.from({ length: of }, (_, i) => {

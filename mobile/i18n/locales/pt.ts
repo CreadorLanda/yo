@@ -1537,6 +1537,7 @@ export default {
     block_body_host: 'Sai desta mesa agora, e não volta a entrar nas tuas.',
     sealed: 'As jogadas vão cifradas de um telemóvel para o outro.',
     sealed_voice: 'As jogadas vão cifradas de um telemóvel para o outro. A voz é cifrada só até ao servidor.',
+    live_open: 'Numa live, as jogadas são públicas.',
     says_play: 'A jogar: {{names}}',
     says_watch: 'A ver: {{names}}',
     says_gone: 'Sem rede: {{names}}',

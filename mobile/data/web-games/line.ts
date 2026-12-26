@@ -29,12 +29,14 @@ export type LineEars = {
   went: (who: string) => void;
   heard: (who: string, topic: Topic, bytes: Uint8Array) => void;
   /** It will not be back. `elsewhere`: this person opened the same table on another phone. */
-  lost: (why: 'removed' | 'elsewhere') => void;
+  lost: (why: 'removed' | 'lost' | 'elsewhere') => void;
 };
 
 export type Line = {
   /** `fast`: it may be lost, and is not to wait. */
   send: (topic: Topic, bytes: Uint8Array, how?: { to?: readonly string[]; fast?: boolean }) => void;
+  /** False when the server let this phone in as somebody who only watches, which a seat that came a moment later does not change. */
+  maySend: () => boolean;
   /** Out and in again: the others take this phone for one that has just come. */
   again: () => void;
   close: () => void;
@@ -99,6 +101,8 @@ export function ownLine(table: string, ears: LineEars): Line {
   let tries = 0;
   let open = false;
   let closed = false;
+  /** Somebody took this person out, as far as the wire knows. */
+  let removed = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const fell = () => {
@@ -111,7 +115,7 @@ export function ownLine(table: string, ears: LineEars): Line {
     was?.on.stop();
     void was?.room.disconnect();
   };
-  const lost = (why: 'removed' | 'elsewhere') => {
+  const lost = (why: Parameters<LineEars['lost']>[0]) => {
     if (closed) return;
     close();
     ears.lost(why);
@@ -144,20 +148,22 @@ export function ownLine(table: string, ears: LineEars): Line {
         .on(RoomEvent.Disconnected, (why) => {
           if (!ours()) return;
           fell();
+          removed = why === DisconnectReason.PARTICIPANT_REMOVED;
           if (why === DisconnectReason.DUPLICATE_IDENTITY) lost('elsewhere');
           else later();
         });
       await room.connect(wire.url, wire.token, { autoSubscribe: false });
       if (!ours()) return;
       tries = 0;
+      removed = false;
       on.look();
       open = true;
       ears.open();
     } catch (e) {
       if (!ours()) return;
       fell();
-      // The table is over, or this person is no longer at it.
-      if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429) lost('removed');
+      // This person is no longer at the table. When nobody took them out, the seat was not kept while they had no network.
+      if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429) lost(removed ? 'removed' : 'lost');
       else later();
     }
   };
@@ -180,6 +186,7 @@ export function ownLine(table: string, ears: LineEars): Line {
 
   return {
     send: (...what) => at?.on.send(...what),
+    maySend: () => at?.room.localParticipant.permissions?.canPublishData !== false,
     again: () => {
       if (closed) return;
       fell();
@@ -203,6 +210,7 @@ export function sharedLine(room: Room, ears: LineEars): Line {
   const first = setTimeout(() => room.state === 'connected' && back(), 0);
   return {
     send: on.send,
+    maySend: () => true,
     // Whoever watches is in the call for more than the game. They are given what they lack when they next fall.
     again: () => {},
     close: () => {
