@@ -389,7 +389,8 @@ export const getRanking = (game: GameId, scope: RankScope) =>
 export const openTable = (body: { game: GameId; access: TableAccess; chat_id?: string }) =>
   api.post<PlayTable>('/api/play/tables', body);
 export const getTable = (id: string) => api.get<PlayTable>(table(id));
-export const getTableCard = (id: string) => api.get<PlayCard>(`${table(id)}/card`);
+/** Of any table, also one of a game that runs in a page. */
+export const getTableCard = (id: string) => api.get<PlayCard | WebTableCard>(`${table(id)}/card?web=1`);
 export const patchTable = (id: string, patch: { game?: GameId; access?: TableAccess; options?: TableOptions; seats?: string[] }) =>
   api.patch<void>(table(id), patch);
 export const joinTable = (id: string) =>

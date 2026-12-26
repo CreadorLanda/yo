@@ -25,6 +25,8 @@ export type GameBridge = {
   chatId: string;
   /** What the chat is called: a game says who a play goes to. */
   title: string;
+  avatar?: string;
+  group: boolean;
   players: GamePlayer[];
   payloads: GameMessagePayload[];
   chat: GameChatMessage[];
