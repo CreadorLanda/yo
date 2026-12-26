@@ -398,11 +398,11 @@ export class WorldRounds implements Rounds {
     if (!won.length) return { big: pt ? 'Acabou o tempo' : 'Time is up', small: pt ? 'Ninguém chegou' : 'Nobody arrived' };
     if (now.w !== undefined) {
       const own = this.teamOf(me.id) === now.w;
-      return { big: own ? (pt ? 'A tua equipa ganhou' : 'Your team won') : pt ? `Ganhou a equipa ${this.teamName(now.w)}` : `Team ${this.teamName(now.w)} won`, small: this.score(this.teams(this.how.by ?? '')?.map((t) => t.n).sort((a, b) => (this.how.order === 'less' ? a - b : b - a))) };
+      return { big: own ? (pt ? 'A sua equipa ganhou' : 'Your team won') : pt ? `Ganhou a equipa ${this.teamName(now.w)}` : `Team ${this.teamName(now.w)} won`, small: this.score(this.teams(this.how.by ?? '')?.map((t) => t.n).sort((a, b) => (this.how.order === 'less' ? a - b : b - a))) };
     }
-    if (all.length === 1 && won[0] === me) return { big: pt ? 'Conseguiste' : 'You did it', small: this.score([countOf(me.get(this.how.by ?? ''))]) };
+    if (all.length === 1 && won[0] === me) return { big: pt ? 'Conseguiu' : 'You did it', small: this.score([countOf(me.get(this.how.by ?? ''))]) };
     if (won.length > 1) return { big: pt ? 'Empate' : 'A tie', small: won.slice(0, 4).map((p) => p.name).join(pt ? ' e ' : ' and ') };
-    return { big: won[0] === me ? (pt ? 'Ganhaste' : 'You won') : pt ? `${won[0].name} ganhou` : `${won[0].name} won`, small: mine > 1 ? (pt ? `Ficaste em ${placeOf(mine, pt)}` : `You came ${placeOf(mine, pt)}`) : '' };
+    return { big: won[0] === me ? (pt ? 'Vitória' : 'You won') : pt ? `${won[0].name} ganhou` : `${won[0].name} won`, small: mine > 1 ? (pt ? `Ficou em ${placeOf(mine, pt)}` : `You came ${placeOf(mine, pt)}`) : '' };
   }
   /** With how much. */
   private score(all: number[] | undefined): string {
@@ -455,7 +455,7 @@ export class WorldRounds implements Rounds {
       this.corner();
       if (this.strict && !game.shared.watching && !it.p?.includes(game.me.id)) {
         game.me.out();
-        game.face.message(game.words({ pt: 'Entras na próxima ronda', en: 'You are in the next round' }), 4);
+        game.face.message(game.words({ pt: 'Entra na próxima ronda', en: 'You are in the next round' }), 4);
       }
     } else if (it.s === 'over') {
       const how = this.verdict();

@@ -12,7 +12,7 @@ const FRESH = 8000;
 const sit = () => circle.sit(chat.me?.name || t({ pt: 'Alguém', en: 'Somebody' }));
 /** As the chat knows them. What was written on sitting down is for whoever is not there any more: a phone may write any name. */
 const realName = (seat: Seat | undefined) => chat.members.find((m) => m.id === seat?.id)?.name || seat?.name;
-const nameOf = (s: Circle, id: string | undefined) => (id === chat.me?.id ? t({ pt: 'tu', en: 'you' }) : (realName(seatOf(s, id)) ?? t({ pt: 'alguém', en: 'somebody' })));
+const nameOf = (s: Circle, id: string | undefined) => (id === chat.me?.id ? t({ pt: 'si', en: 'you' }) : (realName(seatOf(s, id)) ?? t({ pt: 'alguém', en: 'somebody' })));
 
 function Bottle() {
   return (
@@ -110,7 +110,7 @@ function Own() {
   };
   return (
     <View style={{ gap: 16 }}>
-      <Input value={words} onChange={setWords} max={OWN_MOST} lines={3} autoFocus label={t({ pt: 'O que queres perguntar ou pedir', en: 'What you want to ask' })} />
+      <Input value={words} onChange={setWords} max={OWN_MOST} lines={3} autoFocus label={t({ pt: 'O que quer perguntar ou pedir', en: 'What you want to ask' })} />
       <Button kind="main" label={t({ pt: 'Pôr na mesa', en: 'Put it on the table' })} disabled={!words.trim()} onPress={send} />
     </View>
   );
@@ -142,7 +142,7 @@ function Now({ s, landed }: { s: Circle; landed: boolean }) {
     return (
       <View style={{ gap: 12 }}>
         <Text align="center" color="textSecondary">
-          {full ? t({ pt: 'A roda está cheia. Podes ficar a ver.', en: 'The circle is full. You can watch.' }) : t({ pt: 'Senta-te para a garrafa te poder escolher.', en: 'Sit down so that the bottle can pick you.' })}
+          {full ? t({ pt: 'A roda está cheia. Pode ficar a ver.', en: 'The circle is full. You can watch.' }) : t({ pt: 'Sente-se para entrar no sorteio.', en: 'Sit down so that the bottle can pick you.' })}
         </Text>
         {full ? null : <Button kind="main" label={t({ pt: 'Sentar-me', en: 'Sit down' })} onPress={sit} />}
       </View>
@@ -156,8 +156,8 @@ function Now({ s, landed }: { s: Circle; landed: boolean }) {
           <Row style={{ justify: 'center' }}>
             <Text align="center" color="textSecondary">
               {r.end === 'done'
-                ? t({ pt: r.who === me ? 'Cumpriste' : `${nameOf(s, r.who)} cumpriu`, en: r.who === me ? 'You did it' : `${nameOf(s, r.who)} did it` })
-                : t({ pt: r.who === me ? 'Passaste desta vez' : `${nameOf(s, r.who)} passou`, en: r.who === me ? 'You passed' : `${nameOf(s, r.who)} passed` })}
+                ? t({ pt: r.who === me ? 'Cumpriu' : `${nameOf(s, r.who)} cumpriu`, en: r.who === me ? 'You did it' : `${nameOf(s, r.who)} did it` })
+                : t({ pt: r.who === me ? 'Passou desta vez' : `${nameOf(s, r.who)} passou`, en: r.who === me ? 'You passed' : `${nameOf(s, r.who)} passed` })}
             </Text>
             {r.end === 'done' && (r.who !== me || r.claps.length) ? (
               <Button kind="quiet" icon="hand-left" label={r.claps.length ? String(r.claps.length) : t({ pt: 'Palmas', en: 'Clap' })} disabled={r.who === me || r.claps.includes(me ?? '')} onPress={() => circle.clap()} />
@@ -183,7 +183,7 @@ function Now({ s, landed }: { s: Circle; landed: boolean }) {
     if (r.who !== me) return <Text align="center" kind="heading">{t({ pt: `Calhou a ${nameOf(s, r.who)}`, en: `It is ${nameOf(s, r.who)}` })}</Text>;
     return (
       <View style={{ gap: 12 }}>
-        <Text align="center" kind="heading">{t({ pt: 'Calhou-te a ti', en: 'It is you' })}</Text>
+        <Text align="center" kind="heading">{t({ pt: 'Calhou a si', en: 'It is you' })}</Text>
         <Row style={{ gap: 12 }}>
           <Pick choice="truth" />
           <Pick choice="dare" />
@@ -255,7 +255,7 @@ async function begin({ chat: into }: { chat: Chat }) {
 }
 
 messages.defineType('circle', {
-  words: () => ({ pt: 'Abri uma roda de Verdade ou Consequência. Anda daí.', en: 'I opened a circle of Truth or Dare. Come along.' }),
+  words: () => ({ pt: 'Abri uma roda de Verdade ou Consequência. Quem entra?', en: 'I opened a circle of Truth or Dare. Who is in?' }),
   render: () => <Invitation />,
 });
 
@@ -276,7 +276,7 @@ function Invitation() {
       ) : null}
       <Text kind="caption">
         {r && isOpen(s)
-          ? t({ pt: r.who === chat.me?.id ? 'Calhou-te a ti' : `Calhou a ${nameOf(s, r.who)}`, en: `It is ${nameOf(s, r.who)}` })
+          ? t({ pt: r.who === chat.me?.id ? 'Calhou a si' : `Calhou a ${nameOf(s, r.who)}`, en: `It is ${nameOf(s, r.who)}` })
           : s.seats.length < 2 ? t({ pt: 'À espera de mais gente', en: 'Waiting for more people' }) : t({ pt: `${s.seats.length} na roda`, en: `${s.seats.length} in the circle` })}
       </Text>
       <Button

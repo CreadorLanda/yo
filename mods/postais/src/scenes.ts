@@ -4,10 +4,10 @@ import type { Context2D } from '@zwosocial/mod/game';
 export type Card = 'festa' | 'flor' | 'barco' | 'papagaio' | 'noite';
 export const CARDS: readonly { id: Card; name: { pt: string; en: string }; words: { pt: string; en: string } }[] = [
   { id: 'festa', name: { pt: 'Festa', en: 'Party' }, words: { pt: 'Parabéns!', en: 'Congratulations!' } },
-  { id: 'flor', name: { pt: 'Flor', en: 'Flower' }, words: { pt: 'Obrigado', en: 'Thank you' } },
-  { id: 'barco', name: { pt: 'Barco', en: 'Boat' }, words: { pt: 'Tenho saudades tuas', en: 'I miss you' } },
+  { id: 'flor', name: { pt: 'Flor', en: 'Flower' }, words: { pt: 'Agradeço muito', en: 'Thank you' } },
+  { id: 'barco', name: { pt: 'Barco', en: 'Boat' }, words: { pt: 'Quantas saudades', en: 'I miss you' } },
   { id: 'papagaio', name: { pt: 'Papagaio', en: 'Kite' }, words: { pt: 'Boa sorte', en: 'Good luck' } },
-  { id: 'noite', name: { pt: 'Noite', en: 'Night' }, words: { pt: 'Dorme bem', en: 'Sleep well' } },
+  { id: 'noite', name: { pt: 'Noite', en: 'Night' }, words: { pt: 'Boa noite', en: 'Sleep well' } },
 ];
 
 /** Every card is drawn on a page of this size, whatever room there is. */
