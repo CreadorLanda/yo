@@ -18,6 +18,18 @@
 - `modules/qr-scanner` lê um código com a câmara, no telemóvel e sem nenhum serviço: o leitor da Apple no iPhone, e CameraX com ZXing core (Apache-2.0) no Android. No browser, e sempre como saída, escreve-se o código.
 - O que se abre a partir de um computador, ou pela equipa para rever, fica por cima do que está instalado só em memória (`Installed.over`), guarda à parte o que escreve e vai-se com a página.
 
+## Filtros
+
+O que é um filtro, e o que o desenha, está em [creators.md](../../tech/creators.md), secção 9. Na app:
+
+- `data/lens/wardrobe.ts` conhece todos os filtros deste telemóvel: os que se fizeram nele, os nossos (`data/lens/house.ts`) e os da galeria. `ready(id)` deixa um pronto a desenhar.
+- O que alguém escolheu é um `Wear` (`data/lens/look.ts`): o filtro, onde estão os controlos, e uma semente. Vai com a foto ou com o vídeo, e escreve-se no ficheiro uma só vez, ao enviar (`data/lens/bake.ts`). O que a câmara filmou já o tem. Quando não se consegue escrever, não se envia nada: uma foto sem o filtro com que foi vista seria outra foto.
+- `components/lens/lens-strip.tsx` é a fila de filtros em todo o lado, `LensPhoto`, `LensStill` e `LensVideo` mostram o que fazem, e `LensCamera` é a única câmara da app.
+- Numa chamada ou num direto o filtro está em `data/lens/on-air.ts`, e `TrackLens` põe-no na câmara ao lado da sala, porque ambos continuam quando se sai da página.
+- Da primeira vez em cada versão da app, o módulo desenha uma imagem pequena e olha para ela antes de lhe ser entregue a câmara. Onde isso falha, a câmara é a simples, e os filtros são só para fotos.
+- `app/filter/[id].tsx` faz um com o dedo. `data/lens/develop.ts` tem as contas duas vezes, para a placa e para a tabela que se guarda, e um teste garante que dizem o mesmo.
+- No browser há filtros na câmara, nas fotos e nos diretos, e não nos vídeos.
+
 ## Chamadas
 
 Uma chamada sobrevive ao seu ecrã. `data/active-call.ts` é a chamada, `components/call/call-runner.tsx` corre-a a partir do layout raiz (sala, sessão de áudio, keep-alive e as regras de ninguém atender e de todos saírem), e o ecrã da chamada e a barra verde são duas vistas dela. O ecrã chega à sala através do `RoomContext.Provider`.

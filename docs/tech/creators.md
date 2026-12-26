@@ -906,8 +906,8 @@ a chat by day and by night.
   "format": "zwo.filter", "version": 1,
   "steps": [
     { "matrix": [1,0,0,0,0, 0,1,0,0,0, 0,0,1,0,0, 0,0,0,1,0] },
-    { "lut": "lut.png" },
-    { "shader": "grain.sksl", "images": { "paper": "paper.webp" }, "with": { "amount": "$strength" } },
+    { "lut": "lut.png", "with": { "amount": "$strength" } },
+    { "shader": "grain.sksl", "images": { "paper": "paper.webp" }, "with": { "much": 0.4 } },
     { "picture": "frame.webp", "fit": "cover", "blend": "over" }
   ],
   "controls": [{ "id": "strength", "name": { "pt": "Força", "en": "Strength" }, "min": 0, "max": 1, "start": 0.8 }],
@@ -915,11 +915,95 @@ a chat by day and by night.
 }
 ```
 
-One file for the three places: the photo, the video and the live. The steps run in
-order on the graphics card, through Skia, so the same shader gives the same picture
-in all of them and in the Studio. Every shader has `size`, `time`, `seed` and
-`touch`. A filter that takes too long for a frame is switched off, and the camera
-goes on without it.
+One file for the photo, the video, the live and the call. The steps run in order on the
+graphics card, through Skia, each on what the one before it left, so the same recipe
+gives the same picture on every phone, in a browser and in the Studio.
+
+### 9.1 The steps
+
+| Step | What it does | What it may say |
+|---|---|---|
+| `matrix` | 20 numbers, 4 rows of 5: how much of red, green, blue and alpha each colour is made of, and what is added to it, from 0 to 1. None above 255 | `with.amount` |
+| `lut` | a table of colours. 512 by 512, or a strip of N squares of N, N from 16 to 45 (1024 by 32 is N = 32). Red goes across a square, green down, and blue from one square to the next. PNG or WebP without loss: a JPEG loses colours | `with.amount` |
+| `shader` | a program in SkSL, in a file of its own | `with`, `images`, `linear` |
+| `picture` | a picture laid over | `fit`: `cover` (default), `contain`, `fill`. `blend`: `over` (default), `multiply`, `screen`, `overlay`, `darken`, `lighten`, `add`. `with.amount` |
+
+`amount` is how much of the step there is over what came before it, from 0 to 1. A value in
+`with` is a number, a list of up to 4, or `"$id"`: wherever the person has that control.
+
+`thumbnail` is the picture that the gallery shows the filter by. Without one it is the first
+of `screens`.
+
+### 9.2 What a shader is given
+
+`half4 main(float2 at)` gives the colour of the point `at`. A shader declares what it uses of these:
+
+| | |
+|---|---|
+| `uniform shader image` | the picture so far. `image.eval(at)` |
+| `uniform float2 size` | of the picture, in points |
+| `uniform float time` | seconds since it began, back to 0 after 3600. In a photo it is always 0 |
+| `uniform float seed` | from 0 to 1, another one for each photo and video, and the same for all of it |
+| `uniform float2 touch` | where a finger is, from 0 to 1, and -1 while there is none |
+| `uniform shader <name>` | each picture of `images`. It repeats on all sides |
+| `uniform float2 <name>Size` | how many points that picture has |
+| `uniform float`, `float2`, `float3`, `float4` | each value of `with`, by its name |
+
+- **Coordinates** are points of the picture, from the top left. A photo has ten times the points
+  of the viewfinder, so whatever is measured is measured against `size`.
+- **Colours** are sRGB, from 0 to 1, premultiplied by their alpha. With `"linear": true` in the
+  step, the shader gets and gives light as it is, and what is around it is converted.
+- Pictures of `images` are read as they are, with no smaller copies of them: a shader that looks
+  at one from far sees it shimmer.
+- Names are letters, digits and `_`, without two `_` together, and none of those above.
+
+### 9.3 The limits
+
+| | |
+|---|---|
+| Steps | 8 |
+| Controls | 8, with a name in both languages |
+| Pictures of one shader | 4, up to 2048 points on a side |
+| Text of a shader | 16 KB |
+| Values in `with` | 16 |
+| Looks at a picture, for each point | 64, in all the steps together. Loops count as often as they run |
+| Loops | `for`, with an end that is a number |
+
+`zwo check` and the Studio compile each shader, and say what is wrong with its line
+(`filter.shader`), what asks too much (`filter.slow`, an error above 4000 and a warning above
+1200, where 1 is about one operation on each point), and what is given and never used
+(`filter.unused`). The server has no graphics card: it holds the shape and the sizes, and leaves
+the shaders to whoever reviews. The app compiles them again before it draws one.
+
+### 9.4 When a phone cannot keep up
+
+The app measures what each frame takes on the card. Over 45 frames above 16 ms (12 ms in a live
+or a call), it works on a smaller picture: three quarters, and then half. If that is not enough it
+takes the filter off, says so, and the camera, the video or the call goes on without it. A phone
+that gets hot goes to the smaller picture by itself. The Studio does the same and says the same.
+
+A filter of somebody else that closes the app twice is not tried again until its next version.
+
+### 9.5 Made on the phone
+
+"Criar", in the row of filters: a photo, ten sliders and a curve. What comes out is a package like
+any other: a table of 1024 by 32 as `look.png`, and `edges.sksl` and `grain.sksl` (with `grain.png`)
+when they were used. It is sent as section 4.3 says, as `filtro.<handle>.<name>`.
+
+### 9.6 What draws it
+
+- **Phones**: `mobile/modules/zwo-lens`. C++ over Skia (`cpp/`), on OpenGL ES 3 on Android and on
+  Metal on iPhones. Frames go from the camera or the decoder to the card, and from there to the
+  screen and to the encoder, and never through the processor. On Android its core is compiled into
+  `librnskia.so`, by a patch of React Native Skia: that library hides the symbols of the Skia in it,
+  and a second Skia would weigh 3 to 5 MB for each kind of processor. Ours adds about 0.1 MB, compressed.
+- **Browsers and the Studio**: `mobile/data/lens/run-web.ts`, over CanvasKit, which comes only when
+  a filter is first asked for (2.9 MB).
+- **Stills in JavaScript**: `mobile/data/lens/painter.ts`, over React Native Skia. It is also what a
+  phone has left when the module cannot start there: filters on photos, and none on what moves.
+- All three draw the same program, that `mobile/data/lens/program.ts` makes of a recipe.
+  `mobile/modules/zwo-lens/tests/same.ts` draws every one of ours in the three and compares them,
+  point by point: no colour may be further than 2 in 255.
 
 ---
 

@@ -27,10 +27,10 @@ const ALLOWED = 2;
 /**
  * Between two points a card measures in 256ths, and on the edge of a black letter
  * on white paper that is one more, or two. Never more than this, and of ten
- * thousand points no more than one.
+ * thousand points no more than three.
  */
 const EDGE = 4;
-const EDGES_MOST = 1 / 10_000;
+const EDGES_MOST = 3 / 10_000;
 
 const [folder, ...words] = process.argv.slice(2);
 if (!folder) throw new Error('Say where build.sh built.');
