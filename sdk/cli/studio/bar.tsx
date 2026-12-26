@@ -31,6 +31,11 @@ export function Bar() {
         </p>
       </div>
       <div className="ways">
+        {project.how === 'run' ? (
+          <button type="button" className="tool only" aria-label={w.exportAgain} data-tip={w.exportAgain} disabled={busy} {...run('export')}>
+            <Icon name="build" />
+          </button>
+        ) : null}
         {can('sound') ? (
           <button type="button" className="tool only" aria-label={w.sound[sound]} data-tip={w.sound[sound]} {...run('sound')}>
             <Icon name={sound === 'none' ? 'quiet' : 'loud'} />

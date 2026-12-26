@@ -10,6 +10,7 @@ export const en: Words = {
   onPhone: 'On my phone',
   send: 'Send',
   sound: { one: 'Sound of one phone', all: 'Sound of all', none: 'No sound' },
+  exportAgain: 'Export again',
   studio: 'The Studio',
 
   ways: {

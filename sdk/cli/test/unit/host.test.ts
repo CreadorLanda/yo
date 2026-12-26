@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from 'bun:test';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -100,5 +100,32 @@ describe('the pages of the phones', () => {
     expect((await piece(`bytes=${whole.length - 3}-`)).text).toBe(whole.slice(-3));
     expect((await piece('bytes=999999999-')).status).toBe(416);
     expect((await piece('bytes=a-b')).status).toBe(200);
+  });
+});
+
+describe('a game that an engine exports', () => {
+  test('is exported by its own command, and says what went wrong with it', async () => {
+    const made = mkdtempSync(path.join(tmpdir(), 'zwo-run-'));
+    mkdirSync(path.join(made, 'zwo'));
+    writeFileSync(path.join(made, 'zwo.config.json'), '{ "run": "node make.mjs", "out": "build", "public": "zwo" }');
+    writeFileSync(path.join(made, 'zwo/zwo-game.json'), '{ "format": "zwo.game", "version": 1, "id": "ao.exemplo.motor", "release": "1.0.0", "name": "Motor", "entry": "index.html" }');
+    writeFileSync(path.join(made, 'make.mjs'), "import { mkdirSync, writeFileSync } from 'node:fs';\nmkdirSync('build', { recursive: true });\nwriteFileSync('build/index.html', '<!doctype html><canvas></canvas>');\n");
+    const it = await Studio.open({ project: openProject(made, '/', w), lang: 'en', w, clean: true, still: true });
+    try {
+      expect(it.host.state.round).toBeNull();
+      expect(await Promise.all([it.export(), it.export()])).toEqual([true, true]);
+      expect(it.host.state).toMatchObject({ busy: false, problems: [], round: { entry: 'index.html', files: 2 } });
+      writeFileSync(path.join(made, 'make.mjs'), "console.error('There is no engine here');\nprocess.exit(3);\n");
+      expect(await it.export()).toBe(false);
+      expect(it.host.state.problems).toEqual([{ level: 'error', text: 'This ended with an error: node make.mjs', notes: ['There is no engine here'] }]);
+      // Something else is saved, and it is still so.
+      await it.turn();
+      expect(it.host.state.problems).toHaveLength(1);
+      // The phones go on with the one that there was.
+      expect(it.host.state.round).toBeTruthy();
+    } finally {
+      await it.close();
+      rmSync(made, { recursive: true, force: true });
+    }
   });
 });

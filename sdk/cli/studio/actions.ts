@@ -1,4 +1,5 @@
 import type { IconName } from './drawn.ts';
+import { ask, host } from './host.ts';
 import { DEVICE_IDS } from './phones/devices.ts';
 import { NET_IDS } from './phones/net.ts';
 import { change, phones, setCount, those, toggle } from './phones/all.ts';
@@ -77,6 +78,7 @@ export const ACTIONS: readonly Action[] = [
   { id: 'ring', name: (w) => w.ring, icon: 'call', keys: 'C', here: () => can('ring'), run: ring },
   { id: 'leave', name: (w) => `${w.leave} / ${w.enter.toLowerCase()}`, icon: 'exit', keys: 'X', here: () => can('leave'), run: leaveOrEnter },
   { id: 'watch', name: (w) => w.watch, icon: 'eye', keys: 'W', here: () => can('watch'), run: watchOrPlay },
+  { id: 'export', name: (w) => w.exportAgain, icon: 'build', keys: 'B', here: () => host.get().project.how === 'run', run: () => void ask('export') },
   { id: 'reload', name: (w) => w.reload, icon: 'refresh', keys: 'G', here: () => can('reload'), run: () => those().forEach((p) => p.again()) },
   { id: 'sound', name: (w) => w.sound[ui.get().sound], icon: 'loud', keys: 'V', here: () => can('sound'), run: () => ui.set(({ sound }) => ({ sound: next<Sound>(['one', 'all', 'none'], sound) })) },
   { id: 'find', name: (w) => w.design.find, icon: 'dropper', keys: 'I', here: () => hasTab('colours'), run: find },

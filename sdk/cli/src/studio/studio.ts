@@ -11,6 +11,7 @@ import type { Lang, Words } from '../lang.ts';
 import { libraryOf, Maps } from '../maps.ts';
 import { configFolder, DIST, versionOf } from '../places.ts';
 import { CONFIG_FILE, kindOf, openProject, type Project } from '../project.ts';
+import type { Problem } from '../types.ts';
 import { watchTree, type Ear } from '../watch.ts';
 import { Host, type Actions } from './host.ts';
 import { fetchFor, modOf } from './mods.ts';
@@ -122,6 +123,8 @@ export class Studio {
     // It listens before it looks, so that nothing saved in between is missed.
     if (!o.still) await it.watch();
     await it.turn();
+    // An engine that never exported has nothing to show yet, and nobody has to type what the project already says.
+    if (it.project.run && !it.built && !o.clean) void it.export();
     return it;
   }
 
@@ -179,7 +182,7 @@ export class Studio {
           for (const old of [...this.maps.keys()].slice(0, -MAPS_KEPT)) this.maps.delete(old);
         }
       }
-      this.host.patch({ round, problems, busy: false, manifest: built.manifest ?? state.manifest, project: this.described() });
+      this.host.patch({ round, problems: this.failed ? [this.failed, ...problems] : problems, busy: false, manifest: built.manifest ?? state.manifest, project: this.described() });
       this.listenOutside(built.outside);
       for (const ear of this.ears) ear(built, wrong ? null : round);
       if (built.files.size) void this.check(built, round);
@@ -213,7 +216,7 @@ export class Studio {
 
   private watch(): Promise<void> {
     const { root, how, out } = this.project;
-    this.watching = watchTree(root, { quiet: QUIET[how], skip: how === 'build' ? [out] : [], changed: () => void this.turn() });
+    this.watching = watchTree(root, { quiet: QUIET[how], skip: how === 'build' ? [out] : [], changed: () => void (this.exporting ?? this.turn()) });
     return this.watching.ready;
   }
   /** Files of other folders that went in, as in a repository with several packages. */
@@ -226,19 +229,49 @@ export class Studio {
     this.outside = { key, ears: folders.map((dir) => watchTree(dir, { quiet: QUIET.build, changed: () => void this.turn() })) };
   }
 
-  /** Runs what exports the game, as its author would type it, and says what it says. */
+  /** Runs what exports the game, as its author would type it, and says what it says. One at a time. */
   export(): Promise<boolean> {
-    const { run, root } = this.project;
-    if (!run) return Promise.resolve(false);
-    return new Promise((done) => {
-      const child = spawn(run, { cwd: root, shell: true, stdio: ['ignore', 'pipe', 'pipe'] });
-      const say = (wrong: boolean) => (part: Buffer) => this.host.say({ type: 'ran', text: part.toString('utf8').trimEnd(), wrong });
-      child.stdout.on('data', say(false));
-      child.stderr.on('data', say(true));
-      child.on('error', () => done(false));
-      child.on('exit', (code) => done(code === 0));
+    if (this.exporting) return this.exporting;
+    const now = this.exports();
+    this.exporting = now;
+    return now.finally(() => {
+      if (this.exporting === now) this.exporting = null;
     });
   }
+  private exporting: Promise<boolean> | null = null;
+  /** Stays until an export works, whatever else is saved meanwhile. */
+  private failed: Problem | null = null;
+  private async exports(): Promise<boolean> {
+    const { run, root } = this.project;
+    if (!run) return false;
+    this.failed = null;
+    this.host.patch({ busy: true, problems: [] });
+    const said: string[] = [];
+    const code = await new Promise<number>((done) => {
+      const child = spawn(run, { cwd: root, shell: true, stdio: ['ignore', 'pipe', 'pipe'] });
+      const say = (wrong: boolean) => (part: Buffer) => {
+        const text = part.toString('utf8').trimEnd();
+        said.push(...text.split('\n'));
+        this.host.say({ type: 'ran', text, wrong });
+      };
+      child.stdout.on('data', say(false));
+      child.stderr.on('data', say(true));
+      child.on('error', () => done(-1));
+      child.on('close', (it) => done(it ?? -1));
+      this.stopExport = () => child.kill();
+    });
+    this.stopExport = null;
+    // From here on what is saved is heard again.
+    this.exporting = null;
+    if (code) {
+      this.failed = { level: 'error', text: this.o.w.studio.exportFailed(run), notes: [said.filter((l) => l.trim()).slice(-3).join('\n')].filter(Boolean) };
+      this.host.patch({ busy: false, problems: [this.failed] });
+      return false;
+    }
+    await this.turn();
+    return true;
+  }
+  private stopExport: (() => void) | null = null;
 
   private keptIn(): string {
     return path.join(configFolder(), 'projects', `${createHash('sha256').update(this.project.root).digest('hex').slice(0, 24)}.json`);
@@ -266,6 +299,7 @@ export class Studio {
   }
 
   async close(): Promise<void> {
+    this.stopExport?.();
     await this.ways?.close();
     this.watching?.close();
     this.outside.ears.forEach((ear) => ear.close());

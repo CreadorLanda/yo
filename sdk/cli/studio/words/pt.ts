@@ -9,6 +9,7 @@ export const pt = {
   onPhone: 'No meu telemóvel',
   send: 'Enviar',
   sound: { one: 'Som de um telemóvel', all: 'Som de todos', none: 'Sem som' },
+  exportAgain: 'Exportar de novo',
   studio: 'O Studio',
 
   // The two ways out: a real phone, and the gallery.
