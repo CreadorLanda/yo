@@ -3,7 +3,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DIST } from './places.ts';
 import type { Project } from './project.ts';
-import { hangsIn, worldsIn } from './studio/worlds.ts';
+import { codeIn, worldsIn } from './studio/worlds.ts';
 import type { Finding } from './types.ts';
 import type * as Kit from './world/agent.ts';
 
@@ -16,8 +16,9 @@ export async function lookAtWorlds(project: Project, how: { walk?: boolean } = {
   const all = worldsIn(project);
   if (!all.length) return [];
   const { lookAt } = await theKit();
-  const hands = hangsIn(project);
+  const code = codeIn(project);
+  const hands = /\bhands\s*:\s*true\b/.test(code);
   const found = [];
-  for (const { file } of all) found.push(...(await lookAt(readFileSync(path.join(project.root, file), 'utf8'), file, { hands, ...how })));
+  for (const { file } of all) found.push(...(await lookAt(readFileSync(path.join(project.root, file), 'utf8'), file, { hands, code, ...how })));
   return found;
 }

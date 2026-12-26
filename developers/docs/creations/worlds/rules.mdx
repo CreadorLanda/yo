@@ -56,16 +56,18 @@ world.on('press', 'drum', (who, drum) => {
 world.points('beats', { words: { en: 'beats', pt: 'batidas' } });
 ```
 
+Points with names of your own need words in both languages. Without a script they go in the world file: `"words": { "beats": { "pt": "batidas", "en": "beats" } }`. Coins, gems, stars, keys and lives have theirs already.
+
 Because the code listens to `press`, a button to press it shows up beside the thumb of whoever comes near. Everybody sees the dance and hears the drum. You wrote nothing about phones or networks, and there is nothing to write.
 
 ## What can happen
 
 | | It is when somebody |
 |---|---|
-| `touch` | touches it, or steps on it |
+| `touch` | walks or jumps into it, through it or onto it: any piece feels it, once each time |
 | `take` | takes it: a coin, a star, a key |
 | `press` | presses the button beside it |
-| `enter`, `exit` | goes into a place, and out of it |
+| `enter`, `exit` | goes into a place, or into what is seen of a thing with an inside (a ring, an arch, a house), and out of it. A full thing, such as a crate, only has `touch` |
 | `finish`, `check` | gets to the finish, or to a place to come back to |
 | `land` | comes down from a jump |
 | `out`, `back` | is out of the round, and back in it |

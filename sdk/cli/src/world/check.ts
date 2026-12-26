@@ -13,8 +13,8 @@ const PER_RULE = 5;
  * What `zwo check` says of a world: what its reader left out or took as another thing, in the words of the editor, and with
  * `walk` what nobody gets to as well. The server takes a world whatever is in it, so none of this is ever an error.
  */
-export async function lookAt(text: string, file: string, { hands = false, walk = true } = {}): Promise<Finding[]> {
-  const read = readWorld(text, PIECES);
+export async function lookAt(text: string, file: string, { hands = false, walk = true, code }: { hands?: boolean; walk?: boolean; code?: string } = {}): Promise<Finding[]> {
+  const read = readWorld(text, PIECES, { code });
   const out = read.findings.map(({ rule, level, line, message, fix }): Finding => ({ rule: `world.${rule}`, level: level === 'error' ? 'warning' : 'hint', path: file, line, spot: { file, line: line || 1, column: 1 }, message, fix }));
   if (!walk || read.findings.some((f) => f.rule === 'json.broken' || f.rule === 'file.big' || f.rule === 'file.kind')) return out;
   hangs(hands);

@@ -71,23 +71,27 @@ export function writeWorldFile(project: Project, name: unknown, text: unknown, w
 }
 
 const SCRIPT = /\.[cm]?[jt]sx?$/;
-/** Whether the game lets people hang from edges, which one of its scripts says to the kit. Then they get higher than a jump. */
-export function hangsIn({ entry }: Project): boolean {
-  if (!entry) return false;
-  let left = 80;
-  const look = (dir: string, deep: number): boolean => {
+/** The scripts of the game, one after the other. */
+export function codeIn({ entry }: Project): string {
+  if (!entry) return '';
+  const all: string[] = [];
+  const look = (dir: string, deep: number): void => {
     try {
-      return readdirSync(dir, { withFileTypes: true }).some((it) => {
+      for (const it of readdirSync(dir, { withFileTypes: true })) {
         const full = path.join(dir, it.name);
-        if (it.isDirectory()) return deep < 3 && it.name !== 'node_modules' && !it.name.startsWith('.') && look(full, deep + 1);
-        return SCRIPT.test(it.name) && left-- > 0 && /\bhands\s*:\s*true\b/.test(readFileSync(full, 'utf8'));
-      });
+        if (it.isDirectory()) {
+          if (deep < 3 && it.name !== 'node_modules' && !it.name.startsWith('.')) look(full, deep + 1);
+        } else if (SCRIPT.test(it.name) && all.length < 80) all.push(readFileSync(full, 'utf8'));
+      }
     } catch {
-      return false;
+      // A folder that cannot be read says nothing.
     }
   };
-  return look(path.dirname(entry), 0);
+  look(path.dirname(entry), 0);
+  return all.join('\n');
 }
+/** Whether the game lets people hang from edges, which one of its scripts says to the kit. Then they get higher than a jump. */
+export const hangsIn = (project: Project): boolean => /\bhands\s*:\s*true\b/.test(codeIn(project));
 
 const MODEL = /^[a-z][a-z0-9_-]{0,39}\.glb$/;
 /** A model of the creator goes beside the page of the game, where the kit looks for it as `my.<name>`. */

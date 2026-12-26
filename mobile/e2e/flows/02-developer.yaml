@@ -13,6 +13,6 @@ appId: app.yo.messenger
 - scrollUntilVisible: { element: 'I have read it, and I agree', direction: DOWN, timeout: 40000 }
 - tapOn: 'I have read it, and I agree'
 - takeScreenshot: 02-agree
-- tapOn: { text: 'Become a creator', below: 'I have read it, and I agree' }
+- tapOn: { id: 'join' }
 - extendedWaitUntil: { visible: 'Computers.*', timeout: 30000 }
 - takeScreenshot: 02-maker

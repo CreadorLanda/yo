@@ -56,16 +56,18 @@ world.on('press', 'tambor', (who, tambor) => {
 world.points('batidas', { words: { pt: 'batidas', en: 'beats' } });
 ```
 
+Os pontos com um nome teu precisam de palavras nas duas línguas. Sem código, vão no ficheiro do mundo: `"words": { "batidas": { "pt": "batidas", "en": "beats" } }`. Moedas, joias, estrelas, chaves e vidas já têm as suas.
+
 Como o código está à escuta de `press`, aparece um botão ao lado do polegar de quem lá chega perto. Toda a gente vê a dança e ouve o tambor. Não escreveste nada sobre telemóveis nem redes, e não há nada para escrever.
 
 ## O que pode acontecer
 
 | | É quando alguém |
 |---|---|
-| `touch` | lhe toca, ou a pisa |
+| `touch` | anda ou salta contra ela, através dela ou para cima dela: qualquer peça o sente, uma vez de cada vez |
 | `take` | a apanha: uma moeda, uma estrela, uma chave |
 | `press` | carrega no botão ao lado dela |
-| `enter`, `exit` | entra num sítio, e sai dele |
+| `enter`, `exit` | entra num sítio, ou no que se vê de uma peça com interior (uma argola, um arco, uma casa), e sai dele. Uma peça cheia, como uma caixa, só tem `touch` |
 | `finish`, `check` | chega à meta, ou a um lugar a que se volta |
 | `land` | cai de um salto |
 | `out`, `back` | sai da ronda, e volta a ela |

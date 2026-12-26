@@ -80,7 +80,7 @@ function Form({ standing, onDone }: { standing: Standing; onDone: () => void }) 
     }
   };
   return (
-    <PlainScreen title={t('developer.join')} foot={<TableButton tone="main" label={t('developer.join_yes')} disabled={!ready} busy={busy} onPress={() => void join()} />}>
+    <PlainScreen title={t('developer.join')} foot={<TableButton testID="join" tone="main" label={t('developer.join_yes')} disabled={!ready} busy={busy} onPress={() => void join()} />}>
       <TextField label={t('developer.name')} value={name} onChangeText={setName} maxLength={40} autoCapitalize="words" hint={t('developer.name_hint')} />
       <TextField
         label={t('developer.handle')}

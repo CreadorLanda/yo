@@ -45,7 +45,9 @@ export function TableButton({
   busy,
   disabled,
   small,
+  testID,
 }: {
+  testID?: string;
   label: string;
   onPress: () => void;
   tone?: 'main' | 'quiet' | 'call' | 'danger';
@@ -65,6 +67,7 @@ export function TableButton({
   return (
     <Pressable
       onPress={onPress}
+      testID={testID}
       disabled={disabled || busy}
       hitSlop={small ? 6 : 0}
       style={({ pressed }) => [

@@ -109,6 +109,20 @@ zwo test [files]
 zwo test --show   # watch the tests play
 ```
 
+A theme or a filter has tests too, with no phone and in a moment. A filter is drawn as on a phone, and each point has a colour:
+
+```ts
+import { expect, test } from 'zwo/test';
+
+test('the more strength, the more it changes the picture', async ({ filter }) => {
+  const plain = await filter.plain();
+  const [half, all] = [await filter.draw({ strength: 0.5 }), await filter.draw({ strength: 1 })];
+  expect(all.differs(plain)).toBeGreaterThan(half.differs(plain));
+});
+```
+
+A theme gives `theme.light` and `theme.dark`, each with `.colors`, `.chat` and `.contrast(ink, on)`. Tests never go in the package.
+
 ### zwo build {#build}
 
 Writes the package just as it goes to the server.
@@ -315,6 +329,8 @@ What is built before it is sent. A folder with plain HTML and a manifest needs n
 ```json
 { "run": "godot --headless --export-release Zwo build/index.html", "out": "build", "public": "zwo" }
 ```
+
+`run` runs by itself before `check`, `build`, `beta` and `submit`. `--no-run` leaves it out.
 
 ## On a server that builds
 
