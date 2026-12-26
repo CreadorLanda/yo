@@ -17,6 +17,9 @@ import (
 // sealed message, with a few lines of the conversation for them to recognise;
 // the answer is a yes or a no kept here, beside the message, like a poll vote.
 //
+// In a group the answer is its admins' to give: a member asks, any admin
+// authorises or refuses. An admin has nobody to ask, and their app does not.
+//
 // The server does not know what was asked about, and does not enforce the
 // outcome: what was imported is shown only to who imported it, by their phone,
 // which waits for the yes.
@@ -30,6 +33,8 @@ var (
 	// Nobody to ask: a chat with oneself, or one not accepted yet.
 	ErrImportRequestNotAllowed = errors.New("import_request_not_allowed")
 	ErrOwnImportRequest        = errors.New("own_import_request")
+	// In a group, only an admin may answer.
+	ErrImportAnswerAdminsOnly = errors.New("import_answer_admins_only")
 )
 
 // ImportAnswers is what the other people of a chat said of one request.
@@ -92,8 +97,9 @@ func (s *Service) allowImportRequest(ctx context.Context, chat *Chat, status Cha
 	return s.importRequestRateLimit.Allow(ctx, chat.ID, senderID)
 }
 
-// AnswerImportRequest records whether the caller recognises the conversation.
-// Answering again replaces the answer.
+// AnswerImportRequest records whether the caller recognises the conversation,
+// or, in a group, whether an admin authorises it. Answering again replaces the
+// answer.
 func (s *Service) AnswerImportRequest(ctx context.Context, chatID, userID uuid.UUID, msgID int64, ours bool) (*ImportAnswers, error) {
 	if err := s.requireParticipant(ctx, chatID, userID); err != nil {
 		return nil, err
@@ -110,6 +116,13 @@ func (s *Service) AnswerImportRequest(ctx context.Context, chatID, userID uuid.U
 	}
 	if *asker == userID {
 		return nil, ErrOwnImportRequest
+	}
+	group, admin, err := s.repo.GroupAdmin(ctx, chatID, userID)
+	if err != nil {
+		return nil, fmt.Errorf("import answer role: %w", err)
+	}
+	if group && !admin {
+		return nil, ErrImportAnswerAdminsOnly
 	}
 	changed, err := s.repo.SetImportAnswer(ctx, msgID, userID, ours)
 	if err != nil {
@@ -132,13 +145,13 @@ func (s *Service) AnswerImportRequest(ctx context.Context, chatID, userID uuid.U
 			"ours":     a.Ours,
 			"not_ours": a.NotOurs,
 		})
-		s.notifyImportAnswer(ctx, chatID, *asker, userID, msgID, ours)
+		s.notifyImportAnswer(ctx, chatID, *asker, userID, msgID, ours, group)
 	}
 	return a, nil
 }
 
 // notifyImportAnswer tells who asked. Someone with the app open sees it there.
-func (s *Service) notifyImportAnswer(ctx context.Context, chatID, asker, from uuid.UUID, msgID int64, ours bool) {
+func (s *Service) notifyImportAnswer(ctx context.Context, chatID, asker, from uuid.UUID, msgID int64, ours, group bool) {
 	if s.push == nil || (s.hub != nil && s.hub.Online(asker)) {
 		return
 	}
@@ -150,20 +163,28 @@ func (s *Service) notifyImportAnswer(ctx context.Context, chatID, asker, from uu
 	if s.locales != nil {
 		locale = s.locales.UserLocale(ctx, asker)
 	}
-	_ = s.push.NotifyUser(ctx, asker, "messages", name, importAnswerText(ours, locale), map[string]string{
+	_ = s.push.NotifyUser(ctx, asker, "messages", name, importAnswerText(ours, group, locale), map[string]string{
 		"type":       "import.answered",
 		"chat_id":    chatID.String(),
 		"message_id": strconv.FormatInt(msgID, 10),
 	})
 }
 
-func importAnswerText(ours bool, locale string) string {
+func importAnswerText(ours, group bool, locale string) string {
 	pt := strings.HasPrefix(strings.ToLower(strings.TrimSpace(locale)), "pt")
 	switch {
+	case pt && group && ours:
+		return "Autorizou a importação da conversa do WhatsApp"
+	case pt && group:
+		return "Não autorizou a importação da conversa do WhatsApp"
 	case pt && ours:
 		return "Confirmou a conversa importada do WhatsApp"
 	case pt:
 		return "Não reconheceu a conversa importada do WhatsApp"
+	case group && ours:
+		return "Authorised the import of the WhatsApp conversation"
+	case group:
+		return "Did not authorise the import of the WhatsApp conversation"
 	case ours:
 		return "Confirmed the conversation imported from WhatsApp"
 	default:

@@ -44,10 +44,12 @@ export function AskLines({ ask, nameOf, ink }: { ask: ImportAsk; nameOf: (from: 
 
 /**
  * "Is this conversation yours?" (#771), as both sides see it: who was asked
- * can look at a piece of it and answer, who asked sees what was said.
+ * can look at a piece of it and answer, who asked sees what was said. In a
+ * group it asks the admins to authorise it, and everyone else sees where it is.
  */
 export function AskCard({
   ask,
+  group,
   answers,
   mine,
   asker,
@@ -57,12 +59,14 @@ export function AskCard({
   onLongPress,
 }: {
   ask: ImportAsk;
+  group: boolean;
   answers?: AskAnswers;
   mine: boolean;
   /** Who asks, by name. */
   asker: string;
   nameOf: (from: AskLine['from']) => string;
   ink: AskInk;
+  /** Missing for who has no say: a member of a group who is not an admin. */
   onAnswer?: (ours: boolean) => void;
   onLongPress?: () => void;
 }) {
@@ -70,13 +74,17 @@ export function AskCard({
   const [again, setAgain] = useState(false);
   const state = askState(answers);
   const said = answers?.mine;
-  const asking = !mine && !!onAnswer && (said === undefined || again);
+  const g = group ? '_group' : '';
+  // Another admin authorised it: there is nothing left to answer.
+  const settled = group && state === 'yes';
+  const asking = !mine && !!onAnswer && (said === undefined ? !settled : again);
 
-  const status = mine
-    ? { icon: STATE_ICON[state], text: t(`wa_import.ask_state_${state}`) }
-    : said === undefined
-      ? null
-      : { icon: STATE_ICON[said ? 'yes' : 'no'], text: t(said ? 'wa_import.ask_said_yes' : 'wa_import.ask_said_no') };
+  const status =
+    mine || (group && said === undefined)
+      ? { icon: STATE_ICON[state], text: t(`wa_import.ask_state_${state}${g}`) }
+      : said === undefined
+        ? null
+        : { icon: STATE_ICON[said ? 'yes' : 'no'], text: t(`wa_import.ask_said_${said ? 'yes' : 'no'}${g}`) };
 
   const answer = (ours: boolean) => {
     setAgain(false);
@@ -91,7 +99,7 @@ export function AskCard({
         </View>
         <View style={styles.grow}>
           <Text style={[styles.title, { color: ink.text }]}>
-            {t(mine ? 'wa_import.ask_label' : ask.group ? 'wa_import.ask_title_group' : 'wa_import.ask_title')}
+            {t(mine || (group && !onAnswer) ? `wa_import.ask_label${g}` : `wa_import.ask_title${g}`)}
           </Text>
           {mine ? null : <Text style={[styles.hint, { color: ink.soft }]}>{t('wa_import.ask_from', { name: asker })}</Text>}
         </View>
@@ -125,8 +133,8 @@ export function AskCard({
       {asking ? (
         <>
           <View style={styles.buttons}>
-            <Answer label={t(ask.group ? 'wa_import.ask_yes_group' : 'wa_import.ask_yes')} filled ink={ink} onPress={() => answer(true)} />
-            <Answer label={t(ask.group ? 'wa_import.ask_no_group' : 'wa_import.ask_no')} ink={ink} onPress={() => answer(false)} />
+            <Answer label={t(`wa_import.ask_yes${g}`)} filled ink={ink} onPress={() => answer(true)} />
+            <Answer label={t(`wa_import.ask_no${g}`)} ink={ink} onPress={() => answer(false)} />
           </View>
           <Text style={[styles.micro, { color: ink.soft }]}>{t('wa_import.ask_seen_by', { name: asker })}</Text>
         </>
@@ -136,7 +144,7 @@ export function AskCard({
           <Text style={[styles.hint, styles.grow, { color: ink.text }]}>{status.text}</Text>
         </View>
       ) : null}
-      {!mine && !asking && onAnswer ? (
+      {!mine && !asking && onAnswer && said !== undefined ? (
         <Pressable onPress={() => setAgain(true)} accessibilityRole="button" hitSlop={8}>
           <Text style={[styles.hint, styles.strong, { color: ink.accent }]}>{t('wa_import.ask_change')}</Text>
         </Pressable>

@@ -1562,6 +1562,18 @@ func (r *Repository) ImportRequestSender(ctx context.Context, chatID uuid.UUID, 
 	return sender, err
 }
 
+// GroupAdmin tells whether the chat is a group, and whether this participant is
+// one of its admins.
+func (r *Repository) GroupAdmin(ctx context.Context, chatID, userID uuid.UUID) (group, admin bool, err error) {
+	err = r.db.QueryRow(ctx, `
+		SELECT c.type = 'group', COALESCE(cp.role, 'member') = 'admin'
+		FROM chat_participants cp
+		JOIN chats c ON c.id = cp.chat_id
+		WHERE cp.chat_id = $1 AND cp.user_id = $2
+	`, chatID, userID).Scan(&group, &admin)
+	return group, admin, err
+}
+
 // SetImportAnswer tells whether the answer is new or different.
 func (r *Repository) SetImportAnswer(ctx context.Context, msgID int64, userID uuid.UUID, ours bool) (bool, error) {
 	tag, err := r.db.Exec(ctx, `

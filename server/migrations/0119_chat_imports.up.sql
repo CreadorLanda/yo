@@ -38,7 +38,7 @@ CREATE TABLE chat_import_files (
 CREATE INDEX chat_import_files_media ON chat_import_files (media_id);
 
 -- Before an import goes into a chat, the other person is asked whether the
--- conversation is really theirs. The question is a message like any other,
+-- conversation is really theirs, or an admin of the group to authorise it. The question is a message like any other,
 -- sealed with a few lines of the conversation in it; the type is all that is
 -- read here.
 ALTER TABLE messages

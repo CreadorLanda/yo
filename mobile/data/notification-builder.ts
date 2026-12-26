@@ -174,7 +174,8 @@ export async function buildMessageNotice(data: MessagePushData): Promise<Message
   const fun = funNoticeKey(body);
   if (fun) body = t(fun);
   // Somebody asks whether a conversation they imported is ours too (#771).
-  if (parseAsk(body)) body = t('push.import_request');
+  const ask = parseAsk(body);
+  if (ask) body = t(ask.group ? 'push.import_request_group' : 'push.import_request');
   if (body.trim().startsWith('{')) body = movingCaption(body) || t('push.sent_attachment');
   if (!body.trim()) body = t('push.new_message');
 

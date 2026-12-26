@@ -106,10 +106,11 @@ seja perder a conversa.
 - **Só quem importa a vê.** Mais ninguém na conversa recebe as mensagens
   importadas.
 
-Antes de as mensagens importadas aparecerem numa conversa com outras pessoas, é
-perguntado a essas pessoas se a conversa é delas. O pedido é uma mensagem normal,
-cifrada ponta a ponta (`import_request`), com até oito linhas da conversa; os
-nomes que quem importa usa no WhatsApp não vão nele. A resposta, sim ou não, fica
+Antes de as mensagens importadas aparecerem numa conversa a dois, é perguntado à
+outra pessoa se a conversa é dela. Num grupo, é pedida a autorização de um admin;
+um admin que importa não pede a ninguém. O pedido é uma mensagem normal, cifrada
+ponta a ponta (`import_request`), com até oito linhas da conversa, que num grupo
+todos os membros podem ler; os nomes que quem importa usa no WhatsApp não vão nele. A resposta, sim ou não, fica
 no servidor em claro, como um voto de sondagem sem o texto. A regra é cumprida
 pela app de quem importa, e não pelo servidor, que não consegue ler uma importação
 nem, por isso, saber para que serve: uma app modificada poderia mostrar ao seu

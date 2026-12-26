@@ -415,11 +415,13 @@ Uma importação de outra pessoa, tal como uma que não existe, é `404 import_n
 **Perguntar às outras pessoas.** O pedido é uma mensagem do tipo `import_request`,
 enviada com `POST /chats/:id/messages` e cifrada como as outras. Um a cada 3
 segundos e 20 por hora (`429`); `403` na conversa consigo próprio ou numa ainda não
-aceite. No histórico traz `import_answers: {ours, not_ours, mine?}`.
+aceite. No histórico traz `import_answers: {ours, not_ours, mine?}`. Numa conversa a
+dois responde a outra pessoa. Num grupo respondem apenas os admins (os moderadores
+não), e basta um sim; um admin que importa não envia pedido.
 
 | Método | Caminho | Corpo | Resposta |
 |---|---|---|---|
-| PUT | `/chats/:id/messages/:message_id/import-answer` | `{ours: true \| false}` | `{ours, not_ours, mine}`; responder outra vez substitui a resposta. `403` para quem pediu |
+| PUT | `/chats/:id/messages/:message_id/import-answer` | `{ours: true \| false}` | `{ours, not_ours, mine}`; responder outra vez substitui a resposta. `403 own_import_request` para quem pediu, `403 import_answer_admins_only` num grupo para quem não é admin |
 | GET | `/import-requests` | | `{requests: [{chat_id, message_id, ours, not_ours}]}`: os próprios pedidos e o estado de cada um |
 
 Todos na conversa recebem o evento WebSocket `import.answered`

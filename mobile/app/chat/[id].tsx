@@ -3423,9 +3423,12 @@ useEffect(() => {
     applyImportAnswers(msgId, { ours: without.ours + (ours ? 1 : 0), notOurs: without.notOurs + (ours ? 0 : 1), mine: ours });
     answerImportRequest(id, mid, ours)
       .then((a) => applyImportAnswers(msgId, { ours: a.ours, notOurs: a.not_ours, mine: a.mine }))
-      .catch(() => {
+      .catch((err) => {
         applyImportAnswers(msgId, answers);
-        showToast(t('wa_import.ask_failed'), 'error');
+        // No longer an admin, and this phone did not know it yet.
+        const adminsOnly = err instanceof ApiError && err.code === 'import_answer_admins_only';
+        if (adminsOnly) void refreshGroup(id);
+        showToast(t(adminsOnly ? 'wa_import.ask_admins_only' : 'wa_import.ask_failed'), 'error');
       });
   };
 

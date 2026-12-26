@@ -2,11 +2,12 @@ import { ROW_KINDS, type RowKind } from './kinds';
 import type { ImportMeta, ImportPerson, ImportRow } from './pack';
 
 /**
- * Asking the other side whether an imported conversation is theirs (#771).
+ * Asking before an imported conversation goes into a chat (#771).
  *
- * Before what was imported goes into a chat, the people in it get a sealed
- * message with a few lines to recognise it by, and say yes or no. Until the
- * yes, the import stays apart as an archive.
+ * The other side gets a sealed message with a few lines to recognise it by. In
+ * a chat of two, the other person says whether it is theirs. In a group, an
+ * admin authorises it or not; an admin who imports has nobody to ask. Until
+ * the yes, the import stays apart as an archive.
  *
  * What is sent says nothing the asker only keeps on their own phone: the names
  * they gave to people in WhatsApp stay out, and so does the chat's title when
@@ -36,7 +37,7 @@ export type ImportAsk = {
 export type AskAnswers = { ours: number; notOurs: number; mine?: boolean };
 export type AskState = 'waiting' | 'yes' | 'no';
 
-/** One yes is enough, in a group too: somebody who was there recognised it. */
+/** One yes is enough, in a group too: only its admins answer, and any of them may. */
 export const askState = (a: AskAnswers | undefined): AskState => (a && a.ours > 0 ? 'yes' : a && a.notOurs > 0 ? 'no' : 'waiting');
 
 const FROM_START = 3;

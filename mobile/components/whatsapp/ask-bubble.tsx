@@ -1,10 +1,13 @@
+import { useEffect } from 'react';
+
 import { AskCard, type AskInk } from '@/components/whatsapp/ask-card';
 import { useCurrentUser } from '@/data/auth-store';
 import { displayChatName } from '@/data/chat-identity';
 import { useChats } from '@/data/chat-store';
-import { useGroup } from '@/data/group-store';
+import { isGroupAdmin, useGroup } from '@/data/group-store';
+import { settleAsks } from '@/data/imports-store';
 import type { MessageAttachment } from '@/data/mock';
-import type { AskLine } from '@/data/whatsapp/ask';
+import { askState, type AskLine } from '@/data/whatsapp/ask';
 import { t } from '@/i18n';
 
 /** An import request in its chat, with the names the reader knows people by. */
@@ -28,10 +31,19 @@ export function AskBubble({
   const me = useCurrentUser()?.id;
   const { chats } = useChats();
   const { ask, answers } = attachment;
-  const group = useGroup(ask.group ? chatId : undefined);
   const chat = chats.find((c) => c.id === chatId);
-  const other = (chat && !ask.group && displayChatName(chat, '', '')) || senderName || t('wa_import.ask_other');
-  const asker = ask.group ? senderName || t('wa_import.ask_other') : other;
+  // What the chat is, and not what the request says of itself, decides who answers.
+  const inGroup = chat ? chat.type === 'group' : ask.group;
+  const group = useGroup(inGroup ? chatId : undefined);
+  const other = (chat && !inGroup && displayChatName(chat, '', '')) || senderName || t('wa_import.ask_other');
+  const asker = inGroup ? senderName || t('wa_import.ask_other') : other;
+
+  const admin = inGroup && isGroupAdmin(group);
+  // Made an admin while my request waited: it has its answer.
+  const mineToSettle = mine && admin && askState(answers) === 'waiting';
+  useEffect(() => {
+    if (mineToSettle) void settleAsks().catch(() => {});
+  }, [mineToSettle]);
 
   const nameOf = (from: AskLine['from']) => {
     if (from === 'me') return mine ? t('wa_import.ask_you') : asker;
@@ -41,6 +53,16 @@ export function AskBubble({
   };
 
   return (
-    <AskCard ask={ask} answers={answers} mine={mine} asker={asker} nameOf={nameOf} ink={ink} onAnswer={onAnswer} onLongPress={onLongPress} />
+    <AskCard
+      ask={ask}
+      group={inGroup}
+      answers={answers}
+      mine={mine}
+      asker={asker}
+      nameOf={nameOf}
+      ink={ink}
+      onAnswer={inGroup && !admin ? undefined : onAnswer}
+      onLongPress={onLongPress}
+    />
   );
 }

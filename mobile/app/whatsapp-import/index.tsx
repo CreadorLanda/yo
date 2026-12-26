@@ -19,7 +19,7 @@ import { displayChatName } from '@/data/chat-identity';
 import { useChats } from '@/data/chat-store';
 import type { StoredImport } from '@/data/db/imports';
 import { appAlert } from '@/data/dialog-store';
-import { refreshGroup, useGroup } from '@/data/group-store';
+import { isGroupAdmin, refreshGroup, useGroup } from '@/data/group-store';
 import {
   askFor,
   askToMove,
@@ -172,7 +172,10 @@ function Home({ onChoose }: { onChoose: () => void }) {
   const move = async (imp: StoredImport, chatId: string | null) => {
     setMoving(null);
     try {
-      if (!chatId || chats.find((c) => c.id === chatId)?.is_self) return await moveImport(imp.id, chatId);
+      const to = chats.find((c) => c.id === chatId);
+      // An admin of the group decides it here; anybody else asks one.
+      const alone = !chatId || !!to?.is_self || (to?.type === 'group' && isGroupAdmin(await refreshGroup(chatId)));
+      if (alone) return await moveImport(imp.id, chatId);
       const ask = await askFor(imp.id);
       if (ask) setAsking({ imp, chatId, ask });
     } catch {
@@ -192,7 +195,7 @@ function Home({ onChoose }: { onChoose: () => void }) {
     const waiting = ask?.answer === 'waiting';
     appAlert(imp.meta.title, count('messages', imp.meta.count), [
       ...(ask && ask.messageId !== null ? [{ text: t('wa_import.ask_open'), onPress: () => router.push(`/chat/${ask.chatId}?message=${ask.messageId}`) }] : []),
-      ...(ask && !waiting ? [{ text: t('wa_import.ask_again'), onPress: () => void move(imp, ask.chatId) }] : []),
+      ...(ask && !waiting ? [{ text: t(imp.meta.kind === 'group' ? 'wa_import.ask_again_group' : 'wa_import.ask_again'), onPress: () => void move(imp, ask.chatId) }] : []),
       ...(waiting ? [{ text: t('wa_import.ask_cancel'), onPress: () => void move(imp, null) }] : []),
       ...(there ? [{ text: t('wa_import.view_archive'), onPress: () => router.push(`/whatsapp-import/${imp.id}`) }] : []),
       { text: t(there || ask ? 'wa_import.move_other' : 'wa_import.move'), onPress: () => setMoving(imp) },
@@ -374,7 +377,7 @@ function Asked({ ask, group, name }: { ask: AskRecord; group: boolean; name: str
   const { colors } = useTheme();
   const waiting = ask.answer === 'waiting';
   const key =
-    ask.answer === 'refused' ? 'not_asked' : ask.answer === 'no' ? (group ? 'said_no_group' : 'said_no') : ask.messageId === null ? 'waiting_send' : group ? 'waiting_for_group' : 'waiting_for';
+    ask.answer === 'refused' ? (group ? 'not_asked_group' : 'not_asked') : ask.answer === 'no' ? (group ? 'said_no_group' : 'said_no') : ask.messageId === null ? (group ? 'waiting_send_group' : 'waiting_send') : group ? 'waiting_for_group' : 'waiting_for';
   return (
     <View style={[styles.stateRow, styles.stateTop]}>
       <Ionicons style={styles.stateIcon} name={waiting ? 'time-outline' : 'close-circle-outline'} size={12} color={waiting ? colors.primary : colors.danger} />
@@ -447,6 +450,7 @@ function Choose({ read, fromChat, onDone }: { read: Read; fromChat?: string; onD
   useEffect(() => {
     if (kind === 'group' && chatId) void refreshGroup(chatId);
   }, [kind, chatId]);
+  const runsIt = isGroupAdmin(group);
   const members = useMemo(() => (group?.members ?? []).filter((m) => !m.isBot && m.id !== user?.id), [group, user?.id]);
   const matched = useMemo(() => matchMembers(names, members, me), [names, members, me]);
   const memberOf = (i: number): string | undefined => (i in said ? (said[i] ?? undefined) : matched[i]);
@@ -500,9 +504,9 @@ function Choose({ read, fromChat, onDone }: { read: Read; fromChat?: string; onD
             return userId ? { name, userId } : { name };
           }),
         },
-        !!chat?.is_self,
+        !!chat?.is_self || (kind === 'group' && !!chatId && isGroupAdmin(await refreshGroup(chatId))),
       );
-      // Somebody else is in it: they see what they are asked only after I did.
+      // Somebody else decides: they see what they are asked only after I did.
       if (next.ask) setPlan(next);
       else await bring(next);
     } catch (err) {
@@ -582,7 +586,7 @@ function Choose({ read, fromChat, onDone }: { read: Read; fromChat?: string; onD
                   : t(kind === 'group' ? 'wa_import.where_group_hint' : 'wa_import.where_chat_hint')}
               </Text>
               {chat && !chat.is_self ? (
-                <Text style={[styles.hint, { color: colors.textSecondary }]}>{t(kind === 'group' ? 'wa_import.where_ask_group' : 'wa_import.where_ask')}</Text>
+                <Text style={[styles.hint, { color: colors.textSecondary }]}>{t(kind !== 'group' ? 'wa_import.where_ask' : runsIt ? 'wa_import.where_admin' : 'wa_import.where_ask_group')}</Text>
               ) : null}
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />

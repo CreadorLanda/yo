@@ -1213,11 +1213,13 @@ An import of somebody else, like one that does not exist, is `404 import_not_fou
 **Asking the other people.** The request is a message of type `import_request`
 sent with `POST /chats/:id/messages`, its body encrypted like any other. One every
 3 seconds and 20 an hour (`429`); `403` in a chat with oneself or one not accepted
-yet. In history it carries `import_answers: {ours, not_ours, mine?}`.
+yet. In history it carries `import_answers: {ours, not_ours, mine?}`. In a chat of
+two the other person answers. In a group only its admins do (moderators do not),
+and one yes is enough; an admin who imports sends no request.
 
 | Method | Path | Body | Answer |
 |---|---|---|---|
-| PUT | `/chats/:id/messages/:message_id/import-answer` | `{ours: true \| false}` | `{ours, not_ours, mine}`; answering again replaces the answer. `403` for the one who asked |
+| PUT | `/chats/:id/messages/:message_id/import-answer` | `{ours: true \| false}` | `{ours, not_ours, mine}`; answering again replaces the answer. `403 own_import_request` for the one who asked, `403 import_answer_admins_only` in a group for who is not an admin |
 | GET | `/import-requests` | | `{requests: [{chat_id, message_id, ours, not_ours}]}`: one's own requests and where they stand |
 
 Everyone in the chat gets the WebSocket event `import.answered`

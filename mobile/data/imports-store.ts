@@ -32,6 +32,7 @@ import {
   type StoredFile,
   type StoredImport,
 } from '@/data/db/imports';
+import { getGroupLocal, isGroupAdmin, refreshGroup } from '@/data/group-store';
 import { addImportKeys, dropImportKey, forgetImportKeys, loadImportKeys } from '@/data/import-keys';
 import { backupOnThisPhone, uploadBackup } from '@/data/key-backup-store';
 import { encryptForChat } from '@/data/outbox';
@@ -161,7 +162,7 @@ export type Plan = {
   choice: Choice;
   rows: ImportRow[];
   names: string[];
-  /** What the people of the chat are asked; null when there is nobody to ask. */
+  /** What the other side is asked; null when there is nobody to ask. */
   ask: ImportAsk | null;
 };
 
@@ -182,7 +183,7 @@ export function rowsOf(chat: ParsedChat): ImportRow[] {
   }));
 }
 
-/** Where an import is, or where it goes once somebody there recognises it. */
+/** Where an import is, or where it goes once the answer is a yes. */
 const placeOf = (meta: ImportMeta) => meta.chatId ?? meta.ask?.chatId ?? null;
 
 /** The conversation again, with what was said since: only the new part is kept. */
@@ -206,7 +207,7 @@ export class NothingNew extends Error {
   }
 }
 
-/** `alone`: the chat is with oneself, or there is none. */
+/** `alone`: nobody to ask. The chat is with oneself, or is a group one runs. */
 export async function planImport(source: ExportSource, chat: ParsedChat, choice: Choice, alone: boolean): Promise<Plan> {
   await loadImports();
   const rows = await dropKnown(rowsOf(chat), choice.people, choice.chatId, choice.title);
@@ -261,7 +262,7 @@ export async function startImport(source: ExportSource, picked: Picked[], plan: 
   return id;
 }
 
-// ── Asking the people of the chat ─────────────────────────────────────────
+// ── Asking the other side ─────────────────────────────────────────
 
 const OUT_OF_REACH = new Set([401, 408, 429]);
 
@@ -279,14 +280,15 @@ async function askAll(): Promise<void> {
   await loadImports();
   for (const { id } of state.list.filter((i) => i.meta.ask?.draft && i.meta.ask.answer === 'waiting')) {
     const ask = current(id)?.meta.ask;
-    if (!ask?.draft) continue;
+    // An admin has nobody to ask: `allowMine` sees to it.
+    if (!ask?.draft || isGroupAdmin(getGroupLocal(ask.chatId))) continue;
     const { draft, ...rest } = ask;
     let next: AskRecord;
     try {
       const body = await encryptForChat(ask.chatId, JSON.stringify(draft));
       const dto = await sendMessage(ask.chatId, body, 'import_request', undefined, null, { clientMsgId: ask.token });
       next = { ...rest, messageId: dto.id };
-      showToast(t('wa_import.ask_sent'), 'success');
+      showToast(t(draft.group ? 'wa_import.ask_sent_group' : 'wa_import.ask_sent'), 'success');
     } catch (err) {
       const refused = err instanceof ApiError && err.status >= 400 && err.status < 500 && !OUT_OF_REACH.has(err.status);
       if (!refused) {
@@ -310,9 +312,24 @@ async function setMeta(id: string, meta: ImportMeta): Promise<void> {
   if (imp && imp.state !== 'here') await putMeta(imp, await keyOf(id), imp.state === 'done').catch(() => {});
 }
 
+/** Made an admin of the group while the request waited: there is nobody left to ask. */
+async function allowMine(): Promise<void> {
+  for (const { id, meta } of state.list.filter((i) => i.meta.kind === 'group' && i.meta.ask?.answer === 'waiting')) {
+    const group = await refreshGroup(meta.ask!.chatId);
+    // Answered, moved or deleted while the group was being read.
+    const ask = current(id)?.meta.ask;
+    if (!group || ask?.answer !== 'waiting' || ask.chatId !== group.id || !isGroupAdmin(group)) continue;
+    await moveImport(id, group.id).then(
+      () => showToast(t('wa_import.ask_got_yes_group', { name: group.name }), 'success'),
+      () => {},
+    );
+  }
+}
+
 /** See what was answered, and put each import where that leaves it. */
 export async function settleAsks(): Promise<void> {
   await loadImports();
+  await allowMine();
   if (!state.list.some((i) => typeof i.meta.ask?.messageId === 'number')) return;
   const { requests } = await listImportRequests();
   for (const { id } of state.list) {
@@ -329,7 +346,7 @@ export async function settleAsks(): Promise<void> {
     if (said !== ask.answer && (said === 'yes' || said === 'no')) {
       const chat = getCachedChat(ask.chatId);
       const name = (chat && displayChatName(chat, '', '')) || meta.title;
-      showToast(t(said === 'yes' ? 'wa_import.ask_got_yes' : 'wa_import.ask_got_no', { name }), said === 'yes' ? 'success' : 'info');
+      showToast(t(`wa_import.ask_got_${said}${meta.kind === 'group' ? '_group' : ''}`, { name }), said === 'yes' ? 'success' : 'info');
     }
   }
 }
@@ -342,7 +359,7 @@ export async function askFor(id: string): Promise<ImportAsk | null> {
   return rows.length ? buildAsk(rows, imp.meta) : null;
 }
 
-/** Ask the people of this chat, and show it there once one of them says yes. */
+/** Ask the other side of this chat, and show it there once the answer is a yes. */
 export async function askToMove(id: string, chatId: string, draft: ImportAsk): Promise<void> {
   const imp = current(id);
   if (!imp) return;
@@ -636,7 +653,7 @@ async function refreshUsage(): Promise<void> {
 
 // ── Changing and removing ─────────────────────────────────────────────────
 
-/** Keep it on its own, or show it in the chat one has with oneself: nobody to ask. */
+/** Keep it on its own, or show it where there is nobody to ask: the chat with oneself, a group one runs. */
 export async function moveImport(id: string, chatId: string | null): Promise<void> {
   const imp = current(id);
   if (!imp || (imp.meta.chatId === chatId && !imp.meta.ask)) return;

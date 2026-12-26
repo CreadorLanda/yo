@@ -99,10 +99,11 @@ not lose the conversation.
 - **Only the importer sees it.** Nobody else in the chat receives the imported
   messages.
 
-Before imported messages appear in a chat with other people, those people are
-asked whether the conversation is theirs. The request is an ordinary end-to-end
-encrypted message (`import_request`) with up to eight lines of the conversation;
-the names the importer uses in WhatsApp are not in it. The answer, yes or no, is
+Before imported messages appear in a chat of two, the other person is asked
+whether the conversation is theirs. In a group, an admin is asked to authorise it;
+an admin who imports asks nobody. The request is an ordinary end-to-end encrypted
+message (`import_request`) with up to eight lines of the conversation, which in a
+group every member can read; the names the importer uses in WhatsApp are not in it. The answer, yes or no, is
 kept by the server in the clear, like a poll vote without its text. The rule is
 kept by the importer's app and not by the server, which cannot read an import and
 so cannot tell what one is for: a modified app could show its owner an import

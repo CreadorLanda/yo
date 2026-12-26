@@ -533,7 +533,8 @@ func writeErr(ctx *gin.Context, err error) {
 	case errors.Is(err, ErrImportRequestRateLimited):
 		ctx.Header("Retry-After", strconv.Itoa(int(ImportRequestCooldown.Seconds())))
 		ctx.JSON(http.StatusTooManyRequests, gin.H{"error": err.Error()})
-	case errors.Is(err, ErrImportRequestNotAllowed), errors.Is(err, ErrOwnImportRequest):
+	case errors.Is(err, ErrImportRequestNotAllowed), errors.Is(err, ErrOwnImportRequest),
+		errors.Is(err, ErrImportAnswerAdminsOnly):
 		ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrWinkTooLarge):
 		ctx.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": err.Error()})

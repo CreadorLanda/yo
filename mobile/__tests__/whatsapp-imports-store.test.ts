@@ -110,6 +110,15 @@ mock.module('@/data/db/secrets', () => ({
 }));
 mock.module('@/data/auth-store', () => ({ getCurrentUser: () => ({ id: 'me' }) }));
 mock.module('@/data/chat-store', () => ({ getCachedChat: (id: string) => ({ id, title: 'Ana Bela' }) }));
+/** Who runs each group, and what this phone last knew of it. */
+let admins: Record<string, string> = {};
+let known: Record<string, string> = {};
+const groupOf = (id: string, admin?: string) => ({ id, name: 'Turma', members: [{ id: admin, role: 'admin' }] });
+mock.module('@/data/group-store', () => ({
+  getGroupLocal: (id: string) => groupOf(id, known[id]),
+  refreshGroup: (id: string) => ok(groupOf(id, (known[id] = admins[id]))),
+  isGroupAdmin: (g?: { members: { id?: string }[] }) => g?.members[0].id === 'me',
+}));
 mock.module('@/data/chat-identity', () => ({ displayChatName: (c: { title: string }) => c.title }));
 mock.module('@/data/key-backup-store', () => ({ backupOnThisPhone: () => ok(true), uploadBackup: () => ok(void backups++) }));
 mock.module('@/data/outbox', () => ({ encryptForChat: (_: string, plain: string) => ok(`sealed:${plain}`) }));
@@ -132,13 +141,13 @@ const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0
 const line = (n: number, who: string, text: string) => `12/01/24, 21:${String(n).padStart(2, '0')} - ${who}: ${text}`;
 const TEXT = [line(1, 'Eu', 'Olá'), line(2, 'Ana Bela', 'Boa noite'), line(3, 'Ana Bela', 'IMG-1.png (ficheiro anexado)'), line(4, 'Eu', 'Que vista')];
 
-async function bring(chatId: string | null, text = TEXT, alone = false) {
+async function bring(chatId: string | null, text = TEXT, alone = false, kind: 'direct' | 'group' = 'direct') {
   const zip = zipSync({ 'Conversa do WhatsApp com Ana Bela.txt': strToU8(text.join('\n')), 'IMG-1.png': PNG });
   const picked = [{ name: 'Ana.zip', uri: '', blob: new Blob([zip]) }];
   const source = await openPicked(picked);
   const chat = parseExport(source.text, { files: source.files.keys() });
   const people = chat.people.map((p) => (p.name === 'Eu' ? { name: p.name, me: true } : { name: p.name, userId: 'ana' }));
-  const plan = await store.planImport(source, chat, { kind: 'direct', title: 'Ana Bela', chatId, people }, alone);
+  const plan = await store.planImport(source, chat, { kind, title: 'Ana Bela', chatId, people }, alone);
   return { plan, id: await store.startImport(source, picked, plan) };
 }
 const settled = async () => {
@@ -158,6 +167,7 @@ beforeEach(async () => {
   [server, uploads, secrets] = [{}, {}, {}];
   [requests, sent, removed, toasts] = [[], [], [], []];
   failPart = failAsk = failClaim = failPut = null;
+  [admins, known] = [{}, {}];
   backups = 0;
 });
 
@@ -286,6 +296,57 @@ test('na conversa consigo próprio não há a quem perguntar', async () => {
   await settled();
   expect(sent).toEqual([]);
   expect(get(id).meta.chatId).toBe('self');
+});
+
+test('num grupo, quem não é admin espera pela autorização de um', async () => {
+  admins = { g1: 'ana' };
+  const { id } = await bring('g1', TEXT, false, 'group');
+  await settled();
+  expect(sent).toHaveLength(1);
+  await store.settleAsks();
+  expect(get(id).meta).toMatchObject({ chatId: null, ask: { chatId: 'g1', answer: 'waiting' } });
+
+  Object.assign(requests[0], { not_ours: 1 });
+  await store.settleAsks();
+  // Outro admin pode autorizar o que o primeiro não autorizou.
+  Object.assign(requests[0], { ours: 1 });
+  await store.settleAsks();
+  expect(get(id).meta.chatId).toBe('g1');
+  expect(toasts).toEqual(['wa_import.ask_sent_group', 'wa_import.ask_got_no_group', 'wa_import.ask_got_yes_group']);
+});
+
+test('num grupo, um admin não pede a ninguém', async () => {
+  admins = { g1: 'me' };
+  const { id } = await bring('g1', TEXT, true, 'group');
+  await settled();
+  await store.settleAsks();
+  expect(sent).toEqual([]);
+  expect(get(id).meta.chatId).toBe('g1');
+  expect(get(id).meta.ask).toBeUndefined();
+});
+
+test('quem passa a admin enquanto espera deixa de precisar da resposta', async () => {
+  admins = { g1: 'ana' };
+  const { id } = await bring('g1', TEXT, false, 'group');
+  await settled();
+  admins = { g1: 'me' };
+  await store.settleAsks();
+  expect(get(id).meta.chatId).toBe('g1');
+  expect(get(id).meta.ask).toBeUndefined();
+  // O pedido sai do grupo: já não há quem tenha de responder.
+  expect(removed).toEqual([701]);
+  expect(toasts.at(-1)).toBe('wa_import.ask_got_yes_group');
+});
+
+test('o que este telemóvel sabia do grupo não chega para autorizar', async () => {
+  // Era admin quando a lista foi lida, e deixou de ser.
+  [known, admins] = [{ g1: 'me' }, { g1: 'ana' }];
+  const { id } = await bring('g1', TEXT, false, 'group');
+  await settled();
+  await store.settleAsks();
+  expect(get(id).meta.chatId).toBeNull();
+  await store.sendAsks();
+  expect(sent).toHaveLength(1);
 });
 
 test('voltar a importar traz só o que é novo', async () => {
