@@ -43,6 +43,10 @@ type User struct {
 	// I mention add it to their status" (#655). A publish may still say
 	// otherwise.
 	StoryMentionReshare bool `json:"story_mention_reshare"`
+	// Look is what their character looks like in the 3D games, as they made it.
+	// Empty until they do. Served to them alone: to others it goes through a
+	// game, said by their own phone.
+	Look string `json:"look,omitempty"`
 }
 
 const GhostModeDuration = 2 * time.Hour
@@ -92,6 +96,9 @@ type PatchRequest struct {
 	GhostMode          *bool       `json:"ghost_mode,omitempty"`
 	// StoryMentionReshare changes the default for new stories only.
 	StoryMentionReshare *bool `json:"story_mention_reshare,omitempty"`
+	// Look is their character. Empty takes it away, and they are again the one
+	// that comes out of their id.
+	Look *string `json:"look,omitempty"`
 }
 
 type AvailabilityResponse struct {
