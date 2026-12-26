@@ -68,13 +68,15 @@ A mod is TypeScript and JSX that runs in an engine of its own on the phone. The 
      yara.button();
      kiala.button();
      await settle();
-     yara.page()!.write('What is missing', 'Rice');
-     yara.page()!.press('Add');
+     yara.page().write('What is missing', 'Oil');
+     yara.page().press('Add');
      await settle();
-     assert.ok(kiala.page()!.has('Rice'));
+     assert.ok(kiala.page().has('Oil'));
      assert.deepEqual([...yara.logs, ...kiala.logs], []);
    });
    ```
+
+   `has` looks at every word on the page, those inside an empty box too: write something that is not its placeholder.
 
    Write one more for a refused permission (`denied: ['message.send']`), and one for each thing that the person asked for.
 

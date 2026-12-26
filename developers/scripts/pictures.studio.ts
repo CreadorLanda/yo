@@ -85,8 +85,10 @@ export const STUDIO: readonly StudioShot[] = [
     async does(s) {
       await intoWorld(s);
       await s.key('2');
-      // The brush works at each picture, and without a graphics card there are few of them.
-      await s.hold(850, 560, 9000);
+      // The brush works at each picture, and without a graphics card there are few of them: all its strength, and a long time.
+      await s.page.run(() => document.querySelectorAll<HTMLElement>('.w-drawer input[type=range], .w-drawer [role=slider]')[1]?.focus());
+      await s.key('End');
+      await s.hold(850, 560, 30_000);
       await wait(1500);
     },
   },
@@ -126,7 +128,8 @@ export const STUDIO: readonly StudioShot[] = [
 const PORT = 58812;
 /** A project just as `zwo new` leaves it, with the packages that lie beside it. */
 export function makeProject(lang: Lang, template: string, called: Both): string {
-  const folder = join(WORK, lang, `studio-${template}`);
+  // Each time in a place of its own: the Studio remembers how the phones of a folder were left.
+  const folder = join(WORK, lang, `studio-${template}-${Date.now()}`);
   rmSync(folder, { recursive: true, force: true });
   mkdirSync(join(WORK, lang), { recursive: true });
   const made = spawnSync('node', [ZWO, 'new', template, '--name', called[lang], '--in', folder, '--no-open', '--no-install', '--lang', lang], { cwd: join(WORK, lang), encoding: 'utf8' });
@@ -217,7 +220,7 @@ export async function studioWith(chrome: Chrome, lang: Lang, dark: boolean) {
     },
     async key(key: string) {
       const code = /^\d$/.test(key) ? `Digit${key}` : /^[a-z]$/.test(key) ? `Key${key.toUpperCase()}` : key;
-      const m = { key, code, windowsVirtualKeyCode: key.length === 1 ? key.toUpperCase().charCodeAt(0) : key === 'Enter' ? 13 : 27 };
+      const m = { key, code, windowsVirtualKeyCode: key.length === 1 ? key.toUpperCase().charCodeAt(0) : { Enter: 13, End: 35 }[key] ?? 27 };
       await page.cmd('Input.dispatchKeyEvent', { type: key.length === 1 ? 'keyDown' : 'rawKeyDown', ...m });
       await page.cmd('Input.dispatchKeyEvent', { type: 'keyUp', ...m });
       await wait(250);

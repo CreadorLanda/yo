@@ -217,7 +217,8 @@ async function phoneWith(chrome: Awaited<ReturnType<typeof openChrome>>, { folde
 }
 export type Phone = Awaited<ReturnType<typeof phoneWith>>;
 
-const chrome = await openChrome();
+// A game is in a page of another address, and Chrome would draw it apart, at another size than the rest of the picture.
+const chrome = await openChrome(['--disable-site-isolation-trials', '--disable-features=IsolateOrigins,site-per-process,IsolateSandboxedIframes']);
 await new Promise<void>((r) => server.listen(PORT, r));
 try {
   bringPackages();
