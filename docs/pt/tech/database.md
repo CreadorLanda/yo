@@ -191,7 +191,7 @@ CREATE TABLE user_badges (
 
 ### O que os criadores fazem (#753, #754)
 
-Migrações `0116` a `0122`. Os ficheiros estão no disco, pelo seu hash (`PACKAGES_DIR`, `internal/platform/packstore`); estas tabelas dizem o que são.
+Migrações `0116` a `0123`. Os ficheiros estão no disco, pelo seu hash (`PACKAGES_DIR`, `internal/platform/packstore`); estas tabelas dizem o que são.
 
 | Tabela | Guarda |
 |---|---|
@@ -202,6 +202,7 @@ Migrações `0116` a `0122`. Os ficheiros estão no disco, pelo seu hash (`PACKA
 | `creation_versions`, `creation_files` | o que foi enviado: estado, manifesto, avisos, selo, e o hash de cada ficheiro. Sem referência a `creations`, porque o que só se experimenta ainda não é de ninguém. `state_at` é desde quando está nesse estado, por um trigger, e é daí que se conta o que se deita fora passado um tempo |
 | `creation_uploads`, `creation_upload_files`, `creation_sessions` | o que vem a caminho, e as pastas abertas num telemóvel, durante um dia |
 | `creation_off`, `creation_off_seq` | o que nenhum telemóvel corre mais, e o número dessa lista. Fica quando um criador sai |
+| `creator_answers` | o que um criador escreveu à equipa, sobre uma criação, uma versão ou a conta, e a resposta. Desaparece um ano depois da resposta, ou com a conta |
 | `creation_favorites`, `creation_blocks`, `creator_blocks`, `creation_reports` | o que alguém marcou, escondeu ou contou à equipa. Uma denúncia fica quando a criação se foi com a conta do criador |
 | `creation_testers`, `creation_invites`, `creation_runs`, `creation_errors`, `creation_feedback` | testes: quem disse que sim a um, e como correu. Um erro de uma versão da galeria não diz nada de quem foi |
 | `creation_scores` | o melhor resultado de uma pessoa num quadro, por conversa e no total |

@@ -73,6 +73,7 @@ const (
 	CreatorStrike      Kind = "creator_strike"
 	CreatorClosed      Kind = "creator_closed"
 	CreatorOpened      Kind = "creator_opened"
+	CreatorAnswered    Kind = "creator_answered"
 
 	// The account's security. Detail is what changed; for a new sign-in, the
 	// preview is the device.

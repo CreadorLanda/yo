@@ -303,6 +303,20 @@ func (c *Controller) PatchMe(ctx *gin.Context) {
 	reply(ctx, http.StatusOK, gin.H{"creator": now.own()}, err)
 }
 
+// GetSaid is what somebody wrote to the team.
+func (c *Controller) GetSaid(ctx *gin.Context) {
+	list, err := c.svc.SaidBy(ctx.Request.Context(), middleware.UserIDFrom(ctx))
+	reply(ctx, http.StatusOK, gin.H{"items": list}, err)
+}
+
+func (c *Controller) PostSaid(ctx *gin.Context) {
+	var req Say
+	if !bind(ctx, little, &req) {
+		return
+	}
+	done(ctx, c.svc.Say(ctx.Request.Context(), middleware.UserIDFrom(ctx), req))
+}
+
 func (c *Controller) GetByHandle(ctx *gin.Context) {
 	who, items, blocked, err := c.svc.Of(ctx.Request.Context(), middleware.UserIDFrom(ctx), ctx.Param("handle"))
 	reply(ctx, http.StatusOK, gin.H{"creator": who, "items": items, "blocked": blocked}, err)

@@ -58,6 +58,10 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	me.GET("/by/:handle", c.GetByHandle)
 	me.PUT("/by/:handle/block", c.PutCreatorBlock)
 	me.DELETE("/by/:handle/block", c.DeleteCreatorBlock)
+	// Here and not beside what else is a creator's: a closed account has this left, and
+	// the token of a computer does not open it.
+	me.GET("/answers", c.GetSaid)
+	me.POST("/answers", c.PostSaid)
 	me.GET("/login/:code", c.GetAsking)
 	me.POST("/login/:code", c.PostAnswer)
 	me.GET("/computers", c.OnlyCreators, c.GetComputers)
@@ -107,6 +111,8 @@ func RegisterReview(rg *gin.RouterGroup, c *Controller, staff gin.HandlerFunc) {
 	g.POST("/creations/:id/featured", c.PostFeatured)
 	g.GET("/creations/reports", c.GetReports)
 	g.POST("/creations/reports/:id/close", c.PostCloseReport)
+	g.GET("/creations/answers", c.GetSaidBack)
+	g.POST("/creations/answers/:id/close", c.PostAnswerSaid)
 	g.GET("/creators", c.GetCreators)
 	g.POST("/creators/:id/strike", c.PostStrike)
 	g.POST("/creators/:id/close", c.PostCloseCreator)
