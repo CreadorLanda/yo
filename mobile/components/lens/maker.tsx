@@ -130,7 +130,7 @@ export function Maker({ start, onClose, onKeep, foot, extra }: {
             disabled={isUntouched(now)}
             style={({ pressed }) => [styles.keep, { backgroundColor: colors.primary }, pressed && styles.pressed, isUntouched(now) && styles.off]}
             accessibilityRole="button"
-            accessibilityState={{ disabled: isUntouched(now) }}
+            aria-disabled={isUntouched(now)}
           >
             <Text style={[Typography.label, { color: colors.onPrimary }]}>{t('lens.keep')}</Text>
           </Pressable>
@@ -231,7 +231,7 @@ export function Maker({ start, onClose, onKeep, foot, extra }: {
 /** `over`: it lies over a picture, and is dark to be seen there. */
 export function Round({ icon, label, onPress, off = false, over = false }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; off?: boolean; over?: boolean }) {
   return (
-    <Pressable onPress={onPress} disabled={off} hitSlop={2} style={({ pressed }) => [styles.round, !over && styles.onBar, (pressed || off) && { opacity: off ? 0.35 : 0.6 }]} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: off }}>
+    <Pressable onPress={onPress} disabled={off} hitSlop={2} style={({ pressed }) => [styles.round, !over && styles.onBar, (pressed || off) && { opacity: off ? 0.35 : 0.6 }]} accessibilityRole="button" accessibilityLabel={label} aria-disabled={off}>
       <Ionicons name={icon} size={21} color={CameraColors.onStage} />
     </Pressable>
   );
@@ -242,7 +242,7 @@ function Dial({ icon, label, at, on, ink, onPress }: { icon: keyof typeof Ionico
   const r = (DIAL - RING) / 2;
   const round = 2 * Math.PI * r;
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.dial, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: on }}>
+    <Pressable onPress={onPress} style={({ pressed }) => [styles.dial, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={label} aria-selected={on}>
       <View style={[styles.disc, on && { backgroundColor: CameraColors.onStage }]}>
         <Svg width={DIAL} height={DIAL} style={StyleSheet.absoluteFill}>
           <Circle cx={DIAL / 2} cy={DIAL / 2} r={r} stroke={CameraColors.hairline} strokeWidth={RING} fill="none" />

@@ -37,7 +37,8 @@ export type Hello = {
 
 /** What a game asks for, and is answered with something. */
 export type Asked =
-  | { what: 'player' }
+  /** `look`: it draws people, and asks what this one looks like. */
+  | { what: 'player'; look?: true }
   | { what: 'join' }
   | { what: 'leave' }
   | { what: 'invite' }
@@ -59,6 +60,8 @@ export function capsOf({ asks, seats, boards }: { asks: readonly string[]; seats
 export type ToGame =
   | { zwo: 'hello'; hello: Hello }
   | { say: 'pause' | 'resume' }
+  /** The person changed their character while the game was open. */
+  | { say: 'look'; look: string }
   | { say: 'theme'; hello: Pick<Hello, 'theme' | 'insets'> & Partial<Pick<Hello, 'letters'>> }
   | { id: number; value: unknown }
   /** One word, for whoever makes the game. */
@@ -90,6 +93,7 @@ function readAsked(m: Record<string, unknown>): Asked | { what: null } | { what:
   const board = typeof m.board === 'string' && KEY.test(m.board) ? { board: m.board } : m.board === undefined ? {} : null;
   switch (m.what) {
     case 'player':
+      return { what: 'player', ...(m.look === true ? { look: true as const } : {}) };
     case 'join':
     case 'leave':
     case 'invite':
@@ -176,11 +180,24 @@ function parsed(raw: unknown): unknown {
 export const isHere = (raw: unknown): boolean => readHeard(parsed(raw))?.type === 'here';
 
 /**
- * How long a game that asked to send a card, and heard no, waits before it is
- * heard again: twice as long each time. The sheet that asks lies over the way
- * out, and a game could keep it there.
+ * How long a game that asked for a sheet of the app (to send a card, to play
+ * with others, to invite), and heard no, waits before it is heard again: twice as
+ * long each time. The sheet lies over the way out, and a game could keep it there.
  */
 export const restAfter = (refusals: number): number => Math.min(60_000, 1500 * 2 ** (refusals - 1));
+/** A game that did not ask for this long after it could is not one of those, and begins again. */
+const FORGIVEN = 120_000;
+export function restsAfterNo(now: () => number = Date.now) {
+  let times = 0;
+  let until = -Infinity;
+  return {
+    mayAsk: () => now() >= until,
+    heard(yes: boolean) {
+      times = yes ? 0 : now() - until > FORGIVEN ? 1 : times + 1;
+      until = yes ? -Infinity : now() + restAfter(times);
+    },
+  };
+}
 
 /** So many at once, and so many a second after that. */
 function counter(most: number, more: number, now: () => number) {

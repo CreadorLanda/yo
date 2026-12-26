@@ -29,7 +29,8 @@ type Manifest struct {
 	// the theme they are for.
 	Cover string `json:"cover"`
 	// Line is drawn over the cover of an invitation: from start to end, in
-	// thousandths across and down.
+	// thousandths across and down. A game without one gets the thread that the
+	// app makes from its id.
 	Line        [][2]int `json:"line"`
 	Engine      string   `json:"engine"`
 	Orientation string   `json:"orientation"`
@@ -42,6 +43,9 @@ type Manifest struct {
 	// Category is where it is in the gallery, and Leaderboards what is counted in it.
 	Category     string            `json:"category"`
 	Leaderboards []creations.Board `json:"leaderboards"`
+	// Unlisted is a page of the house that is no game: the app opens it from a
+	// place of its own, so it has no cover and is on no list of games.
+	Unlisted bool `json:"unlisted"`
 }
 
 type Players struct {
@@ -69,6 +73,8 @@ type Game struct {
 	// Size is what the program weighs, without the covers: what is downloaded to play.
 	Size int `json:"size"`
 
+	// Unlisted is a page of the house that is no game.
+	Unlisted bool `json:"-"`
 	// Hash is taken from every byte of the package.
 	Hash string `json:"-"`
 	// Path is where its files are, on whatever host hands them out.

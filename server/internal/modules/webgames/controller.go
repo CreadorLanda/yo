@@ -58,7 +58,10 @@ func NewController(lib *Library, cfg Config) (*Controller, error) {
 
 // Games are ours, with the address of each.
 func (c *Controller) Games() []Game {
-	games := c.lib.Games()
+	return c.addressed(c.lib.Games())
+}
+
+func (c *Controller) addressed(games []Game) []Game {
 	for i := range games {
 		games[i].URL = c.origin + games[i].Path
 	}
@@ -78,7 +81,7 @@ func (c *Controller) Picture(id string) []byte {
 // List: GET /webgames
 func (c *Controller) List(g *gin.Context) {
 	g.Header("Cache-Control", "private, no-cache")
-	g.JSON(http.StatusOK, gin.H{"games": c.Games()})
+	g.JSON(http.StatusOK, gin.H{"games": c.Games(), "pages": c.addressed(c.lib.Pages())})
 }
 
 // File: GET /g/:id/:hash/*file

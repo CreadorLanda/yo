@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
+import { isLook } from '@/data/character/look';
 import type { RoomEvent } from '@/data/web-games/room';
 import { skewOf } from '../../studio/phones/clocks.ts';
-import { NAMES, playerId } from '../../studio/phones/people.ts';
+import { CHARACTERS, NAMES, playerId } from '../../studio/phones/people.ts';
 import { Table } from '../../studio/phones/table.ts';
 import { FakeClock, luckOf } from './time.ts';
 
@@ -79,6 +80,26 @@ describe('the table that the phones are at', () => {
     table.watch(1, false);
     clock.go(500);
     expect(table.now.get().seated.get(1)).toBe('sits');
+  });
+
+  test('a call over the game of the one who decides: the next one does, and all of it is there when the call ends', () => {
+    const { table, clock, kinds, state } = sat(3);
+    table.sleep(1, true);
+    clock.go(8000);
+    expect([...table.now.get().decides]).toEqual([2]);
+    expect(kinds(2, 'out')).toEqual([['out', 'id-1', true]]);
+    table.do(2, [
+      ['set', 'round', 4],
+      ['msg', 'now'],
+    ]);
+    clock.go(1000);
+    expect([state(1), state(3)]).toEqual([{}, { round: 4 }]);
+    table.sleep(1, false);
+    clock.go(3000);
+    expect(state(1)).toEqual({ round: 4 });
+    expect(kinds(1, 'msg')).toEqual([['msg', 'id-2', 'now']]);
+    expect(table.now.get().decides.size).toBe(1);
+    expect(table.seenBy(1)!.host).toBe(table.seenBy(3)!.host);
   });
 
   test('a fall of ten seconds loses nothing: what was said meanwhile comes, and the seat is still there', () => {
@@ -194,4 +215,17 @@ test('somebody has one id in a game, another in the next, and it says nothing of
   const { createHash } = await import('node:crypto');
   const bits = [...createHash('sha256').update('zwo.player\nao.yara.dots\nu1').digest()].map((b) => b.toString(2).padStart(8, '0')).join('');
   expect(a).toBe(Array.from({ length: 20 }, (_, i) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'[parseInt(bits.slice(i * 5, i * 5 + 5), 2)]).join(''));
+});
+
+test('somebody who made their character anew is the new one for everybody at the table', () => {
+  const { table, clock, kinds } = sat(2);
+  const look = '1.s2h7k0f3t8b0o4w5n10.D9553F.F1E7D2';
+  table.named(1, { ...table.personOf(1)!, look });
+  clock.go(500);
+  for (const id of [1, 2]) expect(kinds(id, 'in').at(-1)).toMatchObject(['in', { id: 'id-1', name: NAMES[0], look, seat: 0 }]);
+});
+
+test('the eight of the Studio are looks, and no two are the same', () => {
+  expect(CHARACTERS.every(isLook)).toBe(true);
+  expect(new Set(CHARACTERS).size).toBe(NAMES.length);
 });

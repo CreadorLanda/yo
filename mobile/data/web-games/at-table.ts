@@ -4,9 +4,10 @@ import { useSyncExternalStore } from 'react';
 import { ApiError, getBaseUrl } from '@/data/api/client';
 import { getWebTable, heartbeatTable, isWebTable, joinWebTable, leaveTable, type WebTable } from '@/data/api/play';
 import { getCurrentUser } from '@/data/auth-store';
+import { onMyLook } from '@/data/character/store';
 import { connection } from '@/data/connection';
 import { onInstalled } from '@/data/creations/installed';
-import { decryptFromPeer, encryptForPeerOrFail, ensurePeerIdentityCurrent } from '@/data/crypto';
+import { decryptFromPeer, encryptForPeerOrFail, ensurePeerIdentityCurrent, isEnvelope } from '@/data/crypto';
 import { refreshChatTables } from '@/data/play-chat';
 import { personIn } from '@/data/mods/ids';
 import { rememberPeople, whoIs } from '@/data/play-people';
@@ -43,6 +44,7 @@ let state: AtWebTable = NOWHERE;
 type At = { id: string; session: Session; own: boolean; rough: ReturnType<typeof roughLine>; meter: ReturnType<typeof roomMeter>; stop: () => void };
 let at: At | null = null;
 let game: ((events: readonly RoomEvent[]) => void) | null = null;
+let asleep = false;
 const listeners = new Set<() => void>();
 
 function set(next: Partial<AtWebTable>): void {
@@ -94,6 +96,7 @@ export function startWebTable(table: WebTable, { opened = false, room }: { opene
   };
   let queue: RoomEvent[] = [];
   let frame: ReturnType<typeof setTimeout> | undefined;
+  let beat: ReturnType<typeof setInterval> | undefined;
   const flush = () => {
     frame = undefined;
     const events = joinEvents(queue);
@@ -115,7 +118,11 @@ export function startWebTable(table: WebTable, { opened = false, room }: { opene
       if (username) await ensurePeerIdentityCurrent(who, username);
       return encryptForPeerOrFail(who, text, { peerUsername: username });
     },
-    openFrom: async (who, box) => (await decryptFromPeer(who, box)) ?? '',
+    openFrom: async (who, box) => {
+      // A message that nobody sealed is shown as it came. A key that nobody sealed is from nobody.
+      if (!isEnvelope(box)) throw new Error('not_sealed');
+      return (await decryptFromPeer(who, box)) ?? '';
+    },
     card: () => myCard(table.web.id),
     picture: smallPicture,
     tell: (events) => {
@@ -126,20 +133,24 @@ export function startWebTable(table: WebTable, { opened = false, room }: { opene
     changed: () => {
       if (at?.session !== session) return;
       const look = session.look();
+      if (look.stage === 'over') clearInterval(beat);
       set({ look, ended: look.stage === 'over' ? (look.why ?? 'closed') : null });
     },
     reachable,
   });
+  session.sleep(asleep);
   const tick = setInterval(session.tick, TICK);
   // A call and a live say by themselves who is there (data/play-place.ts).
-  const beat = room ? undefined : setInterval(() => void beatOnce(table.id), BEAT);
+  beat = room ? undefined : setInterval(() => void beatOnce(table.id), BEAT);
   // In a call the room is there before the person says yes to the game, and a name can be changed in the middle of one.
   const cardNow = () => JSON.stringify(myCard(table.web.id));
   let card = cardNow();
-  const unwatch = onInstalled(() => {
+  const again = () => {
     if (card === (card = cardNow())) return;
     session.shown();
-  });
+  };
+  // And their character may be made anew over the game itself.
+  const unwatch = [onInstalled(again), onMyLook(again)];
   at = {
     id: table.id,
     session,
@@ -147,7 +158,7 @@ export function startWebTable(table: WebTable, { opened = false, room }: { opene
     rough,
     meter,
     stop: () => {
-      unwatch();
+      unwatch.forEach((stop) => stop());
       clearInterval(tick);
       clearInterval(beat);
       clearTimeout(frame);
@@ -201,10 +212,12 @@ function stop(why: RoomEnd = 'left'): void {
 /** Gets up. The game is told, and goes on without a room. */
 export function leaveWebTable(): void {
   const was = at;
+  // On another phone they are still at it, and only this one closes.
+  const elsewhere = state.ended === 'elsewhere';
   stop();
   set(NOWHERE);
   // The card of the table would go on saying that this person is at it.
-  if (was?.own) void leaveTable(was.id).catch(() => {}).then(refreshChatTables);
+  if (was?.own && !elsewhere) void leaveTable(was.id).catch(() => {}).then(refreshChatTables);
 }
 
 /** The table on the screen of a call or a live is gone, or another one took its place. */
@@ -243,8 +256,17 @@ export function gameInRoom(hear: (events: readonly RoomEvent[]) => void) {
       at.session.do(ops);
     },
     remind: () => at?.session.remind(),
+    /** Nobody looks at it, or somebody does again. */
+    sleep: (yes: boolean) => {
+      if (game !== hear) return;
+      asleep = yes;
+      at?.session.sleep(yes);
+    },
     gone: () => {
-      if (game === hear) game = null;
+      if (game !== hear) return;
+      game = null;
+      asleep = false;
+      at?.session.sleep(false);
     },
   };
 }

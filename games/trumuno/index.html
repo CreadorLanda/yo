@@ -84,6 +84,8 @@ button:focus-visible{outline:3px solid var(--paper);outline-offset:3px}
 #clock.last{background:var(--accent);color:var(--ink)}
 #turn{position:fixed;left:50%;top:calc(var(--t) + 72px);width:max-content;max-width:88vw;padding:10px 20px;border-radius:999px;background:rgb(var(--ink-rgb)/82%);font-size:17px;line-height:22px;font-weight:700;opacity:0;transform:translate(-50%,-12px);transition:opacity .3s,transform .5s var(--pop);pointer-events:none}
 #turn.on{opacity:1;transform:translate(-50%,0)}
+/* Whoever watches reads whose shot it is all the time, and the clock goes under it. */
+#turn.on~#clock{top:calc(var(--t) + 122px)}
 [data-room]:not([data-duel]) #turn{top:auto;bottom:calc(var(--b) + 18px);font-size:15px}
 [data-at=end] #turn,[data-list] #turn,[data-list] #duel,[data-list] #with{opacity:0!important}
 #over{position:fixed;left:0;right:0;bottom:0;padding:110px 16px calc(var(--b) + 18px);text-align:center;background:linear-gradient(transparent,rgb(var(--ink-rgb)/62%) 34%,rgb(var(--ink-rgb)/92%));opacity:0;transform:translateY(24px);visibility:hidden;transition:opacity .35s,transform .55s cubic-bezier(.2,.9,.3,1),visibility 0s .4s}

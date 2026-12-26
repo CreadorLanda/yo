@@ -54,6 +54,11 @@ export type Me = {
   name: string;
   /** A small picture, ready for an `<img>`. */
   avatarUrl?: string;
+  /**
+   * What their character looks like in 3D games, as they made it in Zwo: a short text for `readLook` of `@zwosocial/world`,
+   * which draws it by itself. Nothing when the game does not know who they are.
+   */
+  look?: string;
 };
 
 /** One line of a board. */
@@ -80,6 +85,11 @@ export interface Player {
   readonly name: string;
   /** A small picture, ready for an `<img>`. */
   readonly avatarUrl?: string;
+  /**
+   * What their character looks like in 3D games, as they made it in Zwo: a short text for `readLook` of `@zwosocial/world`,
+   * which draws it by itself. Nothing when the game does not know who they are.
+   */
+  readonly look?: string;
   /** Where they sit, from 0 on. `null` when they only watch. */
   readonly seat: number | null;
   /** They came to watch: they see everything and change nothing. */
@@ -127,12 +137,12 @@ export interface RoomEvents {
   join(player: Player): void;
   /** Somebody left for good. */
   leave(player: Player): void;
-  /** Somebody's network fell, or they are back: look at `player.away`. */
+  /** Somebody's network fell or their phone is showing something else, or they are back: look at `player.away`. */
   away(player: Player): void;
   /** Somebody sat down, or got up to watch. */
   seat(player: Player): void;
-  /** There is another host. */
-  host(player: Player): void;
+  /** There is another host. `null` while nobody is sitting. */
+  host(player: Player | null): void;
   /** Somebody sent this with `room.send`. It comes from another phone: look at it before you use it. */
   message(from: Player, data: unknown): void;
   /** Something of the room changed, by anybody, you included. */
@@ -236,7 +246,10 @@ export interface Zwo {
   can(what: Can): boolean;
 
   /** Who is playing. */
-  player(): Promise<Me>;
+  player(how?: {
+    /** You draw people with their `look`. The app may then ask who plays if that is how they want to be seen, and says `look` when they change it. */
+    look?: boolean;
+  }): Promise<Me>;
   /** Playing with others. */
   readonly rooms: {
     /** Asks the person to play with others. `null` when they said no, or when there is no room to be had. */
@@ -244,7 +257,10 @@ export interface Zwo {
   };
   /** The boards that `zwo-game.json` lists. */
   readonly leaderboard: {
-    /** Sends a result. Answers with the best of this person and their place, or `null` when it was not kept. */
+    /**
+     * Sends a result. Answers with the best of this person and their place, or `null` when it was not kept. `board` may be
+     * left out when there is only one.
+     */
     submit(result: { score: number; board?: string }): Promise<{ best: number; rank?: number } | null>;
     /** The first ones of a board, best first. `scope`: this chat (as it is without one), friends, or everybody. */
     top(which?: { board?: string; scope?: 'chat' | 'friends' | 'all'; limit?: number }): Promise<Score[]>;
@@ -278,7 +294,7 @@ export interface Zwo {
    *
    * @example zwo.on('pause', () => music.pause());
    */
-  on(event: 'pause' | 'resume' | 'theme' | 'insets', hear: () => void): Stop;
+  on(event: 'pause' | 'resume' | 'theme' | 'insets' | 'look', hear: () => void): Stop;
   /** A colour between two others: `zwo.mix(theme.ground, theme.main, 0.2)` is the floor with a fifth of the main colour. */
   mix(a: string, b: string, much: number): string;
 }

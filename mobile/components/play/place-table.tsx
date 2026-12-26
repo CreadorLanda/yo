@@ -42,7 +42,7 @@ type Props = {
 };
 
 export function PlaceTable(props: Props) {
-  return props.place.page ? <WebPlace {...props} table={props.place.page} /> : <HouseTable {...props} />;
+  return props.place.page ? <WebPlace key={props.place.page.id} {...props} table={props.place.page} /> : <HouseTable {...props} />;
 }
 
 /**

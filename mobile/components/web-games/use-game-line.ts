@@ -4,11 +4,12 @@ import { useWindowDimensions } from 'react-native';
 
 import type { FrameHandle } from '@/components/web-games/frame-props';
 import { ApiError } from '@/data/api/client';
+import { myLook, onMyLook } from '@/data/character/store';
 import { ask, may, setGrant, shownTo } from '@/data/creations/grants';
 import { showToast } from '@/data/toast-store';
 import { gameInRoom } from '@/data/web-games/at-table';
 import { readScores, submitScore } from '@/data/web-games/boards';
-import { capsOf, gameBridge, restAfter, type Heard, type Hello } from '@/data/web-games/bridge';
+import { capsOf, gameBridge, restsAfterNo, type Heard, type Hello } from '@/data/web-games/bridge';
 import type { Probe } from '@/data/web-games/probe';
 import { packPlay, type WebGame, type WebPlay } from '@/data/web-games/model';
 import { whoPlays } from '@/data/web-games/shown';
@@ -77,6 +78,8 @@ export type GameLine = {
   asked: WebPlay | null;
   answer: (sent: boolean) => void;
   again: () => void;
+  /** It draws people as they made themselves, and was told how this one is. */
+  draws: boolean;
 };
 
 /** The app's end of the line to a game: what it is told, and what is done with what it says. */
@@ -114,6 +117,7 @@ export function useGameLine({ game, opened, insets, stopped, chatId, canSend, ot
   const [clearing, setClearing] = useState<'wait' | 'renew' | null>(null);
   const [painted, setPainted] = useState(false);
   const [trouble, setTrouble] = useState<Trouble | null>(null);
+  const [draws, setDraws] = useState(false);
   const [card, setCard] = useState<{ id: number; play: WebPlay } | null>(null);
   // Another version may take its place on the same stage, as at a table of one under test, and that one has a box of its own.
   const its = game.keeps ?? game.id;
@@ -127,8 +131,9 @@ export function useGameLine({ game, opened, insets, stopped, chatId, canSend, ot
     return () => clearTimeout(late);
   }, [box, keeps]);
   const saving = useRef<ReturnType<typeof setTimeout>>(undefined);
-  /** How many times in a row it asked to send and heard no, and until when it is not heard. */
-  const refused = useRef({ times: 0, until: 0 });
+  /** What it asks for and hears no to: to send, and to play with others. */
+  const [sending] = useState(() => restsAfterNo());
+  const [playing] = useState(() => restsAfterNo());
 
   const caps = capsOf(game, { send: canSend, rooms: !!others });
   const quietUntil = useRef(0);
@@ -146,8 +151,11 @@ export function useGameLine({ game, opened, insets, stopped, chatId, canSend, ot
     if (!m.what) return refuse('unknown');
     if (!caps.includes(m.what)) return refuse('not_allowed');
     switch (m.what) {
-      case 'player':
-        return whoPlays(game.id);
+      case 'player': {
+        const who = await whoPlays(game.id, { draws: !!m.look });
+        if (m.look && who.look) setDraws(true);
+        return who;
+      }
       case 'join':
         // Whoever came in by a table where somebody waits has said yes to it with that very touch.
         if (others!.waiting && may(game.id, 'rooms') !== 'yes') setGrant(game.id, 'rooms', true);
@@ -157,14 +165,23 @@ export function useGameLine({ game, opened, insets, stopped, chatId, canSend, ot
           quietUntil.current = Date.now() + 4000;
           return false;
         }
-        if (!(await ask(game.id, 'rooms')) || !(await others!.join())) return false;
+        if (!others!.waiting && !playing.mayAsk()) return false;
+        if (!(await ask(game.id, 'rooms')) || !(await others!.join())) {
+          playing.heard(false);
+          return false;
+        }
+        playing.heard(true);
         room.current?.join();
         return true;
       case 'leave':
         room.current?.part();
         return true;
-      case 'invite':
-        return (await ask(game.id, 'rooms')) && others!.invite();
+      case 'invite': {
+        if (!playing.mayAsk()) return false;
+        const yes = (await ask(game.id, 'rooms')) && (await others!.invite());
+        playing.heard(yes);
+        return yes;
+      }
       case 'score':
         return (await ask(game.id, 'leaderboard')) ? submitScore(game, m, chatId) : refuse('not_allowed');
       case 'scores':
@@ -195,7 +212,7 @@ export function useGameLine({ game, opened, insets, stopped, chatId, canSend, ot
         saving.current = setTimeout(box.save, SAVE_AFTER);
         break;
       case 'share': {
-        const play = canSend && !card && Date.now() >= refused.current.until ? packPlay(game.id, m.card) : null;
+        const play = canSend && !card && sending.mayAsk() ? packPlay(game.id, m.card) : null;
         if (play) setCard({ id: m.id, play });
         else frame.current?.say({ id: m.id, value: false });
         break;
@@ -221,6 +238,17 @@ export function useGameLine({ game, opened, insets, stopped, chatId, canSend, ot
         onProbe?.(m);
     }
   });
+  // Somebody who changes their character over a game is the new one in it at once.
+  useEffect(() => {
+    if (!draws) return;
+    let was = myLook();
+    return onMyLook(() => {
+      const look = myLook();
+      if (look === was) return;
+      was = look;
+      frame.current?.say({ say: 'look', look });
+    });
+  }, [draws]);
   const [line] = useState(() => gameBridge(heard, Date.now, { probed, onDropped: () => room.current?.remind() }));
   const began = useRef(0);
   const now = useRef(round);
@@ -238,6 +266,7 @@ export function useGameLine({ game, opened, insets, stopped, chatId, canSend, ot
     if (wasStopped.current === stopped) return;
     wasStopped.current = stopped;
     line.pause(stopped);
+    room.current?.sleep(stopped);
     frame.current?.say({ say: stopped ? 'pause' : 'resume' });
     if (stopped) box.push();
   }, [stopped, line, box]);
@@ -317,12 +346,12 @@ export function useGameLine({ game, opened, insets, stopped, chatId, canSend, ot
     lost: setTrouble,
     painted,
     trouble,
+    draws,
     asked: card?.play ?? null,
     answer: (sent) => {
       if (card) {
         frame.current?.say({ id: card.id, value: sent });
-        const times = sent ? 0 : refused.current.times + 1;
-        refused.current = { times, until: sent ? 0 : Date.now() + restAfter(times) };
+        sending.heard(sent);
       }
       setCard(null);
     },

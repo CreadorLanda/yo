@@ -31,6 +31,8 @@ export type ApiUser = {
   read_receipts?: boolean;
   /** Default for "let the people I mention add my story to theirs" (#655). */
   story_mention_reshare?: boolean;
+  /** Their character in the 3D games, once they made one. Served on /users/me. */
+  look?: string;
   /** The wider switch — see UserPatch in data/api/users.ts. */
   ghost_mode?: boolean;
   email?: string;

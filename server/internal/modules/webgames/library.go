@@ -39,6 +39,9 @@ var (
 
 	permissions = []string{"storage", "share", "profile.basic", "rooms", "leaderboard"}
 	ages        = []string{"4+", "9+", "12+", "13+", "16+"}
+	// What a game is made with, for whoever reads its manifest: the page is the same.
+	engines      = []string{"web", "three"}
+	orientations = []string{"portrait", "landscape", "any"}
 
 	hues, schemes = creations.Hues, creations.Schemes
 )
@@ -87,12 +90,20 @@ func Load(root fs.FS) (*Library, error) {
 	return lib, nil
 }
 
-func (l *Library) Games() []Game {
-	games := make([]Game, len(l.packs))
-	for i, p := range l.packs {
-		games[i] = p.game
+// Games are the ones to play.
+func (l *Library) Games() []Game { return l.those(false) }
+
+// Pages are the ones of the house that are no games.
+func (l *Library) Pages() []Game { return l.those(true) }
+
+func (l *Library) those(unlisted bool) []Game {
+	some := make([]Game, 0, len(l.packs))
+	for _, p := range l.packs {
+		if p.game.Unlisted == unlisted {
+			some = append(some, p.game)
+		}
 	}
-	return games
+	return some
 }
 
 // find answers only to the address of the content that is here now.
@@ -153,6 +164,9 @@ func read(root fs.FS, dir string) (*pack, error) {
 		}
 	}
 	for _, hue := range hues {
+		if m.Unlisted {
+			break
+		}
 		for _, scheme := range schemes {
 			name := creations.CoverIn(m.Cover, hue, scheme)
 			data, ok := p.files[name]
@@ -165,7 +179,7 @@ func read(root fs.FS, dir string) (*pack, error) {
 	p.game = Game{
 		ID: m.ID, Release: m.Release, Name: m.Name, About: m.About, Entry: m.Entry, Cover: m.Cover, Line: m.Line,
 		Orientation: m.Orientation, Players: m.Players, Permissions: m.Permissions, AgeRating: m.AgeRating,
-		Size: all - covers, Category: m.Category, Leaderboards: m.Leaderboards,
+		Size: all - covers, Category: m.Category, Leaderboards: m.Leaderboards, Unlisted: m.Unlisted,
 	}
 	if p.game.Category == "" {
 		p.game.Category = "other"
@@ -213,9 +227,9 @@ func (m Manifest) check(dir string) error {
 		return fmt.Errorf("the name %q", m.Name)
 	case !short(m.About["pt"], maxAbout) || !short(m.About["en"], maxAbout):
 		return errors.New("about has to be there in pt and en, and short")
-	case m.Engine != "web":
+	case !slices.Contains(engines, m.Engine):
 		return fmt.Errorf("the engine %q", m.Engine)
-	case m.Orientation != "portrait" && m.Orientation != "landscape":
+	case !slices.Contains(orientations, m.Orientation):
 		return fmt.Errorf("the orientation %q", m.Orientation)
 	case m.Players.Min < 1 || m.Players.Max < m.Players.Min:
 		return fmt.Errorf("%d to %d players", m.Players.Min, m.Players.Max)
@@ -229,7 +243,7 @@ func (m Manifest) check(dir string) error {
 		return b.ID == "" || b.Min >= b.Max || b.Order != "asc" && b.Order != "desc"
 	}):
 		return errors.New("a board that nothing can be on")
-	case len(m.Line) < 2 || len(m.Line) > maxLine:
+	case len(m.Line) == 1 || len(m.Line) > maxLine:
 		return fmt.Errorf("a line of %d points", len(m.Line))
 	}
 	for _, at := range m.Line {

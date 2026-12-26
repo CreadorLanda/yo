@@ -132,8 +132,11 @@ zwo.insets.top                       // where the phone and the strip of the app
 zwo.pt, zwo.lang                     // their language
 zwo.letters                          // how big they like letters: 1 to 1.6
 zwo.calm                             // they asked for less movement
-const { id, name, avatarUrl } = await zwo.player();
+const { id, name, avatarUrl, look } = await zwo.player();
 ```
+
+`look` is their character, the one that they made in Zwo and that is them in every 3D game: a short text. [`@zwosocial/world`](../world/README.md)
+draws it by itself. To draw it yourself, `readLook` of that package says what is in it. A player in a room has one too.
 
 `theme` has `main` and `onMain` (what to write on it), `pop` for the one other thing that has to be seen, `ground` and `card`
 for what is behind, `ink` and `dim` for words, and `dark`. `zwo.mix(a, b, 0.2)` gives the ones between. All of it is also in
@@ -166,7 +169,8 @@ await zwo.leaderboard.submit({ score: 1200 });        // { best, rank } or null
 await zwo.leaderboard.top({ limit: 10 });             // [{ rank, name, score, me }]
 ```
 
-The boards, and which way is better, are in `leaderboards` of `zwo-game.json`. Without a `scope`, it is the board of the chat
+The boards, and which way is better, are in `leaderboards` of `zwo-game.json`. With more than one, say which: `{ board: 'time', score }`.
+Without a `scope`, it is the board of the chat
 that the game was opened from.
 
 ### The chat
@@ -230,8 +234,8 @@ room.send({ shot: [x, y, angle] });
 room.on('message', (from, data) => { … });
 ```
 
-**When one phone has to decide** (who starts, where the ball is), it is the host. When the host leaves there is another one,
-and it goes on from what the room knows:
+**When one phone has to decide** (who starts, where the ball is), it is the host. When the host leaves, or puts something
+else in front of the game, there is another one, and it goes on from what the room knows:
 
 ```ts
 if (room.isHost && everybodyIsReady()) room.set('begins', room.time() + 3000);
@@ -293,7 +297,8 @@ a bundler of your own, set the target to `['chrome83', 'safari15.1']`.
 | A game | 120 MB, 2,000 files, 80 MB each. On mobile data, less than 10 MB is what people wait for |
 | `zwo.storage` | 64 KB, 64 names |
 | A room | 8 seats, 16 people in all |
-| `room.set` | 64 KB for the whole room |
+| `room.set` | 64 KB for the whole room, 16 KB each |
+| `room.me.set` | 8 KB for all that is yours |
 | `room.send` | 16 KB each, 60 a second |
 | A card | title 40 characters, text 60, `data` 4 KB |
 

@@ -29,6 +29,8 @@ type Place = {
   tell: (events: readonly RoomEvent[]) => void;
   net: NetId;
   up: boolean;
+  /** Something of the app is over its game. */
+  asleep: boolean;
   /** It would play, if there were a seat. */
   waits: boolean;
   /** How many times it fell: what is noticed of one fall is not of the next. */
@@ -110,7 +112,7 @@ export class Table {
     const seat = watches ? null : this.free(liked);
     const who = `phone-${id}-${++this.n}`;
     const place: Place = {
-      ...{ id, who, tell, net, up: false, waits: !watches && seat === null, falls: 0, lost: false, host: null, seed: 0 },
+      ...{ id, who, tell, net, up: false, asleep: false, waits: !watches && seat === null, falls: 0, lost: false, host: null, seed: 0 },
       ...{ person: { ...person, seat }, counts: zero(), before: [], ends: [] },
     } as Omit<Place, 'core'> as Place;
     place.core = roomCore({
@@ -131,6 +133,13 @@ export class Table {
     this.count();
     this.changed();
     if (reached) this.connect(place);
+  }
+  /** Nobody looks at the game of a phone. The room goes on without it, as with the app. */
+  sleep(id: number, yes: boolean): void {
+    const place = this.places.get(id);
+    if (!place || place.asleep === yes) return;
+    place.asleep = yes;
+    this.changed();
   }
   /** Gets up, or is taken from the table. */
   leave(id: number, why: RoomEnd = 'left'): void {
@@ -234,7 +243,7 @@ export class Table {
     for (const other of this.places.values()) {
       if (other === from || !other.up || (to && !to.includes(other.who))) continue;
       this.net.send(from.id, other.id, !!fast, () => {
-        if (!other.up || this.places.get(other.id) !== other) return;
+        if (!other.up || other.asleep || this.places.get(other.id) !== other) return;
         other.counts.in.packets++;
         other.counts.in.letters += data.length;
         other.core.hear(from.who, data);
@@ -286,6 +295,14 @@ export class Table {
   look(id: number): RoomLook | null {
     return this.places.get(id)?.core.look() ?? null;
   }
+  /** Somebody is shown in another way now. The others hear of it from their phone, a moment later. */
+  named(id: number, { name, avatar, look }: Pick<RoomPerson, 'name' | 'avatar' | 'look'>): void {
+    const place = this.places.get(id);
+    if (!place) return;
+    place.person = { ...place.person, name, avatar, look };
+    place.core.named(place.who, place.person);
+    for (const other of this.places.values()) if (other !== place) this.soon(other, 90, () => this.places.get(id) === place && other.core.named(place.who, place.person));
+  }
   personOf(id: number): RoomPerson | null {
     return this.places.get(id)?.person ?? null;
   }
@@ -331,7 +348,7 @@ export class Table {
     const decides = new Set<number>();
     for (const p of [...this.places.values()].sort((a, b) => a.id - b.id)) {
       seated.set(p.id, !p.up ? 'fell' : p.person.seat === null ? 'watches' : 'sits');
-      if (p.up && p.person.seat !== null && p.host === p.person.id) decides.add(p.id);
+      if (p.up && !p.asleep && p.person.seat !== null && p.host === p.person.id) decides.add(p.id);
     }
     this.now.set({ seated, decides, turn: this.now.get().turn + 1 });
   }
@@ -346,7 +363,7 @@ export class Table {
   private tick(place: Place): void {
     let end: () => void;
     const beat = () => {
-      place.core.tick();
+      if (!place.asleep) place.core.tick();
       end = this.clock.after(TICK, beat);
     };
     // Not all at the same moment, as phones are not.

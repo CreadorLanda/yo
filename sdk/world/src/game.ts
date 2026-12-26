@@ -929,7 +929,8 @@ export class Game implements World {
     }
     for (const [name, a] of this.arrows) {
       const at = this.where(a.to);
-      this.face.arrow(name, { at, words: a.words, color: 'main' });
+      const who = typeof a.to === 'object' && 'look' in a.to ? a.to : null;
+      this.face.arrow(name, { at, words: a.words, color: 'main', look: who ? writeLook(who.look) : undefined });
     }
     void time;
   }
@@ -1115,7 +1116,7 @@ export class Game implements World {
     }
     if (is.r?.[0] !== was.r?.[0] || is.r?.[1] !== was.r?.[1]) this.riding.changed(who, was.r, is.r);
     if (who === this.me && is.v !== was.v) this.points_();
-    if (is.v !== was.v && this.listed) this.list();
+    if ((is.v !== was.v || is.l !== was.l) && this.listed) this.list();
   }
 
   say(who: Somebody, words: string) {
@@ -1218,7 +1219,7 @@ export class Game implements World {
     const { listed } = this;
     if (!listed) return this.face.places(null);
     const way = listed.order === 'less' ? 1 : -1;
-    const rows = this.players.map((p) => ({ id: p.id, name: p.name, color: p.color, n: p.get(listed.by), me: p.isMe }));
+    const rows = this.players.map((p) => ({ id: p.id, name: p.name, color: p.color, n: p.get(listed.by), me: p.isMe, look: writeLook(p.look) }));
     rows.sort((a, b) => (a.n - b.n) * way);
     this.face.places(rows.map(({ n, ...r }) => ({ ...r, value: String(n) })));
   }

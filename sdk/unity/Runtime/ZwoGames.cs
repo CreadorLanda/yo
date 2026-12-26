@@ -96,6 +96,7 @@ namespace Zwo
             var it = Json.Object(value);
             var me = new ZwoPlayer { Id = it.At("id") as string ?? "me", Name = it.At("name") as string ?? "Player", IsMe = true };
             me.Show(it.At("avatarUrl") as string);
+            me.Look = it.At("look") as string ?? "";
             then(me);
         });
 
@@ -113,8 +114,8 @@ namespace Zwo
         public static Task<ZwoRoom> JoinRoomAsync() => Wait<ZwoRoom>(JoinRoom);
 
         /// <summary>
-        /// Sends a result to a board of zwo-game.json, or to the first one. Answers with the best of this person and their place,
-        /// or with null when it was not kept.
+        /// Sends a result to a board of zwo-game.json. Without a name it goes to the only one there is, and with more of them to
+        /// none. Answers with the best of this person and their place, or with null when it was not kept.
         /// </summary>
         public static void SubmitScore(double score, string board = null, Action<ZwoResult> then = null)
         {

@@ -1,11 +1,24 @@
 /**
  * What a game keeps, on the phone and on the server (docs/tech/creators.md, 5.4),
- * so that another phone goes on from there. Each time it is written down its
- * `turn` goes up by one, and the higher one is the newer. Everything outside is
+ * so that another phone goes on from there. The phone holds the `turn` of what
+ * the server last agreed to, and which names changed here since. It tells the next
+ * turn, once, however long it had no network: a phone that was away does not count
+ * itself ahead of the others. When somebody else took that turn, what they wrote
+ * is taken, and only the names that changed here go on top. Everything outside is
  * given to it: where it is written, the server, and time.
  */
 export type Values = Record<string, unknown>;
 type Kept = { data: Values; turn: number };
+/** What is on the phone. */
+export type Held = {
+  data: Values;
+  /** Of what the server agreed to. 0 when it never did. */
+  turn: number;
+  /** The names that changed here since. */
+  mine: readonly string[];
+  /** It was emptied here since: nothing of before stays, whoever wrote it. */
+  emptied?: boolean;
+};
 
 export type Progress = {
   all: () => Values;
@@ -40,56 +53,69 @@ export function readKept(raw: unknown): Kept | null {
 }
 
 export function progress({ read, write, server, later = (f, ms) => setTimeout(f, ms), never = clearTimeout }: {
-  read: () => { data: Values; turn: number; told: boolean };
-  write: (kept: Kept & { told: boolean }) => void;
+  read: () => Held;
+  write: (held: Held) => void;
   /** Left out for what stays on this phone. */
   server?: Server;
   later?: (f: () => void, ms: number) => ReturnType<typeof setTimeout>;
   never?: (timer: ReturnType<typeof setTimeout>) => void;
 }): Progress {
-  let { data, turn, told } = read();
+  const was = read();
+  let { data, turn } = was;
+  let emptied = was.emptied === true;
+  /** How many times it was emptied since it was opened. */
+  let times = 0;
+  const mine = new Set(was.mine);
   let changed = false;
-  /** What was written since the server last agreed, on this phone and in this opening. */
-  const mine = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let telling: Promise<void> | null = null;
   /** The game was taken off this phone, and a page of it that is still closing has nothing more to say. */
   let gone = false;
 
-  const writeDown = () => write({ data, turn, told });
+  const isTold = () => !mine.size && !emptied;
+  const writeDown = () => write({ data, turn, mine: [...mine], ...(emptied ? { emptied } : {}) });
+  /** What is there, with what was done here on top of it and nothing else of this phone. */
+  const take = (there: Kept) => {
+    const next = emptied ? {} : { ...there.data };
+    for (const key of mine) {
+      if (JSON.stringify(data[key]) === JSON.stringify(next[key]) && !emptied) mine.delete(key);
+      else if (data[key] === undefined) delete next[key];
+      else next[key] = data[key];
+    }
+    data = next;
+    turn = there.turn;
+    writeDown();
+  };
   const push = async (tries = TRIES): Promise<void> => {
     if (timer) never(timer);
     timer = undefined;
     if (telling) await telling;
-    if (!server || told || turn < 1) return;
-    const sent = { data, turn };
+    if (!server || isTold()) return;
+    const sent = { data, turn: turn + 1 };
     const saying = [...mine];
+    const at = times;
+    let moved = false;
     const said = (async () => {
       const answer = await server.put(sent).catch(() => null);
       if (!answer) return;
       if (answer === 'kept') {
         for (const key of saying) if (data[key] === sent.data[key]) mine.delete(key);
-        if (turn === sent.turn) told = true;
+        // Emptied meanwhile, that is still to be told.
+        if (times === at) emptied = false;
+        turn = sent.turn;
+        moved = true;
         writeDown();
         return;
       }
-      // Another phone wrote meanwhile. What was done here goes on top of it, and nothing else of this one.
       const there = readKept(answer.older);
-      if (!there || !tries) return;
-      const next = { ...there.data };
-      for (const key of mine) {
-        if (data[key] === undefined) delete next[key];
-        else next[key] = data[key];
-      }
-      data = next;
-      told = !mine.size;
-      turn = there.turn + (told ? 0 : 1);
-      writeDown();
+      if (!there) return;
+      take(there);
+      moved = true;
     })();
     telling = said;
     await said;
     telling = null;
-    if (!told && turn !== sent.turn && tries) await push(tries - 1);
+    if (moved && tries && !isTold()) await push(tries - 1);
   };
 
   return {
@@ -106,52 +132,48 @@ export function progress({ read, write, server, later = (f, ms) => setTimeout(f,
     save() {
       if (!changed || gone) return;
       changed = false;
-      turn++;
-      told = false;
       writeDown();
       if (server) timer ??= later(() => void push(), TOLD_AFTER);
     },
     async pull() {
       if (!server || gone) return;
       const there = readKept(await server.get().catch(() => null));
-      if (there && there.turn > turn) {
-        const next = { ...there.data };
-        // The game may have begun already, with what was here.
-        for (const key of mine) if (data[key] !== undefined) next[key] = data[key];
-        data = next;
-        turn = there.turn + (mine.size ? 1 : 0);
-        told = !mine.size;
-        writeDown();
-      }
-      if (!told) await push();
+      // The game may have begun already, with what was here.
+      if (there && there.turn > turn) take(there);
+      if (!isTold()) await push();
     },
     push: () => push(),
     async empty() {
       data = {};
       mine.clear();
       changed = false;
-      if (server) turn = Math.max(turn, readKept(await server.get().catch(() => null))?.turn ?? 0);
-      if (!turn) return;
-      turn++;
-      told = false;
+      emptied = !!server;
+      times++;
       writeDown();
+      if (!server) return;
+      // An account that never had any of it has nothing to be told.
+      const there = await server.get().then((raw) => ({ kept: readKept(raw) }), () => null);
+      if (there && !there.kept && !turn && !telling) {
+        emptied = false;
+        writeDown();
+        if (isTold()) return;
+      }
       await push();
     },
     async drop() {
       if (changed) {
         changed = false;
-        turn++;
-        told = false;
         writeDown();
       }
-      if (server && turn && !told) await push();
+      if (server && !isTold()) await push();
       gone = true;
       if (timer) never(timer);
       timer = undefined;
       // With no network to tell it, it waits here: nobody else has it, and it is theirs.
-      if (server && turn && !told) return;
+      if (server && !isTold()) return;
       data = {};
       turn = 0;
+      mine.clear();
       writeDown();
     },
   };

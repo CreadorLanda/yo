@@ -152,11 +152,11 @@ function Sends({ made, me }: { made: MadeHere; me: Me }) {
         <Text style={[Typography.label, { color: c.soft }]}>{t('lens.publish_picture')}</Text>
         <View style={styles.pictures} accessibilityRole="radiogroup">
           {SAMPLES.map((s) => (
-            <Pressable key={s} onPress={() => ours[s] && setPicture({ uri: ours[s], sample: s })} style={[styles.small, { borderColor: picture?.sample === s ? c.band : 'transparent' }]} accessibilityRole="radio" accessibilityState={{ checked: picture?.sample === s }} accessibilityLabel={t(`lens.sample_${s}`)}>
+            <Pressable key={s} onPress={() => ours[s] && setPicture({ uri: ours[s], sample: s })} style={[styles.small, { borderColor: picture?.sample === s ? c.band : 'transparent' }]} accessibilityRole="radio" aria-checked={picture?.sample === s} accessibilityLabel={t(`lens.sample_${s}`)}>
               {ours[s] ? <Image source={{ uri: ours[s] }} style={styles.smallPicture} contentFit="cover" /> : null}
             </Pressable>
           ))}
-          <Pressable onPress={() => void own()} style={[styles.small, { borderColor: picture && !picture.sample ? c.band : 'transparent' }]} accessibilityRole="radio" accessibilityState={{ checked: !!picture && !picture.sample }} accessibilityLabel={t('lens.from_photo')}>
+          <Pressable onPress={() => void own()} style={[styles.small, { borderColor: picture && !picture.sample ? c.band : 'transparent' }]} accessibilityRole="radio" aria-checked={!!picture && !picture.sample} accessibilityLabel={t('lens.from_photo')}>
             <View style={[styles.smallPicture, styles.add, { backgroundColor: c.quiet }]}>
               <Ionicons name="images-outline" size={22} color={c.text} />
             </View>

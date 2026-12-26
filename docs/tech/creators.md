@@ -530,12 +530,13 @@ line is 1, and it only grows: what a side does not know it leaves alone.
 | game | `{ type: "exit" }` | the person asked, inside the game, to leave |
 | game | `{ type: "error", message, stack }` | something broke |
 | app | `{ say: "pause" \| "resume" }`, `{ say: "theme", hello }` | |
+| app | `{ say: "look", look }` | the person made their character anew while the game was open. Only to a game that asked `player` with `look: true` |
 | both | `{ id, type: "ask", what, … }` → `{ id, value }` or `{ id, error }` | see below |
 | app | `{ room: RoomEvent[] }` | section 6 |
 
 | `what` | Asked with | Answered with |
 |---|---|---|
-| `player` | | `{ id, name, avatar? }` (5.3) |
+| `player` | `look?` | `{ id, name, avatar?, look? }` (5.3). A game asks with `look: true` when it draws people |
 | `share` | `card` | `true` when it was sent |
 | `invite` | | `true` when somebody was invited |
 | `score` | `score`, `board?` | `{ best, rank? }` (5.5) |
@@ -571,8 +572,17 @@ The picture is a small JPEG in the
 message itself, never an address. Without `profile.basic` the name is "Player" and
 there is no picture. base32 is in capitals, `A` to `Z` and `2` to `7`.
 
-In a room each phone says, sealed like the moves, its own person's name for this game and
-whether the picture may be shown, and nothing of anybody else's. The picture is made by the
+`look` is the character of the person, the same one in every 3D game: a short text that
+[worlds.md](worlds.md), 5.1 describes. They make it in the app, in front of a mirror, and it is
+kept in their account and on their phone. Who has made none is the one that comes out of
+their account, and the game is not told which of the two it is. It goes with `profile.basic`, like the
+name. The first time that a game asks for it, a line over the game says that they have one and where to
+change it, and never again. No game can change it. `@zwosocial/games` gives it as `look` of
+`zwo.player()` and of each person in a room, and says `zwo.on('look')` when it is another one; Godot and Unity have it too.
+
+In a room each phone says, sealed like the moves, its own person's name for this game,
+their `look` and whether the picture may be shown, and nothing of anybody else's. A look that is not one is
+taken for none. In a live whoever watches can read the look, as they can the name (6.1). The picture is made by the
 phone that shows it, from the one that the server lets its person see: whoever shows theirs to
 contacts alone shows it to nobody else through a game. Until a phone has said it, the person
 is "Player" to a creator's game, and has their first name in one of ours. It says it again when it
@@ -584,7 +594,10 @@ changes: a yes in the middle of a call, or another name.
 when the person is on line, on the server too, so that another phone goes on from
 there: `GET` and `PUT /api/creations/:id/save`, `{ data, turn }`. The higher `turn`
 wins: a lower one, or another one with the same, is `409 { error: "older", data, turn }` with
-the one that stays. Without anything kept, `data` is null and `turn` 0. It is kept encrypted on
+the one that stays. Without anything kept, `data` is null and `turn` 0. A phone remembers the `turn`
+that the server last agreed to and which names changed on it since, and sends that `turn` and one more,
+however long it had no network and however much it wrote meanwhile. On `409` it takes what is there, puts on
+top of it only the names that changed on this phone, and sends that. It is kept encrypted on
 disk, but it is not end-to-end encrypted, and the docs say so. Whose it is and of which game is
 written as hashes. It goes after two years without opening the game. Taking a game off one phone
 wipes it there and nowhere else; "Empty" wipes it everywhere. A version under test keeps what it keeps
@@ -608,7 +621,8 @@ The first answers `{ best, rank, new }`: the best one of this person, in the cha
 one, and their place there. The second, `{ board, scope, rows: [{ rank, user_id, name, username,
 avatar, score, me, at }], me, shown }`, with `username` as in 4.7, up to 100 rows, the row of whoever asks even when it
 is further down, and to whom they are shown (`friends`, `everyone` or `nobody`, the choice of
-the games of the tables). `board` may be left out where there is one. What cannot be is `422
+the games of the tables). `board` may be left out where there is one, and only there: with more of them it is refused
+with `no_board`, in the app and in the Studio. What cannot be is `422
 impossible_score`, and a game that did not ask for boards gets `403 not_asked_for`.
 
 ---
@@ -638,8 +652,17 @@ phone that opens the table makes the key. Whoever holds it with the lowest seat 
 each one who arrives, sealed to them with the same sessions as messages
 (`encryptForPeerOrFail`), under the topic `zwo.key`: `{ t: "key", box }` to one, and
 `{ t: "gave", to, kid }` to all. A phone with a seat that has none after a moment asks with
-`{ t: "none" }`. When two were made at once, the one with the lower `kid` stays. In a live the
-moves are as public as the live, everybody has the key, and the table says so.
+`{ t: "none" }`. A box that is not sealed is nobody's.
+
+A key says for which version of the table it was made: in the box go `key`, `gen` (the `version` of the
+table) and `has` (who has it already), and `kid` is made from the first two. When somebody leaves the table
+for good, and not only the network, whoever holds the lowest seat makes a new one, and what is said after
+that does not open with the last. Of several keys the one with the higher `gen` stays, and of two with the
+same the one with the lower `kid`, on every phone and in whatever order they came. A `gen` that the table
+has not reached waits until it does. A phone holds up to six to open with, and a better one always goes in.
+It opens one box at a time from each person, and after one that was of no use it takes longer to look at the next.
+
+In a live the moves are as public as the live, everybody has the key, and the table says so.
 
 ### 6.2 What a game gets
 
@@ -661,8 +684,8 @@ frame. From the app, `{ room: [ … ] }`:
 
 | | |
 |---|---|
-| `["here", { seat, me, people, host, state, mine, seed, clock }]` | all of it, on joining and after falling. `people`: `[{ id, name, avatar?, seat }]`, where `seat` is `null` for whoever watches; `state`: `{ key: value }`; `mine`: `{ player: { key: value } }`; `clock`: the time of the room now, in ms |
-| `["in", person]`, `["out", id, fell?]`, `["seat", id, seat]`, `["host", id]` | who is there. `in` comes again when only the name or the picture changed, and `host` is `null` while nobody who plays is there. `fell` is `true` when it is only their network and their seat is kept (6.4): `in` when they are back, or `out` without it when they are gone |
+| `["here", { seat, me, people, host, state, mine, seed, clock }]` | all of it, on joining and after falling. `people`: `[{ id, name, avatar?, look?, seat }]`, where `seat` is `null` for whoever watches; `state`: `{ key: value }`; `mine`: `{ player: { key: value } }`; `clock`: the time of the room now, in ms |
+| `["in", person]`, `["out", id, fell?]`, `["seat", id, seat]`, `["host", id]` | who is there. `in` comes again when only the name, the picture or the look changed, and `host` is `null` while nobody who plays is there. `fell` is `true` when it is only their network and their seat is kept (6.4): `in` when they are back, or `out` without it when they are gone |
 | `["msg", id, data]` | somebody sent this |
 | `["set", key, value, id]`, `["mine", id, key, value]` | without a value, it was taken out |
 | `["clock", time]` | the time of the room now: when the clock of this phone went off it, and a few times in the first ten seconds after `here`, for a game that was busy opening when it came |
@@ -692,7 +715,7 @@ The **host** is whoever sits in the lowest seat that is present. It is not a rol
 the game has to think about: `room.set` works for anybody, and the last one written
 wins. A game that needs one referee lets `room.isHost` run it. When the host
 leaves, the next seat becomes the host, everybody hears `host`, and since every
-phone has all of the state, the new one goes on from there.
+phone has all of the state, the new one goes on from there. `host` is heard with `null` while nobody is sitting.
 
 ### 6.4 Falling and coming back
 
@@ -702,6 +725,11 @@ the host sends what is missing in order, and the game hears `back`. If too much 
 lost it gets the state alone, with `back({ missed: true })`. Meanwhile the games of the
 others keep that player, marked `away`: a phone put down for ten seconds costs its owner
 no turn.
+
+A phone that shows something else is the same: a call over the game, another app in front, or another tab.
+While its game is paused it says nothing in the room and hears nothing, on every platform. After five
+seconds it is `away`, and if it was the host the next seat decides. When the game is seen again it comes
+back as after a fall. A sheet of the app over the game does not pause it when there are others at the table.
 
 Whoever comes back, or only watches, has from the host what they missed. So a host that is not
 our app can leave out or change what somebody who is away said last, and what a watcher is told.
@@ -716,7 +744,7 @@ that shouts is not heard by the others, and does not slow their apps. Only `msg`
 counted: of what is `set`, and of what is `mine`, a packet takes the last value of
 each key, so a game may say where it is in every frame.
 
-What a player sets of their own is up to 8 KB, and a phone sends up to 64 KB a second in all.
+What a player sets of their own is up to 8 KB in all, names included, and the SDKs say so instead of sending more. A phone sends up to 64 KB a second in all.
 `fast` is for up to a thousand letters: more than that goes in the line, as if it were not. From the
 game to the app, messages of a room are up to 240 at once and 240 a second; past that they are not
 heard, and the game is told `here` again.
@@ -1038,7 +1066,8 @@ when they were used. It is sent as section 4.3 says, as `filtro.<handle>.<name>`
   phone has left when the module cannot start there: filters on photos, and none on what moves.
 - All three draw the same program, that `mobile/data/lens/program.ts` makes of a recipe.
   `mobile/modules/zwo-lens/tests/same.ts` draws every one of ours in the three and compares them,
-  point by point: no colour may be further than 2 in 255.
+  point by point: no colour may be further than 2 in 255, but for 3 points in 10,000, on hard
+  edges, which may be 4 away.
 
 ---
 
@@ -1046,7 +1075,7 @@ when they were used. It is sent as section 4.3 says, as `filtro.<handle>.<name>`
 
 `zwo` (`sdk/cli`) makes, runs, checks and sends. `zwo dev` opens the **Studio** in
 the browser: up to 8 phones side by side playing together, with any theme, size,
-language, letter size and network, a console, the frames, what is stored, and a code
+language, letter size and network, each with a character of its own, a console, the frames, what is stored, and a code
 to open the same thing on a real phone. A 3D world is made there with the hands
 ([worlds.md](worlds.md), 8). `zwo mcp` offers all of it to a coding agent.
 

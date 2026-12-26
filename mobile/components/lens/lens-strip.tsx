@@ -148,7 +148,7 @@ const Tile = memo(function Tile({
       delayLongPress={260}
       style={({ pressed }) => [styles.cell, pressed && styles.pressed]}
       accessibilityRole={way ? 'button' : 'radio'}
-      accessibilityState={way ? undefined : { checked: on }}
+      aria-checked={way ? undefined : on}
       accessibilityLabel={by ? t('lens.of', { name, by: by.name }) : name}
       accessibilityHint={on && cell.kind === 'look' ? t('lens.controls_hint') : undefined}
     >

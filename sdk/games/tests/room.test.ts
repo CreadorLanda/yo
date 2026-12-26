@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import type { Player } from '../src/types';
 import { PEOPLE, table } from './page';
 
 type Do = { do: unknown[][] };
@@ -44,13 +45,21 @@ test('what was there before is there, and is no news', async () => {
   expect(room.players.map((p) => p.get('x', 0))).toEqual([1, 2, 0]);
 });
 
+test('each player has their look, and another one when they changed it', async () => {
+  const look = '1.s2h7k1f3t8b0o4w5n10.D9553F.F1E7D2';
+  const { room, events } = await table({ people: PEOPLE.map((p) => (p.id === 'a' ? { ...p, look } : p)) });
+  expect(room.players.map((p) => p.look)).toEqual([look, undefined, undefined]);
+  events(['in', { ...PEOPLE[2], look }], ['in', PEOPLE[0]]);
+  expect(room.players.map((p) => p.look)).toEqual([undefined, undefined, look]);
+});
+
 test('people come, go, sit and take over, in the order in which it was told', async () => {
   const app = await table();
   const heard: string[] = [];
   app.room.on('join', (p) => heard.push(`join ${p.name} ${app.room.players.length}`));
   app.room.on('leave', (p) => heard.push(`leave ${p.name} ${app.room.players.length}`));
   app.room.on('seat', (p) => heard.push(`seat ${p.name} ${p.seat}`));
-  app.room.on('host', (p) => heard.push(`host ${p.name} ${app.room.isHost}`));
+  app.room.on('host', (p) => heard.push(`host ${p?.name ?? 'nobody'} ${app.room.isHost}`));
   app.events(
     ['in', { id: 'd', name: 'Dito', seat: null }],
     ['seat', 'd', 3],
@@ -65,6 +74,33 @@ test('people come, go, sit and take over, in the order in which it was told', as
   app.events(['in', { id: 'b', name: 'Bento M.', seat: 1 }]);
   expect(app.room.players[0]).toBe(me);
   expect(me.name).toBe('Bento M.');
+});
+
+test('nobody is sitting any more, and that is told too', async () => {
+  const app = await table();
+  const heard: (string | undefined)[] = [];
+  app.room.on('host', (p: Player | null) => heard.push(p?.name));
+  app.events(['seat', 'a', null], ['seat', 'b', null], ['seat', 'c', null], ['host', null], ['host', null], ['seat', 'b', 0], ['host', 'b']);
+  expect(heard).toEqual([undefined, 'Bento']);
+  expect(app.room.isHost).toBe(true);
+});
+
+test('what is yours is up to 8 KB in all, and more than that is not seen here either', async () => {
+  const { room, said, pass } = await table();
+  room.me.set('map', 'x'.repeat(5000));
+  room.me.set('more', 'y'.repeat(5000));
+  expect([(room.me.get('map') as string).length, room.me.get('more')]).toEqual([5000, undefined]);
+  // Something else under the same name takes its place, and what was taken out makes room.
+  room.me.set('map', 'z'.repeat(8000));
+  room.me.set('map');
+  room.me.set('more', 'y'.repeat(5000));
+  await pass();
+  expect(ops(said)[0].map((op: unknown[]) => [op[0], op[1], (op[2] as string | undefined)?.length])).toEqual([
+    ['mine', 'map', undefined],
+    ['mine', 'more', 5000],
+  ]);
+  room.set('map', 'x'.repeat(10_000));
+  expect((room.get('map') as string).length).toBe(10_000);
 });
 
 test('a game may do as much as it likes in a frame, and it goes as one message with the last of each thing', async () => {
@@ -222,7 +258,7 @@ test('somebody whose network fell is still there, marked as away, until they are
   const app = await table({ mine: { a: { x: 4 } } });
   const heard: string[] = [];
   for (const event of ['join', 'leave', 'away', 'host'] as const)
-    app.room.on(event, (p) => heard.push(`${event} ${p.id} ${p.away}`));
+    app.room.on(event, (p: Player | null) => heard.push(`${event} ${p?.id} ${p?.away}`));
   const [ana] = app.room.players;
   app.events(['out', 'a', true], ['host', 'b']);
   expect([ana.away, app.room.players.length, ana.get('x', 0), app.room.isHost]).toEqual([true, 3, 4, true]);
@@ -244,7 +280,7 @@ test('somebody whose network fell is still there, marked as away, until they are
 test('after the network fell, only what is different is told', async () => {
   const app = await table({ state: { round: 1, map: 'sea' }, mine: { a: { x: 1 }, c: { x: 5 } } });
   const heard: unknown[] = [];
-  for (const event of ['join', 'leave', 'host', 'seat'] as const) app.room.on(event, (p) => heard.push([event, p.id]));
+  for (const event of ['join', 'leave', 'host', 'seat'] as const) app.room.on(event, (p: Player | null) => heard.push([event, p?.id]));
   app.room.on('state', (key, value) => heard.push(['state', key, value]));
   app.room.on('player', (p, key, value) => heard.push(['player', p.id, key, value]));
   app.room.on('back', (how) => heard.push(['back', how]));
