@@ -1,0 +1,212 @@
+import type { Both } from './piece.ts';
+
+/**
+ * What a person looks like, as a short text that travels with them: `1.s2h3k1f0t2b1o0w0.5B3DF5.FFB90F`.
+ * One letter for each choice and a number of its list, and then their two colours. What an
+ * app does not know yet is left as it would be without it, so a new hat breaks no old game.
+ */
+export type PersonLook = {
+  /** 0 to 7, from the darkest to the palest. */
+  skin: number;
+  hair: number;
+  hairColor: number;
+  face: number;
+  top: number;
+  bottom: number;
+  shoes: number;
+  /** Something on the head or on the face: 0 is nothing. */
+  wear: number;
+  /** On the back of a football shirt, 0 to 99. */
+  number?: number;
+  /** `#RRGGBB` of the top, and of the rest. */
+  main: string;
+  other: string;
+};
+
+const name = (pt: string, en: string): Both => ({ pt, en });
+/** The lists, in the order of their numbers. New ones go at the end, because what people chose is written with these numbers. */
+export const SKINS = ['#57382D', '#6F4736', '#88573E', '#A16A49', '#B77F58', '#CD9A72', '#DEB591', '#EDCEB3'] as const;
+export const HAIR_COLORS = ['#1D1713', '#36241B', '#543422', '#7C452B', '#B15D2D', '#CF9E4C', '#BEC5CC', '#4963B3'] as const;
+export const HAIRS: readonly Both[] = [
+  name('Careca', 'Bald'),
+  name('Rente', 'Close crop'),
+  name('Degradê alto', 'High fade'),
+  name('Afro', 'Afro'),
+  name('Afro grande', 'Big afro'),
+  name('Dois puxos', 'Two puffs'),
+  name('Puxo alto', 'High puff'),
+  name('Tranças soltas', 'Box braids'),
+  name('Tranças nagô', 'Cornrows'),
+  name('Tranças curtas com missangas', 'Short braids with beads'),
+  name('Bantu', 'Bantu knots'),
+  name('Twists', 'Twists'),
+  name('Rastas', 'Locs'),
+  name('Lenço', 'Head wrap'),
+  name('Liso comprido', 'Long and straight'),
+  name('Liso curto com franja', 'Bob with a fringe'),
+  name('Encaracolado', 'Curls'),
+  name('Risco ao lado', 'Side parting'),
+  name('Rabo de cavalo', 'Ponytail'),
+  name('Crista afro', 'Frohawk'),
+];
+export const FACES: readonly Both[] = [
+  name('Olhos redondos', 'Round eyes'),
+  name('Pestanas', 'Lashes'),
+  name('Sardas', 'Freckles'),
+  name('Olhar calmo', 'Calm eyes'),
+  name('Sobrancelhas fortes', 'Strong brows'),
+  name('Sinal', 'Beauty mark'),
+  name('Bochechas', 'Rosy cheeks'),
+  name('Dentinhos', 'Gap teeth'),
+];
+export const TOPS: readonly Both[] = [
+  name('T-shirt', 'T-shirt'),
+  name('Camisa de pano', 'Print shirt'),
+  name('Camisola com capuz', 'Hoodie'),
+  name('Camisola de futebol', 'Football shirt'),
+  name('Alças', 'Tank top'),
+  name('Às riscas', 'Striped top'),
+  name('Jardineiras', 'Overalls'),
+  name('Vestido', 'Dress'),
+  name('Vestido de pano', 'Print dress'),
+  name('Casaco', 'Jacket'),
+  name('Camisola de lã', 'Jumper'),
+  name('Bata', 'School coat'),
+  name('Impermeável', 'Raincoat'),
+  name('Túnica bordada', 'Embroidered tunic'),
+];
+export const BOTTOMS: readonly Both[] = [
+  name('Calções', 'Shorts'),
+  name('Calções de futebol', 'Football shorts'),
+  name('Calças de ganga', 'Jeans'),
+  name('Saia', 'Skirt'),
+  name('Pano à volta', 'Wrapped cloth'),
+  name('Leggings', 'Leggings'),
+  name('Calças largas', 'Baggy trousers'),
+  name('Fato de treino', 'Tracksuit'),
+  name('Saia de pregas', 'Pleated skirt'),
+  name('Calças de pano', 'Print trousers'),
+];
+export const SHOES: readonly Both[] = [
+  name('Descalço', 'Barefoot'),
+  name('Ténis', 'Trainers'),
+  name('Ténis de cano alto', 'High-tops'),
+  name('Botas', 'Boots'),
+  name('Chinelos', 'Flip-flops'),
+  name('Sapatos com meias', 'Shoes and socks'),
+  name('Sandálias', 'Sandals'),
+  name('Chuteiras', 'Football boots'),
+];
+export const WEARS: readonly Both[] = [
+  name('Nada', 'Nothing'),
+  name('Boné', 'Cap'),
+  name('Boné para trás', 'Cap, backwards'),
+  name('Chapéu de palha', 'Straw hat'),
+  name('Gorro', 'Beanie'),
+  name('Óculos', 'Glasses'),
+  name('Óculos de sol', 'Sunglasses'),
+  name('Auscultadores', 'Headphones'),
+  name('Coroa', 'Crown'),
+  name('Flor', 'Flower'),
+  name('Máscara de madeira', 'Wooden mask'),
+  name('Fita', 'Headband'),
+  name('Óculos de mergulho', 'Goggles'),
+  name('Orelhas de gato', 'Cat ears'),
+  name('Capacete', 'Helmet'),
+  name('Laço', 'Bow'),
+  name('Chapéu de festa', 'Party hat'),
+];
+/** Two colours that go together: of the top, and of the rest. */
+export const PAIRS: readonly (readonly [string, string])[] = [
+  ['#6558E0', '#FEBF32'],
+  ['#D9553F', '#F1E7D2'],
+  ['#0587AC', '#F6D56B'],
+  ['#47944C', '#F4EEE0'],
+  ['#F8B734', '#323866'],
+  ['#E98095', '#723459'],
+  ['#2C6194', '#EF774B'],
+  ['#67C9B1', '#483E74'],
+  ['#E7DDC8', '#C66846'],
+  ['#7A2B56', '#F2C681'],
+  ['#DC7533', '#21374E'],
+  ['#AC2F3B', '#EBDDB9'],
+  ['#5AA8D4', '#F4EEE0'],
+  ['#587339', '#FBC959'],
+  ['#333961', '#5FCEB3'],
+  ['#E8A7CB', '#724AAB'],
+  ['#F1EEE7', '#3F69D3'],
+  ['#BB6AB4', '#EDE091'],
+  ['#128585', '#FFE2CB'],
+  ['#F27636', '#6A3F86'],
+];
+
+/** The letter of each choice, and how many there are to choose from. */
+const LETTERS = [
+  ['s', 'skin', SKINS.length],
+  ['h', 'hair', HAIRS.length],
+  ['k', 'hairColor', HAIR_COLORS.length],
+  ['f', 'face', FACES.length],
+  ['t', 'top', TOPS.length],
+  ['b', 'bottom', BOTTOMS.length],
+  ['o', 'shoes', SHOES.length],
+  ['w', 'wear', WEARS.length],
+  ['n', 'number', 100],
+] as const;
+const COLOR = /^#?([0-9a-f]{6})$/i;
+const color = (v: unknown, or: string) => {
+  const m = COLOR.exec(String(v ?? ''));
+  return m ? `#${m[1].toUpperCase()}` : or;
+};
+const PLAIN: PersonLook = { skin: 2, hair: 1, hairColor: 0, face: 0, top: 0, bottom: 0, shoes: 1, wear: 0, main: PAIRS[0][0], other: PAIRS[0][1] };
+
+export function writeLook(look: PersonLook): string {
+  const choices = LETTERS.map(([l, k]) => (look[k] === undefined ? '' : `${l}${Math.max(0, Math.round(look[k]))}`)).join('');
+  return `1.${choices}.${color(look.main, PLAIN.main).slice(1)}.${color(look.other, PLAIN.other).slice(1)}`;
+}
+
+/** Reads what somebody else's app wrote. What is not there, or is not one of ours, is taken from `or`. */
+export function readLook(text: unknown, or: PersonLook = PLAIN): PersonLook {
+  if (typeof text !== 'string' || text.length > 120) return { ...or };
+  const [version, choices = '', main, other] = text.split('.');
+  if (version !== '1') return { ...or };
+  const it: PersonLook = { ...or, main: color(main, or.main), other: color(other, or.other) };
+  for (const [, letter, digits] of choices.matchAll(/([a-z])(\d{1,3})/g)) {
+    const known = LETTERS.find(([l]) => l === letter);
+    if (known && Number(digits) < known[2]) it[known[1]] = Number(digits);
+  }
+  return it;
+}
+
+/** One at random. With the same luck it is the same one. */
+export function anyLook(next: () => number = Math.random): PersonLook {
+  const one = (n: number) => Math.min(n - 1, Math.floor(next() * n));
+  const [main, other] = PAIRS[one(PAIRS.length)];
+  // Most people here have dark skin and dark hair, and more than half have nothing on their head.
+  const skin = Math.min(7, Math.floor(next() ** 1.7 * 8));
+  const hairColor = next() < 0.72 ? one(3) : one(HAIR_COLORS.length);
+  return {
+    skin,
+    hair: one(HAIRS.length),
+    hairColor,
+    face: one(FACES.length),
+    top: one(TOPS.length),
+    bottom: one(BOTTOMS.length),
+    shoes: one(SHOES.length),
+    wear: next() < 0.6 ? 0 : 1 + one(WEARS.length - 1),
+    number: 1 + one(23),
+    main,
+    other,
+  };
+}
+
+/** The look of somebody who has not chosen one: out of their id, so that it is always the same and nobody is the same as somebody else. */
+export function lookFor(id: string): PersonLook {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
+  return anyLook(() => {
+    h = (h + 0x6d2b79f5) | 0;
+    let t = Math.imul(h ^ (h >>> 15), 1 | h);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  });
+}
