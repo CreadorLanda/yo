@@ -11,6 +11,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -249,7 +250,11 @@ func markOf(message, stack string) []byte {
 	return sum[:]
 }
 
-const maxShot = 2 << 20
+const (
+	maxShot = 2 << 20
+	// A few bytes can be a picture that fills the memory of the phone that opens it.
+	mostPixels = 16 << 20
+)
 
 // Feedback is what a tester writes to the creator, with a picture or without.
 func (s *Service) Feedback(ctx context.Context, user uuid.UUID, id string, build uuid.UUID, text string, on Device, shot io.Reader) error {
@@ -261,7 +266,7 @@ func (s *Service) Feedback(ctx context.Context, user uuid.UUID, id string, build
 	if err != nil || text == "" {
 		return ErrInvalid
 	}
-	if s.limited(ctx, "feedback:"+user.String(), 20, time.Hour) {
+	if s.limited(ctx, "feedback:"+user.String(), 20, time.Hour) || s.limited(ctx, "feedback-day:"+user.String(), 60, 24*time.Hour) {
 		return ErrLimited
 	}
 	f := feedback{ID: uuid.New(), Creation: id, Build: build, UserID: user, Text: text, Device: on.line()}
@@ -287,7 +292,7 @@ func (s *Service) keepShot(id uuid.UUID, from io.Reader) (hash, kind string, err
 		return "", "", ErrTooBig
 	}
 	p, err := creations.ReadPicture(strings.NewReader(string(b)))
-	if err != nil || p.Width > 8192 || p.Height > 8192 {
+	if err != nil || p.Width < 1 || p.Height < 1 || p.Width > 8192 || p.Height > 8192 || p.Width*p.Height > mostPixels {
 		return "", "", ErrInvalid
 	}
 	sum := sha256.Sum256(b)
@@ -448,7 +453,7 @@ func (s *Service) Faults(ctx context.Context, c Creator, id, before string) (Pag
 	if err := s.repo.Owns(ctx, c.ID, id); err != nil {
 		return Page[Fault]{}, err
 	}
-	at, err := readMoment(before)
+	at, err := readMoment(before, isNumber)
 	if err != nil {
 		return Page[Fault]{}, err
 	}
@@ -475,11 +480,11 @@ func (s *Service) Comments(ctx context.Context, c Creator, id, before string) (P
 	if err := s.repo.Owns(ctx, c.ID, id); err != nil {
 		return Page[Comment]{}, err
 	}
-	at, err := readMoment(before)
+	at, err := readMoment(before, isUUID)
 	if err != nil {
 		return Page[Comment]{}, err
 	}
-	list, err := s.repo.Comments(ctx, id, at, pageLong+1)
+	list, err := s.repo.Comments(ctx, c.UserID, id, at, pageLong+1)
 	for i := range list {
 		if list[i].Picture != "" {
 			list[i].Picture = "/api/creators/creations/" + id + "/feedback/" + list[i].ID.String() + "/picture"
@@ -545,17 +550,22 @@ type moment struct {
 
 func (m moment) String() string { return m.at.UTC().Format(time.RFC3339Nano) + "_" + m.id }
 
-func readMoment(raw string) (*moment, error) {
+// readMoment takes one that this server said, whose id is one of these.
+func readMoment(raw string, isID func(string) bool) (*moment, error) {
 	if raw == "" {
 		return nil, nil
 	}
 	at, id, ok := strings.Cut(raw, "_")
 	t, err := time.Parse(time.RFC3339Nano, at)
-	if !ok || err != nil || len(id) > 40 {
+	if !ok || err != nil || t.Year() < 2000 || t.Year() > 3000 || !isID(id) {
 		return nil, ErrInvalid
 	}
 	return &moment{t, id}, nil
 }
+
+func isUUID(id string) bool { return len(id) == 36 && uuid.Validate(id) == nil }
+
+func isNumber(id string) bool { _, err := strconv.ParseInt(id, 10, 64); return err == nil }
 
 // paged cuts the one that is there only to know whether there are more.
 func paged[T any](list []T, err error, next func(T) string) (Page[T], error) {
@@ -784,7 +794,7 @@ func (r *Repository) Owns(ctx context.Context, creator uuid.UUID, id string) err
 
 func (r *Repository) Testers(ctx context.Context, viewer uuid.UUID, id string) ([]Tester, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT u.id, u.username, COALESCE(NULLIF(u.display_name, ''), u.username), `+contacts.Avatar("u", "$2::uuid")+`, t.state, t.created_at,
+		SELECT u.id, `+username("u", "$2::uuid")+`, `+name("u")+`, `+contacts.Avatar("u", "$2::uuid")+`, t.state, t.created_at,
 		       COALESCE(l.release, ''), COALESCE(a.opened, 0), COALESCE(a.seconds, 0), a.fps, COALESCE(l.device, '{}'), l.updated_at
 		FROM creation_testers t JOIN users u ON u.id = t.user_id
 		LEFT JOIN LATERAL (
@@ -817,7 +827,7 @@ func (r *Repository) Testers(ctx context.Context, viewer uuid.UUID, id string) (
 func (r *Repository) InviteByName(ctx context.Context, by uuid.UUID, id, username string) (user uuid.UUID, fresh bool, err error) {
 	err = r.in(ctx, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `
-			SELECT u.id FROM users u WHERE LOWER(u.username) = $1 AND u.kind = 'person' AND u.id <> $2
+			SELECT u.id FROM users u WHERE u.username = $1 AND `+chosen("u")+` AND u.kind = 'person' AND u.id <> $2
 			  AND (u.username_public OR `+contacts.SharesActiveChat("u.id", "$2::uuid")+`)
 			  AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = u.id AND b.blocked_id = $2) OR (b.blocker_id = $2 AND b.blocked_id = u.id))
 			  AND NOT EXISTS (SELECT 1 FROM creator_blocks b JOIN creators c ON c.id = b.creator_id WHERE b.user_id = u.id AND c.user_id = $2)`, username, by).Scan(&user); err != nil {
@@ -894,13 +904,13 @@ func (r *Repository) Faults(ctx context.Context, id string, before *moment, limi
 	})
 }
 
-func (r *Repository) Comments(ctx context.Context, id string, before *moment, limit int) ([]Comment, error) {
-	where, args := ``, []any{id, limit}
+func (r *Repository) Comments(ctx context.Context, viewer uuid.UUID, id string, before *moment, limit int) ([]Comment, error) {
+	where, args := ``, []any{id, limit, viewer}
 	if before != nil {
-		where, args = ` AND (f.created_at, f.id) < ($3, $4::text::uuid)`, append(args, before.at, before.id)
+		where, args = ` AND (f.created_at, f.id) < ($4, $5::text::uuid)`, append(args, before.at, before.id)
 	}
 	rows, err := r.db.Query(ctx, `
-		SELECT f.id, f.user_id, u.username, COALESCE(NULLIF(u.display_name, ''), u.username), v.release, f.build, f.text, COALESCE(f.picture, ''), f.device, f.created_at
+		SELECT f.id, f.user_id, `+username("u", "$3::uuid")+`, `+name("u")+`, v.release, f.build, f.text, COALESCE(f.picture, ''), f.device, f.created_at
 		FROM creation_feedback f JOIN users u ON u.id = f.user_id JOIN creation_versions v ON v.build = f.build
 		WHERE f.creation_id = $1`+where+` ORDER BY f.created_at DESC, f.id DESC LIMIT $2`, args...)
 	return collect(rows, err, "feedback", func(rows pgx.Rows) (c Comment, err error) {

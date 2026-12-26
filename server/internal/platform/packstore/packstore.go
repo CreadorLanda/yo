@@ -170,8 +170,6 @@ func (s *Store) finish(part, hash string, size int64) (int64, error) {
 		_ = os.Remove(part)
 		return 0, ErrHash
 	}
-	s.gone.RLock()
-	defer s.gone.RUnlock()
 	if err := s.keep(part, hash); err != nil {
 		return size, err
 	}
@@ -188,6 +186,9 @@ func (s *Store) keep(from, hash string) error {
 	if err := s.squeeze(from, to+gz); err != nil {
 		return fmt.Errorf("packstore: %w", err)
 	}
+	// Only now, because a large file is pressed for seconds and nobody waits for that.
+	s.gone.RLock()
+	defer s.gone.RUnlock()
 	if err := os.Rename(from, to); err != nil {
 		return fmt.Errorf("packstore: %w", err)
 	}
@@ -412,6 +413,23 @@ func (s *Store) Sessions() ([]string, error) {
 		out = append(out, d.Name())
 	}
 	return out, nil
+}
+
+// DropOlder forgets the sessions that nothing came in for a while. It is for a store
+// whose sessions are written down nowhere else, after a crash.
+func (s *Store) DropOlder(older time.Duration) error {
+	names, err := s.Sessions()
+	if err != nil {
+		return err
+	}
+	limit := time.Now().Add(-older)
+	for _, name := range names {
+		st, stat := os.Stat(filepath.Join(s.root, partsDir, name))
+		if stat == nil && st.ModTime().Before(limit) {
+			err = errors.Join(err, s.Drop(name))
+		}
+	}
+	return err
 }
 
 // keyed is a lock for each name, that is gone when nobody waits for it.

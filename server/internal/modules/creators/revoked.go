@@ -70,6 +70,14 @@ func (s *Service) Keys() []string {
 
 // ── what is kept ────────────────────────────────────────────────────────────
 
+// takenBack is the reason of a test that its creator took back. Nobody of the team
+// can give it: such an entry goes with the seal of the test, and there are only so
+// many of one creator, because the list goes to every phone there is.
+const (
+	takenBack     = "withdrawn"
+	mostTakenBack = 50
+)
+
 // off is something that no phone runs any more.
 type off struct {
 	Creation    string
@@ -90,6 +98,12 @@ func (r *Repository) switchOff(ctx context.Context, tx pgx.Tx, o off, now time.T
 		if _, err := tx.Exec(ctx, `INSERT INTO creation_off (creation_id, build, reason, with_creator, created_at) VALUES ($1, $2, $3, $4, $5)`,
 			o.Creation, o.Build, o.Reason, o.WithCreator, now); err != nil {
 			return missing(err, "switch off")
+		}
+	} else if o.Reason != takenBack {
+		// What the team says of it takes the place of what its creator did.
+		if _, err := tx.Exec(ctx, `UPDATE creation_off SET reason = $3 WHERE creation_id = $1 AND build IS NOT DISTINCT FROM $2 AND lifted_at IS NULL AND reason = $4`,
+			o.Creation, o.Build, o.Reason, takenBack); err != nil {
+			return missing(err, "switch off for another reason")
 		}
 	}
 	if o.Build == nil {
@@ -131,11 +145,13 @@ func (r *Repository) Revoked(ctx context.Context, now time.Time) (out creations.
 			return missing(err, "number of the list")
 		}
 		rows, err := tx.Query(ctx, `
-			SELECT o.creation_id, COALESCE(o.build::text, '*'), o.reason FROM creation_off o
-			LEFT JOIN creation_versions v ON v.build = o.build
-			WHERE o.lifted_at IS NULL AND (v.expires_at IS NULL OR v.expires_at > $1)
-			  AND (o.build IS NULL OR NOT EXISTS (SELECT 1 FROM creation_off w WHERE w.creation_id = o.creation_id AND w.build IS NULL AND w.lifted_at IS NULL))
-			ORDER BY o.id`, now)
+			SELECT creation_id, build, reason FROM (
+				SELECT o.id, o.creation_id, COALESCE(o.build::text, '*') AS build, o.reason,
+				       ROW_NUMBER() OVER (PARTITION BY v.creator_id, o.reason = $2 ORDER BY o.id DESC) AS place
+				FROM creation_off o LEFT JOIN creation_versions v ON v.build = o.build
+				WHERE o.lifted_at IS NULL AND (v.expires_at IS NULL OR v.expires_at > $1) AND (o.reason <> $2 OR o.created_at > $3)
+				  AND (o.build IS NULL OR NOT EXISTS (SELECT 1 FROM creation_off w WHERE w.creation_id = o.creation_id AND w.build IS NULL AND w.lifted_at IS NULL))
+			) l WHERE reason <> $2 OR place <= $4 ORDER BY id`, now, takenBack, now.Add(-betaLasts), mostTakenBack)
 		out.Items, err = collect(rows, err, "what is off", func(rows pgx.Rows) (o creations.Off, err error) {
 			return o, rows.Scan(&o.ID, &o.Build, &o.Reason)
 		})

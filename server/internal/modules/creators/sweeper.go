@@ -153,7 +153,7 @@ func (s *Service) Sweep(ctx context.Context) error {
 		log.Info().Int("files", n).Int64("bytes", bytes).Msg("creators: packages swept")
 	}
 	_, _, shots := s.shots.Sweep(ctx, freshFiles, s.repo.WantedShots)
-	err = errors.Join(err, shots)
+	err = errors.Join(err, shots, s.shots.DropOlder(freshFiles))
 	sessions, listed := s.files.Sessions()
 	if err = errors.Join(err, listed); listed != nil || len(sessions) == 0 {
 		return err
@@ -325,6 +325,7 @@ func (r *Repository) DropOld(ctx context.Context, now time.Time) error {
 		{"feedback", `DELETE FROM creation_feedback WHERE created_at <= $1`, feedbackLast},
 		{"reports", `DELETE FROM creation_reports WHERE closed_at <= $1`, reportsLast},
 		{"saves", `DELETE FROM creation_saves WHERE updated_at <= $1`, savesLast},
+		{"tests that were taken back", `DELETE FROM creation_off WHERE reason = '` + takenBack + `' AND created_at <= $1`, betaLasts},
 	} {
 		if _, err := r.db.Exec(ctx, d.sql, now.Add(-d.older)); err != nil {
 			return missing(err, "old "+d.what)
