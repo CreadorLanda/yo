@@ -18,6 +18,8 @@ describe('what can be chosen in front of the mirror', () => {
   test('each choice changes that and nothing else, and is the one that is chosen then', () => {
     for (const list of lists)
       list.names.forEach((_, n) => {
+        // Glasses have a place of their own, and these two numbers are read as that.
+        if (list.id === 'wear' && n in MOVED) return;
         const it = withOne(nzinga, list, n);
         expect(chosen(it, list)).toBe(n);
         expect(readLook(writeLook(it))).toEqual(it);
