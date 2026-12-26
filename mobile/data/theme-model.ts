@@ -305,7 +305,7 @@ export const DEFAULT_LAYOUT: ThemeLayout = {
   // default described a layout the app never rendered.
   attachSide: 'left',
   inputRadius: 22,
-  listAvatarSize: 52,
+  listAvatarSize: 56,
   showOnlineDot: true,
   showHeaderBorder: true,
   wallpaperDim: 35,
@@ -638,7 +638,7 @@ export function isLiquidLayout(layout: Pick<ThemeLayout, 'wallpaperAnimation' | 
  * bare flow even white only reached 4.2:1. At 0.45 white is over 9:1 and the
  * secondary text over 4.5:1, and the colour still moves underneath.
  */
-export const SCREEN_VEIL = 0.45;
+export const SCREEN_VEIL = 0.8;
 
 /**
  * The tint over a sheet, dialog or menu (#393). These sit over other content

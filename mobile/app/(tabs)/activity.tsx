@@ -34,6 +34,7 @@ import { acknowledgeKnownMissedCalls } from '@/data/call-missed-store';
 import { shareReason } from '@/data/also-to';
 import { listTime } from '@/data/time-labels';
 import { withAlpha } from '@/data/theme-model';
+import { TabTitle, useTabRoom } from '@/components/ui/tab-title';
 import { useTheme } from '@/hooks/use-theme';
 import { getLocale, t } from '@/i18n';
 
@@ -95,9 +96,11 @@ export default function ActivityScreen() {
     setChoosing({ title: t(`notif_topics.${topic.key}`), topics: [topic] });
   };
 
+  const room = useTabRoom();
   return (
     <View style={styles.scene}>
       <View style={[styles.container, { backgroundColor: canvas }]}>
+        <TabTitle title={t('tabs.activity')} />
         {entries.length > 0 || narrowed ? (
           <FilterRow>
             {ACTIVITY_FILTERS.map((f) => (
@@ -160,7 +163,7 @@ export default function ActivityScreen() {
               />
             )
           }
-          contentContainerStyle={entries.length === 0 ? styles.emptyContent : undefined}
+          contentContainerStyle={entries.length === 0 ? styles.emptyContent : { paddingBottom: room + Spacing.lg }}
           renderItem={({ item }) => <Row entry={item} onPress={() => open(item)} onLongPress={() => hold(item)} />}
         />
       </View>

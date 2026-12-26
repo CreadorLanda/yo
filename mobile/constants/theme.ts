@@ -362,11 +362,15 @@ export const Radii = {
  * negative, which system faces need at display sizes to stop looking loose.
  */
 export const Typography = {
+  /** The name of a tab, at the top of it: the first thing that is seen. */
+  title: { fontSize: 34, lineHeight: 41, fontWeight: '800' as const, letterSpacing: -0.9 },
   display: { fontSize: 30, lineHeight: 36, fontWeight: '700' as const, letterSpacing: -0.6 },
   h1: { fontSize: 26, lineHeight: 32, fontWeight: '700' as const, letterSpacing: -0.5 },
   h2: { fontSize: 21, lineHeight: 26, fontWeight: '700' as const, letterSpacing: -0.3 },
   h3: { fontSize: 17, lineHeight: 22, fontWeight: '600' as const, letterSpacing: -0.2 },
   body: { fontSize: 16, lineHeight: 22, fontWeight: '400' as const },
+  /** Who a row is about. */
+  name: { fontSize: 17, lineHeight: 22, fontWeight: '700' as const, letterSpacing: -0.2 },
   bodyStrong: { fontSize: 16, lineHeight: 22, fontWeight: '600' as const },
   /** Secondary lines in rows: message previews, settings values. */
   callout: { fontSize: 15, lineHeight: 20, fontWeight: '400' as const },
@@ -385,15 +389,17 @@ export const Sizes = {
   /** Primary buttons and single-line text fields. */
   control: 52,
   /** Avatar in a conversation or contact list row. */
-  listAvatar: 52,
+  listAvatar: 56,
   /** Avatar in a screen header. */
-  headerAvatar: 36,
+  headerAvatar: 44,
   /** Bottom navigation bar, excluding the home-indicator inset. */
   tabBar: 64,
 } as const;
 
 /** Elevation, kept soft: product UI should separate layers, not float them. */
 export const Shadows = {
+  /** What floats over a list: wide and soft, so that it stands off the page and draws no edge. */
+  float: { boxShadow: '0px 6px 24px rgba(16, 18, 32, 0.14), 0px 1px 3px rgba(16, 18, 32, 0.08)' },
   sm: {
     shadowColor: '#000',
     shadowOpacity: 0.06,

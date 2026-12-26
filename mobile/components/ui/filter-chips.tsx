@@ -28,7 +28,7 @@ export function FilterChip({
       delayLongPress={320}
       style={({ pressed }) => [
         styles.chip,
-        { backgroundColor: active ? withAlpha(colors.primary, 0.14) : colors.surfaceMuted },
+        active ? { backgroundColor: withAlpha(colors.primary, 0.14), borderColor: withAlpha(colors.primary, 0.3) } : { borderColor: withAlpha(colors.text, 0.16) },
         pressed && { opacity: 0.8 },
       ]}
       accessibilityRole="button"
@@ -72,9 +72,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.xs,
-    height: 32,
+    height: 34,
+    borderWidth: 1,
     paddingHorizontal: Spacing.md + 2,
     borderRadius: Radii.pill,
   },
-  text: { ...Typography.label, maxWidth: 160 },
+  text: { ...Typography.label, fontSize: 14, lineHeight: 18, maxWidth: 160 },
 });

@@ -90,6 +90,9 @@ import { FilterChip, FilterRow } from '@/components/ui/filter-chips';
 import { ScrollView as SheetScroll, SheetModal } from '@/components/ui/sheet';
 import { useLast } from '@/hooks/use-last';
 import { useIntroCards } from '@/hooks/use-intro-cards';
+import { TabTitle, useTabRoom } from '@/components/ui/tab-title';
+import { tabScrolled } from '@/data/tab-scroll';
+import { withAlpha } from '@/data/theme-model';
 import { useTheme } from '@/hooks/use-theme';
 import { handleCallEvent } from '@/data/incoming-call';
 import { handleLiveEvent } from '@/data/live-store';
@@ -575,6 +578,7 @@ export default function ChatsScreen() {
       { text: t('chats.filter_delete'), style: 'destructive', onPress: () => void removeCustomFilter(filter.id) },
     ]);
 
+  const room = useTabRoom();
   return (
     <View style={styles.scene}>
       <View style={[styles.container, { backgroundColor: canvas }]}>
@@ -585,6 +589,16 @@ export default function ChatsScreen() {
           keyExtractor={(item) => item.id}
           ListHeaderComponent={
             <>
+              <TabTitle title={t('tabs.chats')} />
+              <Pressable
+                onPress={() => router.push('/search')}
+                style={({ pressed }) => [styles.searchField, { backgroundColor: withAlpha(colors.text, 0.06) }, pressed && { opacity: 0.7 }]}
+                accessibilityRole="search"
+                accessibilityLabel={t('common.search')}
+              >
+                <Ionicons name="search" size={19} color={colors.textSecondary} />
+                <Text style={[styles.searchText, { color: colors.textSecondary }]}>{t('common.search')}</Text>
+              </Pressable>
               <FilterBar
                 active={activeFilter}
                 custom={customFilters}
@@ -783,6 +797,8 @@ export default function ChatsScreen() {
             />
           }
           contentContainerStyle={styles.list}
+          onScroll={(e) => tabScrolled('index', e.nativeEvent.contentOffset.y)}
+          scrollEventThrottle={32}
         />
 
         {/* New group sits above the new-chat button rather than behind a
@@ -792,6 +808,7 @@ export default function ChatsScreen() {
           onPress={() => router.push('/group/create')}
           style={({ pressed }) => [
             styles.fabSmall,
+            { bottom: room + Spacing.lg + 56 + Spacing.md },
             { backgroundColor: colors.surfaceElevated, borderColor: colors.border },
             pressed && styles.fabPressed,
           ]}
@@ -805,6 +822,7 @@ export default function ChatsScreen() {
           onPress={() => router.push('/search')}
           style={({ pressed }) => [
             styles.fab,
+            { bottom: room + Spacing.lg },
             { backgroundColor: colors.primary },
             pressed && styles.fabPressed,
           ]}
@@ -932,7 +950,7 @@ function FilterBar({
           onPress={onCreate}
           style={({ pressed }) => [
             styles.addChip,
-            { backgroundColor: colors.surfaceMuted },
+            { borderWidth: 1, borderColor: withAlpha(colors.text, 0.16) },
             pressed && { opacity: 0.7 },
           ]}
           accessibilityRole="button"
@@ -1087,15 +1105,28 @@ const styles = StyleSheet.create({
   scene: { flex: 1 },
   container: { flex: 1 },
 
-  list: { paddingBottom: 140, flexGrow: 1 },
+  list: { paddingBottom: 220, flexGrow: 1 },
+  searchField: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    height: Sizes.hitTarget,
+    marginHorizontal: Spacing.lg,
+    marginBottom: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    borderRadius: Radii.pill,
+  },
+  searchText: { ...Typography.body, fontWeight: '500' },
   archivedRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.md,
-    paddingHorizontal: Spacing.lg,
+    // Its icon stands under the faces of the rows, and its name where theirs begin.
+    gap: (Sizes.listAvatar - 20) / 2 + Spacing.md,
+    paddingLeft: Spacing.lg + (Sizes.listAvatar - 20) / 2,
+    paddingRight: Spacing.lg,
     minHeight: Sizes.control,
   },
-  archivedLabel: { ...Typography.bodyStrong, flex: 1 },
+  archivedLabel: { ...Typography.name, flex: 1 },
   marks: { flexDirection: 'row', gap: Spacing.xs },
   pinReminderCard: {
     marginHorizontal: Spacing.lg,
@@ -1127,8 +1158,8 @@ const styles = StyleSheet.create({
   // ── Filter chips ─────────────────────────────────────────────────────────────
   filterWrap: {},
   addChip: {
-    width: 32,
-    height: 32,
+    width: 34,
+    height: 34,
     borderRadius: Radii.pill,
     alignItems: 'center',
     justifyContent: 'center',

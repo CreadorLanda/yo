@@ -109,6 +109,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ✏️ Changed (Alterado)
 
+- A app ganha presença: cada separador abre com o seu nome em grande, que passa para a barra ao rolar; nas conversas, as caras e os nomes são maiores, a última mensagem ocupa duas linhas e a pesquisa está sempre à vista; a barra de baixo flutua sobre a lista e o fundo fica mais calmo, para sobressair o que está escrito. As cores continuam a ser as do tema escolhido
 - Dados de uma pessoa ou de um grupo: há uma só linha *Jogo*, que abre a área de jogos. Saem as linhas *Verdade ou mentira* e *Bowling 3D*; os dois jogos continuam nos jogos de cada conversa
 - Os registos do servidor deixam de dizer que jogo ou mod cada endereço abriu. Ninguém, nem o criador, sabe quem usa uma criação: vê só um número, e só aparecem os nomes de quem aceitou testar
 - Textos mais formais em toda a aplicação: em português, a app passa a tratar as pessoas na terceira pessoa, sem gíria e sem supor o género; em inglês, sem contrações. Inclui as notificações, as páginas das ligações partilhadas, os bots oficiais, os jogos Papagaio e Trumuno, os ecrãs das apps ligadas e das notificações, e a Política de Privacidade.
