@@ -13,7 +13,7 @@ npx zwo new mod-screen
 
 Este divide uma conta. É um componente, um botão que o abre, e mais nada:
 
-```tsx title="src/main.tsx" project="split"
+```tsx title="src/main.tsx" project="split" called="Conta"
 import { chat, type Chat } from '@zwosocial/mod/chat';
 import { Button, Choice, close, Input, Slider, t, Text, useState, View } from '@zwosocial/mod/ui';
 
@@ -24,7 +24,7 @@ function Dividir({ para }: { para: Chat }) {
   const [pessoas, setPessoas] = useState(Math.max(2, para.members.length));
   const [gorjeta, setGorjeta] = useState('0');
 
-  const total = Number(conta.replace(',', '.')) * (1 + Number(gorjeta) / 100);
+  const total = (Number(conta.replace(',', '.')) * (100 + Number(gorjeta))) / 100;
   const cada = Math.ceil(total / pessoas) || 0;
   const envia = async () => {
     await para.send(t({ pt: `${cada} Kz de cada um, somos ${pessoas}.`, en: `${cada} Kz each, we are ${pessoas}.` }));
@@ -53,9 +53,7 @@ chat.composer.addButton({
 "permissions": ["chat.context", "message.send"]
 ```
 
-<Phones>
-  <Phone name="split" alt="Uma folha por cima da conversa, com o título “Dividir a conta”: um campo com 24000, uma barra que diz “Somos 4”, três escolhas para a gorjeta, o resultado em letras grandes, e um botão violeta para enviar." />
-</Phones>
+<Phone name="split" alt="Uma folha por cima da conversa, com o título “Dividir a conta”: um campo com 24000, uma barra que diz “Somos 4”, três escolhas para a gorjeta, o resultado em letras grandes, e um botão violeta para enviar." />
 
 Não tem uma única cor escrita, e já se parece com o Zwo, no claro, no escuro e em qualquer tema. [Todas as peças que há](components.mdx), com uma imagem de cada.
 

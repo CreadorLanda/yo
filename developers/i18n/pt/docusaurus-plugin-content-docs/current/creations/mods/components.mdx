@@ -138,17 +138,18 @@ Um `Slider` conta cada passo em `onChange`, e uma vez em `onEnd`, quando o dedo 
 
 ## Esperar
 
-<Seen name="ui-waiting" alt="Uma barra cheia até dois terços, uma barra sem quantidade, e uma rodinha.">
+<Seen name="ui-waiting" alt="Uma barra violeta cheia até dois terços, e por baixo uma rodinha.">
 
 ```tsx
 <View style={{ gap: 18 }}>
   <Progress value={0.66} label="4 de 6" />
-  <Progress />
   <Spinner />
 </View>
 ```
 
 </Seen>
+
+A `label` de um `Progress` é para quem ouve o ecrã em vez de o ver. Sem `value` é uma rodinha, como o `Spinner`.
 
 ## Cores
 

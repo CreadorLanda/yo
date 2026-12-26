@@ -9,7 +9,9 @@
     "build": "bun run gen:api && bun run gen:llms && bun run check:mirror && docusaurus build",
     "serve": "docusaurus serve",
     "gen:llms": "bun scripts/gen-llms.ts",
-    "test": "bun scripts/test-code.ts"
+    "test": "bun scripts/test-code.ts",
+    "pictures": "bun scripts/pictures.ts",
+    "check:pictures": "bun scripts/pictures.ts --check"
   },
   "dependencies": {
     "@docusaurus/core": "^3",

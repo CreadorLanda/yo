@@ -13,7 +13,7 @@ npx zwo new mod-screen
 
 This splits a bill. It is one component, a button that opens it, and nothing else:
 
-```tsx title="src/main.tsx" project="split"
+```tsx title="src/main.tsx" project="split" called="Bill"
 import { chat, type Chat } from '@zwosocial/mod/chat';
 import { Button, Choice, close, Input, Slider, t, Text, useState, View } from '@zwosocial/mod/ui';
 
@@ -24,7 +24,7 @@ function Split({ into }: { into: Chat }) {
   const [people, setPeople] = useState(Math.max(2, into.members.length));
   const [tip, setTip] = useState('0');
 
-  const total = Number(bill.replace(',', '.')) * (1 + Number(tip) / 100);
+  const total = (Number(bill.replace(',', '.')) * (100 + Number(tip))) / 100;
   const each = Math.ceil(total / people) || 0;
   const send = async () => {
     await into.send(t({ pt: `${each} Kz de cada um, somos ${people}.`, en: `${each} Kz each, we are ${people}.` }));
@@ -53,9 +53,7 @@ chat.composer.addButton({
 "permissions": ["chat.context", "message.send"]
 ```
 
-<Phones>
-  <Phone name="split" alt="A sheet over the chat, with the title “Split the bill”: a field with 24000, a slider that says “We are 4”, three choices for the tip, the result in large letters, and a violet button to send it." />
-</Phones>
+<Phone name="split" alt="A sheet over the chat, with the title “Split the bill”: a field with 24000, a slider that says “We are 4”, three choices for the tip, the result in large letters, and a violet button to send it." />
 
 Without a single colour in it, it already looks like Zwo, in light, in dark and in every theme. [Every piece that there is](components.mdx), with a picture of each.
 

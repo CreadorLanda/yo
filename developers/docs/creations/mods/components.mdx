@@ -138,17 +138,18 @@ A `Slider` tells every step in `onChange`, and once in `onEnd`, when the finger 
 
 ## Waiting
 
-<Seen name="ui-waiting" alt="A bar filled to two thirds, a bar with no amount, and a small wheel.">
+<Seen name="ui-waiting" alt="A bar filled to two thirds in violet, and under it a small wheel.">
 
 ```tsx
 <View style={{ gap: 18 }}>
   <Progress value={0.66} label="4 of 6" />
-  <Progress />
   <Spinner />
 </View>
 ```
 
 </Seen>
+
+The `label` of a `Progress` is for whoever has the screen read to them. Without a `value` it is a wheel, like the `Spinner`.
 
 ## Colours
 

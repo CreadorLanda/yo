@@ -1,0 +1,148 @@
+---
+description: 'Estado que é igual em todos os telemóveis de uma conversa, cifrado e sem servidor teu: votos, listas, vezes e sorteios que ninguém consegue falsificar.'
+title: Uma coisa que a conversa toda partilha
+---
+
+# Uma coisa que a conversa toda partilha
+
+Quem vem, o que cada um votou, as peças de um tabuleiro: com `chat.shared` é igual em todos os telemóveis da conversa. Não tens servidor, e o nosso não o consegue ler.
+
+Este é o convite da [primeira página](message.mdx), agora com resposta:
+
+```tsx title="src/main.tsx" project="coming" called="Convites"
+import { chat, messages, useChat } from '@zwosocial/mod/chat';
+import { Avatar, Button, Row, Text, View } from '@zwosocial/mod/ui';
+
+/** Quem disse que sim a cada convite. */
+type Vem = Record<string, string[]>;
+
+const vem = chat.shared('vem', {
+  start: {} as Vem,
+  do: {
+    responde(state, by, convite: string, sim: boolean) {
+      const outros = (state[convite] ?? []).filter((id) => id !== by.id);
+      state[convite] = sim ? [...outros, by.id] : outros;
+    },
+  },
+});
+
+function Convite({ id, what }: { id: string; what: string }) {
+  const { me, members } = useChat();
+  const sim = vem.use()[id] ?? [];
+  const eu = sim.includes(me?.id ?? '');
+  return (
+    <View style={{ gap: 12 }}>
+      <Text kind="heading">{what}</Text>
+      <Row style={{ gap: 6 }}>
+        {members.filter((m) => sim.includes(m.id)).map((m) => <Avatar key={m.id} of={m} size={30} />)}
+        <Text kind="caption">{sim.length ? `${sim.length} ${sim.length === 1 ? 'vem' : 'vêm'}` : 'Ainda ninguém respondeu'}</Text>
+      </Row>
+      <Button kind={eu ? 'plain' : 'main'} label={eu ? 'Afinal não posso' : 'Eu vou'} onPress={() => vem.responde(id, !eu)} />
+    </View>
+  );
+}
+
+messages.defineType<{ what: string }>('invite', {
+  render: ({ id, data }) => <Convite id={id} what={data.what} />,
+  words: ({ what }) => ({ pt: `Convite: ${what}`, en: `You are invited: ${what}` }),
+});
+
+chat.commands.register('convite', { about: { pt: 'Convida a conversa', en: 'Invites the chat' } }, ({ chat: aqui, text }) =>
+  aqui.send({ type: 'invite', data: { what: text.trim() || 'Funge' } }),
+);
+```
+
+```json title="public/zwo-mod.json" project="coming"
+"permissions": ["chat.context", "message.send"]
+```
+
+<Phone name="coming" alt="Uma mensagem com as palavras “Funge no sábado”, três imagens redondas com iniciais, “3 vêm”, e um botão cinzento que diz “Afinal não posso”.">Alguém responde, e muda em todos os telemóveis</Phone>
+
+## Como funciona
+
+Dás-lhe um nome, como começa (`start`), e o que se lhe pode fazer (`do`). Cada uma dessas ações passa a ser uma função: `vem.responde(id, true)`.
+
+O que chamas não muda o estado por si. Vai cifrado para toda a gente, o servidor põe-no por ordem sem o conseguir ler, e **todos os telemóveis fazem as mesmas ações pela mesma ordem**. Por isso acabam todos com a mesma coisa. A tua vê-se logo, antes de os outros a terem. Se não sair, porque não há rede, é desfeita, e a consola di-lo.
+
+- `vem.use()`, num componente, dá o que é agora, e volta a desenhá-lo quando muda.
+- `vem.state` dá-o em qualquer outro sítio.
+
+Pede a permissão `message.send`, a mesma das mensagens.
+
+## Três regras para uma ação
+
+**1. Usa só o que te dão.** `Math.random()`, `Date.now()`, a língua ou outra coisa qualquer deste telemóvel é diferente nos outros, e então o estado também fica diferente. Em vez disso há:
+
+| | |
+|---|---|
+| `by.id` | quem a fez |
+| `by.at` | quando, em milissegundos, igual em todos os telemóveis |
+| `by.random()` | um número de 0 a 1, igual em todos os telemóveis, que ninguém sabe antes |
+
+**2. Olha para quem pede, e para o que te dá.** Uma ação vem de outro telemóvel, e esse pode ter sido mexido. Quem não pode não muda nada, e o que não faz sentido fica de fora:
+
+```ts
+import { chat } from '@zwosocial/mod/chat';
+
+type Lista = { next: number; items: { id: number; by: string; what: string }[] };
+
+export const lista = chat.shared('lista', {
+  start: { next: 1, items: [] } as Lista,
+  do: {
+    junta(state, by, what: string) {
+      const palavras = String(what).trim().slice(0, 60);
+      if (palavras && state.items.length < 100) state.items.push({ id: state.next++, by: by.id, what: palavras });
+    },
+    /** Só quem a pôs a tira. */
+    tira(state, by, id: number) {
+      state.items = state.items.filter((it) => it.id !== id || it.by !== by.id);
+    },
+  },
+});
+```
+
+**3. Chama-a a partir de um toque**, e nunca enquanto desenhas. No meio de um componente correria outra vez cada vez que ele se desenhasse, por isso aí falha, e diz porquê.
+
+## Um sorteio que ninguém consegue falsificar
+
+```ts
+import { chat } from '@zwosocial/mod/chat';
+
+export const sorteio = chat.shared('sorteio', {
+  start: { dentro: [] as string[], ganhou: null as string | null },
+  do: {
+    entra(state, by) {
+      if (!state.dentro.includes(by.id)) state.dentro.push(by.id);
+    },
+    sorteia(state, by) {
+      if (state.dentro.length > 1) state.ganhou = state.dentro[Math.floor(by.random() * state.dentro.length)];
+    },
+  },
+});
+```
+
+`by.random()` nasce do lugar que o servidor deu à ação, e esse ninguém o sabe quando toca no botão. Quem sorteia não tem voto em quem ganha, e todos os telemóveis tiram o mesmo nome. Uma ação que o usa não se vê antes de se saber esse lugar, por isso demora o que a rede demorar.
+
+Com isto também se baralham cartas, se lança um dado ou se escolhe quem começa. O [Verdade ou Consequência](https://github.com/CreadorLanda/yo/tree/dev/mods/verdade) e o [Pares](https://github.com/CreadorLanda/yo/tree/dev/mods/pares) são feitos assim.
+
+## Quem chega depois
+
+Quem abre a conversa amanhã recebe como as coisas estão, e não tudo o que aconteceu. Quem entra no grupo mais tarde não consegue abrir o que é de antes dele: o telemóvel pergunta, e um dos outros responde. Por isso, durante algum tempo, pode ver o começo.
+
+Os nomes não vêm em `by`, a não ser que a pessoa tenha deixado `chat.context`. Se um nome tem de lá estar para toda a gente, deixa que cada um traga o seu na ação, como fazem os dois mods de cima.
+
+## Quando não é isto que queres
+
+- **O que se mexe sempre.** Cada ação passa pelo servidor, por isso serve para vezes, votos e traços, e não para onde está um dedo. Para isso faz [um jogo web](../games/together.mdx).
+- **O que é só desta pessoa.** Guarda-o no telemóvel, com [`storage`](phone.mdx#guardar-coisas).
+- **O que tem de durar anos.** O servidor guarda as ações de uma conversa durante 180 dias, e as últimas 2000.
+
+## Números
+
+| | |
+|---|---|
+| Uma ação | até 16 KB com o que leva, 30 de seguida e depois 2 por segundo |
+| Depois de dois minutos sem um toque no teu mod | mais nada é partilhado |
+| Tudo o que o teu mod partilha numa conversa | fica abaixo de 256 KB. Passando disso, cada telemóvel recomeça da primeira ação, de cada vez |
+
+**A seguir:** [um jogo com Canvas](canvas.mdx), ou [como testar isto tudo](testing.mdx).

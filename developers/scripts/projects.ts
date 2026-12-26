@@ -63,7 +63,8 @@ export function writeProject(p: Project): void {
   mkdirSync(p.folder, { recursive: true });
   // Its page, its pictures and its settings. Not its code: every line of that is on the page.
   for (const name of readdirSync(from)) if (!['src', 'tests', 'README.md', 'template.json', '_gitignore'].includes(name)) cpSync(join(from, name), join(p.folder, name), { recursive: true });
-  const fill = (text: string) => text.replaceAll('{{id}}', `ao.exemplo.${p.name}`).replaceAll('{{name}}', p.name).replaceAll('{{creator}}', 'exemplo').replaceAll('{{slug}}', p.name);
+  const called = p.blocks.find((b) => b.called)?.called ?? p.name;
+  const fill = (text: string) => text.replaceAll('{{id}}', `ao.exemplo.${p.name}`).replaceAll('{{name}}', called).replaceAll('{{creator}}', 'exemplo').replaceAll('{{slug}}', p.name);
   const go = (folder: string) => {
     for (const name of readdirSync(folder)) {
       const at = join(folder, name);

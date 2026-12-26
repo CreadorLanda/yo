@@ -13,7 +13,7 @@ npx zwo new mod-message
 
 Põe isto em `src/main.tsx`:
 
-```tsx title="src/main.tsx" project="invite"
+```tsx title="src/main.tsx" project="invite" called="Convites"
 import { chat, messages } from '@zwosocial/mod/chat';
 import { effects, Icon, Row, Text, View } from '@zwosocial/mod/ui';
 
@@ -22,12 +22,12 @@ type Convite = { what: string };
 
 messages.defineType<Convite>('invite', {
   // Como se vê, para quem tem o mod.
-  render: ({ data, from }) => (
+  render: ({ data, from, mine }) => (
     <Row style={{ gap: 12 }}>
       <Icon name="restaurant" size={28} color="primary" />
       <View style={{ flex: 1 }}>
         <Text weight="bold">{data.what}</Text>
-        <Text kind="caption">De {from.name}</Text>
+        <Text kind="caption">{mine ? 'Convidaste toda a gente' : `${from.name} convida-te`}</Text>
       </View>
     </Row>
   ),
@@ -53,10 +53,7 @@ Pede duas coisas, e di-lo em `public/zwo-mod.json`:
 
 Grava, e escreve `/convite funge no sábado` num dos telemóveis do Studio.
 
-<Phones>
-  <Phone name="invite" alt="Uma conversa com uma mensagem que tem um ícone, as palavras “funge no sábado” a negrito e “De Yara” por baixo. No fundo diz “via” e o nome do mod.">Com o mod</Phone>
-  <Phone name="invite-words" alt="A mesma conversa num telemóvel que não tem o mod: a mensagem são só palavras, “Convite: funge no sábado”, e ao lado do nome do mod há uma ligação para o instalar.">Sem ele</Phone>
-</Phones>
+<Phone name="invite" alt="Uma conversa com uma mensagem que tem um ícone, as palavras “Funge no sábado” a negrito e “Yara convida-te” por baixo. No fundo diz “via Convites”.">Quem não tem o mod lê “Convite: Funge no sábado”, e ao lado do nome dele está “Instalar”</Phone>
 
 ## O que é cada parte
 
