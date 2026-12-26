@@ -10,11 +10,13 @@ import type { V3 } from './piece.ts';
 import { Quality } from './quality.ts';
 import type { Somebody } from './somebody.ts';
 import { Sound } from './sound.ts';
-import { View } from './view.ts';
+import { View, type Lent } from './view.ts';
 import { Written, type Tag } from './words.ts';
 
 /** A phone around a world: its picture, its words, its hands and its sound, and the pace of all of them. */
 const NAMES = { near: 24, fades: 9 };
+/** What a phone is told by the app, or by whoever stands in for it. */
+export type Around = Pick<Zwo, 'pt' | 'calm' | 'theme' | 'mix' | 'on' | 'haptic' | 'paused'>;
 /** The part that decides says it as soon as it happens, and the phone may not have made its picture yet. */
 type Later = (() => void)[];
 
@@ -44,9 +46,11 @@ export class Phone implements Face {
   private long = 0;
 
   constructor(
-    private readonly zwo: Zwo,
+    private readonly zwo: Around,
     canvas: HTMLCanvasElement | undefined,
     private readonly bare: boolean,
+    /** A picture that is already being drawn, for one that begins in the middle of it and gives it back. */
+    private readonly given: { gl: WebGLRenderer; lent: Lent } | null = null,
   ) {
     if (!document.getElementById('zw-css')) {
       const style = el('style', '', document.head, CSS);
@@ -59,7 +63,7 @@ export class Phone implements Face {
     }
     this.root = el('div', `zw${zwo.calm ? ' calm' : ''}`, it.parentElement ?? document.body);
     if (canvas) this.root.style.position = 'absolute';
-    this.gl = new WebGLRenderer({ canvas: it, antialias: true, powerPreference: 'high-performance', stencil: false });
+    this.gl = given?.gl ?? new WebGLRenderer({ canvas: it, antialias: true, powerPreference: 'high-performance', stencil: false });
     const ratio = Math.min(globalThis.devicePixelRatio || 1, 2);
     this.quality = new Quality(ratio, weak() ? 1 : 3);
     this.wear();
@@ -101,7 +105,7 @@ export class Phone implements Face {
   begin(game: Game) {
     this.game = game;
     const { zwo } = this;
-    this.view = new View(this.gl, game, zwo.theme, zwo.calm);
+    this.view = new View(this.gl, game, zwo.theme, zwo.calm, this.given?.lent);
     this.view.stepped = (who, at, hard) => {
       this.sound_.step(game.walkedOn({ x: at[0], y: at[1], z: at[2] }), at, hard * (who.isMe ? 1 : 0.6));
       if (game.waterAt({ x: at[0], y: at[1], z: at[2] }) !== null) this.view!.wet(at, 0.4);
@@ -421,6 +425,10 @@ export class Phone implements Face {
   sky(sky: Parameters<Face['sky']>[0]) {
     this.view?.sky(sky);
   }
+  land(shaped: boolean) {
+    if (shaped) this.view?.shaped();
+    else this.view?.again();
+  }
 
   close() {
     this.over = true;
@@ -429,7 +437,7 @@ export class Phone implements Face {
     this.hands.drop();
     this.sound_.drop();
     this.view?.close();
-    this.gl.dispose();
+    if (!this.given) this.gl.dispose();
     this.root.remove();
   }
 }

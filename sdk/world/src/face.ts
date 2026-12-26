@@ -50,6 +50,8 @@ export interface Face {
   phrases(all: readonly string[]): void;
   podium(who: readonly Somebody[] | null): void;
   sky(sky: Sky & { look: SkyLook }): void;
+  /** While a world is being made, its ground is another one: `shaped` where it is, or a new one. */
+  land(shaped: boolean): void;
 }
 
 const quiet: Playing = { stop() {}, loud() {} };
@@ -86,4 +88,5 @@ export const NOBODY: Face = {
   phrases: nothing,
   podium: nothing,
   sky: nothing,
+  land: nothing,
 };
