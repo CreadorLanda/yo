@@ -667,7 +667,7 @@ const styles = StyleSheet.create({
     borderRadius: Radii.sm,
   },
   toolActive: { backgroundColor: 'rgba(255,255,255,0.18)' },
-  canvasWrap: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  canvasWrap: { flex: 1, minHeight: 0, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   canvas: { backgroundColor: '#000', overflow: 'hidden' },
   stickerCanvas: { borderRadius: Radii.md },
   playToggle: {

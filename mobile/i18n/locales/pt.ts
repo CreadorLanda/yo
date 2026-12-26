@@ -3307,7 +3307,7 @@ export default {
     name_place: 'Fim de tarde na Ilha',
     kept: '{{name}} está guardado',
     kept_body: 'Já aparece na tua câmara, no início da fila.',
-    try: 'Experimentar na câmara',
+    try: 'Usar na câmara',
     publish: 'Publicar na galeria',
     publish_again: 'Publicar a nova versão',
     publish_title: 'Publicar filtro',

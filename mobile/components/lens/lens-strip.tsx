@@ -82,6 +82,7 @@ export function LensStrip({
       ref={list}
       data={cells}
       horizontal
+      style={styles.list}
       showsHorizontalScrollIndicator={false}
       keyboardShouldPersistTaps="always"
       keyExtractor={(c) => (c.kind === 'look' ? c.look.id : c.kind)}
@@ -170,6 +171,8 @@ const Tile = memo(function Tile({
 });
 
 const styles = StyleSheet.create({
+  // As tall as what is in it, wherever it is put.
+  list: { flexGrow: 0, flexShrink: 0 },
   row: { paddingHorizontal: Spacing.lg, paddingVertical: Spacing.xs },
   cell: { width: CELL, marginRight: GAP, alignItems: 'center', gap: Spacing.xs },
   pressed: { opacity: 0.75, transform: [{ scale: 0.97 }] },

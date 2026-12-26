@@ -3307,7 +3307,7 @@ export default {
     name_place: 'Late sun on the Ilha',
     kept: '{{name}} is kept',
     kept_body: 'It is in your camera already, first in the row.',
-    try: 'Try it in the camera',
+    try: 'Use in the camera',
     publish: 'Publish to the gallery',
     publish_again: 'Publish the new version',
     publish_title: 'Publish filter',
