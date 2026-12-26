@@ -27,7 +27,7 @@ import {
   type PerspectiveCamera,
 } from 'three';
 import { GROUNDS, type Ground as Kind, type Land } from '../format.ts';
-import { drift, heightOf, surface, type Surface3 } from '../land.ts';
+import { drift, heightOf, resurface, surface, type Surface3 } from '../land.ts';
 import type { Detail, Ground } from '../seen.ts';
 import { lch, linear, mix, tone, type Lab } from './color.ts';
 import { EDGES, END, LIGHT, LIT, OUT, SKY, WIND } from './glsl.ts';
@@ -151,7 +151,7 @@ void main(){
 const LAND_LOOK = /* glsl */ `
 varying vec3 vAt;
 ${SKY}${OUT}${LIGHT}${LIT}${EDGES}${GROUND}${SOIL}
-uniform float uFloats;
+uniform float uFloats,uBeach;
 void main(){
   vec2 p=vAt.xz;
   if(uFloats>.5&&max(abs(p.x),abs(p.y))>uLand.z*.5)discard;
@@ -189,10 +189,27 @@ void main(){
   }
   // Earth shows where it is steep, and stone where it is steeper.
   float steep=1.-n.y+(n3.r-.5)*.12;
-  vec3 bare=mix(uSoil[12],uSoil[15],smoothstep(.3,.5,steep))*(1.+(texture(uNoise,vec2(p.x+p.y,vAt.y*3.)*.09).r-.5)*.5);
-  alb=mix(alb,bare,smoothstep(.17,.27,steep));
+  float rocky=smoothstep(.17,.27,steep);
+  vec3 bare=vec3(0.);
+  if(rocky>0.){
+    // Rock was laid down in beds, one over the other, and cracks go down through them. It is looked at from its two sides.
+    vec2 two=n.xz*n.xz;two/=two.x+two.y+1e-4;
+    vec4 bed=texture(uNoise,vec2(p.x*.011+p.y*.013,vAt.y*.085+n2.r*.05));
+    vec4 r1=texture(uNoise,vec2(p.y,vAt.y*.55)*.07)*two.x+texture(uNoise,vec2(p.x,vAt.y*.55)*.07)*two.y;
+    vec4 r2=texture(uNoise,vec2(p.y,vAt.y)*.31)*two.x+texture(uNoise,vec2(p.x,vAt.y)*.31)*two.y;
+    float crack=texture(uNoise,vec2(p.y*.16,vAt.y*.021)).b*two.x+texture(uNoise,vec2(p.x*.16,vAt.y*.021)).b*two.y;
+    bare=mix(uSoil[12],mix(uSoil[15],uSoil[13],smoothstep(.42,.66,bed.a)*.75),smoothstep(.26,.46,steep));
+    bare*=(.74+.52*smoothstep(.3,.7,bed.r))*(.8+.42*r1.r)*(.9+.2*r2.g*near+.1*(1.-near));
+    bare*=mix(.62,1.,smoothstep(.0,.09,crack));
+    // Moss where it is not quite upright, and black streaks where water comes down.
+    bare=mix(bare,uSoil[27]*.72,smoothstep(.56,.7,r1.a)*smoothstep(.75,.45,steep)*.7);
+    bare*=1.-.32*smoothstep(.6,.74,texture(uNoise,vec2((p.x+p.y)*.05,vAt.y*.008)).r);
+    bump+=(r2.g-.5)*1.6*near*rocky;
+  }
+  alb=mix(alb,bare,rocky);
   // The beach, and what the water has just left.
-  float over=vAt.y-uWater.x+(n2.r-.5)*.55;
+  // A beach is where the water always was, and not where a flood gets to.
+  float over=vAt.y-uBeach+(n2.r-.5)*.55;
   if(uWater.y>.5){
     alb=mix(alb,mix(uSoil[6],uSoil[7],n3.r),smoothstep(.75,.3,over)*(1.-smoothstep(.24,.36,steep)));
     float damp=smoothstep(.26,.04,vAt.y-uWater.x+(n3.r-.5)*.1);
@@ -409,7 +426,9 @@ export class WorldGround implements Ground {
   private readonly land: Mesh<InstancedBufferGeometry, ShaderMaterial>;
   /** All of the tufts for the tiles that are near, and half of them for the others. */
   private readonly grass: Mesh<InstancedBufferGeometry, ShaderMaterial>[] = [];
-  private readonly plots: Uint8Array;
+  private wet_ = 0;
+  private flooded = 0;
+  private plots: Uint8Array;
   private readonly water: Mesh | null = null;
   private readonly spans: { low: Float32Array; high: Float32Array }[] = [];
   private how: (typeof HOWS)[number] = HOWS[3];
@@ -438,7 +457,9 @@ export class WorldGround implements Ground {
     kind.unpackAlignment = 1;
     this.shape = keep(shapeOf(s));
     const wet = from.water ?? -1e3;
-    const deep = keep(new DataTexture(Uint16Array.from(s.heights, (h) => DataUtils.toHalfFloat(Math.max(wet - 12, Math.min(wet + 12, h)))), n + 1, n + 1, RedFormat, HalfFloatType));
+    this.wet_ = this.flooded = wet;
+    light.shared.uFlood.value = wet;
+    const deep = keep(new DataTexture(Uint16Array.from(s.heights, (h) => deepAt(h, wet)), n + 1, n + 1, RedFormat, HalfFloatType));
     deep.minFilter = deep.magFilter = LinearFilter;
     deep.unpackAlignment = 2;
 
@@ -452,6 +473,7 @@ export class WorldGround implements Ground {
       uDeep: { value: deep },
       uLand: { value: new Vector4(s.side, n, from.side, from.cells) },
       uWater: { value: new Vector2(wet, from.water === null ? 0 : 1) },
+      uBeach: { value: wet },
       uSoil: { value: colors },
       uGrows: { value: grows },
       uEye: { value: new Vector3() },
@@ -647,7 +669,7 @@ export class WorldGround implements Ground {
     f.forEach((v, i) => (feet[i] ? v.set(feet[i].x, feet[i].y, feet[i].z, 0.62) : v.set(0, 0, 0, 0)));
     if (this.water) (this.water.material as ShaderMaterial).uniforms.uMiddle = { value: V.set(around.x, 0, around.z).clone() };
     // Whoever walks in the water leaves rings behind.
-    const w = this.from.water;
+    const w = this.from.water === null ? null : this.wet_;
     if (w !== null)
       feet.forEach((p, i) => {
         if (p.y > w - 0.02 || heightOf(this.surface, p.x, p.z) > w - 0.03) return;
@@ -659,6 +681,46 @@ export class WorldGround implements Ground {
       });
   }
 
+  change(from?: readonly [number, number, number, number]) {
+    const { surface: s, own, shape } = this;
+    const land = this.from;
+    const n = s.cells;
+    const [i0, j0, i1, j1] = resurface(land, from ?? [0, 0, land.cells, land.cells]);
+    const [out, wet] = [wideOf(s) * 2, land.water ?? -1e3];
+    const wide = [Math.max(0, i0 - out), Math.max(0, j0 - out), Math.min(n, i1 + out), Math.min(n, j1 + out)] as const;
+    shapeIn(s, shape.image.data as Uint8Array, wide);
+    const deep = own.uDeep.value as DataTexture;
+    const low = deep.image.data as Uint16Array;
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) low[j * (n + 1) + i] = deepAt(s.heights[j * (n + 1) + i], wet);
+    for (const t of [own.uHigh.value, own.uKind.value, shape, deep] as DataTexture[]) t.needsUpdate = true;
+    this.spans.length = 0;
+    this.measure(s);
+    this.plots = this.plan(land);
+    if (!this.grass.length) this.detail(HOWS.indexOf(this.how) as Detail);
+  }
+  flood(water: number) {
+    const { own, surface: s } = this;
+    (own.uWater.value as Vector2).x = water;
+    this.wet_ = water;
+    this.light.shared.uFlood.value = water;
+    // How deep it is is known for some metres above and below: a river that rises asks for more of it now and then.
+    if (Math.abs(water - this.flooded) < 4) return;
+    this.flooded = water;
+    const deep = own.uDeep.value as DataTexture;
+    const low = deep.image.data as Uint16Array;
+    for (let i = 0; i < low.length; i++) low[i] = deepAt(s.heights[i], water);
+    deep.needsUpdate = true;
+  }
+  bare(at: Vector3, r: number) {
+    const { surface: s, shape } = this;
+    const data = shape.image.data as Uint8Array;
+    const n = shape.image.width;
+    const step = s.side / (n - 1);
+    const [x, z, d] = [(at.x + s.side / 2) / step, (at.z + s.side / 2) / step, r / step];
+    for (let j = Math.max(0, Math.ceil(z - d)); j <= Math.min(n - 1, z + d); j++)
+      for (let i = Math.max(0, Math.ceil(x - d)); i <= Math.min(n - 1, x + d); i++) if (Math.hypot(i - x, j - z) <= d) data[(j * n + i) * 4 + 3] = 0;
+    shape.needsUpdate = true;
+  }
   under(at: Vector3, r: number) {
     const { surface: s, shape } = this;
     const data = shape.image.data as Uint8Array;
@@ -772,55 +834,47 @@ export class WorldGround implements Ground {
     this.node.removeFromParent();
   }
 }
+/** A height as the water looks at it: what is far under it, or far above, is all the same. */
+const deepAt = (h: number, wet: number) => DataUtils.toHalfFloat(Math.max(wet - 12, Math.min(wet + 12, h)));
 const average = (land: Land) => land.heights.reduce((n, h) => n + h, 0) / land.heights.length;
 
 /** Which way the ground looks at each point, how open it is there (a hollow is darker than a ridge), and what stands on it. */
 function shapeOf(s: Surface3): DataTexture {
   const n = s.cells + 1;
-  const h = s.heights;
-  const unit = s.side / s.cells;
   const data = new Uint8Array(n * n * 4);
-  // Every height as the mean of what is around it, twice as wide each time.
-  let soft = h;
-  const wide = Math.max(1, Math.round(1.8 / unit));
-  for (const step of [wide, wide]) {
-    const next = new Float32Array(n * n);
-    for (let j = 0; j < n; j++)
-      for (let i = 0; i < n; i++) {
-        let sum = 0;
-        for (const [a, b] of [
-          [0, 0],
-          [1, 0],
-          [-1, 0],
-          [0, 1],
-          [0, -1],
-          [1, 1],
-          [-1, 1],
-          [1, -1],
-          [-1, -1],
-        ])
-          sum += soft[Math.min(n - 1, Math.max(0, j + b * step)) * n + Math.min(n - 1, Math.max(0, i + a * step))];
-        next[j * n + i] = sum / 9;
-      }
-    soft = next;
-  }
-  for (let j = 0; j < n; j++)
-    for (let i = 0; i < n; i++) {
-      const at = (a: number, b: number) => h[Math.min(n - 1, Math.max(0, j + b)) * n + Math.min(n - 1, Math.max(0, i + a))];
-      const gx = (at(1, 0) - at(-1, 0)) / (2 * unit);
-      const gz = (at(0, 1) - at(0, -1)) / (2 * unit);
-      const o = (j * n + i) * 4;
-      data[o] = Math.min(255, Math.max(0, Math.round((gx / 4 + 0.502) * 255)));
-      data[o + 1] = Math.min(255, Math.max(0, Math.round((gz / 4 + 0.502) * 255)));
-      const hollow = h[j * n + i] - soft[j * n + i];
-      data[o + 2] = Math.min(255, Math.max(0, Math.round((0.86 + hollow * 0.62) * 255)));
-      data[o + 3] = 0;
-    }
+  shapeIn(s, data, [0, 0, n - 1, n - 1]);
   const t = new DataTexture(data, n, n, RGBAFormat);
   t.magFilter = LinearFilter;
   t.minFilter = LinearMipmapLinearFilter;
   t.generateMipmaps = true;
   return t;
+}
+/** How far around itself a point looks to know whether it is in a hollow, in points. */
+const wideOf = (s: Surface3) => Math.max(1, Math.round(1.8 / (s.side / s.cells)));
+/** The same, only from one corner to another. What stands there is left as it is. */
+function shapeIn(s: Surface3, data: Uint8Array, [i0, j0, i1, j1]: readonly [number, number, number, number]) {
+  const [n, h, unit, wide] = [s.cells + 1, s.heights, s.side / s.cells, wideOf(s)];
+  const hold = (v: number) => (v < 0 ? 0 : v >= n ? n - 1 : v);
+  // Every height as the mean of what is around it, and then once more. The first time a little further out, for the second to have it.
+  const [a0, b0, a1, b1] = [hold(i0 - wide), hold(j0 - wide), hold(i1 + wide), hold(j1 + wide)];
+  const m = a1 - a0 + 1;
+  const soft = new Float32Array(m * (b1 - b0 + 1));
+  for (let j = b0; j <= b1; j++)
+    for (let i = a0; i <= a1; i++) {
+      let sum = 0;
+      for (let b = -wide; b <= wide; b += wide) for (let a = -wide; a <= wide; a += wide) sum += h[hold(j + b) * n + hold(i + a)];
+      soft[(j - b0) * m + i - a0] = sum / 9;
+    }
+  const byte = (v: number) => Math.min(255, Math.max(0, Math.round(v * 255)));
+  for (let j = j0; j <= j1; j++)
+    for (let i = i0; i <= i1; i++) {
+      let sum = 0;
+      for (let b = -wide; b <= wide; b += wide) for (let a = -wide; a <= wide; a += wide) sum += soft[(hold(j + b) - b0) * m + hold(i + a) - a0];
+      const o = (j * n + i) * 4;
+      data[o] = byte((h[j * n + hold(i + 1)] - h[j * n + hold(i - 1)]) / (8 * unit) + 0.502);
+      data[o + 1] = byte((h[hold(j + 1) * n + i] - h[hold(j - 1) * n + i]) / (8 * unit) + 0.502);
+      data[o + 2] = byte(0.86 + (h[j * n + i] - sum / 9) * 0.62);
+    }
 }
 
 /** One tile of what grows: cards of grass in crosses, flowers on them, and a few small stones. `most` is how much of it. */

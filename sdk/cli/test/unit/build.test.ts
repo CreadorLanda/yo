@@ -239,3 +239,21 @@ describe('where a package is written', () => {
     }
   });
 });
+
+test('a package that was never installed is one line, and not all of the kit', async () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'zwo-missing-'));
+  mkdirSync(path.join(root, 'src'));
+  mkdirSync(path.join(root, 'public'));
+  writeFileSync(path.join(root, 'package.json'), '{ "dependencies": { "three": "^0.188.0" } }');
+  writeFileSync(path.join(root, 'zwo.config.json'), '{ "build": { "entry": "src/main.ts", "public": "public", "out": "dist" } }');
+  writeFileSync(path.join(root, 'public/zwo-game.json'), '{}');
+  writeFileSync(path.join(root, 'src/main.ts'), `import { inflateSync } from 'three/addons/libs/fflate.module.js';\nimport { Scene } from 'three';\n${'x'.repeat(9000)};console.log(inflateSync, Scene);`);
+  const builder = builderOf(openProject(root, '/', wordsOf('en')), { dev: true }, wordsOf('en'));
+  try {
+    const { problems } = await builder.build();
+    expect(problems).toEqual([{ level: 'error', text: 'three is not installed. In this folder: npm install' }]);
+  } finally {
+    await builder.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});

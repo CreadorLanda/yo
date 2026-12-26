@@ -75,7 +75,7 @@ export class Robot extends Somebody implements Bot {
   follow(who: Person | Thing, how: { run?: boolean; near?: number } = {}) {
     this.ask({ w: who.id, run: how.run ? 1 : undefined, near: how.near ?? 1.6, face: undefined });
   }
-  stop() {
+  override stop() {
     // The legs are taken away by the same word when another phone moves them.
     if (this.leaving) super.stop();
     else this.ask({});

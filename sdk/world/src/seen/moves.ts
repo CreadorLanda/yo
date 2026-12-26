@@ -284,6 +284,35 @@ export function climb(p: Pose, ph: number) {
   both(p, { ar: 0.14, at: 0.12, fg: 1.35, ix: 1.35, th: 0.9 });
 }
 
+/** By the hands, from an edge: the arms are long, the legs look for something and find nothing. */
+export function hang(p: Pose, t: number, seed: number) {
+  const s = sin(t * 3.1 + seed);
+  const k = sin(t * 4.7 + seed * 2);
+  p.fill(0);
+  put(p, {
+    hz: 0.05,
+    hr: 0.07 * s,
+    sr: -0.05 * s,
+    sp: -0.06,
+    np: -0.42,
+    lap: 2.86,
+    rap: 2.86,
+    lae: 0.16 + 0.05 * k,
+    rae: 0.16 - 0.05 * k,
+    lfx: 0.07,
+    rfx: -0.07,
+    lfy: 0.05 + 0.07 * max(0, k),
+    rfy: 0.05 + 0.07 * max(0, -k),
+    lfz: 0.03 + 0.12 * k,
+    rfz: 0.03 - 0.12 * k,
+    lfp: -0.5,
+    rfp: -0.5,
+    lkn: 0.4,
+    rkn: 0.4,
+  });
+  both(p, { ar: 0.1, at: 0.06, fg: 1.3, ix: 1.3, th: 0.9 });
+}
+
 /** On something: the hips are where they are said to be, and the feet hang from there. */
 export function sit(p: Pose, t: number, seed: number, floor: number) {
   const k = sin(t * 1.5 + seed);

@@ -44,6 +44,8 @@ export class Item implements Thing {
   kind: 'still' | 'moved' | 'loose' | 'ghost' = 'still';
   /** Its number among the things that every phone has. -1: it came later. */
   number = -1;
+  /** It came with a world that was laid in this one, and goes with it. */
+  laid = false;
   hidden = false;
   /** Who took it, and when. */
   taken: { by: string; at: number } | null = null;

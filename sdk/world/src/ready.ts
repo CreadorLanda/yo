@@ -36,7 +36,7 @@ export async function ready(file: unknown, how: OpenHow, place: Place): Promise<
       }
     }),
   ]);
-  const game = new Game({ ...world, things: world.things.filter((t) => pieces[t.piece]) }, physics, { pt: place.pt, face: place.face, pieces, clock: place.clock, below: how.below, me: place.me, findings, bare: how.bare });
+  const game = new Game({ ...world, things: world.things.filter((t) => pieces[t.piece]) }, physics, { pt: place.pt, face: place.face, pieces, clock: place.clock, below: how.below, me: place.me, findings, bare: how.bare, hands: how.hands });
   game.modelOf = place.modelOf;
   return game;
 }

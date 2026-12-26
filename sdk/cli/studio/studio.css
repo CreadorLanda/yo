@@ -37,7 +37,22 @@ button { border: 0; background: none; padding: 0; cursor: default; }
 }
 .studio.bare { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
 .studio.bare .stage * { transition: none !important; animation: none !important; }
-main { position: relative; display: flex; flex-direction: column; min-width: 0; container: stage / inline-size; }
+main { position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-width: 0; min-height: 0; }
+main > * { grid-area: 1 / 1; min-width: 0; min-height: 0; }
+.table { position: relative; display: flex; flex-direction: column; container: stage / inline-size; }
+/* The world that is being made. Where there is room for both, the phones stand beside it. */
+.place-of-world { position: relative; container: stage / inline-size; }
+.place-of-world .opens { position: absolute; left: 0; right: 0; top: 46%; text-align: center; color: var(--soft); }
+main.at-world .table { visibility: hidden; }
+@media (min-width: 1500px) {
+  main.at-world { grid-template-columns: minmax(0, 1fr) clamp(250px, 21vw, 420px); }
+  main.at-world .table { grid-column: 2; visibility: visible; }
+  main.at-world .dock { display: none; }
+}
+.places { display: flex; gap: 2px; padding: 3px; border-radius: 13px; background: var(--press); }
+.places button { height: 28px; padding: 0 13px 0 10px; border-radius: 10px; display: flex; align-items: center; gap: 6px; font-weight: 500; color: var(--soft); white-space: nowrap; transition: color 0.12s, background-color 0.16s; }
+.places button:hover { color: var(--text); }
+.places button[aria-checked='true'] { background: var(--raised); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); }
 
 /* Buttons of the tool: quiet until they are touched. */
 .tool {
@@ -91,6 +106,8 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 .state { margin-left: 6px; color: var(--soft); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .state.wrong { color: var(--danger); font-weight: 500; }
 .ways { display: flex; align-items: center; gap: 4px; }
+.bar:has(.places) .made, .bar:has(.places) .ways { flex: 1 1 0; }
+.bar:has(.places) .ways { justify-content: flex-end; }
 .ways .tool { position: relative; }
 .ways .all { position: absolute; right: 5px; top: 6px; width: 5px; height: 5px; border-radius: 5px; background: var(--main); }
 /* Something is being put together: the thread, with its light running. */
@@ -115,7 +132,7 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
   border-radius: var(--r-lg);
   box-shadow: 0 0 0 1px var(--line), 0 12px 32px -8px rgb(0 0 0 / 0.24);
 }
-.menu { position: fixed; z-index: 30; min-width: 180px; max-height: min(480px, calc(100vh - 16px)); overflow: auto; padding: 6px; animation: comes 0.16s var(--settle); scrollbar-width: thin; }
+.menu { position: fixed; z-index: 30; min-width: 180px; max-height: min(496px, calc(100vh - 16px)); overflow: auto; padding: 6px; animation: comes 0.16s var(--settle); scrollbar-width: thin; }
 @keyframes comes { from { opacity: 0; transform: scale(0.94); } }
 .item { width: 100%; min-height: 34px; padding: 6px 10px; border-radius: 9px; display: flex; align-items: center; gap: 10px; text-align: left; }
 .item .icon { color: var(--soft); }

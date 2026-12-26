@@ -1,12 +1,13 @@
 import * as esbuild from 'esbuild';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { carriedModule } from './carried.ts';
 import { Fail } from './fail.ts';
-import { packed, readFolder, type Package } from './files.ts';
+import { packed, readFolder, sha256, treeHash, type Package } from './files.ts';
 import { editJson, readJson } from './json.ts';
 import type { Words } from './lang.ts';
 import { GAME_FILE, kindOf, MOD_FILE, type Project } from './project.ts';
+import { worldModule } from './studio/worlds.ts';
 import type { Kind, Manifest, Problem } from './types.ts';
 
 export type Built = {
@@ -19,6 +20,8 @@ export type Built = {
   problems: Problem[];
   /** Files outside the project that went into it. */
   outside: string[];
+  /** The worlds that went into it, and a hash of all that is not one. Only while it is being made. */
+  worlds?: { files: string[]; rest: string };
 };
 
 export type Builder = { build(): Promise<Built>; close(): Promise<void> };
@@ -64,10 +67,28 @@ const startOf = (entry: string): esbuild.Plugin => ({
 });
 
 const LINES_AROUND = 2;
+/** What is put together by a machine is all in one line, and nobody reads that. */
+const LONG = 240;
 export function linesAround(text: string, line: number, more = LINES_AROUND): { line: number; text: string }[] {
   const all = text.split(/\r?\n/);
   const first = Math.max(1, line - more);
-  return all.slice(first - 1, line + more).map((t, i) => ({ line: first + i, text: t }));
+  return all.slice(first - 1, line + more).map((t, i) => ({ line: first + i, text: t.length > LONG ? `${t.slice(0, LONG)}…` : t }));
+}
+
+/** A package that the project asks for and that was never installed: that is all there is to say, once, wherever it was looked for. */
+function missingOf(errors: readonly esbuild.Message[], root: string): string | null {
+  let asked: Record<string, string> = {};
+  try {
+    const { dependencies, devDependencies } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')) as Record<string, Record<string, string> | undefined>;
+    asked = { ...dependencies, ...devDependencies };
+  } catch {
+    return null;
+  }
+  for (const { text } of errors) {
+    const name = /^Could not resolve "((?:@[\w.-]+\/)?[\w.-]+)/.exec(text)?.[1];
+    if (name && name in asked && !existsSync(path.join(root, 'node_modules', name, 'package.json'))) return name;
+  }
+  return null;
 }
 
 function problemOf(m: esbuild.Message, level: Problem['level'], root: string): Problem {
@@ -172,7 +193,7 @@ export function builderOf(project: Project, { dev = false, maps: mapped = dev }:
           jsxImportSource: '@zwosocial/mod',
           external: ['@zwosocial/mod', '@zwosocial/mod/*'],
         }
-      : { platform: 'browser' as const, target: PHONES, plugins: [startOf(entry), carriedModule], ...(waits ? WAITS : { format: 'iife' as const }) }),
+      : { platform: 'browser' as const, target: PHONES, plugins: [startOf(entry), carriedModule, ...(dev ? [worldModule(project.root)] : [])], ...(waits ? WAITS : { format: 'iife' as const }) }),
   });
   let made: { waits: boolean; context: esbuild.BuildContext<ReturnType<typeof options>> } | null = null;
   const rebuild = async (waits: boolean) => {
@@ -188,6 +209,8 @@ export function builderOf(project: Project, { dev = false, maps: mapped = dev }:
       const files = existsSync(project.public!) ? await readFolder(project.public!) : new Map();
       const manifestName = path.basename(project.manifest);
       if (!files.has(manifestName) && existsSync(project.manifest)) files.set(manifestName, packed(manifestName, readFileSync(project.manifest)));
+      const beside = dev ? treeHash(files.values()) : '';
+      let worlds: Built['worlds'];
       const maps = new Map<string, string>();
       const problems: Problem[] = [];
       let outside: string[] = [];
@@ -204,23 +227,33 @@ export function builderOf(project: Project, { dev = false, maps: mapped = dev }:
           else if (files.has(name)) problems.push({ level: 'error', text: w.project.twice(name) });
           else files.set(name, packed(name, f.contents));
         }
-        outside = Object.keys(got.metafile.inputs)
-          .filter((f) => !f.startsWith(`${START}:`))
+        const inputs = Object.keys(got.metafile.inputs).filter((f) => !f.startsWith(`${START}:`));
+        const own = inputs.filter((f) => f.endsWith('.world.json')).sort();
+        if (dev && own.length) worlds = { files: own.map((f) => f.replaceAll('\\', '/')), rest: sha256(beside + inputs.filter((f) => !own.includes(f)).map((f) => stamp(path.resolve(project.root, f))).join('\n')) };
+        outside = inputs
           .map((f) => path.resolve(project.root, f))
           .filter((f) => path.relative(project.root, f).startsWith('..') && existsSync(f));
         modules = modulesOf(got.metafile);
       } catch (e) {
         const failed = e as Partial<esbuild.BuildFailure>;
         if (!failed.errors) throw e;
-        for (const m of failed.errors) problems.push(problemOf(m, 'error', project.root));
+        const missing = missingOf(failed.errors, project.root);
+        if (missing) problems.push({ level: 'error', text: w.project.missingPackage(missing) });
+        else for (const m of failed.errors) problems.push(problemOf(m, 'error', project.root));
         for (const m of failed.warnings ?? []) problems.push(problemOf(m, 'warning', project.root));
       }
       if (isMod && modules.length) writeModules(files, modules, project.root);
       const done = finish(files, project, w);
-      return { ...done, problems: [...problems, ...done.problems], maps, outside };
+      return { ...done, problems: [...problems, ...done.problems], maps, outside, worlds };
     },
     close: async () => void (await made?.context.dispose()),
   };
+}
+
+/** A file, and when it was last written. */
+function stamp(file: string): string {
+  const s = statSync(file, { throwIfNoEntry: false });
+  return `${file} ${s?.mtimeMs} ${s?.size}`;
 }
 
 /** Puts in the manifest that goes out what the mod asks of the app, and for which version of it that was written. */

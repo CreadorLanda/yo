@@ -14,7 +14,10 @@ const KINDS: Record<string, IconName> = { game: 'game', mod: 'package', theme: '
 export function Bar() {
   const w = useWords();
   const { manifest, project, round, busy, problems, here } = use(host, (h) => h);
-  const { sound, panel } = use(ui, (u) => u);
+  const { sound, panel: beside, aside, place } = use(ui, (u) => u);
+  const worlds = use(host, (h) => h.worlds.length);
+  const world = place === 'world' && worlds > 0;
+  const panel = world ? aside : beside;
   const files = useFiles();
   const icon = typeof manifest?.icon === 'string' && files ? files + manifest.icon : null;
   const broken = problems.some((p) => p.level === 'error');
@@ -36,13 +39,25 @@ export function Bar() {
           {!here ? w.gone : busy ? w.building : broken ? w.broken : round ? w.ready(round.ms) : ''}
         </p>
       </div>
+      {worlds ? (
+        <div className="places" role="radiogroup" aria-label={w.places}>
+          <button type="button" role="radio" aria-checked={!world} data-keys="U" data-tip={world ? w.phones : undefined} onClick={() => ui.set({ place: 'phones' })}>
+            <Icon name="phone" size={16} />
+            {w.phones}
+          </button>
+          <button type="button" role="radio" aria-checked={world} data-keys="U" data-tip={world ? undefined : w.world} onClick={() => ui.set({ place: 'world' })}>
+            <Icon name="cube" size={16} />
+            {w.world}
+          </button>
+        </div>
+      ) : null}
       <div className="ways">
         {project.how === 'run' ? (
           <button type="button" className="tool only" aria-label={w.exportAgain} data-tip={w.exportAgain} disabled={busy} {...run('export')}>
             <Icon name="build" />
           </button>
         ) : null}
-        {can('sound') ? (
+        {can('sound') && !world ? (
           <button type="button" className="tool only" aria-label={w.sound[sound]} data-tip={w.sound[sound]} {...run('sound')}>
             <Icon name={sound === 'none' ? 'quiet' : 'loud'} />
             {sound === 'all' ? <i className="all" /> : null}

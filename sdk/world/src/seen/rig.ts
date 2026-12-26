@@ -1,7 +1,7 @@
 
 import type { Mood, Move, Now } from '../seen.ts';
 import { BONE, BONES, JOINTS, RIGHT_ARM, RIGHT_LEG, SIZE as S } from './body.ts';
-import { APART, AT, IDLES, IDLE_TIME, MANY, MOODS, MOVES, air, cadence, clamp, climb, gait, hold, idle, lerp, mix, newPose, out, ride, sit, smooth, stance, stand, swim, type Channel, type Face } from './moves.ts';
+import { APART, AT, IDLES, IDLE_TIME, MANY, MOODS, MOVES, air, cadence, clamp, climb, gait, hang, hold, idle, lerp, mix, newPose, out, ride, sit, smooth, stance, stand, swim, type Channel, type Face } from './moves.ts';
 
 /**
  * Turns how somebody is into where every bone of theirs is. The feet are planted in the world and stay there
@@ -93,10 +93,10 @@ const NOT_LEGS = Array.from({ length: MANY }, (_, i) => i).filter((i) => !LEGS.i
 const FEET = (['lfx', 'lfy', 'lfz', 'lfp', 'lkn', 'rfx', 'rfy', 'rfz', 'rfp', 'rkn'] as Channel[]).map((c) => AT[c]);
 void FEET;
 
-type Way = 'ground' | 'air' | 'swim' | 'climb' | 'sit' | 'ride' | 'out';
-const WAYS: readonly Way[] = ['ground', 'air', 'swim', 'climb', 'sit', 'ride', 'out'];
+type Way = 'ground' | 'air' | 'swim' | 'climb' | 'sit' | 'ride' | 'out' | 'hang';
+const WAYS: readonly Way[] = ['ground', 'air', 'swim', 'climb', 'sit', 'ride', 'out', 'hang'];
 /** How fast each way of being comes in. */
-const COMES: Record<Way, number> = { ground: 17, air: 15, swim: 6, climb: 9, sit: 8, ride: 9, out: 5 };
+const COMES: Record<Way, number> = { ground: 17, air: 15, swim: 6, climb: 9, sit: 8, ride: 9, out: 5, hang: 14 };
 
 /** A thing that hangs or stands on the body and swings: hair, a skirt. */
 class Swing {
@@ -126,7 +126,7 @@ export class Rig {
   private readonly want = newPose();
   private readonly part = newPose();
   private readonly springs = FOLLOW.map(([, w, z]) => new Spring(0, w, z));
-  private readonly ways: Record<Way, number> = { ground: 1, air: 0, swim: 0, climb: 0, sit: 0, ride: 0, out: 0 };
+  private readonly ways: Record<Way, number> = { ground: 1, air: 0, swim: 0, climb: 0, sit: 0, ride: 0, out: 0, hang: 0 };
   private readonly feet = [foot(), foot()];
   private readonly was: V = [0, 0, 0];
   private yaw = 0;
@@ -234,7 +234,7 @@ export class Rig {
     this.yaw = yaw;
 
     // ---- which way of being
-    const way: Way = now.doing === 'jump' || now.doing === 'fall' ? 'air' : now.doing === 'swim' || now.doing === 'climb' || now.doing === 'sit' || now.doing === 'ride' || now.doing === 'out' ? now.doing : 'ground';
+    const way: Way = now.doing === 'jump' || now.doing === 'fall' ? 'air' : now.doing === 'swim' || now.doing === 'climb' || now.doing === 'sit' || now.doing === 'ride' || now.doing === 'out' || now.doing === 'hang' ? now.doing : 'ground';
     const wasAir = this.doing === 'jump' || this.doing === 'fall';
     const isAir = way === 'air';
     if (isAir && !wasAir) {
@@ -304,6 +304,10 @@ export class Rig {
     if (ways.ride > 0.003) {
       ride(part, t, this.seed * 10, floorY, this.bank.x * 3);
       take(ways.ride);
+    }
+    if (ways.hang > 0.003) {
+      hang(part, t, this.seed * 10);
+      take(ways.hang);
     }
     if (ways.out > 0.003) {
       out(part, t, this.seed * 10);

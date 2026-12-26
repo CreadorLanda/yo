@@ -38,7 +38,7 @@ export async function serve(port = 0) {
   return new Promise((up) => {
     const server = createServer((req, res) => {
       const name = new URL(req.url, 'http://x').pathname.slice(1) || 'index.html';
-      const world = path.join(here, '../worlds', path.basename(name));
+      const world = path.join(process.env.LOOK_WORLDS ?? path.join(here, '../worlds'), path.basename(name));
       if (name.endsWith('.world.json') && existsSync(world)) return res.writeHead(200, { 'content-type': TYPES.json, 'cache-control': 'no-store' }).end(readFileSync(world));
       if (!files[name]) return res.writeHead(404).end();
       res.writeHead(200, { 'content-type': TYPES[name.split('.').pop()], 'cache-control': 'no-store' }).end(files[name]);
