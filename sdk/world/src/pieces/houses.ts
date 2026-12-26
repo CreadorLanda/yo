@@ -96,14 +96,14 @@ function sash(c: Clay, x: number, y: number, z: number, { wide = 0.8, high = 0.9
     for (const s of [-1, 1]) {
       const l = slab(wide * 0.52, high + 0.06, 0.055, 0.02).at((s * wide) / 2 + s * wide * 0.27, 0, 0.1);
       put(l, { color });
-      for (let k = 0; k < 5; k++) put(quad(wide * 0.38, 0.07).tip(-24).at(s * (wide / 2 + wide * 0.27), (k - 2) * high * 0.18, 0.142), { color: tone(color, 0.06), open: 1 });
+      for (let k = 0; k < 4; k++) put(quad(wide * 0.38, 0.08).tip(-24).at(s * (wide / 2 + wide * 0.27), (k - 1.5) * high * 0.22, 0.142), { color: tone(color, 0.06), open: 1 });
     }
 }
 
 /** A roof of clay tiles on two sides, in waves, thick at its edge and a little sunk in the middle, as old roofs are. */
 function tiles(c: Clay, wide: number, deep: number, base: number, high: number, over = 0.4, color: Lab = TILE) {
   const [w, d] = [wide / 2 + over, deep / 2 + over];
-  const [n, m] = [c.n(Math.round((wide + over * 2) / 0.155), Math.round((wide + over * 2) / 0.6)), c.n(6, 3)];
+  const [n, m] = [c.n(Math.round((wide + over * 2) / 0.2), Math.round((wide + over * 2) / 0.6)), c.n(5, 3)];
   const waves = (wide + over * 2) / 0.62;
   const at = (u: number, v: number, side: number, lift: number): V3 => {
     const x = (u - 0.5) * 2 * w;
@@ -325,7 +325,7 @@ export const HOUSES: Piece[] = [
     const goods: [number, Lab, number][] = [[-0.98, lch(0.78, 0.15, 74), 0.075], [-0.33, lch(0.6, 0.17, 30), 0.065], [0.33, lch(0.62, 0.13, 132), 0.08], [0.98, lch(0.44, 0.11, 350), 0.055]];
     for (const [x, color, r] of goods) {
       c.add(vase([[0.16, 0], [0.27, 0.05], [0.31, 0.15], [0.28, 0.15], [0.2, 0.06], [0, 0.05]], c.n(14, 7), 8).at(x, 0.92, 0.1), { color: ([px, y, z]) => tone(KIT.sand, -0.08 + 0.05 * sin(atan2(px - x, z - 0.1) * 16) * sin(y * 130)) });
-      for (let k = 0; k < c.n(13, 5); k++) { const [a, d] = [k * 2.4, 0.2 * pow((k % 9) / 9, 0.5)]; c.add(ball(r, c.n(2, 1)).at(x + sin(a) * d, 1.04 + (k > 8 ? 0.09 : 0) + 0.05 * (1 - d * 4), 0.1 + cos(a) * d), { color: tone(color, 0.035 * sin(k * 5)) }); }
+      for (let k = 0; k < c.n(9, 5); k++) { const [a, d] = [k * 2.4, 0.2 * pow((k % 7) / 7, 0.5)]; c.add(ball(r, c.n(2, 1)).at(x + sin(a) * d, 1.04 + (k > 6 ? 0.09 : 0) + 0.05 * (1 - d * 4), 0.1 + cos(a) * d), { color: tone(color, 0.035 * sin(k * 5)) }); }
     }
     c.add(ball([0.075, 0.09, 0.075], c.n(3, 1)).at(0, 2.05, 0.2), { color: lch(0.93, 0.09, 84), dusk: 1 });
     c.lamps.push({ at: [0, 2.0, 0.2], color: '#FFC36B', reach: 5.5 });

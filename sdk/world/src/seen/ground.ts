@@ -62,9 +62,10 @@ const HOWS = [
   { far: 0, tufts: 0, reach: 30 },
   { far: 10, tufts: 20, reach: 36 },
   { far: 17, tufts: 34, reach: 44 },
-  { far: 24, tufts: 48, reach: REACH },
+  { far: 23, tufts: 38, reach: REACH },
 ] as const;
 const TILE = 3;
+const PLOT = 4;
 
 /** What every part of the ground asks: how high it is, what it is made of, and in which colours. */
 const GROUND = /* glsl */ `
@@ -99,10 +100,10 @@ vec3 soil(float k,vec2 p,vec4 n1,vec4 n2,vec4 n3,float near,inout float bump,ino
     float r=sin(dot(p,vec2(5.2,2.3))+n3.r*7.+n2.a*9.);
     c*=1.+r*.035*near;bump+=r*.35*near;
   }else if(k<4.5||(k>5.5&&k<6.5)){
-    vec4 s=texture(uNoise,p*.21);
+    vec4 s=texture(uNoise,p*.37);
     float grit=smoothstep(.62,.8,s.b)*step(.58,s.g+s.r*.25);
     c*=1.+(n3.g-.5)*.22*near;
-    c=mix(c,d*1.12,grit*.5*near);bump+=(n3.g-.5)*1.4*near;
+    c=mix(c,d*1.1,grit*.34*near);bump+=(n3.g-.5)*1.4*near;
   }else if(k<5.5){
     vec4 s=texture(uNoise,p*.045+n2.rg*.03);
     float crack=smoothstep(.0,.1,s.b);
@@ -115,10 +116,10 @@ vec3 soil(float k,vec2 p,vec4 n1,vec4 n2,vec4 n3,float near,inout float bump,ino
     // Small stones laid by hand, white ones and dark ones, in the waves of the pavements by the sea.
     vec4 s=texture(uNoise,p*.42);
     float joint=smoothstep(.02,.16,s.b);
-    float wave=sin(p.x*1.6+sin(p.y*1.6)*1.4+(s.r-.5)*.5);
-    float w=fwidth(wave)*.7+.04;
+    float wave=sin(p.x*1.75+sin(p.y*1.75)*1.25+(s.r-.5)*.16);
+    float w=fwidth(wave)*.7+.03;
     // No two stones have the same white.
-    c=mix(c,d*(1.+(s.a-.5)*.7),smoothstep(.72-w,.72+w,wave)*.86);
+    c=mix(c,d*(1.+(s.a-.5)*.6),smoothstep(.5-w,.5+w,wave)*.9);
     c*=mix(.7,1.,mix(1.,joint,near))*(1.+(s.r-.5)*.24+(n3.g-.5)*.1);bump+=(joint-1.)*.8*near;
   }
   return c;
@@ -164,7 +165,7 @@ void main(){
 
   // What is under this point: the four corners of its cell, with an edge between two kinds that no ruler drew.
   float unit=uLand.z/uLand.w;
-  vec2 warp=(n2.ra-.5)*1.05/max(unit,.6)+(n3.ra-.5)*.8/max(unit,.6);
+  vec2 warp=(n2.ra-.5)*.8/max(unit,.6)+(n3.ra-.5)*.46/max(unit,.6);
   vec2 q=(p/uLand.z+.5)*uLand.w+warp;
   vec2 i=floor(q),f=q-i;
   f=f*f*(3.-2.*f);
@@ -178,9 +179,9 @@ void main(){
     if(k.y==k.x){w.x+=w.y;w.y=0.;}
     if(k.z==k.x){w.x+=w.z;w.z=0.;}else if(k.z==k.y){w.y+=w.z;w.z=0.;}
     if(k.w==k.x){w.x+=w.w;w.w=0.;}else if(k.w==k.y){w.y+=w.w;w.w=0.;}else if(k.w==k.z){w.z+=w.w;w.w=0.;}
-    w+=(vec4(n3.g,n3.r,1.-n3.g,1.-n3.r)-.5)*.3*step(.001,w);
+    w+=(vec4(n3.g,n3.r,1.-n3.g,1.-n3.r)-.5)*.22*step(.001,w);
     float most=max(max(w.x,w.y),max(w.z,w.w));
-    w=max(w-most+.2,0.);w/=w.x+w.y+w.z+w.w;
+    w=max(w-most+.24,0.);w/=w.x+w.y+w.z+w.w;
     alb=vec3(0.);
     for(int j=0;j<4;j++)if(w[j]>.002)alb+=w[j]*soil(k[j],p,n1,n2,n3,near,bump,wet);
     // An edge is worn, and a little darker where one lies over the other.
@@ -229,7 +230,7 @@ void main(){
   float unit=uLand.z/uLand.w;
   vec2 cell=(p/uLand.z+.5)*uLand.w;
   vec4 n2=look(p*.061),n3=look(p*.37);
-  vec2 warp=(n2.ra-.5)*1.05/max(unit,.6)+(n3.ra-.5)*.8/max(unit,.6);
+  vec2 warp=(n2.ra-.5)*.8/max(unit,.6)+(n3.ra-.5)*.46/max(unit,.6);
   vec2 on=cell+warp;
   float k=kindAt(floor(on+.5));
   vec4 grows=uGrows[int(k+.5)];
@@ -245,6 +246,9 @@ void main(){
   if(max(abs(p.x),abs(p.y))>uLand.z*.5+(uWater.y>.5?uLand.x*.1:0.))big=0.;
   float far=distance(p,uMiddle.xz);
   big*=1.-smoothstep(uGoes*.72,uGoes,far+spot.w*uGoes*.12);
+  // Half of them give way to the others, that grow wider: past there a tile has only that half.
+  float thin=smoothstep(uGoes*.3,uGoes*.46,far);
+  if(spot.w>.5)big*=1.-thin;
   if(big<=.01){gl_Position=vec4(2.,2.,2.,1.);return;}
   vec3 at=vec3(p.x,h,p.y);
   float tall=spot.z*(kind<.5?grows.y*mix(.7,1.25,patchy):1.)*mix(.35,1.,big);
@@ -253,7 +257,7 @@ void main(){
   vec3 a=mix(uSoil[s],uSoil[s+1],smoothstep(.36,.64,m));
   a=mix(a,uSoil[s+2],smoothstep(.55,.78,n2.a*.55+look(p*.0113).a*.45));
   if(kind<1.5){
-    vec3 o=vec3(position.x*tall*(kind<.5?.72:.5),position.y*tall-.03,position.z*tall*(kind<.5?.72:.5));
+    vec3 o=vec3(position.x*tall*(kind<.5?.72+.34*thin:.5),position.y*tall-.03,position.z*tall*(kind<.5?.72+.34*thin:.5));
     at+=o;
     float y=position.y;
     // The wind, and whoever walks through.
@@ -379,7 +383,7 @@ void main(){
   float edge=smoothstep(.17,.03,deep+(d.r-.5)*.17+.05*sin(uTime*.9+b.r*7.));
   foam+=line*(.45+.5*d.g)+edge+smoothstep(.12,.5,under)*smoothstep(.42,.62,d.r+.12*sin(uTime*1.3))*.8;
   // Far out a white horse here and there.
-  foam+=smoothstep(.71,.8,a.a+(d.g-.5)*.3)*smoothstep(.5,.9,uWind.z)*smoothstep(1.5,4.,deep)*.5*calm;
+  foam+=smoothstep(.66,.95,a.a*.6+b.g*.3+d.r*.3)*smoothstep(1.,1.9,uWind.z)*smoothstep(1.5,4.,deep)*.7*calm;
   foam=clamp(foam,0.,1.)*smoothstep(110.,30.,far);
   c=mix(c,uFoam*(uSunCol*(.35+.5*s)+ambient(vec3(0.,1.,0.))*.8),foam*.88);
   float there=mix(smoothstep(-.12,.02,deep)*.3,.97,smoothstep(.0,1.7,deep));
@@ -398,7 +402,9 @@ export class WorldGround implements Ground {
   private readonly shape: DataTexture;
   private readonly own: Uniforms;
   private readonly land: Mesh<InstancedBufferGeometry, ShaderMaterial>;
-  private grass: Mesh<InstancedBufferGeometry, ShaderMaterial> | null = null;
+  /** All of the tufts for the tiles that are near, and half of them for the others. */
+  private readonly grass: Mesh<InstancedBufferGeometry, ShaderMaterial>[] = [];
+  private readonly plots: Uint8Array;
   private readonly water: Mesh | null = null;
   private readonly spans: { low: Float32Array; high: Float32Array }[] = [];
   private how: (typeof HOWS)[number] = HOWS[3];
@@ -484,6 +490,7 @@ export class WorldGround implements Ground {
       this.node.add(this.water);
     }
     if (from.beyond === 'hills' || from.beyond === 'sand') this.node.add(this.beyond(from));
+    this.plots = this.plan(from);
     this.detail(3);
   }
 
@@ -557,31 +564,70 @@ export class WorldGround implements Ground {
     at.needsUpdate = true;
   }
 
+  /** How much grows in each square of four metres: 0 nothing, 1 only stones, 2 grass. Nothing is laid where nothing grows. */
+  private growing(x: number, z: number): number {
+    const { from, plots } = this;
+    const n = Math.ceil(from.side / PLOT);
+    const i = Math.min(n - 1, Math.max(0, Math.floor((x + from.side / 2) / PLOT)));
+    const j = Math.min(n - 1, Math.max(0, Math.floor((z + from.side / 2) / PLOT)));
+    return plots[j * n + i];
+  }
+  private plan(land: Land) {
+    const n = Math.ceil(land.side / PLOT);
+    const plots = new Uint8Array(n * n);
+    const unit = land.side / land.cells;
+    // An edge between two kinds goes a little further than the points it is painted on.
+    const out = TILE * 0.75 + 0.8;
+    for (let j = 0; j < n; j++)
+      for (let i = 0; i < n; i++) {
+        let most = 0;
+        const at = (k: number) => Math.min(land.cells, Math.max(0, k));
+        for (let b = at(Math.floor((j * PLOT - out) / unit)); b <= at(Math.ceil(((j + 1) * PLOT + out) / unit)); b++)
+          for (let a = at(Math.floor((i * PLOT - out) / unit)); a <= at(Math.ceil(((i + 1) * PLOT + out) / unit)); a++) {
+            const k = b * (land.cells + 1) + a;
+            if (land.water !== null && land.heights[k] < land.water - 0.6) continue;
+            const s = SOILS[GROUNDS[land.paint[k]] ?? 'grass'];
+            most = Math.max(most, s.grass > 0 || s.flowers > 0 ? 2 : s.stones + s.shells > 0 ? 1 : 0);
+          }
+        plots[j * n + i] = most;
+      }
+    return plots;
+  }
+
   private sow(camera: PerspectiveCamera, around: Vector3) {
     const { grass, how, frustum, ball, surface: s } = this;
-    if (!grass) return;
-    const at = grass.geometry.getAttribute('tile0') as InstancedBufferAttribute;
+    if (!grass.length) return;
     // A little ahead of whoever is looked at, because that is where one looks.
     V.set(0, 0, -1).transformDirection(camera.matrixWorld).setY(0).normalize();
     const [mx, mz] = [around.x + V.x * how.far * 0.25, around.z + V.z * how.far * 0.25];
     (this.own.uMiddle.value as Vector3).set(mx, 0, mz);
     const r = Math.ceil(how.far / TILE);
     const [ox, oz] = [Math.round(mx / TILE), Math.round(mz / TILE)];
-    let n = 0;
+    const eye = W.setFromMatrixPosition(camera.matrixWorld);
     const edge = s.side / 2;
+    const many = [0, 0];
+    const tiles = grass.map((g) => g.geometry.getAttribute('tile0') as InstancedBufferAttribute);
     for (let j = -r; j <= r; j++)
       for (let i = -r; i <= r; i++) {
         const [x, z] = [(ox + i) * TILE, (oz + j) * TILE];
-        if (Math.hypot(x - mx, z - mz) > how.far + TILE || Math.abs(x) > edge || Math.abs(z) > edge) continue;
+        const far = Math.hypot(x - mx, z - mz);
+        if (far > how.far + TILE * 0.7 || Math.abs(x) > edge || Math.abs(z) > edge) continue;
+        const grows = this.growing(x, z);
+        if (!grows || (grows === 1 && far > how.far * 0.55)) continue;
         ball.center.set(x, heightOf(s, x, z) + 0.2, z);
-        ball.radius = TILE;
-        if (!frustum.intersectsSphere(ball)) continue;
-        if (n < at.count) at.setXYZ(n++, x, z, Math.abs(Math.sin((ox + i) * 12.9898 + (oz + j) * 78.233) * 43758.5453) % 1);
+        ball.radius = TILE * 0.85;
+        // From high up nobody sees a blade of it.
+        if (ball.center.distanceTo(eye) > how.far * 1.5 || !frustum.intersectsSphere(ball)) continue;
+        const k = far > how.far * 0.46 + TILE * 0.71 ? 1 : 0;
+        if (many[k] < tiles[k].count) tiles[k].setXYZ(many[k]++, x, z, Math.abs(Math.sin((ox + i) * 12.9898 + (oz + j) * 78.233) * 43758.5453) % 1);
       }
-    grass.geometry.instanceCount = n;
-    at.clearUpdateRanges();
-    at.addUpdateRange(0, n * 3);
-    at.needsUpdate = true;
+    grass.forEach((g, k) => {
+      g.geometry.instanceCount = many[k];
+      g.visible = many[k] > 0;
+      tiles[k].clearUpdateRanges();
+      tiles[k].addUpdateRange(0, many[k] * 3);
+      tiles[k].needsUpdate = true;
+    });
   }
 
   update(t: number, _dt: number, around: Vector3, feet: readonly Vector3[], camera: PerspectiveCamera) {
@@ -637,16 +683,14 @@ export class WorldGround implements Ground {
   detail(is: Detail) {
     const how = (this.how = HOWS[is]);
     this.own.uGoes.value = how.far;
-    if (this.grass) {
-      this.node.remove(this.grass);
-      this.grass.geometry.dispose();
-      this.grass.material.dispose();
-      this.grass = null;
+    for (const g of this.grass.splice(0)) {
+      this.node.remove(g);
+      g.geometry.dispose();
+      g.material.dispose();
     }
     if (!how.tufts || !GROUNDS.some((k, i) => (SOILS[k].grass || SOILS[k].stones || SOILS[k].flowers) && this.from.paint.includes(i))) return;
     const soft = this.light.smooth;
-    this.grass = new Mesh(
-      tuftsOf(how.tufts),
+    const material = () =>
       new ShaderMaterial({
         uniforms: { ...this.light.shared, ...this.own },
         vertexShader: GRASS_POINTS,
@@ -654,11 +698,14 @@ export class WorldGround implements Ground {
         side: DoubleSide,
         alphaToCoverage: soft,
         defines: { ALONE: soft ? '.02' : '.5' },
-      }),
-    );
-    this.grass.frustumCulled = false;
-    this.grass.renderOrder = -1;
-    this.node.add(this.grass);
+      });
+    for (const most of [1, 0.5]) {
+      const g = new Mesh(tuftsOf(how.tufts, most), material());
+      g.frustumCulled = false;
+      g.renderOrder = -1;
+      this.grass.push(g);
+      this.node.add(g);
+    }
   }
 
   /** What is around the land, to where nobody can see any more: hills, or dunes. */
@@ -770,8 +817,8 @@ function shapeOf(s: Surface3): DataTexture {
   return t;
 }
 
-/** One tile of what grows: cards of grass in crosses, flowers on them, and a few small stones. */
-function tuftsOf(many: number): InstancedBufferGeometry {
+/** One tile of what grows: cards of grass in crosses, flowers on them, and a few small stones. `most` is how much of it. */
+function tuftsOf(many: number, most: number): InstancedBufferGeometry {
   const next = luck(77);
   const [p, uv, spot, what, i]: number[][] = [[], [], [], [], []];
   const put = (x: number, y: number, z: number, u: number, v: number, at: number[], is: number[]) => {
@@ -782,6 +829,7 @@ function tuftsOf(many: number): InstancedBufferGeometry {
     return p.length / 3 - 1;
   };
   const card = (a: number, at: number[], is: number[], lying = false) => {
+    if (at[3] > most) return;
     const [cx, sx] = [Math.cos(a), Math.sin(a)];
     const q = lying
       ? [put(-0.5 * cx - 0.5 * sx, 0.72, -0.5 * sx + 0.5 * cx, 0, 0, at, is), put(0.5 * cx - 0.5 * sx, 0.72, 0.5 * sx + 0.5 * cx, 1, 0, at, is), put(0.5 * cx + 0.5 * sx, 0.82, 0.5 * sx - 0.5 * cx, 1, 1, at, is), put(-0.5 * cx + 0.5 * sx, 0.82, -0.5 * sx - 0.5 * cx, 0, 1, at, is)]
@@ -810,6 +858,7 @@ function tuftsOf(many: number): InstancedBufferGeometry {
     const at = [(next() - 0.5) * TILE, (next() - 0.5) * TILE, 0.025 + next() ** 3 * 0.075, next()];
     const is = [2, next(), 0, 0];
     const [a, e] = [next() * 6, 0.7 + next() * 0.5];
+    if (at[3] > most) continue;
     const base = corners.map(([x, y, z]) => put((x * Math.cos(a) - z * Math.sin(a)) * e, y, x * Math.sin(a) + z * Math.cos(a), 0, 0, at, is));
     for (const f of faces) i.push(base[f]);
   }

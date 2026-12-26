@@ -1,7 +1,7 @@
 /**
  * Makes `largo.world.json`, the place that a new project opens with: a small square by the sea.
  *
- *   node worlds/largo.mjs
+ *   bun worlds/largo.mjs
  *
  * It is written with the same few things that a person has in the editor: a ground, kinds of ground, and pieces.
  */

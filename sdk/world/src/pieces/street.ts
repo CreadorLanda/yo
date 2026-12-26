@@ -135,7 +135,8 @@ export const STREET: Piece[] = [
     c.add(ball(0.085, c.n(3, 1)).at(0.5, 3.66, 0.34), BULB);
     lampAt(c, [0.5, 3.6, 0.34], 6.5);
     const far = w.wires as number;
-    if (far > 0) for (const [i, t] of tops.entries()) c.add(tube(hang(t, [t[0], t[1], t[2] + far], 0.028 * far + (i % 3) * 0.05, c.n(12, 5)), 0.011, 3), { color: tone(KIT.ink, -0.04), sway: 0 });
+    // Eight lines that are thinner than a point of the picture are only noise, so from far away there are two.
+    if (far > 0) for (const [i, t] of tops.entries()) if (c.detail || i === 0 || i === 3) c.add(tube(hang(t, [t[0], t[1], t[2] + far], 0.028 * far + (i % 3) * 0.05, c.n(12, 6)), c.detail ? 0.011 : 0.024, 3), { color: tone(KIT.ink, -0.04), sway: 0 });
     c.post(0.13, 6);
   }),
   piece('street', 'umbrella.sun', ['Guarda-sol', 'Parasol'], 'guarda-sol praia sombra umbrella parasol beach shade', [2.7, 2.6, 2.7], { color: 'coral' }, (c) => {
