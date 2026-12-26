@@ -404,6 +404,7 @@ function App() {
             <Stack.Screen name="testing/invite/[code]" options={{ headerShown: false }} />
             <Stack.Screen name="testing/comment/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="mods/page" options={{ headerShown: false }} />
+            <Stack.Screen name="themes/publish" options={{ headerShown: false }} />
             <Stack.Screen name="themes/index" options={{ headerShown: false }} />
             <Stack.Screen name="bots/index" options={{ headerShown: false }} />
             <Stack.Screen name="bots/create" options={{ headerShown: false }} />
