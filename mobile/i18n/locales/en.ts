@@ -1783,6 +1783,7 @@ export default {
     room_state: 'What everybody knows',
     room_state_none: 'Nothing yet. The game puts here what is for all with room.set.',
     room_own: "{{name}}'s own",
+    room_own_mine: 'Yours',
     room_said: 'What is said',
     room_said_none: 'Nobody has said anything yet. A game speaks with room.send.',
     room_to: 'to {{count}}',

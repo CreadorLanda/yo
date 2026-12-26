@@ -1783,6 +1783,7 @@ export default {
     room_state: 'O que todos sabem',
     room_state_none: 'Nada ainda. O jogo põe aqui o que é de todos com room.set.',
     room_own: 'De {{name}}',
+    room_own_mine: 'De ti',
     room_said: 'O que se diz',
     room_said_none: 'Ninguém disse nada ainda. Um jogo fala com room.send.',
     room_to: 'para {{count}}',
