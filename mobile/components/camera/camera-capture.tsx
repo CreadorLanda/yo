@@ -211,7 +211,10 @@ export function CameraCapture({
       orderedSelection: true,
     });
     if (result.canceled || result.assets.length === 0) return;
-    onLibrary(await Promise.all(result.assets.slice(0, request.limit).map((a) => portablePhoto(fromLibrary(a)))));
+    const picked = await Promise.all(result.assets.slice(0, request.limit).map((a) => portablePhoto(fromLibrary(a))));
+    // The filter that is on goes with them, as it does with a photo that is taken.
+    const wears = (item: CapturedItem) => filterOffered && !isBare(wear) && (item.kind === 'image' || able !== null);
+    onLibrary(picked.map((item) => (wears(item) ? { ...item, wear: { ...wear, seed: Math.random() } } : item)));
   };
 
   const waitForCameraHandle = async (
