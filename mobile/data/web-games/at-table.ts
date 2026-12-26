@@ -1,0 +1,224 @@
+import type { Room } from 'livekit-client';
+import { useSyncExternalStore } from 'react';
+
+import { ApiError, getBaseUrl } from '@/data/api/client';
+import { getWebTable, heartbeatTable, isWebTable, joinWebTable, leaveTable, type WebTable } from '@/data/api/play';
+import { getCurrentUser } from '@/data/auth-store';
+import { connection } from '@/data/connection';
+import { decryptFromPeer, encryptForPeerOrFail, ensurePeerIdentityCurrent } from '@/data/crypto';
+import { rememberPeople, whoIs } from '@/data/play-people';
+import { alsoAt } from '@/data/play-store';
+import { joinEvents } from '@/data/web-games/bridge';
+import { ownLine, sharedLine } from '@/data/web-games/line';
+import type { RoomEnd, RoomEvent } from '@/data/web-games/room';
+import { tableSession, type Session, type SessionLook } from '@/data/web-games/session';
+import { myCard, smallPicture } from '@/data/web-games/shown';
+
+/**
+ * The table of a web game that this phone is at. One, as nobody plays at two. It
+ * is kept here and not by a screen: a game that is opened anew, or that asks to
+ * be in the room only later, finds everybody still there.
+ */
+export type AtWebTable = {
+  table: WebTable | null;
+  look: SessionLook;
+  /** It is over for this person. The table may still be there to go back to. */
+  ended: RoomEnd | 'elsewhere' | null;
+};
+
+const NOBODY: ReadonlySet<string> = new Set();
+const NOWHERE: AtWebTable = { table: null, look: { stage: 'over', here: NOBODY }, ended: null };
+const TICK = 50;
+const FRAME = 16;
+/** The server gives a seat to somebody else after three of these. */
+const BEAT = 15_000;
+const REACH = 3000;
+
+let state: AtWebTable = NOWHERE;
+let at: { id: string; session: Session; own: boolean; stop: () => void } | null = null;
+let game: ((events: readonly RoomEvent[]) => void) | null = null;
+const listeners = new Set<() => void>();
+
+function set(next: Partial<AtWebTable>): void {
+  state = { ...state, ...next };
+  listeners.forEach((l) => l());
+}
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => listeners.delete(l);
+};
+export const getWebTableState = (): AtWebTable => state;
+export const useAtWebTable = (): AtWebTable => useSyncExternalStore(subscribe, getWebTableState, getWebTableState);
+
+/** Whether there is a network, whatever the line believes. */
+async function reachable(): Promise<boolean> {
+  if (!connection.online) return false;
+  const gaveUp = new AbortController();
+  const timer = setTimeout(() => gaveUp.abort(), REACH);
+  try {
+    // Any answer will do, and nothing in it is read.
+    await fetch(`${getBaseUrl()}/api/healthz`, { cache: 'no-store', mode: 'no-cors', signal: gaveUp.signal });
+    return true;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * `opened`: this phone opened the table just now, and makes its key. `room`: the
+ * table is in a call or a live, and the moves go over what is open there.
+ */
+export function startWebTable(table: WebTable, { opened = false, room }: { opened?: boolean; room?: Room } = {}): void {
+  if (at?.id === table.id && !state.ended) {
+    at.session.update(table);
+    set({ table });
+    return;
+  }
+  stop();
+  const me = getCurrentUser()?.id ?? '';
+  rememberPeople(table.people);
+  let queue: RoomEvent[] = [];
+  let frame: ReturnType<typeof setTimeout> | undefined;
+  const flush = () => {
+    frame = undefined;
+    const events = joinEvents(queue);
+    queue = [];
+    if (events.length) game?.(events);
+  };
+  const session = tableSession({
+    table,
+    me,
+    opened,
+    everybody: table.origin === 'live',
+    line: (ears) => (room ? sharedLine(room, ears) : ownLine(table.id, ears)),
+    sealTo: async (who, text) => {
+      const { username } = whoIs(who, state.table?.people ?? []);
+      // One who installed the app again has another key, and what is sealed for the old one opens for nobody.
+      if (username) await ensurePeerIdentityCurrent(who, username);
+      return encryptForPeerOrFail(who, text, { peerUsername: username });
+    },
+    openFrom: async (who, box) => (await decryptFromPeer(who, box)) ?? '',
+    card: () => myCard(table.web.id),
+    picture: smallPicture,
+    tell: (events) => {
+      queue.push(...events);
+      frame ??= setTimeout(flush, FRAME);
+    },
+    changed: () => {
+      if (at?.session !== session) return;
+      const look = session.look();
+      set({ look, ended: look.stage === 'over' ? (look.why ?? 'closed') : null });
+    },
+    reachable,
+  });
+  const tick = setInterval(session.tick, TICK);
+  // A call and a live say by themselves who is there (data/play-place.ts).
+  const beat = room ? undefined : setInterval(() => void beatOnce(table.id), BEAT);
+  at = {
+    id: table.id,
+    session,
+    own: !room,
+    stop: () => {
+      clearInterval(tick);
+      clearInterval(beat);
+      clearTimeout(frame);
+      flush();
+    },
+  };
+  set({ table, look: session.look(), ended: null });
+}
+
+async function beatOnce(id: string): Promise<void> {
+  try {
+    const { version } = await heartbeatTable(id);
+    if (at?.id === id && state.table && version > state.table.version) update(await getWebTable(id));
+  } catch (e) {
+    // The seat was not kept any longer, or the game was switched off.
+    if (e instanceof ApiError && e.status === 404 && at?.id === id) at.session.end('lost');
+  }
+}
+
+function update(table: WebTable): void {
+  if (at?.id !== table.id || (state.table && table.version < state.table.version)) return;
+  rememberPeople(table.people);
+  at.session.update(table);
+  set({ table });
+}
+
+/** In a call or a live, the table as it is known there. */
+export const updateWebTable = update;
+
+/** After the socket was down, whatever was missed. */
+export function catchUpWebTable(): void {
+  if (at?.own) void beatOnce(at.id);
+}
+
+/** Takes a place at a table. `requested`: its host was asked, and has to answer. */
+export async function enterWebTable(id: string, { watch = false } = {}): Promise<'in' | 'requested'> {
+  const { table } = await joinWebTable(id, watch);
+  if (!table) return 'requested';
+  startWebTable(table);
+  return 'in';
+}
+
+function stop(why: RoomEnd = 'left'): void {
+  const was = at;
+  if (!was) return;
+  was.session.end(why);
+  was.stop();
+  at = null;
+}
+
+/** Gets up. The game is told, and goes on without a room. */
+export function leaveWebTable(): void {
+  const was = at;
+  stop();
+  set(NOWHERE);
+  if (was?.own) void leaveTable(was.id).catch(() => {});
+}
+
+/** The table on the screen of a call or a live is gone, or another one took its place. */
+export function dropWebTable(): void {
+  stop('closed');
+  set(NOWHERE);
+}
+
+/** Handles the events of a table of this kind. True when it was one of them. */
+export function handleWebTableEvent(type: string, payload: unknown): boolean {
+  const p = (payload ?? {}) as { table?: unknown; table_id?: unknown; reason?: unknown };
+  if (type === 'play.table' && isWebTable(p.table as WebTable | undefined)) {
+    update(p.table as WebTable);
+    return true;
+  }
+  if (type === 'play.closed' && at && p.table_id === at.id) {
+    at.session.end(p.reason === 'kicked' ? 'removed' : 'closed');
+    return true;
+  }
+  return false;
+}
+
+alsoAt({ id: () => (at?.own ? at.id : undefined), event: handleWebTableEvent, catchUp: catchUpWebTable });
+
+/** The ears of the game that is on, and what it can do in the room. */
+export function gameInRoom(hear: (events: readonly RoomEvent[]) => void) {
+  game = hear;
+  return {
+    join: () => at?.session.join(),
+    part: () => at?.session.part(),
+    do: (ops: unknown) => at?.session.do(ops),
+    remind: () => at?.session.remind(),
+    /** The name or the picture that goes with this game changed. */
+    shown: () => at?.session.shown(),
+    gone: () => {
+      if (game === hear) game = null;
+    },
+  };
+}
+
+/** Sign-out. */
+export function resetWebTable(): void {
+  stop();
+  set(NOWHERE);
+}

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { gameBridge, OPENS_WITHIN, putInBox, readHeard, restAfter, saidByGame, SILENT_FOR } from '../data/web-games/bridge';
+import { capsOf, gameBridge, joinEvents, OPENS_WITHIN, putInBox, readHeard, restAfter, saidByGame, SILENT_FOR } from '../data/web-games/bridge';
 import { COVER_CUT, COVER_SHAPE, coverFor, drawnLine, packPlay, readPlay, readWebGames, type WebGame, webPlayOf } from '../data/web-games/model';
 
 const RAW = {
@@ -83,6 +83,92 @@ test('a game is only heard when it says something known', () => {
     null, 'alive', 5, [], { type: 'contacts' }, { type: 'haptic', kind: 'long' }, { type: 'store', key: '__proto__', value: 1 }, { type: 'store', key: 'a b', value: 1 },
     { type: 'store', key: 'x'.repeat(41), value: 1 }, { type: 'store', key: 4, value: 1 }, { type: 'share', card: {} }, { type: 'share', id: 'x', card: {} }, { zwo: 'here', v: 9 },
   ]) expect(readHeard(bad)).toBeNull();
+});
+
+test('what a game asks for is one of a few things, and each is read whole', () => {
+  const ask = (what: unknown, more: object = {}) => readHeard({ type: 'ask', id: 7, what, ...more });
+  for (const what of ['player', 'join', 'leave', 'invite']) expect(ask(what)).toEqual({ type: 'ask', id: 7, what } as never);
+  // The same as when it was the only thing to ask.
+  expect(ask('share', { card: { title: 'a', text: 'b' } })).toEqual({ type: 'share', id: 7, card: { title: 'a', text: 'b' } });
+  expect(ask('score', { score: 12.5, board: 'duels' })).toEqual({ type: 'ask', id: 7, what: 'score', score: 12.5, board: 'duels' });
+  expect(ask('scores')).toEqual({ type: 'ask', id: 7, what: 'scores', scope: 'chat', limit: 20 });
+  expect(ask('scores', { scope: 'all', limit: 5000 })).toEqual({ type: 'ask', id: 7, what: 'scores', scope: 'all', limit: 100 });
+  // It is answered that this cannot be done, and not left waiting.
+  for (const bad of [ask('contacts'), ask(undefined), ask('score'), ask('score', { score: '9' }), ask('score', { score: Infinity }), ask('score', { score: 1, board: '../x' }), ask('scores', { board: 4 })])
+    expect(bad).toEqual({ type: 'ask', id: 7, what: null });
+  // With no number there is nobody to answer.
+  expect(readHeard({ type: 'ask', what: 'player' })).toBeNull();
+  expect(readHeard({ type: 'room', do: [['msg', 1]] })).toEqual({ type: 'room', do: [['msg', 1]] });
+  expect(readHeard({ type: 'room', do: 'x' })).toBeNull();
+  expect(readHeard({ type: 'progress', done: 7 })).toEqual({ type: 'progress', done: 1 });
+  expect(readHeard({ type: 'exit' })).toEqual({ type: 'exit' });
+});
+
+test('a game can ask for what is in its manifest, as far as it works here', () => {
+  const all = ['profile.basic', 'share', 'rooms', 'leaderboard'];
+  const here = { send: true, rooms: true };
+  expect(capsOf({ asks: all, seats: 2, boards: [{}] }, here)).toEqual(['player', 'share', 'join', 'leave', 'invite', 'score', 'scores']);
+  expect(capsOf({ asks: [], seats: 2, boards: [{}] }, here)).toEqual([]);
+  expect(capsOf({ asks: all, seats: 1, boards: [] }, here)).toEqual(['player', 'share']);
+  expect(capsOf({ asks: all, seats: 2, boards: [{}] }, { send: false, rooms: false })).toEqual(['player', 'score', 'scores']);
+});
+
+test('what a game says in a room is counted apart, and what is not heard is told', () => {
+  let now = 0;
+  let dropped = 0;
+  const heard: string[] = [];
+  const line = gameBridge((m) => heard.push(m.type), () => now, { onDropped: () => dropped++ });
+  const move = said({ type: 'room', do: [['mine', 'x', 1]] });
+  // A minute of a game that says where it is in every frame, and that it is alive, and touches the phone.
+  for (let i = 0; i < 3600; i++) {
+    now += 1000 / 60;
+    line.hear(move);
+    if (i % 60 === 0) line.hear(said({ type: 'alive' }));
+    if (i % 3 === 0) line.hear(said({ type: 'haptic', kind: 'light' }));
+  }
+  expect([heard.length, dropped]).toEqual([3600 + 60 + 1200, 0]);
+  // One that shouts there is still heard when it asks for something else.
+  heard.length = 0;
+  for (let i = 0; i < 2000; i++) line.hear(move);
+  expect(heard.length).toBeLessThanOrEqual(121);
+  expect(dropped).toBeGreaterThan(1800);
+  line.hear(said({ type: 'alive' }));
+  expect(heard.at(-1)).toBe('alive');
+  // What makes no sense in a room was not done either.
+  dropped = 0;
+  now += 60_000;
+  line.hear('{"type":"room","do":5}');
+  expect(dropped).toBe(1);
+});
+
+test('of what happened in a frame, a value goes once, and in its place', () => {
+  expect(joinEvents([['set', 'a', 1, 'x'], ['set', 'b', 1, 'x'], ['set', 'a', 2, 'x'], ['mine', 'x', 'a', 1], ['mine', 'y', 'a', 1], ['mine', 'x', 'a', 2]])).toEqual([
+    ['set', 'b', 1, 'x'], ['set', 'a', 2, 'x'], ['mine', 'y', 'a', 1], ['mine', 'x', 'a', 2],
+  ]);
+  // Somebody spoke between the two: what they said may be about the first.
+  const told = [['set', 'a', 1, 'x'], ['msg', 'x', 'look'], ['set', 'a', 2, 'x']] as Parameters<typeof joinEvents>[0];
+  expect(joinEvents(told)).toEqual([...told]);
+});
+
+test('a game that says how much it has loaded is waited for, and not for ever', () => {
+  let now = 0;
+  const line = gameBridge(() => {}, () => now);
+  for (let i = 1; i <= 8; i++) {
+    now += OPENS_WITHIN - 1000;
+    expect(line.trouble()).toBeNull();
+    line.hear(said({ type: 'progress', done: i / 10 }));
+  }
+  // The same number again is no news.
+  now += OPENS_WITHIN - 1000;
+  line.hear(said({ type: 'progress', done: 0.8 }));
+  now += 2000;
+  expect(line.trouble()).toBe('late');
+  line.open();
+  for (let i = 1; i <= 100; i++) {
+    now += OPENS_WITHIN - 1000;
+    line.hear(said({ type: 'progress', done: i / 100 }));
+  }
+  expect(line.trouble()).toBe('late');
 });
 
 test('in a web view only the page of the game has a voice', () => {
