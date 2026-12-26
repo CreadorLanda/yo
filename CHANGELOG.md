@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+- Stories com mais presença: uma fila de caras grandes, uma por pessoa, com um anel nas cores do tema enquanto há algo novo, e por baixo os stories de ponta a ponta do ecrã. Saem o cartão tracejado, o *Pulso de hoje* e a lista *Já vistos*: o que já foi visto passa para o fim
+- iOS 26: a barra de baixo e os botões de cima passam a ser do Liquid Glass do próprio sistema, no tema Liquid. Nos outros telemóveis ficam como estavam. Só numa build nova, porque traz código nativo
 - Posts e reels com as mesmas opções dos stories: *Os meus contactos*, *Os meus contactos exceto…*, *Partilhar só com…*, *Público* e *Amigos chegados*. Têm agora também comentários, com respostas e reações, e reações com qualquer emoji. Quem publica escolhe se permite comentários, comentários anónimos e reações, se os comentários são privados, e pode mudá-lo mais tarde no menu do post. Precisa da migração 0122 no servidor antes da app
 - Atividade: quem reagiu e quem comentou um post ou um reel, numa só linha por publicação, com o filtro *Posts e reels* e as suas próprias opções em Definições › Notificações
 - Efeitos na câmara dos stories e dos reels: *A minha próxima vida*, *O meu ano*, *A minha identidade secreta* e *A minha alma gémea*. Uma linha de perguntas sobe ao lado da imagem, a câmara aproxima-se de cada uma e a resposta sai à sorte, com um cartão no fim que as junta. Um toque grava o efeito inteiro, com respostas novas de cada vez, e no editor pode ser retirado ou cortado. Pode ter um filtro ao mesmo tempo, também no vídeo publicado. Não há reconhecimento facial. O servidor tem de ser atualizado antes da app e precisa de `ffmpeg`; sem isso o botão não aparece

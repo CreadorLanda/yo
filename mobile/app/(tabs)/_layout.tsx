@@ -3,7 +3,7 @@ import {
   createMaterialTopTabNavigator,
   type MaterialTopTabBarProps,
 } from '@react-navigation/material-top-tabs';
-import { router, withLayoutContext } from 'expo-router';
+import { router, withLayoutContext, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Animated, AppState, Platform, Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { useEffect, useState } from 'react';
@@ -12,6 +12,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { Avatar } from '@/components/ui/avatar';
 import { AppIcon } from '@/components/ui/app-icon';
+import { AppleGlass, appleGlass } from '@/components/ui/apple-glass';
 import { GlassSurface } from '@/components/ui/glass-surface';
 import { LiquidBackdrop } from '@/components/ui/liquid-backdrop';
 import { pressTab } from '@/components/ui/tab-press';
@@ -98,9 +99,7 @@ export default function TabLayout() {
   const statusStyle = headerFg === colors.text ? (isDark ? 'light' : 'dark') : 'light';
 
   const [tab, setTab] = useState<string>('index');
-  // On the page itself each button is a round of its own that stands off it. On a painted header they lie on the paint.
   const onPage = headerFg === colors.text;
-  const round = [styles.iconBtn, onPage && [Shadows.float, { backgroundColor: isDark ? colors.surfaceElevated : colors.surface }, isDark && { borderWidth: 1, borderColor: withAlpha(colors.text, 0.12) }]];
 
   return (
     <SafeAreaView
@@ -144,23 +143,21 @@ export default function TabLayout() {
           </Pressable>
           <SmallTitle tab={tab} color={headerFg} />
         </View>
-        {/* On liquid the actions sit in one glass capsule, the way the
-            system groups toolbar buttons over moving content. */}
-        <HeaderActions>
+        <View style={styles.headerActions}>
           {/* The chats have a field for it. */}
           {tab === 'index' ? null : (
-            <Pressable hitSlop={4} style={round} onPress={() => router.push('/search')} accessibilityLabel={t('common.search')}>
+            <HeaderButton onPage={onPage} to="/search" label={t('common.search')}>
               <AppIcon slot="search" size={21} color={headerFg} />
-            </Pressable>
+            </HeaderButton>
           )}
-          <Pressable hitSlop={4} style={round} onPress={() => router.push('/play')} accessibilityLabel={t('play.title')}>
+          <HeaderButton onPage={onPage} to="/play" label={t('play.title')}>
             <Ionicons name="game-controller-outline" size={23} color={headerFg} />
-          </Pressable>
-          <Pressable
-            hitSlop={4}
-            style={round}
-            onPress={() => router.push('/calls')}
-            accessibilityLabel={
+          </HeaderButton>
+          <HeaderButton
+            onPage={onPage}
+            to="/calls"
+            count={unreadMissedCalls}
+            label={
               unreadMissedCalls > 0
                 ? t(unreadMissedCalls === 1 ? 'calls.unread_indicator_one' : 'calls.unread_indicator', {
                     count: unreadMissedCalls,
@@ -168,26 +165,12 @@ export default function TabLayout() {
                 : t('calls.title')
             }
           >
-            <View>
-              <AppIcon slot="calls" size={22} color={headerFg} />
-              {unreadMissedCalls > 0 ? (
-                <View style={[styles.missedBadge, { backgroundColor: colors.danger, borderColor: colors.surface }]}>
-                  <Text style={[styles.missedBadgeText, { color: colors.onPrimary }]}>
-                    {unreadMissedCalls > 9 ? '9+' : unreadMissedCalls}
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-          </Pressable>
-          <Pressable
-            hitSlop={4}
-            style={round}
-            onPress={() => router.push('/settings')}
-            accessibilityLabel={t('settings.title')}
-          >
+            <AppIcon slot="calls" size={22} color={headerFg} />
+          </HeaderButton>
+          <HeaderButton onPage={onPage} to="/settings" label={t('settings.title')}>
             <AppIcon slot="settings" size={21} color={headerFg} />
-          </Pressable>
-        </HeaderActions>
+          </HeaderButton>
+        </View>
       </View>
 
       <MaterialTopTabs
@@ -382,8 +365,26 @@ function BottomNavBar({
   );
 }
 
-function HeaderActions({ children }: { children: React.ReactNode }) {
-  return <View style={styles.headerActions}>{children}</View>;
+/**
+ * On the page itself (`onPage`) each button is a round of its own that stands off it: the glass of iOS 26 under
+ * Liquid, a lifted face elsewhere. On a painted header it lies on the paint.
+ */
+function HeaderButton({ onPage, to, label, count = 0, children }: { onPage: boolean; to: Href; label: string; count?: number; children: React.ReactNode }) {
+  const { colors, isDark, layout } = useTheme();
+  const glass = appleGlass && isLiquidLayout(layout);
+  const face = onPage && !glass && [Shadows.float, { backgroundColor: isDark ? colors.surfaceElevated : colors.surface }, isDark && { borderWidth: 1, borderColor: withAlpha(colors.text, 0.12) }];
+  return (
+    <Pressable hitSlop={4} style={[styles.iconBtn, face]} onPress={() => router.push(to)} accessibilityLabel={label}>
+      {/* The icon lies in the glass, which feels the finger only on what it holds. */}
+      {glass ? <AppleGlass isInteractive style={styles.iconBtn}>{children}</AppleGlass> : children}
+      {/* The count reaches past the round, so it is not in the glass, which may cut it. */}
+      {count > 0 ? (
+        <View pointerEvents="none" style={[styles.missedBadge, styles.headerBadge, { backgroundColor: colors.danger, borderColor: colors.surface }]}>
+          <Text style={[styles.missedBadgeText, { color: colors.onPrimary }]}>{count > 9 ? '9+' : count}</Text>
+        </View>
+      ) : null}
+    </Pressable>
+  );
 }
 
 /** The name of the tab in small, once the large one has gone up with the list. */
@@ -431,13 +432,7 @@ function LiquidNavBar({
       accessibilityRole="tablist"
       pointerEvents="box-none"
     >
-      <View style={[styles.capsuleLift, Shadows.float]}>
-      <GlassSurface
-        color={isDark ? colors.surfaceElevated : colors.surface}
-        // Android draws no blur here, so there the colour does the work.
-        least={Platform.OS === 'android' ? 0.86 : 0.5}
-        style={[styles.capsule, { borderColor: withAlpha(colors.text, 0.08) }]}
-      >
+      <Capsule>
         <View
           style={styles.capsuleRow}
           onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}
@@ -498,6 +493,24 @@ function LiquidNavBar({
             );
           })}
         </View>
+      </Capsule>
+    </View>
+  );
+}
+
+/** The glass of the bar: that of iOS 26 where the phone has it, and our own elsewhere. */
+function Capsule({ children }: { children: React.ReactNode }) {
+  const { colors, isDark } = useTheme();
+  if (appleGlass) return <AppleGlass style={styles.capsule}>{children}</AppleGlass>;
+  return (
+    <View style={[styles.capsuleLift, Shadows.float]}>
+      <GlassSurface
+        color={isDark ? colors.surfaceElevated : colors.surface}
+        // Android draws no blur here, so there the colour does the work.
+        least={Platform.OS === 'android' ? 0.86 : 0.5}
+        style={[styles.capsule, styles.capsuleEdge, { borderColor: withAlpha(colors.text, 0.08) }]}
+      >
+        {children}
         {/* The lit rim along the top edge, what makes a translucent panel
             read as a thickness of glass instead of a tinted hole. */}
         <View
@@ -505,7 +518,6 @@ function LiquidNavBar({
           style={[styles.capsuleRim, { backgroundColor: withAlpha('#FFFFFF', 0.28) }]}
         />
       </GlassSurface>
-      </View>
     </View>
   );
 }
@@ -564,6 +576,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 1.5,
   },
+  headerBadge: { top: 4, right: 2 },
   missedBadgeText: {
     ...Typography.micro,
     fontSize: 9,
@@ -626,8 +639,8 @@ const styles = StyleSheet.create({
   capsule: {
     height: Sizes.tabBar,
     borderRadius: Radii.pill,
-    borderWidth: StyleSheet.hairlineWidth,
   },
+  capsuleEdge: { borderWidth: StyleSheet.hairlineWidth },
   capsuleRow: {
     flex: 1,
     flexDirection: 'row',

@@ -162,7 +162,7 @@ async function making() {
 
   const desk = new Computer(path.join(out, 'computer'), API);
   const { code, done } = await desk.login('Desk');
-  flow('03-computer', { CODE: code });
+  flow('03-computer', { CODE: code, ALOUD: [...code].join(' ') });
   await done;
 
   // A game goes to this phone while it is being written, and changes on it each time that it is saved.

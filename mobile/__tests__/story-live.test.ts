@@ -13,7 +13,7 @@ const invite = await Bun.file('components/ui/live-invite.tsx').text();
 const layout = await Bun.file('app/_layout.tsx').text();
 const setupScreen = await Bun.file('app/live/setup.tsx').text();
 const setup = await Bun.file('components/live/live-setup-form.tsx').text();
-const storiesRail = await Bun.file('app/(tabs)/stories.tsx').text();
+const storiesRail = await Bun.file('app/(tabs)/stories.tsx').text() + await Bun.file('components/story/story-faces.tsx').text();
 
 test('o modo live da câmara é a preparação, sobre a lente e sem destino', () => {
   // Live is a mode of the camera, not a screen it hands off to: the same form

@@ -40,3 +40,28 @@ export function placesFor(runs: readonly { key: string }[], at: { key: string; p
   const here = runs.findIndex((r) => r.key === at.key);
   return here < 0 ? null : runs.map((_, i) => at.place + i - here);
 }
+
+/** One person of the row of faces: the story to open, the first that was not seen, and whether all were. */
+export type StoryTeller<S> = { key: string; next: S; seen: boolean };
+
+/** One face for each person, those with something new first, each in the order that their first story came. */
+export function byAuthor<S extends Told>(stories: readonly S[]): StoryTeller<S>[] {
+  const all = new Map<string, StoryTeller<S>>();
+  for (const s of stories) {
+    const key = s.authorId ?? s.user;
+    const had = all.get(key);
+    if (!had) all.set(key, { key, next: s, seen: !!s.isViewed });
+    else if (had.seen && !s.isViewed) all.set(key, { key, next: s, seen: false });
+  }
+  const list = [...all.values()];
+  return [...list.filter((p) => !p.seen), ...list.filter((p) => p.seen)];
+}
+
+/** Two in a row. When one is over, the first has a whole row, so that no row ends in a hole. */
+export function inRows<S>(stories: readonly S[]): S[][] {
+  const rows: S[][] = [];
+  let i = 0;
+  if (stories.length % 2) rows.push([stories[i++]]);
+  for (; i < stories.length; i += 2) rows.push([stories[i], stories[i + 1]]);
+  return rows;
+}
