@@ -6,6 +6,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { Card, ListRow } from '@/components/gallery/list-row';
 import { useTable } from '@/components/play/table-theme';
+import { Spacing } from '@/constants/theme';
 import { freshenLook, useMyFace } from '@/data/character/store';
 import { useHousePage } from '@/data/web-games/store';
 import { t } from '@/i18n';
@@ -38,4 +39,4 @@ export function MyCharacter({ where }: { where: 'mine' | 'profile' }) {
   return where === 'profile' ? <View style={styles.apart}>{card}</View> : card;
 }
 
-const styles = StyleSheet.create({ middle: { alignItems: 'center', justifyContent: 'center' }, apart: { alignSelf: 'stretch' } });
+const styles = StyleSheet.create({ middle: { alignItems: 'center', justifyContent: 'center' }, apart: { marginTop: Spacing.lg, marginHorizontal: Spacing.lg } });
