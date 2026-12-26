@@ -1,10 +1,10 @@
 import type { HybridObject } from 'react-native-nitro-modules';
 
-/** Why an engine is over: see `End` in cpp/engine.hpp. */
+/** Why an engine is over: see `End` in cpp/mod-engine.hpp. */
 export type EngineEnd = 'stopped' | 'time' | 'depth' | 'load' | 'broken';
 
 /**
- * One mod at work, in a box and on a thread of its own (cpp/engine.hpp). An
+ * One mod at work, in a box and on a thread of its own (cpp/mod-engine.hpp). An
  * engine is started once; for another try there is another engine.
  */
 export interface ModEngine extends HybridObject<{ ios: 'c++'; android: 'c++' }> {

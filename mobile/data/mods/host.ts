@@ -78,7 +78,8 @@ export type Doors = {
   record: (seconds: number) => Promise<{ src: string; seconds: number } | null>;
   place: () => Promise<{ latitude: number; longitude: number; accuracy: number } | null>;
   sharedAdd: (chat: string, entry: Entry) => void;
-  sharedKeep: (chat: string, upto: number, states: Record<string, unknown>) => void;
+  /** How things are after `upto`, worked out from what `shared` gave with this `round`. */
+  sharedKeep: (chat: string, upto: number, states: Record<string, unknown>, round: number) => void;
   log: (level: Level, words: string) => void;
 };
 export type Level = 'log' | 'info' | 'warn' | 'error';
@@ -128,7 +129,7 @@ export type Mod = {
   /** The person's words, as the mod gives them back. The same ones if it says nothing in time. */
   compose: (words: string) => Promise<string>;
   /** `anew`: what it had was missing something, and `list` is everything since `from`. */
-  shared: (chat: string, list: Placed[], from?: { upto: number; states: Record<string, unknown> }, anew?: boolean) => void;
+  shared: (chat: string, list: Placed[], from?: { upto: number; states: Record<string, unknown> }, round?: number) => void;
   sharedLost: (chat: string, k: string) => void;
   /** Hands over what only it knows, and goes on. */
   handOver: () => void;
@@ -147,6 +148,11 @@ const SENDS_WITHIN = 15_000;
 const SHARES_WITHIN = 120_000;
 const COMPOSES_WITHIN = 500;
 const SAID_MOST = 256 * 1024;
+/** What is larger comes in pieces, up to this. A mod keeps 1 MB, and what a chat shares may have as much. */
+const WHOLE_MOST = 1.2 * 1024 * 1024;
+/** What is kept goes to the disk this often, however often it changes. */
+const KEEPS_EVERY = 400;
+const LOSES_IN = 1000;
 /** An error, in letters. */
 const FAILED_MOST = 4000;
 /** One of what a chat shares goes in pieces of this, or a chat with much in it would not fit in one. */
@@ -271,7 +277,8 @@ function budget(most: number, second: number, now: () => number) {
   let at = now();
   return (much = 1): boolean => {
     const t = now();
-    left = Math.min(most, left + ((t - at) / 1000) * second);
+    // The clock of a phone may go back.
+    left = Math.min(most, left + (Math.max(0, t - at) / 1000) * second);
     at = t;
     if (left < much) return false;
     left -= much;
@@ -310,8 +317,9 @@ export function startMod(mod: ModScript, runtime: string, start: Start, doors: D
   const whenReady = new Set<() => void>();
   /** It was told to hand over what it has, and after that nothing else of it is heard. */
   let leaving = false;
-  /** One touch opens one thing. */
-  let openedFor = -Infinity;
+  /** One touch opens one thing. A finger that goes on moving is the same touch. */
+  let touches = 0;
+  let openedFor = 0;
   const without = new Set<string>();
 
   const hearing = budget(HEARS_AT_ONCE, HEARS_A_SECOND, now);
@@ -386,14 +394,28 @@ export function startMod(mod: ModScript, runtime: string, start: Start, doors: D
     }
   }
 
+  /** The last value of each key, on its way to the disk. */
+  const keeps = new Map<string, unknown>();
+  let forgetKeeps: (() => void) | undefined;
+  let wroteAt = -Infinity;
+  function writeKeeps(): void {
+    forgetKeeps?.();
+    forgetKeeps = undefined;
+    if (!keeps.size) return;
+    wroteAt = now();
+    const all = [...keeps];
+    keeps.clear();
+    void doors.may('storage.local').then((yes) => yes && all.forEach(([key, value]) => doors.keep(key, value)));
+  }
+
   /** What has none. */
   function perform(name: unknown, args: unknown[]): void {
     const [a, b, c] = args;
     switch (name) {
       case 'open':
         if (!recent(OPENS_WITHIN)) return log('warn', 'A mod opens something only right after the person touched something of it.');
-        if (openedFor === touchedAt) return log('warn', 'One touch opens one page or one sheet.');
-        openedFor = touchedAt;
+        if (openedFor === touches) return log('warn', 'One touch opens one page or one sheet.');
+        openedFor = touches;
         if (typeof b === 'number' && Number.isInteger(b)) doors.open(a === 'sheet' ? 'sheet' : 'screen', b, isRecord(c) ? plain(c.title, 40) || undefined : undefined);
         return;
       case 'close':
@@ -428,7 +450,9 @@ export function startMod(mod: ModScript, runtime: string, start: Start, doors: D
         if (recent(OPENS_WITHIN) && typeof a === 'string') doors.insert(a.slice(0, 4000));
         return;
       case 'keep':
-        if (typeof a === 'string' && a.length <= 200) void doors.may('storage.local').then((yes) => yes && doors.keep(a, b ?? null));
+        if (typeof a !== 'string' || a.length > 200) return;
+        keeps.set(a, b ?? null);
+        forgetKeeps ??= later(guarded(writeKeeps), Math.max(0, wroteAt + KEEPS_EVERY - now()));
         return;
       case 'composed': {
         const done = typeof a === 'number' ? waiting.get(a) : undefined;
@@ -444,12 +468,12 @@ export function startMod(mod: ModScript, runtime: string, start: Start, doors: D
           : !shares() ? 'Too many actions: 30 at once, and then 2 a second. The last ones were left out.' : null;
         if (no) {
           log('warn', no);
-          tell({ t: 'shared.lost', chat: a, k });
+          lose(a, k);
         } else doors.sharedAdd(a, entry);
         return;
       }
       case 'shared.keep':
-        if (typeof a === 'string' && typeof b === 'number' && Number.isInteger(b) && isRecord(c) && fits(c, SAID_MOST)) doors.sharedKeep(a, b, c);
+        if (typeof a === 'string' && typeof b === 'number' && Number.isInteger(b) && isRecord(c) && typeof args[3] === 'number' && fits(c, WHOLE_MOST)) doors.sharedKeep(a, b, c, args[3]);
         return;
       default:
         return;
@@ -473,14 +497,43 @@ export function startMod(mod: ModScript, runtime: string, start: Start, doors: D
     }), Math.max(1, wait));
   }
 
-  function heard(m: unknown): void {
+  /** Actions that were left out, said a little later: one that is done again whenever it is lost would never end. */
+  const losing: { chat: unknown; k: unknown }[] = [];
+  function lose(chat: unknown, k: unknown): void {
+    if (losing.push({ chat, k }) === 1) later(guarded(() => losing.splice(0).forEach((it) => tell({ t: 'shared.lost', ...it }))), LOSES_IN);
+  }
+
+  /** What was too large to be said at once, as far as it came. */
+  let part = { id: 0, text: '' };
+  function whole(m: Record<string, unknown>): unknown {
+    if (typeof m.id !== 'number' || typeof m.text !== 'string') return null;
+    if (part.id !== m.id) part = { id: m.id, text: '' };
+    part.text += m.text;
+    if (part.text.length > WHOLE_MOST) {
+      part = { id: 0, text: '' };
+      log('error', 'Something was larger than 1 MB, and was left out.');
+      return null;
+    }
+    if (m.last !== true) return null;
+    const { text } = part;
+    part = { id: 0, text: '' };
+    return JSON.parse(text);
+  }
+  /** What is kept is never left out: how much of it there may be is counted by its letters. */
+  const isKept = (m: Record<string, unknown>) => m.t === 'do' && (m.name === 'keep' || m.name === 'shared.keep');
+
+  function heard(raw: unknown): void {
+    const m = isRecord(raw) && raw.t === 'part' ? whole(raw) : raw;
     if (!isRecord(m)) return;
-    if (leaving && !(m.t === 'do' && m.name === 'shared.keep')) return;
+    if (leaving && !isKept(m)) return;
     if (m.t === 'draw') return draw(m.view, m.ops);
     if (m.t === 'log') return log(oneOf(m.level, ['log', 'info', 'warn', 'error'] as const, 'log'), str(m.text, 4001) ?? '');
-    if (!calls()) {
+    // The words of a canvas come as often as its pictures, and are no calls.
+    if (m.t !== 'words' && !isKept(m) && !calls()) {
       if (m.t === 'call') tell({ t: 'reply', id: m.id, error: { code: 'limit', message: 'Too many calls.' } });
-      return;
+      const [chat, entry] = m.t === 'do' && m.name === 'shared.add' && Array.isArray(m.args) ? m.args : [];
+      if (isRecord(entry)) lose(chat, entry.k);
+      return log('warn', 'Too many calls: 150 at once, and then 50 a second. Some were left out.');
     }
     switch (m.t) {
       case 'ready':
@@ -531,6 +584,7 @@ export function startMod(mod: ModScript, runtime: string, start: Start, doors: D
     over = { why, detail };
     for (const done of waiting.values()) done(null);
     waiting.clear();
+    writeKeeps();
     for (const view of views.values()) view.forget?.();
     // When it was not the engine that said so, it is still going.
     if (why !== 'stopped') engine?.stop();
@@ -581,7 +635,10 @@ export function startMod(mod: ModScript, runtime: string, start: Start, doors: D
     if (!over) engine?.tell(JSON.stringify(m));
   };
   /** The person touched something of this mod. */
-  const touch = () => void (touchedAt = now());
+  const touch = (again = false) => {
+    touchedAt = now();
+    if (!again) touches++;
+  };
 
   return {
     id: mod.id,
@@ -629,12 +686,12 @@ export function startMod(mod: ModScript, runtime: string, start: Start, doors: D
         else whenReady.add(ask);
       });
     },
-    shared(chat, all, from, anew) {
+    shared(chat, all, from, round) {
       let piece: Placed[] = [];
       let size = 0;
       let first = true;
       const send = () => {
-        tell({ t: 'shared', chat, list: piece, ...(first && from ? { from, anew } : {}) });
+        tell({ t: 'shared', chat, list: piece, ...(first && from ? { from, round } : {}) });
         first = false;
         piece = [];
         size = 0;
@@ -662,7 +719,8 @@ export function startMod(mod: ModScript, runtime: string, start: Start, doors: D
           // A canvas is touched many times a second, and each one of them counts as a touch.
           if (view.tree.get(node)?.props[on] !== true) return;
           // Something that finished moving is not a finger, or a mod could give itself one.
-          if (on !== 'onEnd') touch();
+          const goesOn = isRecord(value) ? value.kind !== 'down' && 'kind' in value : view.tree.get(node)?.type === 'Slider';
+          if (on !== 'onEnd') touch(goesOn);
           tell({ t: 'touch', view: id, node, on, value });
         },
         canvas: (node, width, height) => tell({ t: 'canvas', node, width, height }),

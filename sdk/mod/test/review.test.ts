@@ -1,10 +1,12 @@
 import { expect, test } from 'bun:test';
 
 import { play } from '@/data/mods/canvas';
+import { RUNTIME } from '@/data/mods/gen/runtime';
+import { startMod } from '@/data/mods/host';
 import { openBox } from '@/data/mods/engine/box';
 import { makeTree } from '@/data/mods/nodes';
-import { readEngine } from '../testing/inline';
-import { find, phone, press } from './phone';
+import { inline, readEngine } from '../testing/inline';
+import { find, LOOK, phone, press } from './phone';
 
 /** Everything that two reviews of the mods found, on the side of the mod and of the host. */
 const PAGE = (body: string, more = '') => `
@@ -87,16 +89,19 @@ test('one touch opens one page, and nothing shakes or sounds by itself', async (
   expect(p.of('open')).toHaveLength(1);
 });
 
-test('after it was told to stop, it only hands over what is shared', async () => {
+test('after it was told to stop, only what it keeps and shares is heard', async () => {
   const p = phone(`import { chat } from '@zwosocial/mod/chat'; import { storage } from '@zwosocial/mod/storage'; import { sound } from '@zwosocial/mod/game';
     chat.commands.register('go', () => { setInterval(() => { storage.set('n', Math.random()); sound('a.mp3').play({ loop: true }); }, 5); });`, { files: { 'a.mp3': [0, 0] } });
   await p.settle();
   p.mod.command('go', '', {});
   await p.wait(20);
-  const before = p.did.length;
+  const sounds = p.of('sound').length;
+  const keeps = p.of('keep').length;
   p.mod.stop();
   await p.wait(200);
-  expect(p.did.length).toBe(before);
+  expect(p.of('sound')).toHaveLength(sounds);
+  // The last of them, once.
+  expect(p.of('keep').length).toBeLessThanOrEqual(keeps + 1);
   expect(p.mod.over()?.why).toBe('stopped');
 });
 
@@ -117,7 +122,7 @@ test('chance hangs on the moment of the server, and `by` has nothing that differ
   p.mod.shared('chat1', [{ ...one, seq: 1, at: 1000 }]);
   p.mod.command('say', '', {});
   await p.settle();
-  p.mod.shared('chat1', [{ ...one, seq: 1, at: 1001 }], { upto: 0, states: {} }, true);
+  p.mod.shared('chat1', [{ ...one, seq: 1, at: 1001 }], { upto: 0, states: {} }, 1);
   p.mod.command('say', '', {});
   await p.settle();
   const [[a], [b]] = p.logs.map((l) => JSON.parse(l.slice(5)) as [string, number][]);
@@ -204,4 +209,147 @@ test('a page with a lot in it goes in pieces', async () => {
 test('a name is written by the app, and the mod does not need to know it', async () => {
   const { view } = await page(PAGE('<Text><Name of={{ id: "k", name: "" }} /> chegou</Text>'));
   expect(find(view, (n) => n.type === 'Name')?.props).toEqual({ of: { id: 'k', name: '' } });
+});
+
+const STATE = `import { chat } from '@zwosocial/mod/chat'; const s = chat.shared('s', { start: { l: [], best: null }, do: { add(st, by, x) { st.l.push(x); }, begin(st) { st.best = Infinity; }, score(st, by, n) { st.best = Math.min(st.best, n); } } });
+chat.commands.register('say', () => console.log(s.state.l.length, s.state.best)); chat.commands.register('add', () => s.add('z'));`;
+const did = (seq: number, a: string, ...x: unknown[]) => ({ n: 's', a, x, k: `k${seq}`, seq, at: 1, by: 'kiala' });
+
+test('what is large is kept, shared and refused as it should, and ends nothing', async () => {
+  const p = phone(`import { storage } from '@zwosocial/mod/storage'; import { chat } from '@zwosocial/mod/chat'; import * as net from '@zwosocial/mod/net';
+    chat.commands.register('go', () => { storage.set('drawing', '"é'.repeat(150000)); net.fetch('https://a.example/', { method: 'POST', body: 'x'.repeat(300000) }).catch((e) => console.log(e.code)); });`);
+  await p.settle();
+  p.mod.command('go', '', {});
+  await p.wait(500);
+  expect(p.mod.over()).toBeNull();
+  expect((p.of('keep')[0] as [string, string])[1]).toBe('"é'.repeat(150000));
+  expect(p.logs).toEqual(['log: limit']);
+  const q = phone(STATE);
+  await q.settle();
+  q.mod.shared('chat1', Array.from({ length: 100 }, (_, i) => did(i + 1, 'add', 'y'.repeat(8000))), { upto: 0, states: {} }, 3);
+  await q.settle();
+  q.mod.handOver();
+  await q.settle();
+  expect(q.mod.over()).toBeNull();
+  const [, upto, states, round] = q.of('sharedKeep').at(-1) as [string, number, { s: { l: string[] } }, number];
+  expect([upto, states.s.l.length, round]).toEqual([100, 100, 3]);
+});
+
+test('a canvas with a clock in it never runs out of words, and what is kept or shared meanwhile is not lost', async () => {
+  const p = phone(`import { chat } from '@zwosocial/mod/chat'; import { storage } from '@zwosocial/mod/storage'; import { Canvas } from '@zwosocial/mod/game';
+    chat.commands.register('go', ({ chat }) => chat.openScreen(() => <Canvas onFrame={(c, f) => { c.fillText(f.time.toFixed(3), 10, 10); storage.set('at', f.time); }} />));`);
+  await p.settle();
+  p.mod.command('go', '', {});
+  await p.settle();
+  const v = p.page();
+  await p.settle();
+  const { id } = find(v, (n) => n.type === 'Canvas')!;
+  v.canvas(id, 300, 300);
+  for (let i = 0; i < 1500; i++) {
+    const [what, word] = new Float32Array(await v.frame(id, i / 120));
+    await p.wait(8);
+    expect([what, p.mod.word(word)]).toEqual([41, (i / 120).toFixed(3)]);
+  }
+  await p.wait(500);
+  expect(p.of('keep').at(-1)).toEqual(['at', 1499 / 120]);
+  // Twice a second, and not a hundred and twenty times.
+  expect(p.of('keep').length).toBeLessThan(40);
+  expect(p.logs).toEqual([]);
+});
+
+test('an action that is left out is taken back, and does not stay on one phone only', async () => {
+  const p = phone(`${STATE} chat.commands.register('much', () => { for (let i = 0; i < 160; i++) chat.composer.insert('x'); s.add('z'); });`);
+  await p.settle();
+  p.mod.command('much', '', {});
+  await p.wait(1500);
+  p.mod.command('say', '', {});
+  await p.settle();
+  expect(p.of('sharedAdd')).toEqual([]);
+  expect(p.logs.at(-1)).toBe('log: 0 null');
+  expect(p.logs.some((l) => l.includes('Too many calls'))).toBe(true);
+});
+
+test('what JSON cannot say is the same on a phone that rested and on one that did not', async () => {
+  const one = phone(STATE);
+  await one.settle();
+  one.mod.shared('chat1', [did(1, 'begin')]);
+  await one.settle();
+  one.mod.handOver();
+  await one.settle();
+  const [, upto, states] = one.of('sharedKeep')[0] as [string, number, Record<string, unknown>];
+  const two = phone(STATE);
+  await two.settle();
+  two.mod.shared('chat1', [did(2, 'score', 7)], { upto, states }, 1);
+  one.mod.shared('chat1', [did(2, 'score', 7)]);
+  for (const p of [one, two]) p.mod.command('say', '', {});
+  await one.settle();
+  await two.settle();
+  expect(one.logs).toEqual(two.logs);
+});
+
+test('a list of 500 things becomes another list of 500', async () => {
+  const { p, view } = await page(PAGE('<Page />', `import { List, Row } from '@zwosocial/mod/ui';
+    const Page = () => { const [tab, set] = useState('a'); return <View><Button label="other" onPress={() => set('b')} /><List items={Array.from({ length: 500 }, (_, i) => tab + i)} keyOf={(x) => x} render={(x) => <Row><Text>{x}</Text></Row>} /></View>; };`));
+  press(view, 'other');
+  await p.settle();
+  expect(p.logs).toEqual([]);
+  expect(find(view, (n) => n.props.text === 'b499')).toBeDefined();
+  expect(find(view, (n) => n.props.text === 'a0')).toBeUndefined();
+});
+
+test('what is kept under another key is what is shown', async () => {
+  const p = phone(`import { chat } from '@zwosocial/mod/chat'; import { Text, Button, View, useState } from '@zwosocial/mod/ui'; import { useStored } from '@zwosocial/mod/storage';
+    const Note = ({ id }) => { const [v, set] = useStored('note-' + id, 'empty'); return <View><Text>{id + ':' + v}</Text><Button label="write" onPress={() => set(v + '!')} /></View>; };
+    const Page = () => { const [id, set] = useState('a'); return <View><Button label="b" onPress={() => set('b')} /><Note id={id} /></View>; };
+    chat.commands.register('go', ({ chat }) => chat.openScreen(() => <Page />));`, { kept: { 'note-a': 'of A', 'note-b': 'of B' } });
+  await p.settle();
+  p.mod.command('go', '', {});
+  await p.settle();
+  const view = p.page();
+  await p.settle();
+  press(view, 'b');
+  await p.settle();
+  expect(find(view, (n) => n.props.text === 'b:of B')).toBeDefined();
+  press(view, 'write');
+  await p.settle();
+  expect(find(view, (n) => n.props.text === 'b:of B!')).toBeDefined();
+});
+
+test('a finger that goes on moving is one touch', async () => {
+  const p = phone(`import { chat } from '@zwosocial/mod/chat'; import { Canvas } from '@zwosocial/mod/game'; import { openScreen, Text } from '@zwosocial/mod/ui';
+    chat.commands.register('go', ({ chat }) => chat.openScreen(() => <Canvas onFrame={() => {}} onTouch={() => openScreen(() => <Text>x</Text>)} />));`);
+  await p.settle();
+  p.mod.command('go', '', {});
+  await p.settle();
+  const v = p.page();
+  await p.settle();
+  const { id } = find(v, (n) => n.type === 'Canvas')!;
+  const was = p.of('open').length;
+  const touch = (kind: string, x: number) => v.touch(id, 'onTouch', { kind, id: 0, x, y: 0 });
+  touch('down', 0);
+  for (let i = 0; i < 30; i++) {
+    touch('move', i);
+    await p.wait(16);
+  }
+  touch('up', 30);
+  await p.settle();
+  expect(p.of('open')).toHaveLength(was + 1);
+});
+
+test('the clock of the phone goes back, and nothing ends because of it', async () => {
+  let now = 5_000_000;
+  const clock = { now: () => now, later: (f: () => void, ms: number) => { const t = setTimeout(f, ms); return () => clearTimeout(t); } };
+  const logs: string[] = [];
+  const mod = startMod(
+    { id: 'a.b.c', release: '1.0.0', name: 'T', files: {}, permissions: [], kept: {}, source: `import { chat } from '@zwosocial/mod/chat'; chat.commands.register('go', () => console.log('here'));` },
+    RUNTIME, { me: null, look: LOOK, grants: [], chat: null },
+    { start: (s: never, e: never) => inline(readEngine(), s, e, clock), log: (_l: string, t: string) => logs.push(t), may: async () => true } as never, clock,
+  );
+  await new Promise((r) => setTimeout(r, 30));
+  now -= 10_000;
+  mod.command('go', '', {});
+  await new Promise((r) => setTimeout(r, 30));
+  expect(mod.over()).toBeNull();
+  expect(logs).toEqual(['here']);
+  mod.stop();
 });

@@ -191,7 +191,7 @@ reviews it are told the same, by the same numbers (`mobile/data/creations/frames
 | `leaderboard` | game | send results to the group's board | on the first opening |
 | `network` | game, mod | only the hosts in `network`, over https | on the first opening, with the list |
 | `chat.context` | mod | name of the open chat and the names of its members | first use in each chat |
-| `message.send` | mod | send to the open chat, marked "via <mod>" | first use in each chat |
+| `message.send` | mod | send to the open chat, marked "via <mod>", and share a state with it (7.4) | first use in each chat |
 | `message.selected` | mod | the one message the person touched, when they pick the mod's action on it | the touch is the answer |
 | `message.compose` | mod | the person's own words, before they are sent | on installing, with a warning |
 | `chat.effects` | mod | effects and sounds over the chat | on installing |
@@ -753,8 +753,10 @@ and the WebAssembly again and compares them with what is in the repository.
 ### 7.2 What goes in and out
 
 Text in JSON, both ways, up to 256 KB each, and up to 1 MB a second from the mod.
-What is larger goes in pieces. A mod that says more, that says something the app cannot
-make sense of, or that costs the app more than 0.3 s of each second to hear, is stopped. The
+What is larger goes in pieces (`part`), up to 1 MB. A mod that says more, that says something the
+app cannot make sense of, or that costs the app more than 0.3 s of each second to hear, is stopped.
+It may ask for 150 things at once and then 50 a second: what is past that is left out, the console
+says so, and an action on what is shared is taken back. The words of a canvas and what is kept do not count. The
 mod's end is the runtime (`sdk/mod/src/runtime`), which the app loads before the
 script; the app's end is `mobile/data/mods/host.ts`, which knows nothing of React
 Native: what the app does for a mod is given to it as doors (`Doors`).
@@ -767,17 +769,18 @@ its files and what it kept. After that:
 | app | `look`, `grants`, `chat` | the theme, a permission or the chat changed |
 | app | `event` with `name` and `data` | `command`, `button`, `action`, `receive`, `compose` |
 | app | `open`, `close`, `touch`, `canvas` | a place on the screen, and what a finger did in it |
-| app | `shared`, `shared.lost` | actions in their order; one that did not leave is taken back |
+| app | `shared`, `shared.lost` | actions in their order, and with `from` how things were before them, which takes the place of what was there; one that did not leave is taken back |
 | app | `reply` | to a `call`, with `value` or `error` (`code`, `message`) |
-| app | `rest` | hand over what only you know: you may be stopped |
+| app | `rest` | hand over what only you know, of every chat: you may be stopped, or somebody is asking |
 | mod | `ready` | the script was read to its end, and has said all that it offers |
 | mod | `has` | what it offers: a command, a button, an action, a type, a page, words with an effect |
 | mod | `draw` | what changed in a tree. The first change goes at once, and the ones after it together, every 16 ms |
 | mod | `call`, `do` | ask for something with an answer, and without one |
+| mod | `part` | a piece of the text of a message that is too large for one |
 | mod | `log`, `words`, `broken` | the console; the words that a canvas writes by number; a component threw |
 
 Everything from a mod is read into a known shape, and counted. A mod opens a page only
-within 5 s of a touch on something of its own, one for each touch, and sends only within
+within 5 s of a touch on something of its own, one for each touch (a finger that goes on moving is the same one), and sends only within
 15 s. It vibrates within 10 s of one. A sound with no touch in the last two minutes is a sound
 over the chat, and takes `chat.effects`. What it offers without the permission for it (an
 action on a message, a page in the list of mods, changing what is written, words with an
@@ -810,7 +813,8 @@ type and its data:
 16 letters by chance, the same on every phone. Without `t` they are plain words that the
 mod sent. So an app that knows nothing of mods shows the words. One that does shows the
 mod's own drawing if the mod is installed, or the words, and under them always "via" and
-the name, with "Install" when it is not there. It is never looked up by itself: that
+the name, with "Install" when it is not there. Then the name is only what the other phone
+says, so the id is beside it. It is never looked up by itself: that
 would tell the server who got it.
 
 State that a chat shares does not travel as messages. It is an ordered list of sealed
@@ -819,7 +823,7 @@ entries that makes no notification, no unread mark and no line in the list:
 | | |
 |---|---|
 | `POST /api/chats/:id/shared` `{ "body" }` | `201 { "seq", "created_at" }`. `seq` goes up by one in each chat |
-| `GET /api/chats/:id/shared?after=41&limit=200` | `{ "entries": [{ "seq", "sender_id", "body", "created_at" }], "first" }`, oldest first. `first` is the lowest that this person may have. When there is none for them (they came to a group that hides what was before, or all was dropped) it is the number after the last one of the chat. 0 is only for a chat where nothing was ever shared |
+| `GET /api/chats/:id/shared?after=41&limit=200` | `{ "entries": [{ "seq", "sender_id", "body", "created_at" }], "first" }`, oldest first. `first` is the lowest that this person may have. When there are some and they may have none (they were from before they came, or were dropped), it is the last number + 1, and 0 only where nothing was ever shared |
 | socket `chat.shared` | the same entry, to everybody in the chat and to the other phones of the sender |
 
 Up to 64 KB each, 160 a minute for each person and chat, kept 180 days, and at most 2,000
@@ -831,10 +835,22 @@ and 4 MB for each chat, on the server and on the phone. It takes `message.send`.
 | `{ "m": mod, "ask": true }` | somebody came later, cannot open what is from before, and asks how things are |
 | `{ "m": mod, "u": seq, "s": { } }` | how things were after `seq`: one phone answers, the first that gets there |
 
-A phone works out how things are by itself. It believes what another one says of that only if it
-came later, asked, and it is the first answer after its question: so a newcomer can be lied to by
-whoever answers first, and nobody else can. An entry that does not open is kept and tried again, because
-the key of a group may come a moment after it, and then what came after it is done anew.
+A phone works out how things are by itself, from the first action, and keeps it (`states`, after
+`upto`). It is missing something when what it kept ends before the first entry that it can have. Then
+it asks, and believes the first answer after its question that says how things were at that entry or later: so a
+newcomer can be lied to by whoever answers first, and nobody else can. It looks for the answer in the
+log, so the two need not be there at the same time, and asks again after a day. Meanwhile it goes on
+with what it has, and neither keeps it nor tells it to others.
+
+An entry that does not open is kept and tried again for three days, less and less often, because the key
+of a group may come a moment after it. Once it opens, everything that was worked out without it is done
+anew: what is kept says which ones were missing. One that came less than 10 minutes ago and is
+still closed keeps a phone from answering.
+
+An answer goes in one entry, so a state over 44 KB cannot be told to whoever comes later. The console
+says so. A state goes through JSON after each action, so what JSON cannot say (`Infinity`, a `Map`, a
+date) is the same on every phone. Two releases of a mod whose actions do different things give
+different states in the same chat: whoever changes what an action does gives it another name.
 
 A phone that is not as it should be can write anything here, so each action looks at who
 does it (`by.id`) and at what it is given. `by.random()` comes from `seq`, the moment that the server wrote
@@ -846,12 +862,14 @@ that may differ from one phone to another.
 `onFrame` draws on a context whose calls are written as numbers in one buffer
 (`mobile/data/mods/canvas.ts` reads them). The app turns it into a Skia picture, and a
 browser into its own canvas. The script never touches the graphics card. One picture is
-asked for after another, never two at a time.
+asked for after another, never two at a time. It has up to 131,072 numbers and 20,000 letters, and 60 ms
+of the app: what is left of it is not drawn. After one that took long the app rests as long, so drawing
+never has more than half of its time.
 
 ### 7.6 Storage, network and the phone
 
-`storage.local` is 1 MB for each mod, in the encrypted database of the phone, and
-goes when the mod is removed. `network` goes through the app: https, only the hosts
+`storage.local` is 1 MB for each mod, with the names of the keys, in the encrypted database of the phone, and
+goes when the mod is removed. It is written there at most every 0.4 s, and when the mod stops. `network` goes through the app: https, only the hosts
 in the manifest and never where one of them sends it on to, no cookies, nothing of the person in
 the headers, 15 s, up to 1 MB for each answer, 10 calls at once and 30 a minute. A photo, a recording and a position are
 given one at a time, each with a sheet of the app, and never the camera itself.

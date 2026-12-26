@@ -276,7 +276,7 @@ function Invitation() {
       ) : null}
       <Text kind="caption">
         {r && isOpen(s)
-          ? t({ pt: `Calhou a ${nameOf(s, r.who)}`, en: `It is ${nameOf(s, r.who)}` })
+          ? t({ pt: r.who === chat.me?.id ? 'Calhou-te a ti' : `Calhou a ${nameOf(s, r.who)}`, en: `It is ${nameOf(s, r.who)}` })
           : s.seats.length < 2 ? t({ pt: 'À espera de mais gente', en: 'Waiting for more people' }) : t({ pt: `${s.seats.length} na roda`, en: `${s.seats.length} in the circle` })}
       </Text>
       <Button

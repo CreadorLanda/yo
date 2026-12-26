@@ -128,6 +128,8 @@ chat.commands.register('go', ({ chat }) => chat.openScreen(() => <Page />));`;
   press(view, 'n 5');
   await p.settle();
   expect(drawn(view)).toBe('Button "n 50"');
+  // The disk gets the last of each moment, and not each one.
+  await p.wait(500);
   expect(p.of('keep')).toEqual([['n', 5], ['n', 50]]);
   const no = phone(source, { grants: [] });
   await no.settle();

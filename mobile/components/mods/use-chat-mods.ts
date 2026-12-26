@@ -1,9 +1,10 @@
+import { useIsFocused } from '@react-navigation/native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { Flying } from '@/components/mods/effects';
 import type { ChatCommand, CommandValues } from '@/data/bot-commands';
 import { modCommands, modValues, writtenCommand } from '@/data/mods/commands';
-import { composed, composes, heardMessage, leaveHere, modOffering, runAction, runCommand, setHere, useMods, type Here, type Offering } from '@/data/mods/crew';
+import { composed, composes, heardMessage, leaveHere, modHere, modOffering, runAction, runCommand, setHere, useMods, type Here, type Offering } from '@/data/mods/crew';
 import type { ModRef } from '@/data/mods/message';
 import { getLocale } from '@/i18n';
 
@@ -31,9 +32,12 @@ export function useChatMods({ on, chat, people, send, insert, shake }: {
 
   // What is new in it is what the mods are told, and not each time that the page is drawn.
   const said = on && chat ? JSON.stringify({ ...chat, people }) : null;
+  const focused = useIsFocused();
   useEffect(() => {
     if (!said) return;
     const now = JSON.parse(said) as Omit<Here, 'send' | 'insert' | 'effect'>;
+    // Another chat may be open over this one. Once it closes, they are here again.
+    if (!focused && modHere()?.id !== now.id) return;
     setHere({
       ...now,
       send: (text, ref) => did.current.send(text, ref),
@@ -43,7 +47,7 @@ export function useChatMods({ on, chat, people, send, insert, shake }: {
         else setEffect((was) => ({ it, key: (was?.key ?? 0) + 1, by: modOffering(id)?.name }));
       },
     });
-  }, [said]);
+  }, [said, focused]);
   const id = on ? chat?.id : undefined;
   useEffect(() => {
     if (id) return () => leaveHere(id);

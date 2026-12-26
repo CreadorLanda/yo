@@ -130,8 +130,10 @@ func TestOneCreatorDoesNotHoldEveryLine(t *testing.T) {
 	hash := a.Missing[0]
 	path := func(b begun) string { return "/api/creators/uploads/" + b.ID.String() + "/files/" + hash }
 	stop := make(chan struct{})
-	over := make(chan struct{}, 24)
-	for range 24 {
+	// More than there is room for: while they come in, one of the others may be in the place of one of them.
+	const slow = 40
+	over := make(chan struct{}, slow)
+	for range slow {
 		req, err := http.NewRequestWithContext(t.Context(), "PUT", w.url+path(a)+"?offset=0", slowly{stop})
 		if err != nil {
 			t.Fatal(err)
@@ -162,7 +164,7 @@ func TestOneCreatorDoesNotHoldEveryLine(t *testing.T) {
 	}
 	one(bento, b).says(409, "offset")
 	close(stop)
-	for range 24 {
+	for range slow {
 		<-over
 	}
 	for range 250 {

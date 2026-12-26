@@ -11,7 +11,7 @@ class Engine;
 
 namespace margelo::nitro::zwoengine {
 
-/** The engine of a mod (engine.hpp), as JavaScript sees it: specs/ModEngine.nitro.ts. */
+/** The engine of a mod (mod-engine.hpp), as JavaScript sees it: specs/ModEngine.nitro.ts. */
 class HybridModEngine : public HybridModEngineSpec {
 public:
   HybridModEngine();

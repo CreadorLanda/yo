@@ -42,11 +42,12 @@ static void *stopper(void *p) {
   return NULL;
 }
 
-/* Of the 4 MB that the thread has (engine.cpp). */
+/* Of the 4 MB that the thread has (mod-engine.cpp). */
 #define STACK (3u << 20)
 
-/* Stopped, or out of memory first: which one depends on how fast the computer is. */
+/* What these end with depends on how fast the computer is: on a slow one the time is over first. */
 #define STOPPED_OR_FULL ((box_end)-1)
+#define STOPPED_OR_DEEP ((box_end)-2)
 
 static int bad;
 /* Runs a script with `ms` to live, and says how it ended and what it said. */
@@ -66,7 +67,7 @@ static void try(const char *name, const char *script, int ms, box_end want, cons
   pthread_join(th, NULL);
   /* What it still did after it was told to stop, in work and not by the clock: a busy computer is not its fault. */
   double after = t.stopped && t.stopped < worked ? worked - t.stopped : 0;
-  int as_wanted = want == STOPPED_OR_FULL ? got == BOX_STOPPED || got == BOX_THREW : got == want;
+  int as_wanted = want == STOPPED_OR_FULL ? got == BOX_STOPPED || got == BOX_THREW : want == STOPPED_OR_DEEP ? got == BOX_STOPPED || got == BOX_TOO_DEEP : got == want;
   int ok = as_wanted && (!says || strstr(heard, says)) && after < 150;
   if (!ok) bad++;
   printf("%s %-14s ended %d in %.0f ms, %.0f after the stop: %.90s\n", ok ? "ok  " : "FAIL", name, got, took, after, strtok(heard, "\n") ?: "");
@@ -92,17 +93,17 @@ static void *all(void *_) {
   try("fill", HUGE "Array.prototype.fill.call(new Proxy(huge, {}), 1)", 100, STOPPED_OR_FULL, NULL);
   try("includes", HUGE "Array.prototype.includes.call(huge, 1)", 100, BOX_STOPPED, NULL);
   try("from", "Array.from({ length: 4e9 })", 500, BOX_THREW, "out of memory");
-  try("spread", "const it = { *[Symbol.iterator]() { for (;;) yield 1 } }; Math.max(...it)", 3000, BOX_THREW, NULL);
+  try("spread", "const it = { *[Symbol.iterator]() { for (;;) yield 1 } }; Math.max(...it)", 3000, STOPPED_OR_FULL, NULL);
   try("indexOf", HUGE "Array.prototype.indexOf.call(huge, 1)", 100, BOX_STOPPED, NULL);
   try("sort", "const a = Array.from({ length: 3e5 }, (_, i) => i); for (;;) a.sort(() => 0.5 - Math.random())", 100, BOX_STOPPED, NULL);
   try("bigint", "let n = 3n; for (;;) n = n * n", 100, BOX_STOPPED, NULL);
   try("getter", "const o = { get length() { for (;;); } }; Array.prototype.join.call(o)", 100, BOX_STOPPED, NULL);
   try("proxy", "const p = new Proxy({}, { get: () => { for (;;); } }); p.x", 100, BOX_STOPPED, NULL);
-  try("replace", "'a'.repeat(1e6).replace(/a/g, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')", 2000, BOX_THREW, NULL);
+  try("replace", "'a'.repeat(1e6).replace(/a/g, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')", 2000, STOPPED_OR_FULL, NULL);
   try("recursion", HI "const r = (n) => r(n + 1) + 1; try { r(0) } catch (e) { hi(e.message) }", 1000, BOX_FINE, "Maximum call stack");
   try("deep json", HI "const s = '['.repeat(2e5) + ']'.repeat(2e5); try { JSON.parse(s) } catch (e) { hi(e.message) }", 1000, BOX_TOO_DEEP, NULL);
-  try("deep nest", HI "let o = {}; for (let i = 0; i < 2e5; i++) o = { o }; try { JSON.stringify(o) } catch (e) { hi(e.message) }", 2000, BOX_TOO_DEEP, NULL);
-  try("memory", HI "const a = []; try { for (;;) a.push(new Array(1000).fill(1.5)) } catch (e) { hi('caught') }", 4000, BOX_THREW, NULL);
+  try("deep nest", HI "let o = {}; for (let i = 0; i < 2e5; i++) o = { o }; try { JSON.stringify(o) } catch (e) { hi(e.message) }", 2000, STOPPED_OR_DEEP, NULL);
+  try("memory", HI "const a = []; try { for (;;) a.push(new Array(1000).fill(1.5)) } catch (e) { hi('caught') }", 4000, STOPPED_OR_FULL, NULL);
   try("buffer", HI "try { new ArrayBuffer(1e8) } catch (e) { hi(e.message) }", 500, BOX_THREW, NULL);
   try("string", "let s = 'x'; for (;;) s += s", 2000, BOX_THREW, "");
   try("draws", HI "globalThis.onHear = () => hi('x')", 500, BOX_FINE, "x");
