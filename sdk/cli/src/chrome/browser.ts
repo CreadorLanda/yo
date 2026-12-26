@@ -42,6 +42,10 @@ const QUIET = [
   '--no-default-browser-check',
   '--disable-sync',
   '--disable-component-update',
+  // This window is for one page of this computer, and has nothing to ask of anybody else.
+  '--disable-background-networking',
+  '--disable-domain-reliability',
+  '--no-pings',
   '--disable-default-apps',
   '--disable-extensions',
   '--disable-features=Translate,MediaRouter,OptimizationHints',

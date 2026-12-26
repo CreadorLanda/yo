@@ -8,11 +8,12 @@ import { connect, speaking } from '../commands/with-account.ts';
 import { Out } from '../out.ts';
 import type { LineSaid, PhoneSays, PhoneSet, RoomSeen } from '../play/driver.ts';
 import { Play, Player, type At } from '../play/play.ts';
-import { openProject, readManifest, rootOf, type Project } from '../project.ts';
+import { MOD_FILE, openProject, readManifest, rootOf, type Project } from '../project.ts';
 import type { Run } from '../run.ts';
 import { bytes } from '../say.ts';
 import { mineOf } from '../server.ts';
 import { templates } from '../templates.ts';
+import { runModTests } from '../test/mods.ts';
 import { runTests, testFiles } from '../test/run.ts';
 import type { Finding, Manifest, Problem } from '../types.ts';
 import { shownOf, wayOf } from '../way.ts';
@@ -525,9 +526,11 @@ export class Desk {
           const root = this.project!.root;
           const files = testFiles(root, []);
           if (!files.length) return 'There are no tests yet. They go in tests/, with a name that ends in .test.ts.';
+          const isMod = path.basename(this.project!.manifest) === MOD_FILE;
           const count = (await play.page.phones()).length;
           const content: Content[] = [];
-          const results = await runTests(play, { root, files, only: only as string | undefined, update: !!update, w: this.run.w, told: () => {} });
+          const how = { root, files, only: only as string | undefined, told: () => {} };
+          const results = isMod ? await runModTests(how) : await runTests(play, { ...how, update: !!update, w: this.run.w });
           const failed = results.filter((r) => r.how === 'failed');
           const said = results.map(
             (r) =>
@@ -536,7 +539,8 @@ export class Desk {
           content.push({ type: 'text', text: said.join('\n') });
           for (const r of failed.slice(0, 2))
             if (r.picture) content.push({ type: 'image', data: readFileSync(r.picture).toString('base64'), mimeType: 'image/png' });
-          // The tests leave their phones as they were at the end of the last one.
+          // The tests of a mod have phones of their own. The others leave these as they were at the end of the last one.
+          if (isMod) return { content, isError: failed.length > 0 };
           await play.page.reset();
           await play.page.phones(count || 1);
           return { content, isError: failed.length > 0 };

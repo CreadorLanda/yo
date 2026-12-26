@@ -5,7 +5,7 @@
  *
  *   bun run build && bun test/studio.ts [template …]
  */
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -59,6 +59,30 @@ async function opens(name: string): Promise<void> {
   } finally {
     await play.close();
   }
+}
+
+/** What a test prints must not get in the way of what an agent is told. */
+async function agent(): Promise<void> {
+  const root = make('mod-command');
+  const file = path.join(root, 'tests/dice.test.ts');
+  writeFileSync(file, `console.log('printed by a test');\n${readFileSync(file, 'utf8')}`);
+  const child = spawn('node', [ZWO, 'mcp', root], { stdio: ['pipe', 'pipe', 'ignore'] });
+  const asks = [
+    { method: 'initialize', params: { protocolVersion: '2025-06-18' } },
+    { method: 'tools/call', params: { name: 'phones', arguments: { count: 2 } } },
+    { method: 'tools/call', params: { name: 'run_tests', arguments: {} } },
+  ];
+  let said = '';
+  child.stdout.on('data', (part) => (said += part));
+  asks.forEach((it, id) => child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, ...it })}\n`));
+  child.stdin.end();
+  await new Promise((done) => child.on('exit', done));
+  const answers = said
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line) as { id: number; result?: { isError?: boolean; content?: { text: string }[] } });
+  must(answers.length === asks.length && answers.every((a) => a.result && !a.result.isError), `An agent was told: ${said}`);
+  say('an agent', `opened a mod on two phones and ran its tests: ${answers[2].result!.content![0].text.split('\n').length} passed`);
 }
 
 async function together(): Promise<void> {
@@ -117,6 +141,7 @@ try {
     .filter((t) => t !== 'godot' && t !== 'unity' && (!asked.length || asked.includes(t)));
   for (const name of all) await opens(name);
   if (!asked.length || asked.includes('together')) await together();
+  if (!asked.length || asked.includes('mod-command')) await agent();
 } finally {
   rmSync(home, { recursive: true, force: true });
 }
