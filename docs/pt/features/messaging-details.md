@@ -196,6 +196,28 @@ apagadas, ficheiros que ainda estão a ser enviados, e localizações, contactos
 sondagens, eventos, jogos, abanões e piscadelas. Numa seleção, esses ficam e o
 resto segue.
 
+### Enviar a Partir de Outra App
+
+*Enviar para… › ZwoSocial*, em qualquer outra app, abre uma lista como a de
+*Reencaminhar*, com o que foi partilhado no topo e um campo para uma legenda ou
+uma mensagem. É possível marcar até cinco conversas e o estado ao mesmo tempo.
+
+- **Conversas:** fotografias, vídeos, documentos, texto e links, até 30
+  ficheiros. Cada ficheiro é carregado uma só vez, seja qual for o número de
+  conversas, e segue encriptado ponta a ponta como qualquer outro. O limite é o
+  da conversa, 25 MB: um vídeo maior é reduzido primeiro; um documento maior não
+  segue, e a app indica qual foi.
+- **Estado:** abre o editor de estados com até 6 fotografias e vídeos, dos quais
+  3 vídeos, ou com o texto. Nada é publicado antes de ser confirmado no editor.
+- **Figurinhas:** quando todos os ficheiros podem ser figurinhas, a lista também
+  permite usá-los como tal.
+- Um pedido de contacto por aceitar e um grupo que não aceita esse tipo de
+  mensagem aparecem na lista, mas não podem ser marcados.
+
+Num iPhone, funciona para um ficheiro aberto com o ZwoSocial ou copiado para ele
+no menu de partilha. Ver
+[a documentação da app](../tech/mobile-rn.md#receber-de-outras-apps).
+
 ---
 
 ## 10. Busca de Mensagens
