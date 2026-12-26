@@ -3,6 +3,7 @@ import { stopAllLiveShares } from './live-location';
 import { resetChatPrefsCache } from './chat-prefs';
 import { resetChatStore } from './chat-store';
 import { resetIncomingCall } from './incoming-call';
+import { resetIncomingShare } from './incoming-share';
 import { resetBlocks } from './block-store';
 import { resetCloseFriends } from './close-friends-store';
 import { resetActivity } from './activity-store';
@@ -21,6 +22,7 @@ import { forgetEmojis } from './emoji-recents';
 import { resetFilterStore } from './filter-store';
 import { resetGroupStore } from './group-store';
 import { clearMediaCache } from './media-cache';
+import { forgetSharedUploads } from './shared-upload';
 import { resetStickerStore } from './sticker-store';
 import { resetPostStore } from './post-store';
 import { resetCollabStore } from './collab-store';
@@ -62,6 +64,8 @@ export async function resetAllStores(): Promise<void> {
     ['live location', stopAllLiveShares],
     ['dialogs', resetDialogs],
     ['incoming call', resetIncomingCall],
+    ['shared from another app', resetIncomingShare],
+    ['shared uploads', forgetSharedUploads],
     ['lives', resetLives],
     ['game table media', leaveMedia],
     ['game tables', resetPlay],

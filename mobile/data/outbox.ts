@@ -31,6 +31,7 @@ import {
   type PendingSend,
 } from '@/data/db/messages';
 import { isDefinitiveFailure, nextToSend, retryDelayMs } from '@/data/outbox-policy';
+import { uploadOnce } from '@/data/shared-upload';
 import { onRealtimeOpen } from '@/data/realtime-keeper';
 
 /**
@@ -96,7 +97,7 @@ export function subscribeOutbox(
 /**
  * Queue a text message for sending. Returns immediately — the optimistic
  * bubble the caller already rendered is the only feedback until the outbox
- * reports back through `subscribeOutbox`.
+ * reports back through `subscribeOutbox`. Resolves once it is written down.
  */
 export function queueTextMessage(input: {
   id: string;
@@ -104,8 +105,8 @@ export function queueTextMessage(input: {
   senderId: string;
   text: string;
   replyToId?: number;
-}): void {
-  void insertPendingMessage({
+}): Promise<void> {
+  return insertPendingMessage({
     id: input.id,
     chatId: input.chatId,
     senderId: input.senderId,
@@ -129,9 +130,9 @@ export function queueMediaMessage(input: {
   senderId: string;
   job: MediaJob;
   replyToId?: number;
-}): void {
+}): Promise<void> {
   const job: MediaJob = { ...input.job, uri: keepForOutbox(input.job.uri, input.id) };
-  void insertPendingMessage({
+  return insertPendingMessage({
     id: input.id,
     chatId: input.chatId,
     senderId: input.senderId,
@@ -194,14 +195,16 @@ async function attemptSend(next: PendingSend): Promise<OutboxEvent> {
         // retry that uploaded again would need a new key and orphan the file.
         uploaded = job.uploaded;
         if (!uploaded) {
-          const up = await uploadEncryptedMedia({
-            uri: job.uri,
-            name: job.name,
-            mimeType: job.mimeType,
-            width: job.width,
-            height: job.height,
-            durationMs: job.durationMs,
-          });
+          const up = await uploadOnce(job.shared, () =>
+            uploadEncryptedMedia({
+              uri: job.uri,
+              name: job.name,
+              mimeType: job.mimeType,
+              width: job.width,
+              height: job.height,
+              durationMs: job.durationMs,
+            }),
+          );
           uploaded = { id: up.object.id, url: up.object.url, sizeBytes: up.object.size_bytes, key: up.key };
           await saveUploadedMedia(next.id, uploaded);
         }
