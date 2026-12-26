@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { builderOf, type Built } from '../build.ts';
+import { lastOf, runIt } from '../export.ts';
 import { EXIT, Fail } from '../fail.ts';
 import { treeHash, weightOf } from '../files.ts';
 import { bytes } from '../say.ts';
@@ -13,12 +14,22 @@ import { sayProblems } from './say-problems.ts';
 
 /** Puts a project together as it goes to the server: small, and without anything of this computer in it. */
 export async function buildFor(
-  { args, cwd, w, out }: Run,
-  { asked = args[0], maps = false }: { asked?: string; maps?: boolean } = {},
+  { args, cwd, w, out, flags }: Run,
+  { asked = args[0], maps = false, ran = false }: { asked?: string; maps?: boolean; ran?: boolean } = {},
 ): Promise<{ project: Project; built: Built }> {
   const project = openProject(asked, cwd, w);
+  if (project.how === 'run' && !ran && flags.run !== false) {
+    // What it wrote the last time is not what is in the project now.
+    out.now(`  ${out.ink.gold('◈')} ${project.run}`);
+    const it = await runIt(project);
+    out.wipe();
+    if (it.code) {
+      out.say(`\n${lastOf(it, 20).map((l) => `    ${l}`).join('\n')}`);
+      throw new Fail('run', w.project.runFailed(project.run!), { why: w.project.runFailedWhy });
+    }
+  }
   if (project.how === 'run' && !existsSync(project.out))
-    throw new Fail('build.none', w.project.notExported(path.relative(cwd, project.out) || '.'), { why: w.project.exportWith(project.run!) });
+    throw new Fail('build.none', flags.run === false ? w.project.notExported(path.relative(cwd, project.out) || '.') : w.project.runLeft(project.run!, path.relative(cwd, project.out) || '.'), { why: w.project.runLeftWhy });
   const builder = builderOf(project, { maps }, w);
   try {
     const built = await builder.build();

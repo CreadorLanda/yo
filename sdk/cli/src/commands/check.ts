@@ -20,7 +20,7 @@ import { sayFindings } from './say-findings.ts';
  */
 export async function findingsOf(
   run: Run,
-  how: { maps?: boolean; public?: boolean } = {},
+  how: { maps?: boolean; public?: boolean; ran?: boolean } = {},
 ): Promise<{
   findings: Finding[];
   report: Awaited<ReturnType<Checker['check']>>;
@@ -68,7 +68,7 @@ async function repair(run: Run, was: Awaited<ReturnType<typeof findingsOf>>): Pr
   }
   out.say();
   for (const { file, how } of done) out.say(`  ${out.ink.gold('◆')} ${out.ink.bold(file)} ${how}`);
-  return findingsOf(run);
+  return findingsOf(run, { ran: true });
 }
 
 export async function check(run: Run): Promise<number> {
