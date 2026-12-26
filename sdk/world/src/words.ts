@@ -169,14 +169,21 @@ export class Written {
     this.wipe_.classList.add('on');
   }
   /** Out of the round, or only watching. */
-  outside(words: string | null) {
+  /** Whom one is watching, and until when. */
+  outside(words: string | null, small = '') {
     if (words === null) {
       this.out?.remove();
       this.out = null;
     } else if (!this.out) {
       this.out = el('div', 'zw-out', this.root);
-      el('span', 'zw-pill', this.out, words);
-    } else this.out.firstElementChild!.textContent = words;
+      const it = el('span', 'zw-pill', this.out, words);
+      el('small', '', it);
+      this.tell(small ? `${words}. ${small}` : words);
+    }
+    if (words === null) return;
+    const [name, more] = [this.out!.firstElementChild!.firstChild!, this.out!.querySelector('small')!];
+    if (name.textContent !== words) name.textContent = words;
+    if (more.textContent !== small) more.textContent = small;
   }
 
   // ---- what follows a place of the world

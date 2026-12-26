@@ -6,6 +6,7 @@ import type { Game } from './game.ts';
 import { lookFor, readLook, writeLook } from './look.ts';
 import type { Piece } from './piece.ts';
 import { fileOf, ready } from './ready.ts';
+import { stopwatch } from './stopwatch.ts';
 
 /**
  * Opens a world: the ground, the light, the things of the file and the person of this phone in it, who walks, runs and jumps
@@ -28,9 +29,9 @@ export async function open(file: unknown, how: OpenHow = {}): Promise<World> {
   } catch {
     return cannot();
   }
-  const from = performance.now();
+  const time = stopwatch(() => performance.now());
   const game = await ready(file, how, {
-    clock: () => (performance.now() - from) / 1000,
+    clock: time.now,
     me: { id: me.id, name: me.name, look: me.look },
     pt: zwo.pt,
     face: phone,
@@ -45,10 +46,13 @@ export async function open(file: unknown, how: OpenHow = {}): Promise<World> {
     if (writeLook(game.me.look) === writeLook(readLook(mine, lookFor(me.id)))) game.me.look = readLook(look);
     mine = look;
   });
+  // Alone the world waits for whoever answers a message. With friends it goes on, as it does for them.
+  const stops = [zwo.on('pause', () => game.room || time.stop()), zwo.on('resume', () => time.go())];
   const close = game.close.bind(game);
   game.close = () => {
     close();
     stop();
+    for (const off of stops) off();
     phone.close();
   };
   if (how.together && zwo.can('rooms')) {

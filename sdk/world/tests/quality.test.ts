@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { beginsAt, Quality } from '../src/quality';
+import { stopwatch } from '../src/stopwatch';
 
 /** A phone where a picture takes this long for its points and for its detail. */
 function run(q: Quality, cost: (sharp: number, detail: number) => number, seconds = 60) {
@@ -52,4 +53,19 @@ test('a phone that is far too weak for it is not made to stumble for long', () =
   const q = run(new Quality(2), cost, 4.5);
   expect(cost(q.sharp, q.detail)).toBeLessThan(45);
   expect(run(q, cost, 20).detail).toBe(0);
+});
+
+test('6: a world that waits for somebody finds its time where it was', () => {
+  let ms = 5000;
+  const time = stopwatch(() => ms);
+  ms += 3000;
+  expect(time.now()).toBe(3);
+  time.stop();
+  time.stop();
+  ms += 20_000;
+  expect(time.now()).toBe(3);
+  time.go();
+  time.go();
+  ms += 1000;
+  expect(time.now()).toBe(4);
 });

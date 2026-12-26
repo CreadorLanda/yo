@@ -24,6 +24,9 @@ test('a race as the contract writes it: count, run, arrive, places the same for 
   const { phones: [yara, kiala], wait, until } = await play(raceOf({ least: 2, count: 3, lasts: 60, rest: 2 }, seen), ['Yara', 'Kiala'], { network: { delay: 50, jitter: 30 } });
   yara.go([10, 10]);
   await wait(1);
+  // It counts, and nobody is let go before the end of it, in a round of a script too.
+  expect(far(yara.at, [0, 0, 0])).toBeLessThan(0.6);
+  yara.stop();
   expect(seen.rounds.map((r) => r.state)).toEqual(['counting', 'counting']);
   await wait(2.4);
   expect(yara.read.slice(0, 4)).toEqual(['3', '2', '1', '0']);

@@ -254,7 +254,7 @@ export class Riding {
         continue;
       }
       const driver = this.driver(item);
-      if (driver?.walker) this.drive(item, ride, driver, driver.isBot || this.game.ruled?.holds ? STILL_ : driver.wish);
+      if (driver?.walker) this.drive(item, ride, driver, driver.isBot || this.game.holds ? STILL_ : driver.wish);
       else if (driver) this.follow(item, ride);
       else {
         // Nobody holds the wheel: it rolls to a stop where it is, on the phone of whoever left it and on all of them.
