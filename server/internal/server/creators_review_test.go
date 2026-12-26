@@ -521,6 +521,56 @@ func TestTheQueueIsInOrder(t *testing.T) {
 	admin.call("GET", "/api/admin/creations/queue?state=nonsense", nil).says(400, "invalid_request")
 }
 
+// The list goes to every phone there is, so nobody can make it long by sending tests
+// and taking them back; and what the team switched off is not pushed out of it.
+func TestTestsThatWereTakenBackDoNotFillTheList(t *testing.T) {
+	w := whole(t)
+	ana, bento, admin := w.maker("Ana"), w.maker("Bento"), w.member("admin")
+	take := func(m maker, id string) string {
+		build := m.send("beta", aMod(id, "0.1.0", nil)).Version.Build.String()
+		m.cli("POST", "/api/creators/versions/"+build+"/withdraw", nil).is(204)
+		return build
+	}
+	id, his := newID("abanar"), newID("outro")
+	first, second, other := take(ana, id), take(ana, id), take(bento, his)
+	// The same as fifty more, one after the other.
+	w.exec(`WITH more AS (
+			INSERT INTO creation_versions (creation_id, creator_id, channel, kind, release, number, state, manifest, hash, size, age_rating, expires_at)
+			SELECT v.creation_id, v.creator_id, v.channel, v.kind, v.release, v.number, v.state, v.manifest, v.hash, v.size, v.age_rating, v.expires_at
+			FROM creation_versions v, generate_series(1, 49) WHERE v.build = $1 RETURNING build
+		) INSERT INTO creation_off (creation_id, build, reason) SELECT $2, build, 'withdrawn' FROM more`, first, id)
+	list := w.revoked()
+	n := 0
+	for _, o := range list.Items {
+		if o.ID == id {
+			n++
+		}
+	}
+	if n != 50 || isOff(list, id, first) || !isOff(list, id, second) || !isOff(list, his, other) {
+		t.Fatalf("%d of hers are on it; the first %v, the second %v, somebody else's %v", n, isOff(list, id, first), isOff(list, id, second), isOff(list, his, other))
+	}
+	// The team can say it of the same one, and then it stays.
+	off := "/api/admin/creations/" + id + "/off"
+	admin.call("POST", off, map[string]any{"reason": "withdrawn", "build": first}).says(400, "reason_needed")
+	admin.call("POST", off, map[string]any{"reason": "Lia mensagens.", "build": first}).is(204)
+	if list = w.revoked(); !isOff(list, id, first) || !slices.ContainsFunc(list.Items, func(o creations.Off) bool { return o.Build == first && o.Reason == "Lia mensagens." }) {
+		t.Fatal("what the team says of a test that was taken back is not on the list")
+	}
+	// Her account goes, and so do her tests, when no seal of them can hold any more.
+	ana.person.call("DELETE", "/api/users/me", nil).is(204)
+	if !isOff(w.revoked(), id, second) {
+		t.Fatal("leaving takes a test off the list while its seal still holds")
+	}
+	w.exec(`UPDATE creation_off SET created_at = created_at - INTERVAL '91 days' WHERE creation_id = $1`, id)
+	if list = w.revoked(); isOff(list, id, second) || !isOff(list, id, first) {
+		t.Fatal("after ninety days what she took back is still there, or what the team switched off is not")
+	}
+	w.tidy()
+	if n := w.one(`SELECT COUNT(*) FROM creation_off WHERE creation_id = $1`, id); n != 1 {
+		t.Fatalf("%d stay written down", n)
+	}
+}
+
 func TestTheListOfWhatIsOffGoesOnlyForward(t *testing.T) {
 	w := whole(t)
 	ana, admin := w.maker("Ana"), w.member("admin")

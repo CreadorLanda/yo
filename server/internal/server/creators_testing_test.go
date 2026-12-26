@@ -435,6 +435,7 @@ func TestCommentsOfTesters(t *testing.T) {
 		"nothing said": {fields(" "), nil, 400}, "too long": {fields(strings.Repeat("a", 1001)), nil, 400}, "no build": {map[string]string{"text": "x"}, nil, 400},
 		"another build": {map[string]string{"text": "x", "build": uuid.NewString()}, nil, 404}, "a page as a picture": {fields("x"), []byte("<!doctype html><script>alert(1)</script>"), 400},
 		"a drawing": {fields("x"), []byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`), 400}, "too big": {fields("x"), append(slices.Clone(screen), make([]byte, 2<<20)...), 413}, "far too big": {fields("x"), make([]byte, 5<<20), 413},
+		"a few bytes that fill the memory of a phone": {fields("x"), pictureOf(5000, 4000, 9), 400},
 	} {
 		if a := zuri.form(at, c.fields, c.picture); a.Status != c.status {
 			t.Errorf("%s = %d %s, want %d", name, a.Status, a.Raw, c.status)

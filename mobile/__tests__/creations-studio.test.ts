@@ -202,6 +202,8 @@ describe('what the server tells a creator', () => {
       items: [{ id: '1234', message: 'x is undefined', count: 1, release: '', device: '', first: 0, last: 0 }],
       next: 'abc',
     });
+    // Whoever does not show their username is there all the same.
+    expect(readTesters({ items: [{ user_id: 'u-1234', username: '', name: 'Ana', state: 'invited' }] })[0]).toMatchObject({ id: 'u-1234', username: '', name: 'Ana' });
     expect(readComments({ items: [{ id: 'c-1234', user_id: 'u-1234', username: 'ana', text: 'Bom', picture: 'data:text/html,x' }], next: 5 })).toEqual({
       items: [{ id: 'c-1234', by: { id: 'u-1234', username: 'ana', name: 'ana' }, text: 'Bom', release: '', device: '', at: 0 }],
       next: null,

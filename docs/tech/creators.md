@@ -247,7 +247,7 @@ signs it.
 same way (`"zwo.revoked.v1\n"`). It answers `{ "list", "signature", "key" }`, where
 `list` is the text that was signed: `{ "seq", "at", "items": [{ "id", "build": "…" | "*", "reason" }] }`.
 A test that its creator took back is on it too, with the reason `withdrawn`, until the
-end of its seal.
+end of its seal: the last 50 of each creator. The team cannot give that word as a reason.
 The app fetches it when it starts and every 6 hours, keeps the last one, never
 goes back to a lower `seq`, and stops whatever is on it. Nothing about what is
 installed is sent. An app that is open hears of a change at once: the socket event
@@ -321,7 +321,8 @@ was said is `413 too_much`. `complete` before everything is there is `409 { erro
 "incomplete", missing }`, and at the same time as another one `409 busy`. It may be tried
 again until it passes, for a day. Other answers: `409 { error: "release_too_low", last }`,
 `409 id_taken`, `409 kind_changed`, `409 switched_off`, `409 too_many` (30 versions a day, 100
-creations), `507 storage_full`. Up to 5 uploads at a time: a sixth takes the place of the
+creations), `507 storage_full`. A creator may be
+sending 24 blocks at once (`429 rate_limited`, with `Retry-After`). Up to 5 uploads at a time: a sixth takes the place of the
 oldest.
 
 `public` puts the version in the queue of the review. `beta` lets it out to the
@@ -401,7 +402,7 @@ A **session** ties a folder on a computer to the phone of the same person.
 | C | an upload with `channel: "dev"`, `session` | each `complete` is one more `turn` of the session; the phone hears it as `creators.dev` `{ session, turn, kind, name }`, and `{ session, closed: true }` at the end |
 | P | `GET /api/creators/dev/:session` | `{ session, kind, name, turn, expires_at, seal, signature, key, url, url_closed?, manifest, findings }`. Only to the account that opened it. `manifest` is null and there is no seal before the first turn |
 | P | `POST /api/creators/dev/:session/log` | `{ lines: [...] }`, up to 200 lines and 64 KB |
-| C | `GET /api/creators/dev/:session/events` | server-sent events: `log`, `turn`, `seen` (a phone opened it), `closed`. `Last-Event-ID` goes on from there, over the last 400 |
+| C | `GET /api/creators/dev/:session/events` | server-sent events: `log`, `turn`, `seen` (a phone opened it), `closed`. `Last-Event-ID` goes on from there, over the last 400 or 512 KB. Up to 8 may listen to one (`409 too_many`) |
 | C, P | `DELETE /api/creators/dev/:session` | |
 
 A line is what the probe says (5.1): `{ type: "log", level, text, stack?, at? }`, where `level` is
@@ -421,7 +422,7 @@ id_taken` here too.
 | P | `POST /api/testing/invites/:code`, `POST /api/testing/:id/accept` | → 204 |
 | P | `DELETE /api/testing/:id` | leaves |
 | P | `GET /api/testing/:id` | like `GET /api/creations/:id`, with the seal of the test version, `build`, `state`, `expires_at` and `notes?`. Without seal and `url` before a yes |
-| P | `POST /api/testing/:id/feedback` | multipart: `text` up to 1,000, `picture?` up to 2 MB, `build`, `device` |
+| P | `POST /api/testing/:id/feedback` | multipart: `text` up to 1,000, `picture?` up to 2 MB and 16 megapixels, `build`, `device` |
 | P | `POST /api/testing/:id/reports` | `{ build, device: { model, os, app }, opened, seconds, fps?, errors: [{ message, stack, count }] }` |
 
 Whoever accepts is told, before saying yes, that the creator will see their name,
@@ -436,7 +437,8 @@ build, channel, message, stack, device, count, first_at, last_at }], next }`, wh
 a version is one; `feedback` → `{ items: [{ id, user_id, username, name, release, build, text, picture?,
 device, created_at }], next }`; `stats` → `{ users, testers, versions: [{ build, release, testers, opened,
 seconds, fps, errors }], days: [{ day, testers, opened, seconds }] }`, all but `users` of testers alone.
-Whoever leaves a test takes how it ran for them. `device` in the multipart is the JSON of the
+`username` is empty for whoever does not show theirs to people they do not know; `user_id` is what
+names a tester. Whoever leaves a test takes how it ran for them. `device` in the multipart is the JSON of the
 same three fields. Where a store does not want tests they answer `403 testing_off`
 (`CREATIONS_BETA`), but for leaving one.
 
@@ -549,7 +551,7 @@ A phone can lie, and the board says "as told by each phone".
 
 The first answers `{ best, rank, new }`: the best one of this person, in the chat if there is
 one, and their place there. The second, `{ board, scope, rows: [{ rank, user_id, name, username,
-avatar, score, me, at }], me, shown }`, with up to 100 rows, the row of whoever asks even when it
+avatar, score, me, at }], me, shown }`, with `username` as in 4.7, up to 100 rows, the row of whoever asks even when it
 is further down, and to whom they are shown (`friends`, `everyone` or `nobody`, the choice of
 the games of the tables). `board` may be left out where there is one. What cannot be is `422
 impossible_score`, and a game that did not ask for boards gets `403 not_asked_for`.
