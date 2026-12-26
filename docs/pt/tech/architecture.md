@@ -82,7 +82,7 @@
 
 Há pessoas que fazem mods, jogos web, mundos 3D, temas e filtros, e outras que os correm. A regra que segura tudo o resto é que
 nada disso corre com o que a app tem: cada tipo tem um lugar só dele, que só toca no que lhe dão
-([decisão 0003](../decisions/0003-code-by-creators.md), contrato em [creators.md](./creators.md)).
+([decisão 0003](../../decisions/0003-code-by-creators.md), contrato em [creators.md](./creators.md)).
 
 ```
  o computador deles                  servidor                            um telemóvel
