@@ -77,6 +77,8 @@ export type MetaParts = {
   starred?: boolean;
   /** The tick, on my own messages. */
   tick?: boolean;
+  /** The mark of the app it was brought from. */
+  imported?: boolean;
   /** How many saw it, on a channel post. */
   views?: string;
 };
@@ -89,6 +91,7 @@ export function metaWidth(p: MetaParts, size: number): number {
   if (p.ttl) w += text(p.ttl) + size + 5;
   if (p.starred) w += size + 3;
   if (p.tick) w += size + 6;
+  if (p.imported) w += size + 5;
   if (p.views) w += text(p.views) + size + 7;
   return w;
 }

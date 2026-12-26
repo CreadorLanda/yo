@@ -139,6 +139,9 @@ type MediaConfig struct {
 	// MaxVideoBytes caps a single video upload, which is larger than the rest
 	// because a five-minute story is (0 = same as MaxUploadBytes).
 	MaxVideoBytes int64
+	// ImportsMaxBytes is the room each account has for conversations brought
+	// from other apps, sealed by the phone (#771). 0 turns the copy off.
+	ImportsMaxBytes int64
 	// FFmpegPath is the ffmpeg binary used to prepare videos; empty looks in
 	// the PATH, and without one videos are served as uploaded.
 	FFmpegPath string
@@ -274,12 +277,13 @@ func Load() (Config, error) {
 			KeyBackupSecret: os.Getenv("KEY_BACKUP_SECRET"),
 		},
 		Media: MediaConfig{
-			Dir:            getenv("MEDIA_DIR", "./data/media"),
-			MaxUploadBytes: getenvInt64("MEDIA_MAX_BYTES", 25<<20),
-			MaxVideoBytes:  getenvInt64("MEDIA_MAX_VIDEO_BYTES", 150<<20),
-			FFmpegPath:     getenv("FFMPEG_PATH", ""),
-			TTL:            getenvDuration("MEDIA_TTL", 30*24*time.Hour),
-			SweepEvery:     getenvDuration("MEDIA_SWEEP_EVERY", time.Hour),
+			Dir:             getenv("MEDIA_DIR", "./data/media"),
+			MaxUploadBytes:  getenvInt64("MEDIA_MAX_BYTES", 25<<20),
+			MaxVideoBytes:   getenvInt64("MEDIA_MAX_VIDEO_BYTES", 150<<20),
+			ImportsMaxBytes: getenvInt64("IMPORTS_MAX_BYTES", 1<<30),
+			FFmpegPath:      getenv("FFMPEG_PATH", ""),
+			TTL:             getenvDuration("MEDIA_TTL", 30*24*time.Hour),
+			SweepEvery:      getenvDuration("MEDIA_SWEEP_EVERY", time.Hour),
 		},
 		LiveKit: LiveKitConfig{
 			URL:       os.Getenv("LIVEKIT_URL"),

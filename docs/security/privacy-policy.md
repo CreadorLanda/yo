@@ -23,6 +23,7 @@ Contact: **creadorlanda@gmail.com**
 | **Device information**: platform, an identifier generated for this installation and a push notification token | Keeping you signed in on each device and sending notifications. |
 | **Metadata**: who talks to whom, when, message sizes and types, and IP addresses in server logs | Delivering messages, preventing abuse and fixing errors. The server can see this even when it cannot read the content. |
 | **Game results**: points, games played and wins in the table games | The ranking of each game. Your friends see yours; you choose in the app whether everyone or nobody does. |
+| **Conversations you import from WhatsApp** (optional) | Showing you, in ZwoSocial, a conversation you exported yourself, and keeping a copy so that you do not lose it with your phone. Your phone reads the export and encrypts the copy before sending it: we cannot read it, and we see only its size, the number of files and when it was made. Only you see it in the app. The other people in the chat receive an encrypted request with a few lines of the conversation, to say whether it is theirs; we store their answer, yes or no. |
 | **Reports** | When you report a conversation, the messages you choose are decrypted on your phone and sent to the moderation team as a copy, so they can review it. |
 
 We do not sell your data, do not show ads and do not use analytics or advertising SDKs. The app does not read your phone's contact list.
@@ -44,6 +45,7 @@ We disclose data to authorities only when the law requires it, and we can only d
 
 - **Messages**: until you delete them, their disappearing timer runs out, or the account is deleted.
 - **Media files in chats**: removed from the server once every recipient has received them.
+- **Imported conversations**: until you delete them in *Settings → Import from WhatsApp*, or the account is deleted.
 - **Stories**: until they expire.
 - **Report copies**: deleted after 90 days.
 - **Server logs**: rotated and overwritten, typically within weeks.
@@ -56,7 +58,7 @@ We disclose data to authorities only when the law requires it, and we can only d
 
 ## Your choices and rights
 
-- **Delete your account** in the app: *Settings → Delete account*. Deletion is immediate and permanent: your account, chats, channels you created and your keys are erased, and bots you shared chats with are asked to delete what they hold about you.
+- **Delete your account** in the app: *Settings → Delete account*. Deletion is immediate and permanent: your account, chats, imported conversations, channels you created and your keys are erased, and bots you shared chats with are asked to delete what they hold about you.
 - **Access, correct or export** your data, or object to how it is used, by writing to creadorlanda@gmail.com. We answer within 30 days.
 - **Privacy settings** in the app control read receipts, typing indicators, who can find you, ghost mode and notifications.
 - If you are in the EU or UK, you can also complain to your data protection authority.

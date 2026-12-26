@@ -22,7 +22,7 @@ test('todos os tipos do servidor têm uma forma decidida', () => {
   for (const t of MESSAGE_TYPES) {
     expect(previewShape(t)).toBeTruthy();
   }
-  expect(MESSAGE_TYPES.length).toBe(16);
+  expect(MESSAGE_TYPES.length).toBe(17);
 });
 
 test('os três que vazavam agora têm rótulo', () => {
@@ -73,7 +73,7 @@ test('os rótulos abrem com um ícone, nunca com um emoji', () => {
   for (const type of MESSAGE_TYPES) {
     const shape = previewShape(type);
     if (shape.kind === 'text') continue;
-    expect(shape.icon).toMatch(/^[a-z]+(-[a-z]+)*-outline$/);
+    expect(shape.icon).toMatch(/^([a-z]+(-[a-z]+)*-outline|logo-whatsapp)$/);
   }
 });
 

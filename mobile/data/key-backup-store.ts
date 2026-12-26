@@ -28,6 +28,7 @@ import {
   type BackupPayload,
 } from '@/data/crypto/key-backup';
 import { exportSessions, importSession } from '@/data/crypto/session';
+import { addImportKeys, loadImportKeys } from '@/data/import-keys';
 
 /**
  * A copy of this account's end-to-end keys, sealed with the PIN, so a new
@@ -81,6 +82,7 @@ async function collect(writeToken: string): Promise<BackupPayload> {
     device,
     sessions: await exportSessions(peers),
     groupKeys: await exportGroupKeys(),
+    importKeys: await loadImportKeys(),
   };
 }
 
@@ -160,6 +162,7 @@ export async function restoreFromBackup(pin: string): Promise<RestoreResult> {
   await replaceDeviceKeys(mergeDeviceMaterial(await loadMaterial(), payload.device));
   for (const s of payload.sessions) await importSession(s);
   const groups = await importGroupKeys(payload.groupKeys ?? {});
+  await addImportKeys(payload.importKeys ?? {});
 
   // This phone now keeps the backup up to date, with both sets of keys in it.
   await setSecret(

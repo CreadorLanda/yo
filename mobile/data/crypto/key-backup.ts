@@ -67,6 +67,8 @@ export type BackupPayload = {
   device: DeviceKeyMaterial;
   sessions: SessionRecord[];
   groupKeys: Record<string, string>;
+  /** Of the conversations brought from WhatsApp (#771), by import id. */
+  importKeys?: Record<string, string>;
 };
 
 export function sealBackup(payload: BackupPayload, key: Uint8Array): Uint8Array {

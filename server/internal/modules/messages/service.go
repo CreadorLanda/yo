@@ -104,6 +104,8 @@ type Service struct {
 	nicknameNoticeRateLimit NicknameNoticeRateLimiter
 	nudgeRateLimit          NudgeRateLimiter
 	winkRateLimit           NudgeRateLimiter
+	importRequestRateLimit  NudgeRateLimiter
+	locales                 Locales
 }
 
 func NewService(repo *Repository, usersRepo *users.Repository, hub Broadcaster, push PushNotifier) *Service {
@@ -511,7 +513,7 @@ func (s *Service) SendMessage(ctx context.Context, chatID, senderID uuid.UUID, r
 	if !userSendableMessageType(msgType) {
 		return Message{}, ErrInvalidMessageType
 	}
-	allowed, err := s.repo.IsMessageTypeAllowed(ctx, chatID, msgType)
+	allowed, err := s.repo.IsMessageTypeAllowed(ctx, chatID, filteredAs(msgType))
 	if err != nil {
 		return Message{}, err
 	}
@@ -583,6 +585,11 @@ func (s *Service) SendMessage(ctx context.Context, chatID, senderID uuid.UUID, r
 			return Message{}, err
 		}
 	}
+	if msgType == MsgImportRequest {
+		if err := s.allowImportRequest(ctx, chat, status, senderID); err != nil {
+			return Message{}, err
+		}
+	}
 	// From the insert on, everyone has to hear of it, even if the sender's
 	// connection drops now and cancels the request. The retry would find a
 	// duplicate and announce nothing, so nobody would ever be told. The insert
@@ -649,6 +656,9 @@ func (s *Service) listMessages(ctx context.Context, chatID, userID uuid.UUID, li
 		return nil, err
 	}
 	s.attachPollTallies(ctx, userID, msgs)
+	if err := s.attachImportAnswers(ctx, userID, msgs); err != nil {
+		return nil, err
+	}
 	return msgs, nil
 }
 

@@ -29,8 +29,10 @@ export function metaParts(msg: Message): MetaParts {
     edited: msg.edited && msg.attachment?.kind !== 'location' ? t('chat.edited') : undefined,
     ttl: timeLeft(msg.expiresAt),
     starred: msg.isStarred,
-    // Everyone a channel reaches: who has it says less than how many saw it.
-    tick: msg.fromMe && msg.views === undefined,
+    // An imported one was never sent from here: there is nothing to confirm. In a
+    // channel it is everyone: who has it says less than how many saw it.
+    tick: msg.fromMe && !msg.imported && msg.views === undefined,
+    imported: !!msg.imported,
     views: msg.views,
   };
 }
@@ -72,6 +74,9 @@ export function MessageMeta({
         ],
       ]}
     >
+      {parts.imported ? (
+        <Ionicons name="logo-whatsapp" size={size} color={color} accessibilityLabel={t('wa_import.mark')} />
+      ) : null}
       {parts.edited ? <Text style={word}>{parts.edited}</Text> : null}
       {parts.starred ? (
         <Ionicons name="star" size={size} color={msg.fromMe || place === 'media' ? color : colors.warning} />

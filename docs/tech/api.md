@@ -571,6 +571,7 @@ const ws = new WebSocket('wss://yo.alexandrelanda.com/ws?token=YOUR_TOKEN');
 | `typing.start` | `{chat_id, user_id}` |
 | `typing.stop` | `{chat_id, user_id}` |
 | `chat.read` | `{chat_id, user_id}` |
+| `import.answered` | `{message_id, user_id, is_ours, ours, not_ours}` |
 
 **Outgoing:**
 
@@ -1276,6 +1277,42 @@ All under `/api`, signed in. Binary values are base64url. See
 | PUT | `/keybackup/blob` | `{write_token, blob}` | `204`; `403 bad_token` with another token |
 | POST | `/keybackup/unlock` | `{auth_key}` | `{server_key, blob}`; `403 wrong_pin` / `429 locked` with `{attempts_left, locked_until?}`; `410 backup_wiped` after the last; 60 an hour per IP |
 | DELETE | `/keybackup` | | `204`; requires `X-Account-Pin` when the account has a PIN |
+
+## Conversations imported from WhatsApp (#771)
+
+All under `/api`, signed in, and only ever about one's own imports. The phone
+seals everything before sending it; see
+[encryption](../security/encryption.md#conversations-imported-from-whatsapp).
+`IMPORTS_MAX_BYTES` is the room each account has, text and files together (1 GiB
+by default). With `0`, every route that stores answers `503 imports_unavailable`
+and imports stay on the phone.
+
+| Method | Path | Body | Answer |
+|---|---|---|---|
+| GET | `/imports` | | `{imports: [{id, meta, parts, files, bytes, complete, created_at, updated_at}], used_bytes, max_bytes}` |
+| PUT | `/imports/:id` | `{meta, complete}` | `204`; `:id` is a UUID the phone chose, `meta` is base64url, at most 128 KiB. Creates it or replaces its header. `409 too_many_imports` after 200 |
+| GET | `/imports/:id/parts/:seq` | | `{data}` |
+| PUT | `/imports/:id/parts/:seq` | `{data}` | `204`; base64url, at most 700 KiB, at most 5000 parts. The same part again replaces it. `413 imports_full` |
+| POST | `/imports/:id/files` | `{media_ids}` | `204`; ties files already uploaded by this account to the import, so that they live as long as it does. `413 imports_full` |
+| DELETE | `/imports/:id` | | `204`; the parts and the files go too |
+
+An import of somebody else, like one that does not exist, is `404 import_not_found`.
+
+**Asking the other people.** The request is a message of type `import_request`
+sent with `POST /chats/:id/messages`, its body encrypted like any other. One every
+3 seconds and 20 an hour (`429`); `403` in a chat with oneself or one not accepted
+yet. In history it carries `import_answers: {ours, not_ours, mine?}`. In a chat of
+two the other person answers. In a group only its admins do (moderators do not),
+and one yes is enough; an admin who imports sends no request.
+
+| Method | Path | Body | Answer |
+|---|---|---|---|
+| PUT | `/chats/:id/messages/:message_id/import-answer` | `{ours: true \| false}` | `{ours, not_ours, mine}`; answering again replaces the answer. `403 own_import_request` for the one who asked, `403 import_answer_admins_only` in a group for who is not an admin |
+| GET | `/import-requests` | | `{requests: [{chat_id, message_id, ours, not_ours}]}`: one's own requests and where they stand |
+
+Everyone in the chat gets the WebSocket event `import.answered`
+`{message_id, user_id, is_ours, ours, not_ours}`; the one who asked gets a push
+when not connected.
 
 ## Sticker sounds (#462)
 

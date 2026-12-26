@@ -33,6 +33,7 @@ import { clearMediaCache } from './media-cache';
 import { resetStickerStore } from './sticker-store';
 import { resetPostStore } from './post-store';
 import { resetCollabStore } from './collab-store';
+import { resetImports } from './imports-store';
 import { resetInAppBanner } from './in-app-banner';
 import { resetStoryDrafts } from './story-drafts';
 import { resetStoryReshare } from './story-reshare';
@@ -111,6 +112,7 @@ export async function resetAllStores(): Promise<void> {
     ['gif search', resetGifProvider],
     ['gif permission', resetGifConsent],
     ['own gifs', resetMyGifs],
+    ['imported chats', resetImports],
     ['e2ee', clearE2EEState],
     ['local history', wipeLocalHistory],
     ['media cache', clearMediaCache],

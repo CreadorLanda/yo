@@ -66,7 +66,10 @@ import { appAlert } from '@/data/dialog-store';
 import { recordingStart } from '@/data/voice-record-start';
 import { ApiError } from '@/data/api/client';
 import { CALL_ACTIONS } from '@/data/call-actions';
+import type { AskAnswers } from '@/data/whatsapp/ask';
+import { mergeByTime } from '@/data/whatsapp/thread';
 import { filterChatMessages, type ChatSearchFilter } from '@/data/chat-search';
+import { loadedSince, useImportedSearch, useImportedThread, useImportsOfChat } from '@/hooks/use-imported-thread';
 import { AppIcon } from '@/components/ui/app-icon';
 import { Still } from '@/components/ui/cached-image';
 import { ForwardPicker } from '@/components/chat/forward-picker';
@@ -177,6 +180,7 @@ import {
   setDisappearing,
   DISAPPEAR_OPTIONS,
   votePoll,
+  answerImportRequest,
   type PollTally,
   markRead,
   postReceipts,
@@ -712,13 +716,32 @@ useEffect(() => {
   const [viewerStart, setViewerStart] = useState<number | null>(null);
   const [infoMessageId, setInfoMessageId] = useState<number | null>(null);
 
+  // Brought from WhatsApp into this chat (#771), and mixed in only where the
+  // thread is drawn: everything else here is about what was sent through Zwo.
+  const olderRef = useRef({ loading: false, done: false });
+  /** Nothing older is left to ask for, or there is no way to ask. */
+  const [allSent, setAllSent] = useState(false);
+  const importIds = useImportsOfChat(id).map((i) => i.id);
+  const faces = useCallback(
+    (userId: string) =>
+      userId === apiChatInfo?.peer_user_id
+        ? (apiChatInfo.avatar_url ?? undefined)
+        : group?.members.find((m) => m.id === userId)?.avatarUri,
+    [apiChatInfo?.peer_user_id, apiChatInfo?.avatar_url, group?.members],
+  );
+  const { messages: imported, more: moreImported } = useImportedThread({
+    ids: importIds,
+    since: useMemo(() => loadedSince(messages, allSent), [messages, allSent]),
+    faces,
+  });
+
   /**
    * Every photo and video in the thread, so the viewer can page through
    * them instead of showing only the one that was tapped.
    */
   const galleryItems = useMemo<ViewerItem[]>(
     () =>
-      messages
+      mergeByTime(messages, imported)
         // Never a view-once: swiping to it here opened it as often as you
         // liked, without spending a view.
         .filter((m) => m.media && m.media.type !== 'audio' && !m.deletedAt && !m.viewOnce)
@@ -730,8 +753,9 @@ useEffect(() => {
           timestamp: m.timestamp,
           mediaKey: m.media!.key,
           mime: m.media!.mime,
+          lookOnly: !!m.imported,
         })),
-    [messages, chat?.name],
+    [messages, imported, chat?.name],
   );
   const [editorAsset, setEditorAsset] = useState<EditorAsset | null>(null);
   const [editorMode, setEditorMode] = useState<'send' | 'sticker'>('send');
@@ -1094,6 +1118,7 @@ useEffect(() => {
         // every open.
         const stale = staleCachedIds(cached, apiMsgs, HISTORY_PAGE);
         removeCachedMessages(stale).catch(() => {});
+        setAllSent(olderRef.current.done || apiMsgs.length < HISTORY_PAGE);
         if (apiMsgs.length === 0) {
           if (stale.length > 0) setMessages((prev) => mergeThread(prev, [], stale));
           return 0;
@@ -1169,6 +1194,8 @@ useEffect(() => {
           retry = setTimeout(() => setResyncTick((n) => n + 1), retryDelay(historyFailures.current));
           historyFailures.current += 1;
         }
+        // Nothing older is coming for now: what is on this phone shows.
+        if (!cancelled) setAllSent(true);
         return null;
       });
     return () => {
@@ -1466,6 +1493,19 @@ useEffect(() => {
         return;
       }
 
+      // Somebody said whether an imported conversation is theirs (#771).
+      if (ev.type === 'import.answered' && payload) {
+        const a = payload as { message_id?: number; user_id?: string; is_ours?: boolean; ours?: number; not_ours?: number };
+        setMessages((prev) =>
+          prev.map((m) => {
+            if (m.id !== String(a.message_id) || m.attachment?.kind !== 'import_request') return m;
+            const mine = a.user_id === meId ? a.is_ours : m.attachment.answers?.mine;
+            return { ...m, attachment: { ...m.attachment, answers: { ours: a.ours ?? 0, notOurs: a.not_ours ?? 0, mine } } };
+          }),
+        );
+        return;
+      }
+
       if (ev.type === 'message.reaction' && payload) {
         const r = payload as { message_id?: number; reactions?: ReactionDTO[] };
         if (r.message_id) {
@@ -1515,10 +1555,11 @@ useEffect(() => {
 
   // Scrolling back. What is already on disk comes first, then the server a page
   // at a time; the list ends when the server has nothing older.
-  const olderRef = useRef({ loading: false, done: false });
   const loadOlder = async () => {
     const state = olderRef.current;
-    if (!id || !meId || searchMode || state.loading || state.done) return;
+    if (!id || !meId || searchMode) return;
+    if (allSent) void moreImported();
+    if (state.loading || state.done) return;
     const oldestId = messages.reduce(
       (min, m) => (/^\d+$/.test(m.id) ? Math.min(min, Number(m.id)) : min),
       Infinity,
@@ -1543,7 +1584,10 @@ useEffect(() => {
         source = cached;
       } else {
         source = page;
-        if (page.length < HISTORY_PAGE) state.done = true;
+        if (page.length < HISTORY_PAGE) {
+          state.done = true;
+          setAllSent(true);
+        }
         if (page.length > 0) {
           const decrypted = await decryptOrdered(
             [...page].reverse(),
@@ -1572,6 +1616,7 @@ useEffect(() => {
       });
     } catch {
       /* offline: the next scroll to the top tries again */
+      setAllSent(true);
     } finally {
       state.loading = false;
     }
@@ -1944,19 +1989,20 @@ useEffect(() => {
     // Game moves (votes, statements…) are state, not conversation: only the
     // invite shows up in the thread.
     const shown = messages.filter((m) => !isHiddenGameEvent(m.attachment));
-    if (!isGroup || !group) return shown;
+    if (!isGroup || !group) return mergeByTime(shown, imported);
     const historical = shown.filter((m) => m.historical);
     const rest = shown.filter((m) => !m.historical);
-    if (!group.historyEnabled) return rest;
+    if (!group.historyEnabled) return mergeByTime(rest, imported);
     const shownHistory =
       group.historyLimit === Infinity ? historical : historical.slice(-group.historyLimit);
-    return [...shownHistory, ...rest];
-  }, [messages, isGroup, group]);
+    return mergeByTime([...shownHistory, ...rest], imported);
+  }, [messages, isGroup, group, imported]);
 
   const trimmedQuery = query.trim();
   const searching = searchMode && trimmedQuery.length > 0;
   const hasSearchCriteria = trimmedQuery.length > 0 || searchFilter !== 'all';
   const searchActive = searchMode && hasSearchCriteria;
+  const importedHits = useImportedSearch(importIds, trimmedQuery, searchFilter, searchActive, faces);
   const searchFilterOptions: { value: ChatSearchFilter; label: string }[] = [
     { value: 'all', label: t('chat.search_filter_all') },
     { value: 'unread', label: t('chats.filter_unread') },
@@ -1969,8 +2015,10 @@ useEffect(() => {
 
   const filtered = useMemo<Message[]>(() => {
     if (!searchActive) return visible;
-    return filterChatMessages(visible, trimmedQuery, searchFilter);
-  }, [visible, searchActive, trimmedQuery, searchFilter]);
+    // The imported ones are asked for in the database: only a few pages are loaded.
+    const sent = visible.filter((m) => !m.imported);
+    return mergeByTime(filterChatMessages(sent, trimmedQuery, searchFilter), importedHits);
+  }, [visible, searchActive, trimmedQuery, searchFilter, importedHits]);
 
   const grouped = useMemo(() => groupThread(filtered), [filtered]);
   // Newest first for the inverted thread. Drawing from the end means a chat
@@ -2298,6 +2346,14 @@ useEffect(() => {
 
   const openMenu = (target: MenuTarget) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    // Nobody else has this one: there is nothing to answer, react to or delete.
+    if (target.msg.imported) {
+      const words = target.msg.text.trim();
+      if (!words) return;
+      Clipboard.setStringAsync(words).catch(() => {});
+      showToast(t('wa_import.copied'), 'success');
+      return;
+    }
     setMenuTarget(target);
   };
 
@@ -3453,6 +3509,35 @@ useEffect(() => {
     }
   };
 
+  /** Say whether a conversation somebody brought from WhatsApp is ours too (#771). */
+  const answerImport = (msgId: string, ours: boolean) => {
+    const mid = serverMessageId(msgId);
+    if (!id || mid == null) return;
+    const before = messages.find((m) => m.id === msgId)?.attachment;
+    if (before?.kind !== 'import_request') return;
+    const { answers } = before;
+    // What was said before, if anything, makes way for this one.
+    const without = {
+      ours: (answers?.ours ?? 0) - (answers?.mine === true ? 1 : 0),
+      notOurs: (answers?.notOurs ?? 0) - (answers?.mine === false ? 1 : 0),
+    };
+    applyImportAnswers(msgId, { ours: without.ours + (ours ? 1 : 0), notOurs: without.notOurs + (ours ? 0 : 1), mine: ours });
+    answerImportRequest(id, mid, ours)
+      .then((a) => applyImportAnswers(msgId, { ours: a.ours, notOurs: a.not_ours, mine: a.mine }))
+      .catch((err) => {
+        applyImportAnswers(msgId, answers);
+        // No longer an admin, and this phone did not know it yet.
+        const adminsOnly = err instanceof ApiError && err.code === 'import_answer_admins_only';
+        if (adminsOnly) void refreshGroup(id);
+        showToast(t(adminsOnly ? 'wa_import.ask_admins_only' : 'wa_import.ask_failed'), 'error');
+      });
+  };
+
+  const applyImportAnswers = (msgId: string, answers: AskAnswers | undefined) =>
+    setMessages((prev) =>
+      prev.map((m) => (m.id === msgId && m.attachment?.kind === 'import_request' ? { ...m, attachment: { ...m.attachment, answers } } : m)),
+    );
+
   /**
    * Replace a poll's counts with the server's, which is the only place they
    * are authoritative — the optimistic update above only knows about this
@@ -3950,6 +4035,7 @@ useEffect(() => {
   const stableReact = useStableCallback(handleReact);
   const stableReply = useStableCallback(replyFromSwipe);
   const stableVote = useStableCallback(handleVote);
+  const stableAnswerImport = useStableCallback(answerImport);
   const stablePlay = useStableCallback(handlePlayGame);
   const stableViewOnce = useStableCallback(handleViewOnce);
   const stableRetry = useStableCallback(handleRetry);
@@ -4449,6 +4535,7 @@ useEffect(() => {
                   onVote={stableVote}
                   onPlay={stablePlay}
                   onTable={tellOfTable}
+                  onAnswerImport={stableAnswerImport}
                   chatId={id!}
                   onViewOnce={stableViewOnce}
                   onRetry={stableRetry}
@@ -5042,6 +5129,31 @@ function SystemDivider({
   const noticeText = chat.systemText || colors.textSecondary;
   const ev = msg.systemEvent;
 
+  if (ev?.kind === 'imported') {
+    return (
+      <View style={styles.systemRow}>
+        <View style={[styles.systemPill, { backgroundColor: noticeBg }]}>
+          <Text style={[styles.systemText, styles.importedText, { color: noticeText }]}>{ev.text}</Text>
+        </View>
+      </View>
+    );
+  }
+
+  if (ev?.kind === 'imported_end') {
+    return (
+      <Pressable
+        onPress={() => router.push('/whatsapp-import')}
+        style={styles.systemRow}
+        accessibilityRole="button"
+      >
+        <View style={[styles.systemPill, { backgroundColor: noticeBg }]}>
+          <Ionicons name="logo-whatsapp" size={13} color={noticeText} />
+          <Text style={[styles.systemText, styles.importedText, { color: noticeText }]}>{t('wa_import.notice')}</Text>
+        </View>
+      </Pressable>
+    );
+  }
+
   if (ev?.kind === 'nickname') {
     const who = mine ? t('chat.you') : peerName;
     return (
@@ -5404,6 +5516,7 @@ function BubbleBody({
   onVote,
   onPlay,
   onTable,
+  onAnswerImport,
   chatId,
   onViewOnce,
   onOpenMedia,
@@ -5429,6 +5542,7 @@ function BubbleBody({
   onVote?: (optionId: string) => void;
   onPlay?: () => void;
   onTable?: (game: GameId, opened: boolean) => void;
+  onAnswerImport?: (msgId: string, ours: boolean) => void;
   /** Absent in a preview, where nothing can be opened. */
   chatId?: string;
   onViewOnce?: (msgId: string) => void;
@@ -5645,6 +5759,13 @@ function BubbleBody({
         />
       ) : null}
 
+      {msg.importNote ? (
+        <View style={styles.sealedRow}>
+          <Ionicons name="document-outline" size={metrics.fontSize} color={ink.soft} />
+          <Text style={[styles.importNote, { color: ink.soft, fontSize: metrics.fontSize - 1 }]}>{msg.importNote}</Text>
+        </View>
+      ) : null}
+
       {msg.attachment ? (
         <AttachmentBubble
           attachment={msg.attachment}
@@ -5657,6 +5778,7 @@ function BubbleBody({
           onVote={onVote}
           onPlay={onPlay}
           onTable={onTable}
+          onAnswerImport={onAnswerImport && ((ours) => onAnswerImport(msg.id, ours))}
           onLongPress={onLongPressMedia}
         />
       ) : null}
@@ -5687,7 +5809,7 @@ function BubbleBody({
           {interactiveView}
           {kind.picture ? (
             <MessageMeta msg={msg} place="media" onRetry={retry} />
-          ) : msg.attachment || msg.interactive ? (
+          ) : msg.attachment || msg.interactive || msg.importNote ? (
             <View
               style={[
                 styles.timeUnder,
@@ -5733,6 +5855,7 @@ function BubbleView({
   onVote,
   onPlay,
   onTable,
+  onAnswerImport,
   chatId,
   onViewOnce,
   onOpenMedia,
@@ -5769,6 +5892,7 @@ function BubbleView({
   onVote: (msgId: string, optionId: string) => void;
   onPlay?: (msg: Message) => void;
   onTable?: (game: GameId, opened: boolean) => void;
+  onAnswerImport?: (msgId: string, ours: boolean) => void;
   chatId: string;
   onViewOnce: (msgId: string) => void;
   onOpenMedia: (msg: Message) => void;
@@ -5790,14 +5914,14 @@ function BubbleView({
       avatar={isGroup}
       reactions={reactions}
       onReact={onReact}
-      onReply={selectionMode ? undefined : onReply}
+      onReply={selectionMode || msg.imported ? undefined : onReply}
       onOpenMenu={onOpenMenu}
       onSenderPress={onSenderPress}
       flash={flash}
       // A sticker has no text to select, so a plain tap opens its
       // actions (save / remove) rather than doing nothing.
-      tapOpensMenu={kind.sticker}
-      selection={selectionMode ? { selected, onToggle: onToggleSelect } : undefined}
+      tapOpensMenu={kind.sticker && !msg.imported}
+      selection={selectionMode ? { selected, onToggle: msg.imported ? undefined : onToggleSelect } : undefined}
       onBubble={onRight ? onBubble : undefined}
     >
       {(openMenu) => (
@@ -5809,6 +5933,7 @@ function BubbleView({
           onVote={(optId) => onVote(msg.id, optId)}
           onPlay={onPlay ? () => onPlay(msg) : undefined}
           onTable={onTable}
+          onAnswerImport={onAnswerImport}
           chatId={chatId}
           onViewOnce={onViewOnce}
           onOpenMedia={onOpenMedia}
@@ -6100,6 +6225,8 @@ const styles = {
 
   sealedRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
   sealedText: { flexShrink: 1 },
+  importNote: { fontStyle: 'italic', flexShrink: 1 },
+  importedText: { flexShrink: 1, textAlign: 'center' },
 
   // Deleted message placeholder.
   deletedRow: {

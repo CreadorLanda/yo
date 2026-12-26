@@ -75,8 +75,8 @@ export function BubbleRow({
   /** Briefly lit up: the message a tapped quote pointed at. */
   flash?: boolean;
   tapOpensMenu?: boolean;
-  /** Messages are being picked: a tap picks this one, or leaves it out. */
-  selection?: { selected: boolean; onToggle: (msgId: string) => void };
+  /** Messages are being picked: a tap picks this one, or leaves it out. Without `onToggle` it cannot be. */
+  selection?: { selected: boolean; onToggle?: (msgId: string) => void };
   /** The bubble itself, while it is there: what hangs over the thread asks where it is. */
   onBubble?: (msgId: string, view: View | null) => void;
   /** Given what opens the menu: a picture in it takes the long press for itself. */
@@ -145,13 +145,17 @@ export function BubbleRow({
     });
   };
 
+  const { onToggle } = selection ?? {};
+  const toggle = onToggle ? () => onToggle(msg.id) : undefined;
   const selectCheck = selection ? (
     <View style={styles.selectCheck}>
-      <Ionicons
-        name={selection.selected ? 'checkmark-circle' : 'ellipse-outline'}
-        size={22}
-        color={selection.selected ? colors.primary : colors.textMuted}
-      />
+      {toggle ? (
+        <Ionicons
+          name={selection.selected ? 'checkmark-circle' : 'ellipse-outline'}
+          size={22}
+          color={selection.selected ? colors.primary : colors.textMuted}
+        />
+      ) : null}
     </View>
   ) : null;
 
@@ -178,7 +182,7 @@ export function BubbleRow({
   return (
     <GestureDetector gesture={pan}>
       <Pressable
-        onPress={selection ? () => selection.onToggle(msg.id) : undefined}
+        onPress={toggle}
         style={[
           styles.bubbleRow,
           {
@@ -223,7 +227,7 @@ export function BubbleRow({
             ref={bubbleRef}
             onLongPress={selection ? undefined : handleLongPress}
             // With nothing to open in it, the tap is a way out of the keyboard.
-            onPress={selection ? () => selection.onToggle(msg.id) : tapOpensMenu ? handleLongPress : closeKeyboard}
+            onPress={selection ? toggle : tapOpensMenu ? handleLongPress : closeKeyboard}
             delayLongPress={260}
             style={box}
           >

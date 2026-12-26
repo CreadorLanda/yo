@@ -428,6 +428,42 @@ Tudo em `/api`, com sessão iniciada. Valores binários em base64url. Ver
 | POST | `/keybackup/unlock` | `{auth_key}` | `{server_key, blob}`; `403 wrong_pin` / `429 locked` com `{attempts_left, locked_until?}`; `410 backup_wiped` depois da última; 60 por hora por IP |
 | DELETE | `/keybackup` | | `204`; pede `X-Account-Pin` quando a conta tem PIN |
 
+## Conversas importadas do WhatsApp (#771)
+
+Tudo em `/api`, com sessão iniciada, e sempre só sobre as importações da própria
+conta. O telemóvel sela tudo antes de enviar; ver
+[encriptação](../security/encryption.md#conversas-importadas-do-whatsapp).
+`IMPORTS_MAX_BYTES` é o espaço de cada conta, texto e ficheiros juntos (1 GiB por
+omissão). Com `0`, as rotas que guardam respondem `503 imports_unavailable` e as
+importações ficam no telemóvel.
+
+| Método | Caminho | Corpo | Resposta |
+|---|---|---|---|
+| GET | `/imports` | | `{imports: [{id, meta, parts, files, bytes, complete, created_at, updated_at}], used_bytes, max_bytes}` |
+| PUT | `/imports/:id` | `{meta, complete}` | `204`; `:id` é um UUID escolhido pelo telemóvel, `meta` é base64url, até 128 KiB. Cria a importação ou troca-lhe o cabeçalho. `409 too_many_imports` a partir de 200 |
+| GET | `/imports/:id/parts/:seq` | | `{data}` |
+| PUT | `/imports/:id/parts/:seq` | `{data}` | `204`; base64url, até 700 KiB, até 5000 partes. A mesma parte outra vez substitui a anterior. `413 imports_full` |
+| POST | `/imports/:id/files` | `{media_ids}` | `204`; liga à importação ficheiros já carregados por esta conta, para durarem tanto como ela. `413 imports_full` |
+| DELETE | `/imports/:id` | | `204`; as partes e os ficheiros também são apagados |
+
+Uma importação de outra pessoa, tal como uma que não existe, é `404 import_not_found`.
+
+**Perguntar às outras pessoas.** O pedido é uma mensagem do tipo `import_request`,
+enviada com `POST /chats/:id/messages` e cifrada como as outras. Um a cada 3
+segundos e 20 por hora (`429`); `403` na conversa consigo próprio ou numa ainda não
+aceite. No histórico traz `import_answers: {ours, not_ours, mine?}`. Numa conversa a
+dois responde a outra pessoa. Num grupo respondem apenas os admins (os moderadores
+não), e basta um sim; um admin que importa não envia pedido.
+
+| Método | Caminho | Corpo | Resposta |
+|---|---|---|---|
+| PUT | `/chats/:id/messages/:message_id/import-answer` | `{ours: true \| false}` | `{ours, not_ours, mine}`; responder outra vez substitui a resposta. `403 own_import_request` para quem pediu, `403 import_answer_admins_only` num grupo para quem não é admin |
+| GET | `/import-requests` | | `{requests: [{chat_id, message_id, ours, not_ours}]}`: os próprios pedidos e o estado de cada um |
+
+Todos na conversa recebem o evento WebSocket `import.answered`
+`{message_id, user_id, is_ours, ours, not_ours}`; quem pediu recebe uma notificação
+quando não está ligado.
+
 ## Sons de figurinhas (#462)
 
 Uma figurinha pode ter um som curto. Envia-se como media normal (`audio/*`, até 300 KB, `duration_ms` até 6000) e liga-se:

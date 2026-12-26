@@ -155,3 +155,29 @@ func TestDeletingAnAccountThatNeverExisted(t *testing.T) {
 		t.Fatalf("Delete(unknown) = %v, want a no-rows error", err)
 	}
 }
+
+// What has to happen after an account is gone happens then, and not when the
+// deletion found nobody.
+func TestAfterDeleteRunsOnceTheAccountIsGone(t *testing.T) {
+	pool := deleteDB(t)
+	ctx := context.Background()
+	id := mkUser(t, pool)
+	var ran []uuid.UUID
+	svc := NewService(NewRepository(pool)).WithAfterDelete(func(ctx context.Context, u uuid.UUID) error {
+		var left int
+		if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM users WHERE id = $1`, u).Scan(&left); err != nil || left != 0 {
+			t.Errorf("ran with the account still there: %d, %v", left, err)
+		}
+		ran = append(ran, u)
+		return nil
+	})
+	if err := svc.Delete(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Delete(ctx, id); err == nil {
+		t.Error("deleting twice: no error")
+	}
+	if len(ran) != 1 || ran[0] != id {
+		t.Errorf("ran for %v, want once for %v", ran, id)
+	}
+}
