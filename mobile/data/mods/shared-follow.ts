@@ -53,7 +53,7 @@ const HANDS_OVER = 400;
 
 export function follow(d: FollowDoors): Following {
   const now = d.now ?? Date.now;
-  const luck = d.luck ?? Math.random;
+  const luck = d.luck ?? (() => Math.random());
   let kept: Worked | null = null;
   /** What the mod was given to go on from. */
   let stands: Worked = { upto: 0, states: {} };
