@@ -17,8 +17,11 @@ import (
 // ── what goes, and when ─────────────────────────────────────────────────────
 
 const (
-	// How long the files stay of a version that nobody can get any more.
+	// How long the files stay of a version that nobody can get any more. Somebody may
+	// still have it open, or go back to it.
 	oldFiles = 30 * 24 * time.Hour
+	// And of one that was in the gallery, before the releases that can be gone back to.
+	lateFiles = 7 * 24 * time.Hour
 	// What was switched off stays longer: it may have to be looked at, or come back.
 	offFiles = 180 * 24 * time.Hour
 	// How a version ran for a tester. The numbers go back as far.
@@ -49,11 +52,18 @@ func (s *Service) Erase(ctx context.Context, user uuid.UUID) error {
 	if err != nil {
 		return err
 	}
+	testers, err := s.repo.TestersOf(ctx, c.ID)
+	if err != nil {
+		return err
+	}
 	hashes, err := s.dropVersions(ctx, builds)
 	if err != nil {
 		return err
 	}
 	s.folders.forgetAll()
+	for _, t := range testers {
+		s.testOver(t.user, t.id)
+	}
 	_, err = s.files.Forget(ctx, hashes, s.repo.WantedFiles)
 	return err
 }
@@ -153,7 +163,7 @@ func (s *Service) Sweep(ctx context.Context) error {
 		log.Info().Int("files", n).Int64("bytes", bytes).Msg("creators: packages swept")
 	}
 	_, _, shots := s.shots.Sweep(ctx, freshFiles, s.repo.WantedShots)
-	err = errors.Join(err, shots)
+	err = errors.Join(err, shots, s.shots.DropOlder(freshFiles))
 	sessions, listed := s.files.Sessions()
 	if err = errors.Join(err, listed); listed != nil || len(sessions) == 0 {
 		return err
@@ -325,6 +335,7 @@ func (r *Repository) DropOld(ctx context.Context, now time.Time) error {
 		{"feedback", `DELETE FROM creation_feedback WHERE created_at <= $1`, feedbackLast},
 		{"reports", `DELETE FROM creation_reports WHERE closed_at <= $1`, reportsLast},
 		{"saves", `DELETE FROM creation_saves WHERE updated_at <= $1`, savesLast},
+		{"tests that were taken back", `DELETE FROM creation_off WHERE reason = '` + takenBack + `' AND created_at <= $1`, betaLasts},
 	} {
 		if _, err := r.db.Exec(ctx, d.sql, now.Add(-d.older)); err != nil {
 			return missing(err, "old "+d.what)
@@ -338,20 +349,20 @@ func (r *Repository) DropOld(ctx context.Context, now time.Time) error {
 }
 
 // OldVersions are the ones whose files nobody gets any more: what is before the
-// releases that can be gone back to, and what was refused, taken back, passed over
-// or is over for a while.
+// releases that can be gone back to, and what was refused, taken back, passed over,
+// switched off or is over. Each stays for a while, from when that happened.
 func (r *Repository) OldVersions(ctx context.Context, now time.Time) ([]uuid.UUID, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT v.build FROM (
-			SELECT build, state, channel, seal, COALESCE(decided_at, created_at) AS at, expires_at,
+			SELECT build, state, channel, seal, state_at AS at, expires_at,
 			       ROW_NUMBER() OVER (PARTITION BY creation_id, channel = 'public' AND published_at IS NOT NULL ORDER BY published_at DESC, build) AS place
 			FROM creation_versions WHERE kept AND channel <> 'dev'
 		) v
-		WHERE v.state = 'replaced' AND v.channel = 'public' AND v.seal IS NOT NULL AND v.place > $3
+		WHERE v.at < $4 AND v.state = 'replaced' AND v.channel = 'public' AND v.seal IS NOT NULL AND v.place > $3
 		   OR v.at < $1 AND (v.state IN ('refused', 'withdrawn') OR v.state = 'expired' AND v.expires_at < $1
 		                     OR v.state = 'replaced' AND (v.channel = 'beta' OR v.seal IS NULL))
 		   OR v.at < $2 AND v.state = 'off'
-		LIMIT 1000`, now.Add(-oldFiles), now.Add(-offFiles), keptReleases)
+		LIMIT 1000`, now.Add(-oldFiles), now.Add(-offFiles), keptReleases, now.Add(-lateFiles))
 	return collect(rows, err, "old versions", scanID)
 }
 

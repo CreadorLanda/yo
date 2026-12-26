@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/rs/zerolog/log"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/creations"
 )
@@ -102,7 +103,7 @@ func (s *Service) Turn(ctx context.Context, user, id uuid.UUID) (Turn, error) {
 			t.URLClosed = s.base(v.Kind, v.Creation, v.Hash, nil, true)
 		}
 	}
-	s.sessions.publish(id, Event{Name: "seen", Data: map[string]any{"turn": d.Turn}})
+	s.sessions.publish(id, "seen", map[string]any{"turn": d.Turn})
 	return t, nil
 }
 
@@ -152,7 +153,7 @@ func (s *Service) Log(ctx context.Context, user, id uuid.UUID, lines []json.RawM
 		default:
 			continue
 		}
-		s.sessions.publish(id, Event{Name: "log", Data: l})
+		s.sessions.publish(id, "log", l)
 	}
 	return nil
 }
@@ -172,17 +173,17 @@ func printable(text string) string {
 	}, text)
 }
 
-// Follow is what the computer hears of a session, from after one that it heard
-// before. The channel is closed with the session.
-func (s *Service) Follow(ctx context.Context, c Creator, id uuid.UUID, after int64) (<-chan Event, func(), error) {
+// Follow is a computer that begins to listen to a session, from after what it heard
+// before.
+func (s *Service) Follow(ctx context.Context, c Creator, id uuid.UUID, after int64) (*listener, error) {
 	if _, err := s.repo.Session(ctx, c.UserID, id, s.now()); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	events, stop := s.sessions.follow(id, after)
-	if events == nil {
-		return nil, nil, ErrTooMany
+	l := s.sessions.follow(id, after)
+	if l == nil {
+		return nil, ErrTooMany
 	}
-	return events, stop, nil
+	return l, nil
 }
 
 // MayFollow says whether a computer that follows a session still may.
@@ -211,26 +212,37 @@ func (s *Service) CloseSession(ctx context.Context, user, id uuid.UUID) error {
 // Event is one thing that happened in a session.
 type Event struct {
 	ID   int64
-	Name string // "log", "turn", "seen" or "closed"
-	Data any
+	Name string          // "log", "turn", "seen" or "closed"
+	Data json.RawMessage // one line
 }
 
-// sessions carries what a phone says to the computer of the same person. It is
-// in memory only. The last lines wait for a computer that lost its connection.
+// sessions carries what a phone says to the computer of the same person. It is in
+// memory only. The last lines stay for a while, and whoever listens reads them from
+// here: one that lost its connection goes on from where it was, and one that does
+// not keep up costs nothing.
 type sessions struct {
-	mu  sync.Mutex
-	all map[uuid.UUID]*following
+	mu    sync.Mutex
+	all   map[uuid.UUID]*following
+	bytes int
 }
 
 type following struct {
-	last int64
-	kept []Event
-	ears map[chan Event]struct{}
+	last  int64
+	kept  []Event
+	bytes int
+	// news is closed when there is something new, and another takes its place.
+	news chan struct{}
+	over bool
+	ears int
 	at   time.Time
 }
 
 const (
 	keptEvents = 400
+	// keptBytes is how long they may be together, and mostBytes the ones of all
+	// sessions. Past that, what nobody listens to is forgotten.
+	keptBytes = 512 << 10
+	mostBytes = 64 << 20
 	// mostEars is how many may follow one session: a computer, and the ones that it
 	// left behind when its line fell.
 	mostEars = 8
@@ -241,68 +253,101 @@ func newSessions() *sessions { return &sessions{all: map[uuid.UUID]*following{}}
 func (s *sessions) of(id uuid.UUID) *following {
 	f := s.all[id]
 	if f == nil {
-		f = &following{ears: map[chan Event]struct{}{}}
+		// The numbers begin at the time, so that a server that began again goes on
+		// from a higher one than anybody heard.
+		f = &following{last: time.Now().UnixMilli(), news: make(chan struct{})}
 		s.all[id] = f
 	}
 	f.at = time.Now()
 	return f
 }
 
-func (s *sessions) publish(id uuid.UUID, e Event) {
+func (s *sessions) forget(id uuid.UUID) {
+	if f := s.all[id]; f != nil {
+		s.bytes -= f.bytes
+		delete(s.all, id)
+	}
+}
+
+func (s *sessions) publish(id uuid.UUID, name string, data any) {
+	line, err := json.Marshal(data)
+	if err != nil {
+		log.Warn().Err(err).Str("event", name).Msg("creators: a computer was not told")
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	f := s.of(id)
 	f.last++
-	e.ID = f.last
-	if f.kept = append(f.kept, e); len(f.kept) > keptEvents {
-		f.kept = append([]Event(nil), f.kept[len(f.kept)-keptEvents:]...)
+	f.kept = append(f.kept, Event{ID: f.last, Name: name, Data: line})
+	added, cut := len(line), 0
+	for ; len(f.kept)-cut > keptEvents || f.bytes+added > keptBytes; cut++ {
+		added -= len(f.kept[cut].Data)
 	}
-	for ear := range f.ears {
-		select {
-		case ear <- e:
-		default:
-			// It does not keep up. It comes back and asks for what it missed.
-			delete(f.ears, ear)
-			close(ear)
+	if cut > 0 {
+		f.kept = append([]Event(nil), f.kept[cut:]...)
+	}
+	f.bytes, s.bytes = f.bytes+added, s.bytes+added
+	if s.bytes > mostBytes {
+		for other, o := range s.all {
+			if o.ears == 0 && o != f {
+				s.forget(other)
+			}
 		}
 	}
+	close(f.news)
+	f.news = make(chan struct{})
+}
+
+// listener reads a session from where it is.
+type listener struct {
+	from  *sessions
+	of    *following
+	after int64
 }
 
 // follow answers nothing when there are too many already.
-func (s *sessions) follow(id uuid.UUID, after int64) (<-chan Event, func()) {
+func (s *sessions) follow(id uuid.UUID, after int64) *listener {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	f := s.of(id)
-	if len(f.ears) >= mostEars {
-		return nil, nil
+	if f.ears >= mostEars {
+		return nil
 	}
-	ear := make(chan Event, keptEvents+64)
-	for _, e := range f.kept {
-		if e.ID > after {
-			ear <- e
+	f.ears++
+	return &listener{s, f, after}
+}
+
+// next is what came since the last time. When there is nothing, news is closed as
+// soon as there is. It is over when the session is, and then this is the last of it.
+func (l *listener) next() (events []Event, news <-chan struct{}, over bool) {
+	l.from.mu.Lock()
+	defer l.from.mu.Unlock()
+	for i, e := range l.of.kept {
+		if e.ID > l.after {
+			events = slices.Clone(l.of.kept[i:])
+			l.after = l.of.last
+			break
 		}
 	}
-	f.ears[ear] = struct{}{}
-	return ear, func() {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		if _, ok := f.ears[ear]; ok {
-			delete(f.ears, ear)
-			close(ear)
-		}
-	}
+	return events, l.of.news, l.of.over
+}
+
+func (l *listener) stop() {
+	l.from.mu.Lock()
+	defer l.from.mu.Unlock()
+	l.of.ears--
 }
 
 func (s *sessions) close(id uuid.UUID) {
-	s.publish(id, Event{Name: "closed", Data: map[string]any{}})
+	s.publish(id, "closed", map[string]any{})
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if f := s.all[id]; f != nil {
-		for ear := range f.ears {
-			delete(f.ears, ear)
-			close(ear)
-		}
-		delete(s.all, id)
+		f.over = true
+		close(f.news)
+		f.news = make(chan struct{})
+		s.forget(id)
 	}
 }
 
@@ -311,8 +356,8 @@ func (s *sessions) forgetOld() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for id, f := range s.all {
-		if len(f.ears) == 0 && time.Since(f.at) > sessionLasts {
-			delete(s.all, id)
+		if f.ears == 0 && time.Since(f.at) > sessionLasts {
+			s.forget(id)
 		}
 	}
 }

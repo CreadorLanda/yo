@@ -1,7 +1,7 @@
 /** What a mod keeps on this phone: up to 1 MB, sealed with the rest of the app, and gone when the mod is removed. */
 import { log, tell } from './runtime/app';
 import { here } from './runtime/here';
-import { useState, type Setter } from './runtime/tree';
+import { useMemo, useOutside, type Setter } from './runtime/tree';
 
 const MOST = 1 << 20;
 let warned = false;
@@ -12,7 +12,17 @@ function may(): boolean {
   return false;
 }
 
-const ears = new Map<string, Set<(v: unknown) => void>>();
+const ears = new Set<() => void>();
+/** How many times each one changed. */
+const turns = new Map<string, number>();
+const changed = (key: string): void => {
+  turns.set(key, (turns.get(key) ?? 0) + 1);
+  for (const f of ears) f();
+};
+const listen = (f: () => void): (() => void) => {
+  ears.add(f);
+  return () => void ears.delete(f);
+};
 
 export const storage = {
   /** What was kept, or `other`. */
@@ -28,14 +38,14 @@ export const storage = {
     if (JSON.stringify(next).length > MOST) throw new RangeError('A mod keeps up to 1 MB, and this does not fit any more.');
     here.kept = next;
     if (may()) tell('keep', key, next[key]);
-    ears.get(key)?.forEach((f) => f(next[key]));
+    changed(key);
   },
   remove(key: string): void {
     if (!(key in here.kept)) return;
     const { [key]: _gone, ...rest } = here.kept;
     here.kept = rest;
     if (may()) tell('keep', key, null);
-    ears.get(key)?.forEach((f) => f(undefined));
+    changed(key);
   },
   keys: (): string[] => Object.keys(here.kept),
   clear(): void {
@@ -43,13 +53,10 @@ export const storage = {
   },
 };
 
-/** Like `useState`, and it is still there the next time. */
+/** Like `useState`, and it is still there the next time. Every component that uses the same key shows the same. */
 export function useStored<T>(key: string, initial: T): [T, Setter<T>] {
-  const [value, show] = useState<T>(() => storage.get(key, initial));
-  const set: Setter<T> = (next) => {
-    const v = typeof next === 'function' ? (next as (was: T) => T)(storage.get(key, initial)) : next;
-    storage.set(key, v);
-    show(v);
-  };
+  const turn = useOutside(listen, () => turns.get(key) ?? 0);
+  const value = useMemo(() => storage.get(key, initial), [key, turn]);
+  const set: Setter<T> = (next) => storage.set(key, typeof next === 'function' ? (next as (was: T) => T)(storage.get(key, initial)) : next);
   return [value, set];
 }

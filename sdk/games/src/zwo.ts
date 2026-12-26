@@ -2,7 +2,8 @@ import { dress, mix } from './colors';
 import { hearing } from './ears';
 import { carried, hint, json, missing, now } from './hint';
 import { lineTo, type StandIn, type ToGame } from './line';
-import { roomOf, type Here } from './room';
+import type { Op } from './ops';
+import type { Here } from './room';
 import type { Can, Card, Get, Insets, Room, Score, Theme, Zwo } from './types';
 
 /** How long, in ms. */
@@ -35,7 +36,14 @@ const NEEDS: { [it in Can]: [ask: string, permission: string] } = {
 };
 const KEY = /^[a-z][\w.-]{0,39}$/i;
 
-export function createZwo(alone: () => Promise<{ standIn: StandIn }>): Zwo {
+/** Makes the room out of what the app says of it. An engine keeps it on its own side, in its own language (engine.ts). */
+export type RoomOf = (
+  here: Here,
+  post: (ops: Op[]) => void,
+  go: () => void,
+) => { room: Room; over: () => boolean; hear: (events: unknown[][]) => void };
+
+export function createZwo(alone: () => Promise<{ standIn: StandIn }>, roomOf: RoomOf): Zwo {
   const ears = hearing();
   let paused = false;
   let colours: { from: string; theme: Theme } | undefined;
@@ -87,7 +95,7 @@ export function createZwo(alone: () => Promise<{ standIn: StandIn }>): Zwo {
 
   // ---- the room
 
-  let table: ReturnType<typeof roomOf> | undefined;
+  let table: ReturnType<RoomOf> | undefined;
   let joining: Promise<Room | null> | null = null;
   let arriving: ((room: Room | null) => void) | null = null;
   const inRoom = (events: unknown[][]) => {

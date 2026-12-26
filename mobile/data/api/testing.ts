@@ -1,3 +1,5 @@
+import type { RunReport } from '@/data/creations/run-report';
+
 import { api } from './client';
 
 /** What somebody was invited to test (docs/tech/creators.md, section 4.7). Read by data/creations/testing-model.ts. */
@@ -13,12 +15,4 @@ export const acceptInvite = (code: string) => api.post<void>(`/api/testing/invit
 
 export const sendFeedback = (id: string, form: FormData) => api.upload<void>(`${at(id)}/feedback`, form);
 
-export type RunReport = {
-  build: string;
-  device: { model: string; os: string; app: string };
-  opened: number;
-  seconds: number;
-  fps?: number;
-  errors: { message: string; stack: string; count: number }[];
-};
 export const sendRun = (id: string, report: RunReport) => api.post<void>(`${at(id)}/reports`, report);

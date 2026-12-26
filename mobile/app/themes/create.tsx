@@ -3,7 +3,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
@@ -88,7 +88,9 @@ export default function ThemeCreatorScreen() {
 
   const source = useMemo(() => {
     const id = params.edit || params.fork;
-    return id ? getPackById(String(id)) : undefined;
+    const pack = id ? getPackById(String(id)) : undefined;
+    // What somebody else published is used as it is.
+    return pack?.gallery ? undefined : pack;
   }, [params.edit, params.fork]);
 
   const editingOwned = !!(params.edit && source?.isOwned);
@@ -220,7 +222,7 @@ export default function ThemeCreatorScreen() {
     setChat((p) => ({ ...p, wallpaperImage: '' }));
   };
 
-  const save = () => {
+  const save = (publishes = false) => {
     if (!cssValidation.valid) {
       appAlert(t('themes.css_lead'), cssValidation.errors.map((error) => `L${error.line}: ${error.message}`).join('\n'));
       return;
@@ -242,7 +244,7 @@ export default function ThemeCreatorScreen() {
       }
     }
 
-    createThemePack({
+    const made = createThemePack({
       name,
       description,
       category,
@@ -262,11 +264,12 @@ export default function ThemeCreatorScreen() {
       },
       layout,
       icons,
-      customCss,
+      // The example that the page begins with is there to be read. Saved, its colours would win over the ones that were chosen.
+      customCss: customCss === CSS_THEME_TEMPLATE ? '' : customCss,
       editId,
       forkFromId: editId ? undefined : forkFromId,
     });
-    router.replace('/themes');
+    router.replace(publishes ? ({ pathname: '/themes/publish', params: { id: made.id } } as unknown as Href) : '/themes');
   };
 
   const tabs: { id: EditorTab; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
@@ -301,7 +304,7 @@ export default function ThemeCreatorScreen() {
           </Text>
         </View>
         <Pressable
-          onPress={save}
+          onPress={() => save()}
           disabled={!canSave}
           style={[
             styles.saveBtn,
@@ -994,7 +997,7 @@ export default function ThemeCreatorScreen() {
         ) : null}
 
         <Pressable
-          onPress={save}
+          onPress={() => save()}
           style={[
             styles.bottomCta,
             { backgroundColor: canSave ? colors.primary : colors.surfaceMuted },
@@ -1004,6 +1007,10 @@ export default function ThemeCreatorScreen() {
           <Text style={[styles.bottomCtaText, { color: canSave ? colors.onPrimary : colors.textMuted }]}>
             {t('themes.save_apply')}
           </Text>
+        </Pressable>
+        <Pressable onPress={() => save(true)} disabled={!canSave} style={[styles.bottomCta, styles.publish, { borderColor: colors.border }]} accessibilityRole="button">
+          <Ionicons name="storefront-outline" size={18} color={canSave ? colors.text : colors.textMuted} />
+          <Text style={[styles.bottomCtaText, { color: canSave ? colors.text : colors.textMuted }]}>{t('themes.save_publish')}</Text>
         </Pressable>
       </KeyboardAwareScrollView>
     </SafeAreaView>
@@ -1435,5 +1442,6 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     paddingHorizontal: Spacing.lg,
   },
+  publish: { borderWidth: 1, marginTop: Spacing.sm },
   bottomCtaText: { ...Typography.bodyStrong, fontSize: 16 },
 });

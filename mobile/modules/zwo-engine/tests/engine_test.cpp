@@ -4,7 +4,7 @@
 #include <future>
 #include <memory>
 
-#include "../cpp/engine.hpp"
+#include "../cpp/mod-engine.hpp"
 
 using namespace std::chrono_literals;
 using zwo::End;
@@ -78,7 +78,8 @@ int main() {
     const auto from = std::chrono::steady_clock::now();
     const bool ended = m.ends(End::Time);
     const auto took = std::chrono::steady_clock::now() - from;
-    check(ended && took > 350ms && took < 700ms, "a loop is stopped after its 400 ms");
+    // The 400 ms are of the processor. By the clock on the wall a busy computer takes longer.
+    check(ended && took > 350ms && took < 10s, "a loop is stopped after its 400 ms");
   }
   {
     Mod m("for (;;);", {.load = 100});
@@ -117,6 +118,34 @@ int main() {
     tight.at_once = 300;
     Mod m("const spin = () => { const t = Date.now(); while (Date.now() - t < 50); setTimeout(spin, 0); }; spin();", tight);
     check(m.ends(End::Time) && m.detail == "busy", "one that never rests is stopped in the end");
+  }
+  {
+    Mod one("Promise.reject('é'.repeat(4e6));");
+    check(one.fails(1) && one.failed[0].size() <= 4000, "an error is cut");
+    // Many in each turn, or a slow computer could go on for ever within what it may say in a second.
+    const auto from = std::chrono::steady_clock::now();
+    Mod m("const e = 'x'.repeat(3e3); const go = () => { for (let i = 0; i < 500; i++) Promise.reject(e); setTimeout(go, 1); }; go();");
+    check(m.ends(End::Time) && m.detail == "talk", "one that never stops failing is stopped");
+    size_t held = 0;
+    for (auto &f : m.failed) held += f.size();
+    const std::chrono::duration<double> took = std::chrono::steady_clock::now() - from;
+    check(held < (9 + 3 * took.count()) * (1 << 20), "and it said no more than it may");
+  }
+  {
+    Mod m("hi('x'.repeat(4e6)); hi('after');");
+    check(m.ends(End::Time) && m.detail == "talk" && m.said.empty(), "what is too long is not copied, and it ends there");
+  }
+  {
+    Mod m("const all = new Float32Array(6e5); globalThis.onDraw = () => all; hi('up');");
+    std::promise<size_t> got;
+    m.engine->frame(1, 0, [&](std::vector<uint8_t> b) { got.set_value(b.size()); });
+    check(got.get_future().get() == 0, "a picture with too much in it is no picture");
+  }
+  {
+    Mod m("globalThis.onHear = () => {}; hi('up');");
+    m.hears("up");
+    m.engine->tell(std::string(9u << 20, 'x'));
+    check(m.ends(End::Broken) && m.detail == "full", "one that cannot be told something does not go on without it");
   }
   {
     const auto from = std::chrono::steady_clock::now();

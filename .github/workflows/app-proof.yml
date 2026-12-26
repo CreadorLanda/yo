@@ -40,6 +40,8 @@ env:
   EXCLUDE_DEV_CLIENT: '1'
   EXPO_NO_TELEMETRY: '1'
   MAESTRO_CLI_NO_ANALYTICS: '1'
+  # The first one on a Mac builds what drives the simulator.
+  MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000'
 
 jobs:
   android-build:
@@ -92,7 +94,7 @@ jobs:
   android:
     needs: android-build
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     services:
       postgres:
         image: postgres:16
@@ -113,9 +115,12 @@ jobs:
         with: { node-version: '22' }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: latest }
       - uses: actions/download-artifact@v4
         with: { name: app-android, path: apk }
       - run: node mobile/e2e/keys.mjs >> "$GITHUB_ENV"
+      - run: mobile/e2e/computer.sh
       - run: mobile/e2e/server.sh
       - name: Maestro
         run: |
@@ -131,6 +136,7 @@ jobs:
           api-level: 33
           target: default
           arch: x86_64
+          profile: pixel_6
           cores: 4
           ram-size: 6144M
           disk-size: 8G
@@ -175,6 +181,8 @@ jobs:
           bunx expo prebuild --platform ios --no-install
       - working-directory: mobile/ios
         run: pod install
+      # Signed by nobody in particular: without the entitlements that a signature carries, the keychain of a
+      # simulator refuses the app, and nobody can sign in.
       - name: Build
         working-directory: mobile/ios
         run: |
@@ -182,7 +190,8 @@ jobs:
           name=$(basename *.xcworkspace .xcworkspace)
           xcodebuild -workspace "$name.xcworkspace" -scheme "$name" -configuration Release -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
-            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build 2>&1 | tee "$RUNNER_TEMP/xcodebuild.log" | grep -E '^(▸|\*\*)|error[: ]|fatal' | tail -n 300
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- AD_HOC_CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO \
+            DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= AppIdentifierPrefix=YVNU4SKRUT. COMPILER_INDEX_STORE_ENABLE=NO build 2>&1 | tee "$RUNNER_TEMP/xcodebuild.log" | grep -E '^(▸|\*\*)|error[: ]|fatal' | tail -n 300
       - if: failure()
         run: |
           grep -nE 'error[: ]|fatal|FAILED' "$RUNNER_TEMP/xcodebuild.log" | head -80
@@ -193,6 +202,7 @@ jobs:
           echo "$(brew --prefix postgresql@16)/bin" >> "$GITHUB_PATH"
           brew services start postgresql@16 && brew services start redis
           for _ in $(seq 30); do "$(brew --prefix postgresql@16)/bin/createdb" zwo && break; sleep 1; done
+      - run: mobile/e2e/computer.sh
       - run: mobile/e2e/server.sh
       - name: Maestro
         run: |

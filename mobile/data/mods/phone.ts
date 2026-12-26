@@ -3,8 +3,11 @@ import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import { router } from 'expo-router';
+import { fetch } from 'expo/fetch';
 
 import { appAlert } from '@/data/dialog-store';
+import type { Answered, Asked } from '@/data/mods/host';
+import { askNet, type Get } from '@/data/mods/net';
 import { askRecording } from '@/data/mods/recording';
 import { showToast } from '@/data/toast-store';
 import { t } from '@/i18n';
@@ -87,5 +90,7 @@ export async function place(): Promise<{ latitude: number; longitude: number; ac
   const { coords } = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
   return { latitude: coords.latitude, longitude: coords.longitude, accuracy: Math.round(coords.accuracy ?? 0) };
 }
+
+export const net = (request: Asked, hosts: readonly string[]): Promise<Answered> => askNet(request, hosts, fetch as unknown as Get);
 
 export const openPage = (key: number): void => router.push(`/mods/page?key=${key}` as never);

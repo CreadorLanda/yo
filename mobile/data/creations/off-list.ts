@@ -60,13 +60,29 @@ export async function refreshOffList({ now = false } = {}): Promise<void> {
   if (!now && Date.now() - asked < EVERY_MS) return;
   asked = Date.now();
   try {
-    const signed = readList(await getOffList());
-    const next = signed ? openOffList(signed, await creationKeys()) : null;
-    if (!next) throw new Error('not a list we signed');
-    if (take(next)) writeNote(OFF_NOTE, signed);
+    if (!(await learn(await getOffList()))) throw new Error('not a list we signed');
   } catch {
     asked = Date.now() - EVERY_MS + AGAIN_MS;
   }
+}
+
+/** Takes a list if one of our keys signed it, and says whether it did. */
+async function learn(raw: unknown): Promise<boolean> {
+  const signed = readList(raw);
+  const next = signed ? openOffList(signed, await creationKeys()) : null;
+  if (next && take(next)) writeNote(OFF_NOTE, signed);
+  return next !== null;
+}
+
+/** Not every phone at the same moment. */
+const SPREAD_MS = 60_000;
+
+/** Something was switched off while the app is open. The socket brings the list, or only says that there is a new one. */
+export function handleCreationsEvent(type: unknown, payload: unknown): boolean {
+  if (type !== 'creations.revoked') return false;
+  if (readList(payload)) void learn(payload).catch(() => {});
+  else setTimeout(() => void refreshOffList({ now: true }), Math.random() * SPREAD_MS);
+  return true;
 }
 
 export const offList = (): OffList | null => list;

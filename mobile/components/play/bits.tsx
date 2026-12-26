@@ -5,6 +5,7 @@ import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTable } from '@/components/play/table-theme';
+import { Fade } from '@/components/ui/fade';
 import { ScrollView, SheetModal } from '@/components/ui/sheet';
 import { SheetEdge } from '@/components/ui/sheet-edge';
 import { Text } from '@/components/ui/text';
@@ -94,20 +95,26 @@ export function TableButton({
 export function PlaySheet({
   visible,
   onClose,
+  onGone,
   title,
   note,
+  foot,
   children,
 }: {
   visible: boolean;
   onClose: () => void;
+  /** It has left the screen, and another may come up. */
+  onGone?: () => void;
   title?: string;
   /** A line under the title. */
   note?: string;
+  /** What stays in reach at the bottom while the rest is scrolled: what there is to do. */
+  foot?: ReactNode;
   children: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
   return (
-    <SheetModal visible={visible} onRequestClose={onClose}>
+    <SheetModal visible={visible} onRequestClose={onClose} onGone={onGone}>
       <KeyboardAvoidingView behavior="padding" style={styles.modal}>
         <Pressable
           style={StyleSheet.absoluteFill}
@@ -115,7 +122,7 @@ export function PlaySheet({
           accessibilityRole="button"
           accessibilityLabel={t('common.close')}
         />
-        <SheetBody title={title} note={note} bottom={insets.bottom}>
+        <SheetBody title={title} note={note} foot={foot} bottom={insets.bottom}>
           {children}
         </SheetBody>
       </KeyboardAvoidingView>
@@ -123,7 +130,7 @@ export function PlaySheet({
   );
 }
 
-function SheetBody({ title, note, bottom, children }: { title?: string; note?: string; bottom: number; children: ReactNode }) {
+function SheetBody({ title, note, foot, bottom, children }: { title?: string; note?: string; foot?: ReactNode; bottom: number; children: ReactNode }) {
   const c = useTable();
   return (
     <View style={[styles.sheet, { backgroundColor: c.sheet }]}>
@@ -138,10 +145,18 @@ function SheetBody({ title, note, bottom, children }: { title?: string; note?: s
       <ScrollView
         bounces={false}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingHorizontal: Spacing.xl, paddingBottom: bottom + Spacing.xl }}
+        style={foot ? styles.shrinks : null}
+        contentContainerStyle={{ paddingHorizontal: Spacing.xl, paddingBottom: foot ? Spacing.md : bottom + Spacing.xl }}
       >
         {children}
       </ScrollView>
+      {foot ? (
+        <View style={[styles.foot, { paddingBottom: bottom + Spacing.lg }]}>
+          {/* What goes under it goes softly, and shows that there is more. */}
+          <Fade color={c.sheet} style={styles.under} />
+          {foot}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -172,6 +187,9 @@ const styles = StyleSheet.create({
   },
   grabber: { width: 36, height: 4, borderRadius: Radii.pill, alignSelf: 'center', marginTop: Spacing.md, marginBottom: Spacing.lg },
   sheetTitle: { ...Typography.h2, paddingHorizontal: Spacing.xl, marginBottom: Spacing.lg },
+  shrinks: { flexGrow: 0, flexShrink: 1 },
+  foot: { paddingHorizontal: Spacing.xl, paddingTop: Spacing.sm, gap: Spacing.sm },
+  under: { position: 'absolute', left: 0, right: 0, top: -30, height: 31 },
   noted: { marginBottom: Spacing.xs },
   note: { ...Typography.caption, paddingHorizontal: Spacing.xl, marginBottom: Spacing.lg },
 });

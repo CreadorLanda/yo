@@ -1,4 +1,4 @@
-import { isPath, isRaw, readWords, type Raw, type Words } from '@/data/creations/model';
+import { isPath, isRaw, readLine, readWords, type Raw, type Words } from '@/data/creations/model';
 import { readHosts, readPermissions, type Permission } from '@/data/creations/permissions';
 import type { Seal } from '@/data/creations/seal';
 import { oneLine } from '@/data/plain-words';
@@ -54,13 +54,7 @@ const MODULES_MOST = 20;
 
 const whole = (v: unknown, least: number, most: number, otherwise: number) => (typeof v === 'number' && Number.isInteger(v) && v >= least && v <= most ? v : otherwise);
 
-export function readLine(raw: unknown): Line | undefined {
-  if (!Array.isArray(raw) || raw.length < 2 || raw.length > 64) return undefined;
-  const line = raw.map((at) => (Array.isArray(at) && at.length === 2 && at.every((v) => typeof v === 'number' && Number.isFinite(v)) ? ([at[0], at[1]].map((v) => Math.min(1000, Math.max(0, Math.round(v)))) as [number, number]) : null));
-  return line.every((at) => at !== null) ? line : undefined;
-}
-
-function readBoards(raw: unknown): Board[] {
+export function readBoards(raw: unknown): Board[] {
   if (!Array.isArray(raw)) return [];
   return raw.slice(0, BOARDS_MOST).flatMap((b) => {
     const name = isRaw(b) ? readWords(b.name, 40) : null;

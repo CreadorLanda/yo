@@ -113,7 +113,7 @@ var Permissions = []Permission{
 	{"storage.local", []Kind{Mod}, Text{"Guardar dados seus neste telemóvel", "Keep data of its own on this phone"}},
 	{"share", []Kind{Game}, Text{"Propor um cartão para a conversa. És tu que o envias", "Suggest a card for the chat. You are the one who sends it"}},
 	{"rooms", []Kind{Game}, Text{"Jogar com outras pessoas", "Play with other people"}},
-	{"leaderboard", []Kind{Game}, Text{"Enviar os teus resultados para o quadro do grupo", "Send your results to the board of the group"}},
+	{"leaderboard", []Kind{Game}, Text{"Pôr os teus resultados nos quadros do jogo", "Put your results on the boards of the game"}},
 	{Network, []Kind{Game, Mod}, Text{"Falar com os sites que declara", "Talk to the sites it names"}},
 	{"chat.context", []Kind{Mod}, Text{"Saber o nome da conversa aberta e de quem está nela", "Know the name of the open chat and of who is in it"}},
 	{"message.send", []Kind{Mod}, Text{"Enviar mensagens na conversa aberta, com o nome do mod à vista", "Send messages to the open chat, with the name of the mod on them"}},

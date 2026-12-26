@@ -868,17 +868,15 @@ export function updateOwnedTheme(
   emit();
 }
 
-export function publishThemeToMarketplace(id: string): boolean {
+/** It went to the gallery as it is now (data/creations/publish-theme.ts). Changed after that, it can go again. */
+export function markThemePublished(id: string): void {
   const p = catalog.find((c) => c.id === id);
-  if (!p || !p.isOwned) return false;
-  if (!serializeThemeDesign(p).ok) return false;
-  p.downloads = Math.max(p.downloads, 1);
+  if (!p?.isOwned) return;
   p.isPublished = true;
   p.formatVersion = 1;
   catalog = [...catalog];
   persistPack(p);
   emit();
-  return true;
 }
 
 /** Export an owned pack without applying or mutating it. */

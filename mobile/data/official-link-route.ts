@@ -28,6 +28,13 @@ export function officialLinkRoute(link: OfficialLink | null): string | null {
   if (link.type === 'live') return `/live-link/${id}`;
   if (link.type === 'post') return `/post/${id}`;
   if (link.type === 'story') return `/story/${id}`;
+  // What people make. A code runs nothing by itself: each of these screens says
+  // first what it is, and whose, and waits for a yes.
+  if (link.type === 'creation') return `/gallery/${id}`;
+  if (link.type === 'maker') return `/gallery/by/${id}`;
+  if (link.type === 'computer') return `/developer/login/${id}`;
+  if (link.type === 'session') return `/developer/preview/${id}`;
+  if (link.type === 'trial') return `/testing/invite/${id}`;
   return null;
 }
 

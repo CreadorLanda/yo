@@ -63,10 +63,12 @@ export const onUpdated = (listener: (it: Installed) => void): (() => void) => {
   return () => void heard.delete(listener);
 };
 
+export const tellUpdated = (it: Installed): void => heard.forEach((l) => l(it));
+
 function take(id: string, allowed: readonly Permission[]): Installed | undefined {
   tellStopped(id);
   const now = changeInstalled(id, (it) => moved(it, allowed, Date.now()));
-  if (now) heard.forEach((l) => l(now));
+  if (now) tellUpdated(now);
   return now;
 }
 
@@ -86,8 +88,9 @@ export async function acceptMore(id: string): Promise<boolean> {
   return true;
 }
 
-async function look(it: Installed): Promise<void> {
-  if (it.channel === 'dev') return;
+/** `asked`: whoever has it open wants to know where it is now. */
+async function look(it: Installed, asked = false): Promise<void> {
+  if (it.over) return;
   const raw = await (it.channel === 'beta' ? getTesting(it.id) : getCreation(it.id));
   const c = readCreation(raw, getBaseUrl());
   if (!c) return;
@@ -99,7 +102,7 @@ async function look(it: Installed): Promise<void> {
   if (!now) return;
   if (version.build === now.build) {
     // The rules of the page changed, and with them its address. The files are the same.
-    if (free(it.id) && (version.url !== now.url || version.closed !== now.closed || now.next)) changeInstalled(it.id, ({ next: _next, closed: _closed, ...same }) => ({ ...same, url: version.url, ...(version.closed ? { closed: version.closed } : {}) }));
+    if ((asked || free(it.id)) && (version.url !== now.url || version.closed !== now.closed || now.next)) changeInstalled(it.id, ({ next: _next, closed: _closed, ...same }) => ({ ...same, url: version.url, ...(version.closed ? { closed: version.closed } : {}) }));
     return;
   }
   if (now.next?.build !== version.build || !now.next.ready) await bring(it.id, version, c.news);
@@ -134,5 +137,5 @@ export function lookForUpdates(): Promise<void> {
 
 export async function lookForUpdate(id: string): Promise<void> {
   const it = installed(id);
-  if (it) await look(it);
+  if (it) await look(it, true);
 }

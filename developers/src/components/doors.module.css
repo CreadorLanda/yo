@@ -1,0 +1,71 @@
+.doors {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+  gap: 1rem;
+  margin: 2rem 0;
+}
+.door {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 1.4rem 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  transition: border-color 0.12s;
+}
+.door:hover {
+  border-color: color-mix(in srgb, var(--ifm-color-primary) 50%, var(--line));
+}
+.name {
+  margin: 0 0 0.35rem;
+  font-size: 1.3rem;
+}
+.name a {
+  color: var(--ink);
+  text-decoration: none;
+}
+/* The whole card is the link, and the small ones inside it are over it. */
+.name a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 20px;
+}
+.name a:focus-visible {
+  outline: none;
+}
+.name a:focus-visible::after {
+  outline: 2px solid var(--ifm-color-primary);
+  outline-offset: 2px;
+}
+.about {
+  margin: 0;
+  color: var(--soft);
+}
+.more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 1.1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.more li {
+  margin: 0;
+}
+.more a {
+  position: relative;
+  display: block;
+  padding: 0.22rem 0.75rem;
+  border-radius: 999px;
+  background: var(--muted);
+  color: var(--ink);
+  font-size: 0.9rem;
+  font-weight: 550;
+  text-decoration: none;
+}
+.more a:hover {
+  background: var(--tint);
+  color: var(--ifm-color-primary);
+}

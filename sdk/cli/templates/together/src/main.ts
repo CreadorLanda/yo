@@ -172,6 +172,8 @@ function play(here: Room, dt: number) {
   if (!ask.hidden && ask.textContent !== say.invite) offer(say.invite, () => void zwo.invite());
   tick(left);
   draw({ all, around, hot: round.won === undefined ? hot.id : '', heat: Math.max(0, 1 - left / 9000), me: me.id, stick });
+  // There is a picture, and the app can take its cover away. Only the first time counts.
+  zwo.painted();
 }
 function tell(words: string) {
   if (words !== shown) news.textContent = shown = words;

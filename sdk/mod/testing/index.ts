@@ -11,7 +11,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 
-import { startMod, type Entry, type Mod, type Person as Known, type Placed, type View } from '@/data/mods/host';
+import { NOT_SHARED, startMod, type Entry, type Mod, type Person as Known, type Placed, type View } from '@/data/mods/host';
 import { wordsOf, type ModNode } from '@/data/mods/nodes';
 import { pictureSize } from '@/data/mods/picture-size';
 import { RUNTIME } from '@/data/mods/gen/runtime';
@@ -72,10 +72,18 @@ export const group: MakeGroup = async (entry, people = ['Yara', 'Kiala', 'Nzinga
   // What a press changes is there for the next line of the test.
   const clock = { ...testClock(Date.now()), drawsEvery: 0 };
   const waiting: { chat: string; entry: Placed }[] = [];
+  /** What each message is known by, the same on every phone, and when it was sent. */
+  const posted = new Map<Sent, { id: string; at: number }>();
+  const markOf = (m: Sent) => {
+    let mark = posted.get(m);
+    if (!mark) posted.set(m, (mark = { id: `message-${posted.size + 1}`, at: clock.now() }));
+    return mark;
+  };
+  const arriving: Sent[] = [];
   let calls = 0;
   const known = people.map((name): Known => ({ id: idOf(name), name, isMe: false }));
 
-  const phones = known.map((me): { mod: Mod; phone: Phone; arrive: () => boolean } => {
+  const phones = known.map((me): { mod: Mod; phone: Phone; arrive: () => boolean; hear: (m: Sent) => void } => {
     const [sent, did, logs]: [Sent[], Did[], string[]] = [[], [], []];
     const kept: Record<string, unknown> = { ...options.kept };
     let opened: number | null = null;
@@ -85,7 +93,7 @@ export const group: MakeGroup = async (entry, people = ['Yara', 'Kiala', 'Nzinga
       let it = pages.get(key);
       if (!it) {
         const view = open();
-        const page = pageOf(view, logs);
+        const page = pageOf(view, logs, (id) => known.find((p) => p.id === id)?.name);
         pages.set(key, (it = { view, page: { ...page, close: () => (page.close(), void pages.delete(key)) } }));
       }
       return it.page;
@@ -109,13 +117,18 @@ export const group: MakeGroup = async (entry, people = ['Yara', 'Kiala', 'Nzinga
     const seen = may('chat.context') ? known : known.filter((p) => p === me);
     const chat = { id: 'chat', kind: people.length > 2 ? ('group' as const) : ('direct' as const), name: may('chat.context') ? 'Chat' : null, members: seen.map((p) => ({ ...p, isMe: p === me })), canSend: true };
     const mod = startMod(
-      { id: 'test.mod', release: '1.0.0', name: project.name, source, files: project.files, kept: { ...kept } },
+      { id: 'test.mod', release: '1.0.0', name: project.name, source, files: project.files, permissions: project.permissions, kept: { ...kept } },
       RUNTIME,
       { me: { ...me, name: may('profile.basic') ? me.name : '', isMe: true }, look: { dark: options.dark ?? false, colors: COLORS, lang: options.lang ?? 'en', calm: false, letters: 1 }, grants: project.permissions.filter(may), chat },
       {
         start: (script, ears) => inline(engine, script, ears, clock),
         may: async (p) => may(p),
-        send: async (_chat, m) => void sent.push({ ...m, from: me.name }),
+        async send(_chat, m) {
+          const it = { ...m, from: me.name };
+          markOf(it);
+          sent.push(it);
+          arriving.push(it);
+        },
         open(_kind, page) {
           opened = page;
           once(`page ${page}`, () => mod.open({ page }));
@@ -139,7 +152,11 @@ export const group: MakeGroup = async (entry, people = ['Yara', 'Kiala', 'Nzinga
         photo: async () => ({ src: 'kept:photo', width: 1200, height: 1600 }),
         record: async (seconds) => ({ src: 'kept:sound', seconds }),
         place: async () => ({ latitude: -8.8147, longitude: 13.2302, accuracy: 20 }),
-        sharedAdd: (c, e: Entry) => void waiting.push({ chat: c, entry: { ...e, seq: 0, at: 0, by: me.id } }),
+        sharedAdd(c, e: Entry) {
+          if (may('message.send')) return void waiting.push({ chat: c, entry: { ...e, seq: 0, at: 0, by: me.id } });
+          if (!project.permissions.includes('message.send') && !logs.includes(`warn: ${NOT_SHARED}`)) logs.push(`warn: ${NOT_SHARED}`);
+          mod.sharedLost(c, e.k);
+        },
         sharedKeep: () => {},
         log: (level, text) => void logs.push(`${level}: ${text}`),
       },
@@ -149,6 +166,12 @@ export const group: MakeGroup = async (entry, people = ['Yara', 'Kiala', 'Nzinga
       const got = typeof it === 'number' ? list[it]?.id : list.find((x) => x.id === it)?.id;
       if (got === undefined) throw new Error(`There is no ${kind} "${it}". There is: ${list.map((x) => x.id).join(', ') || 'none'}.`);
       return got;
+    };
+    /** A message of the mod, as this phone has it. */
+    const seenHere = (m: Sent) => {
+      const from = known.find((p) => p.name === m.from) ?? me;
+      const name = may(from === me ? 'profile.basic' : 'chat.context') ? from.name : '';
+      return { ...markOf(m), type: m.type ?? '', data: m.data ?? null, from: { id: from.id, name, isMe: from === me }, mine: from === me };
     };
     const phone: Phone = {
       name: me.name,
@@ -170,17 +193,17 @@ export const group: MakeGroup = async (entry, people = ['Yara', 'Kiala', 'Nzinga
         return once(`page ${page}`, () => mod.open({ page }));
       },
       screen: (id) => once(`screen ${id}`, () => mod.open({ screen: which(mod.offers().screens, id, 'screen') })),
-      message: (m) => {
-        const from = known.find((p) => p.name === m.from) ?? me;
-        return once(m, () => mod.open({ message: { id: `sent-${pages.size}`, type: m.type ?? '', data: m.data ?? null, from: { ...from, isMe: from === me }, mine: from === me, at: clock.now() } }));
-      },
+      message: (m) => once(m, () => mod.open({ message: seenHere(m) })),
       compose: (text) => mod.compose(text),
       over: () => {
         const it = mod.over();
         return it && `${it.why}${it.detail ? `: ${it.detail}` : ''}`;
       },
     };
-    return { mod, phone, arrive };
+    const hear = (m: Sent) => {
+      if (m.type) mod.receive(seenHere(m));
+    };
+    return { mod, phone, arrive, hear };
   });
 
   const quiet = async () => {
@@ -197,6 +220,11 @@ export const group: MakeGroup = async (entry, people = ['Yara', 'Kiala', 'Nzinga
     for (let round = 0; round < 100; round++) {
       const moved = phones.map((p) => p.arrive()).includes(true);
       if (moved) await drawn();
+      if (arriving.length) {
+        for (const m of arriving.splice(0)) for (const p of phones) p.hear(m);
+        await drawn();
+        continue;
+      }
       if (!waiting.length) {
         if (moved) continue;
         return;
@@ -230,10 +258,10 @@ const nodesOf = ({ tree }: Pick<View, 'tree'>, ids: readonly number[] = tree.roo
     return node ? [node, ...nodesOf({ tree }, node.kids)] : [];
   });
 
-function pageOf(view: View, logs: string[]): Page {
+function pageOf(view: View, logs: string[], nameOf: (id: string) => string | undefined): Page {
   const { tree } = view;
   const all = () => nodesOf(view);
-  const says = (n: ModNode): string => (n.type === 'Text' || n.type === '#' ? wordsOf(tree, n.id) : [n.props.label, n.type === 'Input' ? (n.props.placeholder ?? '') : wordsOf(tree, n.id)].filter(Boolean).join(' '));
+  const says = (n: ModNode): string => (n.type === 'Text' || n.type === '#' || n.type === 'Name' ? wordsOf(tree, n.id, nameOf) : [n.props.label, n.type === 'Input' ? (n.props.placeholder ?? '') : wordsOf(tree, n.id, nameOf)].filter(Boolean).join(' '));
   const short = (ids: readonly number[]): string =>
     ids
       .map((id) => {
@@ -263,7 +291,7 @@ function pageOf(view: View, logs: string[]): Page {
         for (const id of ids) {
           const n = tree.get(id);
           if (!n) continue;
-          if (n.type === 'Text') lines.push(wordsOf(tree, id));
+          if (n.type === 'Text') lines.push(wordsOf(tree, id, nameOf));
           else {
             if (typeof n.props.label === 'string') lines.push(n.props.label);
             go(n.kids);

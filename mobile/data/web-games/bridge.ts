@@ -2,11 +2,14 @@
  * The line between the app and a game in a closed page (#753). It is all a
  * game has: it cannot reach the network, the phone or the page around it, so
  * whatever it wants it asks for here, and what is not in this file it cannot
- * have. The other end is games/sdk/zwo.ts. Pure.
+ * have. The other end is sdk/games. Pure.
  *
  * A game is somebody else's program. Nothing it says is taken as it comes, and
  * one that shouts is not listened to.
  */
+
+import { readProbe, type Probe } from '@/data/web-games/probe';
+import type { RoomEvent } from '@/data/web-games/room';
 
 /** The version of the line that this app speaks. */
 export const WIRE = 1;
@@ -21,18 +24,46 @@ export type Hello = {
   lang: string;
   /** They asked for less movement. */
   calm: boolean;
-  /** There is a chat to send a card to, and this person may write in it. */
+  /** How large they like letters. 1 is what is usual. */
+  letters: number;
+  /** What this app answers and this game was allowed to ask (`Asked`). */
+  caps: readonly string[];
+  /** There is a chat to send a card to, and this person may write in it. For the games from before `caps`. */
   share: boolean;
-  /** What the message that opened the game brought. */
-  start?: { from?: string; data?: unknown };
+  /** What the message that opened the game brought. `room`: friends are at a table, and it goes straight to them. */
+  start?: { from?: string; data?: unknown; room?: boolean };
   store: Record<string, unknown>;
 };
+
+/** What a game asks for, and is answered with something. */
+export type Asked =
+  | { what: 'player' }
+  | { what: 'join' }
+  | { what: 'leave' }
+  | { what: 'invite' }
+  | { what: 'score'; score: number; board?: string }
+  | { what: 'scores'; board?: string; scope: 'chat' | 'friends' | 'all'; limit: number };
+
+/** The permission that each of them takes. */
+export const NEEDS = {
+  player: 'profile.basic', share: 'share', join: 'rooms', leave: 'rooms', invite: 'rooms', score: 'leaderboard', scores: 'leaderboard',
+} as const;
+type Cap = keyof typeof NEEDS;
+
+/** What a game can ask for here: what is in its manifest, as far as there is something to answer it with. */
+export function capsOf({ asks, seats, boards }: { asks: readonly string[]; seats: number; boards: readonly unknown[] }, here: { send: boolean; rooms: boolean }): Cap[] {
+  const works: Record<(typeof NEEDS)[Cap], boolean> = { 'profile.basic': true, share: here.send, rooms: here.rooms && seats > 1, leaderboard: boards.length > 0 };
+  return (Object.keys(NEEDS) as Cap[]).filter((it) => asks.includes(NEEDS[it]) && works[NEEDS[it]]);
+}
 
 export type ToGame =
   | { zwo: 'hello'; hello: Hello }
   | { say: 'pause' | 'resume' }
-  | { say: 'theme'; hello: Pick<Hello, 'theme' | 'insets'> }
-  | { id: number; value: unknown };
+  | { say: 'theme'; hello: Pick<Hello, 'theme' | 'insets'> & Partial<Pick<Hello, 'letters'>> }
+  | { id: number; value: unknown }
+  /** One word, for whoever makes the game. */
+  | { id: number; error: string }
+  | { room: readonly RoomEvent[] };
 
 export type Heard =
   | { type: 'here' }
@@ -40,10 +71,40 @@ export type Heard =
   | { type: 'alive' }
   | { type: 'haptic'; kind: 'light' | 'firm' | 'win' }
   | { type: 'store'; key: string; value: unknown }
-  | { type: 'share'; id: number; card: unknown };
+  | { type: 'share'; id: number; card: unknown }
+  | ({ type: 'ask'; id: number } & Asked)
+  /** Something that no app of this age answers, or that makes no sense. */
+  | { type: 'ask'; id: number; what: null }
+  /** What it does in the room it is in, which the room reads (room.ts). */
+  | { type: 'room'; do: unknown }
+  | { type: 'progress'; done: number }
+  | { type: 'exit' }
+  /** Only from a version that is being tested. */
+  | Probe;
 
 const KINDS = ['light', 'firm', 'win'];
 const KEY = /^[a-z][\w.-]{0,39}$/i;
+const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+function readAsked(m: Record<string, unknown>): Asked | { what: null } | { what: 'share'; card: unknown } {
+  const board = typeof m.board === 'string' && KEY.test(m.board) ? { board: m.board } : m.board === undefined ? {} : null;
+  switch (m.what) {
+    case 'player':
+    case 'join':
+    case 'leave':
+    case 'invite':
+      return { what: m.what };
+    case 'share':
+      return { what: 'share', card: m.card };
+    case 'score':
+      return board && isNumber(m.score) ? { what: 'score', score: m.score, ...board } : { what: null };
+    case 'scores': {
+      const scope = m.scope === 'friends' || m.scope === 'all' ? m.scope : 'chat';
+      return board ? { what: 'scores', ...board, scope, limit: isNumber(m.limit) ? Math.min(100, Math.max(1, Math.round(m.limit))) : 20 } : { what: null };
+    }
+  }
+  return { what: null };
+}
 
 export function readHeard(raw: unknown): Heard | null {
   if (typeof raw !== 'object' || raw === null) return null;
@@ -58,9 +119,21 @@ export function readHeard(raw: unknown): Heard | null {
     case 'store':
       return typeof m.key === 'string' && KEY.test(m.key) ? { type: 'store', key: m.key, value: m.value } : null;
     case 'share':
-      return typeof m.id === 'number' && Number.isFinite(m.id) ? { type: 'share', id: m.id, card: m.card } : null;
+      return isNumber(m.id) ? { type: 'share', id: m.id, card: m.card } : null;
+    case 'ask': {
+      if (!isNumber(m.id)) return null;
+      const asked = readAsked(m);
+      // The same as when it was the only thing to ask.
+      return asked.what === 'share' ? { type: 'share', id: m.id, card: asked.card } : { type: 'ask', id: m.id, ...asked };
+    }
+    case 'room':
+      return Array.isArray(m.do) ? { type: 'room', do: m.do } : null;
+    case 'progress':
+      return isNumber(m.done) ? { type: 'progress', done: Math.min(1, Math.max(0, m.done)) } : null;
+    case 'exit':
+      return { type: 'exit' };
     default:
-      return null;
+      return readProbe(m);
   }
 }
 
@@ -73,13 +146,20 @@ export function readHeard(raw: unknown): Heard | null {
 export const saidByGame = (from: string, { url }: { url: string }, android: boolean): boolean =>
   typeof from === 'string' && (from.startsWith(url) || (android && from === 'null'));
 
-/** Over a slow network a game is a few hundred kilobytes. Past this it is not coming. */
+/** Over a slow network a game is a few hundred kilobytes. Past this it is not coming. One that says how much it has loaded has this long for each step. */
 export const OPENS_WITHIN = 25_000;
+/** However many steps it takes. */
+const OPENS_AT_MOST = 5 * 60_000;
 /** A game says it is there every second. After this long without a word it has stopped. */
 export const SILENT_FOR = 6000;
 /** This much at once, and this much a second after that. */
 const AT_ONCE = 120;
 const A_SECOND = 40;
+/** What it does in a room comes with each frame and each time a finger moves, and is counted in there, thing by thing. */
+const IN_ROOM = { atOnce: 240, aSecond: 240 };
+const ROOM = '{"type":"room"';
+/** In a version that is being tested the probe speaks as well, up to 200 lines a second, and must not take the game's turn to speak. */
+const PROBED = 300;
 /** What a game may keep in all is less than this, so nothing honest is longer. */
 const SAID_MOST = 80 * 1024;
 
@@ -102,30 +182,61 @@ export const isHere = (raw: unknown): boolean => readHeard(parsed(raw))?.type ==
  */
 export const restAfter = (refusals: number): number => Math.min(60_000, 1500 * 2 ** (refusals - 1));
 
-export function gameBridge(on: (m: Heard) => void, now: () => number = Date.now) {
-  let left = AT_ONCE;
-  let counted = now();
-  let begun = counted;
+/** So many at once, and so many a second after that. */
+function counter(most: number, more: number, now: () => number) {
+  let left = most;
+  let at = now();
+  return () => {
+    const t = now();
+    left = Math.min(most, left + ((t - at) / 1000) * more);
+    at = t;
+    if (left < 1) return false;
+    left--;
+    return true;
+  };
+}
+
+export function gameBridge(on: (m: Heard) => void, now: () => number = Date.now, { probed = false, onDropped }: {
+  probed?: boolean;
+  /** Something that it did in a room was not heard, so it believes what is not so. */
+  onDropped?: () => void;
+} = {}) {
+  const [most, more] = probed ? [AT_ONCE + PROBED, A_SECOND + PROBED] : [AT_ONCE, A_SECOND];
+  const words = counter(most, more, now);
+  const moves = counter(IN_ROOM.atOnce, IN_ROOM.aSecond, now);
+  let begun = now();
+  let opened = begun;
+  let loaded = 0;
   /** Its last word, from the first picture on. */
   let last: number | null = null;
   let paused: number | null = null;
   return {
     /** It is opened, or opened anew. */
     open() {
-      begun = now();
+      begun = opened = now();
+      loaded = 0;
       last = null;
       if (paused !== null) paused = begun;
     },
     /** Text, as it came. It is counted and measured before anything is made of it. */
     hear(raw: unknown) {
-      const at = now();
-      left = Math.min(AT_ONCE, left + ((at - counted) / 1000) * A_SECOND);
-      counted = at;
-      if (left < 1) return;
-      left--;
+      const inRoom = typeof raw === 'string' && raw.startsWith(ROOM);
+      if (!(inRoom ? moves() : words())) {
+        if (inRoom) onDropped?.();
+        return;
+      }
       const m = readHeard(parsed(raw));
-      if (!m) return;
+      if (!m) {
+        if (inRoom) onDropped?.();
+        return;
+      }
+      const at = now();
       if (last !== null || m.type === 'painted') last = at;
+      // It is on its way, slowly.
+      if (m.type === 'progress' && m.done > loaded && at - opened < OPENS_AT_MOST) {
+        loaded = m.done;
+        begun = at;
+      }
       on(m);
     },
     /** `late`: its first picture never came. `stuck`: it came, and then nothing was said for too long. */
@@ -145,6 +256,25 @@ export function gameBridge(on: (m: Heard) => void, now: () => number = Date.now)
       }
     },
   };
+}
+
+/**
+ * What happened in a room since the last frame, for one message. Of a value that
+ * changed more than once only the last goes, unless something was said between.
+ */
+export function joinEvents(events: readonly RoomEvent[]): RoomEvent[] {
+  const out: RoomEvent[] = [];
+  const later = new Set<string>();
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i];
+    if (e[0] === 'set' || e[0] === 'mine') {
+      const name = e[0] === 'set' ? `s ${e[1]}` : `o ${e[1]} ${e[2]}`;
+      if (later.has(name)) continue;
+      later.add(name);
+    } else later.clear();
+    out.push(e);
+  }
+  return out.reverse();
 }
 
 /** What a game may keep on this phone, for one account. */

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -66,35 +67,55 @@ func (s *Service) boards(ctx context.Context, user uuid.UUID, id string) ([]crea
 	if g, ok := s.houseGame(id); ok {
 		return g.Leaderboards, nil
 	}
-	m, err := s.playable(ctx, user, id)
+	list, err := s.playable(ctx, user, id)
 	if err != nil {
 		return nil, err
 	}
-	if !m.Asks("leaderboard") {
+	var out []creations.Board
+	asks := false
+	for _, m := range list {
+		if !m.Asks("leaderboard") {
+			continue
+		}
+		asks = true
+		for _, b := range m.Leaderboards {
+			if !slices.ContainsFunc(out, func(o creations.Board) bool { return o.ID == b.ID }) {
+				out = append(out, b)
+			}
+		}
+	}
+	if !asks {
 		return nil, ErrNotAsked
 	}
-	return m.Leaderboards, nil
+	return out, nil
 }
 
-// playable is the manifest of what this person has of a game: the version in the
-// gallery, or the one that they are testing.
-func (s *Service) playable(ctx context.Context, user uuid.UUID, id string) (*creations.Manifest, error) {
+// playable is what this person has of a game: the version that they are testing,
+// which may do what is new in it, and the one in the gallery. Whoever tests may have
+// either of them on their phone.
+func (s *Service) playable(ctx context.Context, user uuid.UUID, id string) ([]*creations.Manifest, error) {
+	var out []*creations.Manifest
+	if s.On() {
+		t, state, err := s.repo.TestOf(ctx, user, id, s.now())
+		if err != nil && !errors.Is(err, ErrNotFound) {
+			return nil, err
+		}
+		if state == "in" {
+			out = append(out, t.version.Manifest)
+		}
+	}
 	l, err := s.find(ctx, user, id)
 	if err == nil {
 		v, err := s.repo.Version(ctx, *l.Build)
-		return v.Manifest, err
+		if err != nil {
+			return nil, err
+		}
+		return append(out, v.Manifest), nil
 	}
-	if !errors.Is(err, ErrNotFound) || !s.On() {
-		return nil, err
+	if errors.Is(err, ErrNotFound) && len(out) > 0 {
+		err = nil
 	}
-	t, state, err := s.repo.TestOf(ctx, user, id, s.now())
-	if err != nil {
-		return nil, err
-	}
-	if state != "in" {
-		return nil, ErrNotFound
-	}
-	return t.version.Manifest, nil
+	return out, err
 }
 
 // board finds one by its id, or the only one there is.
@@ -199,7 +220,7 @@ func (r *Repository) AddScore(ctx context.Context, user uuid.UUID, id string, b 
 		var place int
 		if err := tx.QueryRow(ctx, `
 			SELECT COUNT(*) + 1 FROM creation_scores o JOIN chat_participants p ON p.chat_id = o.chat_id AND p.user_id = o.user_id
-			WHERE o.chat_id = $1 AND o.creation_id = $2 AND o.board = $3 AND `+ahead, *chat, id, b.ID, out.Best).Scan(&place); err != nil {
+			WHERE o.chat_id = $1 AND o.creation_id = $2 AND o.board = $3 AND o.score BETWEEN $5 AND $6 AND `+ahead, *chat, id, b.ID, out.Best, b.Min, b.Max).Scan(&place); err != nil {
 			return missing(err, "place on a board")
 		}
 		out.Rank = &place
@@ -214,12 +235,15 @@ func (r *Repository) ShownTo(ctx context.Context, user uuid.UUID) (shown string,
 	return shown, missing(err, "shown in rankings")
 }
 
+// Scores has only results that are possible by the board as this person has it: a
+// version under test may allow more than the one in the gallery, and a later version
+// less than the one before.
 func (r *Repository) Scores(ctx context.Context, user uuid.UUID, id string, b creations.Board, scope string, chat *uuid.UUID) (rows []Row, me *Row, err error) {
 	order := `DESC`
 	if b.Order == "asc" {
 		order = `ASC`
 	}
-	args := []any{user, id, b.ID, boardShown}
+	args := []any{user, id, b.ID, boardShown, b.Min, b.Max}
 	// Whoever reads is on it, whoever else they are shown to.
 	among := `s.chat_id IS NULL AND (s.user_id = $1 OR COALESCE(g.ranking, 'friends') = 'everyone' AND NOT ` + apart("s.user_id", "$1::uuid") + `)`
 	switch scope {
@@ -230,18 +254,18 @@ func (r *Repository) Scores(ctx context.Context, user uuid.UUID, id string, b cr
 			return nil, nil, err
 		}
 		// Of a group, whoever is in it now. Leaving takes a result off its board.
-		among = `s.chat_id = $5 AND EXISTS (SELECT 1 FROM chat_participants p WHERE p.chat_id = s.chat_id AND p.user_id = s.user_id)`
+		among = `s.chat_id = $7 AND EXISTS (SELECT 1 FROM chat_participants p WHERE p.chat_id = s.chat_id AND p.user_id = s.user_id)`
 		args = append(args, *chat)
 	}
 	list, err := r.db.Query(ctx, `
 		WITH placed AS (
 			SELECT s.user_id, s.score, s.created_at, RANK() OVER (ORDER BY s.score `+order+`)::int AS place
 			FROM creation_scores s JOIN users u ON u.id = s.user_id AND u.kind = 'person' LEFT JOIN play_settings g ON g.user_id = s.user_id
-			WHERE s.creation_id = $2 AND s.board = $3 AND `+among+`
+			WHERE s.creation_id = $2 AND s.board = $3 AND s.score BETWEEN $5 AND $6 AND `+among+`
 		), listed AS (
 			SELECT * FROM placed ORDER BY place, created_at, user_id LIMIT $4
 		)
-		SELECT p.place, p.user_id, COALESCE(NULLIF(u.display_name, ''), u.username, ''), COALESCE(u.username, ''), `+contacts.Avatar("u", "$1::uuid")+`, p.score, p.created_at,
+		SELECT p.place, p.user_id, `+name("u")+`, `+username("u", "$1::uuid")+`, `+contacts.Avatar("u", "$1::uuid")+`, p.score, p.created_at,
 		       EXISTS (SELECT 1 FROM listed l WHERE l.user_id = p.user_id)
 		FROM placed p JOIN users u ON u.id = p.user_id
 		WHERE p.user_id = $1 OR p.user_id IN (SELECT user_id FROM listed)

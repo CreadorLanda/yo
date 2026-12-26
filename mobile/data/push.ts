@@ -26,7 +26,7 @@ import {
   unregisterPushDevice,
   type NotifPlatform,
 } from '@/data/api/notifications';
-import { activityRoute, collabRoute, type ActivityTarget } from '@/data/activity-route';
+import { activityRoute, creationPushRoute, collabRoute, type ActivityTarget } from '@/data/activity-route';
 import { markServerActivityRead } from '@/data/activity-store';
 import { MESSAGE_TASK } from '@/data/background-tasks';
 import { handleSecurityNoticeEvent } from '@/data/security-notice';
@@ -277,6 +277,15 @@ export function listenForNotificationReplies(): () => void {
         if (!(await bootstrapAuth())) return;
         dismissLiveInvite();
         router.push(`/live/${liveId}`);
+      })();
+      return;
+    }
+
+    // What people make for Zwo (#754): a version that was looked at, a comment, an invitation to test.
+    const made = creationPushRoute(data?.type, (data as { creation_id?: string } | undefined)?.creation_id);
+    if (made) {
+      void (async () => {
+        if (await bootstrapAuth()) router.push(made as never);
       })();
       return;
     }

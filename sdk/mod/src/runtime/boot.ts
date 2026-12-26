@@ -2,13 +2,15 @@
 import * as chatModule from '../chat';
 import * as deviceModule from '../device';
 import * as gameModule from '../game';
+import * as indexModule from '../index';
 import * as jsxModule from '../jsx-runtime';
 import * as netModule from '../net';
 import * as storageModule from '../storage';
 import * as uiModule from '../ui';
-import { answered, app, endTurn, log, safely, type Level } from './app';
+import { answered, app, endTurn, log, safely, say, type Level } from './app';
 import { change, here, type ChatNow, type Start } from './here';
-import { keep, lost, placed, type Placed } from './shared';
+import { clone } from './clone';
+import { keepAll, lost, placed, type Placed } from './shared';
 import { putTimers, ring } from './timers';
 import { touched } from './tree';
 import { hide, show } from './views';
@@ -32,7 +34,7 @@ const levels: Level[] = ['log', 'info', 'warn', 'error'];
 all.console = Object.fromEntries([...levels.map((l) => [l, (...what: unknown[]) => log(l, ...what)]), ['debug', (...what: unknown[]) => log('log', ...what)]]);
 all.performance = { now: () => app.now() };
 all.queueMicrotask = (f: () => void) => void Promise.resolve().then(f);
-all.structuredClone = (v: unknown) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
+all.structuredClone = clone;
 putTimers(all);
 
 const { heard, moved, ...chat } = chatModule;
@@ -47,6 +49,8 @@ const modules: Record<keyof typeof MODULES, object> = {
 };
 for (const [name, it] of Object.entries(modules)) app.module(name, Object.freeze({ ...it }));
 for (const name of ['@zwosocial/mod/jsx-runtime', '@zwosocial/mod/jsx-dev-runtime']) app.module(name, Object.freeze({ ...jsxModule }));
+// Where a compiler takes `createElement` from, for what cannot be written with `jsx`: <Item {...it} key={it.id} />.
+app.module('@zwosocial/mod', Object.freeze({ ...indexModule }));
 
 type FromApp =
   | { t: 'look'; look: Start['look'] }
@@ -57,10 +61,18 @@ type FromApp =
   | { t: 'touch'; view: number; node: number; on: string; value: unknown }
   | { t: 'canvas'; node: number; width: number; height: number }
   | { t: 'event'; name: string; data: never }
-  | { t: 'shared'; chat: string; list: Placed[]; from?: { upto: number; states: Record<string, unknown> } }
+  | { t: 'shared'; chat: string; list: Placed[]; from?: { upto: number; states: Record<string, unknown> }; round?: number }
   | { t: 'shared.lost'; chat: string; k: string }
   | { t: 'reply'; id: number; value?: unknown; error?: { code: string; message: string } }
   | { t: 'rest' };
+
+/** The first turn is of this file, and the second of the script. When it ends, the script has said what it offers and what it listens to. */
+let ended = 0;
+function begin(): void {
+  if (++ended !== 2) return;
+  if (here.chat) moved(null, here.chat);
+  say({ t: 'ready' });
+}
 
 function hear(m: FromApp): void {
   switch (m.t) {
@@ -85,14 +97,14 @@ function hear(m: FromApp): void {
     case 'event':
       return void safely(() => heard[m.name]?.(m.data));
     case 'shared':
-      return placed(m.chat, m.list, m.from);
+      return placed(m.chat, m.list, m.from, m.round);
     case 'shared.lost':
       return lost(m.chat, m.k);
     case 'reply':
       return answered(m.id, m.value, m.error);
-    // The app is about to stop this: what is only here is handed over.
+    // The app is about to stop this, or somebody asked: what is only here is handed over.
     case 'rest':
-      return here.chat ? keep(here.chat.id) : undefined;
+      return keepAll();
   }
 }
 
@@ -103,5 +115,8 @@ app.ends(
   },
   draw,
   ring,
-  endTurn,
+  () => {
+    begin();
+    return endTurn();
+  },
 );

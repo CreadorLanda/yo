@@ -343,7 +343,7 @@ func (f *fields) rest() {
 
 // readManifest reads what it can of a manifest, and notes what is wrong with it.
 // It is nil when there is nothing to go on.
-func readManifest(n *notes, file string, src []byte, team bool) *Manifest {
+func readManifest(n *notes, file string, src []byte, opt Options) *Manifest {
 	src = withoutMark(src)
 	root, err := parseJSON(src)
 	if err != nil {
@@ -380,13 +380,13 @@ func readManifest(n *notes, file string, src []byte, team bool) *Manifest {
 	} else {
 		f.oneOf("kind", []string{string(Game)}, false)
 	}
-	f.name(m, team)
+	f.name(m, opt.Team)
 	f.look(m)
 	f.asks(m)
 	if m.Kind == Game {
 		f.game(m)
 	} else {
-		f.mod(m)
+		f.mod(m, opt.Public)
 	}
 	return m
 }
@@ -702,7 +702,23 @@ func (f *fields) boards(m *Manifest) {
 	}
 }
 
-func (f *fields) mod(m *Manifest) {
+// firstMajor is 1.0.0. What is before it promises nothing.
+const firstMajor = 10_000 * 10_000
+
+// experimental is about a module that has no first version yet. Somebody who tests
+// can live with a mod that stops one day. Somebody who installed it cannot.
+func (f *fields) experimental(d Module, line int, public bool) {
+	level := Warning
+	if public {
+		level = Error
+	}
+	f.n.add(level, "module.experimental", f.path, line,
+		Text{fmt.Sprintf("O módulo %s (%s) é experimental: pode mudar de uma versão da app para a seguinte, por isso pode ir para quem testa e não para a galeria.", d.Module, d.Version),
+			fmt.Sprintf("The module %s (%s) is experimental: it may change from one version of the app to the next, so it can go to testers and not to the gallery.", d.Module, d.Version)},
+		Text{"Usa-o para experimentar, e envia para a galeria quando o módulo estiver na versão 1.", "Use it to try things, and send it to the gallery when the module is at version 1."})
+}
+
+func (f *fields) mod(m *Manifest, public bool) {
 	if n := f.get("script"); n != nil {
 		if o, ok := n.object(); ok {
 			in := f.inside("script", n.line, o)
@@ -735,12 +751,17 @@ func (f *fields) mod(m *Manifest) {
 		in := f.inside("dependencies", it.line, o)
 		d := Module{in.text("module", 80, true, false), in.text("version", 40, true, false)}
 		in.rest()
-		if _, ok := ReleaseNumber(d.Version); d.Module != "" && d.Version != "" && (!ok || !moduleShape.MatchString(d.Module)) {
+		number, ok := ReleaseNumber(d.Version)
+		if d.Module != "" && d.Version != "" && (!ok || !moduleShape.MatchString(d.Module)) {
 			f.wrong("dependencies", it.line, fmt.Sprintf("%q na versão %q não é um módulo do SDK.", clip(d.Module), clip(d.Version)), fmt.Sprintf("%q at version %q is not a module of the SDK.", clip(d.Module), clip(d.Version)))
 			continue
 		}
-		if d.Module != "" && d.Version != "" {
-			m.Dependencies = append(m.Dependencies, d)
+		if d.Module == "" || d.Version == "" {
+			continue
+		}
+		m.Dependencies = append(m.Dependencies, d)
+		if number < firstMajor {
+			f.experimental(d, it.line, public)
 		}
 	}
 	if b := f.text("bot", 33, false, false); b != "" {

@@ -1,6 +1,55 @@
 import type { SidebarsConfig } from '@docusaurus/plugin-content-docs';
 
 const sidebars: SidebarsConfig = {
+  creations: [
+    'creations/quick-start',
+    'creations/which-one',
+    {
+      type: 'category',
+      label: 'Mods',
+      collapsed: false,
+      items: [
+        'creations/mods/message',
+        'creations/mods/command',
+        'creations/mods/page',
+        'creations/mods/shared',
+        'creations/mods/canvas',
+        'creations/mods/phone',
+        'creations/mods/testing',
+        'creations/mods/limits',
+      ],
+    },
+    {
+      type: 'category',
+      label: 'Web games',
+      collapsed: false,
+      items: [
+        'creations/games/sdk',
+        'creations/games/together',
+        'creations/games/boards',
+        'creations/games/javascript',
+        'creations/games/godot',
+        'creations/games/unity',
+        'creations/games/closed-page',
+        'creations/games/performance',
+      ],
+    },
+    { type: 'category', label: 'Themes and filters', collapsed: false, items: ['creations/themes', 'creations/filters'] },
+    { type: 'category', label: 'Tools', collapsed: false, items: ['creations/studio', 'creations/cli', 'creations/agents'] },
+    {
+      type: 'category',
+      label: 'Out to people',
+      collapsed: false,
+      items: ['creations/permissions', 'creations/publishing', 'creations/checks', 'creations/testers', 'creations/rules'],
+    },
+    {
+      type: 'category',
+      label: 'Reference',
+      collapsed: false,
+      items: ['creations/reference/manifest', 'creations/reference/mod', 'creations/reference/games', 'creations/reference/testing'],
+    },
+  ],
+  // Bots. The name of this one is in the addresses of its translations.
   docs: [
     'intro',
     { type: 'category', label: 'Concepts', collapsed: false, items: ['concepts/encryption', 'concepts/privacy-mode'] },

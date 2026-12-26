@@ -71,7 +71,7 @@ Check the version before and after (`select * from schema_migrations`), and watc
 
 ## Something a creator made does harm
 
-1. **Switch it off.** In the panel, or `POST /api/admin/creations/<id>/off` with `{"reason": "…"}`, and `build` for one version alone. From that moment the server hands out none of its files and it is on the signed list that phones ask for. An app that is open hears of it at once, and any other one when it starts. Its creator reads the reason.
+1. **Switch it off.** In the panel, or `POST /api/admin/creations/<id>/off` with `{"reason": "…"}`, and `build` for one version alone. From that moment the server hands out none of its files and it is on the signed list that phones ask for. An app that is open hears of it at once, and any other one when it starts. Its creator reads the reason. It works the same after its creator deleted their account, for all of it and not for one version.
 2. **See that it is there.** `curl -s https://api.zwosocial.com/api/creations/revoked` has the id in `list`, and a `seq` higher than before.
 3. **If it is the creator and not the thing**, close the account (`POST /api/admin/creators/<id>/close`): its computers are signed out, and everything it made goes off at once.
 4. **If the signing key leaked**, none of this is enough, because whoever has it signs a list that says otherwise. Take the key out of `.env` and restart: the side of creators answers 503 and the list is no longer signed. Then a new key and a new build of the app, as in [deployment](deployment.md#46-games-mods-themes-and-filters-of-creators-753-754).

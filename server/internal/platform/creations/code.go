@@ -16,6 +16,11 @@ var frames = regexp.MustCompile(`(?i)<(iframe|frame|frameset|object|embed|fenced
 // FrameIn is the first of those in a page, or nil.
 func FrameIn(html []byte) []byte { return frames.Find(html) }
 
+// sdkMark is in every program that uses @zwosocial/games (sdk/games/build.mjs).
+// On a page by itself, with no app to ask, that keeps things in localStorage: it
+// is not something the game does wrong.
+var sdkMark = []byte("@zwosocial/games")
+
 // look reads one file of text for what should not be there. A program can always
 // be written so that nobody finds what it does: what holds it is where it runs,
 // and who reviews it. This finds what people leave behind without knowing, or
@@ -165,14 +170,20 @@ func (c *checker) words(src []byte, from, to int, line func(int) int, path strin
 			i++
 		}
 		switch string(src[at:i]) {
-		case "eval":
-			if ownWord(src, at) && next(src, i) != definition {
-				c.eval(path, line(at), "eval")
+		case "eval", "Function":
+			name := string(src[at:i])
+			if follow := next(src, i); !ownWord(src, at) || follow == definition || name == "Function" && follow != call {
+				break
 			}
-		case "Function":
-			if ownWord(src, at) && next(src, i) == call {
-				c.eval(path, line(at), "Function")
+			if c.kind == Game && enginesEval.Match(src[at:min(at+160, len(src))]) {
+				// Under a name of its own: only so many of one rule are said of a file, and one that
+				// somebody wrote beside the engine has to be among them.
+				once(Hint, "engine.eval", at, Text{fmt.Sprintf("O teu motor traz %s, que a página de um jogo não deixa correr.", name), fmt.Sprintf("Your engine brings %s, which the page of a game does not let run.", name)},
+					Text{"Não tens de mudar nada: o jogo não precisa dele, a não ser que uses JavaScriptBridge.eval no Godot, ou no Phaser cenas que vêm em texto.",
+						"There is nothing to change: the game does not need it, unless you use JavaScriptBridge.eval in Godot, or scenes that come as text in Phaser."})
+				break
 			}
+			c.eval(path, line(at), name)
 		case "setTimeout", "setInterval":
 			if b := bytes.TrimLeft(src[i:min(i+8, len(src))], " "); len(b) > 1 && b[0] == '(' && (b[1] == '"' || b[1] == '\'') {
 				c.eval(path, line(at), string(src[at:i]))
@@ -186,7 +197,7 @@ func (c *checker) words(src []byte, from, to int, line func(int) int, path strin
 			once(Hint, "code.webrtc", at, Text{"Ligações diretas entre telemóveis (WebRTC) não existem no Zwo.", "Direct connections between phones (WebRTC) do not exist in Zwo."},
 				Text{"Para jogar com outros, usa zwo.rooms. Se é o teu motor que traz isto, não faz mal.", "To play with others, use zwo.rooms. If this comes with your engine, it does no harm."})
 		case "localStorage", "sessionStorage", "indexedDB":
-			if c.kind == Game {
+			if c.kind == Game && !bytes.Contains(src, sdkMark) {
 				once(Hint, "code.storage", at, Text{fmt.Sprintf("%s não existe numa página fechada, e usá-lo é um erro.", src[at:i]), fmt.Sprintf("%s does not exist in a closed page, and using it is an error.", src[at:i])},
 					Text{"Usa zwo.storage: guarda o progresso no telemóvel, e volta noutro.", "Use zwo.storage: it keeps the progress on the phone, and brings it back on another one."})
 			}
@@ -253,6 +264,18 @@ func next(src []byte, at int) follows {
 	}
 	return call
 }
+
+// enginesEval is what engines have, as each of them writes it, for it is most
+// often in one file with what somebody made: scenes that come as text in Phaser,
+// JavaScriptBridge.eval in Godot, emscripten_run_script in Unity, and the way in
+// which many tools ask an old browser for its globalThis.
+var enginesEval = regexp.MustCompile("^(?:" + strings.Join([]string{
+	`eval\s*[;,]\s*this\.loader\.sceneManager\.add\(\s*this\.key\s*,`,
+	`eval\s*;\s*eval_ret\s*=\s*global_eval\(js_code\)`,
+	`eval\(js_code\)`,
+	`eval\(UTF8ToString\([\w$]{1,12}\)\)`,
+	`Function\(\s*["']return this["']\s*\)`,
+}, "|") + ")")
 
 func (c *checker) eval(path string, line int, name string) {
 	if c.kind == Mod {

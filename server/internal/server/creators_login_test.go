@@ -3,6 +3,8 @@ package server
 import (
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -337,7 +339,7 @@ func TestThePictureOfACreator(t *testing.T) {
 	ana, bento := w.maker("Ana"), w.person("Bento", "ios")
 	picture := func(owner person, kind string) uuid.UUID {
 		id := uuid.New()
-		w.exec(`INSERT INTO media_objects (id, owner_id, kind, mime_type, size_bytes, storage_path, expires_at) VALUES ($1, $2, $3, 'image/png', 1, $4, NOW() + INTERVAL '1 hour')`, id, owner.id, kind, id.String())
+		w.exec(`INSERT INTO media_objects (id, owner_id, kind, mime_type, size_bytes, storage_path, original_name, expires_at) VALUES ($1, $2, $3, 'image/png', 1, $4, 'the-real-name.png', NOW() + INTERVAL '1 hour')`, id, owner.id, kind, id.String())
 		return id
 	}
 	hers, his, film := picture(ana.person, "image"), picture(bento, "image"), picture(ana.person, "video")
@@ -355,10 +357,54 @@ func TestThePictureOfACreator(t *testing.T) {
 	if n := w.one(`SELECT COUNT(*) FROM media_objects WHERE id = $1 AND expires_at IS NULL`, hers); n != 1 {
 		t.Fatal("the picture of a creator goes with the relay")
 	}
-	bento.call("GET", "/api/media/"+hers.String(), nil).is(200)
+	// Anybody sees the picture, and nobody is told which account it came from.
+	if err := os.WriteFile(filepath.Join(w.cfg.Media.Dir, hers.String()), anIcon, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/api/media/" + hers.String(), out.Creator.Avatar} {
+		a := bento.call("GET", path, nil).is(200)
+		if said := string(a.Raw) + fmt.Sprint(a.Header); strings.Contains(said, ana.id.String()) || strings.Contains(said, "real-name") {
+			t.Errorf("%s says who the creator is: %.400s", path, said)
+		}
+	}
+	if raw := string(ana.person.call("GET", "/api/media/"+hers.String(), nil).is(200).Raw); !strings.Contains(raw, ana.id.String()) || !strings.Contains(raw, "the-real-name.png") {
+		t.Errorf("whoever sent it is not told what it is: %s", raw)
+	}
+	// The picture of the account itself would say it all the same.
+	w.exec(`UPDATE users SET avatar_uri = $2 WHERE id = $1`, ana.id, "/api/media/"+hers.String()+"/file")
+	ana.person.call("PATCH", "/api/creators/me", map[string]any{"avatar_media_id": hers}).says(400, "invalid_avatar")
+	w.exec(`UPDATE users SET avatar_uri = '' WHERE id = $1`, ana.id)
 	ana.person.call("PATCH", "/api/creators/me", map[string]any{"avatar_media_id": nil, "name": "Ana K."}).is(200).into(&out)
 	if out.Creator.Avatar != "" {
 		t.Fatal("the picture stays")
 	}
 	bento.call("GET", "/api/media/"+hers.String(), nil).is(404)
+}
+
+// A creation says which bot it has. The bot does not say whose it is, which would be
+// whose the creation is.
+func TestABotDoesNotSayWhoseItIs(t *testing.T) {
+	w := whole(t)
+	ana, bento := w.person("Ana", "ios"), w.person("Bento", "ios")
+	name := "conta" + uuid.NewString()[:6] + "_bot"
+	var made struct {
+		Bot struct{ ID uuid.UUID } `json:"bot"`
+	}
+	ana.call("POST", "/api/bots", map[string]string{"username": name, "display_name": "Contas"}).is(201).into(&made)
+	if made.Bot.ID == uuid.Nil {
+		t.Fatal("no bot was made")
+	}
+	group := w.chat("group", bento, ana)
+	w.exec(`UPDATE chat_participants SET role = 'admin' WHERE chat_id = $1`, group)
+	in := bento.call("POST", "/api/chats/"+group.String()+"/bots", map[string]any{"bot_id": made.Bot.ID, "scopes": []string{}}).is(201)
+	for what, a := range map[string]answer{
+		"its page": bento.call("GET", "/api/bots/"+name, nil).is(200), "the bots of a group": bento.call("GET", "/api/chats/"+group.String()+"/bots", nil).is(200), "adding it": in,
+	} {
+		if strings.Contains(string(a.Raw), ana.id.String()) || strings.Contains(string(a.Raw), uuid.Nil.String()) {
+			t.Errorf("%s says whose it is: %s", what, a.Raw)
+		}
+	}
+	if raw := string(ana.call("GET", "/api/bots/"+name, nil).is(200).Raw); !strings.Contains(raw, ana.id.String()) {
+		t.Errorf("its owner does not know it for theirs: %s", raw)
+	}
 }

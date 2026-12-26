@@ -1,5 +1,6 @@
 import { readHosts, readPermissions, type Permission } from '@/data/creations/permissions';
 import { oneLine, paragraphs } from '@/data/plain-words';
+import type { Line } from '@/data/web-games/model';
 
 /**
  * The gallery as data (docs/tech/creators.md, sections 1 and 4.5): what the
@@ -38,6 +39,8 @@ export type Item = {
   icon?: string;
   /** The picture that stands for it. A game's may have {hue} and {scheme} in it, for one in each theme. */
   cover?: string;
+  /** Drawn over the picture of a game, as it is on its card in a chat. */
+  line?: Line;
   /** Where the design of a theme is, for it to show itself. */
   design?: string;
   by: Maker;
@@ -119,6 +122,13 @@ export function readTime(v: unknown): number {
 
 export const readCount = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(Math.min(v, Number.MAX_SAFE_INTEGER)) : 0);
 
+/** From start to end, in thousandths across and down. */
+export function readLine(raw: unknown): Line | undefined {
+  if (!Array.isArray(raw) || raw.length < 2 || raw.length > 64) return undefined;
+  const line = raw.map((at) => (Array.isArray(at) && at.length === 2 && at.every((v) => typeof v === 'number' && Number.isFinite(v)) ? ([at[0], at[1]].map((v) => Math.min(1000, Math.max(0, Math.round(v)))) as [number, number]) : null));
+  return line.every((at) => at !== null) ? line : undefined;
+}
+
 /** In both languages, or in the one there is. */
 export function readWords(raw: unknown, most: number, long = false): Words | null {
   if (!isRaw(raw)) return null;
@@ -171,6 +181,7 @@ export function readItem(raw: unknown, api: string): Item | null {
   const icon = readFile(raw.icon, api, id);
   const cover = readFile(raw.cover, api, id);
   const design = kind === 'theme' ? readFile(raw.design, api, id) : null;
+  const line = kind === 'game' ? readLine(raw.line) : undefined;
   return {
     id,
     kind,
@@ -181,6 +192,7 @@ export function readItem(raw: unknown, api: string): Item | null {
     age,
     ...(icon ? { icon } : {}),
     ...(cover ? { cover } : {}),
+    ...(line ? { line } : {}),
     ...(design ? { design } : {}),
     by,
     users: readCount(raw.users),
@@ -266,4 +278,18 @@ export function readCreation(raw: unknown, api: string): Creation | null {
     favorite: raw.favorite === true,
     blocked: raw.blocked === true,
   };
+}
+
+/** What is to be opened, as its seal says it. The seal is only believed once it was opened. */
+export function creationOf(raw: Raw, name: string, api: string): Creation | null {
+  try {
+    const seal: unknown = typeof raw.seal === 'string' ? JSON.parse(raw.seal) : null;
+    if (isRaw(seal)) {
+      name ||= String(seal.id);
+      return readCreation({ ...raw, id: seal.id, kind: seal.kind, release: seal.release, name, about: raw.about ?? { pt: name, en: name }, age_rating: seal.age_rating, size: seal.size, creator: { handle: seal.creator, name: seal.creator }, permissions: seal.permissions, network: seal.network }, api);
+    }
+  } catch {
+    // With no seal that can be read there is nothing to open, and the page says so.
+  }
+  return null;
 }

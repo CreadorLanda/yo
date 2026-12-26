@@ -71,7 +71,7 @@ Confere a versão antes e depois (`select * from schema_migrations`) e vê o `jo
 
 ## Uma coisa de um criador faz mal
 
-1. **Desliga-a.** No painel, ou `POST /api/admin/creations/<id>/off` com `{"reason": "…"}`, e `build` para uma versão só. A partir daí o servidor não entrega nenhum ficheiro dela e ela está na lista assinada que os telemóveis pedem. Uma app aberta sabe-o logo, e qualquer outra quando arranca. O criador lê a razão.
+1. **Desliga-a.** No painel, ou `POST /api/admin/creations/<id>/off` com `{"reason": "…"}`, e `build` para uma versão só. A partir daí o servidor não entrega nenhum ficheiro dela e ela está na lista assinada que os telemóveis pedem. Uma app aberta sabe-o logo, e qualquer outra quando arranca. O criador lê a razão. Funciona da mesma maneira depois de o criador apagar a conta, para tudo e não para uma versão só.
 2. **Vê que está lá.** `curl -s https://api.zwosocial.com/api/creations/revoked` tem o id em `list`, e um `seq` mais alto do que antes.
 3. **Se for o criador e não a coisa**, fecha a conta (`POST /api/admin/creators/<id>/close`): os computadores saem, e tudo o que fez é desligado de uma vez.
 4. **Se a chave de assinar fugiu**, nada disto chega, porque quem a tem assina uma lista que diz o contrário. Tira a chave do `.env` e reinicia: o lado dos criadores responde 503 e a lista deixa de ser assinada. Depois, uma chave nova e uma build nova da app, como em [deployment](deployment.md).

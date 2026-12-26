@@ -20,6 +20,8 @@ export const YARA: Person = { id: 'yara', name: 'Yara', isMe: false };
 export const KIALA: Person = { id: 'kiala', name: 'Kiala', isMe: false };
 export const NZINGA: Person = { id: 'nzinga', name: 'Nzinga', isMe: false };
 
+const ALL = ['profile.basic', 'storage.local', 'network', 'chat.context', 'message.send', 'message.selected', 'message.compose', 'chat.effects', 'app.screens', 'media.camera', 'media.mic', 'location'];
+
 export type Did = { what: string; with: unknown[] };
 export type Phone = {
   mod: Mod;
@@ -43,7 +45,7 @@ export function phone(source: string, { me = YARA, people = [YARA, KIALA], grant
   const note = (what: string) => (...all: unknown[]) => void did.push({ what, with: all });
   const may = (p: string) => grants.includes('*') || grants.includes(p);
   const mod = startMod(
-    { id: 'ao.exemplo.teste', release: '1.0.0', name: 'Teste', source: compile(source), files, kept },
+    { id: 'ao.exemplo.teste', release: '1.0.0', name: 'Teste', source: compile(source), files, permissions: grants.includes('*') ? ALL : grants, kept },
     RUNTIME,
     {
       me: { ...me, isMe: true },

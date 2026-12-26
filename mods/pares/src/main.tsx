@@ -2,19 +2,21 @@ import { chat, messages, type Chat } from '@zwosocial/mod/chat';
 import { Animated, Avatar, Button, effects, haptic, Row, t, Text, toast, useEffect, useRef, useState, View } from '@zwosocial/mod/ui';
 
 import { Board } from './board';
-import { isOver, pairsOf, SEATS_MOST, SIZES, table, upNow, WAITS, winners, type Table } from './table';
+import { isOver, pairsOf, SEATS_MOST, SIZES, table, upNow, WAITS, winners, type Seat, type Table } from './table';
 
 const me = () => chat.me?.id;
 const myName = () => chat.me?.name || t({ pt: 'Alguém', en: 'Somebody' });
+/** As the chat knows them. What was written on sitting down is for whoever is not there any more. */
+const nameOf = (seat: Seat | undefined) => chat.members.find((m) => m.id === seat?.id)?.name || seat?.name || '';
 const list = (names: string[]) => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} ${t({ pt: 'e', en: 'and' })} ${names.at(-1)}`);
 
 function result(s: Table): string {
   const won = winners(s);
   const pairs = won.length ? pairsOf(s, won[0].id) : 0;
   if (s.seats.length === 1) return t({ pt: 'Encontraste todos', en: 'You found them all' });
-  if (won.length > 1) return t({ pt: `Empate entre ${list(won.map((x) => x.name))}, com ${pairs} pares`, en: `A tie between ${list(won.map((x) => x.name))}, with ${pairs} pairs` });
+  if (won.length > 1) return t({ pt: `Empate entre ${list(won.map(nameOf))}, com ${pairs} pares`, en: `A tie between ${list(won.map(nameOf))}, with ${pairs} pairs` });
   if (won[0]?.id === me()) return t({ pt: `Ganhaste, com ${pairs} pares`, en: `You won, with ${pairs} pairs` });
-  return t({ pt: `${won[0]?.name} ganhou, com ${pairs} pares`, en: `${won[0]?.name} won, with ${pairs} pairs` });
+  return t({ pt: `${nameOf(won[0])} ganhou, com ${pairs} pares`, en: `${nameOf(won[0])} won, with ${pairs} pairs` });
 }
 
 /** Who plays, how many pairs each one has, and whose turn it is. */
@@ -101,15 +103,15 @@ function Page() {
     <View style={{ flex: 1, padding: 12, gap: 12 }}>
       <Players s={s} />
       <Text align="center" weight="medium" color={mine && !over ? 'text' : 'textSecondary'}>
-        {over ? result(s) : mine ? t({ pt: 'É a tua vez', en: 'It is your turn' }) : t({ pt: `É a vez de ${now?.name}`, en: `It is ${now?.name}'s turn` })}
+        {over ? result(s) : mine ? t({ pt: 'É a tua vez', en: 'It is your turn' }) : t({ pt: `É a vez de ${nameOf(now)}`, en: `It is ${nameOf(now)}'s turn` })}
       </Text>
-      <Board s={s} mine={mine} onFlip={over ? undefined : (i) => (mine ? table.flip(i) : seated ? toast(t({ pt: `Espera por ${now?.name}`, en: `Wait for ${now?.name}` })) : undefined)} />
+      <Board s={s} mine={mine} onFlip={over ? undefined : (i) => (mine ? table.flip(i) : seated ? toast(t({ pt: `Espera por ${nameOf(now)}`, en: `Wait for ${nameOf(now)}` })) : undefined)} />
       {over ? (
         <Deal again />
       ) : !seated && s.seats.length < SEATS_MOST ? (
         <Button kind="main" label={t({ pt: 'Jogar também', en: 'Play too' })} onPress={() => table.sit(myName())} />
       ) : late ? (
-        <Button label={t({ pt: `Passar a vez de ${now?.name}`, en: `Skip ${now?.name}` })} onPress={() => table.pass()} />
+        <Button label={t({ pt: `Passar a vez de ${nameOf(now)}`, en: `Skip ${nameOf(now)}` })} onPress={() => table.pass()} />
       ) : null}
     </View>
   );

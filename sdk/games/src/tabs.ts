@@ -179,6 +179,8 @@ export function tabs(name: string | null, person: string, tell: (events: unknown
         },
       ],
     ]);
+    // As the app does, for a game that was busy opening when it heard the time.
+    for (const after of [500, 1500, 4000]) setTimeout(() => here && tell([['clock', Date.now() - born]]), after);
   };
 
   let packet: Op[] = [];
