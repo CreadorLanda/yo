@@ -1189,7 +1189,7 @@ export class Game implements World {
   /** Three round steps where the game begins, with whoever won on them and the others behind. Every phone builds the same. */
   private podiumIs(v: unknown) {
     if (!Array.isArray(v) || !Array.isArray(v[0]) || typeof v[1] !== 'number' || v[1] < this.time || this.podiumUntil === v[1]) return;
-    const who = (v[0] as string[]).slice(0, 3).map((id) => this.all_.get(id)).filter((p): p is Somebody => !!p);
+    const who = (v[0] as string[]).slice(0, 3).map((id) => this.all_.get(id) ?? this.bots.get(id)).filter((p): p is Somebody => !!p);
     if (!who.length) return;
     this.podiumOver();
     this.podiumUntil = Math.min(v[1], this.time + 60);
@@ -1207,7 +1207,7 @@ export class Game implements World {
       const it = this.place({ id: `podium-${i}`, piece: 'pad.round', at: on, turn, size: [wide, high, wide], color }, false);
       if (!it) return;
       this.pedestals.push(it);
-      if (who[i] === this.me) this.me.put(it.top, turn);
+      if (who[i] === this.me || (who[i] instanceof Robot && this.isHost)) who[i].put(it.top, turn);
     });
     // Whoever is not on it stands behind it in a half circle, and claps.
     const rest = [...this.all_.values()].filter((p) => !p.isBot && !p.isOut && !p.away && !who.includes(p)).sort((a, b) => (a.id < b.id ? -1 : 1));

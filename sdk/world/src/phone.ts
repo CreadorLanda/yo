@@ -410,7 +410,7 @@ export class Phone implements Face {
       this.podium_ = eyes.keeps();
       eyes.follow({ who: first, far: innerWidth < innerHeight ? 7.4 : 5.6, high: 0.7 });
       eyes.front(turn);
-      this.words.title(this.zwo.pt ? `${first.name} ganhou` : `${first.name} won`, rest.length ? rest.map((p, i) => `${i + 2}. ${p.name}`).join('   ') : '', 5);
+      this.words.title(this.zwo.pt ? `${first.name} ganhou` : `${first.name} won`, rest.length ? rest.map((p, i) => `${i + 2}. ${p.name}`).join('  ·  ') : '', 5);
       // They are put on their steps first, and on the other phones it takes a moment to be seen.
       setTimeout(() => {
         if (!this.podium_ || this.over) return;
