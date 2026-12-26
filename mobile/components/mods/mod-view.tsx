@@ -216,7 +216,8 @@ function Progress({ value, color, label, style }: { value?: number; color?: stri
 }
 
 const styles = StyleSheet.create({
-  view: { alignSelf: 'stretch' },
+  // Nothing of a mod is drawn outside its own place: not over the bar of a page, nor over the message above.
+  view: { alignSelf: 'stretch', overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
   card: { borderRadius: Radii.xl, borderWidth: StyleSheet.hairlineWidth, padding: Spacing.lg, gap: Spacing.sm },
   pressed: { opacity: 0.7 },

@@ -70,7 +70,7 @@ export type Options = {
 
 export type Group = {
   phones: Phone[];
-  /** Waits until there is nothing on the way: what was shared has reached everybody, and was drawn. */
+  /** Waits until there is nothing on the way: messages and what was shared have reached everybody, and were drawn. */
   settle(): Promise<void>;
   /** Lets time go by on all of them, with their timers. It takes no time at all: `wait(60_000)` is a minute for the mod. */
   wait(ms: number): Promise<void>;

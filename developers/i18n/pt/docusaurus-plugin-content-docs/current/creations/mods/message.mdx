@@ -1,0 +1,101 @@
+---
+description: 'Um tipo de mensagem teu: o que leva, como se desenha e o que acontece em cada telemóvel quando chega.'
+title: Uma mensagem
+---
+
+# Uma mensagem tua
+
+Um mod pode juntar à conversa um tipo de mensagem novo. És tu que dizes o que ela leva, como se desenha, e o que lê quem não tem o mod.
+
+```sh
+npx zwo new mod-message
+```
+
+Põe isto em `src/main.tsx`:
+
+```tsx title="src/main.tsx" project="invite"
+import { chat, messages } from '@zwosocial/mod/chat';
+import { effects, Icon, Row, Text, View } from '@zwosocial/mod/ui';
+
+/** O que viaja dentro da mensagem. */
+type Convite = { what: string };
+
+messages.defineType<Convite>('invite', {
+  // Como se vê, para quem tem o mod.
+  render: ({ data, from }) => (
+    <Row style={{ gap: 12 }}>
+      <Icon name="restaurant" size={28} color="primary" />
+      <View style={{ flex: 1 }}>
+        <Text weight="bold">{data.what}</Text>
+        <Text kind="caption">De {from.name}</Text>
+      </View>
+    </Row>
+  ),
+  // O que lê quem não o tem.
+  words: ({ what }) => ({ pt: `Convite: ${what}`, en: `You are invited: ${what}` }),
+  // Uma vez em cada telemóvel, quando chega.
+  onReceive: ({ mine }) => {
+    if (!mine) effects.confetti();
+  },
+});
+
+// /convite funge no sábado
+chat.commands.register('convite', { about: { pt: 'Convida a conversa', en: 'Invites the chat' } }, ({ chat: here, text }) =>
+  here.send({ type: 'invite', data: { what: text.trim() || 'Funge' } satisfies Convite }),
+);
+```
+
+Pede duas coisas, e di-lo em `public/zwo-mod.json`:
+
+```json title="public/zwo-mod.json" project="invite"
+"permissions": ["message.send", "chat.effects"]
+```
+
+Grava, e escreve `/convite funge no sábado` num dos telemóveis do Studio.
+
+<Phones>
+  <Phone name="invite" alt="Uma conversa com uma mensagem que tem um ícone, as palavras “funge no sábado” a negrito e “De Yara” por baixo. No fundo diz “via” e o nome do mod.">Com o mod</Phone>
+  <Phone name="invite-words" alt="A mesma conversa num telemóvel que não tem o mod: a mensagem são só palavras, “Convite: funge no sábado”, e ao lado do nome do mod há uma ligação para o instalar.">Sem ele</Phone>
+</Phones>
+
+## O que é cada parte
+
+| | |
+|---|---|
+| `data` | Tudo o que o JSON sabe dizer, até 16 KB. Vai cifrado dentro da mensagem, e depois já não muda |
+| `render` | Corre no telemóvel de cada pessoa, no tema e na língua dela. Recebe `data`, `from`, `mine`, `at` e `id` |
+| `words` | O que se lê na notificação, na lista de conversas, e por quem não tem o mod. Sem isto, lê-se o nome do mod |
+| `onReceive` | Corre uma vez em cada telemóvel, quando a mensagem chega e a conversa está aberta, também no de quem a enviou. É o sítio para um efeito, um som ou um toque |
+
+Uma mensagem volta a desenhar-se sempre que muda alguma coisa que ela usa: o tema, a língua, um estado seu (`useState`) ou [algo que a conversa partilha](shared.mdx). Por isso pode estar viva: uma votação que vai contando, um tabuleiro onde se joga.
+
+## Os dados vêm de outro telemóvel
+
+O que está em `data` foi escrito pelo mod de outra pessoa, e um telemóvel mexido pode enviar o que quiser. Olha para o que veio antes de o usares, como fazes com o que chega de uma rede:
+
+```tsx
+import { messages } from '@zwosocial/mod/chat';
+import { Text } from '@zwosocial/mod/ui';
+
+messages.defineType<{ stars: number }>('nota', {
+  render: ({ data }) => {
+    const stars = Math.min(5, Math.max(0, Math.round(Number(data.stars) || 0)));
+    return <Text>{'★'.repeat(stars) + '☆'.repeat(5 - stars)}</Text>;
+  },
+  words: ({ stars }) => `${stars}/5`,
+});
+```
+
+Se `render` falhar, a mensagem mostra as palavras, e a consola diz onde foi.
+
+## Quando a mudares, mais tarde
+
+Uma mensagem enviada na semana passada tem os dados da semana passada. Continua a saber ler a forma antiga quando deres uma nova a `data`. Se tirares um tipo, as mensagens antigas desse tipo voltam a ser só palavras.
+
+## Números
+
+- Até 12 tipos em cada mod. Um nome tem até 32 letras: `a-z`, `0-9`, `-` e `_`.
+- Um mod só envia nos 15 segundos a seguir a um toque em alguma coisa sua: um comando, um botão, um ecrã. Pode enviar 5 mensagens de seguida, e depois uma a cada 5 segundos.
+- Um desenho com mais de 460 pontos de altura é cortado. Se precisas de mais espaço, abre [um ecrã](page.mdx).
+
+**A seguir:** [um comando](command.mdx), e as outras portas de entrada.

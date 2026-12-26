@@ -1,0 +1,13 @@
+{
+  "format": "zwo.filter",
+  "version": 1,
+  "steps": [
+    {
+      "lut": "strip32.png",
+      "with": {
+        "amount": 0.6
+      }
+    }
+  ],
+  "controls": []
+}

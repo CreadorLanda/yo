@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Switch, View, type LayoutChangeEvent, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Switch, View, type LayoutChangeEvent, type ViewStyle } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { runOnJS } from 'react-native-reanimated';
 
@@ -95,6 +95,9 @@ export function ModInput({ id, props, style }: Piece) {
   );
 }
 
+/** In a browser the thumb of one that is on has a colour of its own, a green, unless it is told. */
+const ON_WEB = Platform.OS === 'web' ? { activeThumbColor: '#FFFFFF' } : null;
+
 export function ModSwitch({ id, props }: Omit<Piece, 'style'>) {
   const { colors } = useTheme();
   const { view } = usePlace();
@@ -111,6 +114,7 @@ export function ModSwitch({ id, props }: Omit<Piece, 'style'>) {
       disabled={off}
       trackColor={{ false: colors.border, true: colors.primary }}
       thumbColor="#FFFFFF"
+      {...ON_WEB}
       accessibilityLabel={props.label as string | undefined}
     />
   );
