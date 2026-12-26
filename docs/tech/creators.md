@@ -953,12 +953,12 @@ goes on without it.
 `zwo` (`sdk/cli`) makes, runs, checks and sends. `zwo dev` opens the **Studio** in
 the browser: up to 8 phones side by side playing together, with any theme, size,
 language, letter size and network, a console, the frames, what is stored, and a code
-to open the same thing on a real phone. `zwo mcp` offers all of it to a coding
-agent.
+to open the same thing on a real phone. A 3D world is made there with the hands
+([worlds.md](worlds.md), 8). `zwo mcp` offers all of it to a coding agent.
 
 | Command | |
 |---|---|
-| `zwo new [template]`, `zwo mod new`, `zwo game new` | starts from something that already runs |
+| `zwo new [template]`, `zwo mod new`, `zwo game new` | starts from something that already runs. A name that is no template makes a 3D world with that name |
 | `zwo dev`, `zwo mod dev`, `zwo game dev [folder]` | the Studio, and the code for the phone |
 | `zwo check [--fix]` | what the server would say; `--fix` squares the icon and photographs a game that has no cover |
 | `zwo test` | `tests/*.test.ts`: a game is played in a browser with as many players as they ask for, and a mod on the phones of `@zwosocial/mod/testing`. A test that imports `@zwosocial/world/testing` needs no browser either |
