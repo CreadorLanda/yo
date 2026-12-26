@@ -274,7 +274,8 @@ test('o filtro do visor escolhe-se com o dedo e vai tambem no video', () => {
   expect(screen).toContain('const canHold = plan.hold;');
   // A photo is given its filter on the way out, and a clip that has it already is not given it twice.
   expect(screen).toContain("onCapture({ uri, kind: 'image', ...(isBare(wear) ? {} : { wear }) })");
-  expect(screen).toContain('...(worn || isBare(wear) ? {} : { wear })');
+  // And on a phone that cannot write it into a video it is not promised: nobody could publish that.
+  expect(screen).toContain('...(worn || isBare(wear) || !able ? {} : { wear })');
 });
 
 test('a story envia a audiencia escolhida ate ao pedido de publicacao', () => {

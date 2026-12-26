@@ -2,18 +2,14 @@ package expo.modules.zwolens
 
 import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
-import android.media.AudioRecord
 import android.opengl.EGLSurface
 import android.opengl.GLES20
-import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
 import java.io.File
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.concurrent.thread
-import kotlin.math.abs
 
 /**
  * Where frames come in, are drawn with what a lens wears, and go out: to a view,
@@ -57,11 +53,9 @@ internal class Stage private constructor(override val lens: String) : Drawing {
   @Volatile var whole = false
   @Volatile var onFirst: (() -> Unit)? = null
 
-  private class Recording(val writer: VideoWriter, val surface: EGLSurface, val microphone: AudioRecord?) {
-    var sound: Microphone? = null
-    var lastNs = -1L
-  }
-  private var recording: Recording? = null
+  @Volatile private var film: Film? = null
+  /** Nobody holds it any more. */
+  @Volatile private var gone = false
   /** How far to the right what is recorded has to be turned to stand up, when the phone is held on its side. */
   @Volatile var held = 0
 
@@ -77,20 +71,15 @@ internal class Stage private constructor(override val lens: String) : Drawing {
     if (--holders > 0) return
     stages.remove(lens)
     Heat.forget(lens)
+    // What was filmed until now is kept: whoever left may not have wanted to.
+    gone = true
+    film?.end(Film.LEFT)
     gl.run {
       endPhoto()
       coming = null
       all.forEach(::drop)
       all.clear()
-      recording?.let {
-        gl.drop(it.surface)
-        // What was being recorded when the camera closed is not wanted.
-        thread {
-          it.sound?.stop() ?: it.microphone?.release()
-          it.writer.cancel()
-        }
-      }
-      recording = null
+      film?.drop()
       hideNow()
       gl.current(null)
       drawer?.free()
@@ -102,7 +91,7 @@ internal class Stage private constructor(override val lens: String) : Drawing {
   // Coming in
 
   /** A surface for a camera or a player to write on, until `end`. Null when this phone cannot draw. */
-  fun take(size: Size, light: Light = Light.SCREEN): Surface? = gl.ask(PATIENCE_MS) {
+  fun take(size: Size, light: Light = Light.SCREEN): Surface? = gl.ask(PATIENCE_MS, late = ::end) {
     if (drawer == null) return@ask null
     gl.current(null)
     endPhoto()
@@ -129,7 +118,10 @@ internal class Stage private constructor(override val lens: String) : Drawing {
 
   /** Whoever wrote on it does not any more. */
   fun end(surface: Surface) = of(surface) {
-    if (coming === it) coming = null
+    if (coming === it) {
+      coming = null
+      film?.end(Film.LEFT)
+    }
     all.remove(it)
     gl.current(null)
     drop(it)
@@ -157,21 +149,41 @@ internal class Stage private constructor(override val lens: String) : Drawing {
     }
     val drawer = drawer ?: return
     if (c !== coming) return
-    paint(drawer, c, bare = Heat.isTooMuch)
-    out(drawer)
-    record(drawer, c.texture.timestamp)
+    present(drawer, c)
+  }
+
+  /**
+   * With nothing worn a frame goes straight to where it is wanted, and the card
+   * does no more than a camera without filters asks of it. With something, it is
+   * drawn once and put in each place.
+   */
+  private fun present(drawer: Drawer, c: Coming, again: Boolean = false) {
+    val (place, size) = lies(c)
+    drawer.heat(Heat.level)
+    val straight = drawer.idle
+    if (!straight) paint(drawer, c, bare = false)
+    seen = size
+    out(drawer) { to -> if (straight) drawer.pass(c.name, size, place, c.light, to.size, whole = whole) else drawer.put(to.size, whole = whole) }
+    if (again) return
+    film?.takeIf { !it.isOver }?.take(c.texture.timestamp) { w ->
+      if (straight) drawer.pass(c.name, size, place, c.light, w.drawn, turned = w.turned) else drawer.put(w.drawn, turned = w.turned)
+    }
     drawer.prepareOne()
   }
 
-  private fun paint(drawer: Drawer, c: Coming, bare: Boolean) {
+  /** How what comes in lies now, and how large it is once it stands up. */
+  private fun lies(c: Coming): Pair<FloatArray, Size> {
     c.texture.getTransformMatrix(matrix)
     val place = Place.of(matrix, c.turn, c.mirrored)
-    val size = c.upright ?: if (Place.isLying(place)) c.own.turned else c.own
+    return place to (c.upright ?: if (Place.isLying(place)) c.own.turned else c.own)
+  }
+
+  private fun paint(drawer: Drawer, c: Coming, bare: Boolean) {
+    val (place, size) = lies(c)
     val at = c.texture.timestamp
     if (c.from == 0L) c.from = at
     val fits = size.within(SEEN_SHORT)
     Watch.over(this) { drawer.paint(c.name, true, drawer.sizeOf(fits.width, fits.height), size, place, c.light, maxOf(0f, (at - c.from) / 1e9f), bare) }
-    seen = size
   }
 
   // A photo, drawn again only when something changes
@@ -201,8 +213,9 @@ internal class Stage private constructor(override val lens: String) : Drawing {
     // As sharp as the screen it is on, and no sharper.
     val fits = shown?.size?.over(size)?.takeIf { it.width < size.width } ?: size
     gl.current(null)
+    drawer.heat(Heat.level)
     Watch.over(this) { drawer.paintHeld(drawer.sizeOf(fits.width, fits.height), 0f, bare = false) }
-    out(drawer)
+    out(drawer) { drawer.put(it.size, whole = whole) }
     if (drawer.prepareOne()) askPhoto()
   }
 
@@ -242,12 +255,15 @@ internal class Stage private constructor(override val lens: String) : Drawing {
 
   /** What is there is put on the screen again, as after a change of its size. */
   fun again() = gl.run {
-    if (photo != null) photograph() else drawer?.let { if (seen != NONE) out(it) }
+    val (d, c) = drawer to coming
+    if (photo != null) photograph() else if (d != null && c != null && seen != NONE) present(d, c, again = true)
   }
 
-  private fun out(drawer: Drawer) {
+  /** What is drawn may be the last thing that the card did: after this, `drawer` may be nothing. */
+  private fun out(drawer: Drawer, draw: (Shown) -> Boolean) {
     val to = shown ?: return
-    if (!gl.current(to.surface) || !drawer.put(to.size, whole = whole) || !gl.swap(to.surface)) return fell()
+    if (!drawer.works) return
+    if (!gl.current(to.surface) || !draw(to) || !gl.swap(to.surface)) return fell()
     if (!first) return
     first = false
     onFirst?.invoke()
@@ -263,52 +279,39 @@ internal class Stage private constructor(override val lens: String) : Drawing {
 
   // Going out: to a video
 
-  /** Not on the thread that draws. */
-  fun startRecording(path: String, bitRate: Int, sound: Boolean) {
-    val now = gl.ask(PATIENCE_MS) { if (recording == null && coming != null) seen else NONE }
+  /** Not on the thread that draws. `ended` is told only of a video that ends by itself (Film.kt). */
+  fun startRecording(path: String, bitRate: Int, sound: Boolean, ended: (String, Written?) -> Unit = { _, _ -> }) {
+    val now = gl.ask(PATIENCE_MS) { if (film?.isOver != false && coming != null) seen else NONE }
     check(now != null && now != NONE) { "there is nothing to record" }
+    if (!Film.hasRoom(path)) throw NoRoom()
     val microphone = if (sound) Microphone.open() else null
-    val writer = try {
-      VideoWriter(path, now.within(SENT_SHORT), bitRate, FRAMES, held, microphone != null)
+    var writer: VideoWriter? = null
+    try {
+      val made = try {
+        VideoWriter(path, now.within(SENT_SHORT), bitRate, FRAMES, held, microphone != null).also { writer = it }
+      } catch (e: Exception) {
+        Log.e(TAG, "no encoder", e)
+        throw CannotFilm("no encoder", ever = false)
+      }
+      val on = gl.ask<Array<EGLSurface?>>(PATIENCE_MS, late = { it[0]?.let(gl::drop) }) { arrayOf(gl.surfaceOnEncoder(made.surface)) }
+      checkNotNull(on) { "the card does not answer" }
+      val surface = on[0] ?: throw CannotFilm("the encoder has no surface", ever = true)
+      val begun = Film(gl, surface, made, path, microphone, ended)
+      film = begun
+      // The camera may have closed while all of this was made.
+      if (gone) begun.end(Film.LEFT)
     } catch (e: Exception) {
       microphone?.release()
+      writer?.cancel()
       throw e
     }
-    val begun = gl.ask(PATIENCE_MS) {
-      val surface = gl.surfaceOn(writer.surface)
-      if (surface != null) recording = Recording(writer, surface, microphone)
-      surface != null
-    }
-    if (begun != true) {
-      microphone?.release()
-      writer.cancel()
-      throw IllegalStateException("the encoder has no surface")
-    }
   }
 
-  private fun record(drawer: Drawer, atNs: Long) {
-    val r = recording ?: return
-    if (r.lastNs < 0 && r.microphone != null) {
-      // Cameras count from when the phone was turned on, or only while it was awake. Whichever is nearer to now is theirs.
-      val sinceBoot = abs(SystemClock.elapsedRealtimeNanos() - atNs) < abs(System.nanoTime() - atNs)
-      r.sound = Microphone(r.microphone, sinceBoot, r.writer)
-    }
-    if (atNs <= r.lastNs || !gl.current(r.surface)) return
-    r.lastNs = atNs
-    drawer.put(r.writer.drawn, turned = r.writer.turned)
-    gl.swap(r.surface, atNs)
-  }
-
-  /** Not on the thread that draws: it waits for the file to be whole. */
+  /** Not on the thread that draws: it waits for the file to be whole. One that ended by itself a moment ago is given all the same. */
   fun stopRecording(): Written {
-    val r = gl.ask(PATIENCE_MS) { recording.also { recording = null } } ?: throw IllegalStateException("nothing is being recorded")
-    // One that never saw a picture never began its sound either.
-    r.sound?.stop() ?: r.microphone?.release()
-    return try {
-      r.writer.finish()
-    } finally {
-      gl.run { gl.drop(r.surface) }
-    }
+    val it = film ?: throw IllegalStateException("nothing is being recorded")
+    it.end()
+    return it.written()
   }
 
   /** A small still of what is seen, as it is without a filter: what the pictures of the strip are made of. */
@@ -343,6 +346,9 @@ internal class Stage private constructor(override val lens: String) : Drawing {
 
     /** The one of this lens, held. */
     fun of(lens: String): Stage = synchronized(stages) { stages.getOrPut(lens) { Stage(lens) }.also { it.holders++ } }
+
+    /** The app is not on the screen any more, where no camera goes on. */
+    fun leave() = synchronized(stages) { stages.values.forEach { it.film?.end(Film.LEFT) } }
 
     /** Without holding it. */
     fun known(lens: String): Stage? = synchronized(stages) { stages[lens] }

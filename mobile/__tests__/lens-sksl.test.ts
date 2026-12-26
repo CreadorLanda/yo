@@ -37,6 +37,20 @@ describe('how many times it looks', () => {
   test('one that calls itself does not keep the count going', () => {
     expect(samples('return a(at);', 'half4 a(float2 p) { return b(p); }\nhalf4 b(float2 p) { return a(p) + image.eval(p); }\n')).toBe(1);
   });
+  test('nor behind a name that is two things: the card would run the one that was not counted', () => {
+    const N = 'const int N = 2;\n';
+    expect(wrongs(main('const int N = 1000; float s = 0.0; for (int i = 0; i < N; i++) s = sin(s); return image.eval(at + s);', N))).toEqual(['twice 4 N']);
+    expect(wrongs(main('const int A = 1, N = 1000; return image.eval(at);', N))).toEqual(['twice 4 N']);
+    expect(wrongs(main('for (int N = 0; N < 9; N++) {} return image.eval(at);', N))).toContain('twice 4 N');
+    expect(wrongs(main('return image.eval(at);', `${N}const int N = 1000;\n`))).toEqual(['twice 3 N']);
+    expect(wrongs(main('return image.eval(at);', `${N}float f(int N) { return 1.0; }\n`))).toEqual(['twice 3 N']);
+    // Two functions by one name, however they differ.
+    const two = 'half4 f(float2 p) { half4 c = half4(0); for (int i = 0; i < 5000; i++) c += image.eval(p); return c; }\nfloat f(float x) { return x; }\n';
+    expect(wrongs(main('return f(at);', two))).toEqual(['twice 3 f']);
+  });
+  test('and a name that is used is not one that is declared again', () => {
+    expect(wrongs(main('float a = float(N) + 1.0; for (int i = 0; i < N; i++) a += 1.0; for (int i = 0; i < N * 2; i++) a -= 1.0; if (a > 1.0) return half4(N); else a = float(N); return image.eval(at + a * p.x);', 'const int N = 5;\nconst float x = 1.0;\nuniform float2 p;\n'))).toEqual([]);
+  });
   test('work without looking is counted too', () => {
     const { cost } = scan(main('float v = 0.0; for (int i = 0; i < 1000; i++) v += sin(float(i)); return half4(half(v));'));
     expect(cost).toBeGreaterThan(5000);

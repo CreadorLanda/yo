@@ -19,6 +19,8 @@ const (
 	// Of the strip of a table of colours: squares of n, n of them, in a picture of at most 2048.
 	minTable = 16
 	maxTable = 45
+	// Of all its pictures together, each counted once. A phone keeps every one of them open.
+	maxPoints = 16_000_000
 )
 
 var (
@@ -60,11 +62,48 @@ func (c *checker) filter(file string, src []byte) {
 	for _, s := range steps {
 		d.step(s, controls)
 	}
+	// Once what each picture is is known.
+	c.after = append(c.after, func() { d.points(steps, o.fields["steps"].line) })
 	if n := o.fields["thumbnail"]; !n.empty() {
 		d.picture(n, "thumbnail", nil)
 	}
 	c.faceOf(o.fields["thumbnail"])
 	d.known(o, []string{"format", "version", "steps", "controls", "thumbnail", "$schema"})
+}
+
+// points holds all that a filter draws with to what the memory of a phone can take.
+func (d document) points(steps []*node, line int) {
+	var names []string
+	for _, s := range steps {
+		o, ok := s.object()
+		if !ok {
+			continue
+		}
+		drawn := []*node{o.fields["lut"], o.fields["picture"]}
+		if images, ok := o.fields["images"].object(); ok {
+			for _, k := range images.keys {
+				drawn = append(drawn, images.fields[k])
+			}
+		}
+		for _, n := range drawn {
+			if name, ok := n.text(); ok {
+				names = append(names, strings.TrimPrefix(name, "./"))
+			}
+		}
+	}
+	slices.Sort(names)
+	total := 0
+	for _, name := range slices.Compact(names) {
+		if p, seen := d.c.pictures[name]; seen {
+			total += p.Width * p.Height
+		}
+	}
+	if total > maxPoints {
+		many := math.Ceil(float64(total)/1e5) / 10
+		d.c.add(Error, "filter.picture", d.path, line,
+			Text{fmt.Sprintf("As imagens do filtro têm %g milhões de pontos, e o máximo é %d.", many, maxPoints/1_000_000), fmt.Sprintf("The pictures of the filter have %g million points, and the most is %d.", many, maxPoints/1_000_000)},
+			Text{"Diminui-as, ou usa a mesma em mais de um passo.", "Make them smaller, or use the same one in more than one step."})
+	}
 }
 
 // faceOf gives a filter its picture in the gallery: the one that its recipe names,

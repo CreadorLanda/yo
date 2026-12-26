@@ -95,7 +95,7 @@ public:
 
   /**
    * Makes ready what is worn, if it changed. What cannot be drawn is not put on,
-   * and `said` has why. Returns false then.
+   * and `said` has why, once. Returns false for as long as it is so.
    */
   virtual bool dress(const Wear &wear, std::string &said) = 0;
 
@@ -104,6 +104,9 @@ public:
 
   /** Draws a frame with what is worn. It stays here until the next one, to be put wherever it is wanted. */
   virtual bool paint(const Frame &frame, const Wear &wear) = 0;
+
+  /** The frame as it came, straight onto a surface: nothing is worn, and nothing is drawn on the way. Its size is the one it has. */
+  virtual bool pass(const Frame &frame, const Target &target) = 0;
 
   /** The last frame that was painted, on a surface of the card. */
   virtual bool put(const Target &target) = 0;

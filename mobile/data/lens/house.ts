@@ -47,13 +47,13 @@ const grain = (much: string | number) => ({ ...shader('grain', { amount: much })
 type Made = readonly [id: string, name: Words, steps: object[], shaders?: Record<string, string>, start?: number];
 
 const MADE: readonly Made[] = [
-  ['skin', { pt: 'Pele', en: 'Skin' }, [shader('skin', how), lut('clear', 0.45)], { 'skin.sksl': SKIN }, 0.65],
+  ['skin', { pt: 'Pele', en: 'Skin' }, [shader('skin', how), lut('skin')], { 'skin.sksl': SKIN }, 0.65],
   ['clear', { pt: 'Claro', en: 'Clear' }, [lut('clear')]],
   ['late', { pt: 'Fim de tarde', en: 'Late sun' }, [lut('late')]],
   ['earth', { pt: 'Barro', en: 'Clay' }, [lut('earth')]],
   ['film', { pt: 'Película', en: 'Film' }, [lut('film'), grain(0.3)], { 'grain.sksl': GRAIN }],
   ['sea', { pt: 'Maresia', en: 'Sea air' }, [lut('sea')]],
-  ['sweet', { pt: 'Algodão', en: 'Cotton' }, [shader('glow', { colour: [1, 0.93, 0.95], from: 0.35, wide: 0.05, amount: '$strength' }), lut('sweet')], { 'glow.sksl': GLOW }, 0.7],
+  ['sweet', { pt: 'Algodão', en: 'Cotton' }, [shader('glow', { colour: [1, 0.93, 0.95], from: 0.45, wide: 0.05, amount: '$strength' }), lut('sweet')], { 'glow.sksl': GLOW }, 0.7],
   ['night', { pt: 'Noite', en: 'Night' }, [shader('glow', { colour: [1, 0.55, 0.32], from: 0.72, wide: 0.06, amount: '$strength' }), lut('night'), grain(0.22)], { 'glow.sksl': GLOW, 'grain.sksl': GRAIN }, 0.8],
   ['roll', { pt: 'Rolo antigo', en: 'Old roll' }, [lut('roll', 1), shader('leak', how), grain(0.5), shader('edges', { amount: 0.35 })], { 'leak.sksl': LEAK, 'grain.sksl': GRAIN, 'edges.sksl': EDGES }, 0.75],
   ['tape', { pt: 'Cassete', en: 'Tape' }, [shader('tape', how), lut('tape', 1)], { 'tape.sksl': TAPE }, 0.7],

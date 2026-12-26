@@ -4,7 +4,8 @@
 #include <vector>
 
 #import "ZwoLensDress.hpp"
-#import "ZwoLensWriter.h"
+#import "ZwoLensFilm.h"
+#import "ZwoLensHeat.h"
 #include "pixels.hpp"
 #include "../cpp/worn.hpp"
 
@@ -48,10 +49,9 @@ std::array<int, 2> covering(std::array<int, 2> size, std::array<int, 2> least) {
   std::shared_ptr<char> _watching;
   std::atomic<bool> _asked;
 
-  ZwoLensWriter *_writer;
-  ZwoLensMicrophone *_microphone;
-  id _heat;
-  std::atomic<bool> _hot;
+  /** Behind `self`: whoever ends it does not wait for the card. */
+  ZwoLensFilm *_film;
+  ZwoLensHeat *_heat;
 }
 
 static NSMapTable<NSString *, ZwoLensStage *> *stages;
@@ -92,38 +92,28 @@ static NSMapTable<NSString *, ZwoLensStage *> *stages;
     me->_pixels = Pixels::make(me->_lens.UTF8String, kSeen);
     if (!me->_pixels) me->_worn->say("broken", "there is no card that can do it");
   });
-  [self heatIs:NSProcessInfo.processInfo.thermalState];
-  _heat = [NSNotificationCenter.defaultCenter addObserverForName:NSProcessInfoThermalStateDidChangeNotification
-                                                          object:nil
-                                                           queue:nil
-                                                      usingBlock:^(NSNotification *) { [weak heatIs:NSProcessInfo.processInfo.thermalState]; }];
+  _heat = [[ZwoLensHeat alloc] initWithLens:lens];
   return self;
 }
 
 - (void)dealloc {
-  [NSNotificationCenter.defaultCenter removeObserver:_heat];
   if (_watching) {
     // It may be the lens itself that is letting go of this, in the middle of telling it something.
     const auto worn = _worn;
     const auto watching = _watching;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ worn->forget(watching.get()); });
   }
-  // What was being recorded when the camera closed is not wanted.
-  [_microphone stop];
-  [_writer cancel];
+  // What was filmed until now is kept: whoever left may not have wanted to.
+  [_film end:ZwoLensLeft];
   _pixels.reset();
   CVPixelBufferRelease(_last);
-}
-
-/** Off at one mark and on again at a lower one, or it would come and go. */
-- (void)heatIs:(NSProcessInfoThermalState)state {
-  const bool hot = _hot ? state > NSProcessInfoThermalStateFair : state >= NSProcessInfoThermalStateSerious;
-  if (_hot.exchange(hot) != hot) _worn->say(hot ? "hot" : "cool", "");
 }
 
 // Coming in
 
 - (void)again {
+  // Another camera: what the last one saw is a video of its own.
+  [self.film end:ZwoLensLeft];
   _from = kCMTimeInvalid;
   _first = YES;
   [self endPhoto];
@@ -137,10 +127,18 @@ static NSMapTable<NSString *, ZwoLensStage *> *stages;
   CVPixelBufferRetain(buffer);
   CVPixelBufferRelease(_last);
   _last = buffer;
-  if (![self paint:_hot]) return;
-  [self show];
-  [self recordAt:time];
+  // With nothing worn it goes straight to where it is wanted, and with something it is drawn once and put in each place.
+  const BOOL straight = [self isStraight];
+  if (straight ? !_pixels->look(_last, {}) : ![self paint:NO]) return;
+  [self show:straight];
+  Pixels *pixels = _pixels.get();
+  [self.film takeAt:time draw:^(CVPixelBufferRef into) { return static_cast<BOOL>(pixels->put(into, straight)); }];
   _pixels->drawer().prepareOne();
+}
+
+- (BOOL)isStraight {
+  _pixels->drawer().heat(_heat.level);
+  return _pixels->drawer().idle();
 }
 
 - (BOOL)paint:(BOOL)bare {
@@ -185,9 +183,10 @@ static NSMapTable<NSString *, ZwoLensStage *> *stages;
     if (fits[0] < size[0]) size = fits;
   }
   auto &drawer = _pixels->drawer();
+  drawer.heat(_heat.level);
   size = drawer.sizeOf(size[0], size[1]);
   drawer.paintHeld(size[0], size[1], 0);
-  [self show];
+  [self show:NO];
   if (drawer.prepareOne()) [self askPhoto];
 }
 
@@ -220,11 +219,14 @@ static NSMapTable<NSString *, ZwoLensStage *> *stages;
 
 - (void)showAgain {
   if (_photo[0] > 0) [self photograph];
-  else if (_last && _pixels) [self show];
+  else if (_last && _pixels && !ZwoLensIsAway()) {
+    const BOOL straight = [self isStraight];
+    if (straight ? _pixels->look(_last, {}) : [self paint:NO]) [self show:straight];
+  }
 }
 
-- (void)show {
-  if (!_layer || _layer.drawableSize.width < 1 || !_pixels->show(_layer, self.whole) || !_first) return;
+- (void)show:(BOOL)straight {
+  if (!_layer || _layer.drawableSize.width < 1 || !_pixels->show(_layer, self.whole, straight) || !_first) return;
   _first = NO;
   void (^onFirst)(void) = self.onFirst;
   if (onFirst) onFirst();
@@ -232,47 +234,33 @@ static NSMapTable<NSString *, ZwoLensStage *> *stages;
 
 // Going out: to a video
 
-- (void)recordTo:(NSURL *)url bitRate:(NSInteger)bitRate sound:(BOOL)sound then:(void (^)(NSError *))then {
+- (ZwoLensFilm *)film {
+  @synchronized(self) {
+    return _film;
+  }
+}
+
+- (void)recordTo:(NSURL *)url bitRate:(NSInteger)bitRate sound:(BOOL)sound ended:(void (^)(NSString *, ZwoLensWritten *))ended then:(void (^)(NSError *))then {
   dispatch_async(_queue, ^{
-    if (self->_writer || !self->_last || !self->_pixels) return then(ZwoLensError(@"there is nothing to record"));
+    ZwoLensFilm *had = self.film;
+    if ((had && !had.isOver) || !self->_last || !self->_pixels) return then(ZwoLensError(@"there is nothing to record"));
     NSError *error = nil;
     const auto size = within(Pixels::sizeOf(self->_last, {}), kSentShort);
-    ZwoLensWriter *writer = [[ZwoLensWriter alloc] initWithURL:url width:size[0] height:size[1] bitRate:bitRate turn:self.held live:YES error:&error];
-    if (!writer) return then(error);
-    ZwoLensMicrophone *microphone = sound ? [ZwoLensMicrophone open] : nil;
-    if (microphone) {
-      [writer hearWith:@{AVFormatIDKey : @(kAudioFormatMPEG4AAC), AVSampleRateKey : @44100, AVNumberOfChannelsKey : @1, AVEncoderBitRateKey : @128000} format:nullptr];
-    } else writer.silent = sound;
-    error = [writer begin];
-    if (error) {
-      [writer cancel];
-      return then(error);
+    ZwoLensFilm *film = [[ZwoLensFilm alloc] initWithURL:url width:size[0] height:size[1] bitRate:bitRate turn:self.held sound:sound ended:ended error:&error];
+    if (!film) return then(error);
+    @synchronized(self) {
+      self->_film = film;
     }
-    self->_writer = writer;
-    self->_microphone = microphone;
-    microphone.heard = ^(CMSampleBufferRef heard) { [writer writeSound:heard]; };
-    [microphone start];
     then(nil);
   });
 }
 
-- (void)recordAt:(CMTime)time {
-  if (!_writer) return;
-  const CVPixelBufferRef room = [_writer room];
-  if (!room) return;
-  if (_pixels->put(room)) [_writer write:room at:time];
-  CVPixelBufferRelease(room);
-}
-
+/** One that ended by itself a moment ago is given all the same. */
 - (void)stopRecording:(void (^)(ZwoLensWritten *, NSError *))then {
-  dispatch_async(_queue, ^{
-    ZwoLensWriter *writer = self->_writer;
-    [self->_microphone stop];
-    self->_writer = nil;
-    self->_microphone = nil;
-    if (!writer) return then(nil, ZwoLensError(@"nothing is being recorded"));
-    [writer finish:then];
-  });
+  ZwoLensFilm *film = self.film;
+  if (!film) return then(nil, ZwoLensError(@"nothing is being recorded"));
+  [film end:nil];
+  [film written:then];
 }
 
 - (void)stillTo:(NSURL *)url width:(NSInteger)width height:(NSInteger)height then:(void (^)(BOOL))then {

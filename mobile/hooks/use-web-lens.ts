@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { canvasKit } from '@/data/lens/canvas-kit';
 import { isBare, placed, type Wear } from '@/data/lens/look';
@@ -6,6 +6,7 @@ import { openWebLens, type WebLens } from '@/data/lens/run-web';
 import type { Made } from '@/data/lens/wardrobe';
 import { showToast } from '@/data/toast-store';
 import { useStableCallback } from '@/hooks/use-stable-callback';
+import { useTrial } from '@/hooks/use-trial';
 import { t } from '@/i18n';
 
 const bytesOf = new Map<string, Promise<Uint8Array>>();
@@ -27,6 +28,8 @@ export const bytesAt = (address: string): Promise<Uint8Array> => {
 export function useWebLens(canvas: HTMLCanvasElement | null, wear: Wear, made: Made | null, turnedOff: (said: string) => void): WebLens | 'none' | null {
   const [lens, setLens] = useState<WebLens | 'none' | null>(null);
   const [turn, setTurn] = useState(0);
+  const now = useRef(wear);
+  now.current = wear;
   const say = useStableCallback((said: string) => {
     showToast(said, 'info', 3600);
     turnedOff(said);
@@ -43,7 +46,10 @@ export function useWebLens(canvas: HTMLCanvasElement | null, wear: Wear, made: M
         open?.hear((what) => {
           if (what === 'slow') say(t('lens.slow'));
           // The card went to something else for a moment. A new one is asked for once.
-          if (what === 'lost') setTurn((n) => (n < 1 ? n + 1 : n));
+          if (what !== 'lost') return;
+          if (turn < 1) return setTurn(turn + 1);
+          setLens('none');
+          if (!isBare(now.current)) say(t('lens.cannot'));
         });
         setLens(open ?? 'none');
       },
@@ -57,6 +63,7 @@ export function useWebLens(canvas: HTMLCanvasElement | null, wear: Wear, made: M
   }, [canvas, turn, say]);
 
   const bare = isBare(wear);
+  useTrial(bare || !lens || lens === 'none' ? null : made);
   useEffect(() => {
     if (!lens || lens === 'none') return;
     if (bare || !made) {

@@ -56,14 +56,16 @@ import {
 import { setAppAudioMode } from '@/data/audio-mode';
 import { useHoldCapture } from '@/data/capture-hold';
 import { appAlert } from '@/data/dialog-store';
-import { useEngine } from '@/data/lens/engine';
+import { engineCannotFilm, isWeak, useEngine } from '@/data/lens/engine';
 import { BARE, isBare, type Wear } from '@/data/lens/look';
 import { useLooks } from '@/data/lens/wardrobe';
+import { WAIT_MS, whoDraws, type Eyes } from '@/data/lens/who-draws';
 import { portablePhoto } from '@/data/photo-file';
+import { showToast } from '@/data/toast-store';
 import { useLens, useMade } from '@/hooks/use-lens';
 import { useLensSwipe } from '@/hooks/use-lens-swipe';
 import { t } from '@/i18n';
-import type { Engine, Lens } from '@/modules/zwo-lens';
+import { CANNOT_FILM, NO_ROOM, type Engine, type Lens } from '@/modules/zwo-lens';
 
 /**
  * The camera: one viewfinder and one shutter for everything the app can make.
@@ -152,6 +154,15 @@ export function CameraCapture({
   const busy = recording || audioRecording;
   const engine = useEngine();
   const able = typeof engine === 'object' ? engine : null;
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    if (engine !== 'asking') return;
+    const timer = setTimeout(() => setWaited(true), WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [engine]);
+  const [eyes, setEyes] = useState<Eyes>('nobody');
+  const should = whoDraws(eyes, { engine: able ? 'able' : engine === 'asking' ? 'asking' : 'none', weak: isWeak(), wanted: !isBare(wear) || filterOpen !== null, busy, waited });
+  if (should !== eyes) setEyes(should);
   const lens = useLens(able, wear, () => setWear(BARE));
   const made = useMade(wear);
   // A live of mine still on the air gives up the lens, and does not hear this.
@@ -305,7 +316,7 @@ export function CameraCapture({
     try {
       await cameraRef.current?.stopRecording();
     } catch {
-      setRecording(false);
+      // It ended a moment ago, by itself, and whoever filmed it says how.
     }
   };
 
@@ -316,13 +327,28 @@ export function CameraCapture({
     const boomerang = mode === 'story' && tool === 'boomerang';
     setRecording(true);
     recordStart.current = Date.now();
+    let ended = false;
+    const over = () => {
+      ended = true;
+      clearStopTimer();
+      recorderLive.current = false;
+      setRecording(false);
+    };
+    // On a phone that puts filters on photos only, it is said before it is filmed and not when it is too late.
+    if (!able && !isBare(wear) && Platform.OS !== 'web') showToast(t('lens.no_video'), 'info', 3600);
     try {
-      await cam.startRecording(({ uri, durationMs, worn }) => {
-        clearStopTimer();
-        recorderLive.current = false;
-        setRecording(false);
-        onCapture({ uri, kind: 'video', durationMs: durationMs ?? Date.now() - recordStart.current, boomerang, ...(worn || isBare(wear) ? {} : { wear }) });
+      await cam.startRecording({
+        done: ({ uri, durationMs, worn, full }) => {
+          over();
+          if (full) showToast(t('camera.room_over'), 'info', 4000);
+          onCapture({ uri, kind: 'video', durationMs: durationMs ?? Date.now() - recordStart.current, boomerang, ...(worn || isBare(wear) || !able ? {} : { wear }) });
+        },
+        lost: (why) => {
+          over();
+          appAlert(t('stories.capture_failed_title'), t(why === 'full' ? 'camera.no_room' : 'stories.capture_failed_body'));
+        },
       });
+      if (ended) return;
       recorderLive.current = true;
       recordStart.current = Date.now();
       // The cap is ours to enforce: the recorder runs until told to stop, so
@@ -332,11 +358,12 @@ export function CameraCapture({
       }, plan.maxSeconds * 1000);
       // The finger left while permission or the recorder was still starting.
       if (canHold && !holding.current && plan.tap === 'photo') void stopVideo();
-    } catch {
-      clearStopTimer();
-      recorderLive.current = false;
-      setRecording(false);
-      appAlert(t('stories.capture_failed_title'), t('stories.capture_failed_body'));
+    } catch (e) {
+      over();
+      const { code } = e as { code?: string };
+      // The plain camera takes over, and the next touch films.
+      if (code === CANNOT_FILM) engineCannotFilm();
+      appAlert(t('stories.capture_failed_title'), t(code === NO_ROOM ? 'camera.no_room' : 'stories.capture_failed_body'));
     }
   };
 
@@ -433,9 +460,9 @@ export function CameraCapture({
           <Viewfinder
             ref={cameraRef}
             frontCamera={frontCamera}
-            asking={engine === 'asking'}
-            engine={able}
-            lens={lens}
+            asking={eyes === 'nobody'}
+            engine={eyes === 'ours' ? able : null}
+            lens={eyes === 'ours' ? lens : null}
             wear={wear}
             onWear={setWear}
             canWear={filterOffered}

@@ -14,6 +14,8 @@ export type ScanWrong = {
     | 'directive' | 'type' | 'array' | 'child'
     /** A loop whose end is not a number known beforehand. */
     | 'loop'
+    /** One name for two things: whoever counts would count one of them, and the card would run the other. */
+    | 'twice'
     /** There is no `half4 main(float2 at)`. */
     | 'main';
   line: number;
@@ -46,6 +48,7 @@ const SLOW_COST = 4;
 /** A look at a picture is eight additions: the card has to wait for it. */
 const LOOK_COST = 8;
 const LOOPS_MOST = 100_000;
+const WRITES = new Set(['=', '+=', '-=', '*=', '/=', '++', '--']);
 
 const LEXER = /(\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$))|(\s+)|([A-Za-z_][A-Za-z0-9_]*)|((?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?[uUfFhH]?)|(<<=|>>=|\+\+|--|\+=|-=|\*=|\/=|%=|&=|\|=|\^=|==|!=|<=|>=|&&|\|\||\^\^|<<|>>|[\s\S])/g;
 
@@ -157,6 +160,8 @@ export function scan(source: string): Scan {
   const wrong: ScanWrong[] = [];
   const known = new Map<string, number>();
   const functions = new Map<string, Function>();
+  /** Where each constant is given its number, which is the only place where that may happen. */
+  const given = new Set<number>();
 
   for (let i = 0; i < tokens.length; ) {
     const { t, line } = tokens[i];
@@ -179,10 +184,16 @@ export function scan(source: string): Scan {
     const parts = tokens.slice(i, end);
     const open = parts.findIndex((p) => p.t === '(' && parts[0].t !== 'layout');
     if (parts.some((p) => p.t === 'uniform')) readUniform(parts);
-    else if (body >= 0 && open > 0) functions.set(parts[open - 1].t, { params: parts.slice(open + 1, closing(parts, open)), body: tokens.slice(body, end + 1) });
-    else if (parts[0]?.t === 'const' && parts[3]?.t === '=') {
+    else if (body >= 0 && open > 0) {
+      const { t: name, line: at } = parts[open - 1];
+      if (functions.has(name)) wrong.push({ what: 'twice', line: at, name });
+      functions.set(name, { params: parts.slice(open + 1, closing(parts, open)), body: tokens.slice(body, end + 1) });
+    } else if (parts[0]?.t === 'const' && parts[3]?.t === '=') {
       const v = valueOf(parts.slice(4), known);
-      if (v !== null) known.set(parts[2].t, v);
+      if (v !== null && !known.has(parts[2].t)) {
+        known.set(parts[2].t, v);
+        given.add(i + 2);
+      }
     }
     i = end + 1;
   }
@@ -204,6 +215,15 @@ export function scan(source: string): Scan {
       while (j + 1 < parts.length && parts[j + 1].t !== ',') j++;
     }
   }
+
+  // A constant is a number for the whole file, and what a loop runs to. Another thing by its name, wherever it is, would
+  // be another number there: it is declared after a type, or after a comma with a number of its own.
+  tokens.forEach(({ t, kind, line }, i) => {
+    if (kind !== 'word' || !known.has(t) || given.has(i)) return;
+    const [before, after] = [tokens[i - 1], tokens[i + 1]?.t ?? ''];
+    if (before?.t === '.') return;
+    if ((before?.kind === 'word' && !['return', 'else', 'case'].includes(before.t)) || WRITES.has(after)) wrong.push({ what: 'twice', line, name: t });
+  });
 
   const named = new Set(children.map((c) => c.name));
   const going = new Set<string>();
@@ -257,8 +277,6 @@ function pointOf(params: readonly Token[]): string | null {
   const words = params.filter((p) => p.kind === 'word');
   return words.length === 2 && ['float2', 'vec2'].includes(words[0].t) ? words[1].t : null;
 }
-
-const WRITES = new Set(['=', '+=', '-=', '*=', '/=', '++', '--']);
 
 function goesThrough(tokens: readonly Token[], main: Function, point: string): boolean {
   const looks = (part: readonly Token[]) => part.flatMap((x, i) => (x.t === 'image' && part[i + 1]?.t === '.' && part[i + 2]?.t === 'eval' ? [i] : []));

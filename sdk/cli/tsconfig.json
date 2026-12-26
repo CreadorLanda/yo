@@ -18,6 +18,9 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "paths": {
+      "canvaskit-wasm": [
+        "./node_modules/canvaskit-wasm"
+      ],
       "@/data/creations/seal": [
         "./studio/shims/seal.d.ts"
       ],

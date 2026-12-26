@@ -69,7 +69,7 @@ export function PostComposer({
   const seen = items[at];
   const wear = seen?.wear ?? BARE;
   const canWearVideo = useCanWearVideo();
-  const canWear = seen?.kind === 'image' || (seen?.kind === 'video' && canWearVideo);
+  const canWear = seen?.kind === 'image' || (seen?.kind === 'video' && (canWearVideo || !isBare(wear)));
   const [filters, setFilters] = useState(false);
 
   // A post is framed 4:5, as the camera showed it. A reel is tall, so it is
