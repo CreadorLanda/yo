@@ -15,7 +15,7 @@ Put this in `src/main.tsx`:
 
 ```tsx title="src/main.tsx" project="invite" called="Invites"
 import { chat, messages } from '@zwosocial/mod/chat';
-import { effects, Icon, Row, Text, View } from '@zwosocial/mod/ui';
+import { effects, Icon, Name, Row, Text, View } from '@zwosocial/mod/ui';
 
 /** What travels inside the message. */
 type Invite = { what: string };
@@ -27,7 +27,7 @@ messages.defineType<Invite>('invite', {
       <Icon name="restaurant" size={28} color="primary" />
       <View style={{ flex: 1 }}>
         <Text weight="bold">{data.what}</Text>
-        <Text kind="caption">{mine ? 'You invited everybody' : `${from.name} invites you`}</Text>
+        <Text kind="caption">{mine ? 'You invited everybody' : <><Name of={from} /> invites you</>}</Text>
       </View>
     </Row>
   ),
@@ -84,6 +84,10 @@ messages.defineType<{ stars: number }>('rate', {
 ```
 
 If `render` throws, the message shows its words, and the console says where.
+
+## Whose name
+
+`<Name of={from} />` writes the name of somebody, by itself or inside a `Text`. The app writes it, so it is right even when your mod may not know who they are: `from.name` is empty until the person says yes to `chat.context`. If all you want is to show a name, use `Name`, and ask for nothing.
 
 ## When you change it later
 

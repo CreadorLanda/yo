@@ -75,7 +75,7 @@ It takes the permission `message.send`, the same one as messages.
 
 | | |
 |---|---|
-| `by.id` | who did it |
+| `by.id` | who did it. Not their name, because not every phone knows it |
 | `by.at` | when, in milliseconds, the same on every phone |
 | `by.random()` | a number from 0 to 1, the same on every phone, that nobody knows before |
 
@@ -103,6 +103,8 @@ export const list = chat.shared('list', {
 
 **3. Call it from a touch**, and never while you draw. In the middle of a component it would run again each time that the component is drawn, so it fails there and says why.
 
+What this phone knows and the others do not goes in as an argument: `list.add(words, chat.me?.name)`.
+
 ## A draw that nobody can fake
 
 ```ts
@@ -129,7 +131,11 @@ With it you can also shuffle a deck, throw a die or pick who begins. [Truth or d
 
 Somebody who opens the chat tomorrow gets how things are, and not everything that happened. Somebody who joins the group later cannot open what is from before them: their phone asks, and one of the others answers. So for a while they may see the start.
 
-Names are not in `by`, unless the person allowed `chat.context`. If a name has to be there for everybody, let each one bring theirs in the action, as the two mods above do.
+The state goes through JSON after each action, so keep in it only what JSON can say: no `Map`, no dates, no `Infinity`.
+
+## When you change it later
+
+Phones update on different days, and for a while the old release and the new one are in the same chat. If an action does something else in the new one, **give the action another name**. With the same name each phone would do its own version of it, and they would no longer agree. The same goes for `start`: a new thing to share has a new name.
 
 ## When it is not the right thing
 
@@ -143,6 +149,6 @@ Names are not in `by`, unless the person allowed `chat.context`. If a name has t
 |---|---|
 | An action | up to 16 KB with what it carries, 30 at once and then 2 a second |
 | After two minutes without a touch on your mod | nothing more is shared |
-| All that your mod shares in one chat | keep it under 256 KB. Past that each phone begins again from the first action, every time |
+| All that your mod shares in one chat | up to 44 KB, or whoever comes later cannot be told how things are. The console says so |
 
 **Next:** [a game with Canvas](canvas.mdx), or [how to test all of this](testing.mdx).

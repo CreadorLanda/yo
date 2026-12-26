@@ -67,7 +67,7 @@ Without a single colour in it, it already looks like Zwo, in light, in dark and 
 
 `close()` closes what your mod opened last. The bar on top, the name of your mod in it and the way back are the app's: you cannot draw them, and need not.
 
-A page only opens within 5 seconds of a touch on something of yours. If you have to wait for something, open first and show a `<Spinner />` while it comes.
+A page only opens within 5 seconds of a touch on something of yours, and one touch opens one. If you have to wait for something, open first and show a `<Spinner />` while it comes.
 
 ## Language
 
@@ -104,7 +104,7 @@ function People() {
 }
 ```
 
-`List` draws only what is on the screen. Give `keyOf` something that tells one from another, and each one keeps its place when the list changes. A `ScrollView` is for a page that is a little too long, and a `List` for a list. Do not put one inside the other.
+On the screen there is only what is seen. Give `keyOf` something that tells one from another, and each one keeps its place when the list changes. A `ScrollView` is for a page that is a little too long, and a `List` for a list. Do not put one inside the other. Each item still counts for the 2,000 pieces of a page, so of something longer than a few hundred show a part, and more when it is asked for.
 
 ## Movement
 

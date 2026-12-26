@@ -75,7 +75,7 @@ Pede a permissão `message.send`, a mesma das mensagens.
 
 | | |
 |---|---|
-| `by.id` | quem a fez |
+| `by.id` | quem a fez. O nome não, porque nem todos os telemóveis o sabem |
 | `by.at` | quando, em milissegundos, igual em todos os telemóveis |
 | `by.random()` | um número de 0 a 1, igual em todos os telemóveis, que ninguém sabe antes |
 
@@ -103,6 +103,8 @@ export const lista = chat.shared('lista', {
 
 **3. Chama-a a partir de um toque**, e nunca enquanto desenhas. No meio de um componente correria outra vez cada vez que ele se desenhasse, por isso aí falha, e diz porquê.
 
+O que este telemóvel sabe e os outros não vai como argumento: `lista.junta(palavras, chat.me?.name)`.
+
 ## Um sorteio que ninguém consegue falsificar
 
 ```ts
@@ -129,7 +131,11 @@ Com isto também se baralham cartas, se lança um dado ou se escolhe quem começ
 
 Quem abre a conversa amanhã recebe como as coisas estão, e não tudo o que aconteceu. Quem entra no grupo mais tarde não consegue abrir o que é de antes dele: o telemóvel pergunta, e um dos outros responde. Por isso, durante algum tempo, pode ver o começo.
 
-Os nomes não vêm em `by`, a não ser que a pessoa tenha deixado `chat.context`. Se um nome tem de lá estar para toda a gente, deixa que cada um traga o seu na ação, como fazem os dois mods de cima.
+O estado passa por JSON depois de cada ação, por isso guarda nele só o que o JSON sabe dizer: nada de `Map`, de datas nem de `Infinity`.
+
+## Quando o mudares, mais tarde
+
+Os telemóveis atualizam-se em dias diferentes, e durante algum tempo a versão antiga e a nova estão na mesma conversa. Se uma ação passar a fazer outra coisa, **dá-lhe outro nome**. Com o mesmo nome, cada telemóvel fazia a sua versão dela, e deixavam de estar de acordo. O mesmo vale para `start`: uma coisa nova para partilhar tem um nome novo.
 
 ## Quando não é isto que queres
 
@@ -143,6 +149,6 @@ Os nomes não vêm em `by`, a não ser que a pessoa tenha deixado `chat.context`
 |---|---|
 | Uma ação | até 16 KB com o que leva, 30 de seguida e depois 2 por segundo |
 | Depois de dois minutos sem um toque no teu mod | mais nada é partilhado |
-| Tudo o que o teu mod partilha numa conversa | fica abaixo de 256 KB. Passando disso, cada telemóvel recomeça da primeira ação, de cada vez |
+| Tudo o que o teu mod partilha numa conversa | até 44 KB, ou quem chega depois não consegue saber como as coisas estão. A consola di-lo |
 
 **A seguir:** [um jogo com Canvas](canvas.mdx), ou [como testar isto tudo](testing.mdx).

@@ -67,7 +67,7 @@ Não tem uma única cor escrita, e já se parece com o Zwo, no claro, no escuro 
 
 `close()` fecha o que o teu mod abriu por último. A barra de cima, o nome do teu mod nela e o caminho de volta são da app: não os podes desenhar, nem precisas.
 
-Um ecrã só abre nos 5 segundos a seguir a um toque em alguma coisa tua. Se tens de esperar por algo, abre primeiro e mostra um `<Spinner />` enquanto não chega.
+Um ecrã só abre nos 5 segundos a seguir a um toque em alguma coisa tua, e cada toque abre um. Se tens de esperar por algo, abre primeiro e mostra um `<Spinner />` enquanto não chega.
 
 ## Língua
 
@@ -104,7 +104,7 @@ function Pessoas() {
 }
 ```
 
-`List` só desenha o que está no ecrã. Dá a `keyOf` o que distingue um do outro, e cada um fica no seu lugar quando a lista muda. Um `ScrollView` é para um ecrã um pouco comprido demais, e uma `List` é para uma lista. Não ponhas um dentro do outro.
+No ecrã só está o que se vê. Dá a `keyOf` o que distingue um do outro, e cada um fica no seu lugar quando a lista muda. Um `ScrollView` é para um ecrã um pouco comprido demais, e uma `List` é para uma lista. Não ponhas um dentro do outro. Cada linha continua a contar para as 2000 peças de um ecrã, por isso, de uma lista com mais de umas centenas, mostra uma parte, e o resto quando o pedirem.
 
 ## Movimento
 
