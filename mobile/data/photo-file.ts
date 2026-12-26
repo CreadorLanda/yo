@@ -11,6 +11,9 @@ import * as VideoThumbnails from 'expo-video-thumbnails';
 
 export type PhotoFile = { uri: string; width: number; height: number };
 
+/** The camera hands over a bare path, and everything that opens a file wants its address. */
+export const fileUri = (path: string): string => (/^[a-z][a-z0-9+.-]*:/i.test(path) ? path : `file://${path.split('/').map(encodeURIComponent).join('/')}`);
+
 /** A JPEG of the photo, no larger than `maxSide` when one is given. */
 export async function asJpeg(uri: string, maxSide = 0, compress = 0.92): Promise<PhotoFile> {
   let ref = await ImageManipulator.manipulate(uri).renderAsync();

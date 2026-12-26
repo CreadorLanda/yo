@@ -9,10 +9,14 @@
 
 /** Video and sound together, in bits per second. */
 export const TARGET_BPS = 2_800_000;
+/** The picture of what the camera films with our own recorder. With its sound it is just under that, so it is never encoded twice. */
+export const FILM_BPS = 2_600_000;
 /** The server refuses a video above this (`MEDIA_MAX_VIDEO_BYTES`), so never aim at it. */
 export const MAX_VIDEO_MB = 140;
 /** Below this the file is already small enough that re-encoding would only cost quality. */
 const FLOOR_MB = 4;
+/** Below this a face is made of squares. */
+const FILM_LEAST = 900_000;
 /** A file within this much of the target is left alone. */
 const SLACK = 1.15;
 
@@ -34,4 +38,15 @@ export function needsCompression(bytes: number | null, spanMs: number): boolean 
   const mb = bytes / MB;
   if (mb <= FLOOR_MB) return false;
   return mb > targetSizeMB(spanMs) * SLACK;
+}
+
+/**
+ * What the picture of a video is written at when a filter goes on it. One that
+ * came with less than we give would only get larger, and not better: it keeps
+ * what it had, and a little more, since it is encoded again.
+ */
+export function filmBps(bytes: number | null, spanMs: number): number {
+  if (bytes == null || bytes <= 0 || spanMs <= 0) return FILM_BPS;
+  const had = (bytes * 8) / (spanMs / 1000);
+  return Math.round(Math.min(FILM_BPS, Math.max(FILM_LEAST, had * 1.2)));
 }
