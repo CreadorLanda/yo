@@ -2,6 +2,7 @@ import type { Problem, Step } from '../src/types.ts';
 import type { About } from './explain.ts';
 import { ask, hearWords, host } from './host.ts';
 import { each, phones } from './phones/all.ts';
+import { REAL } from './phones/people.ts';
 import type { Level, Said } from './said.ts';
 import { store } from './store.ts';
 
@@ -92,7 +93,17 @@ let folder = '';
 export function begin(): void {
   each((phone) => {
     phone.tellsConsole = (said: Said) => {
-      if (said.kind === 'line') put({ level: said.level, text: said.text, from: [phone.id], stack: said.stack, folder: said.folder, about: said.about, what: said.what, near: said.near });
+      if (said.kind === 'line')
+        put({
+          level: said.level,
+          text: said.text,
+          from: [phone.id],
+          stack: said.stack,
+          folder: said.folder,
+          about: said.about,
+          what: said.what,
+          near: said.near,
+        });
     };
     return () => (phone.tellsConsole = null);
   });
@@ -106,6 +117,10 @@ export function begin(): void {
     if (word.type === 'missed') {
       const phone = phones.get().list.find((p) => p.host === word.phone);
       put({ level: 'error', text: word.file, from: phone ? [phone.id] : [], about: 'missing', what: word.file, near: word.near });
+    }
+    if (word.type === 'device' && word.said.kind === 'line') {
+      const { level, text, stack, folder } = word.said;
+      put({ level, text, from: [REAL], stack, folder });
     }
     if (word.type === 'ran') for (const text of word.text.split('\n')) put({ level: word.wrong ? 'warn' : 'log', text, from: [] });
   });

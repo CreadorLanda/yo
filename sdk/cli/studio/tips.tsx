@@ -64,7 +64,11 @@ export function Tips() {
   // Held inside the page, however near its edge the button is.
   const half = tip.text.length * 3.6 + 40;
   return (
-    <div className={tip.below ? 'tip below' : 'tip'} role="presentation" style={{ left: Math.min(Math.max(tip.x, half), innerWidth - half), top: tip.y }}>
+    <div
+      className={tip.below ? 'tip below' : 'tip'}
+      role="presentation"
+      style={{ left: Math.min(Math.max(tip.x, half), innerWidth - half), top: tip.y }}
+    >
       {tip.text}
       {tip.keys ? <Keys of={tip.keys} /> : null}
     </div>

@@ -6937,13 +6937,23 @@ u32 w2c_zwo_start_0(w2c_zwo* instance, u32 var_p0, u32 var_p1) {
   return var_i0;
 }
 
+void w2c_zwo_shut_0(w2c_zwo* instance) {
+  FUNC_PROLOGUE;
+  u32 var_i0, var_i1;
+  var_i0 = 0u;
+  var_i0 = i32_load_default32(&instance->w2c_memory, (u64)(var_i0) + 1153512u);
+  var_i1 = 0u;
+  i32_store_default32(&instance->w2c_memory, (u64)(var_i0) + 304, var_i1);
+  FUNC_EPILOGUE;
+}
+
 u32 w2c_zwo_run_0(w2c_zwo* instance, u32 var_p0, u32 var_p1, u32 var_p2, u32 var_p3) {
   u32 var_l4 = 0, var_l5 = 0, var_l6 = 0, var_l8 = 0, var_l10 = 0;
   u64 var_l7 = 0, var_l9 = 0;
   FUNC_PROLOGUE;
   u32 var_i0, var_i1, var_i2, var_i3, var_i4, var_i5, var_i6, var_i7, 
       var_i8;
-  u64 var_j0, var_j1;
+  u64 var_j0, var_j1, var_j2;
   var_i0 = 0u;
   var_i0 = i32_load_default32(&instance->w2c_memory, (u64)(var_i0) + 1153512u);
   var_l4 = var_i0;
@@ -6956,17 +6966,16 @@ u32 w2c_zwo_run_0(w2c_zwo* instance, u32 var_p0, u32 var_p1, u32 var_p2, u32 var
   var_j0 = w2c_zwo_f36(instance, var_i0, var_i1, var_i2);
   goto var_B2;
   var_B3:;
+  var_i0 = 41u;
+  var_i1 = 8u;
+  var_i2 = var_p3;
+  var_i0 = var_i2 ? var_i0 : var_i1;
+  var_l6 = var_i0;
   var_i0 = var_p0;
   var_i1 = 1061941u;
   var_i2 = var_p0;
   var_i0 = var_i2 ? var_i0 : var_i1;
   var_p0 = var_i0;
-  var_i0 = var_p3;
-  var_i1 = 0u;
-  var_i0 = var_i0 != var_i1;
-  var_i1 = 8u;
-  var_i0 |= var_i1;
-  var_l6 = var_i0;
   var_i0 = var_l4;
   var_j0 = i64_load_default32(&instance->w2c_memory, (u64)(var_i0) + 256u);
   var_l7 = var_j0;
@@ -7018,6 +7027,30 @@ u32 w2c_zwo_run_0(w2c_zwo* instance, u32 var_p0, u32 var_p1, u32 var_p2, u32 var
   var_i8 = var_l5;
   var_j0 = CALL_INDIRECT(instance->w2c_T0, u64 (*)(void*, u32, u64, u32, u32, u32, u32, u32, u32), w2c_zwo_t27, var_i8, instance->w2c_T0.data[var_i8].module_instance, var_i0, var_j1, var_i2, var_i3, var_i4, var_i5, var_i6, var_i7);
   var_l7 = var_j0;
+  var_i0 = var_p3;
+  var_i0 = !(var_i0);
+  if (var_i0) {goto var_B6;}
+  var_j0 = var_l7;
+  var_j1 = 18446744069414584320ull;
+  var_j0 &= var_j1;
+  var_j1 = 25769803776ull;
+  var_i0 = var_j0 == var_j1;
+  if (var_i0) {goto var_B6;}
+  var_i0 = 0u;
+  var_i0 = i32_load_default32(&instance->w2c_memory, (u64)(var_i0) + 1153512u);
+  var_l4 = var_i0;
+  var_i1 = 0u;
+  i32_store_default32(&instance->w2c_memory, (u64)(var_i0) + 304, var_i1);
+  var_i0 = var_l4;
+  var_j1 = var_l7;
+  var_i2 = var_l4;
+  var_j2 = i64_load_default32(&instance->w2c_memory, (u64)(var_i2) + 256u);
+  var_i3 = 0u;
+  var_i4 = 0u;
+  var_j0 = w2c_zwo_f301(instance, var_i0, var_j1, var_j2, var_i3, var_i4);
+  var_l7 = var_j0;
+  var_B6:;
+  var_j0 = var_l7;
   var_j1 = 18446744069414584320ull;
   var_j0 &= var_j1;
   var_j1 = 25769803776ull;
@@ -7034,7 +7067,7 @@ u32 w2c_zwo_run_0(w2c_zwo* instance, u32 var_p0, u32 var_p1, u32 var_p2, u32 var
   var_j1 = 17179869184ull;
   i64_store_default32(&instance->w2c_memory, (u64)(var_i0) + 696, var_j1);
   var_j0 = var_l7;
-  w2c_zwo_f475(instance, var_j0);
+  w2c_zwo_f476(instance, var_j0);
   var_i0 = 1u;
   var_l4 = var_i0;
   var_j0 = var_l7;
@@ -7044,7 +7077,7 @@ u32 w2c_zwo_run_0(w2c_zwo* instance, u32 var_p0, u32 var_p1, u32 var_p2, u32 var
   var_i0 = 0u;
   var_i0 = i32_load_default32(&instance->w2c_memory, (u64)(var_i0) + 1153512u);
   var_i0 = i32_load_default32(&instance->w2c_memory, (u64)(var_i0) + 8u);
-  var_p3 = var_i0;
+  var_p0 = var_i0;
   var_j0 = var_l7;
   var_i0 = (u32)(var_j0);
   var_i1 = 4294967292u;
@@ -7052,66 +7085,66 @@ u32 w2c_zwo_run_0(w2c_zwo* instance, u32 var_p0, u32 var_p1, u32 var_p2, u32 var
   var_l4 = var_i0;
   var_i1 = var_l4;
   var_i1 = i32_load_default32(&instance->w2c_memory, (u64)(var_i1));
-  var_p0 = var_i1;
+  var_p3 = var_i1;
   var_i2 = 4294967295u;
   var_i1 += var_i2;
   i32_store_default32(&instance->w2c_memory, (u64)(var_i0), var_i1);
   var_i0 = 1u;
   var_l4 = var_i0;
-  var_i0 = var_p0;
+  var_i0 = var_p3;
   var_i1 = 1u;
   var_i0 = (u32)((s32)var_i0 > (s32)var_i1);
   if (var_i0) {goto var_B0;}
-  var_i0 = var_p3;
+  var_i0 = var_p0;
   var_j1 = var_l7;
   w2c_zwo_f41(instance, var_i0, var_j1);
   var_i0 = 1u;
   goto var_Bfunc;
   var_B1:;
-  var_i0 = w2c_zwo_f476(instance);
+  var_i0 = w2c_zwo_f477(instance);
   var_l4 = var_i0;
   var_i0 = var_p3;
   var_i0 = !(var_i0);
-  if (var_i0) {goto var_B7;}
+  if (var_i0) {goto var_B8;}
   var_j0 = var_l7;
   var_j1 = 18446744069414584320ull;
   var_i0 = var_j0 < var_j1;
-  if (var_i0) {goto var_B7;}
+  if (var_i0) {goto var_B8;}
   var_i0 = var_l4;
-  if (var_i0) {goto var_B7;}
+  if (var_i0) {goto var_B8;}
   var_j0 = var_l7;
   var_i0 = (u32)(var_j0);
-  var_p0 = var_i0;
+  var_p3 = var_i0;
   var_i0 = i32_load16_u_default32(&instance->w2c_memory, (u64)(var_i0) + 10u);
   var_i1 = 52u;
   var_i0 = var_i0 != var_i1;
-  if (var_i0) {goto var_B8;}
-  var_i0 = var_p0;
+  if (var_i0) {goto var_B9;}
+  var_i0 = var_p3;
   var_i0 = i32_load_default32(&instance->w2c_memory, (u64)(var_i0) + 24u);
   var_l4 = var_i0;
   var_i0 = !(var_i0);
-  if (var_i0) {goto var_B8;}
+  if (var_i0) {goto var_B9;}
   var_i0 = 0u;
   var_i0 = i32_load_default32(&instance->w2c_memory, (u64)(var_i0) + 1153512u);
   var_i1 = 8u;
   var_i0 += var_i1;
-  var_p3 = var_i0;
+  var_p0 = var_i0;
   var_i0 = var_l4;
   var_i0 = i32_load_default32(&instance->w2c_memory, (u64)(var_i0));
   var_i1 = 2u;
   var_i0 = var_i0 == var_i1;
   var_l4 = var_i0;
-  goto var_B6;
-  var_B8:;
+  goto var_B7;
+  var_B9:;
   var_i0 = 0u;
   var_l4 = var_i0;
   var_i0 = 0u;
   var_i0 = i32_load_default32(&instance->w2c_memory, (u64)(var_i0) + 1153512u);
   var_i1 = 8u;
   var_i0 += var_i1;
-  var_p3 = var_i0;
-  goto var_B6;
-  var_B7:;
+  var_p0 = var_i0;
+  goto var_B7;
+  var_B8:;
   var_j0 = var_l7;
   var_j1 = 18446744035054845952ull;
   var_i0 = var_j0 < var_j1;
@@ -7120,26 +7153,26 @@ u32 w2c_zwo_run_0(w2c_zwo* instance, u32 var_p0, u32 var_p1, u32 var_p2, u32 var
   var_i0 = i32_load_default32(&instance->w2c_memory, (u64)(var_i0) + 1153512u);
   var_i1 = 8u;
   var_i0 += var_i1;
-  var_p3 = var_i0;
+  var_p0 = var_i0;
   var_j0 = var_l7;
   var_i0 = (u32)(var_j0);
-  var_p0 = var_i0;
-  var_B6:;
-  var_i0 = var_p0;
+  var_p3 = var_i0;
+  var_B7:;
+  var_i0 = var_p3;
   var_i1 = 4294967292u;
   var_i0 += var_i1;
-  var_p0 = var_i0;
-  var_i1 = var_p0;
+  var_p3 = var_i0;
+  var_i1 = var_p3;
   var_i1 = i32_load_default32(&instance->w2c_memory, (u64)(var_i1));
-  var_p0 = var_i1;
+  var_p3 = var_i1;
   var_i2 = 4294967295u;
   var_i1 += var_i2;
   i32_store_default32(&instance->w2c_memory, (u64)(var_i0), var_i1);
-  var_i0 = var_p0;
+  var_i0 = var_p3;
   var_i1 = 1u;
   var_i0 = (u32)((s32)var_i0 > (s32)var_i1);
   if (var_i0) {goto var_B0;}
-  var_i0 = var_p3;
+  var_i0 = var_p0;
   var_i0 = i32_load_default32(&instance->w2c_memory, (u64)(var_i0));
   var_j1 = var_l7;
   w2c_zwo_f41(instance, var_i0, var_j1);
@@ -7148,16 +7181,6 @@ u32 w2c_zwo_run_0(w2c_zwo* instance, u32 var_p0, u32 var_p1, u32 var_p2, u32 var
   var_Bfunc:;
   FUNC_EPILOGUE;
   return var_i0;
-}
-
-void w2c_zwo_shut_0(w2c_zwo* instance) {
-  FUNC_PROLOGUE;
-  u32 var_i0, var_i1;
-  var_i0 = 0u;
-  var_i0 = i32_load_default32(&instance->w2c_memory, (u64)(var_i0) + 1153512u);
-  var_i1 = 0u;
-  i32_store_default32(&instance->w2c_memory, (u64)(var_i0) + 304, var_i1);
-  FUNC_EPILOGUE;
 }
 
 u32 w2c_zwo_tell_0(w2c_zwo* instance, u32 var_p0, u32 var_p1) {
@@ -7193,7 +7216,7 @@ u32 w2c_zwo_tell_0(w2c_zwo* instance, u32 var_p0, u32 var_p1) {
   var_j1 = 17179869184ull;
   i64_store_default32(&instance->w2c_memory, (u64)(var_i0) + 696, var_j1);
   var_j0 = var_l3;
-  w2c_zwo_f475(instance, var_j0);
+  w2c_zwo_f476(instance, var_j0);
   var_i0 = 1u;
   var_p1 = var_i0;
   var_j0 = var_l3;
@@ -7315,7 +7338,7 @@ u32 w2c_zwo_frame_0(w2c_zwo* instance, u32 var_p0, f64 var_p1) {
   var_j1 = 17179869184ull;
   i64_store_default32(&instance->w2c_memory, (u64)(var_i0) + 696, var_j1);
   var_j0 = var_l3;
-  w2c_zwo_f475(instance, var_j0);
+  w2c_zwo_f476(instance, var_j0);
   var_i0 = 1u;
   var_p0 = var_i0;
   var_j0 = var_l3;
@@ -7408,7 +7431,7 @@ u32 w2c_zwo_frame_0(w2c_zwo* instance, u32 var_p0, f64 var_p1) {
   var_j1 = 17179869184ull;
   i64_store_default32(&instance->w2c_memory, (u64)(var_i0) + 696, var_j1);
   var_j0 = var_l3;
-  w2c_zwo_f475(instance, var_j0);
+  w2c_zwo_f476(instance, var_j0);
   var_j0 = var_l3;
   var_j1 = 18446744035054845952ull;
   var_i0 = var_j0 < var_j1;
@@ -7572,7 +7595,7 @@ u32 w2c_zwo_frame_0(w2c_zwo* instance, u32 var_p0, f64 var_p1) {
   var_j1 = var_l3;
   w2c_zwo_f41(instance, var_i0, var_j1);
   var_B2:;
-  var_i0 = w2c_zwo_f476(instance);
+  var_i0 = w2c_zwo_f477(instance);
   var_p0 = var_i0;
   var_B0:;
   var_i0 = var_l2;

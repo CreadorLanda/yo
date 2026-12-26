@@ -15,9 +15,9 @@ const STILL: readonly Main[] = ['using', 'there', 'stopped'];
 const wordOf = (main: Main) => t(`gallery.do_${main}`);
 
 /** The main button of a creation as it is on a card: small, with the one word that says what it does. */
-export function MainPill({ item, spot }: { item: Item; spot: Spotted }) {
+export function MainPill({ item, spot, test }: { item: Item; spot: Spotted; test?: boolean }) {
   const c = useTable();
-  const { main, act, progress } = useMainAction(item, spot);
+  const { main, act, progress } = useMainAction(item, spot, test);
   const still = STILL.includes(main);
   const word = wordOf(main);
   return (
@@ -37,9 +37,9 @@ export function MainPill({ item, spot }: { item: Item; spot: Spotted }) {
 }
 
 /** The same on the page of a creation, across it. While its files come, the thread is drawn in its place, and it is tied when they are here. */
-export function MainButton({ item, spot }: { item: Item; spot: Spotted }) {
+export function MainButton({ item, spot, test }: { item: Item; spot: Spotted; test?: boolean }) {
   const c = useTable();
-  const { main, act, progress, stop: cancel } = useMainAction(item, spot);
+  const { main, act, progress, stop: cancel } = useMainAction(item, spot, test);
   const still = STILL.includes(main);
   const word = wordOf(main);
   if (progress !== null) {

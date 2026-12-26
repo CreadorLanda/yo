@@ -27,5 +27,14 @@ export function calledAs(env: NodeJS.ProcessEnv = process.env): string {
 export function runOf(asked: Asked): Run {
   const lang = langOf(typeof asked.flags.lang === 'string' ? asked.flags.lang : undefined);
   const env = asked.flags.color === false ? { ...process.env, NO_COLOR: '1' } : process.env;
-  return { asked, args: asked.args, flags: asked.flags, lang, w: wordsOf(lang), out: new Out(!!asked.flags.json, process.stdout, process.stderr, env), cwd: process.cwd(), me: calledAs() };
+  return {
+    asked,
+    args: asked.args,
+    flags: asked.flags,
+    lang,
+    w: wordsOf(lang),
+    out: new Out(!!asked.flags.json, process.stdout, process.stderr, env),
+    cwd: process.cwd(),
+    me: calledAs(),
+  };
 }

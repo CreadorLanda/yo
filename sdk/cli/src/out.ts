@@ -1,4 +1,5 @@
 import { stripVTControlCharacters } from 'node:util';
+import type { WayStep } from './types.ts';
 
 type Stream = { write(text: string): unknown; isTTY?: boolean; columns?: number };
 
@@ -36,7 +37,11 @@ export function widthOf(text: string): number {
   for (const c of stripVTControlCharacters(text)) {
     const at = c.codePointAt(0)!;
     if ((at >= 0x300 && at <= 0x36f) || at === 0x200d || (at >= 0xfe00 && at <= 0xfe0f)) continue;
-    n += at >= 0x1100 && /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6]|\p{Extended_Pictographic}/u.test(c) ? 2 : 1;
+    n +=
+      at >= 0x1100 &&
+      /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6]|\p{Extended_Pictographic}/u.test(c)
+        ? 2
+        : 1;
   }
   return n;
 }
@@ -75,9 +80,8 @@ export function threadBar(done: number, width: number, ink: Inks): string {
   return ink.gold('━'.repeat(at) + '◆') + ink.soft('┄'.repeat(width - 1 - at));
 }
 
-export type Step = { name: string; state: 'done' | 'now' | 'broken' | 'next' };
 /** A way with its knots, such as that of a version to the gallery. The thread breaks where it stopped. */
-export function threadSteps(steps: readonly Step[], ink: Inks): string[] {
+export function threadSteps(steps: readonly WayStep[], ink: Inks): string[] {
   const knot = { done: ink.gold('◆'), now: ink.gold('◈'), broken: ink.red('✕'), next: ink.soft('◇') };
   return steps.map((s, i) => {
     const line = i ? (steps[i - 1].state === 'done' && s.state !== 'next' ? ink.gold('│') : ink.soft('┊')) : null;
@@ -99,6 +103,10 @@ export class Out {
   ) {
     this.ink = inks(!json && takesColour(to, env), env);
     this.live = !json && !!to.isTTY && env.TERM !== 'dumb' && !env.CI;
+  }
+  /** What is said may have colours. */
+  get coloured(): boolean {
+    return this.ink.bold('') !== '';
   }
   get width(): number {
     return Math.min(100, this.to.columns ?? 80);

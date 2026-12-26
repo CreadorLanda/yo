@@ -192,6 +192,8 @@ export function roomOf(here: Here, post: (ops: Op[]) => void, go: () => void) {
   const settle = ({ people: all, clock, state: values, mine, host: first, me: id, seed: luck }: Here) => {
     zero = clock - now();
     // Two halves of a room that lost each other may each have gone on. When they meet, one of them moves to the other's.
+    // The clock of another room may be behind.
+    if (seed !== luck) latest = 0;
     seed = luck;
     for (const it of [...people.keys()]) if (!all.some((p) => p.id === it)) depart(it);
     all.forEach(arrive);
@@ -287,7 +289,7 @@ export function roomOf(here: Here, post: (ops: Op[]) => void, go: () => void) {
         const act = does[kind as string] as ((...all: unknown[]) => void) | undefined;
         if (act && !over) act(...given);
       }
-      turns?.look();
+      if (!over) turns?.look();
     },
   };
 }

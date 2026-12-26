@@ -51,7 +51,7 @@ type Props = {
   busy: GameKind | null;
   onPick: (id: GameKind) => void;
   /** The games with a page of their own, at the top, and the chat they are opened from. */
-  web?: { games: readonly WebGame[]; chatId: string; /** There is a gallery to go to for more. */ door?: boolean };
+  web?: { games: readonly WebGame[]; chatId: string; /** There is a gallery to go to for more. */ door?: boolean; onPick?: (game: WebGame) => void };
   cloth: ClothControls;
 };
 
@@ -108,7 +108,7 @@ export function GamesList({ folds, w, h, place, safeTop, safeBottom, busy, onPic
   const from = (up ? strip + margin : 0) + TILE_EDGE;
   const list = (
     <View style={[styles.tiles, { width: inner }, up && { paddingBottom: TILE_EDGE + safeBottom }]}>
-      {shelf && web ? <WebShelf ref={first} shelf={shelf} chatId={web.chatId} top={from} tall={h} cloth={cloth} /> : null}
+      {shelf && web ? <WebShelf ref={first} shelf={shelf} chatId={web.chatId} top={from} tall={h} up={up} cloth={cloth} onPick={web.onPick} /> : null}
       {rows.map((row, i) => (
         <View key={row[0]} style={styles.row}>
           {row.map((id, j) => (

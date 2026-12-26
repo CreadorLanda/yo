@@ -10,10 +10,14 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/config"
@@ -102,21 +106,6 @@ func TestAGameThatTalksToASite(t *testing.T) {
 	w.get("/g/" + id + "/" + s.Version.Hash + "/index.html").is(404)
 }
 
-// onDisk is how many files there are, by what they are kept for.
-func (w *world) onDisk(what string) int {
-	w.t.Helper()
-	n := 0
-	if err := filepath.WalkDir(filepath.Join(w.cfg.Creations.Dir, what), func(_ string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() && !strings.HasSuffix(d.Name(), ".gz") {
-			n++
-		}
-		return err
-	}); err != nil {
-		w.t.Fatal(err)
-	}
-	return n
-}
-
 func (w *world) keeps(b []byte) bool {
 	hash := hashOf(b)
 	_, err := os.Stat(filepath.Join(w.cfg.Creations.Dir, "creations", "files", hash[:2], hash))
@@ -190,9 +179,57 @@ func (w *world) tidy() {
 	}
 }
 
-// ages makes a version older than it is.
+// ages makes a version older than it is, and all that happened to it with it.
 func (w *world) ages(build uuid.UUID, interval string) {
-	w.exec(`UPDATE creation_versions SET created_at = created_at - $2::interval, decided_at = decided_at - $2::interval, expires_at = expires_at - $2::interval WHERE build = $1`, build, interval)
+	w.exec(`UPDATE creation_versions SET created_at = created_at - $2::interval, decided_at = decided_at - $2::interval, published_at = published_at - $2::interval,
+		expires_at = expires_at - $2::interval, state_at = state_at - $2::interval WHERE build = $1`, build, interval)
+}
+
+// What was sent long ago and changes today, changed today: nobody loses files that
+// they had yesterday, and what comes back has them.
+func TestFilesAreLetGoOfFromWhenTheyWereNotWanted(t *testing.T) {
+	w := whole(t)
+	ana, admin, zuri := w.maker("Ana"), w.member("admin"), w.person("Zuri", "ios")
+	id, test := newID("abanar"), newID("teste")
+	s := ana.published(admin, aMod(id, "1.0.0", nil))
+	w.ages(s.Version.Build, "181 days")
+	script := "/m/" + id + "/" + s.Version.Hash + "/main.js"
+	account := "/api/admin/creators/" + w.creatorID(ana)
+	admin.call("POST", account+"/close", map[string]string{"reason": "Por engano."}).is(204)
+	w.tidy()
+	admin.call("POST", account+"/open", nil).is(204)
+	zuri.creation(id)
+	w.get(script).is(200)
+
+	// A test that was out for a month, when the next one comes.
+	ana.token = ana.computer("the same laptop")
+	first := ana.send("beta", aGame(test, "0.1.0", nil))
+	zuri.call("POST", "/api/testing/invites/"+ana.link(test, nil).Code, nil).is(204)
+	var c whole1
+	zuri.call("GET", "/api/testing/"+test, nil).is(200).into(&c)
+	w.ages(first.Version.Build, "31 days")
+	ana.send("beta", aGame(test, "0.2.0", nil))
+	w.tidy()
+	w.get(c.URL + "index.html").is(200)
+	w.ages(first.Version.Build, "31 days")
+	w.tidy()
+	if n := w.one(`SELECT COUNT(*) FROM creation_versions WHERE build = $1 AND kept`, first.Version.Build); n != 0 {
+		t.Fatal("a month after the next one its files are still here")
+	}
+
+	// Half a year after it was switched off its files are gone. It may be right again,
+	// and still it is not in the gallery, where there would be nothing to open.
+	admin.call("POST", "/api/admin/creations/"+id+"/off", map[string]string{"reason": "Fazia mal."}).is(204)
+	w.ages(s.Version.Build, "181 days")
+	w.tidy()
+	admin.call("POST", "/api/admin/creations/"+id+"/on", map[string]any{}).is(204)
+	zuri.call("GET", "/api/creations/"+id, nil).says(404, "not_found")
+	if state := w.state(s.Version.Build); state != "replaced" {
+		t.Fatalf("what came back with no files is %s", state)
+	}
+	if next := ana.send("public", aMod(id, "1.0.1", nil)); next.Version.State != "review" {
+		t.Fatalf("the next one is %s, with nothing in the gallery", next.Version.State)
+	}
 }
 
 func TestWhatGoesWithTime(t *testing.T) {
@@ -218,7 +255,15 @@ func TestWhatGoesWithTime(t *testing.T) {
 	r := ana.send("public", refused)
 	admin.call("POST", decision(r.Version.Build), map[string]any{"approve": false, "reason": "x"}).is(204)
 
-	// The last ten that were out can be gone back to, and the files of older ones go.
+	// The last ten that were out can be gone back to, and the files of older ones go, a
+	// week after the one that took their place.
+	w.tidy()
+	if kept := w.one(`SELECT COUNT(*) FROM creation_versions WHERE build = $1 AND kept`, builds[0].Version.Build); kept != 1 {
+		t.Error("what was in the gallery a moment ago has no files")
+	}
+	for _, b := range builds {
+		w.exec(`UPDATE creation_versions SET state_at = state_at - INTERVAL '8 days' WHERE build = $1`, b.Version.Build)
+	}
 	w.tidy()
 	state := func(b sent) (kept bool) {
 		_ = w.pool.QueryRow(t.Context(), `SELECT kept FROM creation_versions WHERE build = $1`, b.Version.Build).Scan(&kept)
@@ -320,5 +365,64 @@ func TestANewKeySignsWhatTheOldOneDid(t *testing.T) {
 	w.get("/api/creations/keys").is(200).into(&keys)
 	if !slices.Equal(keys.Keys, []string{next.Public(), old.Public()}) {
 		t.Fatalf("the keys = %v", keys.Keys)
+	}
+}
+
+// pages collects what the server writes, from every request at once.
+type pages struct {
+	mu   sync.Mutex
+	text strings.Builder
+}
+
+func (p *pages) Write(b []byte) (int, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.text.Write(b)
+}
+
+func (p *pages) String() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.text.String()
+}
+
+// The log has the address that asked. Beside the name of a game, a creator or a
+// search, it would be the list of who uses what that no table is.
+func TestTheLogDoesNotSayWhoUsesWhat(t *testing.T) {
+	var log pages
+	was := gin.DefaultWriter
+	gin.DefaultWriter = &log
+	defer func() { gin.DefaultWriter = was }()
+	w := whole(t)
+	zuri := w.person("Zuri", "android")
+	params, ours := regexp.MustCompile(`[:*][a-z_0-9]+`), regexp.MustCompile(`^/(g|m|z|api/(creations|creators|testing))(/|$)`)
+	asked := 0
+	for _, r := range w.srv.router.(*gin.Engine).Routes() {
+		if !ours.MatchString(r.Path) {
+			continue
+		}
+		path := params.ReplaceAllString(r.Path, "canary") + "?q=canary"
+		// Somebody whose token is no longer good is somebody too.
+		for _, who := range []string{"", zuri.auth} {
+			asked++
+			w.call(who, r.Method, path, map[string]any{})
+		}
+	}
+	w.get("/g/canary")
+	asked++
+	for range 100 {
+		if strings.Count(log.String(), "[GIN] ") >= asked {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	said := log.String()
+	if n := strings.Count(said, "[GIN] "); asked < 80 || n < asked {
+		t.Fatalf("%d lines for %d requests", n, asked)
+	}
+	for line := range strings.Lines(said) {
+		if strings.Contains(line, "canary") {
+			t.Errorf("the log says %s", line)
+		}
 	}
 }

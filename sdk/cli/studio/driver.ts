@@ -7,7 +7,8 @@ import { luckFrom } from './luck.ts';
 import { change, clear, invite, phones, setCount } from './phones/all.ts';
 import { clear as clearScores, top } from './phones/boards.ts';
 import { colourOf } from './phones/people.ts';
-import { table, together, type Phone } from './phones/phone.ts';
+import { table, together } from './phones/game-phone.ts';
+import type { Phone } from './phones/phone.ts';
 import { BODY } from './phones/phone-view.tsx';
 import { AROUND } from './phones/stage.tsx';
 import { ui } from './ui.ts';
@@ -46,7 +47,14 @@ function says(p: Phone): PhoneSays {
     fallen: fallen !== null,
     watches,
     asks: asked && { what: asked.what, ...(asked.what === 'share' ? { card: asked.play } : {}) },
-    frames: last ? { fps: last.fps, worst: Math.max(...seconds.map((s) => s.worst)), long: seconds.reduce((n, s) => n + s.long, 0), memory: filmOf(p.id).get().memory } : null,
+    frames: last
+      ? {
+          fps: last.fps,
+          worst: Math.max(...seconds.map((s) => s.worst)),
+          long: seconds.reduce((n, s) => n + s.long, 0),
+          memory: filmOf(p.id).get().memory,
+        }
+      : null,
     kept: p.box.get().all,
     room: table.seenBy(p.id),
   };
@@ -111,7 +119,14 @@ const driver: Driver = {
       rows.map(async ({ n, level, text, times, from, ...row }) => {
         const steps = await stepsOf(row);
         const at = steps.find((s) => s.spot && !/node_modules|packages\/(games|mod)\/dist/.test(s.spot.file)) ?? steps[0];
-        return { n, level, text, times, phones: [...from], ...(at ? { at: { file: at.spot?.file ?? at.at, line: at.spot?.line ?? at.line, around: at.spot?.around } } : {}) };
+        return {
+          n,
+          level,
+          text,
+          times,
+          phones: [...from],
+          ...(at ? { at: { file: at.spot?.file ?? at.at, line: at.spot?.line ?? at.line, around: at.spot?.around } } : {}),
+        };
       }),
     );
   },

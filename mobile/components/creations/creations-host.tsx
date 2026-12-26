@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 
 import { AskingHost } from '@/components/creations/asking-host';
 import { TrialHost } from '@/components/creations/trial-host';
+import { WorkHost } from '@/components/developer/work-host';
 import { useCurrentUser } from '@/data/auth-store';
 import { startCreations } from '@/data/creations/life';
 
@@ -13,6 +14,7 @@ export function CreationsHost() {
   return (
     <>
       <TrialHost />
+      <WorkHost />
       <AskingHost />
     </>
   );

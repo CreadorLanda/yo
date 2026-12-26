@@ -6,6 +6,7 @@ import { useTable } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { allowTests } from '@/data/creations/dev-mode';
+import { offWords } from '@/data/creations/flow';
 import { useStop, type Stop } from '@/data/creations/running';
 import { dayOf } from '@/data/creations/say';
 import { getLocale, t } from '@/i18n';
@@ -23,7 +24,7 @@ export function StopNote({ id, name }: { id: string; name: string }) {
       <Ionicons name={ICONS[stop.why]} size={20} color={c.text} />
       <View style={styles.words}>
         <Text style={[Typography.callout, { color: c.text }]}>{words}</Text>
-        {stop.why === 'off' && stop.reason ? <Text style={[Typography.callout, { color: c.soft }]}>{stop.reason}</Text> : null}
+        {stop.why === 'off' && stop.reason ? <Text style={[Typography.callout, { color: c.soft }]}>{offWords(stop.reason)}</Text> : null}
         {stop.why === 'tests' ? <View style={styles.way}><TableButton small label={t('creations.tests_on')} onPress={() => allowTests(true)} /></View> : null}
       </View>
     </View>

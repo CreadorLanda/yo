@@ -3,6 +3,7 @@ package creators
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -24,8 +25,18 @@ import (
 type Member struct {
 	ID       uuid.UUID
 	Username string
-	// Decides is true from admin up. Owner may also approve what is their own.
+	// Decides is true from admin up. Owner may also decide about what is their own.
 	Decides, Owner bool
+}
+
+// over says whether somebody of the team may decide about what this creator did or
+// made. About their own nobody does but an owner, in whatever way: not to approve it,
+// not to switch it on or off, not to answer what is told of it.
+func (m Member) over(user uuid.UUID) error {
+	if user == m.ID && !m.Owner {
+		return ErrForbidden
+	}
+	return nil
 }
 
 func (m Member) record(action, target string, id uuid.UUID, label string, detail map[string]any) adminaudit.Record {
@@ -57,38 +68,43 @@ func (c Creator) reviewee() Reviewee {
 // Waiting is a version in the queue.
 type Waiting struct {
 	Version
-	Name    string   `json:"name"`
-	Icon    string   `json:"icon"`
+	Name string `json:"name"`
+	Icon string `json:"icon"`
+	// Item is the same version as the gallery would show it.
+	Item    Item     `json:"item"`
 	Creator Reviewee `json:"creator"`
 	// First is true when nobody of the team ever looked at one of its versions.
 	First bool `json:"first"`
+	// Why is what it is here for: "sample", "first", "strikes" or "more".
+	Why string `json:"why"`
 }
 
 // Queue is what waits for somebody to look, the oldest first: "review" before it
 // is out, "sample" after it was let out by the checks alone.
-func (s *Service) Queue(ctx context.Context, state string, limit, offset int) (Counted[Waiting], error) {
+func (s *Service) Queue(ctx context.Context, state string, part Slice) (Counted[Waiting], error) {
 	if state != "sample" && state != "review" {
 		return Counted[Waiting]{}, ErrInvalid
 	}
-	limit, offset = clamp(limit, offset)
-	list, total, err := s.repo.Queue(ctx, state == "sample", limit, offset)
+	part = part.within()
+	list, total, err := s.repo.Queue(ctx, state == "sample", part)
 	if err != nil {
 		return Counted[Waiting]{}, err
 	}
-	out := Counted[Waiting]{Items: make([]Waiting, len(list)), Total: total}
+	out := Counted[Waiting]{Items: make([]Waiting, len(list)), Total: total, Next: goesOn(list, part.Limit, func(w waiting) moment { return moment{w.version.CreatedAt, w.version.Build.String()} })}
 	for i, w := range list {
-		v := w.version
-		out.Items[i] = Waiting{Version: v.Version, Name: v.Manifest.Name, First: w.first, Creator: w.by.reviewee(),
-			Icon: s.base(v.Kind, v.Creation, v.Hash, v.Network, true) + v.Manifest.Icon}
+		why := "more"
+		switch {
+		case state == "sample":
+			why = "sample"
+		case w.first:
+			why = "first"
+		case w.by.Strikes > 0:
+			why = "strikes"
+		}
+		it := s.versionItem(w.version, w.by, true)
+		out.Items[i] = Waiting{Version: w.version.Version, Name: it.Name, Icon: it.Icon, Item: it, First: w.first, Why: why, Creator: w.by.reviewee()}
 	}
 	return out, nil
-}
-
-func clamp(limit, offset int) (int, int) {
-	if limit <= 0 {
-		limit = 25
-	}
-	return min(limit, 100), max(offset, 0)
 }
 
 // Review is everything there is to look at in one version.
@@ -106,6 +122,8 @@ type Review struct {
 	Previous *Version `json:"previous"`
 	Changes  Changes  `json:"changes"`
 	Reports  int      `json:"reports"`
+	// Featured is true when the gallery has it at the top.
+	Featured bool `json:"featured"`
 }
 
 type Changes struct {
@@ -146,7 +164,7 @@ func (s *Service) Review(ctx context.Context, build uuid.UUID) (Review, error) {
 		return Review{}, err
 	}
 	out := Review{Version: v.Version, Manifest: v.Manifest, Findings: v.Findings, Creator: c.reviewee()}
-	if out.Reports, err = s.repo.OpenReports(ctx, v.Creation); err != nil {
+	if out.Reports, out.Featured, err = s.repo.Standing(ctx, v.Creation); err != nil {
 		return Review{}, err
 	}
 	if v.Kept && v.State != Off {
@@ -247,7 +265,7 @@ func (s *Service) Decide(ctx context.Context, m Member, build uuid.UUID, d Decis
 	if err != nil {
 		return err
 	}
-	if !d.Approve && reason == "" {
+	if !d.Approve && (reason == "" || reason == takenBack) {
 		return ErrReasonNeeded
 	}
 	checklist := ""
@@ -261,8 +279,8 @@ func (s *Service) Decide(ctx context.Context, m Member, build uuid.UUID, d Decis
 	var c Creator
 	v, err := s.repo.Decide(ctx, build, m, d.Approve, reason, checklist, s.now(), func(v *version, of Creator, files []creations.Entry) error {
 		c = of
-		if of.UserID == m.ID && !m.Owner {
-			return ErrForbidden
+		if err := m.over(of.UserID); err != nil {
+			return err
 		}
 		if !d.Approve {
 			return nil
@@ -324,7 +342,7 @@ func (s *Service) serious(m Member, reason string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if reason == "" {
+	if reason == "" || reason == takenBack {
 		return "", ErrReasonNeeded
 	}
 	return reason, nil
@@ -388,7 +406,7 @@ func (s *Service) CloseCreator(ctx context.Context, m Member, creator uuid.UUID,
 	}
 	var c Creator
 	err = s.repo.in(ctx, func(tx pgx.Tx) error {
-		if c, err = s.repo.holdCreator(ctx, tx, creator); err != nil {
+		if c, err = s.repo.holdCreator(ctx, tx, m, creator); err != nil {
 			return err
 		}
 		if c.ClosedAt != nil {
@@ -425,27 +443,55 @@ func (s *Service) OpenCreator(ctx context.Context, m Member, creator uuid.UUID) 
 
 // Reported is a report as the team reads it.
 type Reported struct {
-	ID        uuid.UUID      `json:"id"`
-	Creation  string         `json:"creation"`
-	Kind      creations.Kind `json:"kind"`
-	Name      string         `json:"name"`
-	Build     *uuid.UUID     `json:"build"`
-	Release   string         `json:"release"`
-	Off       bool           `json:"off"`
-	Creator   *Reviewee      `json:"creator"`
-	Reporter  string         `json:"reporter"`
-	Reason    string         `json:"reason"`
-	Note      string         `json:"note"`
-	Outcome   *string        `json:"outcome"`
-	Answer    string         `json:"answer"`
-	CreatedAt time.Time      `json:"created_at"`
-	ClosedAt  *time.Time     `json:"closed_at"`
+	ID       uuid.UUID      `json:"id"`
+	Creation string         `json:"creation"`
+	Kind     creations.Kind `json:"kind"`
+	Name     string         `json:"name"`
+	Build    *uuid.UUID     `json:"build"`
+	Release  string         `json:"release"`
+	Off      bool           `json:"off"`
+	// Gone is for something whose creator left. Phones still have it.
+	Gone bool `json:"gone"`
+	// Item is how the gallery shows it, or null when it is not there.
+	Item    *Item     `json:"item"`
+	Creator *Reviewee `json:"creator"`
+	// Others is how many more open ones there are about the same thing.
+	Others    int        `json:"others"`
+	Reporter  string     `json:"reporter"`
+	Reason    string     `json:"reason"`
+	Note      string     `json:"note"`
+	Outcome   *string    `json:"outcome"`
+	Answer    string     `json:"answer"`
+	CreatedAt time.Time  `json:"created_at"`
+	ClosedAt  *time.Time `json:"closed_at"`
 }
 
-// Reports are what people told, the oldest open one first.
-func (s *Service) Reports(ctx context.Context, open bool, limit, offset int) (Counted[Reported], error) {
-	limit, offset = clamp(limit, offset)
-	return s.repo.Reports(ctx, open, limit, offset)
+// Reports are what people told: the open ones, the oldest first, or the ones that
+// were answered, the last one first.
+func (s *Service) Reports(ctx context.Context, m Member, open bool, part Slice) (Counted[Reported], error) {
+	part = part.within()
+	list, total, err := s.repo.Reports(ctx, open, part)
+	if err != nil {
+		return Counted[Reported]{}, err
+	}
+	out := Counted[Reported]{Items: make([]Reported, len(list)), Total: total, Next: goesOn(list, part.Limit, func(p reported) moment {
+		if p.ClosedAt != nil {
+			return moment{*p.ClosedAt, p.ID.String()}
+		}
+		return moment{p.CreatedAt, p.ID.String()}
+	})}
+	for i, p := range list {
+		out.Items[i] = p.Reported
+		if p.of.CreatorID != nil && m.over(p.by.UserID) != nil {
+			// Whoever told the team about something does not tell the one who made it.
+			out.Items[i].Reporter = ""
+		}
+		if _, ours := s.houseGame(p.of.ID); p.of.CreatorID == nil && ours || p.of.CreatorID != nil && p.of.Card != nil && p.of.Build != nil {
+			it := s.item(p.of, p.by.maker())
+			out.Items[i].Item = &it
+		}
+	}
+	return out, nil
 }
 
 // CloseReport answers one. When something is switched off for it, the other open
@@ -458,7 +504,7 @@ func (s *Service) CloseReport(ctx context.Context, m Member, id uuid.UUID, outco
 	if err != nil || !slices.Contains([]string{"nothing", "off", "strike"}, outcome) {
 		return ErrInvalid
 	}
-	if outcome != "nothing" && note == "" {
+	if outcome != "nothing" && (note == "" || note == takenBack) {
 		return ErrReasonNeeded
 	}
 	var c *Creator
@@ -470,11 +516,14 @@ func (s *Service) CloseReport(ctx context.Context, m Member, id uuid.UUID, outco
 	if err != nil {
 		return err
 	}
-	if c == nil {
+	if outcome == "nothing" {
 		return nil
 	}
 	s.folders.forget(creation)
 	s.listChanged(ctx, nil)
+	if c == nil {
+		return nil
+	}
 	s.notify(ctx, *c, noticeOff, creation, note)
 	if outcome == "strike" {
 		s.struck(ctx, *c, note)
@@ -483,9 +532,9 @@ func (s *Service) CloseReport(ctx context.Context, m Member, id uuid.UUID, outco
 }
 
 // Creators are the accounts, for the panel.
-func (s *Service) Creators(ctx context.Context, q string, limit, offset int) (Counted[Reviewee], error) {
-	limit, offset = clamp(limit, offset)
-	return s.repo.Creators(ctx, strings.ToLower(strings.TrimPrefix(strings.TrimSpace(q), "@")), limit, offset)
+func (s *Service) Creators(ctx context.Context, q string, part Slice) (Counted[Reviewee], error) {
+	part = part.within()
+	return s.repo.Creators(ctx, strings.ToLower(strings.TrimPrefix(strings.TrimSpace(q), "@")), part.Limit, part.Offset)
 }
 
 // Guest is somebody who may become a creator while that is not for everybody.
@@ -497,9 +546,9 @@ type Guest struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-func (s *Service) Guests(ctx context.Context, limit, offset int) (Counted[Guest], error) {
-	limit, offset = clamp(limit, offset)
-	return s.repo.Guests(ctx, limit, offset)
+func (s *Service) Guests(ctx context.Context, part Slice) (Counted[Guest], error) {
+	part = part.within()
+	return s.repo.Guests(ctx, part.Limit, part.Offset)
 }
 
 func (s *Service) AddGuest(ctx context.Context, m Member, username string) error {
@@ -524,19 +573,22 @@ type waiting struct {
 	first   bool
 }
 
-func (r *Repository) Queue(ctx context.Context, sample bool, limit, offset int) (list []waiting, total int, err error) {
-	where := `v.state = 'review'`
+func (r *Repository) Queue(ctx context.Context, sample bool, part Slice) (list []waiting, total int, err error) {
+	where, args := `v.state = 'review'`, []any{part.Limit, part.Offset}
 	if sample {
 		where = `v.sample = 'due' AND v.state IN ('public', 'replaced')`
 	}
 	if err := r.db.QueryRow(ctx, `SELECT COUNT(*) FROM creation_versions v JOIN creators c ON c.id = v.creator_id WHERE `+where).Scan(&total); err != nil {
 		return nil, 0, missing(err, "count the queue")
 	}
+	if part.After != nil {
+		where, args = where+` AND (v.created_at, v.build) > ($3, $4::text::uuid)`, append(args, part.After.at, part.After.id)
+	}
 	rows, err := r.db.Query(ctx, `
 		SELECT `+versionColumns+`, v.findings, c.id, c.handle, c.name, c.strikes, c.created_at, u.verification <> 'none',
 		       NOT EXISTS (SELECT 1 FROM creation_versions o WHERE o.creation_id = v.creation_id AND o.seen)
 		FROM creation_versions v JOIN creators c ON c.id = v.creator_id JOIN users u ON u.id = c.user_id
-		WHERE `+where+` ORDER BY v.created_at, v.build LIMIT $1 OFFSET $2`, limit, offset)
+		WHERE `+where+` ORDER BY v.created_at, v.build LIMIT $1 OFFSET $2`, args...)
 	list, err = collect(rows, err, "queue", func(rows pgx.Rows) (w waiting, err error) {
 		var found []byte
 		if w.version, err = scanVersion(rows, &found, &w.by.ID, &w.by.Handle, &w.by.Name, &w.by.Strikes, &w.by.CreatedAt, &w.by.Verified, &w.first); err != nil {
@@ -554,9 +606,13 @@ func (r *Repository) Before(ctx context.Context, v version) (version, error) {
 		WHERE v.creation_id = $1 AND v.build <> $2 AND v.published_at IS NOT NULL AND v.kept AND v.number < $3 ORDER BY v.number DESC LIMIT 1`, v.Creation, v.Build, v.Number))
 }
 
-func (r *Repository) OpenReports(ctx context.Context, id string) (n int, err error) {
-	err = r.db.QueryRow(ctx, `SELECT COUNT(*) FROM creation_reports WHERE creation_id = $1 AND closed_at IS NULL`, id).Scan(&n)
-	return n, missing(err, "open reports")
+// Standing is how many open reports there are about a creation, and whether the team
+// points at it.
+func (r *Repository) Standing(ctx context.Context, id string) (reports int, featured bool, err error) {
+	err = r.db.QueryRow(ctx, `
+		SELECT (SELECT COUNT(*) FROM creation_reports WHERE creation_id = $1 AND closed_at IS NULL),
+		       EXISTS (SELECT 1 FROM creations WHERE id = $1 AND featured_at IS NOT NULL)`, id).Scan(&reports, &featured)
+	return reports, featured, missing(err, "standing of a creation")
 }
 
 func (r *Repository) Decide(ctx context.Context, build uuid.UUID, m Member, approve bool, reason, checklist string, now time.Time,
@@ -654,15 +710,28 @@ func (r *Repository) approve(ctx context.Context, tx pgx.Tx, v *version, by Crea
 	return r.show(ctx, tx, *v, shown, words, now)
 }
 
-// stop switches something off for the team.
+// stop switches something off for the team. The creator is nil when they left: phones
+// still have what they made, and leaving is no way to have it run for ever.
 func (r *Repository) stop(ctx context.Context, tx pgx.Tx, m Member, o off, now time.Time) (*Creator, error) {
 	c, err := hold(ctx, tx, o.Creation)
+	left := errors.Is(err, ErrNotFound)
+	if left {
+		err = r.holdGone(ctx, tx, o.Creation)
+	}
 	if err != nil {
 		return nil, err
 	}
-	if c.CreatorID == nil {
+	if !left && c.CreatorID == nil {
 		// Ours come with the server, and go with the next one.
 		return nil, ErrInvalid
+	}
+	var by *Creator
+	if !left {
+		who, err := r.maker(ctx, tx, m, *c.CreatorID)
+		if err != nil {
+			return nil, err
+		}
+		by = &who
 	}
 	detail := map[string]any{"reason": o.Reason}
 	if o.Build != nil {
@@ -675,17 +744,40 @@ func (r *Repository) stop(ctx context.Context, tx pgx.Tx, m Member, o off, now t
 	if err := r.switchOff(ctx, tx, o, now); err != nil {
 		return nil, err
 	}
-	by, err := scanCreator(tx.QueryRow(ctx, `SELECT `+creatorColumns+` FROM creators c JOIN users u ON u.id = c.user_id WHERE c.id = $1`, *c.CreatorID))
-	if err != nil {
-		return nil, err
-	}
-	return &by, adminaudit.Write(ctx, tx, m.record("creation_off", "creation", auditID(o.Creation), o.Creation, detail))
+	return by, adminaudit.Write(ctx, tx, m.record("creation_off", "creation", auditID(o.Creation), o.Creation, detail))
+}
+
+// holdGone takes the id of something whose creator left, for a decision about it. For
+// what never was, it is not there.
+func (r *Repository) holdGone(ctx context.Context, tx pgx.Tx, id string) error {
+	var one int
+	return missing(tx.QueryRow(ctx, `SELECT 1 FROM creator_names_gone WHERE name_hash = $1 FOR UPDATE`, nameGone("id", id)).Scan(&one), "what is gone")
 }
 
 // start takes something off the list, and gives each version what it was.
 func (r *Repository) start(ctx context.Context, tx pgx.Tx, m Member, id string, build *uuid.UUID, now time.Time) error {
-	if _, err := hold(ctx, tx, id); err != nil {
+	c, err := hold(ctx, tx, id)
+	if errors.Is(err, ErrNotFound) {
+		err = r.holdGone(ctx, tx, id)
+	}
+	if err != nil {
 		return err
+	}
+	if c.CreatorID != nil {
+		by, err := r.maker(ctx, tx, m, *c.CreatorID)
+		if err != nil {
+			return err
+		}
+		if by.ClosedAt != nil {
+			return ErrState // it comes back with the account
+		}
+	}
+	var all bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM creation_off WHERE creation_id = $1 AND build IS NULL AND lifted_at IS NULL)`, id).Scan(&all); err != nil {
+		return missing(err, "what is off")
+	}
+	if all && build != nil {
+		return ErrState // the whole of it is off, and so is each version
 	}
 	if err := r.lift(ctx, tx, id, build, now); err != nil {
 		return err
@@ -710,16 +802,23 @@ func (r *Repository) lift(ctx context.Context, tx pgx.Tx, id string, build *uuid
 			return missing(err, "switch on a creation")
 		}
 	}
-	// What is off by itself stays off. Only one can be in each place, and time has passed.
+	// What is off by itself stays off. Only one can be in each place, and time has passed:
+	// one whose files are gone does not come back to where people would look for them.
 	if _, err := tx.Exec(ctx, `
 		UPDATE creation_versions v SET state = CASE
 			WHEN v.expires_at IS NOT NULL AND v.expires_at <= $3 THEN 'expired'
+			WHEN NOT v.kept THEN 'replaced'
 			WHEN v.state_before IN ('public', 'testing', 'review') AND EXISTS (
 				SELECT 1 FROM creation_versions o WHERE o.creation_id = v.creation_id AND o.state = v.state_before AND o.channel = v.channel) THEN 'replaced'
 			ELSE v.state_before END, state_before = NULL
 		WHERE v.creation_id = $1 AND ($2::uuid IS NULL OR v.build = $2) AND v.state = 'off' AND v.state_before IS NOT NULL
 		  AND NOT EXISTS (SELECT 1 FROM creation_off o WHERE o.build = v.build AND o.lifted_at IS NULL)`, id, build, now); err != nil {
 		return missing(err, "switch on versions")
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE creations n SET build = NULL, updated_at = $2
+		WHERE n.id = $1 AND n.build IS NOT NULL AND NOT EXISTS (SELECT 1 FROM creation_versions v WHERE v.build = n.build AND v.state = 'public')`, id, now); err != nil {
+		return missing(err, "out of the gallery")
 	}
 	if _, err := tx.Exec(ctx, `
 		UPDATE creations n SET build = v.build, updated_at = $2 FROM creation_versions v
@@ -731,27 +830,47 @@ func (r *Repository) lift(ctx context.Context, tx pgx.Tx, id string, build *uuid
 
 func (r *Repository) Feature(ctx context.Context, m Member, id string, on bool, now time.Time) error {
 	return r.in(ctx, func(tx pgx.Tx) error {
+		c, err := hold(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if c.CreatorID == nil {
+			return ErrNotFound
+		}
+		if _, err := r.maker(ctx, tx, m, *c.CreatorID); err != nil {
+			return err
+		}
 		var at *time.Time
 		if on {
 			at = &now
 		}
-		tag, err := tx.Exec(ctx, `UPDATE creations SET featured_at = $2 WHERE id = $1 AND creator_id IS NOT NULL`, id, at)
-		if err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE creations SET featured_at = $2 WHERE id = $1`, id, at); err != nil {
 			return missing(err, "feature a creation")
-		}
-		if tag.RowsAffected() == 0 {
-			return ErrNotFound
 		}
 		return adminaudit.Write(ctx, tx, m.record("creation_featured", "creation", auditID(id), id, map[string]any{"featured": on}))
 	})
 }
 
-func (r *Repository) holdCreator(ctx context.Context, tx pgx.Tx, id uuid.UUID) (Creator, error) {
-	return scanCreator(tx.QueryRow(ctx, `SELECT `+creatorColumns+` FROM creators c JOIN users u ON u.id = c.user_id WHERE c.id = $1 FOR UPDATE OF c`, id))
+// holdCreator takes an account for a decision of this member.
+func (r *Repository) holdCreator(ctx context.Context, tx pgx.Tx, m Member, id uuid.UUID) (Creator, error) {
+	c, err := scanCreator(tx.QueryRow(ctx, `SELECT `+creatorColumns+` FROM creators c JOIN users u ON u.id = c.user_id WHERE c.id = $1 FOR UPDATE OF c`, id))
+	if err != nil {
+		return c, err
+	}
+	return c, m.over(c.UserID)
+}
+
+// maker is who made something, when this member may decide about it.
+func (r *Repository) maker(ctx context.Context, tx pgx.Tx, m Member, id uuid.UUID) (Creator, error) {
+	c, err := scanCreator(tx.QueryRow(ctx, `SELECT `+creatorColumns+` FROM creators c JOIN users u ON u.id = c.user_id WHERE c.id = $1`, id))
+	if err != nil {
+		return c, err
+	}
+	return c, m.over(c.UserID)
 }
 
 func (r *Repository) strike(ctx context.Context, tx pgx.Tx, m Member, id uuid.UUID, reason string, now time.Time) (Creator, error) {
-	c, err := r.holdCreator(ctx, tx, id)
+	c, err := r.holdCreator(ctx, tx, m, id)
 	if err != nil {
 		return c, err
 	}
@@ -803,7 +922,7 @@ func (r *Repository) shut(ctx context.Context, tx pgx.Tx, c *Creator, reason str
 
 func (r *Repository) Reopen(ctx context.Context, m Member, id uuid.UUID, now time.Time) (c Creator, err error) {
 	err = r.in(ctx, func(tx pgx.Tx) error {
-		if c, err = r.holdCreator(ctx, tx, id); err != nil {
+		if c, err = r.holdCreator(ctx, tx, m, id); err != nil {
 			return err
 		}
 		if c.ClosedAt == nil {
@@ -832,71 +951,91 @@ func (r *Repository) Reopen(ctx context.Context, m Member, id uuid.UUID, now tim
 	return c, err
 }
 
-func (r *Repository) Reports(ctx context.Context, open bool, limit, offset int) (out Counted[Reported], err error) {
-	where, order := `p.closed_at IS NOT NULL`, `p.closed_at DESC, p.id`
+// reported is a report with the creation that it is about.
+type reported struct {
+	Reported
+	of creation
+	by Creator
+}
+
+func (r *Repository) Reports(ctx context.Context, open bool, part Slice) (list []reported, total int, err error) {
+	where, after, order := `p.closed_at IS NOT NULL`, ` AND (p.closed_at, p.id) < ($3, $4::text::uuid)`, `p.closed_at DESC, p.id DESC`
 	if open {
-		where, order = `p.closed_at IS NULL`, `p.created_at, p.id`
+		where, after, order = `p.closed_at IS NULL`, ` AND (p.created_at, p.id) > ($3, $4::text::uuid)`, `p.created_at, p.id`
 	}
-	if err := r.db.QueryRow(ctx, `SELECT COUNT(*) FROM creation_reports p WHERE `+where).Scan(&out.Total); err != nil {
-		return out, missing(err, "count reports")
+	if err := r.db.QueryRow(ctx, `SELECT COUNT(*) FROM creation_reports p WHERE `+where).Scan(&total); err != nil {
+		return nil, 0, missing(err, "count reports")
+	}
+	args := []any{part.Limit, part.Offset}
+	if part.After != nil {
+		where, args = where+after, append(args, part.After.at, part.After.id)
 	}
 	rows, err := r.db.Query(ctx, `
-		SELECT p.id, p.creation_id, n.kind, n.name, p.build, COALESCE(v.release, ''), n.off_at IS NOT NULL, p.reason, p.note, p.outcome, p.answer, p.created_at, p.closed_at,
-		       COALESCE(w.username, ''), c.id, COALESCE(c.handle, ''), COALESCE(c.name, ''), COALESCE(c.strikes, 0), c.closed_at, COALESCE(c.created_at, NOW()), COALESCE(u.verification <> 'none', FALSE)
-		FROM creation_reports p JOIN creations n ON n.id = p.creation_id LEFT JOIN creation_versions v ON v.build = p.build
+		SELECT p.creation_id, n.creator_id, COALESCE(n.kind, ''), n.build, COALESCE(n.listed, FALSE), n.off_at, COALESCE(n.off_reason, ''), n.featured_at, COALESCE(n.users, 0),
+		       COALESCE(n.name, p.name), n.card, COALESCE(n.created_at, p.created_at), n.published_at, COALESCE(n.updated_at, p.created_at),
+		       n.id IS NULL, n.off_at IS NOT NULL OR EXISTS (SELECT 1 FROM creation_off o WHERE o.creation_id = p.creation_id AND o.build IS NULL AND o.lifted_at IS NULL),
+		       COALESCE(c.user_id, '00000000-0000-0000-0000-000000000000'), p.id, p.build, COALESCE(v.release, ''), p.reason, p.note, p.outcome, p.answer, p.created_at, p.closed_at, COALESCE(w.username, ''),
+		       (SELECT COUNT(*) FROM creation_reports o WHERE o.creation_id = p.creation_id AND o.closed_at IS NULL AND o.id <> p.id),
+		       COALESCE(c.handle, ''), COALESCE(c.name, ''), c.avatar_id, COALESCE(c.strikes, 0), c.closed_at, COALESCE(c.created_at, NOW()), COALESCE(u.verification <> 'none', FALSE)
+		FROM creation_reports p LEFT JOIN creations n ON n.id = p.creation_id LEFT JOIN creation_versions v ON v.build = p.build
 		LEFT JOIN users w ON w.id = p.reporter_id LEFT JOIN creators c ON c.id = n.creator_id LEFT JOIN users u ON u.id = c.user_id
-		WHERE `+where+` ORDER BY `+order+` LIMIT $1 OFFSET $2`, limit, offset)
-	out.Items, err = collect(rows, err, "reports", func(rows pgx.Rows) (p Reported, err error) {
-		var id *uuid.UUID
-		var by Reviewee
-		if err = rows.Scan(&p.ID, &p.Creation, &p.Kind, &p.Name, &p.Build, &p.Release, &p.Off, &p.Reason, &p.Note, &p.Outcome, &p.Answer, &p.CreatedAt, &p.ClosedAt,
-			&p.Reporter, &id, &by.Handle, &by.Name, &by.Strikes, &by.ClosedAt, &by.CreatedAt, &by.Verified); err == nil && id != nil {
-			by.ID = *id
-			p.Creator = &by
+		WHERE `+where+` ORDER BY `+order+` LIMIT $1 OFFSET $2`, args...)
+	list, err = collect(rows, err, "reports", func(rows pgx.Rows) (p reported, err error) {
+		if p.of, err = scanCreation(rows, &p.Gone, &p.Off, &p.by.UserID, &p.ID, &p.Build, &p.Release, &p.Reason, &p.Note, &p.Outcome, &p.Answer, &p.CreatedAt, &p.ClosedAt, &p.Reporter, &p.Others,
+			&p.by.Handle, &p.by.Name, &p.by.AvatarID, &p.by.Strikes, &p.by.ClosedAt, &p.by.CreatedAt, &p.by.Verified); err != nil {
+			return p, err
 		}
-		return p, err
+		p.Creation, p.Kind, p.Name = p.of.ID, p.of.Kind, p.of.Name
+		if p.of.CreatorID != nil {
+			p.by.ID = *p.of.CreatorID
+			who := p.by.reviewee()
+			p.Creator = &who
+		}
+		return p, nil
 	})
-	return out, err
+	return list, total, err
 }
 
 // closeReport answers a report, and does what the answer says. It gives back the
 // creator when something of theirs was switched off.
 func (r *Repository) closeReport(ctx context.Context, tx pgx.Tx, m Member, id uuid.UUID, outcome, note string, now time.Time) (string, *Creator, error) {
 	var creation string
-	if err := tx.QueryRow(ctx, `SELECT creation_id FROM creation_reports WHERE id = $1`, id).Scan(&creation); err != nil {
+	var of *uuid.UUID
+	if err := tx.QueryRow(ctx, `SELECT p.creation_id, n.creator_id FROM creation_reports p LEFT JOIN creations n ON n.id = p.creation_id WHERE p.id = $1`, id).Scan(&creation, &of); err != nil {
 		return "", nil, missing(err, "report")
 	}
 	var by *Creator
-	if outcome == "strike" {
+	switch {
+	case of != nil && outcome == "strike":
 		// The creator comes before the creation, as everywhere.
-		var of *uuid.UUID
-		if err := tx.QueryRow(ctx, `SELECT creator_id FROM creations WHERE id = $1`, creation).Scan(&of); err != nil {
-			return "", nil, missing(err, "creator of a report")
-		}
-		if of == nil {
-			return "", nil, ErrInvalid
-		}
 		c, err := r.strike(ctx, tx, m, *of, note, now)
 		if err != nil {
 			return "", nil, err
 		}
 		by = &c
+	case of != nil:
+		if _, err := r.maker(ctx, tx, m, *of); err != nil {
+			return "", nil, err
+		}
+	case outcome == "strike":
+		return "", nil, ErrInvalid // of ours, or of somebody who left
 	}
 	held, err := hold(ctx, tx, creation)
-	if err != nil {
+	if err != nil && !errors.Is(err, ErrNotFound) {
 		return "", nil, err
 	}
 	which := `id = $1`
 	args := []any{id, outcome, note, m.ID, now}
 	if outcome != "nothing" {
-		if held.OffAt == nil {
-			c, err := r.stop(ctx, tx, m, off{Creation: creation, Reason: note}, now)
-			if err != nil {
+		if held.OffAt != nil {
+			// It may have gone off with the account a moment ago, and would come back with it.
+			if err := r.switchOff(ctx, tx, off{Creation: creation, Reason: note}, now); err != nil {
 				return "", nil, err
 			}
-			if by == nil {
-				by = c
-			}
+		} else if c, err := r.stop(ctx, tx, m, off{Creation: creation, Reason: note}, now); err != nil {
+			return "", nil, err
+		} else if by == nil {
+			by = c
 		}
 		which, args = `(id = $1 OR creation_id = $6)`, append(args, creation)
 	}
@@ -955,6 +1094,9 @@ func (r *Repository) AddGuest(ctx context.Context, m Member, username string) er
 		if err := tx.QueryRow(ctx, `SELECT id FROM users WHERE LOWER(username) = $1 AND kind = 'person'`, username).Scan(&user); err != nil {
 			return missing(err, "guest by name")
 		}
+		if err := m.over(user); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `INSERT INTO creators_invited (user_id, invited_by) VALUES ($1, $2) ON CONFLICT DO NOTHING`, user, m.ID); err != nil {
 			return missing(err, "add a guest")
 		}
@@ -963,6 +1105,9 @@ func (r *Repository) AddGuest(ctx context.Context, m Member, username string) er
 }
 
 func (r *Repository) DropGuest(ctx context.Context, m Member, user uuid.UUID) error {
+	if err := m.over(user); err != nil {
+		return err
+	}
 	return r.in(ctx, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `DELETE FROM creators_invited WHERE user_id = $1`, user)
 		if err != nil {

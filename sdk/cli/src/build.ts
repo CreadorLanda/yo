@@ -88,7 +88,13 @@ function finish(files: Package, project: Project, w: Words): Pick<Built, 'files'
   const name = files.has(GAME_FILE) ? GAME_FILE : files.has(MOD_FILE) ? MOD_FILE : path.basename(project.manifest);
   const file = files.get(name);
   const shown = path.relative(project.root, project.manifest).replaceAll('\\', '/');
-  if (!file) return { files, manifest: null, kind: kindOf(name, null), problems: [{ level: 'error', text: w.project.noManifest(path.relative(project.root, project.out) || '.') }] };
+  if (!file)
+    return {
+      files,
+      manifest: null,
+      kind: kindOf(name, null),
+      problems: [{ level: 'error', text: w.project.noManifest(path.relative(project.root, project.out) || '.') }],
+    };
   const text = Buffer.from(file.read()).toString('utf8');
   const got = readJson(text);
   if ('error' in got) {
@@ -102,17 +108,27 @@ function finish(files: Package, project: Project, w: Words): Pick<Built, 'files'
   }
   const isObject = typeof got.value === 'object' && got.value !== null && !Array.isArray(got.value);
   const manifest = isObject ? (got.value as Manifest) : null;
-  return { files, manifest, kind: kindOf(name, manifest), problems: isObject ? [] : [{ level: 'error', text: w.project.notObject(shown), file: shown }] };
+  return {
+    files,
+    manifest,
+    kind: kindOf(name, manifest),
+    problems: isObject ? [] : [{ level: 'error', text: w.project.notObject(shown), file: shown }],
+  };
 }
 
-/** The modules of the app that a mod uses, which stay outside its bundle and go in its manifest. */
+/**
+ * The modules of the app that a mod uses, which stay outside its bundle and go in its
+ * manifest. The package itself and what JSX turns into are asked for by the compiler and
+ * not by whoever wrote the mod: every app has them, and they have no version of their own.
+ */
+const COMPILED = /\/jsx(-dev)?-runtime$/;
 function modulesOf(meta: esbuild.Metafile): string[] {
   const all = Object.values(meta.outputs).flatMap((o) => o.imports.filter((i) => i.external).map((i) => i.path));
-  return [...new Set(all)].filter((m) => m.startsWith('@zwosocial/mod')).sort();
+  return [...new Set(all)].filter((m) => m.startsWith('@zwosocial/mod/') && !COMPILED.test(m)).sort();
 }
 
 /** Puts a project together, again and again. Made once, since the second time is much faster than the first. */
-export function builderOf(project: Project, { dev = false }: { dev?: boolean }, w: Words): Builder {
+export function builderOf(project: Project, { dev = false, maps: mapped = dev }: { dev?: boolean; maps?: boolean }, w: Words): Builder {
   if (project.how !== 'build') {
     return {
       async build() {
@@ -144,10 +160,18 @@ export function builderOf(project: Project, { dev = false }: { dev?: boolean }, 
     minify: !dev,
     // The notice of a library goes wherever the library goes.
     legalComments: 'eof',
-    sourcemap: dev ? 'external' : false,
+    sourcemap: mapped ? 'external' : false,
     define: { 'process.env.NODE_ENV': dev ? '"development"' : '"production"' },
     ...(isMod
-      ? { format: 'esm' as const, platform: 'neutral' as const, mainFields: ['module', 'main'], target: 'es2022', jsx: 'automatic' as const, jsxImportSource: '@zwosocial/mod', external: ['@zwosocial/mod', '@zwosocial/mod/*'] }
+      ? {
+          format: 'esm' as const,
+          platform: 'neutral' as const,
+          mainFields: ['module', 'main'],
+          target: 'es2022',
+          jsx: 'automatic' as const,
+          jsxImportSource: '@zwosocial/mod',
+          external: ['@zwosocial/mod', '@zwosocial/mod/*'],
+        }
       : { platform: 'browser' as const, target: PHONES, plugins: [startOf(entry), carriedModule], ...(waits ? WAITS : { format: 'iife' as const }) }),
   });
   let made: { waits: boolean; context: esbuild.BuildContext<ReturnType<typeof options>> } | null = null;

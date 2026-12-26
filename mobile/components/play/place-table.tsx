@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import type { Room } from 'livekit-client';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
@@ -8,6 +9,7 @@ import { changeGame, GameOptions } from '@/components/play/table-options';
 import { useLastMove } from '@/components/play/last-move';
 import { GameRow, ReactionTray, ResultCard, TableMain, useAtTheTable, useFading } from '@/components/play/table-view';
 import { useTable, useTableStyles } from '@/components/play/table-theme';
+import { WebPlace } from '@/components/web-games/place';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { reactAtTable, startGame, type PlayMove } from '@/data/api/play';
@@ -30,6 +32,8 @@ const fail = (e: unknown) => showToast(playError(e), 'error');
 type Props = {
   place: PlaceGame;
   me: string;
+  /** What carries the moves of a game that runs in a page. */
+  room: Room | null | undefined;
   /** The faces, from the call's or the live's room. */
   media: Record<string, FaceMedia>;
   leastFaces?: number;
@@ -37,12 +41,16 @@ type Props = {
   onMyFace?: () => void;
 };
 
+export function PlaceTable(props: Props) {
+  return props.place.page ? <WebPlace {...props} table={props.place.page} /> : <HouseTable {...props} />;
+}
+
 /**
  * A game inside a call or a live: who is playing, the board, and what this
  * person may do about it. It fills the space it is given; the call's or the
  * live's own controls stay around it, over the ground they stand on.
  */
-export function PlaceTable({ place, me, media, leastFaces, onMyFace }: Props) {
+function HouseTable({ place, me, media, leastFaces, onMyFace }: Props) {
   const styles = useTableStyles(make);
   const c = useTable();
   const { size, ref, onLayout } = useSize();
@@ -186,7 +194,7 @@ export function PlaceTable({ place, me, media, leastFaces, onMyFace }: Props) {
   );
 }
 
-function BarButton({ icon, label, on, onPress }: { icon: keyof typeof Ionicons.glyphMap; label: string; on?: boolean; onPress: () => void }) {
+export function BarButton({ icon, label, on, onPress }: { icon: keyof typeof Ionicons.glyphMap; label: string; on?: boolean; onPress: () => void }) {
   const styles = useTableStyles(make);
   const c = useTable();
   return (

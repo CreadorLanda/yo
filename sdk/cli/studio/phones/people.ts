@@ -1,11 +1,14 @@
-import { PersonColors } from '@/constants/theme';
+import { PersonColors, PlayColors } from '@/constants/theme';
 
 /** Who holds each phone. The one who opened the table is the first. */
 export const NAMES = ['Yara', 'Kiluanji', 'Nzinga', 'Ndalu', 'Weza', 'Zola', 'Luena', 'Mauro'] as const;
 export const MOST = NAMES.length;
+/** The real phone of whoever makes the game, as one more of them. */
+export const REAL = MOST + 1;
 
 /** Their colour is the one the app gives a name in a group, so it reads on both grounds. */
-export const colourOf = (id: number, dark: boolean): string => PersonColors[dark ? 'dark' : 'light'][(id - 1) % MOST];
+export const colourOf = (id: number, dark: boolean): string =>
+  id === REAL ? PlayColors.gold : PersonColors[dark ? 'dark' : 'light'][(id - 1) % MOST];
 
 /**
  * A face for each person, as the app sends one to a game: a small picture inside

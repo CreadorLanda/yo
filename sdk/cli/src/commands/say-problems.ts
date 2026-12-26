@@ -14,7 +14,8 @@ export function sayProblems(problems: readonly Problem[], out: Out, most = 5): v
       for (const l of p.around) {
         const here = l.line === p.line;
         out.say(`    ${here ? ink.red('>') : ' '} ${ink.soft(String(l.line).padStart(wide))}  ${here ? l.text : ink.soft(l.text)}`);
-        if (here && p.column) out.say(`      ${' '.repeat(wide)}  ${' '.repeat(p.column - 1)}${ink.red('^'.repeat(Math.max(1, Math.min(p.length ?? 1, 40))))}`);
+        if (here && p.column)
+          out.say(`      ${' '.repeat(wide)}  ${' '.repeat(p.column - 1)}${ink.red('^'.repeat(Math.max(1, Math.min(p.length ?? 1, 40))))}`);
       }
     }
     for (const n of p.notes ?? []) out.say(`    ${n}`);

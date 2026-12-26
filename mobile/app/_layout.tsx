@@ -387,12 +387,24 @@ function App() {
             <Stack.Screen name="developer/login/[code]" options={{ headerShown: false }} />
             <Stack.Screen name="developer/computers" options={{ headerShown: false }} />
             <Stack.Screen name="developer/me" options={{ headerShown: false }} />
+            <Stack.Screen name="developer/scan" options={{ headerShown: false, presentation: 'modal', animation: 'slide_from_bottom' }} />
+            {/* A game has the whole screen, and its own way out. */}
+            <Stack.Screen name="developer/preview/[session]" options={{ headerShown: false, gestureEnabled: false }} />
             <Stack.Screen name="developer/made/[id]/index" options={{ headerShown: false }} />
             <Stack.Screen name="developer/made/[id]/version" options={{ headerShown: false }} />
             <Stack.Screen name="developer/made/[id]/testers" options={{ headerShown: false }} />
             <Stack.Screen name="developer/made/[id]/errors" options={{ headerShown: false }} />
             <Stack.Screen name="developer/made/[id]/comments" options={{ headerShown: false }} />
+            <Stack.Screen name="developer/review/index" options={{ headerShown: false }} />
+            <Stack.Screen name="developer/review/[build]" options={{ headerShown: false }} />
+            <Stack.Screen name="developer/review/run/[build]" options={{ headerShown: false, gestureEnabled: false }} />
+            <Stack.Screen name="developer/review/reports" options={{ headerShown: false }} />
+            <Stack.Screen name="testing/index" options={{ headerShown: false }} />
+            <Stack.Screen name="testing/[id]" options={{ headerShown: false }} />
+            <Stack.Screen name="testing/invite/[code]" options={{ headerShown: false }} />
+            <Stack.Screen name="testing/comment/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="mods/page" options={{ headerShown: false }} />
+            <Stack.Screen name="themes/publish" options={{ headerShown: false }} />
             <Stack.Screen name="themes/index" options={{ headerShown: false }} />
             <Stack.Screen name="bots/index" options={{ headerShown: false }} />
             <Stack.Screen name="bots/create" options={{ headerShown: false }} />

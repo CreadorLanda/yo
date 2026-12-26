@@ -13,7 +13,7 @@ export type Consent = { allowed: Permission[]; shown: Shown };
 
 export type Question =
   /** The first time: what it will know and do. Answers with what was allowed. */
-  | { what: 'first'; creation: Creation }
+  | { what: 'first'; creation: Creation; test: boolean }
   /** Something it asks for as it runs. */
   | { what: 'permission'; id: string; permission: Permission; chatId?: string; chatName?: string }
   /** A version that wants more than the one that is installed. */
@@ -55,7 +55,7 @@ function once(question: Question): Promise<unknown> {
 }
 
 export const asked = (question: Extract<Question, { what: 'permission' }>) => once(question) as Promise<boolean | null>;
-export const askedFirst = (creation: Creation) => once({ what: 'first', creation }) as Promise<Consent | null>;
+export const askedFirst = (creation: Creation, test = false) => once({ what: 'first', creation, test }) as Promise<Consent | null>;
 /** Whether they said it. The year itself goes to its store. */
 export const askedAge = () => once({ what: 'age' }) as Promise<boolean | null>;
 /** Which of the new things were allowed. */

@@ -708,7 +708,7 @@ How bots fit end-to-end encryption is decided in [ADR 0002](../decisions/0002-bo
 |---|---|---|
 | `POST` | `/bots` | `{username, display_name, description?}`. `username` is 4–32 of `a-z0-9_` and must end in `bot`. Returns `201 {bot, token}` — `token.token` is the secret, shown this once. Max 20 bots per owner. |
 | `GET` | `/bots` | Your bots. |
-| `GET` | `/bots/:idOrUsername` | A bot's public profile. |
+| `GET` | `/bots/:idOrUsername` | A bot's public profile. `owner_id` is there for its owner alone, here and wherever a bot is shown. |
 | `PATCH` | `/bots/:id` | Owner only: `display_name`, `description`, `avatar_url`, `privacy_mode`. Someone else's bot is `404`. |
 | `DELETE` | `/bots/:id` | Owner only. Removes the bot's account, memberships and keys. |
 | `GET` | `/bots/:id/tokens` | Live tokens (prefix and last use, never the secret). |
@@ -1033,6 +1033,8 @@ Up to 6 people at a table with voice and video, playing `uno` (Maka, 2 to 4; the
 | POST | `/play/tables/:id/join` | `{table}` when seated, `{requested: true}` when the host has to answer |
 | POST | `/play/tables/:id/requests/:uid` `{accept}` | The host's answer |
 | POST | `/play/tables/:id/invite` `{user_ids}` | Up to 30 friends. Invitations are to people: a `chat_id` answers `400 invalid_request` |
+| GET | `/play/tables/:id/wire` | Of a game that runs in a page: where its moves go, LiveKit `{url, token, room, seat}`, or `{place, seat}` in a call or a live |
+| PUT | `/play/tables/:id/seat` `{play, to?}` | Of the same: play, only watch, or give the seat to somebody |
 | POST | `/play/tables/:id/start`, `/move`, `/react`, `/leave` | Leaving a running game loses it, except in Sueca, where the table plays the hand out for whoever left |
 | POST | `/play/tables/:id/heartbeat` | Every 15 s, answers `{version}`; 45 s of silence loses the seat |
 | GET | `/play/tables/:id/media` | LiveKit `{url, token, publish}` |
@@ -1052,6 +1054,8 @@ Up to 6 people at a table with voice and video, playing `uno` (Maka, 2 to 4; the
 **In a chat.** A game sent from the attachments is a `game` message, encrypted like any other: `{"kind": "game", "game", "name", "tagline", "color", "icon"}`. It is an invitation and not a table, so it works again next week.
 
 A table opened in a chat with `access` `friends` belongs to that chat. Its members sit down without asking; anyone else has to be invited, the host's friends included, who get `friends_only` and do not see it on their home. The members who are online get `play.home` when it opens and closes, with no `play.invite` and no push: the notice is the message. When the host changes `access` to `ask` or `open` it becomes a table like any other. Tables and cards carry `from_chat`, for everyone, and `chat_id`, only for that chat's members.
+
+**Games that run in a page (#770).** Their `game` is `web:<id>` and their tables carry `web` `{id, build, name, seats}`: up to 8 play and 16 are at the table, it never leaves the `lobby`, and nothing of what happens in the game comes here. With `?web=1` on `home`, `chats/:id`, `places/:kind/:id`, `tables/:id` and `card` an app says that it can draw them; without it they are left out, or `404`. `join` takes `{watch}`. People outside the table get `play.web.invite`, `play.web.answer` and `play.web.place` in the place of the names below. `409 old_build` is a table that began with a version that is gone. [How the moves go](creators.md#6-rooms).
 
 **Strangers.** `POST /play/match` answers `403 consent_required` until `strangers_ok` is on, which the app only sends after the person says they are 18 and accepts the rules. Two strangers start with camera and microphone off, and neither is published until both agree. The same two are not put together again for 30 minutes, and never when one blocked the other. Table media is not end-to-end encrypted, and the app says so.
 
@@ -1244,6 +1248,6 @@ At the root of the server, for anybody: `/g/:id/:hash/*file` (games), `/m/:id/:h
 
 ### What the mods of a chat share
 
-`POST /chats/:id/shared` `{body}` → `201 {seq, created_at}` and `GET /chats/:id/shared?after=&limit=` → `{entries: [{seq, sender_id, body, created_at}], first}`, oldest first, up to 200. `body` is a `soc1.` or `soc1g.` envelope as messages demand it, up to 64 KB. `seq` goes up by one for each entry of that chat, so a gap is something missed; `first` is the lowest one there still is for whoever asks, or 0. The socket event `chat.shared` takes the entry to everybody in the chat, with `chat_id` in the frame. It makes no notification, no unread mark and no line in the list of chats.
+`POST /chats/:id/shared` `{body}` → `201 {seq, created_at}` and `GET /chats/:id/shared?after=&limit=` → `{entries: [{seq, sender_id, body, created_at}], first}`, oldest first, up to 200. `body` is a `soc1.` or `soc1g.` envelope as messages demand it, up to 64 KB. `seq` goes up by one for each entry of that chat, so a gap is something missed; `first` is the lowest one there still is for whoever asks, the number after the last one when there is none for them, and 0 only where nothing was ever shared. The socket event `chat.shared` takes the entry to everybody in the chat, with `chat_id` in the frame. It makes no notification, no unread mark and no line in the list of chats.
 
 Who may write is decided by the rules of a message: `404 not_found` outside the chat, `403 cannot_write` (muted, blocked, only admins write, not accepted yet), `400 not_sealed`, `413 too_big`, `429 rate_limited` over 160 a minute for each person and chat. A chat keeps the last 2,000, up to 4 MB of them, for 180 days. Whoever came to a group that hides its past sees what came after them.

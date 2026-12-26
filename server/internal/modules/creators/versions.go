@@ -229,7 +229,7 @@ type arriving struct {
 	// gone is the name as it would be written down if whoever had it left.
 	gone   []byte
 	now    time.Time
-	decide func(strikes int, public, seen *version) error
+	decide func(known) error
 	card   func() (card, string)
 }
 
@@ -291,6 +291,17 @@ func (r *Repository) AddVersion(ctx context.Context, v *version, files []creatio
 		if last != nil && v.Number <= last.Number {
 			return &TooLow{last.Release}
 		}
+		if v.Channel == creations.Public {
+			// One that waits gives its place only to a later one: with the same release it is as
+			// likely another thing with the same id, and nobody would look at the first.
+			waiting, err := one(scanVersion(tx.QueryRow(ctx, `SELECT `+versionColumns+` FROM creation_versions v WHERE v.creation_id = $1 AND v.state = 'review'`, v.Creation)))
+			if err != nil {
+				return err
+			}
+			if waiting != nil && v.Number <= waiting.Number {
+				return &TooLow{waiting.Release}
+			}
+		}
 		public, err := one(withFindings(tx.QueryRow(ctx, `SELECT `+versionColumns+`, v.findings FROM creation_versions v WHERE v.creation_id = $1 AND v.state = 'public'`, v.Creation)))
 		if err != nil {
 			return err
@@ -301,7 +312,11 @@ func (r *Repository) AddVersion(ctx context.Context, v *version, files []creatio
 		if err != nil {
 			return err
 		}
-		if err := a.decide(strikes, public, seen); err != nil {
+		no, err := saidNo(ctx, tx, v.Creation)
+		if err != nil {
+			return err
+		}
+		if err := a.decide(known{strikes, public, seen, no}); err != nil {
 			return err
 		}
 		// It takes the place of the one that was where it goes, and of an older one that nobody looked at yet.
@@ -320,6 +335,16 @@ func (r *Repository) AddVersion(ctx context.Context, v *version, files []creatio
 		_, err = tx.Exec(ctx, `UPDATE creations SET name = $2, category = $3, updated_at = $4 WHERE id = $1 AND card IS NULL`, v.Creation, v.Manifest.Name, v.Manifest.Category, a.now)
 		return missing(err, "name a creation")
 	})
+}
+
+// saidNo says whether the last word of a person about a creation was no. What went
+// off and was put back does not count: that was the no being taken back.
+func saidNo(ctx context.Context, tx pgx.Tx, id string) (no bool, err error) {
+	err = tx.QueryRow(ctx, `
+		WITH yes AS (SELECT COALESCE(MAX(decided_at), '-infinity') AS at FROM creation_versions WHERE creation_id = $1 AND seen AND state <> 'off')
+		SELECT EXISTS (SELECT 1 FROM creation_versions v, yes WHERE v.creation_id = $1 AND v.state = 'refused' AND v.decided_at > yes.at)
+		    OR EXISTS (SELECT 1 FROM creation_off o, yes WHERE o.creation_id = $1 AND o.lifted_at IS NULL AND o.reason <> $2 AND o.created_at > yes.at)`, id, takenBack).Scan(&no)
+	return no, missing(err, "last word about a creation")
 }
 
 // claim gives an id to the first creator who uses it.
@@ -413,7 +438,7 @@ func (r *Repository) Withdraw(ctx context.Context, creator, build uuid.UUID, now
 			return missing(err, "withdraw")
 		}
 		if v.State == Testing {
-			return r.switchOff(ctx, tx, off{Creation: v.Creation, Build: &build, Reason: "withdrawn"}, now)
+			return r.switchOff(ctx, tx, off{Creation: v.Creation, Build: &build, Reason: takenBack}, now)
 		}
 		return nil
 	})
@@ -436,6 +461,15 @@ func (r *Repository) Publish(ctx context.Context, creator, build uuid.UUID, now 
 			return ErrState
 		case !v.Kept:
 			return ErrFilesGone
+		}
+		if !v.Seen {
+			// It went out by the checks alone. After a person said no to one that came later,
+			// what they said it of may be in this one too.
+			if no, err := saidNo(ctx, tx, c.ID); err != nil {
+				return err
+			} else if no {
+				return ErrState
+			}
 		}
 		if _, err := tx.Exec(ctx, `UPDATE creation_versions SET state = 'replaced' WHERE creation_id = $1 AND state = 'public'`, v.Creation); err != nil {
 			return missing(err, "replace the public one")

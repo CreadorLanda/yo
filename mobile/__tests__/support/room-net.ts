@@ -155,6 +155,8 @@ export type Phone = {
   asleep: boolean;
   skew: number;
   sent: { packets: number; letters: number; fast: number };
+  /** Whom its wire said is there. */
+  sees: Set<string>;
   /** How many times it fell: what is noticed of one fall is not of the next. */
   falls: number;
   did(...ops: unknown[][]): void;
@@ -225,7 +227,7 @@ export class World {
   phone(name: string, seat: number | null, skew = this.luck.between(-5000, 5000)): Phone {
     const who = `user-${name}`;
     const person = { id: `id-${name}`, name, seat };
-    const phone = { who, person, up: false, off: true, asleep: false, skew, sent: { packets: 0, letters: 0, fast: 0 }, falls: 0 } as Phone;
+    const phone = { who, person, up: false, off: true, asleep: false, skew, sent: { packets: 0, letters: 0, fast: 0 }, sees: new Set(), falls: 0 } as unknown as Phone;
     this.phones.push(phone);
     this.fresh(phone);
     phone.did = (...ops) => {
@@ -293,19 +295,30 @@ export class World {
     });
   }
 
+  /** The wire of a phone says that somebody came, or that they are gone. */
+  private came(at: Phone, who: Phone) {
+    at.sees.add(who.who);
+    at.core.arrived(who.who, { ...who.person });
+  }
+  private went(at: Phone, who: Phone, forGood = who.off) {
+    at.sees.delete(who.who);
+    at.core.left(who.who, forGood);
+  }
+
   /** On the wire, for the first time or again. The others hear of it a moment later. */
   connect(phone: Phone) {
     phone.up = true;
     phone.off = false;
+    phone.sees.clear();
     for (const other of this.phones) {
       if (other === phone) continue;
       if (!other.up) {
         if (!other.off && other.person.seat !== null) phone.core.awaited(other.who, { ...other.person });
         continue;
       }
-      phone.core.arrived(other.who, { ...other.person });
+      this.came(phone, other);
       this.at(this.luck.between(5, 120), () => {
-        if (phone.up && other.up) other.core.arrived(phone.who, { ...phone.person });
+        if (phone.up && other.up) this.came(other, phone);
       });
     }
     // Those it knew and who left meanwhile.
@@ -319,7 +332,7 @@ export class World {
     const fall = ++phone.falls;
     this.at(notices, () => phone.falls === fall && !phone.up && !phone.off && phone.core.fell());
     this.at(this.luck.between(500, 15_000), () => {
-      if (phone.falls === fall && !phone.up) for (const other of this.phones) if (other !== phone && other.up) other.core.left(phone.who, phone.off);
+      if (phone.falls === fall && !phone.up) for (const other of this.phones) if (other !== phone && other.up) this.went(other, phone);
     });
   }
   /** Falls and is back `ms` later. `smooth`: the connection goes on, and what waited for it is delivered. */
@@ -338,28 +351,27 @@ export class World {
       }
       phone.up = true;
       // It is told now of those who came and went meanwhile.
-      const known = new Set(phone.core.look().people.filter((p) => p.here).map((p) => p.who));
       for (const other of this.phones) {
         if (other === phone) continue;
-        if (other.up && !known.has(other.who)) phone.core.arrived(other.who, { ...other.person });
-        if (other.off || (!other.up && known.has(other.who))) phone.core.left(other.who, other.off);
+        if (other.up && !phone.sees.has(other.who)) this.came(phone, other);
+        if (other.off || (!other.up && phone.sees.has(other.who))) this.went(phone, other);
       }
       for (const { from, data } of wait ?? []) phone.core.hear(from, data);
-      for (const other of this.phones) if (other !== phone && other.up) other.core.arrived(phone.who, { ...phone.person });
+      for (const other of this.phones) if (other !== phone && other.up) this.came(other, phone);
     });
   }
   /** Fell for so long that nobody waits any more: whoever is there is told that they are gone. */
   giveUp(phone: Phone) {
     if (phone.up || phone.off) return;
     phone.off = true;
-    for (const other of this.phones) if (other !== phone && other.up) this.at(this.luck.between(20, 200), () => other.up && !phone.up && other.core.left(phone.who, true));
+    for (const other of this.phones) if (other !== phone && other.up) this.at(this.luck.between(20, 200), () => other.up && !phone.up && this.went(other, phone, true));
   }
   /** Gets up from the table. The server says so to the others, also when the network of this phone was down. */
   leave(phone: Phone) {
     phone.up = false;
     phone.off = true;
     phone.core.close('left');
-    this.at(this.luck.between(20, 200), () => this.phones.forEach((other) => other !== phone && other.up && !phone.up && other.core.left(phone.who, true)));
+    this.at(this.luck.between(20, 200), () => this.phones.forEach((other) => other !== phone && other.up && !phone.up && this.went(other, phone, true)));
   }
   seat(phone: Phone, seat: number | null) {
     phone.person.seat = seat;

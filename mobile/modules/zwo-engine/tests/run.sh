@@ -45,6 +45,7 @@ case ${1:-} in
     sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
     C=(xcrun --sdk iphonesimulator clang -target "$(uname -m)-apple-ios15.1-simulator" -isysroot "$sdk")
     CPP=(xcrun --sdk iphonesimulator clang++ -target "$(uname -m)-apple-ios15.1-simulator" -isysroot "$sdk")
+    LINK=(-framework Security)
     on() { xcrun simctl spawn booted "$OUT/$1"; }
     ;;
   '') ;;
@@ -60,7 +61,7 @@ for name in "${TESTS[@]}"; do
     "${C[@]}" "${FLAGS[@]}" -Wall -Icpp/box -c tests/box_test.c -o "$OUT/$name.o"
     "${CPP[@]}" "${FLAGS[@]}" "$OUT/$name.o" "$OUT/box.o" "$OUT"/box_[0-3].o "${LINK[@]}" -o "$OUT/$name"
   else
-    "${CPP[@]}" "${FLAGS[@]}" -std=c++20 -Wall -Icpp -Icpp/box tests/engine_test.cpp cpp/engine.cpp "$OUT/box.o" "$OUT"/box_[0-3].o "${LINK[@]}" -o "$OUT/$name"
+    "${CPP[@]}" "${FLAGS[@]}" -std=c++20 -Wall -Icpp -Icpp/box tests/engine_test.cpp cpp/mod-engine.cpp "$OUT/box.o" "$OUT"/box_[0-3].o "${LINK[@]}" -o "$OUT/$name"
   fi
   on "$name"
 done

@@ -10,6 +10,14 @@
 
 ---
 
+## O que os criadores fazem
+
+`data/creations/` guarda o que está instalado, o que cada coisa pode e se corre ou não ([creators.md](../../tech/creators.md)). Nada de um criador se abre sem passar por `examine` ou `install` (`install.ts`), e nada se pergunta à pessoa sem ser por `grants.ts`, que responde a "isto pode fazer aquilo, aqui, agora".
+
+- Uma versão para as pessoas precisa de `EXPO_PUBLIC_CREATION_KEYS`: as chaves públicas do servidor, em base64, separadas por vírgulas. Sem ela só correm os nossos jogos. Uma versão de desenvolvimento sem ela pergunta ao servidor com que fala.
+- `modules/qr-scanner` lê um código com a câmara, no telemóvel e sem nenhum serviço: o leitor da Apple no iPhone, e CameraX com ZXing core (Apache-2.0) no Android. No browser, e sempre como saída, escreve-se o código.
+- O que se abre a partir de um computador, ou pela equipa para rever, fica por cima do que está instalado só em memória (`Installed.over`), guarda à parte o que escreve e vai-se com a página.
+
 ## Chamadas
 
 Uma chamada sobrevive ao seu ecrã. `data/active-call.ts` é a chamada, `components/call/call-runner.tsx` corre-a a partir do layout raiz (sala, sessão de áudio, keep-alive e as regras de ninguém atender e de todos saírem), e o ecrã da chamada e a barra verde são duas vistas dela. O ecrã chega à sala através do `RoomContext.Provider`.

@@ -1,15 +1,17 @@
 /**
- * Uses the app on a phone that is running, and keeps what it saw in e2e-out/.
+ * Uses the app on a phone that is running, as a person would, and keeps what it saw in e2e-out/.
  *
  *   node mobile/e2e/run.mjs android app.apk     the emulator that adb sees
  *   node mobile/e2e/run.mjs iphone  App.app     an iPhone simulator, which it opens
  *
- * The server is already up (server.sh), and Maestro is installed. A flow that fails
- * is tried once more: an emulator without a graphics card is slow, and now and then too slow.
+ * The server is already up (server.sh), and Maestro is installed. What is on the screen is also
+ * written in the log, small, because a picture in a file of a run is far from whoever reads the log.
  */
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { Computer, sleep } from './computer.mjs';
+import { account, reviewer, sql } from './team.mjs';
 
 const [kind, app] = process.argv.slice(2);
 const here = import.meta.dirname;
@@ -21,7 +23,6 @@ let device = [];
 if (kind === 'android') {
   sh('adb', ['install', '-r', '-g', app]);
   sh('adb', ['reverse', 'tcp:8080', 'tcp:8080']);
-  sh('adb', ['shell', 'settings', 'put', 'secure', 'show_ime_with_hard_keyboard', '0']);
 } else {
   const list = JSON.parse(sh('xcrun', ['simctl', 'list', 'devices', 'available', '-j'])).devices;
   const phone = Object.entries(list).filter(([os]) => os.includes('iOS')).flatMap(([, d]) => d).findLast((d) => /^iPhone \d+( Pro)?$/.test(d.name));
@@ -35,30 +36,109 @@ if (kind === 'android') {
 // What the phone writes, for when something goes wrong.
 const log =
   kind === 'android'
-    ? spawn('sh', ['-c', `adb logcat -v time ReactNative:V ReactNativeJS:V AndroidRuntime:E libc:F DEBUG:F *:S > ${out}/phone.log`])
+    ? spawn('sh', ['-c', `adb logcat -v time ReactNative:V ReactNativeJS:V AndroidRuntime:E libc:F DEBUG:F '*:S' > ${out}/phone.log`])
     : spawn('sh', ['-c', `xcrun simctl spawn booted log stream --level error --predicate 'process == "ZwoSocial"' > ${out}/phone.log`]);
 
-const number = `9${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
-const given = { PHONE: number, NAME: 'Yara Neto', USERNAME: `yara_${number.slice(-6)}` };
-const flows = readdirSync(path.join(here, 'flows')).filter((f) => f.endsWith('.yaml')).sort();
-let bad = 0;
-for (const flow of flows) {
-  const run = () =>
-    spawnSync('maestro', [...device, 'test', ...Object.entries(given).flatMap(([k, v]) => ['-e', `${k}=${v}`]), '--format', 'junit', '--output', path.join(out, `${flow}.xml`), path.join(here, 'flows', flow)], { stdio: 'inherit', cwd: out, timeout: 12 * 60_000 }).status === 0;
-  const ok = run() || (console.log(`${flow}: once more`), run());
-  console.log(`${ok ? 'ok  ' : 'FAIL'} ${flow}`);
-  if (!ok) {
-    bad++;
-    break;
+const shown = new Set();
+/** Puts the pictures that are new in the log, 300 points wide. */
+function show() {
+  for (const file of readdirSync(out).filter((f) => f.endsWith('.png') && !shown.has(f)).sort()) {
+    shown.add(file);
+    const [from, to] = [path.join(out, file), path.join(out, `${file}.jpg`)];
+    if (kind === 'android') spawnSync('convert', [from, '-resize', '300x', '-quality', '55', to]);
+    else spawnSync('sips', ['--resampleWidth', '300', '-s', 'format', 'jpeg', '-s', 'formatOptions', '45', from, '--out', to]);
+    if (existsSync(to)) console.log(`::group::${file}\nPICTURE ${file} ${readFileSync(to).toString('base64')}\n::endgroup::`);
   }
+}
+
+const someone = () => {
+  const number = `9${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
+  return { PHONE: number, NAME: 'Yara Neto', USERNAME: `yara_${number.slice(-6)}` };
+};
+let person = someone();
+/** One flow, from the outside. An emulator with no graphics card is slow, and now and then too slow: it is tried twice. */
+function flow(name, given = {}) {
+  const file = path.join(here, 'flows', `${name}.yaml`);
+  const run = () => {
+    const values = Object.entries({ ...person, ...given }).flatMap(([k, v]) => ['-e', `${k}=${v}`]);
+    const ok = spawnSync('maestro', [...device, 'test', ...values, file], { stdio: 'inherit', cwd: out, timeout: 12 * 60_000 }).status === 0;
+    snap(ok ? name : `${name}-failed-${Date.now() % 1e5}`);
+    show();
+    return ok;
+  };
+  if (run()) return console.log(`ok   ${name}`);
+  console.log(`${name}: once more`);
+  if (name === '01-sign-in') person = someone();
+  if (run()) return console.log(`ok   ${name}, the second time`);
+  throw new Error(name);
+}
+function snap(name) {
+  const to = path.join(out, `${name}.png`);
+  if (kind === 'android') writeFileSync(to, spawnSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26 }).stdout ?? '');
+  else spawnSync('xcrun', ['simctl', 'io', 'booted', 'screenshot', to]);
+}
+
+const API = 'http://localhost:8080';
+/** Everything that somebody does who makes things for Zwo, from the first line on their computer to the phone of whoever installs it. */
+async function making() {
+  flow('02-developer');
+  // One of the team may use the ids of the team, and our own mods have one.
+  sql(`update users set staff_role = 'owner' where username = '${person.USERNAME}'`);
+  const me = sql(`select id from users where username = '${person.USERNAME}'`);
+  const team = await reviewer(API);
+  const kiala = await account(API, 'Kiala', `kiala_${Date.now() % 1e6}`);
+  const made = await kiala.call('POST', '/api/chats', { peer_user_id: me });
+  const chat = made.chat_id ?? made.chat?.id;
+  sql(`update chats set status = 'active' where id = '${chat}'`);
+
+  const desk = new Computer(path.join(out, 'computer'), API);
+  const { code, done } = await desk.login('Desk');
+  flow('03-computer', { CODE: code });
+  await done;
+
+  // A game goes to this phone while it is being written, and changes on it each time that it is saved.
+  desk.zwo(['new', 'canvas', '--in', 'kites', '--name', 'Kites', '--id', 'ao.exemplo.kites', '--yes', '--no-open']);
+  const kites = path.join(desk.desk, 'kites');
+  const studio = await desk.studio(kites);
+  await studio.press('phone');
+  const { device } = await studio.until('The game did not get to the phone', (now) => now.device?.step === 'ready');
+  flow('04-on-this-phone', { SESSION: device.link.split('/').at(-1) });
+  await studio.until('The phone never opened it', (now) => now.device?.seen);
+  const main = path.join(kites, 'src/main.ts');
+  writeFileSync(main, readFileSync(main, 'utf8').replace('Let go to fly. Hold to catch a kite.', 'Changed on the computer.'));
+  await studio.until('What was saved did not get to the phone', (now) => now.device?.turn > device.turn);
+  await sleep(6000);
+  snap('04-saved-again');
+  show();
+  await studio.close();
+  console.log('ok   04, and saved again');
+
+  desk.zwo(['mod', 'new', 'mod-message', '--in', 'wave', '--name', 'Wave', '--id', 'ao.exemplo.wave', '--yes', '--no-open']);
+  desk.zwo(['submit', '--yes'], path.join(desk.desk, 'wave'));
+  desk.zwo(['submit', '--yes'], kites);
+  desk.zwo(['submit', '--yes'], path.join(here, '../../mods/pares'));
+  console.log(`     approved: ${(await team.approve()).join(', ')}`);
+
+  flow('05-install', { ID: 'ao.exemplo.wave' });
+  flow('06-message', { CHAT: chat });
+  flow('05-install', { ID: 'zwo.pares' });
+  flow('07-canvas', { CHAT: chat });
+  flow('08-game', { ID: 'ao.exemplo.kites' });
+  flow('08-game', { ID: 'trumuno' });
+
+  await team.stop('ao.exemplo.wave', 'For the proof.');
+  flow('09-off');
+}
+
+let bad = 0;
+try {
+  flow('01-sign-in');
+  await making();
+} catch (e) {
+  bad = 1;
+  console.log(`FAIL ${e.stack}`);
+  if (kind === 'android') writeFileSync(path.join(out, 'screen.xml'), spawnSync('adb', ['exec-out', 'uiautomator', 'dump', '/dev/tty']).stdout ?? '');
+  console.log(`::group::the last of the phone\n${readFileSync(path.join(out, 'phone.log'), 'utf8').split('\n').slice(-60).join('\n')}\n::endgroup::`);
 }
 log.kill();
-if (bad) {
-  if (kind === 'android') writeFileSync(path.join(out, 'screen.xml'), spawnSync('adb', ['exec-out', 'uiautomator', 'dump', '/dev/tty']).stdout ?? '');
-  for (const f of ['screen-at-the-end.png']) {
-    const shot = kind === 'android' ? spawnSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26 }).stdout : null;
-    if (shot) writeFileSync(path.join(out, f), shot);
-    else spawnSync('xcrun', ['simctl', 'io', 'booted', 'screenshot', path.join(out, f)]);
-  }
-}
-process.exit(bad ? 1 : 0);
+process.exit(bad);

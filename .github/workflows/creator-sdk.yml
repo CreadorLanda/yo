@@ -1,0 +1,136 @@
+name: SDK for games
+
+on:
+  pull_request:
+    paths:
+      - 'sdk/games/**'
+      - 'sdk/godot/**'
+      - 'sdk/unity/**'
+      - 'sdk/cli/templates/**'
+      # The app's end of a room, which the SDK is held to, and our games, which are made with it.
+      - 'mobile/data/web-games/**'
+      - 'games/**'
+      # The page that a game runs in, and what a package is checked for.
+      - 'server/internal/modules/webgames/closed/**'
+      - 'server/internal/platform/creations/**'
+      - '.github/workflows/creator-sdk.yml'
+  push:
+    branches: [backend/web-games]
+    paths:
+      - 'sdk/games/**'
+      - 'sdk/godot/**'
+      - 'sdk/unity/**'
+      - 'sdk/cli/templates/**'
+      # The app's end of a room, which the SDK is held to, and our games, which are made with it.
+      - 'mobile/data/web-games/**'
+      - 'games/**'
+      # The page that a game runs in, and what a package is checked for.
+      - 'server/internal/modules/webgames/closed/**'
+      - 'server/internal/platform/creations/**'
+      - '.github/workflows/creator-sdk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  # Types, the line both ways, rooms over a bad network, how much it weighs and whether a phone of 2020 can read it. Then in
+  # the Chrome of the runner, and every template as whoever creates gets it.
+  games:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: sdk/games
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      # The templates go through the check of the server itself.
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - run: bun install --frozen-lockfile
+      - run: bun run types
+      - run: bun run build
+      - run: bun run test
+      - name: What engines and the example carry is what is here
+        run: node build.mjs --check
+      - run: bun run browser
+      - run: bun run templates
+      - name: Our own games
+        working-directory: games
+        run: |
+          bun install --frozen-lockfile
+          bun run types
+          bun run test
+          bun run check
+          bun run line
+
+  # The addon with a real Godot: the room against the answers of the web SDK, and then the template, exported and played by
+  # two phones in the closed page.
+  godot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GODOT_VERSION: '4.8'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - uses: actions/cache@v4
+        id: godot
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT_VERSION }}-web
+      # The templates of every platform weigh more than a gigabyte. Only the one that is used is kept.
+      - name: Godot
+        if: steps.godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot/templates
+          from=https://github.com/godotengine/godot/releases/download/$GODOT_VERSION-stable
+          curl -sSLfo editor.zip $from/Godot_v$GODOT_VERSION-stable_linux.x86_64.zip
+          curl -sSLfo templates.tpz $from/Godot_v$GODOT_VERSION-stable_export_templates.tpz
+          unzip -qj editor.zip -d ~/godot
+          mv ~/godot/Godot_v* ~/godot/godot
+          unzip -qj templates.tpz 'templates/web_nothreads_*.zip' templates/version.txt -d ~/godot/templates
+          rm editor.zip templates.tpz
+      - run: |
+          mkdir -p ~/.local/share/godot/export_templates
+          ln -s ~/godot/templates ~/.local/share/godot/export_templates/$GODOT_VERSION.stable
+      - run: bun install --frozen-lockfile
+        working-directory: sdk/games
+      - run: GODOT=~/godot/godot node sdk/godot/tests/browser.mjs
+
+  # There is no Unity here, for it wants a licence. The C# is compiled against the assemblies of Unity, as the editor and as a
+  # game on the web, and then runs on a small stand-in of the engine.
+  unity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: sdk/unity/Tests~
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - run: dotnet build compile -p:For=editor
+      - run: dotnet build compile -p:For=web
+      - run: bun ../../games/tests/stories.ts /tmp/stories.json 400
+      - run: dotnet run --project run -- /tmp/stories.json

@@ -1,12 +1,13 @@
 import { afterAll, describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { builderOf } from '../../src/build.ts';
 import { Fail } from '../../src/fail.ts';
-import { treeHash } from '../../src/files.ts';
+import { treeHash, type Package } from '../../src/files.ts';
 import { wordsOf } from '../../src/lang.ts';
 import { openProject } from '../../src/project.ts';
+import { hasOthers, putPackage } from '../../src/put.ts';
 import { watchTree } from '../../src/watch.ts';
 
 const w = wordsOf('en');
@@ -106,7 +107,9 @@ describe('building', () => {
     await builder.close();
   });
   test('a program may wait at its top, and an old phone still takes it', async () => {
-    const dir = project({ 'src/main.ts': "import { more } from './more';\nawait Promise.resolve();\ndocument.title = `${more}`;\nexport const left = 1;\n" });
+    const dir = project({
+      'src/main.ts': "import { more } from './more';\nawait Promise.resolve();\ndocument.title = `${more}`;\nexport const left = 1;\n",
+    });
     const builder = builderOf(openProject(dir, '/', w), {}, w);
     const { files, problems } = await builder.build();
     expect(problems).toEqual([]);
@@ -127,7 +130,12 @@ describe('building', () => {
     await builder.close();
   });
   test('what an engine exported gets the manifest that lies beside it', async () => {
-    const dir = folder({ 'zwo.config.json': '{ "run": "make", "out": "build" }', 'zwo-game.json': MANIFEST, 'build/index.html': PAGE, 'build/.DS_Store': 'x' });
+    const dir = folder({
+      'zwo.config.json': '{ "run": "make", "out": "build" }',
+      'zwo-game.json': MANIFEST,
+      'build/index.html': PAGE,
+      'build/.DS_Store': 'x',
+    });
     const { files } = await builderOf(openProject(dir, '/', w), {}, w).build();
     expect([...files.keys()]).toEqual(['index.html', 'zwo-game.json']);
   });
@@ -161,4 +169,73 @@ test('several saves close together are heard as one, also in a folder that is ne
   await wait(120);
   expect(times).toBe(1);
   ear.close();
+});
+
+describe('a mod', () => {
+  const mod = (main: string) =>
+    folder({
+      'zwo.config.json': '{ "build": { "entry": "src/main.tsx", "public": "public", "out": "dist" } }',
+      'public/zwo-mod.json': JSON.stringify({
+        format: 'zwo.mod',
+        version: 1,
+        id: 'ao.exemplo.recado',
+        release: '1.0.0',
+        name: 'Recado',
+        script: { entry: 'main.js' },
+      }),
+      'src/main.tsx': main,
+    });
+  const modules = async (main: string) => {
+    const builder = builderOf(openProject(mod(main), '/', w), {}, w);
+    const { files } = await builder.build();
+    await builder.close();
+    const manifest = JSON.parse(Buffer.from(files.get('zwo-mod.json')!.read()).toString()) as { dependencies?: { module: string }[] };
+    return { asked: manifest.dependencies?.map((d) => d.module), script: Buffer.from(files.get('main.js')!.read()).toString() };
+  };
+
+  test('says the modules that it uses, and not what the compiler asks for', async () => {
+    const { asked, script } = await modules(
+      "import { chat } from '@zwosocial/mod/chat';\nimport { Text } from '@zwosocial/mod/ui';\nchat.type(() => <Text>Olá</Text>);\n",
+    );
+    expect(asked).toEqual(['@zwosocial/mod/chat', '@zwosocial/mod/ui']);
+    const bare = await modules(
+      "/** @jsxRuntime classic */\nimport { createElement } from '@zwosocial/mod';\nimport { Text } from '@zwosocial/mod/ui';\nexport default createElement(Text, null, 'Olá');\n",
+    );
+    expect(bare.asked).toEqual(['@zwosocial/mod/ui']);
+    // It is still asked for in the script, and the app has it.
+    expect(script).toContain('@zwosocial/mod/jsx-runtime');
+  });
+});
+
+describe('where a package is written', () => {
+  const pack = (files: Record<string, string>) => new Map(Object.entries(files).map(([name, text]) => [name, { path: name, size: text.length, sha256: '', read: () => Buffer.from(text) }])) as unknown as Package;
+
+  test('what was there and is not ours stays, and what we wrote the last time goes', () => {
+    const to = folder({ 'mine.txt': 'keep' });
+    expect(hasOthers(to)).toBe(true);
+    putPackage(pack({ 'a.js': '1', 'pictures/b.png': '2' }), to);
+    expect(hasOthers(to)).toBe(false);
+    putPackage(pack({ 'a.js': '3' }), to);
+    expect([readFileSync(path.join(to, 'a.js'), 'utf8'), existsSync(path.join(to, 'pictures/b.png')), readFileSync(path.join(to, 'mine.txt'), 'utf8')]).toEqual(['3', false, 'keep']);
+  });
+
+  test('the list of what was written comes with a project, and takes away nothing outside of it', () => {
+    const far = folder({ 'precious.txt': 'keep', 'other.txt': 'keep' });
+    const to = folder({ '.zwo-build': JSON.stringify([path.relative('/x', '/precious.txt'), `../${path.basename(far)}/precious.txt`, 'link/other.txt', path.join(far, 'other.txt')]) });
+    symlinkSync(far, path.join(to, 'link'));
+    putPackage(pack({ 'a.js': '1' }), to);
+    expect([existsSync(path.join(far, 'precious.txt')), existsSync(path.join(far, 'other.txt'))]).toEqual([true, true]);
+    expect(() => putPackage(pack({ 'link/new.js': '1' }), to)).toThrow('leads out');
+  });
+
+  test('nothing that somebody wrote may be where it is written', () => {
+    for (const build of [
+      { entry: 'src/main.ts', public: 'web/static', out: 'web' },
+      { entry: 'src/main.ts', public: 'public', out: 'src' },
+      { entry: 'src/main.ts', public: 'public', out: 'public/dist' },
+    ]) {
+      const root = folder({ 'zwo.config.json': JSON.stringify({ build }), 'src/main.ts': '', 'web/static/zwo-game.json': MANIFEST, 'public/zwo-game.json': MANIFEST });
+      expect(() => openProject(root, '/', w)).toThrow(Fail);
+    }
+  });
 });

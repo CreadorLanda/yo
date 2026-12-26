@@ -313,6 +313,8 @@ Até 6 pessoas numa mesa com voz e vídeo, a jogar `uno` (Maka, 2 a 4; o id é m
 | POST | `/play/tables/:id/join` | `{table}` quando se senta, `{requested: true}` quando o anfitrião tem de responder |
 | POST | `/play/tables/:id/requests/:uid` `{accept}` | A resposta do anfitrião |
 | POST | `/play/tables/:id/invite` `{user_ids}` | Até 30 amigos. Os convites são a pessoas: um `chat_id` responde `400 invalid_request` |
+| GET | `/play/tables/:id/wire` | De um jogo que corre numa página: por onde vão as jogadas, LiveKit `{url, token, room, seat}`, ou `{place, seat}` numa chamada ou num direto |
+| PUT | `/play/tables/:id/seat` `{play, to?}` | Do mesmo: jogar, só ver, ou dar o lugar a alguém |
 | POST | `/play/tables/:id/start`, `/move`, `/react`, `/leave` | Sair a meio de um jogo é perdê-lo, menos na Sueca, em que a mesa acaba a mão por quem saiu |
 | POST | `/play/tables/:id/heartbeat` | De 15 em 15 s, responde `{version}`; 45 s de silêncio perdem o lugar |
 | GET | `/play/tables/:id/media` | LiveKit `{url, token, publish}` |
@@ -332,6 +334,8 @@ Até 6 pessoas numa mesa com voz e vídeo, a jogar `uno` (Maka, 2 a 4; o id é m
 **Numa conversa.** Um jogo enviado pelos anexos é uma mensagem `game`, cifrada como as outras: `{"kind": "game", "game", "name", "tagline", "color", "icon"}`. É um convite e não uma mesa, por isso volta a funcionar na semana seguinte.
 
 Uma mesa aberta numa conversa com `access` `friends` é dessa conversa. Os membros sentam-se sem pedir; quem é de fora tem de ser convidado, incluindo os amigos do anfitrião, que recebem `friends_only` e não a veem no início. Os membros que estão ligados recebem `play.home` quando ela abre e quando fecha, sem `play.invite` e sem push: o aviso é a mensagem. Quando o anfitrião muda `access` para `ask` ou `open`, passa a ser uma mesa como as outras. As mesas e os cartões levam `from_chat`, para todos, e `chat_id`, só para os membros dessa conversa.
+
+**Jogos que correm numa página (#770).** O `game` é `web:<id>` e as mesas trazem `web` `{id, build, name, seats}`: jogam até 8, estão até 16 à mesa, ela nunca sai do `lobby`, e nada do que se passa no jogo vem aqui. Com `?web=1` em `home`, `chats/:id`, `places/:kind/:id`, `tables/:id` e `card` uma app diz que os sabe desenhar; sem isso ficam de fora, ou respondem `404`. O `join` aceita `{watch}`. Quem está fora da mesa recebe `play.web.invite`, `play.web.answer` e `play.web.place` em vez dos nomes de baixo. `409 old_build` é uma mesa que começou com uma versão que já não há. [Como vão as jogadas](../../tech/creators.md#6-rooms).
 
 **Desconhecidos.** `POST /play/match` responde `403 consent_required` até `strangers_ok` estar ligado, o que a app só envia depois de a pessoa dizer que tem 18 anos e aceitar as regras. Dois desconhecidos começam com câmara e microfone desligados, e nada é publicado sem os dois concordarem. Os mesmos dois não voltam a ser juntos durante 30 minutos, e nunca se um bloqueou o outro. A voz e o vídeo da mesa não têm encriptação de ponta a ponta, e a app diz isso.
 
@@ -468,6 +472,6 @@ Na raiz do servidor, para qualquer pessoa: `/g/:id/:hash/*file` (jogos), `/m/:id
 
 ### O que os mods de uma conversa partilham
 
-`POST /chats/:id/shared` `{body}` → `201 {seq, created_at}` e `GET /chats/:id/shared?after=&limit=` → `{entries: [{seq, sender_id, body, created_at}], first}`, do mais antigo para o mais novo, até 200. `body` é um envelope `soc1.` ou `soc1g.` como o das mensagens, até 64 KB. `seq` sobe um por cada entrada dessa conversa, por isso uma falha é algo que se perdeu; `first` é o mais baixo que ainda há para quem pergunta, ou 0. O evento `chat.shared` do socket leva a entrada a toda a gente da conversa, com `chat_id` na moldura. Não faz notificação, nem marca de não lido, nem linha na lista de conversas.
+`POST /chats/:id/shared` `{body}` → `201 {seq, created_at}` e `GET /chats/:id/shared?after=&limit=` → `{entries: [{seq, sender_id, body, created_at}], first}`, do mais antigo para o mais novo, até 200. `body` é um envelope `soc1.` ou `soc1g.` como o das mensagens, até 64 KB. `seq` sobe um por cada entrada dessa conversa, por isso uma falha é algo que se perdeu; `first` é o mais baixo que ainda há para quem pergunta, o número a seguir ao último quando não há nenhum para essa pessoa, e 0 só onde nunca se partilhou nada. O evento `chat.shared` do socket leva a entrada a toda a gente da conversa, com `chat_id` na moldura. Não faz notificação, nem marca de não lido, nem linha na lista de conversas.
 
 Quem pode escrever decide-se com as regras de uma mensagem: `404 not_found` fora da conversa, `403 cannot_write` (silenciado, bloqueado, só os admins escrevem, ainda não aceite), `400 not_sealed`, `413 too_big`, `429 rate_limited` acima de 160 por minuto por pessoa e conversa. Uma conversa guarda as últimas 2000, até 4 MB delas, durante 180 dias. Quem entrou num grupo que não mostra o passado vê o que veio depois de si.

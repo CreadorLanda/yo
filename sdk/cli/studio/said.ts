@@ -15,7 +15,8 @@ export type Said =
 
 const LEVELS: readonly string[] = ['debug', 'log', 'info', 'warn', 'error'];
 const TEXT_MOST = 4096;
-const number = (v: unknown, most: number): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? Math.min(most, Math.max(0, v)) : undefined);
+const number = (v: unknown, most: number): number | undefined =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(most, Math.max(0, v)) : undefined;
 const text = (v: unknown, most = TEXT_MOST): string | undefined => (typeof v === 'string' && v ? v.slice(0, most) : undefined);
 
 /** Null for whatever the game itself says. */
@@ -30,7 +31,15 @@ export function hear(raw: unknown): Said | null {
   }
   if (m.type === 'frames') {
     const fps = number(m.fps, 1000);
-    return fps === undefined ? null : { kind: 'frames', fps, worst: number(m.worst, 60_000) ?? 0, long: number(m.long, 10_000) ?? 0, memory: number(m.memory, 2 ** 50) };
+    return fps === undefined
+      ? null
+      : {
+          kind: 'frames',
+          fps: Math.round(fps),
+          worst: number(m.worst, 60_000) ?? 0,
+          long: number(m.long, 10_000) ?? 0,
+          memory: number(m.memory, 2 ** 50),
+        };
   }
   return {
     kind: 'line',

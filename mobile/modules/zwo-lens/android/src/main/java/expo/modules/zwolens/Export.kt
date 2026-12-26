@@ -4,17 +4,21 @@ import android.content.Context
 import android.graphics.SurfaceTexture
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
+import android.media.MediaCodecInfo.CodecCapabilities
 import android.media.MediaCodecList
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import android.opengl.EGLSurface
 import android.opengl.GLES20
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 
@@ -46,10 +50,11 @@ internal class Export(private val context: Context, private val of: ExportOf, pr
   fun run(): Written {
     val pictures = MediaExtractor()
     val sounds = MediaExtractor()
-    val lens = "export-${System.nanoTime()}"
     val gl = GlThread("zwo-lens-export")
     var writer: VideoWriter? = null
+    var reader: Reader? = null
     var decoder: MediaCodec? = null
+    var sound: SoundCopy? = null
     try {
       pictures.setDataSource(context, of.from, null)
       val track = trackOf(pictures, "video/") ?: throw IllegalArgumentException("there is no picture in it")
@@ -57,70 +62,81 @@ internal class Export(private val context: Context, private val of: ExportOf, pr
       pictures.selectTrack(track)
       val about = VideoAbout.of(format)
       val startUs = of.startMs * 1000
-      val endUs = if (of.endMs > 0) of.endMs * 1000 else Long.MAX_VALUE
+      // Far enough to be never, and near enough to be added to.
+      val endUs = if (of.endMs > 0) of.endMs * 1000 else Long.MAX_VALUE / 2
       pictures.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
 
       sounds.setDataSource(context, of.from, null)
       val soundTrack = if (of.sound) trackOf(sounds, "audio/") else null
 
-      val w = VideoWriter(of.to, about.seen.within(of.short), of.bitRate, minOf(of.frameRate, maxOf(1, about.frameRate)), 0, soundTrack != null).also { writer = it }
-
-      val sound = soundTrack?.let { SoundCopy(sounds, it, startUs, endUs, w) { stopped } }
+      val rate = minOf(of.frameRate, maxOf(1, about.frameRate))
+      val w = VideoWriter(of.to, about.seen.within(of.short), of.bitRate, rate, 0, soundTrack != null).also { writer = it }
+      sound = soundTrack?.let { SoundCopy(sounds, it, startUs, endUs, w) { stopped } }
       sound?.begin()
 
-      val wholeUs = (if (of.endMs > 0) minOf(endUs, about.durationMs * 1000) else about.durationMs * 1000) - startUs
-      val reader = Reader(gl, lens, about, w)
-      gl.ask(5000) { reader.open(of.dress) }.let { check(it == true) { "there is no card that can do it" } }
-      val d = decoderFor(format, reader.surface!!).also { decoder = it }
+      val r = Reader(gl, "export-${System.nanoTime()}", about, w).also { reader = it }
+      check(gl.ask(PATIENCE_MS) { r.open(of.dress) } == true) { "there is no card that can do it" }
+      val d = decoderFor(format, r.surface!!).also { decoder = it }
       d.start()
       // A decoder that says yes brings a brighter video down to what a screen shows, and leaves nothing for us to do.
-      if (Build.VERSION.SDK_INT >= 31 && VideoAbout.number(d.inputFormat, MediaFormat.KEY_COLOR_TRANSFER_REQUEST, 0) == MediaFormat.COLOR_TRANSFER_SDR_VIDEO) reader.light = Light.SCREEN
+      if (Build.VERSION.SDK_INT >= 31 && VideoAbout.number(d.inputFormat, MediaFormat.KEY_COLOR_TRANSFER_REQUEST, 0) == MediaFormat.COLOR_TRANSFER_SDR_VIDEO) r.light = Light.SCREEN
 
-      val info = MediaCodec.BufferInfo()
-      val everyUs = 1_000_000L / of.frameRate
-      var nextUs = startUs
-      var fed = false
-      while (true) {
-        if (stopped) throw Stopped()
-        if (!fed) {
-          val index = d.dequeueInputBuffer(0)
-          if (index >= 0) {
-            val count = pictures.readSampleData(d.getInputBuffer(index)!!, 0)
-            if (count < 0 || pictures.sampleTime > endUs + 200_000) {
-              d.queueInputBuffer(index, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-              fed = true
-            } else {
-              d.queueInputBuffer(index, 0, count, pictures.sampleTime, 0)
-              pictures.advance()
-            }
-          }
-        }
-        val index = d.dequeueOutputBuffer(info, 10_000)
-        if (index < 0) continue
-        val at = info.presentationTimeUs
-        val over = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
-        // A phone may film sixty frames a second, and a story shows thirty. A little before its time is still in time.
-        val wanted = info.size > 0 && at >= startUs && at < endUs && at >= nextUs - everyUs / 4
-        d.releaseOutputBuffer(index, wanted)
-        if (wanted) {
-          reader.draw(at - startUs)
-          nextUs = maxOf(nextUs + everyUs, at + everyUs / 2)
-          if (wholeUs > 0) progress(((at - startUs) / wholeUs.toFloat()).coerceIn(0f, 1f))
-        }
-        if (over || at >= endUs) break
-      }
+      val wholeUs = minOf(endUs, about.durationMs * 1000) - startUs
+      copy(pictures, d, r, startUs, endUs) { if (wholeUs > 0) progress((it / wholeUs.toFloat()).coerceIn(0f, 1f)) }
       sound?.end()
-      gl.ask(3000) { reader.close() }
-      return w.finish().also { writer = null }
+      val written = w.finish()
+      writer = null
+      return written
     } finally {
+      // Whoever writes stops before what it writes on goes away.
+      stopped = true
+      sound?.end()
       runCatching { decoder?.stop() }
       decoder?.release()
-      pictures.release()
+      reader?.let { gl.ask(PATIENCE_MS) { it.close() } }
       writer?.cancel()
       gl.quit()
-      // The copier of the sound may still be reading, until it hears that this stopped.
-      stopped = true
+      pictures.release()
       sounds.release()
+    }
+  }
+
+  /** From the file to the encoder, frame by frame. `drawn` gets how far it is, in microseconds. */
+  private fun copy(from: MediaExtractor, d: MediaCodec, reader: Reader, startUs: Long, endUs: Long, drawn: (Long) -> Unit) {
+    val info = MediaCodec.BufferInfo()
+    val everyUs = 1_000_000L / of.frameRate
+    var nextUs = startUs
+    var fed = false
+    var last = SystemClock.elapsedRealtime()
+    while (true) {
+      if (stopped) throw Stopped()
+      if (!fed) {
+        val index = d.dequeueInputBuffer(0)
+        if (index >= 0) {
+          val count = from.readSampleData(d.getInputBuffer(index)!!, 0)
+          // Frames are not always in the order they are seen, so a few more than are wanted are read.
+          fed = count < 0 || from.sampleTime > endUs + AFTER_US
+          d.queueInputBuffer(index, 0, if (fed) 0 else count, if (fed) 0 else from.sampleTime, if (fed) MediaCodec.BUFFER_FLAG_END_OF_STREAM else 0)
+          if (!fed) from.advance()
+        }
+      }
+      val index = d.dequeueOutputBuffer(info, 10_000)
+      if (index < 0) {
+        check(SystemClock.elapsedRealtime() - last < PATIENCE_MS) { "the decoder does not answer" }
+        continue
+      }
+      last = SystemClock.elapsedRealtime()
+      val at = info.presentationTimeUs
+      val over = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
+      // A phone may film sixty frames a second, and a story shows thirty. A little before its time is still in time.
+      val wanted = info.size > 0 && at in startUs until endUs && at >= nextUs - everyUs / 4
+      d.releaseOutputBuffer(index, wanted)
+      if (wanted) {
+        reader.draw(at - startUs)
+        nextUs = maxOf(nextUs + everyUs, at + everyUs / 2)
+        drawn(at - startUs)
+      }
+      if (over || at >= endUs) return
     }
   }
 
@@ -130,12 +146,20 @@ internal class Export(private val context: Context, private val of: ExportOf, pr
     val brighter = VideoAbout.of(format).light != Light.SCREEN
     // Asked of those that know how. The others leave the light as it is, and our shader brings it down.
     if (brighter && Build.VERSION.SDK_INT >= 31) format.setInteger(MediaFormat.KEY_COLOR_TRANSFER_REQUEST, MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
-    if (Build.VERSION.SDK_INT >= 23) format.setInteger(MediaFormat.KEY_PRIORITY, 1)
-    val mime = format.getString(MediaFormat.KEY_MIME)!!
+    // Not in real time: whatever is on the screen may go first.
+    format.setInteger(MediaFormat.KEY_PRIORITY, 1)
     var why: Exception? = null
-    val names = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
-      .filter { !it.isEncoder && mime in it.supportedTypes && it.getCapabilitiesForType(mime).run { videoCapabilities != null && !isFeatureRequired(MediaCodecInfo.CodecCapabilities.FEATURE_SecurePlayback) } }
-      .map { it.name }
+    val all = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { !it.isEncoder }
+    val those = { mime: String ->
+      all.filter { mime in it.supportedTypes && !it.getCapabilitiesForType(mime).isFeatureRequired(CodecCapabilities.FEATURE_SecurePlayback) }.map { it.name }
+    }
+    var names = those(format.getString(MediaFormat.KEY_MIME)!!)
+    if (names.isEmpty() && format.getString(MediaFormat.KEY_MIME) == DOLBY && VideoAbout.number(format, MediaFormat.KEY_PROFILE, 0) == MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheSt) {
+      // What an iPhone films is a plain brighter video with something more, which may be left out.
+      format.setString(MediaFormat.KEY_MIME, MediaFormat.MIMETYPE_VIDEO_HEVC)
+      listOf(MediaFormat.KEY_PROFILE, MediaFormat.KEY_LEVEL).forEach { if (Build.VERSION.SDK_INT >= 29) format.removeKey(it) }
+      names = those(MediaFormat.MIMETYPE_VIDEO_HEVC)
+    }
     for (name in names) {
       var codec: MediaCodec? = null
       try {
@@ -147,17 +171,24 @@ internal class Export(private val context: Context, private val of: ExportOf, pr
         why = e
       }
     }
-    throw why ?: IllegalArgumentException("nobody here reads $mime")
+    throw why ?: IllegalArgumentException("nobody here reads ${format.getString(MediaFormat.KEY_MIME)}")
+  }
+
+  private companion object {
+    const val PATIENCE_MS = 10_000L
+    const val AFTER_US = 200_000L
+    const val DOLBY = "video/dolby-vision"
   }
 
   /** Where the frames of the decoder land, and from where they go, one by one, to the encoder. */
   private class Reader(private val gl: GlThread, private val lens: String, private val about: VideoAbout, private val writer: VideoWriter) {
     var surface: Surface? = null
+      private set
     var light = about.light
     private var name = 0
-    private lateinit var texture: SurfaceTexture
-    private lateinit var drawer: Drawer
-    private lateinit var out: android.opengl.EGLSurface
+    private var texture: SurfaceTexture? = null
+    private var drawer: Drawer? = null
+    private var out: EGLSurface? = null
     private val matrix = FloatArray(16)
     private val landed = Semaphore(0)
     // Whoever draws waits for the frame, so it has to be heard of by another.
@@ -165,36 +196,37 @@ internal class Export(private val context: Context, private val of: ExportOf, pr
 
     fun open(dress: Dress): Boolean {
       if (!gl.open()) return false
-      drawer = Drawer.make(lens, 0f)
-      if (!drawer.works) return false
+      drawer = Drawer.make(lens, 0f).takeIf { it.works } ?: return false
       dress.on(lens)
       name = GlThread.texture()
-      texture = SurfaceTexture(name).apply { setDefaultBufferSize(about.raw.width, about.raw.height) }
-      texture.setOnFrameAvailableListener({ landed.release() }, Handler(ears.looper))
-      surface = Surface(texture)
-      out = gl.surfaceOn(writer.surface) ?: return false
-      return true
+      val t = SurfaceTexture(name).also { texture = it }
+      t.setDefaultBufferSize(about.raw.width, about.raw.height)
+      t.setOnFrameAvailableListener({ landed.release() }, Handler(ears.looper))
+      surface = Surface(t)
+      out = gl.surfaceOn(writer.surface)
+      return out != null
     }
 
     fun draw(atUs: Long) {
-      if (!landed.tryAcquire(5, TimeUnit.SECONDS)) throw IllegalStateException("the decoder does not answer")
-      val done = gl.ask(20_000) {
-        gl.current(out)
-        texture.updateTexImage()
-        texture.getTransformMatrix(matrix)
-        drawer.paint(name, true, writer.size, about.seen, Place.of(matrix, 0, null), light, atUs / 1e6f)
-        drawer.put(writer.drawn, turned = writer.turned)
-        gl.swap(out, atUs * 1000)
+      check(landed.tryAcquire(PATIENCE_MS, TimeUnit.MILLISECONDS)) { "the decoder does not answer" }
+      val done = gl.ask(2 * PATIENCE_MS) {
+        val (t, d, o) = Triple(texture!!, drawer!!, out!!)
+        gl.current(o)
+        t.updateTexImage()
+        t.getTransformMatrix(matrix)
+        // Most decoders turn what they give the way the file says. One that does not is seen by its matrix.
+        val place = Place.of(matrix, 0, null).let { if (about.turn != 0 && Place.turn(it) == 0) Place.of(matrix, about.turn, null) else it }
+        d.paint(name, true, writer.size, about.seen, place, light, atUs / 1e6f) && d.put(writer.drawn, turned = writer.turned) && gl.swap(o, atUs * 1000)
       }
       check(done == true) { "a frame was not drawn" }
     }
 
     fun close() {
-      drawer.free()
+      drawer?.free()
       surface?.release()
-      texture.release()
-      GLES20.glDeleteTextures(1, intArrayOf(name), 0)
-      gl.drop(out)
+      texture?.release()
+      if (name != 0) GLES20.glDeleteTextures(1, intArrayOf(name), 0)
+      out?.let(gl::drop)
       ears.quitSafely()
     }
   }
@@ -221,7 +253,7 @@ private class SoundCopy(private val from: MediaExtractor, private val track: Int
   /** There are no more pictures, and what is left of the sound does not wait for any. */
   fun end() {
     rest = true
-    work.join(30_000)
+    work.join(JOIN_MS)
   }
 
   /** Not far ahead of the pictures, or a phone that plays the file as it arrives would have to jump back and forth in it. */
@@ -315,7 +347,7 @@ private class SoundCopy(private val from: MediaExtractor, private val track: Int
     val all = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
     val kept = minOf(2, all)
     val rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
-    val frames = points.order(java.nio.ByteOrder.nativeOrder()).asShortBuffer()
+    val frames = points.order(ByteOrder.nativeOrder()).asShortBuffer()
     var given = 0L
     do {
       val i = w.dequeueInputBuffer(10_000)
@@ -332,7 +364,7 @@ private class SoundCopy(private val from: MediaExtractor, private val track: Int
         }
         continue
       }
-      val bite = w.getInputBuffer(i)!!.order(java.nio.ByteOrder.nativeOrder())
+      val bite = w.getInputBuffer(i)!!.order(ByteOrder.nativeOrder())
       val room = bite.asShortBuffer()
       var count = 0
       while (frames.remaining() >= all && room.remaining() >= kept) {
@@ -347,5 +379,6 @@ private class SoundCopy(private val from: MediaExtractor, private val track: Int
 
   private companion object {
     const val AHEAD_US = 500_000L
+    const val JOIN_MS = 30_000L
   }
 }

@@ -30,7 +30,9 @@ export function ProblemCard() {
         </div>
         <h2>{w.problem.title}</h2>
         <p className="wrong">{first.text}</p>
-        {first.notes?.map((n) => <p key={n}>{n}</p>)}
+        {first.notes?.map((n) => (
+          <p key={n}>{n}</p>
+        ))}
         {first.file ? (
           <button type="button" className="place" onClick={() => void openFile(first.file!, first.line ?? 1, first.column)}>
             <Icon name="pencil" size={15} />

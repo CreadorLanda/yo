@@ -20,6 +20,7 @@ npx zwo dev      # abre o Studio, com telemóveis no ecrã e um código para o t
 - `src/draw.ts`: o desenho, nas cores de quem joga
 - `src/sound.ts`: as notas, feitas aqui, sem ficheiros de som
 - `public/`: a página, o estilo, o ícone, a capa e o `zwo-game.json`, que diz ao Zwo o que o jogo é
+- `tests/`: um voo do princípio ao fim. `npx zwo test` joga-o sozinho
 
 Quando gostares do que tens: `npx zwo check` diz o que falta, e `npx zwo submit` envia.
 
@@ -45,5 +46,6 @@ npx zwo dev      # opens the Studio, with phones on the screen and a code for yo
 - `src/draw.ts`: the picture, in the colours of whoever plays
 - `src/sound.ts`: the notes, made here, with no sound files
 - `public/`: the page, its style, the icon, the cover and `zwo-game.json`, which tells Zwo what the game is
+- `tests/`: a flight from beginning to end. `npx zwo test` plays it by itself
 
 When you like what you have: `npx zwo check` says what is missing, and `npx zwo submit` sends it.

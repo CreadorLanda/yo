@@ -108,7 +108,7 @@ function run(script: Script): void {
   const own = me();
   put({ script, mod: null, round: state.round + 1, over: null, surfaces: [], questions: [], effect: null, offers: NO_OFFERS });
   const mod = startMod(
-    { id: script.id, release: script.release, name: script.name, source: script.source, files: script.files, kept },
+    { id: script.id, release: script.release, name: script.name, source: script.source, files: script.files, permissions: script.permissions, kept },
     RUNTIME,
     {
       me: own ? { id: own.id, name: may('profile.basic') !== false ? own.name : '', isMe: true } : null,
@@ -205,6 +205,9 @@ function play(what: 'play' | 'stop', file: string, { volume, rate, loop }: { vol
 export const address = (file: string): string | undefined =>
   file === 'kept:studio' ? new URL('sample.jpg', location.href).href : state.script && Object.hasOwn(state.script.files, file) ? state.script.at + file : undefined;
 
+/** Somebody as the mod may know them, as on a phone (data/mods/crew.ts). */
+export const known = (p: { name: string } | undefined, id: string, isMe: boolean) => ({ id, name: may(isMe ? 'profile.basic' : 'chat.context') === true ? (p?.name ?? '') : '', isMe });
+
 /** A message in the chat, from here or from another phone. */
 function hear(message: Message): void {
   if (state.messages.some((m) => m.id === message.id)) return;
@@ -212,7 +215,7 @@ function hear(message: Message): void {
   const { mod, offers } = state;
   const from = state.place.people.find((p) => p.id === message.from);
   const mine = message.from === state.place.me;
-  if (message.type) mod?.receive({ id: message.id, type: message.type, data: message.data ?? null, from: { id: message.from, name: from?.name ?? '', isMe: mine }, mine, at: message.at });
+  if (message.type) mod?.receive({ id: message.id, type: message.type, data: message.data ?? null, from: known(from, message.from, mine), mine, at: message.at });
   else {
     const said = ` ${folded(message.text)} `;
     const hit = offers.words.find((w) => w.words.some((x) => said.includes(` ${folded(x)} `)));
@@ -233,7 +236,7 @@ export const openScreen = (screen: string, title: string): void => doing(() => p
 export const runAction = (id: string, m: Message): void =>
   doing(() => {
     const from = state.place.people.find((p) => p.id === m.from);
-    state.mod?.action(id, { id: m.id, text: m.text, from: { id: m.from, name: from?.name ?? '', isMe: m.from === state.place.me }, at: m.at, mine: m.from === state.place.me });
+    state.mod?.action(id, { id: m.id, text: m.text, from: known(from, m.from, m.from === state.place.me), at: m.at, mine: m.from === state.place.me });
   });
 export const closeSurface = (key: number): void => {
   put({ surfaces: state.surfaces.filter((s) => s.key !== key) });
@@ -335,12 +338,27 @@ addEventListener('message', (e: MessageEvent<ToPhone>) => {
       return pressButton(m.button);
     case 'command':
       return runCommand(m.name, m.words);
+    case 'screen': {
+      const it = state.offers.screens.find((s) => s.id === m.id);
+      return it && openScreen(it.id, it.title[state.look.lang]);
+    }
     case 'clear':
       sharedLog = [];
       kept = {};
       return put({ messages: [] });
   }
 });
+/** The keys of the Studio would stop at the edge of this page (studio/within.ts does the same for a game). */
+addEventListener(
+  'keydown',
+  (e) => {
+    const ours = (e.code === 'KeyK' && (e.ctrlKey || e.metaKey)) || (e.altKey && !e.ctrlKey && !e.metaKey) || e.code === 'Escape';
+    if (!ours) return;
+    if (e.code !== 'Escape') e.preventDefault();
+    parent.postMessage({ studio: 'key', code: e.code, key: e.key, alt: e.altKey, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey }, '*');
+  },
+  true,
+);
 setInterval(() => {
   const { mod } = state;
   if (mod && !mod.over()) tell({ say: 'health', memory: mod.held(), busy: mod.busy(), nodes: [...views].reduce((sum, v) => sum + v.tree.size(), 0) });

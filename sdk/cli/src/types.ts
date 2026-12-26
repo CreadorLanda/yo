@@ -28,6 +28,19 @@ export type Step = { name?: string; at: string; line: number; column: number; sp
 
 export type Both = { pt: string; en: string };
 
+/** A knot on the way of a version to the gallery. */
+export type WayStep = { name: string; state: 'done' | 'now' | 'broken' | 'next' };
+/** How far a version is on its way to the server. */
+export type Sending = {
+  /** `asks`: what the server lacks. `sends`: on its way. `checks`: the server looks at it. */
+  step: 'asks' | 'sends' | 'checks';
+  /** Bytes of what the server did not have. */
+  sent: number;
+  total: number;
+  /** The line fell, and it is being tried again. */
+  waits: boolean;
+};
+
 /** One thing that the check of the server has to say (server/internal/platform/creations/findings.go). */
 export type Finding = {
   rule: string;

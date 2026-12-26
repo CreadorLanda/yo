@@ -12,6 +12,9 @@
     "verbatimModuleSyntax": false,
     "noUnusedLocals": true,
     "paths": {
+      "@/data/creations/seal": [
+        "./shims/seal.d.ts"
+      ],
       "@/data/play-theme": [
         "./shims/play-theme.d.ts"
       ],
@@ -28,5 +31,8 @@
   },
   "include": [
     "."
+  ],
+  "exclude": [
+    "mod-phone"
   ]
 }

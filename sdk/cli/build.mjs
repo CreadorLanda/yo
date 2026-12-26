@@ -13,6 +13,8 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
+import { modPhone, modPhoneFiles } from './studio/mod-phone/build.mjs';
+import { typefaces } from './studio/type.mjs';
 
 const here = import.meta.dirname;
 const repo = path.join(here, '../..');
@@ -34,11 +36,23 @@ const app = {
     build.onResolve({ filter: /^react-native$/ }, () => ({ path: path.join(here, 'studio/shims/react-native.ts') }));
   },
 };
-const common = { bundle: true, logLevel: 'info', legalComments: 'none', absWorkingDir: here };
-const node = { ...common, platform: 'node', format: 'esm', target: 'node20', external: ['esbuild'], minifySyntax: true, minifyWhitespace: !watching };
+// The app's own settings of TypeScript stand on a package that only it has installed.
+const common = { bundle: true, logLevel: 'info', logOverride: { 'tsconfig.json': 'silent' }, legalComments: 'none', absWorkingDir: here };
+const node = {
+  ...common,
+  platform: 'node',
+  format: 'esm',
+  target: 'node20',
+  external: ['esbuild'],
+  minifySyntax: true,
+  minifyWhitespace: !watching,
+  plugins: [app],
+  tsconfigRaw: { compilerOptions: { strict: true } },
+};
 
 const builds = [
   { ...node, entryPoints: { zwo: 'src/main.ts' }, outExtension: { '.js': '.mjs' }, outdir: 'dist', banner: { js: '#!/usr/bin/env node' } },
+  { ...node, entryPoints: { reporter: 'src/test/reporter.ts' }, outExtension: { '.js': '.mjs' }, outdir: 'dist' },
   { ...node, entryPoints: { test: 'src/test/index.ts' }, outExtension: { '.js': '.mjs' }, outdir: 'dist' },
   { ...node, entryPoints: { 'check-worker': 'src/check-worker.ts' }, outExtension: { '.js': '.mjs' }, outdir: 'dist' },
   { ...common, entryPoints: { within: 'studio/within.ts' }, outdir: 'dist', format: 'iife', minify: true, target: 'es2020' },
@@ -52,21 +66,23 @@ const builds = [
     sourcemap: watching ? 'inline' : false,
     target: ['chrome100', 'firefox110', 'safari16'],
     define: { 'process.env.NODE_ENV': watching ? '"development"' : '"production"' },
+    external: ['/type/*'],
     plugins: [app],
     // The settings of the app's own TypeScript come from a package that only it has installed.
     tsconfigRaw: { compilerOptions: { strict: true, jsx: 'react-jsx' } },
   },
-].filter((b) => existsSync(path.join(here, Object.values(b.entryPoints)[0])));
+  modPhone(esbuild, { outdir: 'dist/studio', minify: !watching }),
+];
 
 function copyWhatIsNotOurs() {
   // Go makes the check that the server runs, and the page as it hands it out. Whoever has no Go keeps the one that is there.
   const made = spawnSync('sh', [path.join(repo, 'server/cmd/creations-wasm/build.sh')], { stdio: ['ignore', 'ignore', 'inherit'] });
-  if (made.status && !existsSync(path.join(here, 'vendor/check.wasm'))) throw new Error('The check of the server could not be built: it takes Go (https://go.dev/dl)');
+  if (made.status && !existsSync(path.join(here, 'vendor/check.wasm')))
+    throw new Error('The check of the server could not be built: it takes Go (https://go.dev/dl)');
   cpSync(path.join(here, 'test.d.ts'), path.join(dist, 'test.d.ts'));
-  if (existsSync(path.join(here, 'studio/index.html'))) {
-    mkdirSync(path.join(dist, 'studio'), { recursive: true });
-    cpSync(path.join(here, 'studio/index.html'), path.join(dist, 'studio/index.html'));
-  }
+  modPhoneFiles(path.join(dist, 'studio'));
+  cpSync(path.join(here, 'studio/index.html'), path.join(dist, 'studio/index.html'));
+  return typefaces(path.join(dist, 'studio'));
 }
 
 /** The SDKs go along, so that a game that was just made runs before anything is downloaded (src/carried.ts). */
@@ -79,7 +95,22 @@ function carrySdks() {
     const made = scripts?.build ? spawnSync(process.execPath, ['build.mjs'], { cwd: from, stdio: ['ignore', 'ignore', 'inherit'] }) : { status: 0 };
     if (made.status) throw new Error(`sdk/${name} does not build`);
     const to = path.join(dist, 'packages', name);
-    for (const it of ['package.json', ...files]) if (existsSync(path.join(from, it))) cpSync(path.join(from, it), path.join(to, it), { recursive: true });
+    for (const it of ['package.json', ...files])
+      if (existsSync(path.join(from, it))) cpSync(path.join(from, it), path.join(to, it), { recursive: true });
+  }
+}
+
+/** What an engine needs to know of us is part of its project. In the repository it is kept once, in the folder of the engine. */
+function carryPlugins() {
+  for (const [from, to] of [
+    ['godot/addons/zwo', 'godot/addons/zwo'],
+    ['unity', 'unity/Packages/com.zwosocial.games'],
+  ]) {
+    const [there, into] = [path.join(here, '..', from), path.join(here, 'templates', to)];
+    if (!existsSync(there) || !existsSync(path.join(here, 'templates', to.split('/')[0]))) continue;
+    rmSync(into, { recursive: true, force: true });
+    // Without what an editor or a test leaves there. The names that end in ~ are for whoever has the package in their editor.
+    cpSync(there, into, { recursive: true, filter: (file) => !/(\.import|\.uid|Tests~)$|[\\/](bin|obj)$/.test(file) });
   }
 }
 
@@ -99,7 +130,8 @@ if (process.argv.includes('--size')) {
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(dist, { recursive: true });
 writeFileSync(path.join(dist, 'package.json'), '{ "type": "module" }\n');
-copyWhatIsNotOurs();
+await copyWhatIsNotOurs();
 carrySdks();
+carryPlugins();
 if (watching) for (const b of builds) await (await esbuild.context(b)).watch();
 else await Promise.all(builds.map((b) => esbuild.build({ ...b, logLevel: 'warning' })));

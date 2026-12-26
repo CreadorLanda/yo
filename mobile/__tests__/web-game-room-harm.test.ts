@@ -346,7 +346,14 @@ describe('a phone that means harm', () => {
     expect(JSON.stringify(state).length).toBeLessThan(140 * 1024);
     expect(JSON.stringify(mine).length).toBeLessThan(40 * 1024);
     expect(people.length).toBe(2);
-    goesOn({ ...at, world: at.world, a: at.a, b: at.b });
+    // What it wrote is in the room, as what any player writes. Once it is gone, that is the same room for the others.
+    world.leave(at.c);
+    a.did(['set', 'round', 2]);
+    at.b.did(['mine', 'points', 21]);
+    world.run(15_000);
+    expect(a.game.state).toMatchObject({ round: 2 });
+    expect(at.b.game.state).toEqual(a.game.state);
+    expect(a.game.mine['id-Beto']).toEqual({ points: 21 });
   });
 });
 

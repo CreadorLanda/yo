@@ -6,7 +6,7 @@ import { Movable } from '@/components/ui/movable';
 import { Text } from '@/components/ui/text';
 import { PlayColors, Radii, Shadows, Spacing, Typography } from '@/constants/theme';
 import { healthOf, HOLDS, type Health } from '@/data/creations/frames';
-import type { Tools } from '@/hooks/use-tools';
+import type { Tools } from '@/data/creations/tools';
 import { t } from '@/i18n';
 
 const BARS = 10;
@@ -19,13 +19,14 @@ const GROUND: Record<Health, string> = { fine: PlayColors.scrim, low: PlayColors
  * finger puts it. When it passes what is asked of everything on Zwo it turns,
  * and says so in words. A touch opens the tools.
  */
-export function ToolsPill({ tools, onOpen }: { tools: Tools; onOpen: () => void }) {
-  const { seconds, errors, health } = tools;
+export function ToolsPill({ tools, health, onOpen }: { tools: Tools; health: Health; onOpen: () => void }) {
+  const { seconds, errors } = tools;
   const last = seconds[seconds.length - 1];
   const ink = INK[health];
   const says = last ? t('developer.per_second', { count: Math.round(last.fps) }) : t('developer.tools');
   return (
-    <Movable start={{ x: 0, y: 0.2 }}>
+    // Over a game it is out of the way of its middle, and over a page out of the way of its words.
+    <Movable start={tools.open.kind === 'game' ? { x: 0, y: 0.2 } : { x: 1, y: 0.86 }}>
       <Pressable
         onPress={onOpen}
         style={({ pressed }) => [Shadows.md, styles.pill, { backgroundColor: GROUND[health] }, pressed && styles.pressed]}
@@ -36,14 +37,15 @@ export function ToolsPill({ tools, onOpen }: { tools: Tools; onOpen: () => void 
           {health === 'fine' ? null : <Animated.View entering={FadeIn.duration(180)}><Ionicons name="warning" size={16} color={ink} /></Animated.View>}
           {last ? (
             <View style={styles.bars} aria-hidden>
-              {seconds.slice(-BARS).map((s) => (
-                <View key={s.at} style={[styles.bar, { height: Math.max(2, Math.min(1, s.fps / 60) * TALL), backgroundColor: ink, opacity: healthOf(s.fps, HOLDS.fps) === 'fine' ? 0.62 : 1 }]} />
+              {/* All of its places from the first second, so that it does not grow under a finger. */}
+              {Array.from({ length: BARS }, (_, i) => seconds[seconds.length - BARS + i]).map((s, i) => (
+                <View key={s?.at ?? -i} style={[styles.bar, { height: s ? Math.max(2, Math.min(1, s.fps / 60) * TALL) : 2, backgroundColor: ink, opacity: !s ? 0.3 : healthOf(s.fps, HOLDS.fps) === 'fine' ? 0.62 : 1 }]} />
               ))}
             </View>
           ) : (
             <Ionicons name="construct" size={16} color={ink} />
           )}
-          <Text style={[Typography.label, styles.number, { color: ink }]} maxFontSizeMultiplier={1.3}>{last ? Math.round(last.fps) : ''}</Text>
+          {last ? <Text style={[Typography.label, styles.number, { color: ink }]} maxFontSizeMultiplier={1.3}>{Math.round(last.fps)}</Text> : null}
           {errors ? (
             <View style={[styles.errors, health === 'bad' && { backgroundColor: PlayColors.scrim }]}>
               <Text style={[Typography.micro, { color: PlayColors.paper }]} maxFontSizeMultiplier={1.3}>{errors > 99 ? '99+' : errors}</Text>

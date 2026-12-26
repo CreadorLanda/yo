@@ -51,13 +51,18 @@ export function misfit(given: Record<string, unknown>, { properties, required = 
     if (want.type && kind !== (want.type === 'integer' ? 'number' : want.type)) return `"${name}" has to be ${want.type}, and is ${kind}`;
     if (want.type === 'integer' && !Number.isInteger(v)) return `"${name}" has to be a whole number`;
     if (want.enum && !want.enum.includes(v)) return `"${name}" has to be one of ${want.enum.join(', ')}`;
-    if (typeof v === 'number' && ((want.minimum !== undefined && v < want.minimum) || (want.maximum !== undefined && v > want.maximum))) return `"${name}" goes from ${want.minimum} to ${want.maximum}`;
+    if (typeof v === 'number' && ((want.minimum !== undefined && v < want.minimum) || (want.maximum !== undefined && v > want.maximum)))
+      return `"${name}" goes from ${want.minimum} to ${want.maximum}`;
   }
   return null;
 }
 
 /** Serves until the other side closes. Questions are answered in the order they came: what one does the next one sees. */
-export async function serve({ name, version, instructions, tools, resources }: Serving, from: Readable = process.stdin, to: Writable = process.stdout): Promise<void> {
+export async function serve(
+  { name, version, instructions, tools, resources }: Serving,
+  from: Readable = process.stdin,
+  to: Writable = process.stdout,
+): Promise<void> {
   const say = (m: object) => void to.write(`${JSON.stringify({ jsonrpc: '2.0', ...m })}\n`);
 
   const answer = async (method: string, params: Record<string, unknown>): Promise<object> => {
@@ -74,7 +79,15 @@ export async function serve({ name, version, instructions, tools, resources }: S
       case 'ping':
         return {};
       case 'tools/list':
-        return { tools: tools.map((t) => ({ name: t.name, title: t.title, description: t.description, inputSchema: { ...t.input, additionalProperties: false }, annotations: { title: t.title, readOnlyHint: !!t.looks, openWorldHint: false } })) };
+        return {
+          tools: tools.map((t) => ({
+            name: t.name,
+            title: t.title,
+            description: t.description,
+            inputSchema: { ...t.input, additionalProperties: false },
+            annotations: { title: t.title, readOnlyHint: !!t.looks, openWorldHint: false },
+          })),
+        };
       case 'tools/call': {
         const tool = tools.find((t) => t.name === params.name);
         if (!tool) throw new Wrong(NOT_RIGHT, `There is no tool "${String(params.name)}"`);

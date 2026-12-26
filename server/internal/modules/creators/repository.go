@@ -10,6 +10,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/contacts"
 )
 
 // Repository is every table of this module. Its methods are in the file of what
@@ -66,6 +68,22 @@ func missing(err error, what string) error {
 func broke(err error, constraint string) bool {
 	var pg *pgconn.PgError
 	return errors.As(err, &pg) && pg.ConstraintName == constraint
+}
+
+// chosen is a SQL condition: the user in alias picked their username. An account
+// has one from its first moment, and until then it is not a name to show anybody.
+func chosen(alias string) string { return `(` + alias + `.username ~ '^[a-z0-9_]{3,20}$')` }
+
+// name is SQL for what the user in alias is called.
+func name(alias string) string {
+	return `COALESCE(NULLIF(` + alias + `.display_name, ''), CASE WHEN ` + chosen(alias) + ` THEN ` + alias + `.username END, '')`
+}
+
+// username is SQL for the username of the user in alias as viewer may see it.
+// Somebody who does not show it to people they do not know does not show it here.
+func username(alias, viewer string) string {
+	return `CASE WHEN ` + chosen(alias) + ` AND (` + alias + `.username_public OR ` + alias + `.id = ` + viewer + ` OR ` + contacts.SharesActiveChat(alias+`.id`, viewer) + `)
+		THEN ` + alias + `.username ELSE '' END`
 }
 
 func collect[T any](rows pgx.Rows, err error, what string, scan func(pgx.Rows) (T, error)) ([]T, error) {

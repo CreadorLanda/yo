@@ -21,7 +21,15 @@ export type Script = {
   permissions: string[];
   kept: Record<string, unknown>;
 };
-export type Look = { theme: string; dark: boolean; lang: 'pt' | 'en'; letters: number; calm: boolean };
+export type Look = {
+  theme: string;
+  dark: boolean;
+  lang: 'pt' | 'en';
+  letters: number;
+  calm: boolean;
+  /** What the bar of the phone takes above, and the line of an iPhone below. */
+  safe?: [top: number, bottom: number];
+};
 export type Place = { chat: { id: string; kind: 'direct' | 'group'; name: string }; me: string; people: Who[] };
 export type Message = { id: string; from: string; text: string; at: number; type?: string; data?: unknown };
 /** What this person said to each question. What is not here is asked. */
@@ -44,6 +52,7 @@ export type ToPhone =
   /** As a finger would: for a test, and for an agent. */
   | { do: 'press'; button: string }
   | { do: 'command'; name: string; words: string }
+  | { do: 'screen'; id: string }
   | { do: 'clear' };
 
 export type FromPhone =

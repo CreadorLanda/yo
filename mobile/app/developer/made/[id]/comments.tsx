@@ -1,5 +1,4 @@
 import { useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { DevGate } from '@/components/developer/dev-gate';
@@ -14,8 +13,8 @@ import { Radii, Spacing, Typography } from '@/constants/theme';
 import { listComments } from '@/data/api/creators';
 import { sinceOf } from '@/data/creations/say';
 import { readComments, type Comment } from '@/data/creations/studio-model';
-import { showToast } from '@/data/toast-store';
 import { useAsked } from '@/hooks/use-asked';
+import { useMore } from '@/hooks/use-more';
 import { getLocale, t } from '@/i18n';
 
 /** What the people who test it had to say, with the picture of their screen when they sent one. */
@@ -26,20 +25,7 @@ export default function CommentsScreen() {
 function Comments() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const asked = useAsked(`comments ${id}`, async () => readComments(await listComments(id)));
-  const [busy, setBusy] = useState(false);
-  const more = async () => {
-    const next = asked.value?.next;
-    if (!next) return;
-    setBusy(true);
-    try {
-      const page = readComments(await listComments(id, next));
-      asked.set((was) => ({ items: [...was.items, ...page.items.filter((it) => !was.items.some((x) => x.id === it.id))], next: page.next }));
-    } catch {
-      showToast(t('gallery.failed'), 'error');
-    } finally {
-      setBusy(false);
-    }
-  };
+  const { busy, more } = useMore(asked, async (next) => readComments(await listComments(id, next)));
   return (
     <PlainScreen title={t('developer.comments')} onRefresh={() => void asked.again()}>
       {!asked.value ? <AskedNote state={asked.state} again={() => void asked.again()} /> : !asked.value.items.length ? (

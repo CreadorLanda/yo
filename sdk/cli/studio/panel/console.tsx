@@ -5,7 +5,7 @@ import { ask } from '../host.ts';
 import { Icon } from '../icon.tsx';
 import { clearLines, lines, stepsOf, type Row } from '../lines.ts';
 import { phones } from '../phones/all.ts';
-import { colourOf, NAMES } from '../phones/people.ts';
+import { colourOf, NAMES, REAL } from '../phones/people.ts';
 import { use } from '../store.ts';
 import { isDark, say, ui } from '../ui.ts';
 import { useWords, words } from '../words/index.ts';
@@ -36,7 +36,7 @@ export function Console() {
     if (r.level === 'note') return !wanted;
     if (off.has(levelOf(r))) return false;
     // What no phone said, such as an export, is for all of them.
-    if (picked && r.from.length && !r.from.includes(picked)) return false;
+    if (picked && r.from.length && !r.from.includes(picked) && !r.from.includes(REAL)) return false;
     return !wanted || r.text.toLowerCase().includes(wanted);
   });
   const box = useRef<HTMLDivElement>(null);
@@ -51,7 +51,13 @@ export function Console() {
       <div className="tools">
         <label className="field">
           <Icon name="search" size={16} />
-          <input type="search" value={asked} placeholder={w.console.search} aria-label={w.console.search} onChange={(e) => setAsked(e.target.value)} />
+          <input
+            type="search"
+            value={asked}
+            placeholder={w.console.search}
+            aria-label={w.console.search}
+            onChange={(e) => setAsked(e.target.value)}
+          />
         </label>
         {(['error', 'warn', 'log'] as const).map((level) => (
           <button
@@ -66,7 +72,14 @@ export function Console() {
             {counts[level] ? <span>{counts[level] > 999 ? '999+' : counts[level]}</span> : null}
           </button>
         ))}
-        <button type="button" className="tool only" aria-label={w.console.clear} data-tip={w.console.clear} disabled={!rows.length} onClick={clearLines}>
+        <button
+          type="button"
+          className="tool only"
+          aria-label={w.console.clear}
+          data-tip={w.console.clear}
+          disabled={!rows.length}
+          onClick={clearLines}
+        >
           <Icon name="trash" size={17} />
         </button>
       </div>
@@ -80,7 +93,11 @@ export function Console() {
           follows.current = b.scrollHeight - b.scrollTop - b.clientHeight < 24;
         }}
       >
-        {said ? shown.map((row) => <Line key={row.n} row={row} />) : <Empty title={rows.length && wanted ? w.console.none : w.console.empty} more={wanted ? undefined : w.console.emptyMore} />}
+        {said ? (
+          shown.map((row) => <Line key={row.n} row={row} />)
+        ) : (
+          <Empty title={rows.length && wanted ? w.console.none : w.console.empty} more={wanted ? undefined : w.console.emptyMore} />
+        )}
       </div>
     </div>
   );
@@ -100,7 +117,7 @@ const Line = memo(function Line({ row }: { row: Row }) {
   const w = useWords();
   const { lang } = use(ui, (u) => u);
   const dark = use(ui, isDark);
-  const many = use(phones, (p) => p.list.length > 1);
+  const many = use(phones, (p) => p.list.length > 1) || row.from.includes(REAL);
   const [steps, setSteps] = useState<Step[]>([]);
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -121,9 +138,9 @@ const Line = memo(function Line({ row }: { row: Row }) {
     <div className={`row ${levelOf(row)}${open ? ' open' : ''}`}>
       <div className="said" onClick={() => canOpen && getSelection()?.isCollapsed !== false && setOpen(!open)}>
         {many ? (
-          <span className="who" aria-label={row.from.map((id) => NAMES[id - 1]).join(', ')}>
+          <span className="who" aria-label={row.from.map((id) => NAMES[id - 1] ?? w.ways.yours).join(', ')}>
             {row.from.map((id) => (
-              <i key={id} style={{ background: colourOf(id, dark) }} />
+              <i key={id} className={id === REAL ? 'real' : undefined} style={{ background: colourOf(id, dark) }} />
             ))}
           </span>
         ) : null}

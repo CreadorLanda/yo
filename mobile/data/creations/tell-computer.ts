@@ -1,6 +1,7 @@
 import { ApiError } from '@/data/api/client';
-import { sendLog, type LogBody } from '@/data/api/creators';
-import type { Level, Probe } from '@/data/web-games/probe';
+import { sendLog } from '@/data/api/creators';
+import { handful, type LogLine } from '@/data/creations/log-line';
+import type { Probe } from '@/data/web-games/probe';
 
 /**
  * What something under test says on the phone, sent to the computer it is made
@@ -8,36 +9,24 @@ import type { Level, Probe } from '@/data/web-games/probe';
  * network does not take in time is let go of: a console is not worth a queue.
  */
 const EVERY_MS = 700;
-const LINES_MOST = 200;
-/** Well under the 64 KB that the server takes, since letters with accents weigh more. */
-const LETTERS_MOST = 30_000;
 const WAIT_MOST = 400;
+const LONG = 4096;
 
-export type ToComputer = {
-  line: (said: { level: Level; text: string; stack?: string }) => void;
-  frames: (f: Extract<Probe, { type: 'frames' }>) => void;
-  stop: () => void;
-};
+export type ToComputer = { tell: (said: Probe) => void; stop: () => void };
 
-export function tellComputer(session: string, device: string): ToComputer {
-  let lines: LogBody['lines'] = [];
-  let frames: LogBody['frames'];
+export function tellComputer(session: string): ToComputer {
+  let lines: readonly LogLine[] = [];
   let busy = false;
   let over = false;
 
   const send = async () => {
-    if (busy || over || (!lines.length && !frames)) return;
+    if (busy || over || !lines.length) return;
     busy = true;
-    let letters = 0;
-    let n = 0;
-    while (n < lines.length && n < LINES_MOST && (letters += lines[n].text.length + (lines[n].stack?.length ?? 0)) < LETTERS_MOST) n++;
-    // One that is too long by itself still goes, cut.
-    const now = lines.slice(0, Math.max(1, n)).map((l) => ({ ...l, text: l.text.slice(0, 4096), ...(l.stack ? { stack: l.stack.slice(0, 4096) } : {}) }));
-    const pictures = frames;
+    const now = handful(lines);
     try {
-      await sendLog(session, { lines: now, ...(pictures ? { frames: pictures } : {}), device });
-      lines = lines.slice(now.length);
-      if (frames === pictures) frames = undefined;
+      await sendLog(session, now);
+      const gone = new Set(now);
+      lines = lines.filter((l) => !gone.has(l));
     } catch (e) {
       // It was closed on the computer. Nobody is listening any more.
       if (e instanceof ApiError && (e.status === 404 || e.status === 410)) over = true;
@@ -47,12 +36,13 @@ export function tellComputer(session: string, device: string): ToComputer {
   };
   const timer = setInterval(() => void send(), EVERY_MS);
   return {
-    line: ({ level, text, stack }) => {
+    tell: (said) => {
       if (over) return;
-      lines = [...lines.slice(1 - WAIT_MOST), { at: Date.now(), level, text, ...(stack ? { stack } : {}) }];
-    },
-    frames: ({ fps, worst, long, memory }) => {
-      frames = { fps, worst, long, ...(memory ? { memory } : {}) };
+      const at = Date.now();
+      // Of how it runs only the last second counts, if the ones before could not be sent.
+      const others = said.type === 'frames' ? lines.filter((l) => l.type !== 'frames') : lines;
+      const line: LogLine = said.type === 'frames' ? { ...said, at } : { ...said, at, text: said.text.slice(0, LONG), ...(said.stack ? { stack: said.stack.slice(0, LONG) } : {}) };
+      lines = [...others.slice(1 - WAIT_MOST), line];
     },
     stop: () => {
       clearInterval(timer);

@@ -1,8 +1,8 @@
 /**
  * Two people with a chat open, and a group: Nzinga (`A`, light) and Beto (`B`,
- * dark). Waits for steps on localhost:9400 and answers with what they logged.
+ * dark). Waits for steps on localhost:9400 (BENCH_STEPS) and answers with what they logged.
  * A step also has `chat` and `group` (their ids), `log`, `sleep`, `person`,
- * `account`, `chatOf`, and `kept`, an object that stays from one step to the next.
+ * `account`, `chatOf`, `tina`, the account of the third one of the group, and `kept`, an object that stays from one step to the next.
  */
 import { createServer } from 'node:http';
 import { account, chatOf, person, sleep } from './people.mjs';
@@ -47,12 +47,12 @@ createServer(async (req, res) => {
   const before = console.log;
   console.log = log;
   try {
-    const given = { A, B, chat, group, log, sleep, person, account, chatOf, kept };
+    const given = { A, B, tina, chat, group, log, sleep, person, account, chatOf, kept };
     await new Step(...Object.keys(given), step)(...Object.values(given));
   } catch (e) {
     log('FAILED', e.stack.slice(0, 500));
   }
   console.log = before;
   res.end(`${out.join('\n')}\n`);
-}).listen(9400, '127.0.0.1');
+}).listen(Number(process.env.BENCH_STEPS ?? 9400), '127.0.0.1');
 console.log('ready', chat, group);

@@ -34,7 +34,10 @@ export function onPath(name: string, env: NodeJS.ProcessEnv = process.env): stri
 export function openInEditor(file: string, line: number, column: number, env: NodeJS.ProcessEnv = process.env): string | null {
   const asked = [env.ZWO_EDITOR, env.VISUAL, env.EDITOR].filter((e): e is string => !!e).map((e) => e.split(' ')[0]);
   for (const name of [...asked, ...COMMON]) {
-    const base = path.basename(name).replace(/\.(cmd|exe|bat)$/i, '').toLowerCase();
+    const base = path
+      .basename(name)
+      .replace(/\.(cmd|exe|bat)$/i, '')
+      .toLowerCase();
     if (IN_TERMINAL.test(base)) continue;
     const bin = path.isAbsolute(name) ? name : onPath(name, env);
     if (!bin) continue;
@@ -49,7 +52,8 @@ export function openInEditor(file: string, line: number, column: number, env: No
 
 /** Shows an address in the browser the person uses. */
 export function openInBrowser(url: string): void {
-  const [bin, ...args] = process.platform === 'darwin' ? ['open', url] : isWindows ? ['cmd', '/c', 'start', '', url.replaceAll('&', '^&')] : ['xdg-open', url];
+  const [bin, ...args] =
+    process.platform === 'darwin' ? ['open', url] : isWindows ? ['cmd', '/c', 'start', '', url.replaceAll('&', '^&')] : ['xdg-open', url];
   spawn(bin, args, { stdio: 'ignore', detached: true })
     .on('error', () => {})
     .unref();

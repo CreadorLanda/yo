@@ -107,3 +107,5 @@
 .a-who { width: 100%; display: flex; align-items: center; gap: 12px; padding-bottom: 6px; }
 .a-who p { font-size: 15px; line-height: 20px; color: var(--a-soft); }
 .a-who .a-faces img { width: 36px; height: 36px; border-radius: 36px; box-shadow: 0 0 0 2px var(--a-sheet); }
+.mod-opens { position: absolute; inset: 0; display: grid; place-items: center; }
+.mod-opens .going { width: 40%; }

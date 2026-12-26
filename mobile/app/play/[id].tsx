@@ -23,6 +23,7 @@ import {
   reactAtTable,
   setPersonMedia,
   startGame,
+  isWebTable,
   type PlayCard,
   type PlayMove,
   type PlayPerson,
@@ -59,6 +60,11 @@ export default function TableScreen() {
   const look = useCallback(async () => {
     try {
       const next = await getTableCard(id);
+      if (isWebTable(next)) {
+        // An invitation says which table, and not what is played at it: that game has a page of its own.
+        router.replace({ pathname: '/games/web/[id]', params: { id: next.web.id, table: id } });
+        return;
+      }
       setFailed(false);
       // Let in while waiting: the door said they would walk in, even if the
       // answer itself never reached this phone.

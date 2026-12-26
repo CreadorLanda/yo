@@ -1,0 +1,6 @@
+# The team switched a mod off: it is off here too, with the reason, and the person did nothing.
+appId: app.yo.messenger
+---
+- runFlow: { file: open.yaml, env: { WHERE: 'gallery/mine' } }
+- extendedWaitUntil: { visible: '.*Switched off by us.*', timeout: 90000 }
+- takeScreenshot: 09-off

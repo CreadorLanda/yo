@@ -60,12 +60,13 @@ export function trace(map: Read, line: number, column: number): Spot | null {
 
 /**
  * The steps of a stack, as each browser writes it:
- * `    at name (http://host/file.js:1:2)`, or `name@http://host/file.js:1:2`.
+ * `    at name (http://host/file.js:1:2)`, or `name@http://host/file.js:1:2`. The
+ * engine of mods knows no addresses, and writes `main.js:1:2`.
  */
 export function readStack(stack: string): Step[] {
   const steps: Step[] = [];
   for (const line of stack.split('\n').slice(0, 60)) {
-    const m = /^\s*(?:at\s+(?:async\s+)?)?(?:(.*?)(?:\s+\(|@))?((?:https?|blob):[^\s()]+?):(\d+):(\d+)\)?\s*$/.exec(line);
+    const m = /^\s*(?:at\s+(?:async\s+)?)?(?:(.*?)(?:\s+\(|@))?((?:https?|blob):[^\s()]+?|[\w./-]+\.m?js):(\d+):(\d+)\)?\s*$/.exec(line);
     if (m) steps.push({ ...(m[1] ? { name: m[1].replace(/^(?:async|new)\s+/, '') } : {}), at: m[2], line: Number(m[3]), column: Number(m[4]) });
   }
   return steps;
@@ -90,7 +91,7 @@ export class Maps {
   /** The same steps, with where each was written. */
   steps(stack: string): Step[] {
     return readStack(stack).map((step) => {
-      const file = /\/g\/[^/]+\/[^/]+\/([^?#]+)/.exec(step.at)?.[1];
+      const file = /\/g\/[^/]+\/[^/]+\/([^?#]+)/.exec(step.at)?.[1] ?? (/^[\w./-]+$/.test(step.at) ? step.at : undefined);
       const spot = file ? this.spot(decodeURIComponent(file), step.line, step.column) : null;
       return { ...step, at: file ?? step.at, ...(spot ? { spot } : {}) };
     });

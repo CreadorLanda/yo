@@ -2,7 +2,7 @@ import { chat, messages, type Chat } from '@zwosocial/mod/chat';
 import { Canvas } from '@zwosocial/mod/game';
 import { Animated, Avatar, Button, haptic, Input, openSheet, close, Row, ScrollView, Spacer, t, Text, useEffect, useState, View } from '@zwosocial/mod/ui';
 
-import { angleOf, cardOf, circle, isOpen, OWN_MOST, seatOf, SEATS_MOST, type Choice, type Circle } from './circle';
+import { angleOf, cardOf, circle, isOpen, OWN_MOST, seatOf, SEATS_MOST, type Choice, type Circle, type Seat } from './circle';
 
 const SPINS_FOR = 2600;
 const FACE = 52;
@@ -10,7 +10,9 @@ const FACE = 52;
 const FRESH = 8000;
 
 const sit = () => circle.sit(chat.me?.name || t({ pt: 'Alguém', en: 'Somebody' }));
-const nameOf = (s: Circle, id: string | undefined) => (id === chat.me?.id ? t({ pt: 'tu', en: 'you' }) : (seatOf(s, id)?.name ?? t({ pt: 'alguém', en: 'somebody' })));
+/** As the chat knows them. What was written on sitting down is for whoever is not there any more: a phone may write any name. */
+const realName = (seat: Seat | undefined) => chat.members.find((m) => m.id === seat?.id)?.name || seat?.name;
+const nameOf = (s: Circle, id: string | undefined) => (id === chat.me?.id ? t({ pt: 'tu', en: 'you' }) : (realName(seatOf(s, id)) ?? t({ pt: 'alguém', en: 'somebody' })));
 
 function Bottle() {
   return (
@@ -90,7 +92,7 @@ function Around({ s, spins, landed, onLand }: { s: Circle; /** It was spun just 
               </View>
             </Animated>
             <Text kind="caption" lines={1} weight={picked ? 'bold' : 'regular'} color={picked ? 'text' : 'textSecondary'}>
-              {seat.name}
+              {realName(seat)}
               {s.points[seat.id] ? ` · ${s.points[seat.id]}` : ''}
             </Text>
           </View>
@@ -274,7 +276,7 @@ function Invitation() {
       ) : null}
       <Text kind="caption">
         {r && isOpen(s)
-          ? t({ pt: `Calhou a ${nameOf(s, r.who)}`, en: `It is ${nameOf(s, r.who)}` })
+          ? t({ pt: r.who === chat.me?.id ? 'Calhou-te a ti' : `Calhou a ${nameOf(s, r.who)}`, en: `It is ${nameOf(s, r.who)}` })
           : s.seats.length < 2 ? t({ pt: 'À espera de mais gente', en: 'Waiting for more people' }) : t({ pt: `${s.seats.length} na roda`, en: `${s.seats.length} in the circle` })}
       </Text>
       <Button

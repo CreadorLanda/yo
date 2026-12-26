@@ -83,8 +83,20 @@ func TestPlacesOfAList(t *testing.T) {
 		}
 	}
 	at := moment{time.Date(2026, 12, 25, 20, 0, 0, 123456000, time.UTC), "12"}
-	if got, err := readMoment(at.String()); err != nil || !got.at.Equal(at.at) || got.id != "12" {
+	if got, err := readMoment(at.String(), isNumber); err != nil || !got.at.Equal(at.at) || got.id != "12" {
 		t.Errorf("a moment = %v, %v", got, err)
+	}
+	id := uuid.NewString()
+	if got, err := readMoment("2026-12-25T20:00:00Z_"+id, isUUID); err != nil || got.id != id {
+		t.Errorf("a moment = %v, %v", got, err)
+	}
+	for _, raw := range []string{"x", "2026-12-25T20:00:00Z", "2026-12-25T20:00:00Z_", "2026-12-25T20:00:00Z_x", "0000-01-01T00:00:00Z_12", "9999-12-31T23:59:59Z_12", "_12", "2026-12-25T20:00:00Z_" + strings.Repeat("9", 40)} {
+		if _, err := readMoment(raw, isNumber); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%q = %v", raw, err)
+		}
+	}
+	if _, err := readMoment(at.String(), isUUID); !errors.Is(err, ErrInvalid) {
+		t.Errorf("a number for a uuid = %v", err)
 	}
 	if literally(`50%_\`) != `50\%\_\\` {
 		t.Error(literally(`50%_\`))
@@ -159,30 +171,117 @@ func TestTheSameErrorIsOne(t *testing.T) {
 	}
 }
 
-func TestWhoeverListensSlowlyComesBack(t *testing.T) {
-	s := newSessions()
-	id := uuid.New()
-	events, stop := s.follow(id, 0)
-	for range 2000 {
-		s.publish(id, Event{Name: "log"})
+func TestWhoeverListensSlowlyMissesOnlyTheOldest(t *testing.T) {
+	s, id := newSessions(), uuid.New()
+	l := s.follow(id, 0)
+	if events, _, over := l.next(); len(events) != 0 || over {
+		t.Fatalf("before anything = %v", events)
 	}
-	n, last := 0, int64(0)
-	for e := range events { // it was shut, because it did not keep up
-		if e.ID != last+1 {
-			t.Fatalf("%d after %d", e.ID, last)
+	for i := range 2000 {
+		s.publish(id, "log", i)
+	}
+	events, news, _ := l.next()
+	if len(events) != keptEvents || string(events[0].Data) != "1600" || string(events[keptEvents-1].Data) != "1999" {
+		t.Fatalf("%d events, from %s", len(events), events[0].Data)
+	}
+	if events, _, _ = l.next(); len(events) != 0 {
+		t.Fatalf("what was heard is heard again: %d", len(events))
+	}
+	select {
+	case <-news:
+		t.Fatal("there is nothing new")
+	default:
+	}
+	last := l.after
+	s.publish(id, "log", "um")
+	<-news
+	// Somebody who lost the line in the meantime goes on from the same place.
+	for _, l := range []*listener{l, s.follow(id, last)} {
+		if events, _, _ = l.next(); len(events) != 1 || string(events[0].Data) != `"um"` {
+			t.Fatalf("after the last one = %v", events)
 		}
-		n, last = n+1, e.ID
 	}
-	stop()
-	again, stop := s.follow(id, last)
-	defer stop()
-	if e := <-again; e.ID != 2000-keptEvents+1 {
-		t.Fatalf("after coming back it begins at %d, after %d", e.ID, last)
+	for range mostEars - 2 {
+		if s.follow(id, 0) == nil {
+			t.Fatal("there was still a place")
+		}
 	}
+	if s.follow(id, 0) != nil {
+		t.Fatal("one too many listens")
+	}
+	l.stop()
+	if s.follow(id, 0) == nil {
+		t.Fatal("whoever left keeps their place")
+	}
+	_, news, _ = l.next()
 	s.close(id)
-	s.forgetOld()
-	if len(s.all) != 0 {
-		t.Error("a session that is over stays in memory")
+	<-news
+	if events, _, over := l.next(); len(events) != 1 || events[0].Name != "closed" || !over {
+		t.Fatalf("the end of a session = %v, %v", events, over)
+	}
+	if len(s.all) != 0 || s.bytes != 0 {
+		t.Errorf("a session that is over stays in memory: %d of them, %d bytes", len(s.all), s.bytes)
+	}
+}
+
+// A server that began again does not say numbers that somebody heard already.
+func TestNumbersOfASessionOnlyGoUp(t *testing.T) {
+	id := uuid.New()
+	before := newSessions()
+	before.publish(id, "log", 1)
+	time.Sleep(3 * time.Millisecond)
+	after := newSessions()
+	after.publish(id, "log", 2)
+	if events, _, _ := after.follow(id, before.all[id].last).next(); len(events) != 1 {
+		t.Fatalf("%d was heard, and now the numbers are at %d", before.all[id].last, after.all[id].last)
+	}
+}
+
+// Whoever writes without end fills nobody's memory but their own few lines.
+func TestWhatIsSaidInASessionIsBounded(t *testing.T) {
+	s, id := newSessions(), uuid.New()
+	long := strings.Repeat("a", 40<<10)
+	for range 100 {
+		s.publish(id, "log", long)
+	}
+	held := func() (n int) {
+		for _, f := range s.all {
+			sum := 0
+			for _, e := range f.kept {
+				sum += len(e.Data)
+			}
+			if sum != f.bytes || sum > keptBytes {
+				t.Fatalf("a session holds %d bytes, and says %d", sum, f.bytes)
+			}
+			n += sum
+		}
+		if n != s.bytes {
+			t.Fatalf("all hold %d bytes, and say %d", n, s.bytes)
+		}
+		return n
+	}
+	if n := held(); n < keptBytes*9/10 {
+		t.Fatalf("it keeps only %d bytes", n)
+	}
+	ear := s.follow(id, 0)
+	for range 300 {
+		other := uuid.New()
+		for range 13 {
+			s.publish(other, "log", long)
+		}
+	}
+	if n := held(); n > mostBytes {
+		t.Fatalf("%d bytes wait for nobody", n)
+	}
+	if events, _, _ := ear.next(); len(events) == 0 {
+		t.Fatal("what somebody listens to was forgotten")
+	}
+	ear.stop()
+	for _, f := range s.all {
+		f.at = f.at.Add(-2 * sessionLasts)
+	}
+	if s.forgetOld(); len(s.all) != 0 || s.bytes != 0 {
+		t.Fatalf("%d old sessions stay, with %d bytes", len(s.all), s.bytes)
 	}
 }
 
@@ -215,6 +314,43 @@ func TestAFolderIsLookedUpOnce(t *testing.T) {
 	}
 	if len(f.all) > mostFolders {
 		t.Fatalf("whoever asks for what is not there made it hold %d", len(f.all))
+	}
+	// Nor does whoever asks for many that are as large as can be.
+	large := map[string]string{}
+	for i := range 2000 {
+		large[fmt.Sprint(i)] = "x"
+	}
+	f.forgetAll()
+	f.look = func(context.Context, string, string) (Folder, bool, error) { return Folder{Files: large}, true, nil }
+	for i := range 100 {
+		_, _, _ = f.get(context.Background(), fmt.Sprint("ao.a.b", i), "x")
+		held := 0
+		for _, r := range f.all {
+			held += len(r.folder.Files)
+		}
+		if held > mostListed+len(large) {
+			t.Fatalf("it holds the names of %d files", held)
+		}
+	}
+}
+
+func TestOnlyAFewAtOnce(t *testing.T) {
+	var f few
+	a, b := uuid.New(), uuid.New()
+	if !f.enter(a, 2) || !f.enter(a, 2) || f.enter(a, 2) {
+		t.Fatal("two are not two")
+	}
+	if !f.enter(b, 2) {
+		t.Fatal("somebody else pays for it")
+	}
+	f.leave(a)
+	if !f.enter(a, 2) {
+		t.Fatal("whoever left still counts")
+	}
+	f.leave(a)
+	f.leave(a)
+	if f.leave(b); len(f.of) != 0 {
+		t.Fatalf("it remembers %d for nothing", len(f.of))
 	}
 }
 
@@ -301,7 +437,7 @@ func out(t *testing.T, s *Service, c Creator, id string) (version, string) {
 	if err := s.seal(&v, c.Handle, files); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.repo.AddVersion(t.Context(), &v, files, arriving{gone: s.secrets.nameGone("id", id), now: now, decide: func(int, *version, *version) error { return nil },
+	if err := s.repo.AddVersion(t.Context(), &v, files, arriving{gone: nameGone("id", id), now: now, decide: func(known) error { return nil },
 		card: func() (card, string) { return cardOf(m, v.Hash, v.Size), searchOf(m, c) }}); err != nil {
 		t.Fatal(err)
 	}
@@ -407,6 +543,24 @@ func TestWhichVersionsATableMayOpen(t *testing.T) {
 	}
 	// A test is for testers, and a session for whoever opened it.
 	set(`state = 'testing', channel = 'beta', expires_at = NOW() + INTERVAL '1 day'`)
+	if _, err := db.Exec(ctx, `UPDATE creations SET build = NULL WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	now := func() error { _, err := s.Game(ctx, player.UserID, id, nil); return err }
+	if err := now(); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a test, for somebody else = %v", err)
+	}
+	for state, want := range map[string]error{"invited": ErrNotFound, "in": nil} {
+		if _, err := db.Exec(ctx, `INSERT INTO creation_testers (creation_id, user_id, state) VALUES ($1, $2, $3) ON CONFLICT (creation_id, user_id) DO UPDATE SET state = EXCLUDED.state`, id, player.UserID, state); err != nil {
+			t.Fatal(err)
+		}
+		if err := now(); !errors.Is(err, want) {
+			t.Errorf("a table of what was never in the gallery, for somebody who is %s = %v", state, err)
+		}
+	}
+	if _, err := db.Exec(ctx, `DELETE FROM creation_testers WHERE creation_id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
 	if err := open(player.UserID, v.Build); !errors.Is(err, ErrNotFound) {
 		t.Errorf("a test, for anybody = %v", err)
 	}

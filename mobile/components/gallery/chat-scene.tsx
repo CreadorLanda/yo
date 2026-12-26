@@ -35,8 +35,8 @@ function corners(layout: ThemeLayout, right: boolean): ViewStyle {
  * and its letters. It is drawn `across` points wide and brought to `w`, so that
  * a small one is a small picture of a chat and not a chat in small letters.
  */
-export function ChatScene({ w, h, across = ACROSS, flows = false }: { w: number; h: number; across?: number; flows?: boolean }) {
-  const { colors, chat, layout, isDark } = useTheme();
+export function ChatScene({ w, h, across = ACROSS, flows = false, scheme }: { w: number; h: number; across?: number; flows?: boolean; /** By day or by night, whatever it is now. */ scheme?: 'light' | 'dark' }) {
+  const { colors, chat, layout, isDark } = useTheme(scheme);
   const k = w / across;
   const plain = layout.headerStyle === 'minimal';
   const bar = plain ? (isLiquidLayout(layout) ? withAlpha(colors.surface, 0.55) : colors.surface) : chat.headerBg;

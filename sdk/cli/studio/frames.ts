@@ -1,4 +1,6 @@
+import { hearWords, host } from './host.ts';
 import { each } from './phones/all.ts';
+import { REAL } from './phones/people.ts';
 import { store, type Store } from './store.ts';
 
 /** One second of a game: how many pictures it drew, the longest wait between two, and how many were long. */
@@ -18,6 +20,19 @@ export function filmOf(id: number): Store<Film> {
 }
 
 export function begin(): void {
+  hearWords((word) => {
+    if (word.type !== 'device' || word.said.kind !== 'frames') return;
+    const { fps, worst, long, memory } = word.said;
+    const film = filmOf(REAL);
+    film.set({ seconds: [...film.get().seconds, { at: Date.now(), fps, worst, long }].slice(-MINUTE), memory: memory ?? film.get().memory });
+  });
+  // Its line ends with the session.
+  let there = false;
+  host.hear(() => {
+    const { device } = host.get();
+    if (there && !device) films.get(REAL)?.set({ seconds: [], memory: null });
+    there = !!device;
+  });
   each((phone) => {
     const film = filmOf(phone.id);
     let folder = '';

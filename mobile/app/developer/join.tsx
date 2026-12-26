@@ -47,7 +47,7 @@ function Join() {
       </PlainScreen>
     );
   }
-  return <Form standing={standing.value} onDone={() => void standing.again().then(() => (next?.startsWith('/developer/') ? router.replace(next as Href) : goBack()))} />;
+  return <Form standing={standing.value} onDone={() => void standing.again().then(() => (next && /^\/(developer|themes)\//.test(next) ? router.replace(next as Href) : goBack()))} />;
 }
 
 function Form({ standing, onDone }: { standing: Standing; onDone: () => void }) {
@@ -59,9 +59,10 @@ function Form({ standing, onDone }: { standing: Standing; onDone: () => void }) 
   const [about, setAbout] = useState('');
   const [yes, setYes] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [taken, setTaken] = useState<string | null>(null);
+  /** An address that the server said no to, and why. */
+  const [no, setNo] = useState<{ handle: string; why: 'taken' | 'not_yours' } | null>(null);
   const wrong = handle ? wrongHandle(handle) : null;
-  const ready = name.trim().length > 1 && !!handle && !wrong && taken !== handle && yes;
+  const ready = name.trim().length > 1 && !!handle && !wrong && no?.handle !== handle && yes;
 
   const join = async () => {
     setBusy(true);
@@ -70,8 +71,10 @@ function Form({ standing, onDone }: { standing: Standing; onDone: () => void }) 
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       onDone();
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409) setTaken(handle);
-      else showToast(t('gallery.failed'), 'error');
+      const code = e instanceof ApiError ? e.code : '';
+      if (code === 'handle_taken') setNo({ handle, why: 'taken' });
+      else if (code === 'invalid_handle') setNo({ handle, why: 'not_yours' });
+      else showToast(t(code === 'invalid_request' ? 'developer.name_no' : 'gallery.failed'), 'error');
     } finally {
       setBusy(false);
     }
@@ -88,7 +91,7 @@ function Form({ standing, onDone }: { standing: Standing; onDone: () => void }) 
         autoCorrect={false}
         leftAdornment={<Text style={[Typography.body, { color: c.soft }]}>@</Text>}
         hint={t('developer.handle_hint')}
-        error={taken === handle && handle ? t('developer.handle_taken') : wrong ? t(`developer.handle_${wrong}`) : undefined}
+        error={no && no.handle === handle ? t(`developer.handle_${no.why}`) : wrong ? t(`developer.handle_${wrong}`) : undefined}
       />
       <TextField label={t('developer.about')} value={about} onChangeText={setAbout} maxLength={200} multiline hint={t('developer.about_hint')} />
       <View style={[styles.rules, { backgroundColor: c.tile }]}>

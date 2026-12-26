@@ -7,13 +7,18 @@ import { router, type Href } from 'expo-router';
 import { GalleryDoorScene } from '@/components/gallery/door-scene';
 import type { ClothControls } from '@/components/play/cloth';
 import { useTable } from '@/components/play/table-theme';
+import { tableLine } from '@/components/web-games/card';
+import { Avatar } from '@/components/ui/avatar';
 import { CoverPiece } from '@/components/web-games/cover';
 import { Text } from '@/components/ui/text';
 import { Springs } from '@/constants/motion';
 import { Radii, Spacing, Typography } from '@/constants/theme';
+import { useCurrentUser } from '@/data/auth-store';
+import { useChatWebTables } from '@/data/play-chat';
 import { isTileOut, TILE_GAP, tileLines } from '@/data/play-list';
 import { COVER_CUT, type WebGame } from '@/data/web-games/model';
 import { openWith } from '@/data/web-games/store';
+import { openTableOf } from '@/data/web-games/table-look';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { useZoomFrom } from '@/hooks/use-zoom-from';
 import { getLocale, t } from '@/i18n';
@@ -55,7 +60,7 @@ export function shelfOf({ games, door = false, width, columns, space, fontScale 
 }
 
 /** The games that open in a page of their own, by their covers. */
-export function WebShelf({ ref, shelf, chatId, top, tall, cloth }: {
+export function WebShelf({ ref, shelf, chatId, top, tall, up = false, cloth, onPick }: {
   /** The first of them. */
   ref?: React.Ref<View>;
   shelf: Layout;
@@ -63,7 +68,11 @@ export function WebShelf({ ref, shelf, chatId, top, tall, cloth }: {
   /** Where the shelf begins in the list, and how tall the whole cloth is. */
   top: number;
   tall: number;
+  /** The cloth comes from below. */
+  up?: boolean;
   cloth: ClothControls;
+  /** What a tap does, where a game is not opened over the page. */
+  onPick?: (game: WebGame) => void;
 }) {
   const height = shelf.picture + shelf.words;
   return (
@@ -74,7 +83,7 @@ export function WebShelf({ ref, shelf, chatId, top, tall, cloth }: {
             game === DOOR ? (
               <DoorTile key={DOOR} shelf={shelf} />
             ) : (
-              <CoverTile key={game.id} ref={i + j === 0 ? ref : undefined} game={game} shelf={shelf} chatId={chatId} top={top + i * (height + TILE_GAP)} tall={tall} cloth={cloth} />
+              <CoverTile key={game.id} ref={i + j === 0 ? ref : undefined} game={game} shelf={shelf} chatId={chatId} top={top + i * (height + TILE_GAP)} tall={tall} up={up} cloth={cloth} onPick={onPick} />
             ),
           )}
         </View>
@@ -83,7 +92,7 @@ export function WebShelf({ ref, shelf, chatId, top, tall, cloth }: {
   );
 }
 
-function CoverTile({ ref, game, shelf: { w, picture, lines, words }, chatId, top, tall, cloth }: { ref?: React.Ref<View>; game: WebGame; shelf: Layout; chatId: string; top: number; tall: number; cloth: ClothControls }) {
+function CoverTile({ ref, game, shelf: { w, picture, lines, words }, chatId, top, tall, up, cloth, onPick }: { ref?: React.Ref<View>; game: WebGame; shelf: Layout; chatId: string; top: number; tall: number; up: boolean; cloth: ClothControls; onPick?: (game: WebGame) => void }) {
   const c = useTable();
   const still = useReduceMotion();
   const door = useZoomFrom(tileSpot(game.id), Radii.xl, { web: true });
@@ -96,20 +105,28 @@ function CoverTile({ ref, game, shelf: { w, picture, lines, words }, chatId, top
     if (!shown) out.set(0);
   }, [shown, out]);
   useAnimatedReaction(
-    () => isTileOut({ ay: hem.value.ay, top, h, tall, up: false }),
+    () => isTileOut({ ay: hem.value.ay, top, h, tall, up }),
     (is) => {
       if (is && out.value === 0) out.value = still ? 1 : withSpring(1, Springs.settle);
     },
-    [top, h, tall, still],
+    [top, h, tall, up, still],
   );
   const lies = useAnimatedStyle(() => ({ transform: [{ translateY: -22 * (1 - out.value) }, { scale: 1.16 - 0.16 * out.value + 0.03 * pressed.value }] }));
-  const line = aboutOf(game);
+  const me = useCurrentUser()?.id;
+  // Somebody waits at it already: a tap goes to them.
+  const table = openTableOf(useChatWebTables(chatId), game.id);
+  const line = table ? tableLine(table, me) : aboutOf(game);
+  const lead = table?.people.find((p) => p.user_id !== me);
   return (
     <Pressable
       ref={ref}
       onPress={() => {
+        if (onPick) {
+          onPick(game);
+          return;
+        }
         openWith(game.id);
-        void door.open('/games/web/[id]', { id: game.id, chat: chatId, at: tileSpot(game.id) });
+        void door.open('/games/web/[id]', { id: game.id, chat: chatId, at: tileSpot(game.id), ...(table ? { table: table.id } : {}) });
       }}
       onPressIn={() => pressed.set(withSpring(1, Springs.pop))}
       onPressOut={() => pressed.set(withSpring(0, Springs.pop))}
@@ -121,6 +138,11 @@ function CoverTile({ ref, game, shelf: { w, picture, lines, words }, chatId, top
         <Animated.View style={lies}>
           <CoverPiece game={game} line={game.line} w={w} h={picture} cut={COVER_CUT} />
         </Animated.View>
+        {lead ? (
+          <View style={[styles.lead, { backgroundColor: c.tile }]}>
+            <Avatar uri={lead.avatar} id={lead.user_id} username={lead.username} size={28} />
+          </View>
+        ) : null}
       </View>
       <View style={styles.words}>
         <Text style={[Typography.h3, styles.middle, { color: c.text }]} numberOfLines={1}>{game.name}</Text>
@@ -154,6 +176,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: TILE_GAP },
   tile: { borderRadius: Radii.xl, overflow: 'hidden' },
   window: { overflow: 'hidden' },
+  lead: { position: 'absolute', left: Spacing.sm, bottom: Spacing.sm, borderRadius: Radii.pill, padding: 2 },
   words: { flex: 1, paddingTop: WORDS.top, paddingBottom: WORDS.bottom, paddingHorizontal: Spacing.sm },
   middle: { textAlign: 'center' },
   pressed: { opacity: 0.8 },

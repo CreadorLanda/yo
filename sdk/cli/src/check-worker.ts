@@ -9,9 +9,10 @@ import type { Kind } from './types.ts';
  * phones of the Studio have to go on.
  */
 type Given = { path: string; size: number; sha256: string; from?: string; data?: Uint8Array };
-export type Asked = { id: number; what: 'check'; kind: Kind | null; files: Given[] } | { id: number; what: 'formats' };
+type How = { team?: boolean; public?: boolean };
+export type Asked = { id: number; what: 'check'; kind: Kind | null; files: Given[]; how: How } | { id: number; what: 'formats' };
 
-declare const zwoCheck: (kind: Kind | null, files: { path: string; size: number; sha256: string; read(): Uint8Array }[]) => string;
+declare const zwoCheck: (kind: Kind | null, files: { path: string; size: number; sha256: string; read(): Uint8Array }[], how: How) => string;
 declare const zwoFormats: () => string;
 
 await startRules((workerData as { vendor: string }).vendor);
@@ -21,6 +22,7 @@ const run = (asked: Asked): string => {
   return zwoCheck(
     asked.kind,
     asked.files.map((f) => ({ path: f.path, size: f.size, sha256: f.sha256, read: () => new Uint8Array(f.from ? readFileSync(f.from) : f.data!) })),
+    asked.how,
   );
 };
 parentPort!.on('message', (asked: Asked) => {

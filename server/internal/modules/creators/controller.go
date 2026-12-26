@@ -3,13 +3,17 @@ package creators
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/rs/zerolog/log"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/middleware"
@@ -19,7 +23,35 @@ import (
 type Controller struct {
 	svc *Service
 	// member is who of the team is asking, on the routes of the panel.
-	member func(*gin.Context) Member
+	member  func(*gin.Context) Member
+	sending few
+}
+
+// few counts what each creator has going on at this moment.
+type few struct {
+	mu sync.Mutex
+	of map[uuid.UUID]int
+}
+
+func (f *few) enter(who uuid.UUID, most int) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.of[who] >= most {
+		return false
+	}
+	if f.of == nil {
+		f.of = map[uuid.UUID]int{}
+	}
+	f.of[who]++
+	return true
+}
+
+func (f *few) leave(who uuid.UUID) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.of[who]--; f.of[who] == 0 {
+		delete(f.of, who)
+	}
 }
 
 func NewController(svc *Service, member func(*gin.Context) Member) *Controller {
@@ -43,6 +75,10 @@ var statuses = map[error]int{
 	packstore.ErrName: http.StatusNotFound,
 }
 
+// notText is how the database says that some letters are none, such as a zero byte or
+// half of one. They can only have come from outside.
+var notText = []string{"22021", "22P05"}
+
 // writeErr says what went wrong in one word, and with what there is to know to
 // put it right.
 func writeErr(ctx *gin.Context, err error) {
@@ -52,6 +88,7 @@ func writeErr(ctx *gin.Context, err error) {
 		low        *TooLow
 		older      *Older
 		tooLong    *http.MaxBytesError
+		odd        *pgconn.PgError
 	)
 	switch {
 	case errors.As(err, &refused):
@@ -68,6 +105,8 @@ func writeErr(ctx *gin.Context, err error) {
 		return
 	case errors.As(err, &tooLong):
 		err = ErrTooBig
+	case errors.As(err, &odd) && slices.Contains(notText, odd.Code):
+		err = ErrInvalid
 	}
 	for known, status := range statuses {
 		if errors.Is(err, known) {
@@ -140,6 +179,9 @@ const (
 	ctxComputer = "creators.computer"
 	// A game of two thousand files is as many requests, and more when they are big.
 	writesPerMinute = 6000
+	// blocksAtOnce is how many files somebody may be in the middle of sending. A block
+	// has ten minutes to arrive, so without it one account could hold every line.
+	blocksAtOnce = 24
 )
 
 func creator(ctx *gin.Context) Creator { return ctx.MustGet(ctxCreator).(Creator) }
@@ -382,11 +424,21 @@ func (c *Controller) PutFile(ctx *gin.Context) {
 		writeErr(ctx, ErrTooBig)
 		return
 	}
+	who := creator(ctx).ID
+	if !c.sending.enter(who, blocksAtOnce) {
+		ctx.Header("Retry-After", "2")
+		writeErr(ctx, ErrLimited)
+		return
+	}
+	defer c.sending.leave(who)
 	// Eight megabytes on a slow line take longer than a request has.
 	const slowest = 10 * time.Minute
 	rc := http.NewResponseController(ctx.Writer)
 	_ = rc.SetReadDeadline(time.Now().Add(slowest))
 	_ = rc.SetWriteDeadline(time.Now().Add(slowest + time.Minute))
+	// Read to its end also when it does not fit where the file is: a line that is cut while a block goes up says nothing to whoever sent
+	// it, and the answer has where to go on from.
+	defer func() { _, _ = io.CopyN(io.Discard, ctx.Request.Body, Block) }()
 	body := http.MaxBytesReader(ctx.Writer, ctx.Request.Body, Block)
 	received, size, err := c.svc.Put(ctx.Request.Context(), creator(ctx), upload, ctx.Param("sha256"), offset, body)
 	if errors.Is(err, packstore.ErrOffset) {

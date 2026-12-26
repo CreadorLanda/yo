@@ -1,5 +1,5 @@
 import { log, tell } from './app';
-import { here, listen as listenHere, type Person } from './here';
+import { here, listen as listenHere } from './here';
 import { drawing, useOutside } from './tree';
 
 /**
@@ -9,7 +9,12 @@ import { drawing, useOutside } from './tree';
  * ones in the same order. So they all have the same thing, and nobody keeps it for
  * them.
  */
-export type By = Person & {
+export type By = {
+  /**
+   * Who did it. The same on every phone. Their name is not here, because not every phone knows it: give it to the
+   * action (`votes.add(chat.me.name)`), or look for the id in `chat.members` when you draw.
+   */
+  id: string;
   /** When, in milliseconds. The same on every phone. */
   at: number;
   /** From 0 to 1, the same on every phone, and nobody can know it before. Use it instead of `Math.random`. */
@@ -30,7 +35,7 @@ export type Placed = Entry & { seq: number; at: number; by: string };
 
 type Kind = { start: unknown; do: Record<string, Action<unknown>> };
 const kinds = new Map<string, Kind>();
-type Log = { sure: Map<string, unknown>; seen: Map<string, unknown>; upto: number; waiting: Entry[]; since: number };
+type Log = { sure: Map<string, unknown>; seen: Map<string, unknown>; upto: number; waiting: Entry[]; since: number; round: number };
 const logs = new Map<string, Log>();
 
 const copy = <T>(v: T): T => (v === undefined ? v : (JSON.parse(JSON.stringify(v)) as T));
@@ -51,7 +56,7 @@ const listen = (f: () => void): (() => void) => {
 
 const logOf = (chat: string): Log => {
   let it = logs.get(chat);
-  if (!it) logs.set(chat, (it = { sure: new Map(), seen: new Map(), upto: 0, waiting: [], since: 0 }));
+  if (!it) logs.set(chat, (it = { sure: new Map(), seen: new Map(), upto: 0, waiting: [], since: 0, round: 0 }));
   return it;
 };
 
@@ -73,8 +78,6 @@ function chance(seed: string): () => number {
 /** An action cannot be shown before its turn comes: what it draws from is not known yet. */
 const LATER = Symbol('later');
 
-const person = (id: string): Person => here.chat?.members.find((m) => m.id === id) ?? { id, name: '', isMe: id === here.me?.id };
-
 /** Does one action on `states`. False when it could not be done yet. */
 function act(states: Map<string, unknown>, e: Entry & { by: string; at: number }, seed: string | null): boolean {
   const kind = kinds.get(e.n);
@@ -83,12 +86,14 @@ function act(states: Map<string, unknown>, e: Entry & { by: string; at: number }
   if (!states.has(e.n)) states.set(e.n, copy(kind!.start));
   const random = seed === null ? () => { throw LATER; } : chance(seed);
   try {
-    (f as (state: unknown, by: By, ...args: unknown[]) => void)(states.get(e.n), { ...person(e.by), at: e.at, random }, ...copy(e.x));
+    (f as (state: unknown, by: By, ...args: unknown[]) => void)(states.get(e.n), { id: e.by, at: e.at, random }, ...copy(e.x));
   } catch (err) {
     if (err === LATER) return false;
     // What it had done by then stays done: it is the same on every phone.
     log('error', `"${e.n}.${e.a}" threw.`, err);
   }
+  // As it is once it was kept, or told to somebody: `Infinity` and a `Map` do not get there, and would be there only for some.
+  states.set(e.n, copy(states.get(e.n)));
   return true;
 }
 
@@ -103,20 +108,26 @@ function look(l: Log): void {
   changed();
 }
 
-/** From the app: actions in their order, perhaps after a picture of how things were at `upto`. */
-export function placed(chat: string, list: Placed[], from?: { upto: number; states: Record<string, unknown> }): void {
+/**
+ * From the app: actions in their order. With `from`, how things were at `from.upto` takes
+ * the place of everything that was here, and `list` has all that came after it. `round`
+ * goes back with what is worked out from there, for the app to know what it stands on.
+ */
+export function placed(chat: string, list: Placed[], from?: { upto: number; states: Record<string, unknown> }, round = 0): void {
   const l = logOf(chat);
-  if (from && from.upto >= l.upto) {
+  if (from) {
     l.sure = new Map(Object.entries(from.states));
     l.upto = from.upto;
     l.since = 0;
+    l.round = round;
   }
   for (const e of list) {
+    l.waiting = l.waiting.filter((w) => w.k !== e.k);
     if (e.seq <= l.upto) continue;
     l.upto = e.seq;
     l.since++;
-    l.waiting = l.waiting.filter((w) => w.k !== e.k);
-    act(l.sure, e, `${e.seq}:${e.k}`);
+    // With the moment that the server wrote down, which whoever acts cannot know before.
+    act(l.sure, e, `${e.seq}:${e.at}:${e.k}`);
   }
   look(l);
   if (l.since >= 50) keep(chat);
@@ -127,7 +138,11 @@ export function keep(chat: string): void {
   const l = logs.get(chat);
   if (!l?.since) return;
   l.since = 0;
-  tell('shared.keep', chat, l.upto, Object.fromEntries(l.sure));
+  tell('shared.keep', chat, l.upto, Object.fromEntries(l.sure), l.round);
+}
+/** Of every chat, and not only of the one that is open: somebody there may be asking. */
+export function keepAll(): void {
+  for (const chat of logs.keys()) keep(chat);
 }
 
 export function lost(chat: string, k: string): void {
@@ -136,15 +151,19 @@ export function lost(chat: string, k: string): void {
   look(l);
 }
 
-/** With no network they wait. More than these, and it is a mod that does not stop. */
+/** How many may be on their way at the same time. More than these, and it is a mod that does not stop. */
 const WAITING_MOST = 50;
 const RESERVED = ['use', 'state'];
 export function shared<S, D extends Record<string, Action<S>>>(name: string, kind: { start: S; do: D }): Shared<S, D> {
   if (kinds.has(name)) throw new Error(`"${name}" is shared already. Give this one another name.`);
   kinds.set(name, kind as unknown as Kind);
+  const alone = copy(kind.start);
   const read = (): S => {
-    const seen = here.chat ? logs.get(here.chat.id)?.seen : undefined;
-    return (seen?.has(name) ? seen.get(name) : copy(kind.start)) as S;
+    if (!here.chat) return alone;
+    const { seen } = logOf(here.chat.id);
+    // The same object each time, until something is done to it: an effect may depend on it.
+    if (!seen.has(name)) seen.set(name, copy(kind.start));
+    return seen.get(name) as S;
   };
   const it: Record<string, unknown> = {
     use() {

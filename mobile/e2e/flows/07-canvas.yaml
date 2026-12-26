@@ -1,0 +1,21 @@
+# A mod that draws by itself: cards on a canvas, turned with a finger.
+appId: app.yo.messenger
+---
+- runFlow: { file: open.yaml, env: { WHERE: 'chat/${CHAT}' } }
+- extendedWaitUntil: { visible: 'Attach photo or video', timeout: 30000 }
+- tapOn: 'Attach photo or video'
+- extendedWaitUntil: { visible: 'Pairs.*', timeout: 20000 }
+- takeScreenshot: 07-plus
+- tapOn: 'Pairs.*'
+- extendedWaitUntil: { visible: 'Allow', timeout: 20000 }
+- tapOn: 'Allow'
+- extendedWaitUntil: { visible: 'How many pairs are on the table\?', timeout: 20000 }
+- tapOn: '8'
+- runFlow: { when: { visible: 'Allow' }, commands: [tapOn: 'Allow'] }
+- extendedWaitUntil: { visible: 'It is your turn', timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: 07-table
+- tapOn: { point: '20%,42%' }
+- tapOn: { point: '80%,42%' }
+- waitForAnimationToEnd: { timeout: 1500 }
+- takeScreenshot: 07-turned

@@ -33,5 +33,5 @@ wait
 for t in draw core_test; do
   [ -f "$HERE/$t.cpp" ] || continue
   # What is in Skia and nobody calls is left out, as in the app.
-  clang++ $FLAGS -I"$CORE" -I"$HERE" "$HERE/$t.cpp" "$OUT"/o/*.o "$OUT/lib/libskia.a" -Wl,--gc-sections -lEGL -lGLESv2 -lGL -lfreetype -lfontconfig -lpthread -ldl -o "$OUT/$t"
+  clang++ $FLAGS -I"$OUT/skia" -I"$CORE" -I"$HERE" "$HERE/$t.cpp" "$OUT"/o/*.o "$OUT/lib/libskia.a" -Wl,--gc-sections -lEGL -lGLESv2 -lGL -lfreetype -lfontconfig -lpthread -ldl -o "$OUT/$t"
 done

@@ -54,7 +54,7 @@ const MODULES_MOST = 20;
 
 const whole = (v: unknown, least: number, most: number, otherwise: number) => (typeof v === 'number' && Number.isInteger(v) && v >= least && v <= most ? v : otherwise);
 
-function readBoards(raw: unknown): Board[] {
+export function readBoards(raw: unknown): Board[] {
   if (!Array.isArray(raw)) return [];
   return raw.slice(0, BOARDS_MOST).flatMap((b) => {
     const name = isRaw(b) ? readWords(b.name, 40) : null;

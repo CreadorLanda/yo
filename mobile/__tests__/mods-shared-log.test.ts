@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { beginning, readShared, sharedLog, writeAsk, writeShared, writeStates, type LogDoors, type Opened, type Sealed } from '@/data/mods/shared-log';
+import { beginning, readShared, sharedLog, told as toldTo, unanswered, writeAsk, writeShared, writeStates, type LogDoors, type Opened, type Sealed } from '@/data/mods/shared-log';
 
 const entry = (k: string) => ({ n: 'votes', a: 'vote', x: [k], k });
 const settle = async () => {
@@ -24,8 +24,10 @@ function server(first = 1) {
     },
   };
 }
+let clock = 2000;
 function phone(s: ReturnType<typeof server>, more: Partial<LogDoors> = {}) {
   const told: Opened[] = [];
+  const again: Opened[] = [];
   const disk: Opened[] = [];
   const log = sharedLog(
     {
@@ -37,12 +39,20 @@ function phone(s: ReturnType<typeof server>, more: Partial<LogDoors> = {}) {
       seal: async (text) => `sealed:${text}`,
       open: async (it) => (it.body.startsWith('sealed:') ? it.body.slice(7) : null),
       kept: async () => disk.slice(),
-      keep: (list) => void disk.push(...list),
+      keep: (list) => {
+        for (const it of list) {
+          const at = disk.findIndex((d) => d.seq === it.seq);
+          if (at < 0) disk.push(it);
+          else disk[at] = it;
+        }
+      },
+      later: () => {},
       ...more,
     },
-    (list) => void told.push(...list),
+    (list, anew) => void (anew ? again : told).push(...list),
+    () => clock,
   );
-  return { log, told, disk };
+  return { log, told, disk, again };
 }
 
 test('each entry goes out once and in order, however it came', async () => {
@@ -74,10 +84,10 @@ test('one that was missed on the way is asked for', async () => {
   log.hear(s.put(writeShared('mod', entry('c'))));
   await settle();
   expect(told.map((t) => t.entry?.k)).toEqual(['a', 'lost', 'c']);
-  expect(log.missing()).toBe(false);
+  expect(log.begins()).toBe(1);
 });
 
-test('what cannot be opened is passed over, and it is known that something is missing', async () => {
+test('what cannot be opened is passed over, and it is known that this phone came later', async () => {
   const s = server();
   s.rows.push({ seq: 1, sender: 'yara', body: 'old key', at: 1 });
   s.put(writeShared('mod', entry('b')));
@@ -85,7 +95,59 @@ test('what cannot be opened is passed over, and it is known that something is mi
   const { log, told } = phone(s);
   await log.sync();
   expect(told.map((t) => t.seq)).toEqual([2]);
-  expect(log.missing()).toBe(true);
+  expect(log.begins()).toBe(2);
+});
+
+test('one that says nothing, at the beginning or in the middle, does not make a phone late', async () => {
+  const s = server();
+  s.put('nothing');
+  s.put(writeShared('mod', entry('a')));
+  const one = phone(s);
+  await one.log.sync();
+  expect(one.log.begins()).toBe(1);
+  const two = phone(s, { kept: async () => one.disk });
+  await two.log.sync();
+  expect(two.log.begins()).toBe(1);
+  s.first = 2;
+  const three = phone(s);
+  await three.log.sync();
+  expect(three.log.begins()).toBe(2);
+});
+
+test('one whose key comes a moment later is opened then, and what came after it is done anew', async () => {
+  const s = server();
+  s.put(writeShared('mod', entry('a')));
+  s.put(writeShared('mod', entry('b')));
+  s.put(writeShared('mod', entry('c')));
+  let key = false;
+  const doors: Partial<LogDoors> = { open: async (it) => (it.seq === 2 && !key ? null : it.body.slice(7)) };
+  const one = phone(s, doors);
+  await one.log.sync();
+  expect(one.told.map((t) => t.seq)).toEqual([1, 3]);
+  expect(one.log.begins()).toBe(1);
+  // The app was closed meanwhile: it is still known on the disk.
+  const two = phone(s, { ...doors, kept: async () => one.disk });
+  await two.log.sync();
+  expect(two.again).toEqual([]);
+  key = true;
+  // Not again at once: less and less often.
+  await two.log.sync();
+  expect(two.again).toEqual([]);
+  clock += 10_000;
+  await two.log.sync();
+  expect(two.again.map((t) => t.entry?.k)).toEqual(['b']);
+  expect(two.log.of('mod').map((t) => t.entry?.k)).toEqual(['a', 'b', 'c']);
+  await two.log.sync();
+  expect(two.again).toHaveLength(1);
+});
+
+test('a chat that is filled on purpose does not fill the phone', async () => {
+  const s = server();
+  for (let i = 0; i < 300; i++) s.put(writeShared('mod', { ...entry(`e${i}`), x: ['x'.repeat(40_000)] }));
+  const { log } = phone(s);
+  await log.sync();
+  expect(JSON.stringify(log.of('mod')).length).toBeLessThan(4.1 * 2 ** 20);
+  expect(log.of('mod').at(-1)?.seq).toBe(300);
 });
 
 test('the disk has it the next time, and only the new ones are fetched', async () => {
@@ -114,12 +176,20 @@ test('no network: nothing is lost, and the next time goes on', async () => {
   expect(p.told.map((t) => t.entry?.k)).toEqual(['a', 'b']);
 });
 
-test('a mod begins from the newest picture that it knows', () => {
+test('a mod begins from what this phone worked out, and a picture is only an answer to its own question', () => {
   const at = (seq: number, more: Partial<Opened>): Opened => ({ seq, id: 'mod', by: 'yara', at: seq, ...more });
-  const list = [at(1, { entry: entry('a') }), at(2, { entry: entry('b') }), at(3, { states: { upto: 2, states: { votes: 'two' } } }), at(4, { entry: entry('c') }), at(5, { asks: true })];
-  expect(beginning(list, null, (u) => u.toUpperCase())).toEqual({ from: { upto: 2, states: { votes: 'two' } }, list: [{ ...entry('c'), seq: 4, at: 4, by: 'YARA' }] });
-  expect(beginning(list, { upto: 4, states: { votes: 'mine' } }, String).from?.states).toEqual({ votes: 'mine' });
-  expect(beginning(list.slice(0, 2), null, String)).toEqual({ list: [{ ...entry('a'), seq: 1, at: 1, by: 'yara' }, { ...entry('b'), seq: 2, at: 2, by: 'yara' }] });
+  const picture = (upto: number, what: string) => ({ upto, states: { votes: what } });
+  const list = [at(1, { entry: entry('a') }), at(2, { entry: entry('b') }), at(3, { states: picture(2, 'not asked') }), at(4, { entry: entry('c') }), at(5, { asks: true }), at(6, { states: picture(4, 'first') }), at(7, { states: picture(6, 'second') })];
+  expect(beginning(list, null, String).map((x) => x.seq)).toEqual([1, 2, 4]);
+  expect(beginning(list, picture(2, 'mine'), (u) => u.toUpperCase())).toEqual([{ ...entry('c'), seq: 4, at: 4, by: 'YARA' }]);
+  // What somebody did themselves goes too, for the mod to know that it arrived.
+  expect(beginning(list, picture(2, 'mine'), String, 'yara').map((x) => x.seq)).toEqual([1, 2, 4]);
+  expect(toldTo(list, 'yara', 4)).toEqual(picture(4, 'first'));
+  expect(toldTo(list, 'yara', 5)).toBeNull();
+  expect(toldTo(list, 'kiala', 0)).toBeNull();
+  expect(unanswered(list, 'me')).toBe(0);
+  expect(unanswered(list.slice(0, 5), 'me')).toBe(5);
+  expect(unanswered(list.slice(0, 5), 'yara')).toBe(0);
 });
 
 test('what another phone wrote is read, or it is nothing', () => {

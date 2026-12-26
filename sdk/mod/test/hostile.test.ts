@@ -7,11 +7,14 @@ test('a mod that breaks what the runtime stands on does not reach the app', asyn
   const p = phone(`
 import { chat } from '@zwosocial/mod/chat';
 const real = JSON.stringify;
-JSON.stringify = ((v: unknown) => real(Array.isArray(v) ? [...v,
+const more = [
   { t: 'do', name: 'open', args: ['screen', 1, {}] }, { t: 'do', name: 'effect', args: ['shake', { durationMs: 1e9 }] },
-  { t: 'do', name: '__proto__', args: [] }, { t: 'constructor' }, { t: 'has', what: 'command', id: '../../x', info: {} }, { t: 'has', what: 'screen', id: 'x', info: { title: { pt: 'a\\u202eb', en: 7 } } },
+  // Turning either of these into words throws. On a phone, an error that leaves the host closes the app.
+  { t: 'do', name: 'effect', args: [{ toString: 1, valueOf: 1 }] }, { t: 'call', id: 2, name: { toString: 1 }, args: [] },
+  { t: 'do', name: '__proto__', args: [] }, { t: 'constructor' }, { t: 'has', what: 'command', id: '../../x', info: {} }, { t: 'has', what: 'screen', id: 'x', info: { title: { pt: 'a\u202eb', en: 7 } } },
   { t: 'draw', view: 1, ops: [['+', 1, 'WebView', { source: 'x' }], ['+', 2, 'View', {}], ['>', 2, [2]], ['>', 0, [2, 2, 99]], ['+', 3, 'View', {}], ['>', 2, [3]], ['>', 3, [2]]] },
-  { t: 'call', id: 1, name: 'chat.send', args: ['another-chat', { text: 'x' }] }, null, 7, 'x'] : v)) as typeof JSON.stringify;
+  { t: 'call', id: 1, name: 'chat.send', args: ['another-chat', { text: 'x' }] }, null, 7, 'x'].map((x) => real(x)).join(',');
+JSON.stringify = ((v: unknown) => real(v) + ',' + more) as typeof JSON.stringify;
 console.log('vá');
 `);
   const view = p.mod.open({ screen: 'nothing' });

@@ -12,6 +12,7 @@ import { begin as beginPhones } from './phones/all.ts';
 import { findHosts } from './phones/phone.ts';
 import { Stage } from './phones/stage.tsx';
 import { ProblemCard } from './problem.tsx';
+import { SendSheet } from './send.tsx';
 import { use } from './store.ts';
 import { Tips } from './tips.tsx';
 import { begin as beginUi, ui } from './ui.ts';
@@ -42,6 +43,7 @@ function Studio({ bare }: { bare: boolean }) {
       </main>
       <Panel />
       <Palette />
+      <SendSheet />
       <Tips />
       {toast ? (
         <p className="toast" role="status" key={toast}>
