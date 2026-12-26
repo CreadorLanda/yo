@@ -53,6 +53,8 @@ const GROUPS: Record<ActivityKind, readonly Group[]> = {
   chat_accepted: ['chats'],
   chat_no_contact: ['chats'],
   anon_invite: ['chats'],
+  event_reminder: ['chats'],
+  event_starting: ['chats'],
   new_login: ['security'],
   credential_changed: ['security'],
   app_event: ['apps'],
