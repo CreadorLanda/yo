@@ -65,7 +65,8 @@ export class WorldLight implements Light {
   readonly is: Look;
   readonly shared: Uniforms;
   readonly calm: boolean;
-  private readonly soft: boolean;
+  /** Whether each point of the picture is looked at several times, which is what the edge of a leaf needs. */
+  readonly smooth: boolean;
   private readonly kinds: Partial<Record<Surface | 'ghost' | 'depth' | 'swaying', ShaderMaterial>> = {};
   private readonly dressed: Material[] = [];
   private readonly near: DirectionalLight;
@@ -83,7 +84,7 @@ export class WorldLight implements Light {
   private last = 0;
 
   constructor(
-    gl: WebGLRenderer,
+    readonly gl: WebGLRenderer,
     readonly look: SkyLook,
     private readonly theme: Theme,
     sky: Sky,
@@ -91,7 +92,7 @@ export class WorldLight implements Light {
   ) {
     const is = (this.is = lookOf(look, theme, sky));
     this.calm = calm;
-    this.soft = !!gl.getContextAttributes().antialias;
+    this.smooth = !!gl.getContextAttributes().antialias;
     gl.shadowMap.enabled = true;
     gl.shadowMap.type = PCFShadowMap;
     const point = (to: Vector3, high: number) => {
@@ -190,7 +191,7 @@ export class WorldLight implements Light {
   surface(kind: Surface | 'ghost'): ShaderMaterial {
     // Metal and lamps are the same material as walls: how much something shines and glows is in its points.
     const k = kind === 'metal' || kind === 'glow' ? 'body' : kind;
-    return (this.kinds[k] ??= k === 'leaf' ? leafSurface(this.shared, this.soft) : (k === 'glass' ? glassSurface : k === 'ghost' ? ghostSurface : bodySurface)(this.shared));
+    return (this.kinds[k] ??= k === 'leaf' ? leafSurface(this.shared, this.smooth) : (k === 'glass' ? glassSurface : k === 'ghost' ? ghostSurface : bodySurface)(this.shared));
   }
   /** What draws the shadow of a surface. */
   shade(kind: Surface): ShaderMaterial {

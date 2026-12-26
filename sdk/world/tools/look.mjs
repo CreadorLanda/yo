@@ -3,12 +3,13 @@
  *
  *   node tools/look.mjs sheet nature            every piece of a group, near and far away
  *   node tools/look.mjs one tree.baobab         one piece from four sides
+ *   node tools/look.mjs place largo --look sunset   a world of worlds/, from where one begins
  *   node tools/look.mjs open                    the page for whoever wants to walk around in it
  *
  * What comes after goes into the address of the page: `--look sunset --dark --main FF7A59 --out /tmp/x.png`.
  */
 import { build } from 'esbuild';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { openChrome } from '../../../games/tools/chrome.mjs';
@@ -36,6 +37,8 @@ export async function serve(port = 0) {
   return new Promise((up) => {
     const server = createServer((req, res) => {
       const name = new URL(req.url, 'http://x').pathname.slice(1) || 'index.html';
+      const world = path.join(here, '../worlds', path.basename(name));
+      if (name.endsWith('.world.json') && existsSync(world)) return res.writeHead(200, { 'content-type': TYPES.json, 'cache-control': 'no-store' }).end(readFileSync(world));
       if (!files[name]) return res.writeHead(404).end();
       res.writeHead(200, { 'content-type': TYPES[name.split('.').pop()], 'cache-control': 'no-store' }).end(files[name]);
     });

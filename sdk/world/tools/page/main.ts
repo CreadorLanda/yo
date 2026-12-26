@@ -6,6 +6,7 @@ import { makeLight } from '../../src/seen/light.ts';
 import { makePeople } from '../../src/seen/people.ts';
 import { anyLook, readLook, writeLook, HAIRS, TOPS, BOTTOMS, SHOES, WEARS, FACES, SKINS, PAIRS, type PersonLook } from '../../src/look.ts';
 import type { Doing, Mood, Move, Now } from '../../src/seen.ts';
+import { place } from './place.ts';
 import { makeThings } from '../../src/seen/things.ts';
 
 const q = new URLSearchParams(location.search);
@@ -24,9 +25,10 @@ gl.info.autoReset = false;
 const theme = { dark: has('dark'), main: `#${q.get('main') ?? '7C5CFC'}`, pop: `#${q.get('pop') ?? 'FFB90F'}` };
 const sky: Sky = { look: (q.get('look') ?? 'theme') as SkyLook, clouds: num('clouds', 0.4), haze: num('haze', 0.3), wind: num('wind', 0.35) };
 const scene = new Scene();
-const light = makeLight(gl, sky.look, theme, sky, false);
-scene.add(light.node);
-scene.background = new Color(...light.color(has('dark') ? 'night' : 'sand'));
+const inPlace = q.get('what') === 'place';
+const light = makeLight(gl, inPlace ? 'noon' : sky.look, theme, sky, false);
+if (!inPlace) scene.add(light.node);
+if (!inPlace) scene.background = new Color(...light.color(has('dark') ? 'night' : 'sand'));
 const camera = new PerspectiveCamera(32, 1, 0.05, 900);
 
 function label(text: string, x: number, y: number) {
@@ -248,5 +250,72 @@ else if (what === 'looks') {
     }
   };
   answer = crowd(Array.from({ length: many }, (_, k) => ({ look, words: k ? '' : which, run, until: start + k * every })), { from: num('from', 68), tall: num('tall', 2.2), high: num('high', 0.88), up: num('up', 0.1) });
+}
+if (what === 'place') {
+  const json = await (await fetch(`${which || 'largo'}.world.json`)).json();
+  const over: Partial<Sky> = {};
+  for (const k of ['clouds', 'haze', 'wind'] as const) if (q.has(k)) over[k] = num(k, 0);
+  if (q.has('look')) over.look = q.get('look') as SkyLook;
+  const many = num('people', 0);
+  const from = performance.now();
+  const w = place(gl, scene, json, theme, over, many);
+  const made = Math.round(performance.now() - from);
+  if (q.has('detail')) for (const p of [w.light, w.things, w.ground, w.air, w.crowd]) p?.detail(num('detail', 3) as 0);
+  // `eye` and `to` are x,y,z; a y that begins with + is over the ground.
+  const spot = (v: string | null, or: Vector3) => {
+    if (!v) return or;
+    const [x, y, z] = v.split(',');
+    return new Vector3(Number(x), y.startsWith('p') ? w.high(Number(x), Number(z)) + Number(y.slice(1)) : Number(y), Number(z));
+  };
+  const start = json.starts[0];
+  const [sx, sy, sz] = start.at;
+  const a = (start.turn * Math.PI) / 180;
+  const me = spot(q.get('me'), new Vector3(sx, sy, sz));
+  w.bodies.forEach((b, k) => {
+    const r = k ? 1.3 + k * 0.55 : 0;
+    b.now.at.set(me.x + Math.sin(k * 2.4) * r, 0, me.z + Math.cos(k * 2.4) * r - (k ? 2 : 0));
+    b.now.at.y = q.has('me') && q.get('me')!.split(',')[1][0] !== 'p' ? me.y : w.high(b.now.at.x, b.now.at.z);
+    b.now.turn = k ? (k * 97) % 360 : num('turn', start.turn);
+    if (k === 1) b.body.play('wave');
+    if (k === 2) b.body.play('dance');
+    if (k === 3) b.body.play('cheer');
+  });
+  const eye = spot(q.get('eye'), new Vector3(me.x - Math.sin(a) * 6.4, me.y + 2.9, me.z - Math.cos(a) * 6.4));
+  const to = spot(q.get('to'), new Vector3(me.x + Math.sin(a) * 3, me.y + 1.45, me.z + Math.cos(a) * 3));
+  camera.fov = num('fov', 55);
+  camera.aspect = innerWidth / innerHeight;
+  camera.near = 0.1;
+  camera.far = 1200;
+  camera.position.copy(eye);
+  camera.lookAt(to);
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
+  gl.setViewport(0, 0, innerWidth, innerHeight);
+  gl.setScissorTest(false);
+  const t0 = num('t', 4);
+  const around = q.has('eye') && !q.has('me') ? to.clone() : me.clone();
+  for (let k = 0; k < 40; k++) w.crowd.update(t0 - (40 - k) / 30, 1 / 30, camera), w.bodies.forEach((b) => b.body.show(b.now));
+  if (what === 'place') for (let k = 0; k < 3; k++) {
+    w.update(t0 + k / 60, 1 / 60, around, camera);
+    gl.info.reset();
+    gl.render(scene, camera);
+  }
+  // As many pictures as it takes to know how long one takes.
+  let ms = 0;
+  if (has('time')) {
+    const g = gl.getContext();
+    const px = new Uint8Array(4);
+    const b = performance.now();
+    for (let k = 0; k < 10; k++) {
+      w.update(t0 + 0.05 + k / 60, 1 / 60, around, camera);
+      gl.render(scene, camera);
+      g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px);
+    }
+    ms = Math.round((performance.now() - b) / 10);
+  }
+  w.update(t0 + 0.3, 1 / 60, around, camera);
+  gl.info.reset();
+  gl.render(scene, camera);
+  answer = { made, calls: gl.info.render.calls, triangles: gl.info.render.triangles, ...(ms ? { ms } : {}), programs: gl.info.programs?.length, geometries: gl.info.memory.geometries, textures: gl.info.memory.textures };
 }
 Object.assign(globalThis, { done: answer ?? 'ok' });
