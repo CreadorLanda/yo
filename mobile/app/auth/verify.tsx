@@ -34,6 +34,7 @@ import { ApiError } from '@/data/api/client';
 import { me } from '@/data/api/users';
 import { leftBehindBySomeoneElse, setSession, setUser } from '@/data/auth-store';
 import { resetAllStores } from '@/data/reset';
+import { recordTerms } from '@/data/terms-store';
 import { ensureKeysPublished } from '@/data/crypto';
 import { notifyWelcome, registerPushWithServer } from '@/data/push';
 import { useTheme } from '@/hooks/use-theme';
@@ -111,6 +112,8 @@ export default function VerifyScreen() {
     // to come back to. Somebody else signing in must not find it.
     if (await leftBehindBySomeoneElse(user.id)) await resetAllStores();
     await setSession(user, tokens, e164);
+    // Accepted before there was an account to put it on.
+    void recordTerms(user.id);
 
     if (emailVerification?.sent && data.email.trim()) {
       if (emailVerification.dev_code) {
