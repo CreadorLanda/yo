@@ -23,6 +23,7 @@ Contacto: **creadorlanda@gmail.com**
 | **Informação do dispositivo**: plataforma, um identificador gerado para esta instalação e um token de notificações | Manter a sessão iniciada em cada dispositivo e enviar notificações. |
 | **Metadados**: quem fala com quem, quando, tamanho e tipo das mensagens, e endereços IP nos registos do servidor | Entregar mensagens, prevenir abusos e corrigir erros. O servidor vê-os mesmo quando não consegue ler o conteúdo. |
 | **Resultados dos jogos**: pontos, partidas e vitórias nos jogos de mesa | O ranking de cada jogo. Os teus amigos veem os teus; na app escolhes se toda a gente os vê, ou ninguém. |
+| **Conversas que importas do WhatsApp** (opcional) | Mostrar-te, no ZwoSocial, uma conversa que tu próprio exportaste, e guardar uma cópia para não a perderes com o telemóvel. O teu telemóvel lê a exportação e cifra a cópia antes de a enviar: não a conseguimos ler, e só vemos o tamanho, o número de ficheiros e quando foi feita. Só tu a vês na app. As outras pessoas da conversa recebem um pedido cifrado com algumas linhas dela, para dizerem se é delas; guardamos a resposta, sim ou não. |
 | **Denúncias** | Quando denuncias uma conversa, as mensagens que escolheres são decifradas no teu telemóvel e enviadas como cópia à equipa de moderação, para as rever. |
 
 Não vendemos os teus dados, não mostramos publicidade e não usamos SDKs de análise ou de publicidade. A app não lê a lista de contactos do telemóvel.
@@ -44,6 +45,7 @@ Só divulgamos dados às autoridades quando a lei o obriga, e só podemos divulg
 
 - **Mensagens**: até as apagares, até o temporizador de mensagens temporárias acabar, ou até a conta ser apagada.
 - **Ficheiros nas conversas**: apagados do servidor quando todos os destinatários os receberam.
+- **Conversas importadas**: até as eliminares em *Definições → Importar do WhatsApp*, ou até a conta ser apagada.
 - **Stories**: até expirarem.
 - **Cópias de denúncias**: apagadas ao fim de 90 dias.
 - **Registos do servidor**: rodados e substituídos, normalmente em poucas semanas.
@@ -56,7 +58,7 @@ Só divulgamos dados às autoridades quando a lei o obriga, e só podemos divulg
 
 ## As tuas escolhas e direitos
 
-- **Apagar a conta** na app: *Definições → Eliminar conta*. É imediato e permanente: a conta, as conversas, os canais que criaste e as tuas chaves são apagados, e os bots com quem partilhavas conversas recebem um pedido para apagar o que têm sobre ti.
+- **Apagar a conta** na app: *Definições → Eliminar conta*. É imediato e permanente: a conta, as conversas, as importações, os canais que criaste e as tuas chaves são apagados, e os bots com quem partilhavas conversas recebem um pedido para apagar o que têm sobre ti.
 - **Aceder, corrigir ou exportar** os teus dados, ou opor-te à forma como são usados, escrevendo para creadorlanda@gmail.com. Respondemos em 30 dias.
 - **As definições de privacidade** da app controlam confirmações de leitura, indicador de escrita, quem te pode encontrar, modo fantasma e notificações.
 - Na UE ou no Reino Unido, podes também apresentar queixa à autoridade de proteção de dados.

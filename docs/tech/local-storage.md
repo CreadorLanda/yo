@@ -152,6 +152,20 @@ CREATE TABLE theme_packs (
 -- personal overrides, launcher icon. Here rather than in SecureStore, which
 -- does not reliably store values over 2048 bytes.
 CREATE TABLE theme_prefs (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+
+-- Conversations imported from WhatsApp (#771), apart from `messages`: they have
+-- no server id, and only this account sees them.
+CREATE TABLE chat_imports (
+  id         TEXT PRIMARY KEY,
+  chat_id    TEXT,                             -- null while kept on its own
+  meta       TEXT NOT NULL,                    -- JSON: people, dates, chat, request
+  state      TEXT NOT NULL,                    -- sending | done | here (no copy on the server)
+  next_part  INTEGER NOT NULL,                 -- where sending the copy goes on
+  sent_seq   INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+);
+-- plus `imported_messages` (one row each, by import and place) and `imported_files`
+-- (where each photo, voice note or document is, and its key).
 ```
 
 Migrations live in [`mobile/data/db/schema.ts`](../../mobile/data/db/schema.ts),
