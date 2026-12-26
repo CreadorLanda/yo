@@ -79,6 +79,9 @@ export function useAsked<T>(name: string, ask: () => Promise<T>, wanted = true):
   return { ...now, again, set };
 }
 
+/** Somebody told this phone that it is no longer theirs to see, before any page asked. */
+export const tellMissing = (name: string, why: string): void => put(whose(name), { value: null, state: 'missing', why });
+
 /** Sign-out. */
 export function forgetAsked(): void {
   known = new Map();

@@ -84,7 +84,7 @@ import { useLast } from '@/hooks/use-last';
 import { useTheme } from '@/hooks/use-theme';
 import { handleCallEvent } from '@/data/incoming-call';
 import { handleLiveEvent } from '@/data/live-store';
-import { handleCreationsEvent } from '@/data/creations/off-list';
+import { handleCreationsEvent } from '@/data/creations/events';
 import { catchUpPlay, handlePlayEvent } from '@/data/play-store';
 import { handleActivityEvent, recordMentionActivity, refreshActivity } from '@/data/activity-store';
 import { handleCollabEvent } from '@/data/collab-store';

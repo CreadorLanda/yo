@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, mock, test } from 'bun:test';
 
 import type { Creation } from '../data/creations/model';
-import { base64, seal, sealBody, signer } from './support/creations';
+import { base64, seal, sealBody, sign, signer } from './support/creations';
 import { ApiError, db, phone, server, signed, who } from './support/phone';
 import { disk, shelves, way, web } from './support/shelf';
 
@@ -31,11 +31,20 @@ const { allowTests, forgetDevMode } = await import('../data/creations/dev-mode')
 const { leaveTest, outOfTest } = await import('../data/creations/testing');
 const { beginRun, sendRuns, watchRuns } = await import('../data/creations/runs');
 const { loadNotes, wipeNotes, readNote } = await import('../data/creations/notes');
+const { hearOffList } = await import('../data/creations/off-list');
+const { stopOfId } = await import('../data/creations/running');
 const gallery = await import('../data/creations/gallery');
 const { blockThis } = await import('../data/creations/block');
 const { readCreation } = await import('../data/creations/model');
 
 updates.onOutOfTest(outOfTest);
+let lists = 0;
+/** The team, or its creator, switches something off on every phone. */
+async function switchOff(items: unknown[]): Promise<void> {
+  const { text, signature, key } = sign('zwo.revoked.v1', JSON.stringify({ seq: ++lists, at: new Date().toISOString(), items }));
+  hearOffList({ list: text, signature, key });
+  await soon();
+}
 const API = 'https://api.example';
 const id = 'ao.exemplo.abanar';
 type Made = { release?: string; n?: number; age?: string; page?: string; permissions?: string[]; channel?: 'public' | 'beta' };
@@ -84,6 +93,8 @@ beforeEach(async () => {
   server.asked.length = 0;
   server.answer = () => ({});
   await nextAccount('ana');
+  // The list is of everybody, and stays when somebody signs out.
+  await switchOff([]);
 });
 
 describe('somebody else signs in while it waits', () => {
@@ -267,6 +278,53 @@ describe('a test that this person is no longer in', () => {
       expect(store.installed(id)).toBeDefined();
     }
     expect(said).toEqual([]);
+  });
+  test('one that its creator took back stays, off, and the next one takes its place', async () => {
+    await inTest();
+    await switchOff([{ id, build: store.installed(id)!.build, reason: 'withdrawn' }]);
+    server.answer = () => new ApiError(404, 'not_found');
+    await updates.lookForUpdates();
+    expect(stopOfId(id)).toEqual({ why: 'withdrawn' });
+    server.answer = () => publish({ channel: 'beta', release: '1.0.1', n: 2 });
+    await updates.lookForUpdates();
+    expect(store.installed(id)?.release).toBe('1.0.1');
+    expect(stopOfId(id)).toBeNull();
+    expect(said).toEqual([]);
+  });
+  test('a phone that is open hears of it at once', async () => {
+    await inTest();
+    const { handleCreationsEvent } = await import('../data/creations/events');
+    for (const bad of [null, {}, { creation: 3 }, { creation: '../x' }, { creation: 'ao.exemplo.outro' }]) expect(handleCreationsEvent('testing.over', bad)).toBe(true);
+    await soon();
+    expect(store.installed(id)).toBeDefined();
+    expect(handleCreationsEvent('testing.over', { creation: id })).toBe(true);
+    await soon();
+    expect(store.installed(id)).toBeUndefined();
+    expect(said).toEqual(['testing.taken_out']);
+    expect(handleCreationsEvent('play.table', { creation: id })).toBe(false);
+  });
+  test('and says nothing to whoever left by themselves', async () => {
+    await inTest();
+    const { handleCreationsEvent } = await import('../data/creations/events');
+    // The phone hears of it before the answer comes.
+    server.answer = async () => {
+      handleCreationsEvent('testing.over', { creation: id });
+      await soon();
+      return undefined;
+    };
+    await leaveTest(id);
+    expect(store.installed(id)).toBeUndefined();
+    expect(said).toEqual([]);
+  });
+  test('can be left when there is nothing under test, and when somebody was out of it already', async () => {
+    await inTest();
+    server.answer = () => new ApiError(404, 'not_found');
+    await leaveTest(id);
+    expect(store.installed(id)).toBeUndefined();
+    await inTest();
+    server.answer = () => new TypeError('Network request failed');
+    expect(await leaveTest(id).catch(() => 'no')).toBe('no');
+    expect(store.installed(id)).toBeDefined();
   });
   test('something from the gallery stays: whoever has it goes on with it', async () => {
     await install(read(publish()), yes);

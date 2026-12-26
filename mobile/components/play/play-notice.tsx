@@ -15,7 +15,7 @@ import { Radii, Spacing, Typography } from '@/constants/theme';
 import { useCurrentUser } from '@/data/auth-store';
 import { gameNameKey, readGameId } from '@/data/play-model';
 import type { TableColors } from '@/data/play-theme';
-import { handleCreationsEvent } from '@/data/creations/off-list';
+import { handleCreationsEvent } from '@/data/creations/events';
 import { catchUpPlay, dismissPlayNotice, handlePlayEvent, usePlay, type PlayNotice } from '@/data/play-store';
 import { keepRealtime } from '@/data/realtime-socket';
 import { COVER_CUT } from '@/data/web-games/model';
