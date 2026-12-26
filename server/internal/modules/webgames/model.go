@@ -29,7 +29,8 @@ type Manifest struct {
 	// the theme they are for.
 	Cover string `json:"cover"`
 	// Line is drawn over the cover of an invitation: from start to end, in
-	// thousandths across and down.
+	// thousandths across and down. A game without one gets the thread that the
+	// app makes from its id.
 	Line        [][2]int `json:"line"`
 	Engine      string   `json:"engine"`
 	Orientation string   `json:"orientation"`

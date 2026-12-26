@@ -14,7 +14,7 @@ const out = path.join(here, '../server/internal/modules/webgames/content');
 const check = process.argv.includes('--check');
 const stale = [];
 
-export const GAMES = ['papagaio', 'trumuno', 'kalandula'];
+export const GAMES = ['papagaio', 'trumuno'];
 /** A page of the house that is no game: the mirror where a person makes their character. */
 export const PAGES = ['espelho'];
 
