@@ -21,7 +21,7 @@ describe('what can be chosen in front of the mirror', () => {
         const it = withOne(nzinga, list, n);
         expect(chosen(it, list)).toBe(n);
         expect(readLook(writeLook(it))).toEqual(it);
-        for (const other of lists) if (other !== list) expect(chosen(it, other)).toBe(chosen(nzinga, other));
+        for (const other of lists) if (other !== list && !(list.id === 'bottom' && other.id === 'top')) expect(chosen(it, other)).toBe(chosen(nzinga, other));
       });
   });
 

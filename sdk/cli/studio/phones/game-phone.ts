@@ -334,9 +334,15 @@ export class GamePhone extends Phone {
     // These need the network, in the app too.
     if (!this.reached && what !== 'player' && what !== 'leave') return this.tell(frame, { id, error: 'offline' });
     switch (what) {
-      case 'player':
-        if (ask.look) this.now.set({ draws: true });
-        return say(await this.me());
+      case 'player': {
+        // As in the app: only a game that says that it draws people has their look, and from then on the others in the room too.
+        const first = !!ask.look && !this.now.get().draws;
+        if (first) this.now.set({ draws: true });
+        const { look, ...person } = await this.me();
+        say({ ...person, ...(ask.look && look ? { look } : {}) });
+        if (first) table.named(this.id, { ...person, look });
+        return;
+      }
       case 'score': {
         const got = submit(ask.board, ask.score, this.id);
         return 'error' in got ? this.tell(frame, { id, error: got.error }) : say(got);
@@ -380,13 +386,14 @@ export class GamePhone extends Phone {
   /** Who this person is to the game. */
   private async me(): Promise<{ id: string; name: string; avatar?: string; look?: string }> {
     const id = await playerId(String(host.get().manifest?.id ?? ''), `phone ${this.id}`);
-    return asksFor('profile.basic') ? { id, name: this.name, avatar: faceOf(this.id), look: this.set.get().character } : { id, name: 'Player' };
+    return asksFor('profile.basic') ? { id, name: this.name, avatar: faceOf(this.id), ...(this.now.get().draws ? { look: this.set.get().character } : {}) } : { id, name: 'Player' };
   }
   /** They made themselves anew: the game hears of it, and so do the others at the table. */
   private async personChanged(): Promise<void> {
     const { look, ...person } = await this.me();
+    // To a game that draws nobody it is nothing.
     if (!look) return;
-    if (this.now.get().draws) for (const f of [this.shown, this.next]) if (f) this.tell(f, { say: 'look', look });
+    for (const f of [this.shown, this.next]) if (f) this.tell(f, { say: 'look', look });
     table.named(this.id, { ...person, look });
   }
   private async join(frame: Frame, id: number): Promise<void> {

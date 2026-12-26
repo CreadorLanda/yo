@@ -13,6 +13,10 @@ const { sin, cos, tan, min, max, abs, exp, PI } = Math;
 const ease = (from: number, to: number, pace: number, dt: number) => to + (from - to) * exp(-pace * dt);
 const SPIN = 0.95;
 const FOV = 26;
+/** Over their head, in metres. */
+const OVER = 0.07;
+/** About as long as they are glad of something, in seconds. */
+const MOVES = 1.6;
 
 /** The person on a round stage, who turns with a finger and is glad of what they are given. */
 export class Mirror {
@@ -26,6 +30,7 @@ export class Mirror {
   private body!: Body;
   private effects!: ReturnType<typeof makeEffects>;
   private small!: Portraits;
+  private whole: Portraits | null = null;
   private stand!: Mesh;
   private readonly now: Now = { at: new Vector3(), turn: 0, doing: 'stand', speed: 0, rise: 0, floor: 0, eyes: null };
   private t = 0;
@@ -38,6 +43,9 @@ export class Mirror {
   /** Which way is to the camera, for the light to be on their face. */
   private front = 0;
   private wide = 1;
+  private top = 0;
+  /** Until when they are busy with what they were given. */
+  private rests = 0;
   private high = 1;
 
   constructor(
@@ -57,7 +65,8 @@ export class Mirror {
     this.light = makeLight(gl, 'noon', colors, { look: 'theme', clouds: 0, haze: 0, wind: 0 }, calm);
     this.people = makePeople(this.light, 1, 1);
     this.effects = makeEffects(this.light);
-    this.small = new Portraits(this.light, 1);
+    // The small ones are of the lighter body: there are many, and each one is a person made anew.
+    this.small = new Portraits(this.light);
     this.front = facing(this.light);
     this.stand = stage(this.light, colors.main);
     this.body = this.people.join(this.look);
@@ -72,6 +81,8 @@ export class Mirror {
   }
   private unmake() {
     this.small.drop();
+    this.whole?.drop();
+    this.whole = null;
     this.people.drop();
     this.effects.drop();
     this.stand.geometry.dispose();
@@ -80,8 +91,10 @@ export class Mirror {
     this.light.drop();
   }
 
-  size(wide: number, high: number) {
+  /** `top`: how much of it the phone has for itself, over which nobody's head goes. */
+  size(wide: number, high: number, top = 0) {
     [this.wide, this.high] = [max(1, wide), max(1, high)];
+    this.top = min(0.4, top / this.high);
     this.gl.setSize(this.wide, this.high, false);
     this.camera.aspect = this.wide / this.high;
   }
@@ -94,9 +107,14 @@ export class Mirror {
     this.body.mood(how.mood ?? 'happy');
     this.glance = 0.45;
     if (this.calm) return;
+    this.rests = this.t + MOVES;
     if (how.move) this.body.play(how.move);
     if (how.spins && this.spun >= 1) this.spun = 0;
     this.effects.puff('sparkle', new Vector3(sin((this.front * PI) / 180) * 0.3, how.near.high, cos((this.front * PI) / 180) * 0.3), { color: 'pop', much: 0.5 });
+  }
+  /** They are standing: there is time for something else. */
+  get still() {
+    return this.t >= this.rests && !this.held && abs(this.pace) < 14;
   }
   closer(near: Cut) {
     this.near = near;
@@ -134,8 +152,12 @@ export class Mirror {
     this.t += dt;
     const { camera, eye, now, light, t } = this;
     const still = this.calm ? 40 : 5.5;
-    eye.high = ease(eye.high, this.near.high, still, dt);
-    eye.tall = ease(eye.tall, this.near.tall, still, dt);
+    // From the lowest that is asked for to over their head, whatever is on it, and clear of what the phone has at the top.
+    const low = this.near.high - this.near.tall / 2;
+    const over = max(this.near.high + this.near.tall / 2, tallOf(this.body) + OVER);
+    const tall = (over - low) / (1 - this.top);
+    eye.high = ease(eye.high, low + tall / 2, still, dt);
+    eye.tall = ease(eye.tall, tall, still, dt);
     if (!this.held) {
       this.turned += this.pace * dt;
       this.pace = ease(this.pace, 0, 3.2, dt);
@@ -152,7 +174,6 @@ export class Mirror {
     now.eyes = LOOK.set(sin(a) * way + cos(a) * aside, this.glance > 0 ? 0.3 : eye.high + 0.18, cos(a) * way - sin(a) * aside);
     this.body.show(now);
 
-    // The person is a little under the middle, and clear of what the phone has at the top.
     const wants = max(eye.tall, (eye.tall * 0.62) / camera.aspect);
     const far = wants / 2 / tan((FOV * PI) / 360) + 0.3;
     camera.position.set(sin(a) * far, eye.high + far * 0.13, cos(a) * far);
@@ -173,10 +194,31 @@ export class Mirror {
   face(look: PersonLook, side: number): string {
     const to = document.createElement('canvas');
     to.width = to.height = side;
-    this.small.draw(look, CUTS.face, to);
-    const webp = to.toDataURL('image/webp', 0.86);
-    return webp.startsWith('data:image/webp') ? webp : to.toDataURL('image/png');
+    this.whole ??= new Portraits(this.light, 1);
+    this.whole.draw(look, CUTS.face, to);
+    return textOf(to);
   }
+}
+/** Until the body says it itself. */
+const tallOf = (body: Body): number => (body as { tall?: number }).tall ?? 1.8;
+const textOf = (canvas: HTMLCanvasElement): string => {
+  const webp = canvas.toDataURL('image/webp', 0.86);
+  return webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/png');
+};
+/** One face and nothing else, for the app, which has no mirror open. */
+export function drawFace(look: PersonLook, side: number, colors: Colors): string {
+  const gl = new WebGLRenderer({ antialias: true, alpha: true, stencil: false });
+  gl.setClearColor(0, 0);
+  gl.setSize(side * 2, side * 2, false);
+  const light = makeLight(gl, 'noon', colors, { look: 'theme', clouds: 0, haze: 0, wind: 0 }, true);
+  const [large, to] = [document.createElement('canvas'), document.createElement('canvas')];
+  large.width = large.height = side * 2;
+  to.width = to.height = side;
+  new Portraits(light, 1).draw(look, CUTS.face, large);
+  const page = to.getContext('2d')!;
+  page.imageSmoothingQuality = 'high';
+  page.drawImage(large, 0, 0, side, side);
+  return textOf(to);
 }
 const LOOK = new Vector3();
 

@@ -28,6 +28,8 @@ export type UserPatch = Partial<{
   story_mention_reshare: boolean;
   /** Their character in the 3D games (data/character). Empty takes it away. */
   look: string;
+  /** One more than the last turn of it that this phone knows of. Taken already, it is `409 older` with the one that stays. */
+  look_turn: number;
 }>;
 
 export const me = () => api.get<ApiUser>('/api/users/me');

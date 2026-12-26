@@ -1,10 +1,11 @@
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 
 import { getCurrentUser } from '@/data/auth-store';
+import { lookFor, writeLook } from '@/data/character/look';
 import { freshenLook, myLook } from '@/data/character/store';
 import { ask, may, shownTo } from '@/data/creations/grants';
 import { ensureLocal, mediaIdFromURL } from '@/data/media-cache';
-import { personIn } from '@/data/mods/ids';
+import { guiseIn, personIn } from '@/data/mods/ids';
 import { NAMELESS, type Card, type Shown } from '@/data/web-games/who';
 
 /**
@@ -53,11 +54,23 @@ export function smallPicture(url: string | null | undefined): Promise<string | u
   return it;
 }
 
+/** The games that asked who plays because they draw people. To no other does a character go. */
+const draw = new Set<string>();
+const hears = new Set<() => void>();
+export const onDraws = (l: () => void): (() => void) => {
+  hears.add(l);
+  return () => void hears.delete(l);
+};
+
+/** The character of this person in one game: theirs, or one that is only of that game when they do not show theirs to it. */
+export const lookTo = (game: string, theirs = shownTo(game).look): string =>
+  theirs ? myLook() : writeLook(lookFor(guiseIn(game, getCurrentUser()?.id ?? '')));
+
 /** What the others at a table are told of me. */
 export function myCard(game: string): Card {
   if (may(game, 'profile.basic') !== 'yes') return { name: NAMELESS, picture: false };
   const { name, picture } = shownTo(game);
-  return { name: name || NAMELESS, picture, look: myLook() };
+  return { name: name || NAMELESS, picture, ...(draw.has(game) ? { look: lookTo(game) } : {}) };
 }
 
 /** A game that draws people waits this long for what another phone of this person may have changed. */
@@ -67,8 +80,12 @@ const FRESHENS_WITHIN = 700;
 export async function whoPlays(game: string, { draws = false } = {}): Promise<Shown> {
   const me = getCurrentUser();
   await ask(game, 'profile.basic');
+  if (draws && !draw.has(game)) {
+    draw.add(game);
+    hears.forEach((l) => l());
+  }
   if (draws) await Promise.race([freshenLook(), new Promise((done) => setTimeout(done, FRESHENS_WITHIN))]);
   const { name, picture, look } = myCard(game);
   const avatar = picture ? await smallPicture(me?.avatar_uri) : undefined;
-  return { id: personIn(game, me?.id ?? ''), name, ...(avatar ? { avatar } : {}), ...(look ? { look } : {}) };
+  return { id: personIn(game, me?.id ?? ''), name, ...(avatar ? { avatar } : {}), ...(draws && look ? { look } : {}) };
 }

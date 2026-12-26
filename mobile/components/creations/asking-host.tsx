@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
+import { CharacterFace } from '@/components/character/my-character';
 import { CreationIcon } from '@/components/gallery/creation-icon';
 import { NeverSees, PermissionRow, permissionHint, permissionWords, PointRow, Points, Toggle } from '@/components/creations/permission-row';
 import { TestMark } from '@/components/creations/test-mark';
@@ -19,6 +20,8 @@ import { said, type Creation } from '@/data/creations/model';
 import { newlyAsked, PERMISSIONS, sorted, type Permission } from '@/data/creations/permissions';
 import { hourOf } from '@/data/creations/say';
 import { useProfile } from '@/data/profile-store';
+import { useMyLook } from '@/data/character/store';
+import { lookTo } from '@/data/web-games/shown';
 import { withAlpha } from '@/data/theme-model';
 import { getLocale, t } from '@/i18n';
 
@@ -80,17 +83,22 @@ function Head({ icon, name, line, test }: { icon?: string; name: string; line: s
 
 const NAME_MOST = 24;
 
-/** How somebody will be seen by it: another name if they want, and the picture or not. */
-export function SeenAs({ shown, own, onChange }: { shown: Shown; own: string; onChange: (shown: Shown) => void }) {
+/** How somebody will be seen by it: another name if they want, and the picture or not. `game`: its id, for one that may draw them. */
+export function SeenAs({ shown, own, game, onChange }: { shown: Shown; own: string; game?: string; onChange: (shown: Shown) => void }) {
   const c = useTable();
   const me = useProfile();
+  useMyLook();
+  // Under another name their character is not shown either: it is the same in every game, and leads to who they are.
+  const sees = shown.look ?? shown.picture;
+  const theirs = sees && !shown.name;
+  const change = (to: Partial<Shown>) => onChange({ ...shown, ...(game ? { look: sees } : {}), ...to });
   const [writing, setWriting] = useState(false);
   const [text, setText] = useState(shown.name ?? own);
   const keep = () => {
     setWriting(false);
     const name = text.replace(/\s+/g, ' ').trim();
     if (!name) setText(own);
-    onChange({ ...shown, name: name && name !== own ? name : undefined });
+    change({ name: name && name !== own ? name : undefined });
   };
   return (
     <Points title={t('creations.seen_as')}>
@@ -101,6 +109,7 @@ export function SeenAs({ shown, own, onChange }: { shown: Shown; own: string; on
           ) : (
             <View style={[styles.nobody, { backgroundColor: c.quiet }]}><Ionicons name="person" size={24} color={c.soft} /></View>
           )}
+          {game ? <View style={[styles.beside, { borderColor: c.quiet }]}><CharacterFace look={lookTo(game, theirs)} size={46} /></View> : null}
           {writing ? (
             <TextInput
               autoFocus
@@ -122,8 +131,17 @@ export function SeenAs({ shown, own, onChange }: { shown: Shown; own: string; on
         </View>
         <View style={[styles.photo, { borderTopColor: c.line }]}>
           <Text style={[Typography.callout, styles.photoWords, { color: c.text }]}>{t('creations.seen_photo')}</Text>
-          <Toggle on={shown.picture} onChange={(picture) => onChange({ ...shown, picture })} label={t('creations.seen_photo')} />
+          <Toggle on={shown.picture} onChange={(picture) => change({ picture })} label={t('creations.seen_photo')} />
         </View>
+        {game ? (
+          <View style={[styles.photo, { borderTopColor: c.line }]}>
+            <View style={styles.photoWords}>
+              <Text style={[Typography.callout, { color: c.text }]}>{t('creations.seen_look')}</Text>
+              {theirs ? null : <Text style={[Typography.caption, { color: c.soft }]} accessibilityLiveRegion="polite">{t(shown.name ? 'creations.seen_look_name' : 'creations.seen_look_other')}</Text>}
+            </View>
+            <Toggle on={theirs} disabled={!!shown.name} onChange={(look) => change({ look })} label={t('creations.seen_look')} />
+          </View>
+        ) : null}
       </View>
     </Points>
   );
@@ -133,7 +151,8 @@ export function SeenAs({ shown, own, onChange }: { shown: Shown; own: string; on
 function FirstTime({ creation, test, sheet }: { creation: Creation; test: boolean; sheet: Sheet }) {
   const c = useTable();
   const own = shownTo('').name;
-  const [shown, setShown] = useState<Shown>({ picture: true });
+  const game = creation.kind === 'game' ? creation.id : undefined;
+  const [shown, setShown] = useState<Shown>({ picture: true, ...(game ? { look: true } : {}) });
   const [risks, setRisks] = useState<readonly Permission[]>([]);
   const { has, risky, later } = sorted(creation.permissions);
   const known = has.filter((p) => p !== 'profile.basic');
@@ -149,7 +168,7 @@ function FirstTime({ creation, test, sheet }: { creation: Creation; test: boolea
       }
     >
       <Head icon={creation.icon} name={creation.name} line={t('gallery.by', { name: creation.by.name })} test={test} />
-      {creation.permissions.includes('profile.basic') ? <SeenAs shown={shown} own={own} onChange={setShown} /> : null}
+      {creation.permissions.includes('profile.basic') ? <SeenAs shown={shown} own={own} game={game} onChange={setShown} /> : null}
       {known.length ? <Points title={t('creations.will')}>{known.map((p) => <PermissionRow key={p} permission={p} />)}</Points> : null}
       {risky.length ? (
         <View style={[styles.apart, { borderColor: c.line }]}>
@@ -297,11 +316,12 @@ const styles = StyleSheet.create({
   seen: { borderRadius: Radii.xl, paddingHorizontal: Spacing.md },
   seenRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.sm + 2 },
   nobody: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
+  beside: { marginLeft: -Spacing.xl, borderWidth: 2, borderRadius: Radii.pill },
   seenName: { flex: 1, padding: 0 },
   input: Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : {},
   pencil: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.6 },
-  photo: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, minHeight: 46, borderTopWidth: StyleSheet.hairlineWidth },
+  photo: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, minHeight: 46, paddingVertical: Spacing.xs, borderTopWidth: StyleSheet.hairlineWidth },
   apart: { borderWidth: 1, borderRadius: Radii.xl, padding: Spacing.md },
   photoWords: { flex: 1 },
   middle: { textAlign: 'center' },

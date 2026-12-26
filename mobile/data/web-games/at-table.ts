@@ -18,7 +18,7 @@ import type { RoomEnd, RoomEvent } from '@/data/web-games/room';
 import { roomMeter } from '@/data/web-games/room-meter';
 import { roughLine, type Rough } from '@/data/web-games/rough-line';
 import { tableSession, type Session, type SessionLook } from '@/data/web-games/session';
-import { myCard, smallPicture } from '@/data/web-games/shown';
+import { myCard, onDraws, smallPicture } from '@/data/web-games/shown';
 
 /**
  * The table of a web game that this phone is at. One, as nobody plays at two. It
@@ -150,7 +150,7 @@ export function startWebTable(table: WebTable, { opened = false, room }: { opene
     session.shown();
   };
   // And their character may be made anew over the game itself.
-  const unwatch = [onInstalled(again), onMyLook(again)];
+  const unwatch = [onInstalled(again), onMyLook(again), onDraws(again)];
   at = {
     id: table.id,
     session,
