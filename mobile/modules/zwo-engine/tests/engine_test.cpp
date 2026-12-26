@@ -120,8 +120,11 @@ int main() {
     check(m.ends(End::Time) && m.detail == "busy", "one that never rests is stopped in the end");
   }
   {
-    Mod m("const go = () => { Promise.reject('x'.repeat(9e6)); for (let i = 0; i < 40; i++) Promise.reject('x'.repeat(9e3)); setTimeout(go, 1); }; go();");
-    check(m.ends(End::Time) && m.detail == "talk", "errors are cut, and one that never stops failing is stopped");
+    Mod one("Promise.reject('é'.repeat(4e6));");
+    check(one.fails(1) && one.failed[0].size() <= 4000, "an error is cut");
+    // Many in each turn, or a slow computer could go on for ever within what it may say in a second.
+    Mod m("const e = 'x'.repeat(3e3); const go = () => { for (let i = 0; i < 500; i++) Promise.reject(e); setTimeout(go, 1); }; go();");
+    check(m.ends(End::Time) && m.detail == "talk", "one that never stops failing is stopped");
     size_t held = 0;
     for (auto &f : m.failed) held += f.size();
     check(held < 12u << 20, "and what it said did not fill the app");
