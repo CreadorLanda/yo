@@ -31,6 +31,8 @@ const FALL = 30;
 /** Going up with nobody holding the button. */
 const CUT = 54;
 const TERMINAL = 24;
+/** Seconds in the air of a jump that goes `high` metres up, until something that is `up` metres above where it began. Null when it does not get there. */
+export const flies = (high: number, up = 0): number | null => (up > high ? null : Math.sqrt((2 * high) / RISE) + Math.sqrt((2 * (high - up)) / FALL));
 /** How quickly the speed changes, in metres a second each second. */
 const START = 58;
 const TURN = 78;
