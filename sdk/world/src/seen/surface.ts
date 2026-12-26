@@ -117,10 +117,28 @@ vec4 bunch(out float a){
   return t;
 }`;
 
+/** What is half there is there in some points and not in others, and those are never in rows. For anything that comes or goes. */
+const PARTS = /* glsl */ `
+void partly(float much){
+  if(much<.999&&much<=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))))discard;
+}`;
+
 const LEAF = /* glsl */ `
 ${CUT}
 ${LOOKED}
+${PARTS}
+uniform vec4 uWho;
+/** Leaves open around the line from the eye to whoever the picture is about, and right in front of the eye. */
+float opens(){
+  vec3 to=uWho.xyz-cameraPosition,at=vAt-cameraPosition;
+  float t=dot(at,to)/max(dot(to,to),.01);
+  float beside=length(at-to*clamp(t,0.,1.));
+  float r=.35+.95*clamp(t,0.,1.);
+  float hides=(1.-smoothstep(r*.9,r*1.14,beside))*(1.-smoothstep(.74,.92,t))*uWho.w;
+  return min(1.-hides,smoothstep(.6,1.1,length(at)));
+}
 void main(){
+  partly(opens());
   float there=1.;
   vec4 leaf=vec4(.5);
   if(vCut.w>.5){

@@ -13,6 +13,7 @@ import type { Spot } from './words.ts';
 
 /** The picture: what the part that decides knows, drawn with the light, the bodies and the pieces of `seen/`. */
 const [M, Q, P, S, V] = [new Matrix4(), new Quaternion(), new Vector3(), new Vector3(), new Vector3()];
+const ABOUT = new Vector3();
 const MOST = 24;
 /** So many metres of the sea are heard around it. */
 const SHORE = 14;
@@ -312,7 +313,9 @@ export class View {
     for (const m of this.models.values()) m.mixer?.update(dt);
 
     const around = V.set(seen.x, seen.y, seen.z);
-    this.light.update(t, around, camera);
+    // From a place that a game chose, or out of the eyes of the person, nothing has to give way.
+    const about = eyes.mode === 'still' || eyes.mode === 'path' || first ? null : ABOUT.set(s.x, s.y + 0.95 * s.size, s.z);
+    this.light.update(t, around, camera, about);
     this.ground?.update(t, dt, around, [...this.crowd.values()].map((c) => c.at), camera);
     this.things.update(t, camera);
     this.air.update(t, dt, camera);

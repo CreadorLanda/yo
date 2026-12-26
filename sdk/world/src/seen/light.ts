@@ -112,6 +112,7 @@ export class WorldLight implements Light {
     const wind = 0.62;
     this.shared = {
       uTime: { value: 0 },
+      uWho: { value: new Vector4() },
       uWind: { value: new Vector4(Math.cos(wind), Math.sin(wind), 0.25 + sky.wind * 1.9 * (calm ? 0.45 : 1) + (look === 'storm' ? 0.7 : 0), 0) },
       uTop: { value: c(is.top) },
       uMid: { value: c(is.mid) },
@@ -256,11 +257,13 @@ export class WorldLight implements Light {
     l.target.updateMatrixWorld();
   }
 
-  update(t: number, around: Vector3, camera: PerspectiveCamera) {
+  update(t: number, around: Vector3, camera: PerspectiveCamera, who: Vector3 | null = null) {
     const { shared: s, near, far, how } = this;
     const dt = Math.min(0.2, Math.max(0, t - this.last));
     this.last = t;
     s.uTime.value = t;
+    if (who) s.uWho.value.set(who.x, who.y, who.z, 1);
+    else s.uWho.value.w = 0;
     camera.layers.enable(STILL);
     camera.layers.enable(MOVES);
     if (how.near) this.stand(near, around, how.wide / how.near);
