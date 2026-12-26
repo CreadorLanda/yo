@@ -17,6 +17,23 @@ on:
       - 'server/internal/modules/webgames/closed/**'
       - 'server/cmd/creations-wasm/**'
       - '.github/workflows/creator-cli.yml'
+  push:
+    branches: [backend/web-games]
+    paths:
+      - 'sdk/cli/**'
+      - 'sdk/create-zwo/**'
+      - 'sdk/games/**'
+      - 'sdk/mod/**'
+      - 'mobile/constants/theme.ts'
+      - 'mobile/data/web-games/**'
+      - 'mobile/data/mods/**'
+      - 'mobile/data/creations/**'
+      - 'mobile/data/theme*.ts'
+      - 'mobile/components/mods/**'
+      - 'server/internal/platform/creations/**'
+      - 'server/internal/modules/webgames/closed/**'
+      - 'server/cmd/creations-wasm/**'
+      - '.github/workflows/creator-cli.yml'
 
 permissions:
   contents: read
