@@ -7,6 +7,7 @@ import { makePeople } from '../../src/seen/people.ts';
 import { anyLook, readLook, writeLook, HAIRS, TOPS, BOTTOMS, SHOES, WEARS, FACES, SKINS, PAIRS, type PersonLook } from '../../src/look.ts';
 import type { Doing, Mood, Move, Now } from '../../src/seen.ts';
 import { place } from './place.ts';
+import { makeEffects } from '../../src/seen/effects.ts';
 import { makeThings } from '../../src/seen/things.ts';
 
 const q = new URLSearchParams(location.search);
@@ -251,7 +252,37 @@ else if (what === 'looks') {
   };
   answer = crowd(Array.from({ length: many }, (_, k) => ({ look, words: k ? '' : which, run, until: start + k * every })), { from: num('from', 68), tall: num('tall', 2.2), high: num('high', 0.88), up: num('up', 0.1) });
 }
-if (what === 'place') {
+if (what === 'fx') {
+  const kinds = ['dust', 'splash', 'sparkle', 'confetti', 'smoke', 'leaves', 'ring', 'hit', 'petals', 'bubbles'] as const;
+  const list = which ? kinds.filter((k) => which.split(',').includes(k)) : kinds;
+  const times = (q.get('times') ?? '0.08,0.2,0.4,0.8,1.4').split(',').map(Number);
+  const [w, h] = [innerWidth / times.length, innerHeight / list.length];
+  const ground = floor(30, 'sand');
+  scene.add(ground);
+  gl.setScissorTest(true);
+  list.forEach((k, j) => {
+    const fx = makeEffects(light);
+    scene.add(fx.node);
+    fx.update(10, 0.016, camera);
+    fx.puff(k, new Vector3(0, k === 'confetti' || k === 'petals' || k === 'leaves' ? 0.6 : 0.1, 0));
+    times.forEach((t, i) => {
+      camera.aspect = w / h;
+      camera.fov = 30;
+      camera.position.set(0, 1.9, num('back', 6));
+      camera.lookAt(0, num('mid', 0.9), 0);
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+      light.update(10 + t, new Vector3(), camera);
+      fx.update(10 + t, 0.016, camera);
+      gl.setViewport(i * w, innerHeight - (j + 1) * h, w, h);
+      gl.setScissor(i * w, innerHeight - (j + 1) * h, w, h);
+      gl.render(scene, camera);
+    });
+    label(k, 6, j * h + 4);
+    fx.drop();
+  });
+  answer = 'ok';
+} else if (what === 'place') {
   const json = await (await fetch(`${which || 'largo'}.world.json`)).json();
   const over: Partial<Sky> = {};
   for (const k of ['clouds', 'haze', 'wind'] as const) if (q.has(k)) over[k] = num(k, 0);
