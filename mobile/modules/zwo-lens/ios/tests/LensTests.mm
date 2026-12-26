@@ -84,9 +84,12 @@ static Colour grey(int v) { return {v, v, v}; }
   __block ZwoLensWritten *out = nil;
   [export_ run:^(ZwoLensWritten *written, NSError *error) {
     out = written;
+    if (error) NSLog(@"ZWO TOOK error: %@", error.localizedDescription);
     [done fulfill];
   }];
-  [self waitForExpectations:@[ done ] timeout:60];
+  // It gives up by itself before this, and says why.
+  [self waitForExpectations:@[ done ] timeout:100];
+  NSLog(@"ZWO TOOK export: %@", export_.times);
   return out;
 }
 

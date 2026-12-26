@@ -1,7 +1,15 @@
 #import "ZwoLensNative.h"
 
+#import <QuartzCore/QuartzCore.h>
+
+#include <algorithm>
 #include <atomic>
+#include <cstdio>
+#include <map>
 #include <memory>
+#include <mutex>
+#include <string>
+#include <utility>
 
 #import "ZwoLensDress.hpp"
 #import "ZwoLensWriter.h"
@@ -15,6 +23,54 @@ namespace {
 struct Going {
   std::atomic<bool> failed{false};
   std::atomic<bool> seen{false};
+};
+
+/** Nothing moved for this long, with the app on the screen: whatever it waits for is not coming. */
+constexpr double kPatience = 30;
+/** A writer that has room says so, once. For when that word is lost. */
+constexpr double kNudge = 0.5;
+
+/** Where the time of an export goes, and what it waits for now. */
+class Times {
+public:
+  void now(const char *doing) {
+    const std::lock_guard<std::mutex> hold(lock_);
+    const double at = CACurrentMediaTime();
+    auto &all = spent_[doing_];
+    all.first += at - since_;
+    all.second = std::max(all.second, at - since_);
+    doing_ = doing;
+    since_ = at;
+  }
+  /** For how long it has been at the same thing. */
+  double still() const {
+    const std::lock_guard<std::mutex> hold(lock_);
+    return CACurrentMediaTime() - since_;
+  }
+  /** The time that the app was away is nobody's. */
+  void forgive() {
+    const std::lock_guard<std::mutex> hold(lock_);
+    since_ = CACurrentMediaTime();
+  }
+  void nudged() { nudges_++; }
+  std::string said() const {
+    const std::lock_guard<std::mutex> hold(lock_);
+    std::string out;
+    char line[96];
+    for (const auto &[doing, all] : spent_) {
+      std::snprintf(line, sizeof line, "%s %.2f s (at most %.2f), ", doing.c_str(), all.first, all.second);
+      out += line;
+    }
+    std::snprintf(line, sizeof line, "now %s for %.2f s, nudged %d times", doing_.c_str(), CACurrentMediaTime() - since_, nudges_.load());
+    return out + line;
+  }
+
+private:
+  mutable std::mutex lock_;
+  std::string doing_ = "opening";
+  double since_ = CACurrentMediaTime();
+  std::map<std::string, std::pair<double, double>> spent_;
+  std::atomic<int> nudges_{0};
 };
 
 } // namespace
@@ -56,6 +112,8 @@ void ZwoLensCompose(AVAsset *asset, CGFloat most, void (^then)(AVVideoCompositio
   dispatch_queue_t _hearing;
   std::atomic<bool> _stopped;
   std::unique_ptr<Pixels> _pixels;
+  Times _times;
+  dispatch_source_t _watch;
 }
 
 - (instancetype)initWithSource:(NSURL *)source to:(NSURL *)to dress:(ZwoLensDress *)dress {
@@ -74,7 +132,29 @@ void ZwoLensCompose(AVAsset *asset, CGFloat most, void (^then)(AVVideoCompositio
   _stopped = true;
 }
 
-- (void)run:(void (^)(ZwoLensWritten *, NSError *))then {
+- (NSString *)times { return @(_times.said().c_str()); }
+
+- (void)run:(void (^)(ZwoLensWritten *, NSError *))whoever {
+  const auto told = std::make_shared<std::atomic<bool>>(false);
+  // Whoever asked hears one word. What comes after they were told that it does not come is not a file that anybody has.
+  void (^then)(ZwoLensWritten *, NSError *) = ^(ZwoLensWritten *written, NSError *error) {
+    if (!told->exchange(true)) return whoever(written, error);
+    if (written) [NSFileManager.defaultManager removeItemAtURL:written.url error:nil];
+  };
+  _watch = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0));
+  dispatch_source_set_timer(_watch, dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), NSEC_PER_SEC, NSEC_PER_SEC / 10);
+  __block double looked = CACurrentMediaTime();
+  dispatch_source_set_event_handler(_watch, ^{
+    if (*told) return dispatch_source_cancel(self->_watch);
+    const double before = std::exchange(looked, CACurrentMediaTime());
+    // This did not run either while the app was put aside.
+    if (ZwoLensIsAway() || looked - before > 5) return self->_times.forgive();
+    if (self->_times.still() < kPatience) return;
+    self->_stopped = true;
+    then(nil, ZwoLensError([@"the phone does not go on with it: " stringByAppendingString:self.times]));
+  });
+  dispatch_resume(_watch);
+
   AVURLAsset *asset = [AVURLAsset URLAssetWithURL:_source options:@{AVURLAssetPreferPreciseDurationAndTimingKey : @YES}];
   ZwoLensCompose(asset, _most, ^(AVVideoComposition *composition, NSError *error) {
     dispatch_async(self->_queue, ^{
@@ -144,12 +224,13 @@ void ZwoLensCompose(AVAsset *asset, CGFloat most, void (^then)(AVVideoCompositio
   const double whole = MAX(0.001, CMTimeGetSeconds(CMTimeSubtract(end, start)));
   const auto going = std::make_shared<Going>();
   dispatch_group_enter(both);
-  [writer.picture requestMediaDataWhenReadyOnQueue:_queue
-                                        usingBlock:^{
+  void (^pictured)(void) = ^{
                                           while (!going->seen && writer.picture.readyForMoreMediaData) {
                                             @autoreleasepool {
+                                              self->_times.now("reading");
                                               const CMSampleBufferRef sample = self->_stopped ? nullptr : [pictures copyNextSampleBuffer];
                                               if (sample) {
+                                                self->_times.now("drawing");
                                                 const CMTime at = CMSampleBufferGetPresentationTimeStamp(sample);
                                                 if (ZwoLensIsAway() || ![self draw:CMSampleBufferGetImageBuffer(sample) at:at since:start into:writer]) going->failed = true;
                                                 CFRelease(sample);
@@ -161,7 +242,10 @@ void ZwoLensCompose(AVAsset *asset, CGFloat most, void (^then)(AVVideoCompositio
                                               }
                                             }
                                           }
-                                        }];
+                                          self->_times.now(going->seen ? "the sound" : "room in the file");
+  };
+  [writer.picture requestMediaDataWhenReadyOnQueue:_queue usingBlock:pictured];
+  [self nudge:pictured until:going];
   if (sounds) {
     dispatch_group_enter(both);
     __block BOOL heard = NO;
@@ -185,6 +269,7 @@ void ZwoLensCompose(AVAsset *asset, CGFloat most, void (^then)(AVVideoCompositio
     });
   }
   dispatch_group_notify(both, _queue, ^{
+    self->_times.now("the end of the file");
     self->_pixels.reset();
     NSError *why = self->_stopped ? ZwoLensError(@"stopped") : going->failed || reader.status == AVAssetReaderStatusFailed ? (reader.error ?: ZwoLensError(@"a frame was not drawn")) : nil;
     if (why) {
@@ -193,6 +278,18 @@ void ZwoLensCompose(AVAsset *asset, CGFloat most, void (^then)(AVVideoCompositio
       return then(nil, why);
     }
     [writer finish:then];
+  });
+}
+
+/** Goes on by itself when there is room and nobody said so. On the queue of the pictures, as whoever is called back is. */
+- (void)nudge:(void (^)(void))pictured until:(std::shared_ptr<Going>)going {
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, static_cast<int64_t>(kNudge * NSEC_PER_SEC)), _queue, ^{
+    if (going->seen) return;
+    if (self->_times.still() > kNudge / 2) {
+      self->_times.nudged();
+      pictured();
+    }
+    [self nudge:pictured until:going];
   });
 }
 

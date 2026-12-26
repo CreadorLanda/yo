@@ -2,7 +2,9 @@ package expo.modules.zwolens
 
 import android.graphics.SurfaceTexture
 import android.media.AudioManager
+import android.system.ErrnoException
 import android.system.Os
+import android.system.OsConstants
 import android.view.Surface
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -137,11 +139,20 @@ class FilmTest {
     }
   }
 
+  /** Fills the disk until only this much is left, or until it takes no more: some of what it says is free is not for an app. */
   private fun leave(bytes: Long) {
     RandomAccessFile(filler, "rw").use { file ->
-      repeat(4) {
-        val more = Known.context.cacheDir.usableSpace - bytes
-        if (more > 0) Os.posix_fallocate(file.fd, 0, file.length() + more)
+      var step = 256L shl 20
+      while (step >= 4096) {
+        val more = minOf(step, Known.context.cacheDir.usableSpace - bytes)
+        if (more <= 0) break
+        try {
+          Os.posix_fallocate(file.fd, file.length(), more)
+          if (more < step) step /= 2
+        } catch (e: ErrnoException) {
+          if (e.errno != OsConstants.ENOSPC) throw e
+          step /= 2
+        }
       }
     }
   }

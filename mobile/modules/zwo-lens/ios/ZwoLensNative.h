@@ -84,6 +84,8 @@ FOUNDATION_EXPORT void ZwoLensCompose(AVAsset *asset, CGFloat most, void (^then)
 @property(nonatomic, copy, nullable) void (^progress)(double);
 - (void)run:(void (^)(ZwoLensWritten *_Nullable, NSError *_Nullable))then;
 - (void)stop;
+/** Where its time went, and what it waits for now, in words. */
+@property(nonatomic, readonly) NSString *times;
 @end
 
 /** The frames of a call or of a live, between the camera and whoever sends them. */

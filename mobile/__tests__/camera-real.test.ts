@@ -309,3 +309,10 @@ test('a primeira gravacao aguarda o output apos conceder microfone', () => {
   expect(capture).toContain('microphoneGranted = await askMic()');
   expect(capture).toContain('waitForCameraHandle(handleBeforeMicRequest)');
 });
+
+test('uma gravacao que falha nunca desaparece em silencio', () => {
+  // The clock used to go on over a video that was not there, and at the end nothing was said.
+  expect(screen).toMatch(/lost: \(why\) => \{\s*over\(\);\s*appAlert\(/);
+  // Where our encoder cannot film, the plain camera takes over, and the next touch films.
+  expect(screen).toContain('if (code === CANNOT_FILM) engineCannotFilm();');
+});
