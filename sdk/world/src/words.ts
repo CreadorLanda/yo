@@ -16,7 +16,7 @@ export class Written {
   private clock_: HTMLElement | null = null;
   private title_: HTMLElement | null = null;
   private list: HTMLElement | null = null;
-  private readonly arrows = new Map<string, { el: HTMLElement; at: [number, number, number] }>();
+  private readonly arrows = new Map<string, { el: HTMLElement; at: [number, number, number]; look?: string }>();
   private readonly tags = new Set<Tag>();
   private readonly wipe_: HTMLElement;
   private out: HTMLElement | null = null;
@@ -137,22 +137,24 @@ export class Written {
       picture.src = is;
     });
   }
-  arrow(id: string, to: { at: [number, number, number]; words: string } | null, face?: () => Promise<string>) {
+  arrow(id: string, to: { at: [number, number, number]; words: string; look?: string } | null, face?: () => Promise<string>) {
     const was = this.arrows.get(id);
     if (!to) {
       was?.el.remove();
       this.arrows.delete(id);
       return;
     }
-    if (was) {
+    if (was && was.look === to.look) {
       was.at = to.at;
       return;
     }
+    // Somebody who made themselves anew has another face.
+    was?.el.remove();
     const it = el('div', 'zw-arrow', this.root);
     it.innerHTML = glyph('arrow');
     if (face) this.portrait(el('i', '', it), null, face);
     if (to.words) el('span', '', it, to.words);
-    this.arrows.set(id, { el: it, at: to.at });
+    this.arrows.set(id, { el: it, at: to.at, look: to.look });
   }
   /** The picture closes on the person and opens again. */
   wipe() {

@@ -42,7 +42,6 @@ const STRIP = 48;
 /** The page has grown by now. A web view that comes up meanwhile would hold it back. */
 const GROWN_MS = Platform.OS === 'web' ? 0 : 360;
 /** What a game shows at its top is clear of a line that is there for a moment. */
-const UNDER = 62;
 /** How long the strip says that something was sent. */
 const SAID_MS = 2200;
 /** A game that takes longer than this shows that it is on its way. */
@@ -214,7 +213,7 @@ export function WebGameStage({ game, opened, door, at, chat, enter, onVersion, o
               </Animated.View>
             ) : null}
             {/* Somebody who waits comes before a word about oneself. */}
-            {line.draws && shown && !side.table?.requests.length ? <MeetCharacter top={strip + UNDER} /> : null}
+            {line.draws && shown && !side.table?.requests.length ? <MeetCharacter /> : null}
             {line.trouble ? (
               <TroubleCard name={game.name} by={game.by} trouble={line.trouble} alone={!chat} bottom={safe.bottom} onAgain={line.again} onClose={close} onTell={onTell} />
             ) : null}

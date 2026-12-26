@@ -1046,7 +1046,7 @@ export class Game implements World {
     }
     if (is.r?.[0] !== was.r?.[0] || is.r?.[1] !== was.r?.[1]) this.riding.changed(who, was.r, is.r);
     if (who === this.me && is.v !== was.v) this.points_();
-    if (is.v !== was.v && this.listed) this.list();
+    if ((is.v !== was.v || is.l !== was.l) && this.listed) this.list();
   }
 
   say(who: Somebody, words: string) {

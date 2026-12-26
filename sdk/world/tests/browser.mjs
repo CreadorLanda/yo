@@ -216,11 +216,20 @@ try {
   const hair = (i) => on(i, () => world.people.map((p) => [p.isMe, p.look.hair, p.look.wear]).sort());
   must(JSON.stringify([await hair(0), await hair(1)]) === JSON.stringify([[[false, 3, 3], [true, 7, 5]], [[false, 7, 5], [true, 3, 3]]]), 'and both see the character that each one made');
   await shot('faces');
+  // Whose face it is, and not only that there is one: the picture beside a name is the one that this person has on their own phone.
+  const faceOf = (i, mine) => on(i, (mine) => document.querySelector(mine ? '.zw-list .me img' : '.zw-list li:not(.me) img')?.src ?? '', mine);
+  const same = async (whose, seenBy) => {
+    const own = await faceOf(whose, true);
+    return !!own && own === (await faceOf(seenBy, false));
+  };
+  must(await until(async () => (await same(0, 1)) && (await same(1, 0))), 'and it is the face that each one has on their own phone');
+  const old = await faceOf(1, false);
   await page.run((look) => {
     app.phones[0].person.look = look;
     app.say(0, { say: 'look', look });
   }, LOOKS[0].replace('h7', 'h10'));
   must(await until(async () => (await hair(1)).some(([me, h]) => !me && h === 10)), 'made anew over the game, they are the new one for the other too');
+  must(await until(async () => (await faceOf(1, false)) !== old && (await same(0, 1))), 'and so is the face beside their name');
 
   // ---- sound
   const heard = await on(0, async () => {
