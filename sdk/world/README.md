@@ -133,6 +133,8 @@ test('the second one sees the coin of the first', async () => {
 });
 ```
 
+With `{ looks: { Yara: '1.s2h7k0f3t8b0o4w5n10.D9553F.F1E7D2' } }` somebody has the character that they made. Otherwise it comes out of their id.
+
 The same physics and the same rooms, in Node or Bun, in a time of its own: a minute of playing takes a moment, and always goes the same
 way. It needs `esbuild` to put your script together.
 

@@ -210,8 +210,13 @@ What a person looks like is a short text, `look` (`sdk/world/src/look.ts`): skin
 shoes, something on the head, two colours and a number for the back of a shirt. `1.s2h3k1f0t2b1o0w0n10.5B3DF5.FFB90F` is
 version 1, a letter for each part (`s` skin, `h` hair, `k` its colour, `f` face, `t` top, `b` bottom, `o` shoes, `w` what is
 worn, `n` the number, which may be missing) and the colours. What cannot be read becomes what a person has when nothing is
-said, and never an error. The app gives the one that the person made. Without one it comes out of their
-id, so that nobody is the same as somebody else.
+said, and never an error. Without one it comes out of their id, so that nobody is the same as somebody else.
+
+They make it once, in Zwo (`games/espelho`, opened from their profile and from "O que tenho"), and are that one in every 3D
+game. The app gives it to a game that has `profile.basic`, and to the phones of the others, sealed ([creators.md](creators.md),
+5.3). Who makes themselves anew while a world is open is the new one at once, for everybody in it, unless the game has dressed
+them in something else (`who.look = …`): that stays. `who.portrait()` is a small picture of their face as an address for an
+`<img>`, made by the phone that shows it. The list of `world.places` and the arrows to people have it by themselves.
 
 People do not write to each other in a game. They have moves and a few phrases, and the chat is where they came from.
 
@@ -260,6 +265,7 @@ yara.jump();
 await wait(1);
 assert.equal(yara.get('moedas'), 1);
 assert.equal(kiala.sees('Yara').get('moedas'), 1);
+// With { looks: { Yara: '1.s2h7k0f3t8b0o4w5n10.D9553F.F1E7D2' } } they are the ones that they made.
 ```
 
 `play` takes the script of the game (each phone has a copy of its own, put together with esbuild), a world file, or a function that
