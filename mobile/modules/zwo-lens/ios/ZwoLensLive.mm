@@ -12,6 +12,7 @@
 #include <mutex>
 
 #import "ZwoLensDress.hpp"
+#import "ZwoLensHeat.h"
 #import "ZwoLensWriter.h"
 #include "pixels.hpp"
 #include "../cpp/worn.hpp"
@@ -38,7 +39,7 @@ using namespace zwo::lens;
   std::unique_ptr<Pixels> _pixels;
   BOOL _broken;
   BOOL _ended;
-  BOOL _hot;
+  ZwoLensHeat *_heat;
   int64_t _from;
   CVPixelBufferPoolRef _pool;
   std::array<int, 2> _size;
@@ -51,6 +52,7 @@ static constexpr int kMost = 5;
   if (!(self = [super init])) return nil;
   _lens = lens.UTF8String;
   _worn = Worn::named(_lens);
+  _heat = [[ZwoLensHeat alloc] initWithLens:lens];
   return self;
 }
 
@@ -70,7 +72,7 @@ static constexpr int kMost = 5;
 }
 
 - (RTCVideoFrame *)draw:(RTCVideoFrame *)frame {
-  if (_ended || _broken || ZwoLensIsAway() || [self isHot] || ![frame.buffer isKindOfClass:RTCCVPixelBuffer.class]) return nil;
+  if (_ended || _broken || ZwoLensIsAway() || ![frame.buffer isKindOfClass:RTCCVPixelBuffer.class]) return nil;
   if (!_pixels) {
     _pixels = Pixels::make(_lens, kSent);
     if (!_pixels) {
@@ -80,6 +82,7 @@ static constexpr int kMost = 5;
     }
   }
   auto &drawer = _pixels->drawer();
+  drawer.heat(_heat.level);
   if (drawer.idle()) {
     drawer.prepareOne();
     return nil;
@@ -107,13 +110,6 @@ static constexpr int kMost = 5;
   RTCVideoFrame *out = done ? [[RTCVideoFrame alloc] initWithBuffer:[[RTCCVPixelBuffer alloc] initWithPixelBuffer:room] rotation:RTCVideoRotation_0 timeStampNs:frame.timeStampNs] : nil;
   CVPixelBufferRelease(room);
   return out;
-}
-
-- (BOOL)isHot {
-  const auto state = NSProcessInfo.processInfo.thermalState;
-  const BOOL hot = _hot ? state > NSProcessInfoThermalStateFair : state >= NSProcessInfoThermalStateSerious;
-  if (hot != _hot) _worn->say(hot ? "hot" : "cool", "");
-  return _hot = hot;
 }
 
 - (CVPixelBufferRef)room:(std::array<int, 2>)size CF_RETURNS_RETAINED {

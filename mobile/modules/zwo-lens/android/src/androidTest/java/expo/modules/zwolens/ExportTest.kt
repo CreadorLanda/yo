@@ -112,4 +112,19 @@ class ExportTest {
     Known.assertColours("it stands up, with the filter", baked, swapped(BLUE), swapped(RED), Known.GREY, swapped(GREEN), most = 8)
     assertNull(bake("/nowhere.jpg", Known.dress(Known.SWAP), to.path, 92))
   }
+
+  /** What is sent has the filter that was seen on it, or nothing is sent. */
+  @Test
+  fun withAFilterThatCannotBeDrawnNothingIsWritten() {
+    val without = Dress(Known.SWAP.replace("zwo.lens 1 0 0", "zwo.lens 1 1 0"), arrayOf("/gone.png"), floatArrayOf(), 0f)
+    val photo = Known.file("plain.jpg")
+    val picture = Bitmap.createBitmap(64, 40, Bitmap.Config.ARGB_8888).also { Known.corners(Canvas(it), 64, 40) }
+    photo.outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+    val to = Known.file("without.jpg")
+    assertNotNull(runCatching { bake(photo.path, without, to.path, 92) }.exceptionOrNull())
+    assertFalse(to.exists())
+    val film = Known.file("without.mp4")
+    assertNotNull(runCatching { Export(Known.context, ExportOf(Known.video(), film.path, without, 0, 400, 720, 30, 1_500_000, false)) {}.run() }.exceptionOrNull())
+    assertFalse(film.exists())
+  }
 }

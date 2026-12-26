@@ -1,6 +1,8 @@
 package expo.modules.zwolens
 
 import android.net.Uri
+import android.util.Log
+import com.margelo.nitro.zwolens.ZwoLensOnLoad
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.modules.Module
@@ -31,7 +33,7 @@ internal class ExportAsked : Record {
   @Field val muted: Boolean = false
 }
 
-private class LensException(message: String, cause: Throwable? = null) : CodedException("ERR_LENS", message, cause)
+private class LensException(message: String, cause: Throwable? = null, code: String = "ERR_LENS") : CodedException(code, message, cause)
 
 /** What JavaScript asks of the filters, other than what is worn (specs/Lens.nitro.ts). `index.ts` says what each one is for. */
 class ZwoLensModule : Module() {
@@ -42,17 +44,30 @@ class ZwoLensModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("ZwoLens")
-    Events("progress")
+    Events("progress", "ended")
+
+    // JavaScript asks for the output of the camera by its name, and nothing answers until our library is there.
+    // Without it there are no filters on what moves, and there is still an app.
+    OnCreate { runCatching { ZwoLensOnLoad.initializeNative() }.onFailure { Log.e(TAG, "no library", it) } }
+    OnActivityEntersBackground { Stage.leave() }
 
     AsyncFunction("tryOut") { promise: Promise ->
-      answer(promise) {
-        val version = context.packageManager.getPackageInfo(context.packageName, 0).let { "${it.versionName} ${it.lastUpdateTime}" }
-        Trial(context, version).run()
-      }
+      answer(promise) { trial().run().let { mapOf("wrong" to it.wrong, "weak" to it.weak) } }
     }
 
     AsyncFunction("startRecording") { lens: String, bitRate: Int, sound: Boolean, promise: Promise ->
-      answer(promise) { stageOf(lens).startRecording(newFile("mp4").path, bitRate, sound) }
+      answer(promise) {
+        try {
+          stageOf(lens).startRecording(newFile("mp4").path, bitRate, sound) { why, written ->
+            sendEvent("ended", mapOf("lens" to lens, "why" to why, "film" to written?.let(::of)))
+          }
+        } catch (e: CannotFilm) {
+          if (e.ever) trial().cannotFilm()
+          throw LensException(e.message!!, e, "ERR_LENS_FILM")
+        } catch (e: NoRoom) {
+          throw LensException(e.message!!, e, "ERR_LENS_ROOM")
+        }
+      }
     }
 
     AsyncFunction("stopRecording") { lens: String, promise: Promise ->
@@ -137,6 +152,7 @@ class ZwoLensModule : Module() {
     }
   }
 
+  private fun trial() = Trial(context, context.packageManager.getPackageInfo(context.packageName, 0).let { "${it.versionName} ${it.lastUpdateTime}" })
   private fun stageOf(lens: String) = Stage.known(lens) ?: throw LensException("nothing is seen through this lens")
 
   private fun newFile(kind: String) = File(File(context.cacheDir, "lens").apply { mkdirs() }, "${UUID.randomUUID()}.$kind")

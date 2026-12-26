@@ -114,6 +114,20 @@ class LiveTest {
     frame.release()
   }
 
+  /** What taking it off does in a call: the track is told that there are no effects. The camera would find its frame let go of too often, and throw. */
+  @Test
+  fun withNoEffectsTheFramesOfTheCameraGoOn() {
+    wearUntilSeen(Known.SWAP)
+    effect = VideoEffectProcessor(emptyList(), camera)
+    effect.setSink(VideoSink { frame -> frame.retain(); out.add(frame) })
+    repeat(10) {
+      next().let { frame ->
+        assertEquals(90, frame.rotation)
+        frame.release()
+      }
+    }
+  }
+
   @Test
   fun aHundredFramesLeaveNothingBehind() {
     wear(Known.BESIDE)

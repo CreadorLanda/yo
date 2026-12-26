@@ -31,6 +31,8 @@ namespace {
 /** Enough for the pictures of a few filters and three frames of a phone's screen. */
 constexpr size_t kMemory = 96 * 1024 * 1024;
 constexpr size_t kKnown = 6;
+/** Of the pictures of all of those together. The one that is worn stays whatever it has. */
+constexpr int64_t kKnownPoints = 24'000'000;
 /** How much of a large photo the card is given at once. */
 constexpr int kStrip = 512;
 constexpr int kLarge = 2048;
@@ -109,10 +111,11 @@ Card::Worn Card::ready(const Recipe &recipe, std::string &said) {
     return nullptr;
   }
   std::vector<sk_sp<SkImage>> pictures;
+  int64_t left = kPointsMost;
   for (const auto &path : recipe.pictures) {
-    auto picture = openPicture(path);
+    auto picture = openPicture(path, left);
     if (!picture) {
-      said = "a picture does not open";
+      said = left < 0 ? "its pictures are too large" : "a picture does not open";
       return nullptr;
     }
     pictures.push_back(std::move(picture));
@@ -120,16 +123,22 @@ Card::Worn Card::ready(const Recipe &recipe, std::string &said) {
   auto lens = Lens::make(std::move(*program), std::move(pictures), said);
   if (!lens) return nullptr;
   known_.insert(known_.begin(), {std::move(name), lens});
-  if (known_.size() > kKnown) known_.pop_back();
+  int64_t all = 0;
+  for (const auto &k : known_) all += k.second->points();
+  while (known_.size() > 1 && (known_.size() > kKnown || all > kKnownPoints)) {
+    all -= known_.back().second->points();
+    known_.pop_back();
+  }
   return lens;
 }
 
 bool Card::dress(const Wear &wear, std::string &said) {
   bool all = true;
   for (size_t side = 0; side < asked_.size(); side++) {
-    if (wear.recipes[side] == asked_[side]) continue;
-    asked_[side] = wear.recipes[side];
-    worn_[side] = asked_[side] ? ready(*asked_[side], said) : nullptr;
+    if (wear.recipes[side] != asked_[side]) {
+      asked_[side] = wear.recipes[side];
+      worn_[side] = asked_[side] ? ready(*asked_[side], said) : nullptr;
+    }
     all = all && (worn_[side] || !asked_[side]);
   }
   return all;
@@ -247,11 +256,9 @@ float Card::took() {
   return std::exchange(clock_->ms, -1.0f);
 }
 
-bool Card::paint(const Frame &frame, const Wear &wear) {
-  if (context_->abandoned() || frame.width < 1 || frame.height < 1) return false;
-  again();
+sk_sp<SkShader> Card::comes(const Frame &frame) {
   auto shader = lookAt(frame);
-  if (!shader) return false;
+  if (!shader) return nullptr;
   const auto over = [&](const char *sksl, float pq) {
     SkRuntimeEffectBuilder b(own(sksl));
     b.child("image") = shader;
@@ -260,7 +267,51 @@ bool Card::paint(const Frame &frame, const Wear &wear) {
   };
   if (std::max(frame.ownWidth, frame.ownHeight) * 2 > std::max(frame.width, frame.height) * 3) over(kSmaller, -1);
   if (frame.light != Light::screen) over(kBright, frame.light == Light::pq ? 1.0f : 0.0f);
-  return draw(std::move(shader), false, frame.width, frame.height, wear);
+  return shader;
+}
+
+bool Card::paint(const Frame &frame, const Wear &wear) {
+  if (context_->abandoned() || frame.width < 1 || frame.height < 1) return false;
+  again();
+  return draw(comes(frame), false, frame.width, frame.height, wear);
+}
+
+namespace {
+
+/** How much larger something of this size is on the target. */
+float scaleOn(const Target &target, float width, float height) {
+  const float across = static_cast<float>(target.width) / (target.turned ? height : width);
+  const float down = static_cast<float>(target.height) / (target.turned ? width : height);
+  return target.whole ? std::min(across, down) : std::max(across, down);
+}
+
+/** From here on, what is drawn has its middle at 0, and stands as the target wants it. */
+void middle(SkCanvas *canvas, const Target &target) {
+  if (target.whole) canvas->clear(SK_ColorBLACK);
+  canvas->translate(static_cast<float>(target.width) / 2, static_cast<float>(target.height) / 2);
+  if (target.turned) canvas->rotate(90);
+  if (target.mirrored) canvas->scale(-1, 1);
+}
+
+} // namespace
+
+bool Card::pass(const Frame &frame, const Target &target) {
+  if (context_->abandoned() || frame.width < 1 || frame.height < 1) return false;
+  again();
+  // Measured in the points of the target, where it is drawn once.
+  const float scale = scaleOn(target, static_cast<float>(frame.width), static_cast<float>(frame.height));
+  Frame there = frame;
+  there.width = std::max(1, static_cast<int>(std::lround(static_cast<float>(frame.width) * scale)));
+  there.height = std::max(1, static_cast<int>(std::lround(static_cast<float>(frame.height) * scale)));
+  const auto shader = comes(there);
+  const auto surface = shader ? surfaceOf(target) : nullptr;
+  if (!surface) return false;
+  auto *canvas = surface->getCanvas();
+  middle(canvas, target);
+  canvas->translate(-static_cast<float>(there.width) / 2, -static_cast<float>(there.height) / 2);
+  canvas->drawRect(SkRect::MakeWH(static_cast<float>(there.width), static_cast<float>(there.height)), with(shader));
+  context_->flushAndSubmit(surface.get(), target.wait ? GrSyncCpu::kYes : GrSyncCpu::kNo);
+  return true;
 }
 
 bool Card::put(const Target &target) {
@@ -269,17 +320,11 @@ bool Card::put(const Target &target) {
   auto surface = surfaceOf(target);
   if (!surface) return false;
   auto *canvas = surface->getCanvas();
-  const auto w = static_cast<float>(target.width);
-  const auto h = static_cast<float>(target.height);
   const auto iw = static_cast<float>(seen_->width());
   const auto ih = static_cast<float>(seen_->height());
-  const float across = w / (target.turned ? ih : iw);
-  const float down = h / (target.turned ? iw : ih);
-  const float scale = target.whole ? std::min(across, down) : std::max(across, down);
-  if (target.whole) canvas->clear(SK_ColorBLACK);
-  canvas->translate(w / 2, h / 2);
-  if (target.turned) canvas->rotate(90);
-  canvas->scale(target.mirrored ? -scale : scale, scale);
+  const float scale = scaleOn(target, iw, ih);
+  middle(canvas, target);
+  canvas->scale(scale, scale);
   SkPaint paint;
   paint.setBlendMode(SkBlendMode::kSrc);
   canvas->drawImage(seen_, -iw / 2, -ih / 2, SkSamplingOptions(SkFilterMode::kLinear), &paint);
