@@ -18,6 +18,7 @@ import { Written, type Tag } from './words.ts';
 const NAMES = { near: 24, fades: 9 };
 /** The part that decides says it as soon as it happens, and the phone may not have made its picture yet. */
 type Later = (() => void)[];
+const FIRST = 2;
 
 export class Phone implements Face {
   readonly root: HTMLElement;
@@ -40,6 +41,8 @@ export class Phone implements Face {
   private lost = false;
   private over = false;
   private pictures = 0;
+  /** There is something to see. The second picture is the first one with its shadows. */
+  seen: () => void = () => {};
   /** Gives the camera back as it was before the podium. */
   private podium_: (() => void) | null = null;
   /** Whom somebody without a body looks after. */
@@ -166,7 +169,9 @@ export class Phone implements Face {
     this.asked = requestAnimationFrame(this.frame);
     const ms = now - this.last;
     this.last = now;
-    if (this.paused || this.lost || !this.view) return;
+    // The first ones are drawn whatever happens: the app may put a question over a world that has just opened, and behind it there
+    // is a place and not a hole.
+    if ((this.paused && this.pictures >= FIRST) || this.lost || !this.view) return;
     const dt = Math.min(0.1, Math.max(0.001, ms / 1000));
     this.long += dt;
     const { game, view } = this;
@@ -181,7 +186,7 @@ export class Phone implements Face {
     const { width, height } = this.canvas.getBoundingClientRect();
     this.words.update((at) => view.spot(at), width, height);
     this.listen(subject);
-    this.pictures++;
+    if (++this.pictures === FIRST) this.seen();
     // The first ones make the shaders and the shadows, and say nothing of how fast this phone is.
     if (this.pictures > 30 && this.quality.frame(ms)) {
       view.detail(this.quality.detail);

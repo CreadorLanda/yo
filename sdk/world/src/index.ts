@@ -52,9 +52,12 @@ export async function open(file: unknown, how: OpenHow = {}): Promise<World> {
     if (zwo.start?.room) await room;
     else await Promise.race([room, new Promise((done) => setTimeout(done, 400))]);
   }
+  // The first picture is the long one, and until it is there the world is still opening.
+  phone.seen = () => {
+    zwo.progress(1);
+    zwo.painted(phone.gl.getContext());
+  };
   phone.begin(game);
-  zwo.progress(1);
-  requestAnimationFrame(() => requestAnimationFrame(() => zwo.painted(phone.gl.getContext())));
   return game;
 }
 
