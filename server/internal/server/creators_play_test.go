@@ -233,4 +233,13 @@ func TestProgress(t *testing.T) {
 	zuri.call("POST", "/api/testing/invites/"+maker.link(test, nil).Code, nil).is(204)
 	zuri.call("PUT", "/api/creations/"+test+"/save", map[string]any{"data": 1, "turn": 1}).is(204)
 	zuri.call("POST", "/api/creations/"+test+"/scores", map[string]any{"board": "points", "score": 5}).is(200)
+
+	// It goes after two years without playing. Whoever only opened it played.
+	kept := func() int64 { return w.one(`SELECT COUNT(*) FROM creation_saves WHERE updated_at < NOW() - INTERVAL '1 year'`) }
+	w.exec(`UPDATE creation_saves SET updated_at = NOW() - INTERVAL '23 months'`)
+	before := kept()
+	zuri.call("GET", "/api/creations/"+test+"/save", nil).is(200)
+	if after := kept(); after != before-1 {
+		t.Fatalf("of %d that nobody opened for long there are %d, after one was opened", before, after)
+	}
 }

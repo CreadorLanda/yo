@@ -336,7 +336,7 @@ testers at once. `dev` is for one session (4.6).
 | C | `GET /api/creators/creations` | `{ items: Mine[] }` |
 | C | `GET /api/creators/creations/:id` | `Mine` with `versions`, `counts`, `testers`, `errors`, `feedback` totals |
 | C | `POST /api/creators/versions/:build/withdraw` | takes it out of the queue |
-| C | `POST /api/creators/versions/:build/publish` | for one that was approved: at once, also to go back to an older one. `410 files_gone` for one from before the last ten |
+| C | `POST /api/creators/versions/:build/publish` | for one that was approved: at once, also to go back to an older one. `410 files_gone` for one from before the last ten, a week after another took its place |
 | C | `POST /api/creators/creations/:id/listed` | `{ listed: bool }`: out of the gallery, without switching it off |
 | C | `GET`, `POST /api/creators/creations/:id/testers`, `DELETE …/:user_id` | `POST { username }` invites. Up to 100 testers for each creation |
 | C | `POST /api/creators/creations/:id/invites`, `GET`, `DELETE …/:code` | `{ uses?, days? }` → `{ code, link, uses, expires_at }` |

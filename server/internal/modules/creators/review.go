@@ -740,16 +740,23 @@ func (r *Repository) lift(ctx context.Context, tx pgx.Tx, id string, build *uuid
 			return missing(err, "switch on a creation")
 		}
 	}
-	// What is off by itself stays off. Only one can be in each place, and time has passed.
+	// What is off by itself stays off. Only one can be in each place, and time has passed:
+	// one whose files are gone does not come back to where people would look for them.
 	if _, err := tx.Exec(ctx, `
 		UPDATE creation_versions v SET state = CASE
 			WHEN v.expires_at IS NOT NULL AND v.expires_at <= $3 THEN 'expired'
+			WHEN NOT v.kept THEN 'replaced'
 			WHEN v.state_before IN ('public', 'testing', 'review') AND EXISTS (
 				SELECT 1 FROM creation_versions o WHERE o.creation_id = v.creation_id AND o.state = v.state_before AND o.channel = v.channel) THEN 'replaced'
 			ELSE v.state_before END, state_before = NULL
 		WHERE v.creation_id = $1 AND ($2::uuid IS NULL OR v.build = $2) AND v.state = 'off' AND v.state_before IS NOT NULL
 		  AND NOT EXISTS (SELECT 1 FROM creation_off o WHERE o.build = v.build AND o.lifted_at IS NULL)`, id, build, now); err != nil {
 		return missing(err, "switch on versions")
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE creations n SET build = NULL, updated_at = $2
+		WHERE n.id = $1 AND n.build IS NOT NULL AND NOT EXISTS (SELECT 1 FROM creation_versions v WHERE v.build = n.build AND v.state = 'public')`, id, now); err != nil {
+		return missing(err, "out of the gallery")
 	}
 	if _, err := tx.Exec(ctx, `
 		UPDATE creations n SET build = v.build, updated_at = $2 FROM creation_versions v
