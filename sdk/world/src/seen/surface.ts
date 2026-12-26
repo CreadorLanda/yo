@@ -103,7 +103,8 @@ const CUT = /* glsl */ `
 varying vec4 vCut;
 uniform sampler2D uLeaves;
 vec4 bunch(out float a){
-  vec4 t=texture(uLeaves,(vec2(mod(vCut.z,4.),floor(vCut.z*.25))+vCut.xy*.94+.03)*vec2(.25,.5));
+  float n=floor(vCut.z+.5);
+  vec4 t=texture(uLeaves,(vec2(mod(n,4.),floor(n*.25+.01))+vCut.xy*.94+.03)*vec2(.25,.5));
   // From far away the thin parts would be lost, and the tree with them.
   float w=fwidth(t.r);
   float far=length(fwidth(vCut.xy))*128.;
@@ -119,6 +120,8 @@ void main(){
   vec4 leaf=vec4(.5);
   if(vCut.w>.5){
     leaf=bunch(there);
+    // A card that is seen from its side is only a line, so it is not seen at all.
+    there*=smoothstep(.06,.3,abs(dot(normalize(cross(dFdx(vAt),dFdy(vAt))),normalize(cameraPosition-vAt))));
     if(there<ALONE)discard;
   }
   vec3 n=normalize(vN),v=cameraPosition-vAt;

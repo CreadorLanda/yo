@@ -118,6 +118,32 @@ export function crown(
   let [q1, q2] = [0, 0];
   c.add(new Shape(p, i, n, cut), { color: () => colors[q1++], sway, open: () => opens[q2++], tint }, 'leaf');
 }
+/** Cards with grass cut out of them, that stand up where they are put: `places` are where, and how tall. */
+export function turf(c: Clay, places: readonly (readonly [x: number, y: number, z: number, tall: number])[], green: Lab, sway = 0.5) {
+  const tile = BUNCHES.indexOf('grass');
+  const [p, n, i, cut]: [number[], number[], number[], number[]] = [[], [], [], []];
+  const colors: Lab[] = [];
+  const tops: number[] = [];
+  places.forEach(([x, y, z, tall], k) => {
+    const own = tone(green, (c.luck() - 0.5) * 0.07, 1, (c.luck() - 0.5) * 14);
+    for (const q of c.detail ? [0, 1] : [0]) {
+      const a = k * 2.4 + q * 1.45;
+      const w = tall * 0.62;
+      const [dx, dz] = [cos(a) * w, sin(a) * w];
+      const at0 = p.length / 3;
+      for (const [u, v] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) {
+        p.push(x + dx * u, y + v * tall - 0.02, z + dz * u);
+        n.push(...unit([dx * u * 0.5, 1, dz * u * 0.5]));
+        cut.push(u * 0.5 + 0.5, v, tile, 1);
+        colors.push(v ? tone(own, 0.075, 1.05, -6) : tone(own, -0.06));
+        tops.push(v);
+      }
+      i.push(at0, at0 + 1, at0 + 2, at0, at0 + 2, at0 + 3);
+    }
+  });
+  let [a, b, d] = [0, 0, 0];
+  c.add(new Shape(p, i, n, cut), { color: () => colors[a++], sway: () => tops[b++] * sway, open: () => 0.72 + 0.28 * tops[d++] }, 'leaf');
+}
 const max0 = (v: number) => (v > 0 ? v : 0);
 export const unit = (v: V3): V3 => {
   const l = hypot(v[0], v[1], v[2]) || 1;
