@@ -138,6 +138,30 @@ export class Space {
     const it = this.look().ray({ x: from[0], y: from[1], z: from[2] }, { x: way[0], y: way[1], z: way[2] }, most, SOLID);
     return it && { at: [it.x, it.y, it.z], way: [it.nx, it.ny, it.nz], id: this.ids.get(it.body) ?? null, far: it.far };
   }
+  /** Where a line meets the ground itself, also while it is being shaped. */
+  onLand(from: V3, way: V3): V3 | null {
+    const s = this.surface;
+    if (!s) return null;
+    const half = s.side / 2;
+    const over = (t: number) => from[1] + way[1] * t - heightOf(s, from[0] + way[0] * t, from[2] + way[2] * t);
+    let last = 0;
+    for (let t = 0; t < 1400; t += Math.max(0.25, Math.min(6, Math.abs(over(t)) * 0.35))) {
+      const [x, z] = [from[0] + way[0] * t, from[2] + way[2] * t];
+      if (Math.abs(x) > half || Math.abs(z) > half || over(t) > 0) {
+        last = t;
+        continue;
+      }
+      if (!t) return null;
+      let [a, b] = [last, t];
+      for (let k = 0; k < 14; k++) {
+        const m = (a + b) / 2;
+        if (over(m) > 0) a = m;
+        else b = m;
+      }
+      return [from[0] + way[0] * b, from[1] + way[1] * b, from[2] + way[2] * b];
+    }
+    return null;
+  }
   /** What is under a place. */
   under(x: number, z: number, from = SKY): Hit | null {
     return this.along([x, from, z], [DOWN.x, DOWN.y, DOWN.z], from + SKY);

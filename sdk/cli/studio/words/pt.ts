@@ -64,6 +64,11 @@ export const pt = {
     isReviewed: 'Avisamos-te no telemóvel quando houver resposta.',
   },
 
+  // The world, for a game that has one.
+  world: 'Mundo',
+  places: 'O que se vê',
+  worldOpens: 'A abrir o mundo',
+
   // Each phone.
   phones: 'Telemóveis',
   addPhone: 'Mais um telemóvel',
