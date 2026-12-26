@@ -112,7 +112,7 @@ export async function climbs({ phone, wait, start, steps, end, hammers = [], tim
         const rides = !!from && /swing|wheel/.test(from.piece);
         const waits = abs(v[0]) + abs(v[2]) > 0.4 || /swing|wheel/.test(it) || rides;
         // A thing that goes is waited for near the edge. One that stands still is jumped to on the run.
-        const lands = far < reach + target.r * 0.55 && far > 0.6 && t > 0;
+        const lands = far < reach + target.r * 0.55 && (far > 0.6 || dy > 0.5) && t > 0;
         const ready = from?.piece !== 'log' ? off > edge * 0.45 || from === undefined || lands : off < edge * 1.4;
         // Nobody lands where a log comes by, nor stays there for it.
         const safe = hammers.every((h) => [0.25, 0.45, 0.65, 0.85, 1.05].every((s) => {
