@@ -14,6 +14,16 @@ import {
 } from 'react-native';
 import { useSharedValue } from 'react-native-reanimated';
 
+import {
+  AudiencePicker,
+  CommentToggles,
+  isForFew,
+  ShareDivider,
+  ShareSection,
+  ToggleRow,
+  useReachesSomeone,
+  type SharedWith,
+} from '@/components/camera/audience-picker';
 import { EffectStage } from '@/components/camera/effect-stage';
 import { LoopingVideo } from '@/components/camera/looping-video';
 import { AlsoTo, useAlsoTo } from '@/components/connections/also-to';
@@ -23,15 +33,15 @@ import { SlideThumb } from '@/components/post/slide-thumb';
 import { Text, TextInput } from '@/components/ui/text';
 import { PanelGround, usePanel, usePanelStyles, type PanelColors } from '@/components/story/story-panel';
 import { CameraColors, Radii, Sizes, Spacing, Typography } from '@/constants/theme';
-import type { PostKind, PostVisibility } from '@/data/api/posts';
+import type { PostKind } from '@/data/api/posts';
 import { POST_CAPTION_MAX, POST_MAX_ITEMS, type CapturedItem } from '@/data/camera-modes';
-import { queuePostPublish } from '@/data/post-store';
+import { queuePostPublish, type PostPolicy } from '@/data/post-store';
 import { useProfile } from '@/data/profile-store';
 import { t } from '@/i18n';
 
 /**
  * The last step for a post or a reel: look at what was captured, write a
- * caption, choose who sees it, share.
+ * caption, choose who sees it and what they may do, share.
  *
  * Unlike a story there is nothing to draw on, so this is a form under the
  * pictures rather than an editor over them. Sharing closes the camera at
@@ -54,12 +64,20 @@ export function PostComposer({
   const profile = useProfile();
   const { width: W } = useWindowDimensions();
   const [caption, setCaption] = useState('');
-  const [visibility, setVisibility] = useState<PostVisibility>('contacts');
+  const [people, setPeople] = useState<SharedWith>({ audience: 'contacts', onlyShareWith: [], hideFrom: [] });
+  const [policy, setPolicy] = useState<PostPolicy>({
+    allowComments: true,
+    allowAnonReplies: false,
+    commentsPrivate: false,
+    allowReactions: true,
+  });
+  const change = (patch: Partial<PostPolicy>) => setPolicy((cur) => ({ ...cur, ...patch }));
+  const canShare = useReachesSomeone(people);
   const [page, setPage] = useState(0);
   const publishLock = useRef(false);
   const clock = useSharedValue(0);
   const videos = items.filter((it) => it.kind === 'video').length;
-  const to = useAlsoTo('posts', { kind, photos: items.length - videos, videos });
+  const to = useAlsoTo('posts', { kind, photos: items.length - videos, videos }, isForFew(people));
 
   // A post is framed 4:5, as the camera showed it. A reel is tall, so it is
   // shown smaller to leave the caption on screen.
@@ -68,13 +86,16 @@ export function PostComposer({
   const left = POST_CAPTION_MAX - caption.length;
 
   const share = () => {
-    if (publishLock.current || items.length === 0) return;
+    if (publishLock.current || items.length === 0 || !canShare) return;
     publishLock.current = true;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     queuePostPublish({
       kind,
       caption: caption.trim(),
-      visibility,
+      visibility: people.audience,
+      onlyShareWith: people.onlyShareWith.map((p) => p.id),
+      hideFrom: people.hideFrom.map((p) => p.id),
+      policy,
       items,
       authorName: profile.name,
       authorUsername: profile.username,
@@ -190,26 +211,20 @@ export function PostComposer({
               {/* Only once it matters: a counter that is always there is noise. */}
               {left <= 200 ? <Text style={styles.counter}>{left}</Text> : null}
 
-              <Text style={styles.section}>{t('posts.audience_label')}</Text>
-              <View style={styles.audience} accessibilityRole="radiogroup">
-                <AudienceOption
-                  icon="people-outline"
-                  label={t('posts.audience_contacts')}
-                  hint={t('posts.audience_contacts_hint')}
-                  on={visibility === 'contacts'}
-                  onPress={() => setVisibility('contacts')}
-                />
-                <View style={styles.divider} />
-                <AudienceOption
-                  icon="globe-outline"
-                  label={t('posts.audience_public')}
-                  hint={t('posts.audience_public_hint')}
-                  on={visibility === 'public'}
-                  onPress={() => setVisibility('public')}
-                />
-              </View>
-              <View style={styles.also}>
-                <AlsoTo to={to} notes={[visibility !== 'public' && t('connections.also_everyone')]} />
+              <View style={styles.choices}>
+                <AudiencePicker title={t('posts.audience_label')} value={people} onChange={setPeople} />
+                <ShareSection title={t('posts.interaction')}>
+                  <CommentToggles hint={t('posts.allow_comments_hint')} value={policy} onChange={change} />
+                  <ShareDivider />
+                  <ToggleRow
+                    icon="heart-outline"
+                    title={t('posts.allow_reactions')}
+                    hint={t('posts.allow_reactions_hint')}
+                    value={policy.allowReactions}
+                    onChange={(v) => change({ allowReactions: v })}
+                  />
+                </ShareSection>
+                <AlsoTo to={to} notes={[people.audience !== 'public' && t('connections.also_everyone')]} />
               </View>
             </View>
           </ScrollView>
@@ -217,11 +232,14 @@ export function PostComposer({
           <View style={styles.footer}>
             <Pressable
               onPress={share}
+              disabled={!canShare}
               style={({ pressed }) => [
                 styles.share,
+                !canShare && styles.shareOff,
                 pressed && styles.sharePressed,
               ]}
               accessibilityRole="button"
+              accessibilityState={{ disabled: !canShare }}
             >
               <Text style={styles.shareText}>{t('posts.share')}</Text>
             </Pressable>
@@ -229,42 +247,6 @@ export function PostComposer({
         </KeyboardAvoidingView>
       </ScreenSafeArea>
     </View>
-  );
-}
-
-function AudienceOption({
-  icon,
-  label,
-  hint,
-  on,
-  onPress,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  label: string;
-  hint: string;
-  on: boolean;
-  onPress: () => void;
-}) {
-  const c = usePanel();
-  const styles = usePanelStyles(make);
-  return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [styles.option, pressed && styles.optionPressed]}
-      accessibilityRole="radio"
-      accessibilityState={{ selected: on }}
-    >
-      <Ionicons name={icon} size={22} color={on ? c.text : c.soft} />
-      <View style={styles.optionBody}>
-        <Text style={styles.optionLabel}>{label}</Text>
-        <Text style={styles.optionHint}>{hint}</Text>
-      </View>
-      <Ionicons
-        name={on ? 'radio-button-on' : 'radio-button-off'}
-        size={22}
-        color={on ? c.focus : c.soft}
-      />
-    </Pressable>
   );
 }
 
@@ -332,34 +314,11 @@ const make = (c: PanelColors) => StyleSheet.create({
     paddingVertical: 0,
   },
   counter: { ...Typography.micro, color: c.soft, textAlign: 'right' },
-  section: {
-    ...Typography.label,
-    color: c.soft,
-    marginTop: Spacing.xl,
-    marginBottom: Spacing.sm,
-  },
-  also: { marginTop: Spacing.xl },
-  audience: {
-    borderRadius: Radii.xl,
-    backgroundColor: c.pane,
-    overflow: 'hidden',
-  },
-  divider: { height: StyleSheet.hairlineWidth, backgroundColor: c.line, marginLeft: 50 },
-  option: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.md,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.md,
-    minHeight: 60,
-  },
-  optionPressed: { backgroundColor: c.quiet },
-  optionBody: { flex: 1 },
-  optionLabel: { ...Typography.bodyStrong, color: c.text },
-  optionHint: { ...Typography.caption, color: c.soft },
+  choices: { marginTop: Spacing.xl, gap: Spacing.xl },
 
   footer: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.sm, paddingBottom: Spacing.sm },
   share: { minHeight: Sizes.control, borderRadius: Radii.lg, alignItems: 'center', justifyContent: 'center', backgroundColor: c.main },
+  shareOff: { opacity: 0.4 },
   sharePressed: { opacity: 0.88 },
   shareText: { ...Typography.bodyStrong, color: c.mainInk },
 });

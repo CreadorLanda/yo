@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- Os posts e os reels publicados voltam a aparecer: a grelha tinha saído do perfil quando chegaram os Momentos, e só se chegava a eles por um link. Estão no perfil de quem publica e, para quem os pode ver, nos dados da conversa com essa pessoa
+- A fotografia de quem publicou um post segue a escolha de privacidade dessa pessoa, como no resto da app
 - Conversas: a pré-visualização de um link deixa de desaparecer do ecrã de quem envia assim que a mensagem chega ao servidor. O mesmo acontecia à citação de um story e às menções
 - Eliminar a conta também apaga do servidor os ficheiros que ela carregou, e não só os registos.
 - Segurança (#760): o ficheiro de uma mensagem view-once só se descarrega depois de a abrir, e fecha quando a visualização acaba; a foto de um grupo privado deixa de estar disponível a qualquer conta autenticada só porque existe um convite ativo; a capa de um direto segue a mesma regra de quem pode assistir; quem foi removido de um canal privado já não edita comentários antigos; um convite para chamada a dois respeita bloqueios e o período sem contacto; apagar ou substituir a cópia das chaves pede o PIN da conta, na app também; uma falha a cifrar com `MESSAGE_KEY` já não grava o texto em claro; e quem está em modo fantasma não recebe o toque de chamada
@@ -20,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+- Posts e reels com as mesmas opções dos stories: *Os meus contactos*, *Os meus contactos exceto…*, *Partilhar só com…*, *Público* e *Amigos chegados*. Têm agora também comentários, com respostas e reações, e reações com qualquer emoji. Quem publica escolhe se permite comentários, comentários anónimos e reações, se os comentários são privados, e pode mudá-lo mais tarde no menu do post. Precisa da migração 0122 no servidor antes da app
+- Atividade: quem reagiu e quem comentou um post ou um reel, numa só linha por publicação, com o filtro *Posts e reels* e as suas próprias opções em Definições › Notificações
 - Efeitos na câmara dos stories e dos reels: *A minha próxima vida*, *O meu ano*, *A minha identidade secreta* e *A minha alma gémea*. Uma linha de perguntas sobe ao lado da imagem, a câmara aproxima-se de cada uma e a resposta sai à sorte, com um cartão no fim que as junta. Um toque grava o efeito inteiro, com respostas novas de cada vez, e no editor pode ser retirado ou cortado. Não há reconhecimento facial. O servidor tem de ser atualizado antes da app e precisa de `ffmpeg`; sem isso o botão não aparece
 - Pré-visualização de links depois do envio: a mensagem segue de imediato, com um esqueleto no lugar do cartão, e o cartão aparece quando fica pronto, para quem envia e para quem recebe. Funciona também nos posts dos canais. É sempre o telemóvel de quem escreve que lê a página, e nas conversas o cartão continua cifrado de ponta a ponta
 - Enviar para o ZwoSocial a partir de outra app: ao partilhar fotografias, vídeos, documentos, texto ou um link e escolher o ZwoSocial, abre-se a lista de reencaminhar, com pré-visualização e legenda, para enviar para até cinco conversas e para o estado ao mesmo tempo. Cada ficheiro é carregado uma só vez, cifrado como qualquer outro. Num iPhone aparece como «Abrir com» ou «Copiar para o ZwoSocial» num ficheiro. Só numa build nova: muda o código nativo, não vai por OTA

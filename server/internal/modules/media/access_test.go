@@ -3,6 +3,7 @@ package media
 import (
 	"context"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -320,6 +321,42 @@ func TestCanReadFollowsPostAudience(t *testing.T) {
 	}
 	private, public := publish("contacts"), publish("public")
 	loose := seedAccessMedia(t, ctx, pool, repo, author)
+
+	// The lists of a post, and the author's close friends.
+	close, only, hidden := publish("close"), publish("custom"), publish("public")
+	list := func(mediaID, user uuid.UUID, rule string) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO post_audience (post_id, user_id, rule) SELECT post_id, $2, $3 FROM post_media WHERE media_id = $1
+		`, mediaID, user, rule); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list(only, stranger, "allow")
+	list(only, blocked, "allow")
+	list(hidden, contact, "hide")
+	if _, err := pool.Exec(ctx, `INSERT INTO close_friends (owner_id, friend_id) VALUES ($1, $2)`, author, contact); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		id   uuid.UUID
+		name string
+		sees []uuid.UUID
+	}{
+		{close, "close friends", []uuid.UUID{author, contact}},
+		{only, "only these people", []uuid.UUID{author, stranger}},
+		{hidden, "hidden from one", []uuid.UUID{author, pending, stranger}},
+	} {
+		for _, user := range []uuid.UUID{author, contact, pending, stranger, blocked} {
+			got, err := repo.CanRead(ctx, tc.id, user)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := slices.Contains(tc.sees, user); got != want {
+				t.Errorf("%s: a picture reads as %v, want %v", tc.name, got, want)
+			}
+		}
+	}
 
 	for _, tc := range []struct {
 		label                   string

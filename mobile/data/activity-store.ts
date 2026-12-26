@@ -287,10 +287,15 @@ export function markStoryActivityRead(kind: 'story_reaction' | 'story_comment', 
   markSeenElsewhere(kind, (it) => it.story_id === storyId, { story_id: storyId });
 }
 
+/** The same on my post or reel. */
+export function markPostActivityRead(kind: 'post_reaction' | 'post_comment', postId: string): void {
+  markSeenElsewhere(kind, (it) => it.post_id === postId, { post_id: postId });
+}
+
 function markSeenElsewhere(
   kind: ServerActivityKind,
   about: (it: ActivityItemDTO) => boolean,
-  where: { chat_id?: string; story_id?: string },
+  where: { chat_id?: string; story_id?: string; post_id?: string },
 ): void {
   if (serverUnread === 0) return;
   const seen = (it: ActivityItemDTO) => !it.read && it.kind === kind && about(it);

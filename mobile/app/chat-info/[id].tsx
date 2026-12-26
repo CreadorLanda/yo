@@ -1,6 +1,7 @@
 import { BotBadge } from '@/components/bots/bot-badge';
 import { ChatBotsSection } from '@/components/bots/chat-bots-section';
 import { MomentGrid } from '@/components/profile/moment-grid';
+import { PostGrid } from '@/components/profile/post-grid';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { Avatar } from '@/components/ui/avatar';
@@ -1008,10 +1009,13 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
           </Section>
         ) : null}
 
-        {/* Their moments, as far as they let me see them. Drawn only when
-            there is at least one. */}
+        {/* Their posts and moments, as far as they let me see them. Each is
+            drawn only when there is at least one. */}
         {!isGroup && apiChat?.peer_user_id && !apiChat.peer_is_bot ? (
-          <MomentGrid author={apiChat.peer_user_id} />
+          <>
+            <PostGrid author={apiChat.peer_user_id} />
+            <MomentGrid author={apiChat.peer_user_id} />
+          </>
         ) : null}
 
         {/* Media preview */}

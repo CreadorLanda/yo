@@ -56,9 +56,9 @@ func pushText(it Item, locale string) (title, body string) {
 		return who, pick("Mentioned you in their story", "Fez-lhe uma menção numa story")
 	case activityfeed.StoryReshared:
 		return who, pick("Added your story to their status", "Adicionou a sua story ao estado")
-	case activityfeed.StoryCommentReply, activityfeed.ChannelCommentReply:
+	case activityfeed.StoryCommentReply, activityfeed.PostCommentReply, activityfeed.ChannelCommentReply:
 		return who, quote(pick("Replied to your comment", "Respondeu ao seu comentário"))
-	case activityfeed.StoryCommentMention, activityfeed.ChannelCommentMention:
+	case activityfeed.StoryCommentMention, activityfeed.PostCommentMention, activityfeed.ChannelCommentMention:
 		return who, quote(pick("Mentioned you in a comment", "Fez-lhe uma menção num comentário"))
 	case activityfeed.ChannelPost:
 		if it.Preview == "" {
@@ -88,6 +88,10 @@ func pushText(it Item, locale string) (title, body string) {
 	case activityfeed.StoryCollabEnded:
 		return who, named("Ended", "Terminou",
 			"Ended the collaborative story", "Terminou a story colaborativa")
+	case activityfeed.PostReaction:
+		return crowd(it, who, pt), pick("Reacted ", "Reagiu ", "Reagiram ") + faces(it) + pick("to your post", "à sua publicação")
+	case activityfeed.PostComment:
+		return crowd(it, who, pt), quote(pick("Commented on your post", "Comentou a sua publicação", "Comentaram a sua publicação"))
 	}
 	return "ZwoSocial", pick("New activity", "Nova atividade")
 }

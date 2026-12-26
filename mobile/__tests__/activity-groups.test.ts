@@ -64,7 +64,7 @@ describe('how a shared entry reads', () => {
   });
   test('the line has the emoji they used, and both languages have every line', () => {
     expect(say(pt)(activityLabelKey('story_reaction'), { emoji: '🔥' })).toBe('reagiu 🔥 à tua story');
-    for (const kind of ['story_reaction', 'story_comment', 'story_comment_reply', 'channel_comment_mention', 'channel_post', 'call_missed', 'group_mention']) {
+    for (const kind of ['story_reaction', 'story_comment', 'post_reaction', 'post_comment', 'post_comment_reply', 'story_comment_reply', 'channel_comment_mention', 'channel_post', 'call_missed', 'group_mention']) {
       const key = activityLabelKey(kind, { people: 4, times: 4 });
       expect(key).toEndWith('_many');
       for (const words of [pt, en]) expect((words.activity as Record<string, string>)[key.slice(9)]).toBeTruthy();
@@ -73,6 +73,12 @@ describe('how a shared entry reads', () => {
   test('it opens who reacted, or the comments', () => {
     expect(activityRoute({ kind: 'story_reaction', story_id: 's' })).toBe('/story/s?viewers=1');
     expect(activityRoute({ kind: 'story_comment', story_id: 's' })).toBe('/story/s?comments=1');
+    expect(activityRoute({ kind: 'post_reaction', post_id: 'p' })).toBe('/post/p?reactions=1');
+    for (const kind of ['post_comment', 'post_comment_reply', 'post_comment_mention']) {
+      expect(activityRoute({ kind, post_id: 'p' })).toBe('/post/p?comments=1');
+      expect(activityIcon(kind)).toBe('chatbubble');
+    }
+    expect(activityRoute({ kind: 'post_comment' })).toBeNull();
     expect(activityIcon('story_recap')).toBe('stats-chart');
   });
   test('a summary reads its numbers, and a broken one reads zeros', () => {
@@ -93,6 +99,10 @@ describe('what this phone folds', () => {
     expect(rest).toEqual([]);
     expect([row.people, row.preview, row.parts?.length]).toEqual([3, 'from Ana', 4]);
     expect(activityTitle(row, say(pt))).toBe('Ana e mais 2 pessoas');
+  });
+  test('replies on one post too, and never with those on another', () => {
+    const on = (id: number, by: string, post: string) => reply(id, by, { kind: 'post_comment_reply', story_id: undefined, post_id: post });
+    expect(fold(on(9, 'Ana', 'p'), on(8, 'Bia', 'p'), on(7, 'Rui', 'q')).map((e) => e.parts?.length ?? 1)).toEqual([2, 1]);
   });
   test('another story, what was read, and another day stay apart', () => {
     expect(fold(reply(9, 'Ana'), reply(8, 'Bia', { story_id: 's2' }))).toHaveLength(2);

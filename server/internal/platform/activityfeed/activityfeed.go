@@ -27,9 +27,17 @@ const (
 	StoryComment  Kind = "story_comment"
 	// StoryRecap: how the reader's stories did, once they ended. Detail is a
 	// JSON object, and the actor whoever reacted the most.
-	StoryRecap            Kind = "story_recap"
-	StoryCommentReply     Kind = "story_comment_reply"
-	StoryCommentMention   Kind = "story_comment_mention"
+	StoryRecap          Kind = "story_recap"
+	StoryCommentReply   Kind = "story_comment_reply"
+	StoryCommentMention Kind = "story_comment_mention"
+
+	// What happens on a post or a reel of someone's profile, which is what PostID
+	// is then. The first two are one entry per post, as on a story.
+	PostReaction       Kind = "post_reaction"
+	PostComment        Kind = "post_comment"
+	PostCommentReply   Kind = "post_comment_reply"
+	PostCommentMention Kind = "post_comment_mention"
+
 	ChannelCommentReply   Kind = "channel_comment_reply"
 	ChannelCommentMention Kind = "channel_comment_mention"
 	ChannelPost           Kind = "channel_post"
@@ -92,7 +100,8 @@ var Kinds = []Kind{
 	LiveInvite, LiveCohostInvite, GameInvite, GameRequest,
 	GameAccepted, GameWanted, GameWantedAnyone, CallMissed,
 	ChatAccepted, ChatNoContact, AnonInvite, NewLogin,
-	CredentialChanged, AppEvent, AppExpired,
+	CredentialChanged, AppEvent, AppExpired, PostReaction,
+	PostComment, PostCommentReply, PostCommentMention,
 }
 
 // AppDetail is the detail of an entry about a connected app.
@@ -126,10 +135,12 @@ type Item struct {
 	ActorID *uuid.UUID
 	Kind    Kind
 
-	StoryID          *uuid.UUID
-	StoryCommentID   *int64
-	ChannelID        *uuid.UUID
+	StoryID        *uuid.UUID
+	StoryCommentID *int64
+	ChannelID      *uuid.UUID
+	// PostID is a channel's post, or one of a profile when there is no channel.
 	PostID           *uuid.UUID
+	PostCommentID    *int64
 	ChannelCommentID *uuid.UUID
 	LiveID           *uuid.UUID
 	CollabID         *uuid.UUID

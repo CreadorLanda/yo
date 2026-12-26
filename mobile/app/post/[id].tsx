@@ -1,70 +1,111 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { publishedTo } from '@/components/camera/audience-picker';
 import { SlideThumb, useLocalMedia } from '@/components/post/slide-thumb';
+import { CommentsSheet } from '@/components/story/comments-sheet';
+import { ReactorsSheet } from '@/components/story/viewers-sheet';
 import { CachedImage } from '@/components/ui/cached-image';
+import { ReactionTray } from '@/components/ui/reaction-tray';
 import { Text } from '@/components/ui/text';
-import { CameraColors, Spacing, Typography } from '@/constants/theme';
-import { getPost } from '@/data/api/posts';
+import { CameraColors, Sizes, Spacing, Typography } from '@/constants/theme';
+import { markPostActivityRead } from '@/data/activity-store';
 import { appAlert } from '@/data/dialog-store';
-import { findMyPost, mapPostDTO, removeMyPost, type Post, type PostSlide } from '@/data/post-store';
+import { changePostPolicy, loadPost, reactToPost, removeMyPost, usePost, type Post, type PostSlide } from '@/data/post-store';
+import { busiestReactions, shownReaction } from '@/data/story-reactions';
 import { showToast } from '@/data/toast-store';
+import { usePostComments } from '@/hooks/use-post-comments';
 import { t } from '@/i18n';
 
 /**
- * One post or reel, full screen: the carousel, then who and what.
+ * One post or reel, full screen: the carousel, what people left on it, then who
+ * and what.
  *
- * Opens from the grid with what the grid already holds, so the pictures are
- * on screen at once, and asks the server only when it was reached some other
- * way.
+ * Opens from the grid with what the grid already holds, so the pictures are on
+ * screen at once, and asks the server for the rest. `comments=1` and
+ * `reactions=1` open what a notification was about.
  */
 export default function PostScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const params = useLocalSearchParams<{ id: string; comments?: string; reactions?: string }>();
+  const { id } = params;
   const { width: W, height: H } = useWindowDimensions();
-  const [post, setPost] = useState<Post | null>(() => findMyPost(id) ?? null);
-  const [missing, setMissing] = useState(false);
+  const insets = useSafeAreaInsets();
+  const post = usePost(id);
+  const [problem, setProblem] = useState<'gone' | 'failed' | null>(null);
   const [page, setPage] = useState(0);
   const [deleting, setDeleting] = useState(false);
+  const [open, setOpen] = useState<'comments' | 'reactors' | null>(
+    params.comments === '1' ? 'comments' : params.reactions === '1' ? 'reactors' : null,
+  );
+  const [replyTo, setReplyTo] = useState<{ id: number; author: string } | null>(null);
+  const own = post?.isOwn === true;
+  // Whoever closed the comments still reads what is there, to remove it.
+  const readable = !!post && (post.allowComments || (own && post.commentCount > 0));
+  const commentsOpen = open === 'comments' && readable;
+  const comments = usePostComments(id, commentsOpen);
 
+  const load = useCallback(async () => {
+    setProblem(null);
+    const how = await loadPost(id);
+    if (how !== 'ok') setProblem(how);
+  }, [id]);
   useEffect(() => {
-    if (post) return;
-    let cancelled = false;
-    getPost(id)
-      .then((dto) => {
-        if (!cancelled) setPost(mapPostDTO(dto));
-      })
-      .catch(() => {
-        if (!cancelled) setMissing(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [id, post]);
+    void load();
+  }, [load]);
 
-  const confirmDelete = () => {
-    appAlert(t('posts.delete_title'), t('posts.delete_body'), [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t('common.delete'),
-        style: 'destructive',
-        onPress: async () => {
-          setDeleting(true);
-          try {
-            await removeMyPost(id);
-            router.back();
-          } catch {
-            // Still here, still posted: say so rather than pretend it went.
-            setDeleting(false);
-            showToast(t('posts.delete_failed'), 'error', 3200);
-          }
+  // Seen here is seen in the activity tab.
+  const reactorsOpen = open === 'reactors' && own;
+  useEffect(() => {
+    if (own && commentsOpen) markPostActivityRead('post_comment', id);
+  }, [own, commentsOpen, id]);
+  useEffect(() => {
+    if (reactorsOpen) markPostActivityRead('post_reaction', id);
+  }, [reactorsOpen, id]);
+
+  const remove = async () => {
+    setDeleting(true);
+    try {
+      await removeMyPost(id);
+      router.back();
+    } catch {
+      // Still here, still posted: say so rather than pretend it went.
+      setDeleting(false);
+      showToast(t('posts.delete_failed'), 'error', 3200);
+    }
+  };
+
+  const openMenu = (p: Post) => {
+    const to = (label: string, patch: Parameters<typeof changePostPolicy>[1]) => ({
+      text: t(label),
+      onPress: () => void changePostPolicy(p.id, patch),
+    });
+    appAlert(
+      t(p.kind === 'reel' ? 'posts.your_reel' : 'posts.your_post'),
+      publishedTo(p.visibility, p.onlyCount, p.hideCount).label,
+      [
+        to(p.allowComments ? 'stories.comments_blocked_action' : 'stories.comments_allow_action', { allowComments: !p.allowComments }),
+        ...(p.allowComments
+          ? [to(p.commentsPrivate ? 'stories.comments_make_public' : 'stories.comments_make_private', { commentsPrivate: !p.commentsPrivate })]
+          : []),
+        to(p.allowReactions ? 'posts.block_reactions' : 'posts.allow_reactions', { allowReactions: !p.allowReactions }),
+        {
+          text: t('common.delete'),
+          style: 'destructive' as const,
+          onPress: () =>
+            appAlert(t('posts.delete_title'), t('posts.delete_body'), [
+              { text: t('common.cancel'), style: 'cancel' },
+              { text: t('common.delete'), style: 'destructive', onPress: () => void remove() },
+            ]),
         },
-      },
-    ]);
+        { text: t('common.cancel'), style: 'cancel' as const },
+      ],
+    );
   };
 
   // A reel fills the height it can; a post keeps the 4:5 it was framed in.
@@ -93,19 +134,19 @@ export default function PostScreen() {
               {post?.authorName || post?.authorUsername || ''}
             </Text>
           </View>
-          {post?.isOwn ? (
+          {post && own ? (
             <Pressable
-              onPress={confirmDelete}
+              onPress={() => openMenu(post)}
               disabled={deleting}
               hitSlop={10}
               style={styles.headerBtn}
               accessibilityRole="button"
-              accessibilityLabel={t('common.delete')}
+              accessibilityLabel={t('posts.options')}
             >
               {deleting ? (
                 <ActivityIndicator color={CameraColors.onStage} />
               ) : (
-                <Ionicons name="trash-outline" size={22} color={CameraColors.onStage} />
+                <Ionicons name="ellipsis-horizontal" size={24} color={CameraColors.onStage} />
               )}
             </Pressable>
           ) : (
@@ -115,8 +156,15 @@ export default function PostScreen() {
 
         {!post ? (
           <View style={styles.center}>
-            {missing ? (
-              <Text style={styles.missing}>{t('posts.not_available')}</Text>
+            {problem ? (
+              <>
+                <Text style={styles.missing}>{t(problem === 'gone' ? 'posts.not_available' : 'posts.open_failed')}</Text>
+                {problem === 'failed' ? (
+                  <Pressable onPress={() => void load()} style={styles.retry} accessibilityRole="button">
+                    <Text style={styles.retryText}>{t('posts.retry')}</Text>
+                  </Pressable>
+                ) : null}
+              </>
             ) : (
               <ActivityIndicator color={CameraColors.onStageMuted} />
             )}
@@ -145,24 +193,141 @@ export default function PostScreen() {
               </View>
             ) : null}
 
+            <Actions
+              post={post}
+              onComments={readable ? () => setOpen('comments') : undefined}
+              onReactors={own ? () => setOpen('reactors') : undefined}
+            />
+
             <View style={styles.meta}>
               {post.caption ? <Text style={styles.caption}>{post.caption}</Text> : null}
-              <View style={styles.audience}>
-                <Ionicons
-                  name={post.visibility === 'public' ? 'globe-outline' : 'people-outline'}
-                  size={14}
-                  color={CameraColors.onStageMuted}
-                />
-                <Text style={styles.audienceText}>
-                  {t(post.visibility === 'public' ? 'posts.audience_public' : 'posts.audience_contacts')}
-                  {'  ·  '}
-                  {new Date(post.createdAt).toLocaleDateString()}
-                </Text>
-              </View>
+              <Audience post={post} />
             </View>
           </ScrollView>
         )}
       </SafeAreaView>
+
+      {post ? (
+        <CommentsSheet
+          visible={commentsOpen}
+          about={{
+            id: post.id,
+            isOwn: post.isOwn,
+            allowComments: post.allowComments,
+            allowAnonymousReplies: post.allowAnonReplies,
+            commentsPrivate: post.commentsPrivate,
+          }}
+          words="posts"
+          comments={comments.comments}
+          state={comments.state}
+          onRetry={() => void comments.load()}
+          bottomInset={insets.bottom}
+          onClose={() => {
+            setOpen(null);
+            setReplyTo(null);
+          }}
+          replyTo={replyTo}
+          onReplyTo={(commentId, author) => setReplyTo({ id: Number(commentId), author })}
+          onCancelReplyTo={() => setReplyTo(null)}
+          canModerate={own}
+          onDeleteComment={(commentId) => void comments.remove(Number(commentId))}
+          onReact={(commentId, emoji) => void comments.react(Number(commentId), emoji)}
+          onReply={(text, anonymous) => {
+            void comments.add(text, anonymous, replyTo?.id);
+            setReplyTo(null);
+          }}
+        />
+      ) : null}
+      <ReactorsSheet visible={reactorsOpen} postId={id} onClose={() => setOpen(null)} />
+    </View>
+  );
+}
+
+/** Reacting, what others left, and the comments. */
+function Actions({ post, onComments, onReactors }: { post: Post; onComments?: () => void; onReactors?: () => void }) {
+  const [trayOpen, setTrayOpen] = useState(false);
+  const mine = shownReaction(post.myReactions);
+  const total = post.reactions.reduce((n, r) => n + r.count, 0);
+
+  const react = (emoji: string) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    void reactToPost(post.id, emoji);
+  };
+
+  if (!post.allowReactions && !onComments) return null;
+  return (
+    <View style={styles.actions}>
+      {post.allowReactions ? (
+        // Tap likes; hold for any other emoji. Once you reacted, it is the
+        // emoji you left, and a tap takes it back.
+        <Pressable
+          onPress={() => react(mine ?? '❤️')}
+          onLongPress={() => setTrayOpen(true)}
+          delayLongPress={280}
+          style={styles.action}
+          accessibilityRole="button"
+          accessibilityState={{ selected: !!mine }}
+          accessibilityLabel={mine ? t('stories.reacted_with', { emoji: mine }) : t('stories.like')}
+          accessibilityHint={t('stories.like_hold_hint')}
+        >
+          {mine && mine !== '❤️' ? (
+            <Text style={styles.actionEmoji}>{mine}</Text>
+          ) : (
+            <Ionicons
+              name={mine ? 'heart' : 'heart-outline'}
+              size={27}
+              color={mine ? CameraColors.live : CameraColors.onStage}
+            />
+          )}
+        </Pressable>
+      ) : null}
+      {onComments ? (
+        <Pressable
+          onPress={onComments}
+          style={styles.action}
+          accessibilityRole="button"
+          accessibilityLabel={`${t('stories.view_comments')}, ${post.commentCount}`}
+        >
+          <Ionicons name="chatbubble-outline" size={25} color={CameraColors.onStage} />
+          {post.commentCount > 0 ? <Text style={styles.count}>{post.commentCount}</Text> : null}
+        </Pressable>
+      ) : null}
+      {total > 0 ? (
+        <Pressable
+          onPress={onReactors}
+          disabled={!onReactors}
+          style={[styles.action, styles.left]}
+          accessibilityRole={onReactors ? 'button' : 'text'}
+          accessibilityLabel={`${t('stories.reactions')}: ${post.reactions.map((r) => `${r.emoji} ${r.count}`).join(', ')}`}
+        >
+          <Text style={styles.leftEmoji}>{busiestReactions(post.reactions, 3).join('')}</Text>
+          <Text style={styles.count}>{total}</Text>
+          {onReactors ? <Ionicons name="chevron-forward" size={16} color={CameraColors.onStageMuted} /> : null}
+        </Pressable>
+      ) : null}
+      <ReactionTray
+        visible={trayOpen}
+        activeEmoji={mine}
+        onClose={() => setTrayOpen(false)}
+        onSelect={(emoji) => {
+          setTrayOpen(false);
+          react(emoji);
+        }}
+      />
+    </View>
+  );
+}
+
+function Audience({ post }: { post: Post }) {
+  const { icon, label } = publishedTo(post.visibility, post.onlyCount, post.hideCount);
+  return (
+    <View style={styles.audience}>
+      <Ionicons name={icon} size={14} color={CameraColors.onStageMuted} />
+      <Text style={styles.audienceText}>
+        {label}
+        {'  ·  '}
+        {new Date(post.createdAt).toLocaleDateString()}
+      </Text>
     </View>
   );
 }
@@ -249,6 +414,8 @@ const styles = StyleSheet.create({
   authorName: { ...Typography.bodyStrong, color: CameraColors.onStage, flexShrink: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: Spacing.xl },
   missing: { ...Typography.callout, color: CameraColors.onStageMuted, textAlign: 'center' },
+  retry: { minHeight: Sizes.iconButton, paddingHorizontal: Spacing.lg, justifyContent: 'center' },
+  retryText: { ...Typography.bodyStrong, color: CameraColors.onStage },
   body: { paddingBottom: Spacing.xxl },
   fill: { width: '100%', height: '100%', backgroundColor: CameraColors.stage },
   loading: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
@@ -266,7 +433,21 @@ const styles = StyleSheet.create({
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, paddingTop: Spacing.md },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: CameraColors.onStageFaint },
   dotOn: { backgroundColor: CameraColors.onStage },
-  meta: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.lg, gap: Spacing.sm },
+  actions: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: Spacing.sm, paddingTop: Spacing.sm },
+  action: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    minWidth: Sizes.iconButton,
+    minHeight: Sizes.iconButton,
+    paddingHorizontal: Spacing.sm,
+  },
+  actionEmoji: { fontSize: 25, lineHeight: 31 },
+  left: { marginLeft: 'auto' },
+  leftEmoji: { fontSize: 16, lineHeight: 21 },
+  count: { ...Typography.label, color: CameraColors.onStage, fontVariant: ['tabular-nums'] },
+  meta: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.sm, gap: Spacing.sm },
   caption: { ...Typography.body, color: CameraColors.onStage },
   audience: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   audienceText: { ...Typography.caption, color: CameraColors.onStageMuted },

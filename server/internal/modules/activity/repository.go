@@ -23,12 +23,12 @@ func (r *Repository) Insert(ctx context.Context, it activityfeed.Item) (int64, e
 	err := r.db.QueryRow(ctx, `
 		INSERT INTO activity_items (user_id, actor_id, kind, story_id, story_comment_id,
 		                            channel_id, post_id, channel_comment_id, live_id, collab_id, preview,
-		                            chat_id, conversation_id, table_id, detail, read_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15, CASE WHEN $16 THEN NOW() END)
+		                            chat_id, conversation_id, table_id, detail, read_at, post_comment_id)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15, CASE WHEN $16 THEN NOW() END, $17)
 		RETURNING id
 	`, it.UserID, it.ActorID, string(it.Kind), it.StoryID, it.StoryCommentID,
 		it.ChannelID, it.PostID, it.ChannelCommentID, it.LiveID, it.CollabID, it.Preview,
-		it.ChatID, it.ConversationID, it.TableID, it.Detail, it.Read).Scan(&id)
+		it.ChatID, it.ConversationID, it.TableID, it.Detail, it.Read, it.PostCommentID).Scan(&id)
 	return id, err
 }
 
@@ -41,7 +41,7 @@ var selectItems = `
 	       COALESCE(c.name, ''), COALESCE(c.avatar_url, ''),
 	       a.post_id, a.channel_comment_id, a.live_id, a.collab_id, a.preview,
 	       a.chat_id, COALESCE(g.title, ''), a.conversation_id, a.table_id, a.detail,
-	       a.people, a.grouped, a.topic, COALESCE(a.seq, a.id)
+	       a.people, a.grouped, a.topic, COALESCE(a.seq, a.id), a.post_comment_id
 	FROM activity_items a
 	LEFT JOIN users u ON u.id = a.actor_id
 	LEFT JOIN channels c ON c.id = a.channel_id
@@ -106,7 +106,7 @@ func scanItem(row scanner) (Item, error) {
 		&it.StoryID, &it.StoryCommentID, &it.ChannelID, &it.ChannelTitle, &it.ChannelAvatar,
 		&it.PostID, &it.ChannelCommentID, &it.LiveID, &it.CollabID, &it.Preview,
 		&it.ChatID, &it.ChatTitle, &it.ConversationID, &it.TableID, &it.Detail,
-		&it.People, &it.grouped, &it.topic, &it.Seq); err != nil {
+		&it.People, &it.grouped, &it.topic, &it.Seq, &it.PostCommentID); err != nil {
 		return Item{}, err
 	}
 	if actorID != nil {
@@ -141,13 +141,13 @@ func (r *Repository) MarkRead(ctx context.Context, userID uuid.UUID, ids []int64
 }
 
 // MarkKindRead marks the user's own entries of one kind as read, in one
-// conversation or on one story or, with neither, in all of them.
-func (r *Repository) MarkKindRead(ctx context.Context, userID uuid.UUID, kind string, chat, story *uuid.UUID) error {
+// conversation, on one story or on one post or, with none of them, everywhere.
+func (r *Repository) MarkKindRead(ctx context.Context, userID uuid.UUID, req ReadRequest) error {
 	_, err := r.db.Exec(ctx, `
 		UPDATE activity_items SET read_at = NOW()
 		WHERE user_id = $1 AND kind = $2 AND ($3::uuid IS NULL OR chat_id = $3)
-		  AND ($4::uuid IS NULL OR story_id = $4) AND read_at IS NULL
-	`, userID, kind, chat, story)
+		  AND ($4::uuid IS NULL OR story_id = $4) AND ($5::uuid IS NULL OR post_id = $5) AND read_at IS NULL
+	`, userID, req.Kind, req.ChatID, req.StoryID, req.PostID)
 	return err
 }
 

@@ -346,7 +346,7 @@ func New(cfg config.Config) (*Server, error) {
 	anon.Register(authed, anon.NewController(anonSvc))
 
 	// Profile posts and reels (permanent; bytes live in media_objects).
-	postsCtl := posts.NewController(posts.NewService(posts.NewRepository(pg)))
+	postsCtl := posts.NewController(posts.NewService(posts.NewRepository(pg)).WithActivity(activitySvc))
 	posts.Register(authed, postsCtl)
 
 	// Bots (#321, ADR 0002). People manage bots and add them to chats on the

@@ -12,6 +12,11 @@ export type ServerActivityKind =
   | 'story_recap'
   | 'story_comment_reply'
   | 'story_comment_mention'
+  /** The same on my own post or reel: post_id with no channel_id. */
+  | 'post_reaction'
+  | 'post_comment'
+  | 'post_comment_reply'
+  | 'post_comment_mention'
   | 'channel_comment_reply'
   | 'channel_comment_mention'
   | 'channel_post'
@@ -62,7 +67,9 @@ export type ActivityItemDTO = {
   channel_id?: string;
   channel_title?: string;
   channel_avatar?: string;
+  /** In a channel, or on a profile where there is no channel_id. */
   post_id?: string;
+  post_comment_id?: number;
   channel_comment_id?: string;
   live_id?: string;
   collab_id?: string;
@@ -106,13 +113,14 @@ export function activityUnread() {
   return api.get<{ unread: number }>('/api/activity/unread');
 }
 
-/** `kind` reads every entry of that kind, in one chat, on one story, or in all. */
+/** `kind` reads every entry of that kind, in one chat, on one story or post, or in all. */
 export function markActivityRead(body: {
   ids?: number[];
   all?: boolean;
   kind?: ServerActivityKind;
   chat_id?: string;
   story_id?: string;
+  post_id?: string;
 }) {
   return api.post<void>('/api/activity/read', body);
 }
