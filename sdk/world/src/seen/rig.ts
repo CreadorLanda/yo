@@ -47,13 +47,16 @@ class Spring {
     private readonly w = 20,
     private readonly z = 0.5,
   ) {}
+  /** Worked out, and not stepped: it is as calm at 10 pictures a second as at 60. */
   go(to: number, dt: number) {
-    const n = max(1, Math.ceil(dt * this.w * 0.35));
-    const h = dt / n;
-    for (let i = 0; i < n; i++) {
-      this.v += (this.w * this.w * (to - this.x) - 2 * this.z * this.w * this.v) * h;
-      this.x += this.v * h;
-    }
+    const { w, z } = this;
+    const d = w * sqrt(1 - z * z);
+    const e = exp(-z * w * dt);
+    const [c, s] = [cos(d * dt), sin(d * dt)];
+    const a = this.x - to;
+    const b = (this.v + z * w * a) / d;
+    this.x = to + e * (a * c + b * s);
+    this.v = e * ((b * d - z * w * a) * c - (a * d + z * w * b) * s);
     return this.x;
   }
 }

@@ -291,7 +291,7 @@ ${END}
 void [PRINT, IS, HAIR, f];
 
 /** For each detail: from how far away somebody is drawn with fewer points. */
-const NEAR = [5, 8, 12, 16];
+const NEAR = [4.5, 7, 10, 13];
 /** What a body may have at the most, near and far, so that a change of clothes finds room. */
 const ROOM = { points: 7200, corners: 40500, farPoints: 2400, farCorners: 13500 };
 

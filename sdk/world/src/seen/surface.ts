@@ -60,9 +60,14 @@ void main(){
     #else
       c*=1.+(luck-.5)*.07;
     #endif
-    vC=vec4(c,color.a);
     float g=more.w*255.;
     float glow=g>127.5?(g-128.)/127.*GLOWS:g/127.;
+    // Behind a dark window somebody lights a lamp, and not everybody does.
+    if(g>127.5&&dot(c,vec3(.33))<.25){
+      glow*=step(.22,fract(luck*7.3+dot(floor(position*.9),vec3(.37,.61,.23))));
+      c=mix(c,vec3(1.,.6,.24),glow);
+    }
+    vC=vec4(c,color.a);
     vM=vec4(more.z,glow,floor(whole/256.)/16.,fract(mine.w)*1.002);
   #endif
 }`;
@@ -145,6 +150,7 @@ ${END}
 }`;
 
 const GLASS = /* glsl */ `
+uniform float uTime;
 ${LOOKED}
 void main(){
   vec3 n=normalize(vN),v=cameraPosition-vAt;
@@ -159,6 +165,12 @@ void main(){
   vec3 c=alb*(ambient(n)+uSunCol*.35*s+lamps(vAt,n,.6))*.8;
   c=mix(c,sky(r),.12+.6*f4)+uSunCol*(pow(e,180.)*1.6*s);
   float a=clamp(.3+.6*f4+pow(e,180.)+vM.y,0.,1.);
+  if(vM.y>.25&&vM.y<.45){
+    // Water that falls is strands of light, and they go down.
+    vec4 t=texture(uNoise,vec2((vIn.x+vIn.z)*.9,vIn.y*.09+uTime*.42)),q=texture(uNoise,vec2((vIn.x-vIn.z)*2.1+.3,vIn.y*.21+uTime*.8));
+    float k=smoothstep(.34,.72,t.r*.6+q.g*.4);
+    a=clamp(a*(.55+.95*k),0.,1.);alb*=.82+.4*k;
+  }
   c=mix(c,alb*2.1+.06,vM.y);
   c+=alb*vM.z;
   c=air(c,vAt);
