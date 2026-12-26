@@ -26,7 +26,7 @@ function write(what: string, all: object): void {
 
 /**
  * Who is here, by the address of the page and by the computer. The address dresses the game, to see it as others will:
- * `?theme=dark&color=FF7A59&lang=en&top=48&bottom=20&letters=1.6&calm&name=Yara`.
+ * `?theme=dark&color=FF7A59&lang=en&top=48&bottom=20&letters=1.6&calm&name=Yara&look=1.s2h7t8.D9553F.F1E7D2`.
  */
 function pageHello(): Hello {
   const q = new URLSearchParams(location.search);
@@ -47,6 +47,7 @@ function pageHello(): Hello {
 export const standIn: StandIn = (hear) => {
   const hello = pageHello();
   const { name } = hello;
+  const look = new URLSearchParams(location.search).get('look') ?? undefined;
   const store = read('');
   const bests = read<number>(' best');
   let room: ReturnType<typeof tabs> | undefined;
@@ -59,7 +60,7 @@ export const standIn: StandIn = (hear) => {
 
   type Ask = { [field: string]: unknown; id: number; what: string; board?: string; score?: number };
   const answers: { [what: string]: (m: Ask) => unknown } = {
-    player: () => ({ id: 'alone', name }),
+    player: () => ({ id: 'alone', name, look }),
     share({ card }) {
       console.info('[zwo] In the app, the person is asked whether to send this card to the chat:', card);
       return true;
@@ -80,7 +81,7 @@ export const standIn: StandIn = (hear) => {
     },
     scores: ({ board = '' }) => (board in bests ? [{ rank: 1, name, score: bests[board], me: true }] : []),
     async join() {
-      room ??= tabs(new URLSearchParams(location.search).get('room'), name, (events) => hear({ room: events }));
+      room ??= tabs(new URLSearchParams(location.search).get('room'), { name, look }, (events) => hear({ room: events }));
       await room.joined;
       return true;
     },

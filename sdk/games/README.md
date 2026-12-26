@@ -132,8 +132,11 @@ zwo.insets.top                       // where the phone and the strip of the app
 zwo.pt, zwo.lang                     // their language
 zwo.letters                          // how big they like letters: 1 to 1.6
 zwo.calm                             // they asked for less movement
-const { id, name, avatarUrl } = await zwo.player();
+const { id, name, avatarUrl, look } = await zwo.player();
 ```
+
+`look` is their character, the one that they made in Zwo and that is them in every 3D game: a short text. [`@zwosocial/world`](../world/README.md)
+draws it by itself. To draw it yourself, `readLook` of that package says what is in it. A player in a room has one too.
 
 `theme` has `main` and `onMain` (what to write on it), `pop` for the one other thing that has to be seen, `ground` and `card`
 for what is behind, `ink` and `dim` for words, and `dark`. `zwo.mix(a, b, 0.2)` gives the ones between. All of it is also in

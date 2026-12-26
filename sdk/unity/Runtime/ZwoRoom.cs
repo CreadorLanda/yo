@@ -310,6 +310,7 @@ namespace Zwo
             if (isNew) people[id] = it = new ZwoPlayer { Id = id };
             it.Name = someone.At("name") as string ?? "";
             it.Show(someone.At("avatar") as string);
+            it.Look = someone.At("look") as string ?? "";
             if (isNew)
             {
                 it.Seat = SeatOf(someone.At("seat"));
