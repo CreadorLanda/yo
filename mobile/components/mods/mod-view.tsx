@@ -11,10 +11,11 @@ import { ModPlace, useNode, usePlace, type Place } from '@/components/mods/place
 import { Avatar } from '@/components/ui/avatar';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing } from '@/constants/theme';
-import { DEPTH_MOST, wordsOf } from '@/data/mods/nodes';
+import { DEPTH_MOST, type Props } from '@/data/mods/nodes';
 import { painter, textStyle, viewStyle } from '@/data/mods/style';
 import { withAlpha } from '@/data/theme-model';
 import { useTheme } from '@/hooks/use-theme';
+import { t } from '@/i18n';
 
 /**
  * What a mod draws, with the pieces of the app and in its theme. The tree comes
@@ -29,7 +30,7 @@ export function ModView({ style, picture, fallback, ...place }: Omit<Place, 'col
   fallback?: ReactNode;
 }) {
   const { colors } = useTheme();
-  const { view, file, face, word, still, onFrame } = place;
+  const { view, file, face, word, still, inChat, hold, onFrame } = place;
   const { tree } = view;
   const roots = useSyncExternalStore(
     (changed) => tree.listen(0, changed),
@@ -37,8 +38,8 @@ export function ModView({ style, picture, fallback, ...place }: Omit<Place, 'col
     tree.roots,
   );
   const value = useMemo<Place>(
-    () => ({ view, file, face, word, still, onFrame, color: painter(colors as unknown as Record<string, string>, withAlpha) }),
-    [view, file, face, word, still, onFrame, colors],
+    () => ({ view, file, face, word, still, inChat, hold, onFrame, color: painter(colors as unknown as Record<string, string>, withAlpha) }),
+    [view, file, face, word, still, inChat, hold, onFrame, colors],
   );
   return (
     <ModPlace.Provider value={value}>
@@ -62,10 +63,11 @@ const Node = memo(function Node({ id, deep }: { id: number; deep: number }) {
     props.onPress || props.onLongPress ? (
       <Pressable
         onPress={props.onPress ? () => view.touch(id, 'onPress') : undefined}
-        onLongPress={props.onLongPress ? () => view.touch(id, 'onLongPress') : undefined}
+        onLongPress={props.onLongPress ? () => view.touch(id, 'onLongPress') : place.hold}
         style={({ pressed }) => [own, style, pressed && styles.pressed]}
         accessibilityRole="button"
-        accessibilityLabel={(props.label as string | undefined) ?? wordsOf(view.tree, id)}
+        // Without one, a screen reader reads the words inside as they are at that moment.
+        accessibilityLabel={props.label as string | undefined}
       >
         {inside()}
       </Pressable>
@@ -119,6 +121,8 @@ const Node = memo(function Node({ id, deep }: { id: number; deep: number }) {
       const face = of?.id ? place.face(of.id) : undefined;
       return <Avatar uri={face?.uri} id={face?.id ?? of?.id} username={face?.username ?? of?.name} size={(props.size as number | undefined) ?? 40} />;
     }
+    case 'Name':
+      return <Words id={id} deep={deep} />;
     case 'Progress':
       return <Progress value={props.value as number | undefined} color={color(props.color ?? 'primary')} label={props.label as string | undefined} style={style} />;
     case 'Spinner':
@@ -139,12 +143,19 @@ function Card({ children }: { children: (own: StyleProp<ViewStyle>) => ReactNode
   return children([styles.card, { backgroundColor: card, borderColor: colors.border }]);
 }
 
+/** The name of somebody of the chat as the app knows it. What the mod wrote is for whoever is not there any more. */
+function nameOf(props: Props, face: Place['face']): string {
+  const of = props.of as { id?: string; name?: string } | undefined;
+  return (of?.id ? face(of.id)?.name : undefined) || of?.name || t('mods.somebody');
+}
+
 /** A text and the ones inside it, which are one for whoever reads and for how the lines break. */
 function Words({ id, deep }: { id: number; deep: number }) {
   const node = useNode(id);
-  const { color } = usePlace();
+  const { color, face } = usePlace();
   if (!node || deep > DEPTH_MOST) return null;
   if (node.type === '#') return <>{String(node.props.text ?? '')}</>;
+  if (node.type === 'Name') return <Text style={textStyle({}, color)}>{nameOf(node.props, face)}</Text>;
   if (node.type !== 'Text') return null;
   return (
     <Text style={[textStyle(node.props, color), viewStyle(node.props.style, color)]} numberOfLines={node.props.lines as number | undefined}>
@@ -156,9 +167,10 @@ function Words({ id, deep }: { id: number; deep: number }) {
 }
 function Inner({ id, deep }: { id: number; deep: number }) {
   const node = useNode(id);
-  const { color } = usePlace();
+  const { color, face } = usePlace();
   if (!node || deep > DEPTH_MOST) return null;
   if (node.type === '#') return <>{String(node.props.text ?? '')}</>;
+  if (node.type === 'Name') return <>{nameOf(node.props, face)}</>;
   if (node.type !== 'Text') return null;
   return (
     <Text style={textStyle(node.props, color, true)}>
@@ -194,13 +206,13 @@ function List({ id, kids, style, gap, refresh, deep }: { id: number; kids: reado
 }
 
 function Picture({ id, src, fit = 'cover', label, pressed, style }: { id: number; src?: string; fit?: 'cover' | 'contain' | 'fill'; label?: string; pressed: boolean; style: ViewStyle }) {
-  const { view, file } = usePlace();
+  const { view, file, hold } = usePlace();
   const uri = src ? file(src) : undefined;
-  const it = <Image source={uri ? { uri } : null} contentFit={fit} transition={120} style={[styles.picture, style as object]} accessibilityLabel={label} accessible={!!label && !pressed} />;
-  if (!pressed) return it;
+  const it = (own: object) => <Image source={uri ? { uri } : null} contentFit={fit} transition={120} style={own} accessibilityLabel={label} accessible={!!label && !pressed} />;
+  if (!pressed) return it([styles.picture, style]);
   return (
-    <Pressable onPress={() => view.touch(id, 'onPress')} accessibilityRole="imagebutton" accessibilityLabel={label} style={({ pressed: down }) => down && styles.pressed}>
-      {it}
+    <Pressable onPress={() => view.touch(id, 'onPress')} onLongPress={hold} accessibilityRole="imagebutton" accessibilityLabel={label} style={({ pressed: down }) => [styles.picture, style, styles.cut, down && styles.pressed]}>
+      {it(StyleSheet.absoluteFill)}
     </Pressable>
   );
 }
@@ -217,7 +229,8 @@ function Progress({ value, color, label, style }: { value?: number; color?: stri
 
 const styles = StyleSheet.create({
   // Nothing of a mod is drawn outside its own place: not over the bar of a page, nor over the message above.
-  view: { alignSelf: 'stretch', overflow: 'hidden' },
+  view: { alignSelf: 'stretch', flexShrink: 1, overflow: 'hidden' },
+  cut: { overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
   card: { borderRadius: Radii.xl, borderWidth: StyleSheet.hairlineWidth, padding: Spacing.lg, gap: Spacing.sm },
   pressed: { opacity: 0.7 },

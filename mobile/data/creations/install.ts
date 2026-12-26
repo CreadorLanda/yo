@@ -7,7 +7,7 @@ import type { Consent } from '@/data/creations/asking';
 import { bringPackage, readSealed, Tampered, Unreachable } from '@/data/creations/files';
 import { tellStopped } from '@/data/creations/grants';
 import { forgetInstalled, installed, putInstalled, type Installed, type Version } from '@/data/creations/installed';
-import { emptyKept } from '@/data/creations/kept';
+import { dropKept } from '@/data/creations/kept';
 import { fitsApp, manifestName, readManifest, type Manifest } from '@/data/creations/manifest';
 import type { Creation } from '@/data/creations/model';
 import { creationKeys, offList } from '@/data/creations/off-list';
@@ -181,7 +181,7 @@ export async function uninstall(id: string): Promise<void> {
   const it = installed(id);
   if (!it) return;
   tellStopped(id);
-  await emptyKept(it.kind, id).catch(() => {});
+  await dropKept(it.kind, id).catch(() => {});
   forgetInstalled(id);
   dropShelves(id);
 }

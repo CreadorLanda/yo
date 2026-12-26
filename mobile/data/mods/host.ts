@@ -27,6 +27,8 @@ export type ModScript = {
   name: string;
   source: string;
   files: ModFiles;
+  /** Those of the manifest, whatever the person said to them. */
+  permissions: readonly string[];
   kept: Record<string, unknown>;
 };
 
@@ -110,6 +112,8 @@ export type View = {
 export type Mod = {
   readonly id: string;
   offers: () => Offers;
+  /** It said all that it offers. */
+  ready: () => boolean;
   /** Null while it goes on. */
   over: () => { why: EngineEnd; detail: string } | null;
   /** What it offers changed, or it ended. */
@@ -123,7 +127,8 @@ export type Mod = {
   receive: (message: { id: string; type: string; data: unknown; from: Person; mine: boolean; at: number }) => void;
   /** The person's words, as the mod gives them back. The same ones if it says nothing in time. */
   compose: (words: string) => Promise<string>;
-  shared: (chat: string, list: Placed[], from?: { upto: number; states: Record<string, unknown> }) => void;
+  /** `anew`: what it had was missing something, and `list` is everything since `from`. */
+  shared: (chat: string, list: Placed[], from?: { upto: number; states: Record<string, unknown> }, anew?: boolean) => void;
   sharedLost: (chat: string, k: string) => void;
   /** Hands over what only it knows, and goes on. */
   handOver: () => void;
@@ -142,6 +147,15 @@ const SENDS_WITHIN = 15_000;
 const SHARES_WITHIN = 120_000;
 const COMPOSES_WITHIN = 500;
 const SAID_MOST = 256 * 1024;
+/** An error, in letters. */
+const FAILED_MOST = 4000;
+/** One of what a chat shares goes in pieces of this, or a chat with much in it would not fit in one. */
+const PIECE = 160 * 1024;
+/** What the app itself spends on hearing a mod, in milliseconds: so many at once, and so many of each second after that. */
+const HEARS_AT_ONCE = 2500;
+const HEARS_A_SECOND = 300;
+/** Vibrating is an answer to a finger. A sound may come a while after, or needs `chat.effects`. */
+const SHAKES_WITHIN = 10_000;
 /** What it may say to the app, in letters: so much at once, and so much a second after that. */
 const TALK_AT_ONCE = 3 * 1024 * 1024;
 const TALK_A_SECOND = 1024 * 1024;
@@ -191,6 +205,9 @@ export function readEffect(name: unknown, options: unknown): Effect | null {
       return null;
   }
 }
+
+/** What an offer needs in the manifest. The others need nothing until they are used. */
+const NEEDS: Readonly<Record<string, Permission>> = { action: 'message.selected', screen: 'app.screens', transform: 'message.compose', words: 'chat.effects' };
 
 function readOffer(m: Record<string, unknown>, was: Offers): Offers {
   const id = str(m.id, 200) ?? '';
@@ -288,6 +305,16 @@ export function startMod(mod: ModScript, runtime: string, start: Start, doors: D
   const ears = new Set<() => void>();
   const tellAll = () => ears.forEach((f) => f());
 
+  /** The script was read to its end. */
+  let ready = false;
+  const whenReady = new Set<() => void>();
+  /** It was told to hand over what it has, and after that nothing else of it is heard. */
+  let leaving = false;
+  /** One touch opens one thing. */
+  let openedFor = -Infinity;
+  const without = new Set<string>();
+
+  const hearing = budget(HEARS_AT_ONCE, HEARS_A_SECOND, now);
   const talk = budget(TALK_AT_ONCE, TALK_A_SECOND, now);
   const calls = budget(150, 50, now);
   const logs = budget(300, 40, now);
@@ -320,6 +347,8 @@ export function startMod(mod: ModScript, runtime: string, start: Start, doors: D
         if (!typed && !said) throw new Refused('wrong', 'There is nothing in this message.');
         if (typed && !fits(m.data, DATA_MOST)) throw new Refused('limit', 'The data of a message is up to 16 KB.');
         if (!(await doors.may('message.send', chat))) throw new Refused('denied', 'The person does not let this mod send here.');
+        // They may have gone to another chat while they were asked.
+        if (here?.id !== chat || leaving) throw new Refused('unavailable', 'That chat is not open any more.');
         await doors.send(chat, typed ? { text: said || `${mod.name}`, type: m.type as string, data: m.data } : { text: said });
         return null;
       }
@@ -353,7 +382,7 @@ export function startMod(mod: ModScript, runtime: string, start: Start, doors: D
         return what();
       }
       default:
-        throw new Refused('unavailable', `This version of the app does not know "${String(name).slice(0, 40)}".`);
+        throw new Refused('unavailable', `This version of the app does not know "${plain(name, 40)}".`);
     }
   }
 
@@ -363,6 +392,8 @@ export function startMod(mod: ModScript, runtime: string, start: Start, doors: D
     switch (name) {
       case 'open':
         if (!recent(OPENS_WITHIN)) return log('warn', 'A mod opens something only right after the person touched something of it.');
+        if (openedFor === touchedAt) return log('warn', 'One touch opens one page or one sheet.');
+        openedFor = touchedAt;
         if (typeof b === 'number' && Number.isInteger(b)) doors.open(a === 'sheet' ? 'sheet' : 'screen', b, isRecord(c) ? plain(c.title, 40) || undefined : undefined);
         return;
       case 'close':
@@ -372,17 +403,25 @@ export function startMod(mod: ModScript, runtime: string, start: Start, doors: D
         return;
       case 'effect': {
         const effect = readEffect(a, b);
-        if (!effect) return log('warn', `There is no effect "${String(a).slice(0, 40)}" like that.`);
+        if (!effect) return log('warn', `There is no effect "${plain(a, 40)}" like that.`);
         if (!effects()) return log('warn', 'Too many effects: one every two seconds.');
-        void doors.may('chat.effects').then((yes) => (yes ? doors.effect(effect) : log('warn', 'Effects need "chat.effects" in the permissions of zwo-mod.json.')));
+        void doors.may('chat.effects').then((yes) => (yes ? !leaving && doors.effect(effect) : log('warn', 'Effects need "chat.effects" in the permissions of zwo-mod.json.')));
         return;
       }
       case 'haptic':
-        if (sounds()) doors.haptic(oneOf(a, ['light', 'firm', 'win'] as const, 'light'));
+        if (recent(SHAKES_WITHIN) && sounds()) doors.haptic(oneOf(a, ['light', 'firm', 'win'] as const, 'light'));
         return;
       case 'sound': {
         const o = isRecord(c) ? c : {};
-        if (typeof b === 'string' && (FILE.test(b) || /^kept:[a-z0-9]{1,24}$/.test(b)) && sounds()) doors.sound(a === 'stop' ? 'stop' : 'play', b, { volume: num(o.volume, 0, 1, 1), rate: num(o.rate, 0.5, 2, 1), loop: o.loop === true });
+        if (typeof b !== 'string' || !(FILE.test(b) || /^kept:[a-z0-9]{1,24}$/.test(b)) || !sounds()) return;
+        const how = { volume: num(o.volume, 0, 1, 1), rate: num(o.rate, 0.5, 2, 1), loop: o.loop === true };
+        if (a === 'stop') return doors.sound('stop', b, how);
+        if (recent(SHARES_WITHIN)) return doors.sound('play', b, how);
+        // Nobody is playing with it, so this is a sound over the chat.
+        void doors.may('chat.effects').then((yes) => {
+          if (yes && !leaving) doors.sound('play', b, how);
+          else if (!yes) log('warn', 'A sound that nobody touched anything for needs "chat.effects" in the permissions of zwo-mod.json.');
+        });
         return;
       }
       case 'insert':
@@ -427,15 +466,16 @@ export function startMod(mod: ModScript, runtime: string, start: Start, doors: D
       return view.tree.apply(ops);
     }
     for (const op of ops) view.late.push(op);
-    view.forget ??= later(() => {
+    view.forget ??= later(guarded(() => {
       view.forget = undefined;
       view.drawnAt = now();
       view.tree.apply(view.late.splice(0));
-    }, Math.max(1, wait));
+    }), Math.max(1, wait));
   }
 
   function heard(m: unknown): void {
     if (!isRecord(m)) return;
+    if (leaving && !(m.t === 'do' && m.name === 'shared.keep')) return;
     if (m.t === 'draw') return draw(m.view, m.ops);
     if (m.t === 'log') return log(oneOf(m.level, ['log', 'info', 'warn', 'error'] as const, 'log'), str(m.text, 4001) ?? '');
     if (!calls()) {
@@ -443,7 +483,19 @@ export function startMod(mod: ModScript, runtime: string, start: Start, doors: D
       return;
     }
     switch (m.t) {
+      case 'ready':
+        if (ready) return;
+        ready = true;
+        for (const f of whenReady) f();
+        whenReady.clear();
+        return tellAll();
       case 'has': {
+        const needs = typeof m.what === 'string' && Object.hasOwn(NEEDS, m.what) ? NEEDS[m.what] : null;
+        if (needs && !mod.permissions.includes(needs)) {
+          if (!without.has(needs)) log('warn', `This is left out: "${needs}" is not in the permissions of zwo-mod.json.`);
+          without.add(needs);
+          return;
+        }
         const next = readOffer(m, offers);
         if (next === offers) return;
         offers = next;
@@ -481,19 +533,34 @@ export function startMod(mod: ModScript, runtime: string, start: Start, doors: D
     waiting.clear();
     for (const view of views.values()) view.forget?.();
     // When it was not the engine that said so, it is still going.
-    if (detail === 'talk') engine.stop();
+    if (why !== 'stopped') engine?.stop();
     tellAll();
   }
+  /**
+   * Whatever goes wrong here because of something that a mod said ends the mod, and stays here: on a phone, an error
+   * that leaves this file goes through native code and closes the app.
+   */
+  const guarded =
+    <A extends unknown[]>(f: (...a: A) => void) =>
+    (...a: A): void => {
+      const from = now();
+      try {
+        f(...a);
+      } catch {
+        finish('broken', 'said');
+      }
+      if (!over && !hearing(Math.max(0, now() - from))) finish('time', 'app');
+    };
 
   // The script finds all of it there from its first line, so it goes with the runtime and not after it.
   const begins = JSON.stringify({ ...start, mod: { id: mod.id, release: mod.release }, files: mod.files, kept: mod.kept });
-  const engine = doors.start(
+  let engine: Engine | undefined;
+  engine = doors.start(
     { runtime: `globalThis.__start = ${begins};\n${runtime}`, name: 'main.js', source: mod.source },
     {
-      say(raw) {
+      say: guarded((raw) => {
         if (over) return;
-        if (raw.length > SAID_MOST) return log('error', 'This was too much for one turn: up to 256 KB can be said at a time.');
-        if (!talk(raw.length)) return finish('time', 'talk');
+        if (raw.length > SAID_MOST || !talk(raw.length)) return finish('time', 'talk');
         let all: unknown;
         try {
           all = JSON.parse(raw);
@@ -501,13 +568,17 @@ export function startMod(mod: ModScript, runtime: string, start: Start, doors: D
           return;
         }
         for (const m of Array.isArray(all) ? all.slice(0, 2000) : [all]) heard(m);
-      },
-      failed: (what) => log('error', what),
+      }),
+      failed: guarded((what) => {
+        if (over || leaving) return;
+        if (!talk(Math.min(what.length, FAILED_MOST) + 200)) return finish('time', 'talk');
+        log('error', what.slice(0, FAILED_MOST));
+      }),
       ended: finish,
     },
   );
   const tell = (m: object) => {
-    if (!over) engine.tell(JSON.stringify(m));
+    if (!over) engine?.tell(JSON.stringify(m));
   };
   /** The person touched something of this mod. */
   const touch = () => void (touchedAt = now());
@@ -539,21 +610,43 @@ export function startMod(mod: ModScript, runtime: string, start: Start, doors: D
       tell({ t: 'event', name: 'action', data: { id, chat: here, message } });
     },
     receive: ({ type, ...message }) => tell({ t: 'event', name: 'receive', data: { type, message } }),
+    ready: () => ready,
     compose(said) {
-      if (over || !offers.transforms) return Promise.resolve(said);
+      if (over || (ready && !offers.transforms)) return Promise.resolve(said);
       const id = ++composing;
       return new Promise((done) => {
         const end = (got: string | null) => {
           forget();
           waiting.delete(id);
+          whenReady.delete(ask);
           done(got === null ? said : got.slice(0, 20_000));
         };
+        const ask = () => (offers.transforms ? tell({ t: 'event', name: 'compose', data: { id, chat: here, text: said } }) : end(null));
         const forget = later(() => end(null), COMPOSES_WITHIN);
         waiting.set(id, end);
-        tell({ t: 'event', name: 'compose', data: { id, chat: here, text: said } });
+        // One that was just started has not said yet what it does.
+        if (ready) ask();
+        else whenReady.add(ask);
       });
     },
-    shared: (chat, all, from) => tell({ t: 'shared', chat, list: all, from }),
+    shared(chat, all, from, anew) {
+      let piece: Placed[] = [];
+      let size = 0;
+      let first = true;
+      const send = () => {
+        tell({ t: 'shared', chat, list: piece, ...(first && from ? { from, anew } : {}) });
+        first = false;
+        piece = [];
+        size = 0;
+      };
+      for (const it of all) {
+        const much = JSON.stringify(it).length;
+        if (piece.length && size + much > PIECE) send();
+        piece.push(it);
+        size += much;
+      }
+      if (piece.length || first) send();
+    },
     sharedLost: (chat, k) => tell({ t: 'shared.lost', chat, k }),
     handOver: () => tell({ t: 'rest' }),
     open(what) {
@@ -573,7 +666,7 @@ export function startMod(mod: ModScript, runtime: string, start: Start, doors: D
           tell({ t: 'touch', view: id, node, on, value });
         },
         canvas: (node, width, height) => tell({ t: 'canvas', node, width, height }),
-        frame: (node, time) => (over ? Promise.resolve(new ArrayBuffer(0)) : engine.frame(node, time)),
+        frame: (node, time) => (over || !engine ? Promise.resolve(new ArrayBuffer(0)) : engine.frame(node, time)),
         close() {
           view.forget?.();
           if (!views.delete(id)) return;
@@ -583,13 +676,14 @@ export function startMod(mod: ModScript, runtime: string, start: Start, doors: D
     },
     views: () => views.size,
     word: (id) => dictionary.get(id),
-    held: () => engine.held(),
-    busy: () => engine.busy(),
+    held: () => engine?.held() ?? 0,
+    busy: () => engine?.busy() ?? 0,
     stop() {
-      if (over) return;
+      if (over || leaving) return;
       tell({ t: 'rest' });
+      leaving = true;
       // After what it was told last, so that it can hand over what is only there.
-      later(() => engine.stop(), 50);
+      later(() => engine?.stop(), 50);
     },
   };
 }

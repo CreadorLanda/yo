@@ -50,7 +50,7 @@ function Drawn({ what, style, coming, picture }: { what: What; style?: object; c
       file={address}
       face={(id) => {
         const p = place.people.find((x) => x.id === id);
-        return p ? { id: p.id, uri: p.avatar, username: p.name } : undefined;
+        return p ? { id: p.id, uri: p.avatar, username: p.name, name: p.name } : undefined;
       }}
       word={mod.word}
       still={false}

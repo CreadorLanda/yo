@@ -93,7 +93,7 @@ export const group: MakeGroup = async (entry, people = ['Yara', 'Kiala', 'Nzinga
       let it = pages.get(key);
       if (!it) {
         const view = open();
-        const page = pageOf(view, logs);
+        const page = pageOf(view, logs, (id) => known.find((p) => p.id === id)?.name);
         pages.set(key, (it = { view, page: { ...page, close: () => (page.close(), void pages.delete(key)) } }));
       }
       return it.page;
@@ -117,7 +117,7 @@ export const group: MakeGroup = async (entry, people = ['Yara', 'Kiala', 'Nzinga
     const seen = may('chat.context') ? known : known.filter((p) => p === me);
     const chat = { id: 'chat', kind: people.length > 2 ? ('group' as const) : ('direct' as const), name: may('chat.context') ? 'Chat' : null, members: seen.map((p) => ({ ...p, isMe: p === me })), canSend: true };
     const mod = startMod(
-      { id: 'test.mod', release: '1.0.0', name: project.name, source, files: project.files, kept: { ...kept } },
+      { id: 'test.mod', release: '1.0.0', name: project.name, source, files: project.files, permissions: project.permissions, kept: { ...kept } },
       RUNTIME,
       { me: { ...me, name: may('profile.basic') ? me.name : '', isMe: true }, look: { dark: options.dark ?? false, colors: COLORS, lang: options.lang ?? 'en', calm: false, letters: 1 }, grants: project.permissions.filter(may), chat },
       {
@@ -170,7 +170,8 @@ export const group: MakeGroup = async (entry, people = ['Yara', 'Kiala', 'Nzinga
     /** A message of the mod, as this phone has it. */
     const seenHere = (m: Sent) => {
       const from = known.find((p) => p.name === m.from) ?? me;
-      return { ...markOf(m), type: m.type ?? '', data: m.data ?? null, from: { ...from, isMe: from === me }, mine: from === me };
+      const name = may(from === me ? 'profile.basic' : 'chat.context') ? from.name : '';
+      return { ...markOf(m), type: m.type ?? '', data: m.data ?? null, from: { id: from.id, name, isMe: from === me }, mine: from === me };
     };
     const phone: Phone = {
       name: me.name,
@@ -257,10 +258,10 @@ const nodesOf = ({ tree }: Pick<View, 'tree'>, ids: readonly number[] = tree.roo
     return node ? [node, ...nodesOf({ tree }, node.kids)] : [];
   });
 
-function pageOf(view: View, logs: string[]): Page {
+function pageOf(view: View, logs: string[], nameOf: (id: string) => string | undefined): Page {
   const { tree } = view;
   const all = () => nodesOf(view);
-  const says = (n: ModNode): string => (n.type === 'Text' || n.type === '#' ? wordsOf(tree, n.id) : [n.props.label, n.type === 'Input' ? (n.props.placeholder ?? '') : wordsOf(tree, n.id)].filter(Boolean).join(' '));
+  const says = (n: ModNode): string => (n.type === 'Text' || n.type === '#' || n.type === 'Name' ? wordsOf(tree, n.id, nameOf) : [n.props.label, n.type === 'Input' ? (n.props.placeholder ?? '') : wordsOf(tree, n.id, nameOf)].filter(Boolean).join(' '));
   const short = (ids: readonly number[]): string =>
     ids
       .map((id) => {

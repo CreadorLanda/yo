@@ -1,5 +1,5 @@
 import { chat, messages } from '@zwosocial/mod/chat';
-import { Animated, effects, haptic, Icon, Row, Text } from '@zwosocial/mod/ui';
+import { Animated, effects, haptic, Icon, Name, Row, t, Text } from '@zwosocial/mod/ui';
 
 /** What goes in the message, sealed with it. Change it here and TypeScript shows where else. */
 type Shake = { how: 'soft' | 'hard' };
@@ -11,7 +11,10 @@ messages.defineType<Shake>('shake', {
       <Animated from={{ rotate: -14 }} to={{ rotate: 14 }} how={data.how === 'hard' ? 90 : 220} loop>
         <Icon name="notifications" size={30} color="primary" />
       </Animated>
-      <Text weight="bold">{mine ? 'Abanaste a conversa' : `${from.name} abanou a conversa`}</Text>
+      {/* <Name> is written by the app: this mod never learns what anybody is called. */}
+      <Text weight="bold">
+        {mine ? t({ pt: 'Abanaste a conversa', en: 'You shook the chat' }) : <><Name of={from} /> {t({ pt: 'abanou a conversa', en: 'shook the chat' })}</>}
+      </Text>
     </Row>
   ),
   // What everybody else reads, and what the notification says.

@@ -17,6 +17,8 @@ export const app: App = (globalThis as unknown as { __app: App }).__app;
 delete (globalThis as { __app?: App }).__app;
 
 export type ToApp =
+  /** The script was read to its end, and what it offers was said before this. */
+  | { t: 'ready' }
   | { t: 'has'; what: string; id: string; info: object | null }
   | { t: 'draw'; view: number; ops: unknown[][] }
   | { t: 'broken'; view: number; message: string }
@@ -36,12 +38,33 @@ export function say(m: ToApp): void {
 const closing: (() => void)[] = [];
 export const atTheEnd = (f: () => void): void => void closing.push(f);
 
+/** The app hears up to 256 KB at a time, so a page with a lot in it goes in more than one piece. */
+const PIECE = 160 * 1024;
 export function endTurn(): boolean {
   for (const f of closing) f();
   if (!batch.length) return false;
   const all = batch;
   batch = [];
-  app.say(JSON.stringify(all));
+  let piece: string[] = [];
+  let size = 0;
+  const send = () => {
+    if (piece.length) app.say(`[${piece.join(',')}]`);
+    piece = [];
+    size = 0;
+  };
+  const put = (m: ToApp) => {
+    const text = JSON.stringify(m);
+    if (text.length > PIECE && m.t === 'draw' && m.ops.length > 1) {
+      const half = m.ops.length >> 1;
+      put({ ...m, ops: m.ops.slice(0, half) });
+      return put({ ...m, ops: m.ops.slice(half) });
+    }
+    if (size + text.length > PIECE) send();
+    piece.push(text);
+    size += text.length;
+  };
+  all.forEach(put);
+  send();
   return true;
 }
 

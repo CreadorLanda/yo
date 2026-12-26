@@ -32,8 +32,9 @@ const did: [string, ...unknown[]][] = [];
 const note = (what: string) => (...all: unknown[]) => void did.push([what, ...all]);
 mock.module('../data/mods/phone', () => ({
   toast: note('toast'), confirm: async () => true, haptic: note('haptic'), sound: note('sound'), quiet: note('quiet'), openPage: note('openPage'),
-  photo: async () => null, record: async () => null, place: async () => null,
+  photo: async () => null, record: async () => null, place: async () => null, net: async () => ({ status: 200, headers: {}, text: '' }),
 }));
+mock.module('../data/creations/runs', () => ({ modWoke: () => {}, modRests: () => {} }));
 let user: { id: string } | null = { id: ME };
 mock.module('../data/auth-store', () => ({ getCurrentUser: () => user, useCurrentUser: () => user }));
 mock.module('../data/profile-store', () => ({ getProfile: () => ({ name: 'Yara Neto' }), useProfile: () => ({ name: 'Yara Neto' }) }));
@@ -44,7 +45,7 @@ mock.module('expo-crypto', () => ({ getRandomValues: (b: Uint8Array) => crypto.g
 
 const sources = new Map<string, string>();
 mock.module('../data/mods/package', () => ({
-  loadMod: async (it: Installed) => ({ id: it.id, release: it.release, name: it.name, source: sources.get(it.hash) ?? '', files: {}, address: (f: string) => `file:///${it.id}/${f}` }),
+  loadMod: async (it: Installed) => ({ id: it.id, release: it.release, name: it.name, source: sources.get(it.hash) ?? '', files: {}, permissions: it.permissions, address: (f: string) => `file:///${it.id}/${f}` }),
   forgetLoaded: () => {},
 }));
 
@@ -62,12 +63,18 @@ mock.module('../data/db/creations', () => ({
 }));
 const kept = new Map<string, string>();
 const states = new Map<string, { upto: number; json: string }>();
+const shared = new Map<number, { seq: number; id: string; json: string }>();
 mock.module('../data/db/mods', () => ({
   listKept: async (_a: string, id: string) => Object.fromEntries([...kept].filter(([k]) => k.startsWith(`${id} `)).map(([k, v]) => [k.slice(id.length + 1), v])),
   saveKept: async (_a: string, id: string, key: string, json: string | null) => void (json === null ? kept.delete(`${id} ${key}`) : kept.set(`${id} ${key}`, json)),
-  dropKept: async () => kept.clear(),
-  listShared: async () => [],
-  saveShared: async () => {},
+  dropKept: async (_a: string, id: string) => void [...kept.keys()].forEach((k) => k.startsWith(`${id} `) && kept.delete(k)),
+  dropMod: async (_a: string, id: string) => {
+    for (const k of [...kept.keys()]) if (k.startsWith(`${id} `)) kept.delete(k);
+    for (const k of [...states.keys()]) if (k.endsWith(` ${id}`)) states.delete(k);
+    for (const [seq, r] of shared) if (r.id === id) shared.delete(seq);
+  },
+  listShared: async () => [...shared.values()],
+  saveShared: async (_a: string, _c: string, list: { seq: number; id: string; json: string }[]) => void list.forEach((r) => shared.set(r.seq, r)),
   readState: async (_a: string, c: string, id: string) => states.get(`${c} ${id}`) ?? null,
   saveState: async (_a: string, c: string, id: string, upto: number, json: string) => void states.set(`${c} ${id}`, { upto, json }),
   wipeMods: async () => {},
@@ -97,9 +104,11 @@ mock.module('../data/message-map', () => ({ decryptMessageContent: async (m: { c
 /** The person, who answers whatever is asked. */
 let questions: string[] = [];
 let answer = true;
+let thinks = 0;
 mock.module('../data/creations/asking', () => ({
   asked: async (q: { permission: string; chatName?: string }) => {
     questions.push(`${q.permission} ${q.chatName ?? ''}`.trim());
+    await wait(thinks);
     return answer;
   },
   resetQuestions: () => {},
@@ -144,6 +153,7 @@ beforeEach(async () => {
   rows.notes.clear();
   kept.clear();
   states.clear();
+  shared.clear();
   entries = [];
   down = false;
   [did, sent, effects, logs].forEach((l) => (l.length = 0));
@@ -397,5 +407,183 @@ describe('starting and stopping', () => {
     await crew.runCommand('ao.neto.other', 'n', '', {});
     await wait(40);
     expect(logs).toEqual(['1', '2', '3', '1']);
+  });
+});
+
+describe('what the reviews of the mods found', () => {
+  const raw = (o: unknown, by = KIALA) => put(by, `soc1.${btoa(encodeURIComponent(JSON.stringify(o)))}`);
+  const vote = (what: string, k: string, by = KIALA) => raw({ m: 'ao.neto.votes', n: 'votes', a: 'vote', x: [what], k }, by);
+  const arrives = (it: (typeof entries)[number]) => crew.hearShared(CHAT, it);
+  const yes = (id: string, permission: 'message.send' | 'chat.context' = 'message.send') => setChatGrant(id, CHAT, permission, true);
+
+  test('nobody writes how things are for a phone that knows', async () => {
+    putMod('ao.neto.votes', VOTES, ['message.send']);
+    vote('funge', 'k1');
+    enter();
+    yes('ao.neto.votes');
+    await crew.wake('ao.neto.votes');
+    await wait(40);
+    arrives(raw({ m: 'ao.neto.votes', u: 1, s: { votes: { by: {}, n: 900 } } }));
+    await wait(30);
+    await say();
+    expect(said().n).toBe(1);
+  });
+
+  test('somebody who came later asks, and has the same as everybody after the answer, whatever happens in between', async () => {
+    putMod('ao.neto.votes', VOTES, ['message.send']);
+    put(KIALA, 'soc1g.from-before');
+    put(KIALA, 'soc1g.from-before');
+    vote('funge', 'k3');
+    enter();
+    await crew.wake('ao.neto.votes');
+    await wait(40);
+    // It was not asked of the person: the question says nothing for them.
+    expect(questions).toEqual([]);
+    expect(JSON.parse(open(entries[3].body))).toEqual({ m: 'ao.neto.votes', ask: true });
+    // Somebody acts before the answer, which tells of a moment before that.
+    arrives(vote('calulu', 'k5'));
+    await wait(20);
+    arrives(raw({ m: 'ao.neto.votes', u: 3, s: { votes: { by: { x: 'muamba' }, n: 3 } } }));
+    await wait(30);
+    // A second one lies, and comes too late.
+    arrives(raw({ m: 'ao.neto.votes', u: 3, s: { votes: { by: {}, n: 900 } } }));
+    await wait(30);
+    await say();
+    expect(said()).toEqual({ by: { x: 'muamba', [personIn('ao.neto.votes', KIALA)]: 'calulu' }, n: 4 });
+    // And it is so the next time too.
+    stop();
+    await wait(80);
+    stop = crew.startMods();
+    enter();
+    await say();
+    expect(said().n).toBe(4);
+  }, 10_000);
+
+  test('what is missing something is not kept as if it were the whole', async () => {
+    putMod('ao.neto.votes', VOTES, ['message.send']);
+    put(KIALA, 'soc1g.from-before');
+    vote('funge', 'k2');
+    enter();
+    await crew.wake('ao.neto.votes');
+    await wait(40);
+    stop();
+    await wait(100);
+    expect(states.size).toBe(0);
+  });
+
+  test('a question that came while the mod rested is answered when it wakes', async () => {
+    putMod('ao.neto.votes', VOTES, ['message.send']);
+    vote('funge', 'k1');
+    raw({ m: 'ao.neto.votes', ask: true });
+    enter();
+    yes('ao.neto.votes');
+    const luck = Math.random;
+    Math.random = () => 0;
+    await crew.wake('ao.neto.votes');
+    await wait(1000);
+    Math.random = luck;
+    expect(JSON.parse(open(entries.at(-1)!.body))).toMatchObject({ m: 'ao.neto.votes', u: 1 });
+  });
+
+  test('a command finds what the chat shares, also right after a rest and with no network', async () => {
+    putMod('ao.neto.votes', VOTES, ['message.send']);
+    vote('funge', 'k1');
+    enter();
+    await say();
+    await wait(40);
+    stop();
+    await wait(80);
+    logs.length = 0;
+    stop = crew.startMods();
+    enter();
+    await crew.runCommand('ao.neto.votes', 'say', '', {});
+    await wait(10);
+    expect(said().n).toBe(1);
+  });
+
+  test('the first words after a rest go through the mod too', async () => {
+    putMod('ao.neto.up', `import { chat } from '@zwosocial/mod/chat'; chat.composer.transform((t) => t.toUpperCase());`, ['message.compose'], { grants: { 'message.compose': { yes: true, at: 1 } } });
+    await wait(1700);
+    stop();
+    await wait(80);
+    stop = crew.startMods();
+    enter();
+    expect(await crew.composed('olá')).toBe('OLÁ');
+  }, 10_000);
+
+  test('names are only for whom the person let know them', async () => {
+    const TELLS = `import { chat, messages } from '@zwosocial/mod/chat'; messages.defineType('t', { render: () => null, onReceive: (m) => console.log(JSON.stringify(m.from)) }); chat.actions.add({ id: 'a', label: 'a', onPress: ({ message }) => console.log(JSON.stringify(message)) });`;
+    putMod('ao.neto.tells', TELLS, ['chat.context', 'profile.basic', 'message.selected']);
+    await wait(1700);
+    enter();
+    const ref = { id: 'ao.neto.tells', v: '1.0.0', n: 'x', t: 't', d: null, k: 'abcdefghijklmnop' };
+    crew.heardMessage({ text: 'a', senderId: KIALA, senderName: 'Kiala dos Santos', at: 1, mine: false, mod: ref });
+    crew.heardMessage({ text: 'a', senderId: ME, senderName: 'Yara Neto', at: 1, mine: true, mod: ref });
+    await wait(30);
+    expect(logs.join()).not.toMatch(/Kiala|Yara/);
+    yes('ao.neto.tells', 'chat.context');
+    crew.heardMessage({ text: 'a', senderId: KIALA, senderName: 'Kiala dos Santos', at: 1, mine: false, mod: ref });
+    await wait(30);
+    expect(logs.at(-1)).toContain('Kiala dos Santos');
+  }, 10_000);
+
+  test('a message that was chosen goes only to a mod that asked for it', async () => {
+    const TAKES = `import { chat } from '@zwosocial/mod/chat'; chat.actions.add({ id: 'a', label: 'a', onPress: ({ message }) => console.log('got ' + message.text) });`;
+    putMod('ao.neto.takes', TAKES, []);
+    putMod('ao.neto.asks', `${TAKES} `, ['message.selected']);
+    await wait(1700);
+    enter();
+    expect(crew.modOffering('ao.neto.takes')?.offers.actions).toEqual([]);
+    for (const id of ['ao.neto.takes', 'ao.neto.asks']) await crew.runAction(id, 'a', { id: 'm', text: 'segredo', senderId: KIALA, senderName: 'Kiala', at: 1, mine: false });
+    await wait(30);
+    expect(logs.filter((l) => l.includes('segredo'))).toHaveLength(1);
+  }, 10_000);
+
+  test('what was allowed in one chat is not sent to the next one', async () => {
+    putMod('ao.neto.dice', DICE, ['message.send']);
+    enter();
+    thinks = 40;
+    await crew.runCommand('ao.neto.dice', 'dice', '', {});
+    await wait(15);
+    expect(questions).toEqual(['message.send Kiala']);
+    enter({ id: '88888888-8888-4888-8888-888888888888', name: 'Trabalho' });
+    await wait(80);
+    thinks = 0;
+    expect(sent).toEqual([]);
+  });
+
+  test('a mod keeps up to 1 MB, whatever its own side says', async () => {
+    putMod('ao.neto.fat', `const real = JSON.stringify; let n = 0; const all = '['+ Array.from({ length: 12 }, () => real({ t: 'do', name: 'keep', args: ['k' + n++, 'x'.repeat(120000)] })).join('],[').replaceAll('],[', ',') + ']'; JSON.stringify = (v) => (v && v.t === 'log' ? all.slice(1, -1) : real(v)); setTimeout(() => console.log(1), 5); setTimeout(() => console.log(1), 60);`, ['storage.local']);
+    enter();
+    await crew.wake('ao.neto.fat');
+    await wait(300);
+    expect([...kept.values()].reduce((n, v) => n + v.length, 0)).toBeLessThanOrEqual(1 << 20);
+  });
+
+  test('nothing of it comes back after it was taken away', async () => {
+    const { keepsFor: _k, dropKept } = await import('../data/creations/kept');
+    putMod('ao.neto.keeps', `import { storage } from '@zwosocial/mod/storage'; import { chat } from '@zwosocial/mod/chat'; const votes = chat.shared('votes', { start: { n: 0 }, do: { vote(s) { s.n++; } } }); chat.commands.register('go', () => votes.vote()); setInterval(() => storage.set('n', Math.random()), 2);`, ['storage.local', 'message.send']);
+    enter();
+    yes('ao.neto.keeps');
+    await crew.runCommand('ao.neto.keeps', 'go', '', {});
+    await wait(60);
+    expect(kept.size).toBe(1);
+    await dropKept('mod', 'ao.neto.keeps');
+    store.forgetInstalled('ao.neto.keeps');
+    await wait(150);
+    expect([kept.size, states.size]).toEqual([0, 0]);
+  });
+
+  test('one that brings the app down is not started again by itself', async () => {
+    rows.notes.set('mod-tries:ao.neto.dice', JSON.stringify({ hash: `ao.neto.dice-${DICE.length}`.padEnd(64, '0'), times: 2 }));
+    stop();
+    await (await import('../data/creations/notes')).loadNotes();
+    putMod('ao.neto.dice', DICE, ['message.send']);
+    stop = crew.startMods();
+    await wait(100);
+    expect(engines).toBe(0);
+    // The person may still open it.
+    enter();
+    expect(await crew.wake('ao.neto.dice')).not.toBeNull();
   });
 });

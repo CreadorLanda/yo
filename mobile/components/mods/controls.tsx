@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Switch, View, type LayoutChangeEvent, type ViewStyle } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { runOnJS } from 'react-native-reanimated';
@@ -54,17 +54,32 @@ export function ModButton({ id, props, style }: Piece) {
 const KEYBOARDS = { text: 'default', number: 'number-pad', decimal: 'decimal-pad', phone: 'phone-pad', email: 'email-address' } as const;
 
 export function ModInput({ id, props, style }: Piece) {
-  const { view } = usePlace();
+  const { view, inChat, still } = usePlace();
   const held = props.value as string | undefined;
   const [own, setOwn] = useState(() => held ?? (props.start as string | undefined) ?? '');
   // The words go to the script and come back a moment later. What is shown meanwhile is what was
   // written, or a quick hand would lose letters; when the script answers something else, that wins.
-  const sent = useRef(held);
+  const [sent, setSent] = useState<readonly string[]>([]);
   const [was, setWas] = useState(held);
   if (held !== was) {
     setWas(held);
-    if (held !== undefined && held !== sent.current) setOwn(held);
+    // An echo of something written a moment ago, and what was written after it is still on its way back.
+    const at = held === undefined ? -1 : sent.lastIndexOf(held);
+    if (at >= 0) setSent(sent.slice(at + 1));
+    else if (held !== undefined) {
+      setSent([]);
+      setOwn(held);
+    }
   }
+  // One that the script did not take, and said nothing about, goes back to what the script holds.
+  useEffect(() => {
+    if (held === undefined || own === held) return;
+    const timer = setTimeout(() => {
+      setSent([]);
+      setOwn(held);
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [own, held]);
   const lines = (props.lines as number | undefined) ?? 1;
   const kind = (props.kind as keyof typeof KEYBOARDS | undefined) ?? 'text';
   return (
@@ -74,7 +89,7 @@ export function ModInput({ id, props, style }: Piece) {
         error={props.error as string | undefined}
         value={own}
         onChangeText={(t) => {
-          sent.current = t;
+          if (held !== undefined) setSent((all) => [...all.slice(-200), t]);
           setOwn(t);
           view.touch(id, 'onChange', t);
         }}
@@ -85,7 +100,8 @@ export function ModInput({ id, props, style }: Piece) {
         multiline={lines > 1}
         numberOfLines={lines > 1 ? lines : undefined}
         maxLength={props.max as number | undefined}
-        autoFocus={props.autoFocus === true}
+        // Never in a message: whoever is writing in the chat would go on writing in the mod.
+        autoFocus={props.autoFocus === true && !inChat && !still}
         keyboardType={KEYBOARDS[kind]}
         autoCapitalize={kind === 'email' ? 'none' : undefined}
         returnKeyType={props.onSubmit ? 'done' : undefined}
@@ -166,19 +182,28 @@ export function ModSlider({ id, props, style }: Piece) {
     view.touch(id, 'onChange', v);
     view.touch(id, 'onEnd', v);
   };
+  // It only moves once the finger goes sideways, or is lifted where it was put: going up or down over it is scrolling.
   const pan = Gesture.Pan()
     .enabled(!off)
-    .minDistance(0)
-    .activeOffsetX([-2, 2])
-    .failOffsetY([-12, 12])
-    .onBegin((e) => runOnJS(move)(e.x))
+    .activeOffsetX([-3, 3])
+    .failOffsetY([-8, 8])
+    .onStart((e) => runOnJS(move)(e.x))
     .onUpdate((e) => runOnJS(move)(e.x))
-    .onFinalize(() => runOnJS(end)());
+    .onEnd(() => runOnJS(end)());
+  const tap = Gesture.Tap()
+    .enabled(!off)
+    .maxDistance(6)
+    .onEnd((e, done) => {
+      if (!done) return;
+      runOnJS(move)(e.x);
+      runOnJS(end)();
+    });
+  const slides = Gesture.Exclusive(pan, tap);
   const share = (value - least) / (most - least);
   return (
     <View style={[styles.field, style]}>
       {props.label ? <Text style={[Typography.label, { color: colors.textSecondary }]}>{String(props.label)}</Text> : null}
-      <GestureDetector gesture={pan}>
+      <GestureDetector gesture={slides}>
         <View
           style={[styles.slider, off && styles.off]}
           onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}

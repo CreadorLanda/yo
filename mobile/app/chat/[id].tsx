@@ -164,6 +164,7 @@ import { CommandPopover } from '@/components/bots/command-popover';
 import { CommandSheet } from '@/components/bots/command-sheet';
 import { ModEffects } from '@/components/mods/effects';
 import { glyph } from '@/components/mods/glyph';
+import { ModsInChat, useDrawnByMod } from '@/components/mods/in-chat';
 import { ModMessage } from '@/components/mods/mod-message';
 import { useChatMods } from '@/components/mods/use-chat-mods';
 import { InteractiveMessage, type InteractMember, type InteractValues } from '@/components/bots/interactive-message';
@@ -325,7 +326,7 @@ import { SheetModal } from '@/components/ui/sheet';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { VerificationBadge, badgeKind } from '@/components/ui/verification-badge';
 import { handleNoContactEvent, useNoContact } from '@/data/no-contact';
-import { hearShared, syncShared, useModDraws } from '@/data/mods/crew';
+import { hearShared, syncShared } from '@/data/mods/crew';
 import { setInSight } from '@/data/mods/in-sight';
 import type { ModRef } from '@/data/mods/message';
 import { getLocale, t } from '@/i18n';
@@ -1304,7 +1305,7 @@ useEffect(() => {
             mapped = { ...mapApiMessage({ ...dto, content: plain }, meId), mentions: mentionsIn(textOfBody(plain)) };
           }
           saveCachedMessages(id, [{ dto: { ...dto, content: plain }, body: plain }]).catch(() => {});
-          setMessages((prev) => prev.map((m) => (m.id === mapped.id ? { ...m, ...mapped } : m)));
+          setMessages((prev) => prev.map((m) => (m.id === mapped.id ? { ...m, ...mapped, mod: mapped.mod } : m)));
         })();
         return;
       }
@@ -1712,8 +1713,9 @@ useEffect(() => {
     return [...me, { id: peer, name: chat?.name ?? apiChatInfo.peer_username ?? '', username: apiChatInfo.peer_username, avatar: apiChatInfo.avatar_url }];
   }, [currentUser, isGroup, group?.members, apiChatInfo?.peer_user_id, apiChatInfo?.peer_username, apiChatInfo?.peer_is_bot, apiChatInfo?.avatar_url, chat?.name]);
   // Not in a locked chat: a mod would know who is in it.
+  const modsMay = !!id && !!meId && !isPending && !isBlocked && !chatPrefs.locked;
   const mods = useChatMods({
-    on: !!id && !!meId && !isPending && !isBlocked && !chatPrefs.locked,
+    on: modsMay,
     chat: id ? { id, kind: isGroup ? 'group' : 'direct', name: chat?.name ?? '', canSend: canCompose && isMessageTypeAllowed('text') } : null,
     people: chatPeople,
     send: (text, mod) => sendBody(text, { mod }),
@@ -3980,6 +3982,7 @@ useEffect(() => {
   const composeOpened = useOpenedOnce(composeKind != null);
 
   return (
+    <ModsInChat.Provider value={modsMay}>
     <SafeAreaView
       style={[styles.safe, { backgroundColor: colors.background }]}
       // The composer makes its own room at the bottom, over the wallpaper.
@@ -4995,6 +4998,7 @@ useEffect(() => {
       />
       <ModEffects effect={mods.effect?.it ?? null} playKey={mods.effect?.key ?? 0} by={mods.effect?.by} onDone={mods.endEffect} />
     </SafeAreaView>
+    </ModsInChat.Provider>
   );
 }
 
@@ -5617,7 +5621,7 @@ function useBubbleBox(msg: GroupedMessage, query: string, reacted: boolean) {
   const { colors, chat, layout, metrics } = useTheme();
   const mine = msg.fromMe;
   // A mod draws in the colours of the theme, and the ones of your own bubble would swallow them.
-  const drawn = useModDraws(msg.mod);
+  const drawn = useDrawnByMod(msg.mod);
   const kind = bubbleKind(msg, query);
   const tight = kind.picture || kind.game;
   const picture = usePictureBox(msg.media);
@@ -5694,7 +5698,7 @@ function BubbleBody({
   interactMembers?: InteractMember[];
 }) {
   const { colors, chat, metrics, layout, isDark } = useTheme();
-  const drawn = useModDraws(msg.mod);
+  const drawn = useDrawnByMod(msg.mod);
   /** It has the colours of your own bubbles. */
   const own = mine && !drawn;
   const ink = bubbleInk(colors, chat, own);
@@ -5934,9 +5938,18 @@ function BubbleBody({
           // As near to the edge of the bubble as a photo is.
           edge={{ side: metrics.bubblePaddingH - PICTURE_FRAME, top: hasHead ? 0 : metrics.bubblePaddingV - PICTURE_FRAME }}
           words={
-            <Text style={[styles.bubbleText, { color: ink.text, fontSize: metrics.fontSize, lineHeight: metrics.lineHeight, letterSpacing: metrics.letterSpacing }]}>{msg.text}</Text>
+            <HighlightedText
+              text={msg.text}
+              query={query}
+              highlight={colors.warning}
+              mentionColor={ink.accent}
+              underline={layout.linkUnderline}
+              style={[styles.bubbleText, { color: ink.text, fontSize: metrics.fontSize, lineHeight: metrics.lineHeight, letterSpacing: metrics.letterSpacing }]}
+              onLinkPress={onLinkPress}
+            />
           }
           meta={<MessageMeta msg={msg} plain={drawn} onRetry={retry} />}
+          onHold={onLongPressMedia}
         />
       ) : hasText ? (
         <View style={[kind.picture && styles.captionWrap, msg.sealed && styles.sealedRow]}>

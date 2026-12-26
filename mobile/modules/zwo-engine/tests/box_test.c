@@ -76,6 +76,7 @@ static void *all(void *_) {
   try("module", "import fs from 'fs'", 500, BOX_THREW, "there is no module \"fs\"");
   try("eval", HI "globalThis.onHear = () => { try { (0, eval)('1') } catch (e) { hi(e.message) } }", 500, BOX_FINE, "eval is not supported");
   try("function", HI "globalThis.onHear = () => { try { new Function('')() } catch (e) { hi(e.message) } }", 500, BOX_FINE, "eval is not supported");
+  try("first line", HI "try { (() => {}).constructor('hi(1)')() } catch (e) { hi(e.message) }", 500, BOX_FINE, "eval is not supported");
   try("loop", "for (;;);", 100, BOX_STOPPED, NULL);
   try("promises", "const f = () => Promise.resolve().then(f); await f()", 100, STOPPED_OR_FULL, NULL);
   try("regexp", "/^(a+)+$/.test('a'.repeat(40) + 'b')", 100, BOX_STOPPED, NULL);
