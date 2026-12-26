@@ -106,7 +106,7 @@ export const PLAY: Piece[] = [
     cushion(c, (r, n) => outline(r + 1.65, r, 0.42, n), 0.85, 0.42, c.n(44, 20));
     c.box([5, 0.42, 1.7], [0, 0.21, 0], { round: 0.1 });
   }),
-  piece('play', 'pad.cloud', ['Nuvem', 'Cloud'], 'nuvem céu fofo plataforma cloud sky soft', [3.4, 1.05, 2.4], {}, (c) => {
+  piece('play', 'pad.cloud', ['Nuvem', 'Cloud'], 'nuvem céu fofo plataforma cloud sky soft', [3.5, 1.05, 2.2], {}, (c) => {
     const white = lch(0.985, 0.008, 60);
     const cold = lch(0.84, 0.045, 265);
     for (const [x, y, z, r] of [
@@ -131,7 +131,7 @@ export const PLAY: Piece[] = [
       );
     c.box([2.9, 0.7, 1.7], [0, 0.72, 0], { round: 0.34 });
   }),
-  piece('play', 'pad.leaf', ['Folha', 'Leaf'], 'folha verde plataforma flutua leaf green lily', [2.9, 0.4, 3.2], { color: 'leaf' }, (c) => {
+  piece('play', 'pad.leaf', ['Folha', 'Leaf'], 'folha verde plataforma flutua leaf green lily', [2.85, 0.45, 3.5], { color: 'leaf' }, (c) => {
     const [a, b] = [c.n(16, 8), c.n(14, 6)];
     const at = (u: number, v: number): V3 => {
       const x = u * 2 - 1;
@@ -158,14 +158,14 @@ export const PLAY: Piece[] = [
     studs(c, 12, (u) => ({ p: [sin(u * TAU) * 0.95, 0.69, cos(u * TAU) * 0.95], turn: u * 360 }), KIT.sun, 0.055);
     c.post(0.95, 0.84);
   }),
-  piece('play', 'bar.spin', ['Barra que roda', 'Spinning bar'], 'barra roda obstáculo saltar girar bar spin obstacle', [6.4, 0.95, 0.9], { color: 'coral', does: { spin: { in: 3.4 } }, options: { long: number(['Comprimento', 'Length'], 3, 12, 6.4, 0.2) } }, (c, w) => {
+  piece('play', 'bar.spin', ['Barra que roda', 'Spinning bar'], 'barra roda obstáculo saltar girar bar spin obstacle', [6.7, 0.95, 1.1], { color: 'coral', does: { spin: { in: 3.4 } }, options: { long: number(['Comprimento', 'Length'], 3, 12, 6.4, 0.2) } }, (c, w) => {
     const l = (w.long as number) / 2;
     c.add(vase([[0, 0], [0.5, 0], [0.55, 0.06], [0.42, 0.18], [0.27, 0.32], [0.27, 0.72], [0.34, 0.8], [0.28, 0.93], [0, 0.97]], c.n(18, 9), c.n(18, 9)), { color: ([, y]) => (y < 0.2 ? tone(WOOD, 0.02) : BONE) });
     stripes(c, [-l, 0.52, 0], [l, 0.52, 0], 0.17, c.detail ? 5 : 3);
     c.post(0.42, 0.95);
     c.box([l * 2 + 0.3, 0.34, 0.34], [0, 0.52, 0], { round: 0.16 });
   }),
-  piece('play', 'hammer', ['Martelo', 'Hammer'], 'martelo pêndulo balança obstáculo hammer pendulum swing obstacle', [1.5, 4.7, 2.3], { color: 'coral', stands: false, does: { swing: { angle: 62, in: 3 } } }, (c) => {
+  piece('play', 'hammer', ['Martelo', 'Hammer'], 'martelo pêndulo balança obstáculo hammer pendulum swing obstacle', [1.25, 4.75, 2.2], { color: 'coral', stands: false, does: { swing: { angle: 62, in: 3 } } }, (c) => {
     // It hangs from where it is put.
     c.add(tube([[0, 0.1, 0], [0.015, -1.5, 0], [0, -3.5, 0]], 0.1, c.n(9, 5)), wood(0.02));
     c.add(ball(0.2, c.n(3, 1)), { color: lch(0.7, 0.02, 250), shine: 0.6 });
@@ -175,7 +175,7 @@ export const PLAY: Piece[] = [
     c.post(0.1, 3.4, [0, -3.4, 0]);
     c.solid.push({ kind: 'post', r: 0.62, high: 2.2, at: [0, -3.9, -1.1], tilt: [90, 0] });
   }),
-  piece('play', 'roller', ['Rolo', 'Roller'], 'rolo tronco roda cilindro roller log spin', [5.2, 1.36, 1.36], { color: 'sun', stands: false, does: { spin: { in: 5, around: 'x' } } }, (c) => {
+  piece('play', 'roller', ['Rolo', 'Roller'], 'rolo tronco roda cilindro roller log spin', [5.2, 1.5, 1.5], { color: 'sun', stands: false, does: { spin: { in: 5, around: 'x' } } }, (c) => {
     const n = c.n(24, 12);
     const body = lathe([[0, -2.6], [0.55, -2.6], [0.66, -2.5], [0.68, -2.38], [0.68, 2.38], [0.66, 2.5], [0.55, 2.6], [0, 2.6]], n).lean(90);
     c.add(body, { color: ([x]) => (abs(x) > 2.36 ? BONE : PALE), tint: ([x]) => (abs(x) > 2.36 ? 0 : 1) });
@@ -186,7 +186,7 @@ export const PLAY: Piece[] = [
     }
     c.solid.push({ kind: 'post', r: 0.71, high: 5.2, at: [2.6, 0, 0], tilt: [0, 90] });
   }),
-  piece('play', 'wheel.big', ['Roda grande', 'Big wheel'], 'roda gigante gira plataformas moinho wheel turn mill', [7.4, 7.4, 2.4], { color: 'main', stands: false, does: { spin: { in: 16, around: 'z' } } }, (c) => {
+  piece('play', 'wheel.big', ['Roda grande', 'Big wheel'], 'roda gigante gira plataformas moinho wheel turn mill', [7.45, 6.5, 2.3], { color: 'main', stands: false, does: { spin: { in: 16, around: 'z' } } }, (c) => {
     for (const z of [-0.85, 0.85]) {
       c.add(hoop(2.95, 0.1, c.n(44, 20), c.n(7, 4)).tip(90).at(0, 0, z), dyed());
       c.add(hoop(1.2, 0.075, c.n(24, 12), c.n(6, 4)).tip(90).at(0, 0, z), wood(0.04));
@@ -205,7 +205,7 @@ export const PLAY: Piece[] = [
     }
     c.solid.push({ kind: 'post', r: 0.32, high: 2.3, at: [0, 0, -1.15], tilt: [90, 0] });
   }),
-  piece('play', 'gate.check', ['Porta de passagem', 'Checkpoint'], 'checkpoint passagem ponto salvar arco bandeira gate save', [3.6, 3.3, 0.7], { color: 'sun', does: { check: { n: 1 } } }, (c) => {
+  piece('play', 'gate.check', ['Porta de passagem', 'Checkpoint'], 'checkpoint passagem ponto salvar arco bandeira gate save', [4, 2.9, 0.85], { color: 'sun', does: { check: { n: 1 } } }, (c) => {
     gate(c, 1.55, 2.6, dyed());
     const n = c.n(14, 7);
     // A cloth between the posts, and light at the foot of them.
@@ -213,7 +213,7 @@ export const PLAY: Piece[] = [
     for (const x of [-1.55, 1.55]) c.add(hoop(0.37, 0.045, c.n(18, 9), c.n(6, 4)).at(x, 0.1, 0), { ...dyed(), glow: 0.75 });
     c.add(plate(star(0.19, 0.095, 4, 2), 0.05).tip(90).at(0, 2.33, 0.07), { color: BONE, sway: 0.24 }, 'leaf');
   }),
-  piece('play', 'gate.finish', ['Meta', 'Finish'], 'meta chegada fim corrida arco finish goal race end', [6.4, 4.4, 1], { color: 'main', does: { finish: {} } }, (c) => {
+  piece('play', 'gate.finish', ['Meta', 'Finish'], 'meta chegada fim corrida arco finish goal race end', [6.6, 4.6, 0.65], { color: 'main', does: { finish: {} } }, (c) => {
     gate(c, 2.85, 2.9, dyed());
     const [n, m] = [16, 3];
     const dark = tone(KIT.ink, 0.02);
@@ -227,7 +227,7 @@ export const PLAY: Piece[] = [
     c.add(slab(5.5, 0.12, 0.26, 0.05).at(0, 3.07, 0), dyed());
     for (const x of [-2.4, 2.4]) c.add(ball([0.2, 0.24, 0.2], c.n(3, 1)).at(x, 4.36, 0), { color: KIT.sun, shine: 0.3 });
   }),
-  piece('play', 'flag', ['Bandeira', 'Flag'], 'bandeira mastro vento flag pole wind', [1.7, 3.6, 0.4], { color: 'main' }, (c) => {
+  piece('play', 'flag', ['Bandeira', 'Flag'], 'bandeira mastro vento flag pole wind', [1.85, 3.65, 0.6], { color: 'main' }, (c) => {
     c.add(pole(3.5, 0.055, 0.04, c.n(8, 5), 3), wood(0.12));
     c.add(ball(0.085, c.n(3, 1)).at(0, 3.55, 0), { color: KIT.sun, shine: 0.4 });
     c.add(vase([[0, 0], [0.26, 0], [0.28, 0.06], [0.16, 0.14], [0.06, 0.2]], c.n(12, 7), 8), { color: KIT.stone });
@@ -235,7 +235,7 @@ export const PLAY: Piece[] = [
     c.add(sheet((u, v) => [0.05 + u * 1.5, 3.42 - v * 0.95 * (1 - 0.12 * u) - 0.05 * u, 0.09 * sin(u * 6.5) * u], a, b, 0.02), { color: PALE, tint: ([, y]) => clampv(0.5 + (abs(y - 2.955) - 0.1) * 6), sway: ([x]) => pow(clampv(x / 1.55), 0.8) * 0.75 }, 'leaf');
     c.post(0.09, 3.4);
   }),
-  piece('play', 'door.slide', ['Porta de correr', 'Sliding door'], 'porta abre fecha passagem door open close', [2.4, 2.7, 0.34], { color: 'main', does: { opens: { by: [0, 2.8, 0], when: 'near', stays: 3 } } }, (c) => {
+  piece('play', 'door.slide', ['Porta de correr', 'Sliding door'], 'porta abre fecha passagem door open close', [2.4, 2.7, 0.5], { color: 'main', does: { opens: { by: [0, 2.8, 0], when: 'near', stays: 3 } } }, (c) => {
     c.add(slab(2.4, 2.7, 0.3, 0.1, [2, 3, 1], 2).at(0, 1.35, 0), wood(0.0));
     for (const s of [-1, 1]) {
       for (const [x, y, w, h] of [[-0.53, 1.95, 0.92, 1.1], [0.53, 1.95, 0.92, 1.1], [-0.53, 0.72, 0.92, 1.06], [0.53, 0.72, 0.92, 1.06]]) c.add(slab(w, h, 0.07, 0.03).at(x, y, s * 0.15), dyed());
@@ -250,7 +250,7 @@ export const PLAY: Piece[] = [
     c.post(0.62, 0.1);
     c.post(0.44, 0.23);
   }),
-  piece('play', 'portal', ['Portal', 'Portal'], 'portal passagem magia teletransporte teleport magic', [2.5, 3.1, 0.7], { color: 'mint', does: { send: { to: '' } } }, (c) => {
+  piece('play', 'portal', ['Portal', 'Portal'], 'portal passagem magia teletransporte teleport magic', [2.85, 3.05, 0.6], { color: 'mint', does: { send: { to: '' } } }, (c) => {
     const [n, m] = [c.n(11, 11), 1.52];
     // Old stones that hold a round of light.
     for (let k = 0; k < n; k++) {
@@ -293,7 +293,7 @@ export const PLAY: Piece[] = [
     c.spots.climb = { at: [0, 0, 0.42] };
     c.spots.top = { at: [0, h, -0.5] };
   }),
-  piece('play', 'rope.climb', ['Corda de trepar', 'Climbing rope'], 'corda trepar subir balouçar rope climb swing', [0.4, 5, 0.4], { options: { high: number(['Altura', 'Height'], 2, 14, 5, 0.5) } }, (c, w) => {
+  piece('play', 'rope.climb', ['Corda de trepar', 'Climbing rope'], 'corda trepar subir balouçar rope climb swing', [0.2, 5.05, 0.2], { options: { high: number(['Altura', 'Height'], 2, 14, 5, 0.5) } }, (c, w) => {
     const h = w.high as number;
     const rope = tone(KIT.sand, -0.08);
     const n = c.n(Math.round(h * 5), Math.round(h * 2));
@@ -304,7 +304,7 @@ export const PLAY: Piece[] = [
     c.spots.climb = { at: [0, 0.3, 0.3] };
     c.spots.top = { at: [0, h, 0] };
   }),
-  piece('play', 'slide', ['Escorrega', 'Slide'], 'escorrega escorregar parque slide playground', [1.5, 3.7, 6.2], { color: 'coral', does: { slip: { much: 0.9 } } }, (c) => {
+  piece('play', 'slide', ['Escorrega', 'Slide'], 'escorrega escorregar parque slide playground', [1.5, 3.6, 5.4], { color: 'coral', does: { slip: { much: 0.9 } } }, (c) => {
     // From a small tower with a ladder, down in one long wave.
     const line = (v: number): [y: number, z: number] => [lerp(0.28, 2.65, pow(1 - smooth(0, 0.96, v), 1.05)) + 0.12 * sin(v * PI * 2) * (1 - v), lerp(-0.7, 3.4, v)];
     const chute = sheet((u, v) => {
@@ -326,7 +326,7 @@ export const PLAY: Piece[] = [
     c.spots.climb = { at: [0, 0, -2.3] };
     c.spots.top = { at: [0, 2.7, -1.3] };
   }),
-  piece('play', 'seesaw', ['Balancé', 'Seesaw'], 'balancé baloiço prancha seesaw plank playground', [5, 1, 0.8], { color: 'sun', body: { kilos: 40, slide: 0.3 } }, (c) => {
+  piece('play', 'seesaw', ['Balancé', 'Seesaw'], 'balancé baloiço prancha seesaw plank playground', [5.55, 1.1, 1.05], { color: 'sun', body: { kilos: 40, slide: 0.3 } }, (c) => {
     c.add(tube([[-2.45, 0.7, 0], [0, 0.74, 0], [2.45, 0.7, 0]], 0.36, c.n(12, 6), { flat: 0.2 }), dyed());
     c.add(vase([[0, 0], [0.48, 0], [0.5, 0.05], [0.3, 0.3], [0.17, 0.62], [0, 0.66]], c.n(16, 8), c.n(12, 6)), wood());
     for (const s of [-1, 1]) {
@@ -359,7 +359,7 @@ export const PLAY: Piece[] = [
       c.add(hoop(0.135, 0.035, c.n(12, 6), c.n(5, 3)).lean(90).at(0, 1.28, 0).lean(a), { color: BONE });
     }
   }),
-  piece('play', 'cannon', ['Canhão', 'Cannon'], 'canhão atira voar lança cannon shoot launch fly', [2, 2, 2.6], { color: 'main', does: { bounce: { high: 14 } } }, (c) => {
+  piece('play', 'cannon', ['Canhão', 'Cannon'], 'canhão atira voar lança cannon shoot launch fly', [1.95, 2.35, 2.7], { color: 'main', does: { bounce: { high: 14 } } }, (c) => {
     const barrel = lathe([[0, -0.95], [0.4, -0.92], [0.58, -0.72], [0.62, -0.4], [0.56, 0.2], [0.55, 0.85], [0.66, 0.95], [0.68, 1.12], [0.62, 1.2], [0.5, 1.2], [0.47, 1.1], [0.46, 0.0], [0, -0.05]], c.n(24, 12));
     c.add(barrel.tip(38).at(0, 1.02, 0), { color: ([x, y, z]) => (hypot(x, y - 1.02, z) < 0.72 && y > 1.1 ? tone(PALE, -0.02) : PALE), tint: 1, shine: 0.2 });
     for (const [v, r] of [[0.52, 0.575], [-0.42, 0.64]]) c.add(hoop(r, 0.05, c.n(24, 12), c.n(6, 4)).at(0, v, 0).tip(38).at(0, 1.02, 0), { color: KIT.sun, shine: 0.4 });

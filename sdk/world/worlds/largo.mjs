@@ -24,7 +24,7 @@ const hypot = Math.hypot;
 const coast = (x, z) => {
   const a = Math.atan2(x, -z);
   const r = 47 + 5 * Math.sin(a * 2 + 0.6) + 3.4 * Math.sin(a * 3 + 2) + 2 * Math.sin(a * 5) + 3 * drift(x / 11, z / 11, 4);
-  const bay = 13 * Math.exp(-((a / 0.62) ** 2));
+  const bay = 24 * Math.exp(-(((a - 0.06) / 0.5) ** 2));
   return r - bay - hypot(x, z);
 };
 const PATHS = [

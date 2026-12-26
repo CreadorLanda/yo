@@ -106,7 +106,7 @@ function frond(c: Clay, long: number, turn: number, rise: number, at: V3, green:
 }
 
 export const NATURE: Piece[] = [
-  piece('nature', 'tree.baobab', ['Imbondeiro', 'Baobab'], 'imbondeiro embondeiro baobá mucua árvore planície tree savanna', [9, 9, 9], {}, (c) => {
+  piece('nature', 'tree.baobab', ['Imbondeiro', 'Baobab'], 'imbondeiro embondeiro baobá mucua árvore planície tree savanna', [9.1, 8.25, 8.85], {}, (c) => {
     const bark = tone(mix(KIT.wood, KIT.stone, 0.62), 0.02, 0.95, -10);
     trunk(
       c,
@@ -149,7 +149,7 @@ export const NATURE: Piece[] = [
     }
     c.post(1.4, 4.5);
   }),
-  piece('nature', 'tree.palm', ['Coqueiro', 'Coconut palm'], 'palmeira coqueiro coco praia tree palm beach coconut', [5.2, 7.4, 5.2], {}, (c) => {
+  piece('nature', 'tree.palm', ['Coqueiro', 'Coconut palm'], 'palmeira coqueiro coco praia tree palm beach coconut', [4.3, 7.7, 4.2], {}, (c) => {
     const top: V3 = [1.25, 6.1, 0.35];
     const way = line3([[0, -0.3, 0], [0.1, 1.2, 0.02], [0.5, 3.4, 0.12], [1.25, 6.1, 0.35]], c.n(22, 9));
     const bark = mix(KIT.wood, KIT.sand, 0.35);
@@ -198,7 +198,7 @@ export const NATURE: Piece[] = [
     }
     c.post(0.36, 2.2);
   }),
-  piece('nature', 'tree.round', ['Árvore redonda', 'Round tree'], 'árvore copa folhas sombra tree leaves shade', [4.6, 5.6, 4.6], {}, (c) => {
+  piece('nature', 'tree.round', ['Árvore redonda', 'Round tree'], 'árvore copa folhas sombra tree leaves shade', [4.5, 5.6, 4.2], {}, (c) => {
     trunk(c, [[0.3, -0.25], [0.29, 0.05], [0.23, 0.6], [0.2, 1.3], [0.19, 2.1], [0.12, 2.9]], { sides: 9, roots: 4, flare: 0.75, bend: [0.16, 0.06] });
     const green = greens(KIT.leaf, 3);
     const at: V3 = [0.16, 3.6, 0.06];
@@ -208,7 +208,7 @@ export const NATURE: Piece[] = [
     crown(c, [at[0] - 0.2, at[1] + 1.0, at[2] - 0.35], [1.05, 0.8, 1.0], green, { cards: 30, size: 0.86 });
     c.post(0.26, 2.6);
   }),
-  piece('nature', 'tree.pine', ['Pinheiro', 'Pine'], 'pinheiro casuarina árvore frio natal tree pine cold', [3.8, 7, 3.8], {}, (c) => {
+  piece('nature', 'tree.pine', ['Pinheiro', 'Pine'], 'pinheiro casuarina árvore frio natal tree pine cold', [3.95, 6.7, 4.35], {}, (c) => {
     trunk(c, [[0.24, -0.25], [0.23, 0.05], [0.18, 0.8], [0.15, 2.4], [0.08, 4.8], [0.03, 6.3]], { sides: 8, roots: 4, flare: 0.5, color: tone(BARK, -0.06) });
     const green = greens(lch(0.49, 0.085, 158), 0);
     for (let k = 0; k < 6; k++) {
@@ -218,14 +218,14 @@ export const NATURE: Piece[] = [
     }
     c.post(0.22, 5);
   }),
-  piece('nature', 'bush.round', ['Arbusto', 'Bush'], 'arbusto moita folhas jardim bush shrub leaves garden', [1.9, 1.35, 1.8], { color: 'leaf' }, (c) => {
+  piece('nature', 'bush.round', ['Arbusto', 'Bush'], 'arbusto moita folhas jardim bush shrub leaves garden', [2.4, 1.55, 1.95], { color: 'leaf' }, (c) => {
     const green = greens(KIT.leaf, 5);
     crown(c, [0, 0.55, 0], [0.75, 0.66, 0.72], green, { cards: 30, size: 0.62, sway: 0.3, bare: -0.35 });
     crown(c, [0.55, 0.4, 0.25], [0.45, 0.42, 0.45], green, { cards: 13, size: 0.52, sway: 0.3, bare: -0.3 });
     crown(c, [-0.52, 0.36, 0.2], [0.45, 0.4, 0.45], green, { cards: 13, size: 0.52, sway: 0.3, bare: -0.3 });
     c.ball(0.5, [0, 0.4, 0]);
   }),
-  piece('nature', 'bush.flower', ['Buganvília', 'Bougainvillea'], 'buganvília flores arbusto jardim muro bush flowers garden', [2.1, 1.7, 1.9], { color: 'rose' }, (c) => {
+  piece('nature', 'bush.flower', ['Buganvília', 'Bougainvillea'], 'buganvília flores arbusto jardim muro bush flowers garden', [2.4, 1.75, 1.95], { color: 'rose' }, (c) => {
     const green = greens(KIT.leaf, 6);
     const pink = lch(0.94, 0.01, 90);
     const flowers: [Lab, Lab, Lab] = [tone(pink, -0.22), tone(pink, -0.06), pink];
@@ -236,7 +236,7 @@ export const NATURE: Piece[] = [
     crown(c, [-0.35, 0.35, 0.5], [0.42, 0.34, 0.38], green, { cards: 10, size: 0.5, sway: 0.3, bare: -0.3 });
     c.ball(0.52, [0, 0.45, 0]);
   }),
-  piece('nature', 'plant.welwitschia', ['Welwitschia', 'Welwitschia'], 'welwitschia deserto namibe planta folhas desert plant namib', [2.6, 0.65, 2.4], {}, (c) => {
+  piece('nature', 'plant.welwitschia', ['Welwitschia', 'Welwitschia'], 'welwitschia deserto namibe planta folhas desert plant namib', [2.75, 0.35, 2.55], {}, (c) => {
     // Two leaves that never stop growing, torn by the wind into many.
     c.add(vase([[0, -0.1], [0.3, -0.1], [0.36, 0.05], [0.33, 0.18], [0.2, 0.2], [0.12, 0.13], [0, 0.12]], c.n(16, 8), c.n(14, 7)).size(1.25, 1, 0.8).rough(0.05, 0.3, 2), { color: tone(KIT.wood, -0.08) });
     const green = mix(KIT.olive, lch(0.62, 0.07, 150), 0.45);
@@ -261,7 +261,7 @@ export const NATURE: Piece[] = [
     for (let k = 0; k < c.n(5, 2); k++) c.add(ball([0.035, 0.07, 0.035], 2).at(sin(k * 1.3) * 0.17, 0.27, cos(k * 1.3) * 0.11), { color: lch(0.58, 0.13, 40) });
     c.post(0.35, 0.2);
   }),
-  piece('nature', 'plant.agave', ['Agave', 'Agave'], 'agave sisal aloé planta pontas seco plant desert succulent', [1.7, 1.25, 1.7], {}, (c) => {
+  piece('nature', 'plant.agave', ['Agave', 'Agave'], 'agave sisal aloé planta pontas seco plant desert succulent', [1.25, 1.05, 1.3], {}, (c) => {
     const green = lch(0.62, 0.06, 165);
     const n = c.n(21, 11);
     rosette(
@@ -278,7 +278,7 @@ export const NATURE: Piece[] = [
     );
     c.post(0.3, 0.7);
   }),
-  piece('nature', 'plant.reed', ['Caniço', 'Reeds'], 'caniço junco água rio lagoa reed water river', [1.1, 2.1, 1.1], {}, (c) => {
+  piece('nature', 'plant.reed', ['Caniço', 'Reeds'], 'caniço junco água rio lagoa reed water river', [1.35, 1.95, 1.3], {}, (c) => {
     const green = lch(0.62, 0.11, 125);
     const n = c.n(17, 9);
     for (let k = 0; k < n; k++) {
@@ -303,7 +303,7 @@ export const NATURE: Piece[] = [
     for (let r = 0; r < 2; r++) for (let k = 0; k < c.n(11, 6); k++) c.add(blade(r ? 0.27 : 0.32, 0.115, 25, { rise: r ? 30 : 12, fold: 0.2, point: 0.55, steps: c.n(3, 2) }).turn((k / c.n(11, 6)) * 360 + r * 16).tip(62).at(...head), { color: lch(0.95 - r * 0.02, 0.006, 90), tint: 1, sway: 0.55, open: r ? 1 : 0.88 }, 'leaf');
     c.add(ball([0.125, 0.06, 0.125], c.n(4, 2)).tip(62).at(head[0], head[1] + 0.012, head[2] + 0.026), { color: ([x, y, z]) => tone(lch(0.42, 0.07, 50), 0.05 * sin(x * 160) * sin(y * 150 + z * 60)), sway: 0.55 }, 'leaf');
   }),
-  piece('nature', 'grass.tall', ['Capim alto', 'Tall grass'], 'capim erva alta savana relva grass savanna field', [1.4, 1.35, 1.4], { color: 'sand' }, (c) => {
+  piece('nature', 'grass.tall', ['Capim alto', 'Tall grass'], 'capim erva alta savana relva grass savanna field', [1.65, 1.35, 1.35], { color: 'sand' }, (c) => {
     const n = c.n(30, 13);
     const gold = lch(0.78, 0.1, 90);
     for (let k = 0; k < n; k++) {
@@ -331,7 +331,7 @@ export const NATURE: Piece[] = [
     c.solid.push({ kind: 'cone', r: 1.45, high: 0.95, at: [0.1, 1.46, 0] });
     c.post(0.8, 0.8, [0.1, 1.55, 0]);
   }),
-  piece('nature', 'lily.giant', ['Nenúfar gigante', 'Giant lily pad'], 'nenúfar vitória régia lagoa água saltar lily pad pond water', [3, 0.6, 3], {}, (c) => {
+  piece('nature', 'lily.giant', ['Nenúfar gigante', 'Giant lily pad'], 'nenúfar vitória régia lagoa água saltar lily pad pond water', [2.8, 0.25, 2.8], {}, (c) => {
     const green = lch(0.62, 0.12, 138);
     const n = c.n(34, 16);
     // A round leaf with one cut in it and a rim that is turned up.
@@ -351,7 +351,7 @@ export const NATURE: Piece[] = [
     if (c.detail) c.add(ball([0.07, 0.06, 0.07], 2).at(0.85, 0.14, -0.55), { color: KIT.sun });
     c.post(1.4, 0.1);
   }),
-  piece('nature', 'log', ['Tronco caído', 'Fallen log'], 'tronco caído madeira ponte floresta log fallen wood', [3.6, 0.8, 0.85], {}, (c) => {
+  piece('nature', 'log', ['Tronco caído', 'Fallen log'], 'tronco caído madeira ponte floresta log fallen wood', [3.55, 1.3, 1.25], {}, (c) => {
     const bark = tone(BARK, -0.03);
     const way = line3([[-1.75, 0.36, 0], [-0.6, 0.38, 0.07], [0.6, 0.37, 0.02], [1.75, 0.36, -0.07]], c.n(12, 6));
     const body = tube(way, (u) => lerp(0.39, 0.33, u), c.n(14, 8), { round: false }).each((x, y, z) => { const a = atan2(y - 0.37, z); const k = 1 + 0.05 * sin(a * 7 + x * 2) + 0.03 * sin(a * 13 - x); return [x, 0.37 + (y - 0.37) * k, z * k]; });

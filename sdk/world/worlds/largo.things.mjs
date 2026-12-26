@@ -24,7 +24,7 @@ export function furnish({ put, ground, coast, toPath, drift, hypot }) {
   put('house.small', -8.5, 12.5, { turn: 150 });
   put('house.tall', 9.6, 12.6, { turn: 215 });
   put('house.round', -16.5, 5.6, { turn: 100 });
-  put('house.small', 16.5, 11.2, { turn: -120, color: 'mint', with: { doors: 1 } });
+  put('house.small', 16.5, 11.2, { turn: -120, color: 'mint', with: { doors: 'coral' } });
   put('house.tall', -17.5, 17.5, { turn: 140, color: 'sun', size: 0.95 });
   put('house.small', 9.5, 22, { turn: -95, color: 'rose' });
   put('house.round', -8.4, 25.5, { turn: 85, color: 'sea', size: 0.92 });
@@ -61,9 +61,9 @@ export function furnish({ put, ground, coast, toPath, drift, hypot }) {
   put('bridge.wood', 2.6, -33.4, { y: 0.62, turn: 0, with: { long: 13 } });
   put('boat.small', 6.4, -37.4, { y: -0.18, turn: 24, color: 'sea' });
   put('boat.dongo', -1.4, -36.2, { y: -0.12, turn: -16 });
-  put('boat.dongo', 9.8, -28.6, { turn: 62, tilt: [0, 5] });
-  put('umbrella.sun', -5.6, -27.4, { color: 'sun' });
-  put('ball.beach', -4.2, -26.4, { still: false, size: 0.9 });
+  put('boat.dongo', 11.6, -25.4, { turn: 62, tilt: [0, 5] });
+  put('umbrella.sun', -5.6, -26.2, { color: 'sun' });
+  put('ball.beach', -4.1, -25.4, { still: false, size: 0.9 });
   put('fire.camp', 8.4, -23.6);
   put('log', 6.2, -22.6, { turn: 118, size: 0.8 });
   put('log', 9.6, -21.4, { turn: 12, size: 0.8 });
@@ -139,7 +139,7 @@ export function furnish({ put, ground, coast, toPath, drift, hypot }) {
   put('tree.pine', d.x + 1.2, d.z - 1.4, { y: d.y, size: 0.42 });
   put('glider', d.x - 4.4, d.z + 1.2, { y: d.y + 0.2, turn: 200, size: 0.7 });
   // One more that nobody has to climb: it is there to be looked at.
-  put('island.small', 40, -14, { y: 12, turn: 40, with: { ground: 'dry' } });
+  put('island.small', 40, -14, { y: 12, turn: 40, with: { ground: 'sand' } });
   put('tree.acacia', 40, -14, { y: 12, size: 0.5 });
   put('island.small', -40, -8, { y: 15.5, turn: 160, size: 1.2 });
   put('tree.palm', -40, -8, { y: 15.5, size: 0.6 });
@@ -162,7 +162,7 @@ export function furnish({ put, ground, coast, toPath, drift, hypot }) {
       n++;
     }
   };
-  for (const [x, z, s] of [[13.4, -13.4, 1], [17.4, -10.6, 0.85], [-14.6, -17, 1.05], [-18.2, -14, 0.9], [6.6, -17.4, 0.95], [-7.4, -30.2, 0.95], [-10.6, -28.6, 0.8], [12.4, -29.2, 1]]) {
+  for (const [x, z, s] of [[13.4, -13.4, 1], [17.4, -10.6, 0.85], [-14.6, -17, 1.05], [-18.2, -14, 0.9], [6.6, -17.4, 0.95], [-8.6, -26.4, 0.95], [-11.6, -26.8, 0.8], [14.6, -27.2, 1]]) {
     put('tree.palm', x, z, { turn: (x * 47 + 720) % 360, size: s });
     sown.push([x, z, 2]);
   }

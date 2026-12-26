@@ -3,6 +3,7 @@ import type { Land, Sky, SkyLook, Thing } from '../../src/format.ts';
 import { heightOf, surface } from '../../src/land.ts';
 import { lookFor } from '../../src/look.ts';
 import { PIECES } from '../../src/pieces/index.ts';
+import type { Made } from '../../src/piece.ts';
 import type { Now, Theme } from '../../src/seen.ts';
 import { makeAir } from '../../src/seen/air.ts';
 import { makeGround } from '../../src/seen/ground.ts';
@@ -28,6 +29,7 @@ export function place(gl: WebGLRenderer, scene: Scene, json: Json, theme: Theme,
   const ground = land ? makeGround(land, light) : null;
   const air = makeAir(sky, light, land?.beyond ?? 'nothing', land ? land.water : null);
   const crowd = makePeople(light, Math.max(1, people));
+  const placed: { piece: string; at: Matrix4; spots: Made['spots'] }[] = [];
   scene.add(light.node, things.node, air.node, crowd.node);
   if (ground) scene.add(ground.node);
   for (const t of json.things) {
@@ -41,6 +43,7 @@ export function place(gl: WebGLRenderer, scene: Scene, json: Json, theme: Theme,
     const scale = new Vector3(...(typeof s === 'number' ? ([s, s, s] as const) : s));
     const moves = !!(t.does?.move || t.does?.spin || t.does?.swing);
     const it = things.add(piece, { at: new Matrix4().compose(new Vector3(...t.at), q, scale), with: t.with, color: t.color, seed: luckOf(t.id), moves });
+    placed.push({ piece: t.piece, at: new Matrix4().compose(new Vector3(...t.at), q, scale), spots: it.made.spots });
     if (ground && !moves) for (const k of it.made.solid) if (k.kind === 'post' || k.kind === 'box') {
       const at = new Vector3(...(k.at ?? [0, 0, 0]));
       if (k.kind === 'box') at.y -= k.half[1];
@@ -66,6 +69,7 @@ export function place(gl: WebGLRenderer, scene: Scene, json: Json, theme: Theme,
     bodies,
     high,
     land,
+    placed,
     update(t: number, dt: number, around: Vector3, camera: PerspectiveCamera) {
       for (const b of bodies) b.body.show(b.now);
       light.update(t, around, camera);

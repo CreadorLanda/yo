@@ -24,7 +24,7 @@ function flames(c: Clay, at: V3, wide: number, high: number, many: number) {
 const char = (k = 0): Paint => ({ color: ([x, y, z]) => tone(mix(KIT.wood, KIT.ink, 0.45), k + 0.05 * sin(x * 21 + z * 17 + y * 9)) });
 
 export const LIGHT: Piece[] = [
-  piece('light', 'fire.camp', ['Fogueira', 'Campfire'], 'fogueira fogo lume acampar noite campfire fire camp night', [1.7, 1.5, 1.7], {}, (c) => {
+  piece('light', 'fire.camp', ['Fogueira', 'Campfire'], 'fogueira fogo lume acampar noite campfire fire camp night', [1.65, 1.05, 1.6], {}, (c) => {
     for (let k = 0; k < 9; k++) { const a = (k / 9) * TAU; const s = c.between(0.15, 0.21); c.add(rock([s, s * 0.75, s], k + 40, c.n(3, 2)).at(sin(a) * 0.68, s * 0.42, cos(a) * 0.68), { color: tone(KIT.stone, c.between(-0.1, 0.0)) }); }
     for (let k = 0; k < 5; k++) { const a = (k / 5) * TAU + 0.3; c.add(tube([[sin(a) * 0.5, 0.06, cos(a) * 0.5], [sin(a) * 0.05, 0.42, cos(a) * 0.05]], 0.065, c.n(7, 4)), char()); }
     c.add(ball([0.4, 0.08, 0.4], c.n(4, 2)).rough(0.04, 0.12, 2).at(0, 0.03, 0), { color: ([x, , z]) => (drift3(x * 14, 0, z * 14, 2) > 0 ? lch(0.68, 0.19, 42) : tone(KIT.ink, -0.02)), glow: 0.5 });
@@ -51,7 +51,7 @@ export const LIGHT: Piece[] = [
     for (let k = 0; k < c.n(5, 2); k++) c.add(tube([[sin(k * 1.26) * 0.02, -0.84, cos(k * 1.26) * 0.02], [sin(k * 1.26) * 0.035, -1.04, cos(k * 1.26) * 0.035]], 0.008, 3), { color: KIT.sun, sway: 0.24 }, 'leaf');
     c.lamps.push({ at: [0, -0.5, 0], color: '#FFB066', reach: 4.5 });
   }),
-  piece('light', 'string.lights', ['Fio de luzes', 'String lights'], 'luzes fio festa lâmpadas pisca quintal lights string party bulbs yard', [6, 1, 0.2], { stands: false, options: { long: number(['Comprimento', 'Length'], 2, 20, 6, 0.5), sag: number(['Barriga', 'Sag'], 0, 2.5, 0.6, 0.1) } }, (c, w) => {
+  piece('light', 'string.lights', ['Fio de luzes', 'String lights'], 'luzes fio festa lâmpadas pisca quintal lights string party bulbs yard', [6, 0.75, 0.1], { stands: false, options: { long: number(['Comprimento', 'Length'], 2, 20, 6, 0.5), sag: number(['Barriga', 'Sag'], 0, 2.5, 0.6, 0.1) } }, (c, w) => {
     // As the bunting: both ends are at the height where it is put.
     const [l, sag] = [w.long as number, w.sag as number];
     c.add(tube(hang([-l / 2, 0, 0], [l / 2, 0, 0], sag, c.n(16, 8)), 0.013, 3), { color: tone(KIT.ink, 0.02) });
