@@ -128,6 +128,15 @@ func TestAPhotoOfAPostKeepsItsShapeWithinWhatIsAllowed(t *testing.T) {
 	}
 }
 
+func TestAPhotoForAMessageKeepsItsShape(t *testing.T) {
+	for _, c := range []struct{ w, h, wantW, wantH int }{{2000, 500, 1440, 360}, {400, 1600, 400, 1600}} {
+		b := flat(t, Picture{Path: photo(t, c.w, c.h, 0), Mime: "image/jpeg", Whole: true}).Bounds()
+		if b.Dx() != c.wantW || b.Dy() != c.wantH {
+			t.Errorf("%dx%d came out %dx%d", c.w, c.h, b.Dx(), b.Dy())
+		}
+	}
+}
+
 func TestAPhotoTakenSidewaysComesOutUpright(t *testing.T) {
 	// Turned a quarter clockwise: what was on the left is at the top.
 	img := flat(t, Picture{Path: photo(t, 1000, 800, 6), Mime: "image/jpeg"})

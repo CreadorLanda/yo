@@ -20,6 +20,8 @@ type FlatRequest struct {
 	Story   bool
 	// Among is a video among other files, cut to the shapes a photo may have.
 	Among bool
+	// Whole keeps a photo's shape, whatever it is.
+	Whole bool
 	// From and Length are the part of a video to take. Zero Length: all of it.
 	From, Length time.Duration
 }
@@ -79,7 +81,7 @@ func (s *Service) Flatten(ctx context.Context, owner uuid.UUID, req FlatRequest,
 	if !s.CanFlatten() {
 		return ErrUnsupported
 	}
-	p := videoprep.Picture{Story: req.Story, Among: req.Among, From: req.From, Length: req.Length}
+	p := videoprep.Picture{Story: req.Story, Among: req.Among, Whole: req.Whole, From: req.From, Length: req.Length}
 	if req.Media != nil {
 		row, path, err := s.ownFile(ctx, owner, *req.Media)
 		if err != nil {

@@ -5,30 +5,23 @@ import {
   requestRecordingPermissionsAsync,
   useAudioRecorder,
 } from 'expo-audio';
-import { BlurView } from 'expo-blur';
 import * as Clipboard from 'expo-clipboard';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Haptics from 'expo-haptics';
-import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { allowScreenCaptureAsync, preventScreenCaptureAsync } from 'expo-screen-capture';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   AppState,
-  Dimensions,
   FlatList,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
-  useWindowDimensions,
   View,
-  type StyleProp,
-  type TextStyle,
-  type ViewStyle,
   type ViewToken,
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -42,39 +35,40 @@ import Animated, {
   withDelay,
   withRepeat,
   withSequence,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { renderFormatted } from '@/components/formatted-text';
 import { setAppAudioMode } from '@/data/audio-mode';
 import { useHoldCapture } from '@/data/capture-hold';
 import { eraseAt, insertAt } from '@/data/composer-emoji';
 import { loadEmojiRecents } from '@/data/emoji-recents';
 import { wrapSelection } from '@/data/formatting';
 import { AttachmentBubble } from '@/components/chat/attachment-bubbles';
+import { MediaContent, pictureCorners, useBubbleStyle } from '@/components/chat/bubble-box';
+import { BubbleRow, type MenuTarget, type ReactionEntry } from '@/components/chat/bubble-row';
+import { ChatWallpaper } from '@/components/chat/chat-wallpaper';
 import { DayPill } from '@/components/chat/day-pill';
-import { MessageMeta, metaParts } from '@/components/chat/message-meta';
-import { REACTION_OVERLAP, ReactionPills } from '@/components/chat/reaction-pills';
+import { FocusMenu, type MenuItem } from '@/components/chat/focus-menu';
+import { COMPOSER_ROWS, COMPOSER_WEB, Frost } from '@/components/chat/frost';
+import { MessageMeta } from '@/components/chat/message-meta';
+import { BubbleWords } from '@/components/chat/message-text';
 import { ReplyQuote } from '@/components/chat/reply-quote';
 import { VoiceMessage } from '@/components/chat/voice-message';
 import { MediaEditor, type EditorAsset, type EditorResult } from '@/components/chat/media-editor';
-import { AnimatedWallpaper } from '@/components/chat/animated-wallpaper';
 import { Avatar } from '@/components/ui/avatar';
 import { GlassSurface } from '@/components/ui/glass-surface';
-import { KEEP_KEYBOARD, Modal, closeKeyboard } from '@/components/ui/keyboard-away';
+import { KEEP_KEYBOARD } from '@/components/ui/keyboard-away';
 import { openKeyboard } from '@/components/ui/open-keyboard';
-import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text, TextInput, type TextInputHandle } from '@/components/ui/text';
-import { withAlpha, isLiquidLayout } from '@/data/theme-model';
+import { withAlpha } from '@/data/theme-model';
 import { appAlert } from '@/data/dialog-store';
 import { recordingStart } from '@/data/voice-record-start';
 import { ApiError } from '@/data/api/client';
 import { CALL_ACTIONS } from '@/data/call-actions';
 import { filterChatMessages, type ChatSearchFilter } from '@/data/chat-search';
 import { AppIcon } from '@/components/ui/app-icon';
-import { CachedImage, Still } from '@/components/ui/cached-image';
+import { Still } from '@/components/ui/cached-image';
 import { ForwardPicker } from '@/components/chat/forward-picker';
 import { forwardAll } from '@/data/forward';
 import { copyText, forwardBody } from '@/data/forward-body';
@@ -84,7 +78,7 @@ import { gifMedia, isGifLink, type GifLink } from '@/data/gif/link';
 import { gifFileUri, keepGif, type MyGif } from '@/data/gif/my-gifs';
 import { readGif, type GifFile } from '@/data/gif/read-gif';
 import { GifTooBig, preparePicked } from '@/data/picked-photo';
-import { MediaViewer, photoKey, type ViewerItem } from '@/components/chat/media-viewer';
+import { MediaViewer, type ViewerItem } from '@/components/chat/media-viewer';
 import { ViewOnceViewer } from '@/components/chat/view-once-viewer';
 import { MessageInfoSheet } from '@/components/chat/message-info';
 import { AttachPanel } from '@/components/chat/attach-panel';
@@ -93,7 +87,6 @@ import { EmojiPage, TrayHead, TrayPages, type Tray } from '@/components/chat/emo
 import { GifPage } from '@/components/chat/gif-page';
 import { AwayOnTap, FIELD_ID, KeyboardLift, THREAD_DRAG, useDock } from '@/components/chat/keyboard-lift';
 import { KeyboardGlyph, SwapIcon } from '@/components/chat/swap-icon';
-import { OneByOne, Unfold, cornerOf, useMenuMotion } from '@/components/chat/menu-motion';
 import { SendEntrance, useThreadSlide } from '@/components/chat/send-entrance';
 import { StickerPicker } from '@/components/chat/sticker-picker';
 import { encodeStickerContent, stickerMediaIds } from '@/data/sticker-audio';
@@ -102,6 +95,7 @@ import { ensureStory } from '@/data/story-store';
 import { AttachmentComposer } from '@/components/chat/attachment-composer';
 import { NudgeRow } from '@/components/chat/nudge-row';
 import { CustomWinkOverlay, type LocalWink } from '@/components/chat/custom-wink-overlay';
+import { threadStyles } from '@/components/chat/thread-styles';
 import { WinkOverlay } from '@/components/chat/wink-overlay';
 import {
   CUSTOM_WINK_MAX_BYTES,
@@ -135,7 +129,7 @@ import { clearGameBridge, setGameBridge } from '@/data/game-bridge';
 import { extractGamePayloads, isHiddenGameEvent, MAX_ROUNDS, type GameMessagePayload } from '@/data/game';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StateTransition } from '@/components/ui/state-transition';
-import { BubbleColors, Fonts, Radii, Shadows, Spacing, Typography } from '@/constants/theme';
+import { Fonts, Radii, Shadows, Spacing, Typography } from '@/constants/theme';
 import { applyPresence, getCachedChat, markChatRead, refreshChats, upsertChat, useChat } from '@/data/chat-store';
 import type { StickerDTO } from '@/data/api/stickers';
 import { bootstrapStickers, createStickerFromImage, noteStickerUsed, refreshStickerPacks, useStickerPacks } from '@/data/sticker-store';
@@ -145,7 +139,7 @@ import { showToast } from '@/data/toast-store';
 import { MAX_REACTIONS_PER_ITEM } from '@/data/reactions';
 import { refreshGroup, useGroup } from '@/data/group-store';
 import { groupEventTargetName, groupMemberRemovalLabel } from '@/data/group-membership-policy';
-import { openInApp, prepareLink } from '@/data/browser';
+import { openInApp } from '@/data/browser';
 import {
   encodeTextBody,
   MAX_REPLY_QUOTES,
@@ -214,12 +208,9 @@ import { appendLinked, linkReplies, quotesOf } from '@/data/reply-link';
 import { quoteOf, replyIcon, replySnippet } from '@/data/reply-preview';
 import {
   groupThread,
-  mediaBox,
-  metaWidth,
   soloEmoji,
   soloEmojiSize,
   timeFitsInline,
-  timeSpacer,
   type ThreadMessage as GroupedMessage,
 } from '@/data/bubble-layout';
 import { bubbleInk } from '@/data/bubble-ink';
@@ -313,7 +304,7 @@ import { bootstrapChatPrefs, chatPrefsReady, useChatPrefs } from '@/data/chat-pr
 import { canOpenChat } from '@/data/chat-lock-policy';
 import { unlockWithCode, useRevealedChats } from '@/data/chat-lock';
 import { bubbleRadii } from '@/data/theme-store';
-import { useSpot, type ZoomOpen } from '@/hooks/use-zoom-from';
+import { type ZoomOpen } from '@/hooks/use-zoom-from';
 import { useTheme } from '@/hooks/use-theme';
 import { useCurrentUser } from '@/data/auth-store';
 import { handleCallEvent, subscribeToCallEnded } from '@/data/incoming-call';
@@ -327,18 +318,10 @@ import { RECEDES } from '@/components/play/games-corner';
 import { NoContactBanner } from '@/components/chat/no-contact-banner';
 import { ChatGames, useThreadWatch, type ChatGamesHandle } from '@/components/chat/chat-games';
 import { SealedMessagesBanner } from '@/components/chat/sealed-messages-banner';
-import { EmojiGrid } from '@/components/ui/emoji-grid';
-import { SheetModal } from '@/components/ui/sheet';
-import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { VerificationBadge, badgeKind } from '@/components/ui/verification-badge';
 import { handleNoContactEvent, useNoContact } from '@/data/no-contact';
 import { t } from '@/i18n';
 
-const CHAT_REACTIONS = ['❤️', '👍', '😂', '😮', '😢', '🙏'];
-const REACTION_BAR_HEIGHT = 56;
-const MENU_ITEM_HEIGHT = 48;
-const MENU_GAP = 10;
-const REPLY_THRESHOLD = 56;
 const LOCK_THRESHOLD = 78;
 const CANCEL_THRESHOLD = 96;
 
@@ -404,18 +387,10 @@ function formatDuration(totalSec: number): string {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
-type ReactionEntry = { emoji: string; count: number; mine: boolean };
-
 const NO_REACTIONS: ReactionEntry[] = [];
 
 /** The header is the same height in every chat: measured once, it costs no redraw. */
 let lastHeaderH = 0;
-
-type MenuTarget = {
-  msg: GroupedMessage;
-  rect: { x: number; y: number; width: number; height: number };
-  mine: boolean;
-};
 
 /** Written as the server's will be, so the bubble does not change when it answers. */
 const nowTime = () => formatMsgTime(new Date().toISOString());
@@ -4361,42 +4336,7 @@ useEffect(() => {
         }
         accessibilityElementsHidden={gamesOut}
         importantForAccessibility={gamesOut ? 'no-hide-descendants' : 'auto'}
-        backdrop={
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: chrome.wallpaper || colors.surfaceMuted }]}>
-            {chrome.wallpaperImage ? (
-              <Image
-                source={{ uri: chrome.wallpaperImage }}
-                style={StyleSheet.absoluteFillObject}
-                contentFit="cover"
-                blurRadius={layout.wallpaperBlur ? 12 : 0}
-              />
-            ) : null}
-            {/* Over the photo, under the dim: the movement is part of the
-                wallpaper, so it gets darkened along with it. `info` is the
-                second hue on purpose — it is a token a pack can set, which is
-                the only handle a theme author has on what the aurora does. */}
-            <AnimatedWallpaper
-              animation={layout.wallpaperAnimation}
-              tint={colors.primary}
-              accent={colors.info}
-              base={chrome.wallpaper || colors.surfaceMuted}
-              dark={isDark}
-            />
-            {chrome.wallpaperImage || layout.wallpaperDim > 0 ? (
-              <View
-                pointerEvents="none"
-                style={[
-                  StyleSheet.absoluteFillObject,
-                  {
-                    backgroundColor: `rgba(0,0,0,${
-                      chrome.wallpaperImage ? layout.wallpaperDim / 100 : 0
-                    })`,
-                  },
-                ]}
-              />
-            ) : null}
-          </View>
-        }
+        backdrop={<ChatWallpaper />}
       >
         <AwayOnTap dock={dock} top={headerH} bottom={composerH} style={styles.thread}>
           {searchMode ? null : <SealedMessagesBanner count={sealedCount} top={headerH} beside={door === 'corner'} />}
@@ -5221,219 +5161,6 @@ function HistoryBanner({
   );
 }
 
-function HighlightedText({
-  text,
-  query,
-  mentions,
-  style,
-  highlight,
-  mentionColor,
-  onLinkPress,
-  onMentionPress,
-  tail,
-  underline = true,
-}: {
-  text: string;
-  query: string;
-  mentions?: string[];
-  /** Blank room after the last word, for the time. */
-  tail?: { text: string; size: number };
-  underline?: boolean;
-  style: StyleProp<TextStyle>;
-  highlight: string;
-  mentionColor?: string;
-  onLinkPress?: (url: string) => void;
-  /** A tapped @mention, without the @ (#374). */
-  onMentionPress?: (username: string) => void;
-}) {
-  const q = (query ?? '').trim().toLowerCase();
-  const hasMentions = !!mentions && mentions.length > 0;
-
-  // `www.` links too: openInApp adds the scheme (#348). Our own app-scheme
-  // links (an invite, a profile) open their screen (#565).
-  const linkRe = /(?:https?:\/\/|www\.|zwosocial:\/\/)[^\s]+/gi;
-
-  // Mentions first, then search matches, then links, per plain run. Applied
-  // inside every formatting run (bold/italic/strike/code…) by renderFormatted.
-  const renderLeaf = (value: string, key: string): ReactNode => {
-    if (!value) return null;
-
-    // 1) Split by mentions first so each "@user" is its own segment we won't recolor.
-    const mentionRe = hasMentions ? new RegExp(`@(?:${mentions!.join('|')})\\b`, 'gi') : null;
-    type Tok = { text: string; mention?: boolean };
-    const tokens: Tok[] = [];
-    if (mentionRe) {
-      let last = 0;
-      let m: RegExpExecArray | null;
-      while ((m = mentionRe.exec(value)) !== null) {
-        if (m.index > last) tokens.push({ text: value.slice(last, m.index) });
-        tokens.push({ text: m[0], mention: true });
-        last = m.index + m[0].length;
-      }
-      if (last < value.length) tokens.push({ text: value.slice(last) });
-    } else {
-      tokens.push({ text: value });
-    }
-
-    // 2) Within plain tokens, split by search-query matches.
-    type Part = { text: string; kind: 'plain' | 'match' | 'mention' };
-    const parts: Part[] = [];
-    for (const tok of tokens) {
-      if (tok.mention) {
-        parts.push({ text: tok.text, kind: 'mention' });
-        continue;
-      }
-      if (!q) {
-        parts.push({ text: tok.text, kind: 'plain' });
-        continue;
-      }
-      const lower = tok.text.toLowerCase();
-      let last = 0;
-      let i = lower.indexOf(q, last);
-      while (i !== -1) {
-        if (i > last) parts.push({ text: tok.text.slice(last, i), kind: 'plain' });
-        parts.push({ text: tok.text.slice(i, i + q.length), kind: 'match' });
-        last = i + q.length;
-        i = lower.indexOf(q, last);
-      }
-      if (last < tok.text.length) parts.push({ text: tok.text.slice(last), kind: 'plain' });
-    }
-
-    const renderText = (val: string, k: string | number, sty?: TextStyle) => {
-      if (!onLinkPress) return <Text key={k} style={sty}>{val}</Text>;
-      const chunks = val.split(linkRe);
-      const matches = val.match(linkRe) ?? [];
-      return (
-        <Text key={k} style={sty}>
-          {chunks.map((chunk, index) => (
-            <Text key={`${k}-${index}`}>
-              {chunk}
-              {matches[index] ? (
-                <Text
-                  onPressIn={() => prepareLink(matches[index])}
-                  onPress={() => onLinkPress(matches[index])}
-                  style={underline ? styles.link : undefined}
-                >
-                  {matches[index]}
-                </Text>
-              ) : null}
-            </Text>
-          ))}
-        </Text>
-      );
-    };
-
-    return (
-      <Fragment key={key}>
-        {parts.map((p, i) =>
-          p.kind === 'mention' ? (
-            <Text
-              key={`${key}.${i}`}
-              style={{ color: mentionColor, fontWeight: '700' }}
-              onPress={onMentionPress ? () => onMentionPress(p.text.slice(1)) : undefined}
-              suppressHighlighting
-            >
-              {p.text}
-            </Text>
-          ) : p.kind === 'match' ? (
-            <Text key={`${key}.${i}`} style={{ backgroundColor: highlight, fontWeight: '700' }}>
-              {p.text}
-            </Text>
-          ) : (
-            renderText(p.text, `${key}.${i}`)
-          ),
-        )}
-      </Fragment>
-    );
-  };
-
-  return (
-    <Text style={style}>
-      {renderFormatted(text, renderLeaf)}
-      {tail ? <Text style={[styles.timeRoom, { fontSize: tail.size }]}>{tail.text}</Text> : null}
-    </Text>
-  );
-}
-
-// Short remaining-time label for ephemeral / live-location countdowns.
-function MediaContent({
-  id,
-  media,
-  corners,
-  onOpen,
-  onLongPress,
-}: {
-  id: string;
-  media: MediaAttachment;
-  corners: ViewStyle;
-  onOpen?: () => void;
-  /**
-   * The bubble's long-press. A child Pressable swallows the gesture, so
-   * without forwarding it the context menu never opened on media.
-   */
-  onLongPress?: () => void;
-}) {
-  const { colors } = useTheme();
-  const calm = useReduceMotion();
-  const box = { ...usePictureBox(media), ...corners };
-  // Where the viewer lets it out of, and where it comes back to.
-  const spot = useSpot(photoKey(id), Number(corners.borderTopLeftRadius ?? 0));
-  if (media.type === 'video') {
-    return (
-      <Pressable
-        ref={spot}
-        onPress={onOpen}
-        onLongPress={onLongPress}
-        delayLongPress={260}
-        style={[styles.media, box, { backgroundColor: colors.surfaceMuted }]}
-      >
-        {/* Video posters would mean downloading the clip, which defeats
-            tap-to-download; show a dark plate with the size instead. */}
-        <View style={[styles.mediaImage, { backgroundColor: colors.surfaceMuted }]} />
-        <View style={styles.videoScrim}>
-          <View style={styles.playButton}>
-            <Ionicons name="play" size={26} color={BubbleColors.onMedia} style={styles.playNudge} />
-          </View>
-        </View>
-        <View style={styles.videoBadge}>
-          <Ionicons name="videocam" size={12} color={BubbleColors.onMedia} />
-          <Text style={styles.videoBadgeText}>
-            {media.durationSec != null
-              ? `${Math.floor(media.durationSec / 60)}:${String(media.durationSec % 60).padStart(2, '0')}`
-              : t('chat.video')}
-          </Text>
-        </View>
-      </Pressable>
-    );
-  }
-  return (
-    <Pressable
-      ref={spot}
-      onPress={onOpen}
-      onLongPress={onLongPress}
-      delayLongPress={260}
-      style={[styles.media, box, { backgroundColor: colors.surfaceMuted }]}
-    >
-      <CachedImage
-        url={media.uri}
-        mediaKey={media.key}
-        mime={media.mime}
-        sizeBytes={media.sizeBytes}
-        style={styles.mediaImage}
-        contentFit="cover"
-        paused={calm}
-        onLongPress={onLongPress}
-      />
-      {/* It stands still here, and moves once it is opened. */}
-      {calm && media.gif ? (
-        <View style={styles.videoBadge}>
-          <Text style={styles.videoBadgeText}>GIF</Text>
-        </View>
-      ) : null}
-    </Pressable>
-  );
-}
-
 // Pulsing halo behind the mic while recording.
 function MicHalo({ halo }: { halo: SharedValue<number> }) {
   const { colors } = useTheme();
@@ -5567,16 +5294,14 @@ function TypingBubble({ recording = false }: { recording?: boolean }) {
   return (
     <View
       style={[
-        styles.bubbleRow,
+        styles.typingRow,
         {
           justifyContent: mineEnd ? 'flex-start' : 'flex-end',
-          marginBottom: 6,
         },
       ]}
     >
       <View
         style={[
-          styles.bubble,
           styles.typingBubble,
           {
             backgroundColor: chat.bubbleTheirs || colors.surface,
@@ -5619,61 +5344,9 @@ function bubbleKind(msg: Message, query: string) {
   return { gone, sticker, game, picture, solo, bare: sticker || solo > 0 };
 }
 
-/** The bubble's corners seen from inside its frame, and nearly square where words follow. */
-function pictureCorners(bubble: ReturnType<typeof bubbleRadii>, above: boolean, below: boolean): ViewStyle {
-  const inner = (r: number, words: boolean) => (words ? 8 : Math.max(3, r - PICTURE_FRAME));
-  return {
-    borderTopLeftRadius: inner(bubble.borderTopLeftRadius, above),
-    borderTopRightRadius: inner(bubble.borderTopRightRadius, above),
-    borderBottomLeftRadius: inner(bubble.borderBottomLeftRadius, below),
-    borderBottomRightRadius: inner(bubble.borderBottomRightRadius, below),
-  };
-}
-
-/** A photo's box on this screen: a bubble cannot be wider than its share of it. */
-function usePictureBox(media?: MediaAttachment) {
-  const { metrics } = useTheme();
-  const { width } = useWindowDimensions();
-  const room = Math.floor(((width - BESIDE_BUBBLE) * metrics.maxWidthPct) / 100) - PICTURE_FRAME * 2;
-  return mediaBox(media?.width, media?.height, room);
-}
-
-/**
- * The bubble's own box: ground, corners and room inside. The long-press menu
- * draws the pressed message again above the blur, and takes the same one, or
- * it changes colour and shape in the hand.
- */
 function useBubbleBox(msg: GroupedMessage, query: string, reacted: boolean) {
-  const { colors, chat, layout, metrics } = useTheme();
-  const mine = msg.fromMe;
   const kind = bubbleKind(msg, query);
-  const tight = kind.picture || kind.game;
-  const picture = usePictureBox(msg.media);
-  const style: ViewStyle = {
-    // No wider than its photo: a long caption wraps under it.
-    ...(kind.picture ? { width: picture.width + PICTURE_FRAME * 2 } : {}),
-    backgroundColor: kind.bare
-      ? 'transparent'
-      : mine && !kind.gone
-        ? chat.bubbleMine || colors.primary
-        : chat.bubbleTheirs || colors.surface,
-    ...bubbleRadii(layout, mine, msg.isLastInGroup, layout.myBubbleSide, msg.isFirstInGroup),
-    paddingHorizontal: kind.bare ? 0 : tight ? PICTURE_FRAME : metrics.bubblePaddingH,
-    paddingTop: kind.bare ? 0 : tight ? PICTURE_FRAME : metrics.bubblePaddingV,
-    paddingBottom:
-      (kind.bare ? 0 : tight ? PICTURE_FRAME : metrics.bubblePaddingV) + (reacted && !kind.bare ? REACTION_OVERLAP / 2 : 0),
-    opacity: !mine && layout.dimIncoming ? 0.88 : 1,
-    ...(layout.bubbleShadow && !kind.bare
-      ? {
-          shadowColor: '#000',
-          shadowOpacity: metrics.shadowOpacity,
-          shadowRadius: 5,
-          shadowOffset: { width: 0, height: 1 },
-          elevation: layout.bubbleShadowStrength > 0.3 ? 2 : 0,
-        }
-      : { shadowOpacity: 0, elevation: 0 }),
-  };
-  return { kind, style };
+  return { kind, style: useBubbleStyle(kind, msg, reacted) };
 }
 
 // Inner content of a chat bubble — shared by the live bubble and the menu clone.
@@ -5895,9 +5568,6 @@ function BubbleBody({
 
   // After the last word when it fits there, on a line of its own when not.
   const inline = layout.timestampInside && !invite && timeFitsInline(msg);
-  const room = inline
-    ? { text: timeSpacer(metaWidth(metaParts(msg), metrics.metaSize), metrics.metaSize), size: metrics.metaSize }
-    : undefined;
   const under = <MessageMeta msg={msg} place={kind.sticker ? 'float' : 'row'} onRetry={retry} />;
 
   return (
@@ -5947,32 +5617,14 @@ function BubbleBody({
         <View style={[kind.picture && styles.captionWrap, msg.sealed && styles.sealedRow]}>
           {msg.sealed ? <Ionicons name="lock-closed-outline" size={metrics.fontSize} color={ink.text} /> : null}
           <View style={msg.sealed && styles.sealedText}>
-            <HighlightedText
-              text={msg.text}
+            <BubbleWords
+              msg={msg}
               query={query}
-              mentions={msg.mentions}
-              highlight={colors.warning}
-              mentionColor={ink.accent}
-              underline={layout.linkUnderline}
-              tail={room}
-              style={[
-                styles.bubbleText,
-                {
-                  color: ink.text,
-                  fontSize: metrics.fontSize,
-                  lineHeight: metrics.lineHeight,
-                  letterSpacing: metrics.letterSpacing,
-                  fontWeight: mine && layout.boldOutgoing ? '700' : '400',
-                },
-              ]}
+              inline={inline}
+              onRetry={retry}
               onLinkPress={onLinkPress}
               onMentionPress={onMentionPress}
             />
-            {inline ? (
-              <View style={styles.timeCorner}>
-                <MessageMeta msg={msg} onRetry={retry} />
-              </View>
-            ) : null}
           </View>
           {invite ? (
             <GroupInviteCard code={invite.id} url={invite.url} mine={mine} onOpen={(url) => onLinkPress?.(url)} />
@@ -6078,199 +5730,57 @@ function BubbleView({
   onBotInteract?: (msg: Message, componentId: string, values?: InteractValues) => Promise<void>;
   interactMembers?: InteractMember[];
 }) {
-  const { colors, chat: chrome, layout, metrics } = useTheme();
-  const mine = msg.fromMe;
+  const { layout } = useTheme();
   const { kind, style: box } = useBubbleBox(msg, query, reactions.length > 0);
-  const showAvatar =
-    layout.avatarPosition !== 'hidden' && isGroup && !mine;
-  const bubbleRef = useRef<View>(null);
-  const translateX = useSharedValue(0);
-
-  const mineEnd = layout.myBubbleSide === 'right';
-  // Mine aligns to myBubbleSide; theirs to the opposite.
-  const alignEnd = mine ? mineEnd : !mineEnd;
-  const checkOnLeft = layout.selectionCheckSide === 'left';
-
   // Only a bubble on the right can lie under the corner of the games.
-  const { id: msgId } = msg;
-  useEffect(() => {
-    if (!alignEnd || !onBubble) return;
-    onBubble(msgId, bubbleRef.current);
-    return () => onBubble(msgId, null);
-  }, [alignEnd, msgId, onBubble]);
-
-  // Swipe right to reply — drag the bubble, release past the threshold.
-  // Disabled in selection mode (taps toggle selection instead).
-  const pan = Gesture.Pan()
-    .enabled(!selectionMode && layout.swipeReply)
-    .activeOffsetX(14)
-    .failOffsetY([-12, 12])
-    .onUpdate((e) => {
-      translateX.value = Math.min(Math.max(e.translationX, 0), 84);
-    })
-    .onEnd((e) => {
-      if (e.translationX > REPLY_THRESHOLD) runOnJS(onReply)(msg);
-      translateX.value = withSpring(0, { damping: 18, stiffness: 220 });
-    });
-
-  const swipeStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: translateX.value }],
-  }));
-  // The row lights up and fades when a quote brings it into view.
-  const flashLevel = useSharedValue(0);
-  useEffect(() => {
-    if (!flash) return;
-    flashLevel.value = withSequence(withTiming(1, { duration: 180 }), withDelay(700, withTiming(0, { duration: 600 })));
-  }, [flash, flashLevel]);
-  const flashStyle = useAnimatedStyle(() => ({ opacity: flashLevel.value }));
-
-  const replyIconStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(translateX.value, [12, REPLY_THRESHOLD], [0, 1], Extrapolation.CLAMP),
-    transform: [
-      { scale: interpolate(translateX.value, [12, REPLY_THRESHOLD], [0.4, 1], Extrapolation.CLAMP) },
-    ],
-  }));
-
-  const handleLongPress = () => {
-    if (msg.deletedAt) return;
-    // On the page, not in the window: on Android the window starts under the
-    // status bar, and the copy in the menu stood that much above its bubble.
-    bubbleRef.current?.measure((_x, _y, width, height, x, y) => {
-      if (width > 0 && height > 0) {
-        onOpenMenu({ msg, rect: { x, y, width, height }, mine });
-      }
-    });
-  };
-
-  const selectCheck = selectionMode ? (
-    <View style={styles.selectCheck}>
-      <Ionicons
-        name={selected ? 'checkmark-circle' : 'ellipse-outline'}
-        size={22}
-        color={selected ? colors.primary : colors.textMuted}
-      />
-    </View>
-  ) : null;
-
-  const avatarNode = showAvatar ? (
-    msg.isLastInGroup ? (
-      <Pressable
-        disabled={!onSenderPress || !msg.senderId}
-        onPress={() => msg.senderId && onSenderPress?.(msg.senderId)}
-        accessibilityRole="button"
-        accessibilityLabel={msg.senderName}
-      >
-        <Avatar
-          uri={msg.senderAvatarUri}
-          id={msg.senderId}
-          username={msg.senderName}
-          size={styles.senderAvatar.width}
-        />
-      </Pressable>
-    ) : (
-      <View style={styles.senderAvatarSpacer} />
-    )
-  ) : null;
-
+  const onRight = msg.fromMe === (layout.myBubbleSide === 'right');
   return (
-    <GestureDetector gesture={pan}>
-      <Pressable
-        onPress={selectionMode ? () => onToggleSelect(msg.id) : undefined}
-        style={[
-          styles.bubbleRow,
-          {
-            justifyContent: alignEnd ? 'flex-end' : 'flex-start',
-            marginBottom: msg.isLastInGroup ? metrics.rowGap : metrics.groupedGap,
-          },
-          selectionMode && styles.bubbleRowSelectable,
-          selected &&
-            layout.selectionHighlight && {
-              backgroundColor: chrome.selectionBg || `${colors.primary}14`,
-            },
-        ]}
-      >
-        <Animated.View
-          pointerEvents="none"
-          style={[StyleSheet.absoluteFill, { backgroundColor: `${colors.primary}40` }, flashStyle]}
+    <BubbleRow
+      msg={msg}
+      box={box}
+      bare={kind.bare}
+      avatar={isGroup}
+      reactions={reactions}
+      onReact={onReact}
+      onReply={selectionMode ? undefined : onReply}
+      onOpenMenu={onOpenMenu}
+      onSenderPress={onSenderPress}
+      flash={flash}
+      // A sticker has no text to select, so a plain tap opens its
+      // actions (save / remove) rather than doing nothing.
+      tapOpensMenu={kind.sticker}
+      selection={selectionMode ? { selected, onToggle: onToggleSelect } : undefined}
+      onBubble={onRight ? onBubble : undefined}
+    >
+      {(openMenu) => (
+        <BubbleBody
+          msg={msg}
+          mine={msg.fromMe}
+          isGroup={isGroup}
+          query={query}
+          onVote={(optId) => onVote(msg.id, optId)}
+          onPlay={onPlay ? () => onPlay(msg) : undefined}
+          onTable={onTable}
+          chatId={chatId}
+          onViewOnce={onViewOnce}
+          onOpenMedia={onOpenMedia}
+          onLongPressMedia={openMenu}
+          onRetry={onRetry}
+          onLinkPress={onLinkPress}
+          onStopLive={onStopLive}
+          onBotInteract={onBotInteract}
+          interactMembers={interactMembers}
+          onMentionPress={onMentionPress}
+          onSenderPress={onSenderPress}
+          onQuotePress={onQuotePress}
+          onStoryPress={onStoryPress}
         />
-        {checkOnLeft ? selectCheck : null}
-        {layout.avatarPosition !== 'right' ? avatarNode : null}
-
-        <Animated.View
-          style={[
-            styles.bubbleGroup,
-            {
-              alignItems: alignEnd ? 'flex-end' : 'flex-start',
-              maxWidth: `${metrics.maxWidthPct}%`,
-            },
-            swipeStyle,
-          ]}
-        >
-          {/* Swipe-to-reply icon — revealed as the bubble slides right */}
-          {layout.swipeReply ? (
-            <Animated.View style={[styles.swipeReplyIcon, replyIconStyle]} pointerEvents="none">
-              <View style={[styles.swipeReplyCircle, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                <Ionicons name="arrow-undo" size={15} color={colors.primary} />
-              </View>
-            </Animated.View>
-          ) : null}
-
-          <Pressable
-            ref={bubbleRef}
-            onLongPress={selectionMode ? undefined : handleLongPress}
-            onPress={
-              selectionMode
-                ? () => onToggleSelect(msg.id)
-                : // A sticker has no text to select, so a plain tap opens its
-                  // actions (save / remove) rather than doing nothing.
-                  kind.sticker
-                  ? handleLongPress
-                  : // Nothing to open in it: the tap is a way out of the keyboard.
-                    closeKeyboard
-            }
-            delayLongPress={260}
-            style={[styles.bubble, box]}
-          >
-            <BubbleBody
-              msg={msg}
-              mine={mine}
-              isGroup={isGroup}
-              query={query}
-              onVote={(optId) => onVote(msg.id, optId)}
-              onPlay={onPlay ? () => onPlay(msg) : undefined}
-              onTable={onTable}
-              chatId={chatId}
-              onViewOnce={onViewOnce}
-              onOpenMedia={onOpenMedia}
-              onLongPressMedia={handleLongPress}
-              onRetry={onRetry}
-              onLinkPress={onLinkPress}
-              onStopLive={onStopLive}
-              onBotInteract={onBotInteract}
-              interactMembers={interactMembers}
-              onMentionPress={onMentionPress}
-              onSenderPress={onSenderPress}
-              onQuotePress={onQuotePress}
-              onStoryPress={onStoryPress}
-            />
-          </Pressable>
-
-          {reactions.length > 0 ? (
-            <View style={[styles.reactions, kind.bare && styles.reactionsUnder]}>
-              <ReactionPills reactions={reactions} onReact={(emoji) => onReact(msg.id, emoji)} />
-            </View>
-          ) : null}
-        </Animated.View>
-
-        {layout.avatarPosition === 'right' ? avatarNode : null}
-        {!checkOnLeft ? selectCheck : null}
-      </Pressable>
-    </GestureDetector>
+      )}
+    </BubbleRow>
   );
 }
 
-// iOS-style focused context menu: blurs the screen, keeps only the tapped
-// message crisp, with a reaction bar above and an action menu below.
+/** What can be done with a message of here, around the message itself. */
 function ReactionMenu({
   target,
   isGroup,
@@ -6314,286 +5824,75 @@ function ReactionMenu({
   onClose: () => void;
 }) {
   const { colors, isDark, layout } = useTheme();
-  const insets = useSafeAreaInsets();
-  const { width: screenW, height: screenH } = Dimensions.get('window');
   const { msg, rect, mine } = target;
-
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const [pickerQuery, setPickerQuery] = useState('');
-  // Out of the bubble and back into it.
-  const { p, close, closeThen } = useMenuMotion(onClose);
-
   const hasText = msg.text.trim().length > 0;
-  const { style: box } = useBubbleBox(msg, '', reactions.length > 0);
+  const { kind, style: box } = useBubbleBox(msg, '', reactions.length > 0);
+  const saved = /^\d+$/.test(msg.id);
   // Visibility rules — match WhatsApp's conventions.
-  const showReply = true;
-  const showForward = !!forwardBody(msg);
-  const showCopy = !!copyText(msg).trim();
-  // Forwarded messages cannot be edited — even if they're mine, the canonical
-  // content lives on the original sender's side.
-  const showEdit = mine && hasText && !msg.forwarded;
-  const showSelect = true;
-  const showStar = !msg.deletedAt && /^\d+$/.test(msg.id);
-  const showDelete = true;
-  // Saving works both ways: a sticker someone sent me, and one I sent.
-  const showSticker = msg.attachment?.kind === 'sticker';
-  // One from the search has no file of ours to keep.
-  const showKeepGif = canKeepGif && !!msg.media?.gif && !mine && !msg.viewOnce && !msg.deletedAt && !isGifLink(msg.media.uri);
-  // Only the sender can see who read a message, so only offer it there.
-  const showInfo = mine && !msg.deletedAt && /^\d+$/.test(msg.id);
-  // A wink someone else made from their own file (#680).
-  const showReportWink = !mine && !msg.deletedAt && /^\d+$/.test(msg.id) && msg.attachment?.kind === 'wink' && !!msg.attachment.custom;
-  const menuItems =
-    Number(showReply) +
-    Number(showForward) +
-    Number(showCopy) +
-    Number(showEdit) +
-    Number(showSelect) +
-    Number(showStar) +
-    Number(showSticker) +
-    Number(showKeepGif) +
-    Number(showInfo) +
-    Number(showReportWink) +
-    Number(showDelete);
-  const menuH = menuItems * MENU_ITEM_HEIGHT;
-  const menuW = 230;
-  const barW = (CHAT_REACTIONS.length + 1) * 46 + 14;
-
-  // Vertical placement — shift the bubble so the bar and menu stay on-screen.
-  const topSafe = insets.top + 8;
-  const botSafe = screenH - insets.bottom - 8;
-  const minTop = topSafe + REACTION_BAR_HEIGHT + MENU_GAP;
-  const maxTop = botSafe - menuH - MENU_GAP - rect.height;
-  let bubbleTop = rect.y;
-  if (bubbleTop < minTop) bubbleTop = minTop;
-  if (bubbleTop > maxTop) bubbleTop = Math.max(minTop, maxTop);
-  const shift = bubbleTop - rect.y;
-
-  const clampX = (x: number, w: number) => Math.max(8, Math.min(screenW - w - 8, x));
-  const barLeft = clampX(mine ? rect.x + rect.width - barW : rect.x, barW);
-  const menuLeft = clampX(mine ? rect.x + rect.width - menuW : rect.x, menuW);
-  const barTop = bubbleTop - MENU_GAP - REACTION_BAR_HEIGHT;
-  const menuTop = bubbleTop + rect.height + MENU_GAP;
-
-  const bubbleStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: shift * p.value }, { scale: 1 + 0.03 * p.value }],
-  }));
-  const backdropStyle = useAnimatedStyle(() => ({ opacity: Math.min(1, p.value) }));
-
-  const myEmojis = new Set(reactions.filter((r) => r.mine).map((r) => r.emoji));
-  /** One more is answered with a dialog. */
-  const full = myEmojis.size >= MAX_REACTIONS_PER_ITEM;
-
+  const items: MenuItem[] = [
+    { label: t('chat.reply'), icon: 'arrow-undo-outline', onPress: onReply },
+    { show: !!forwardBody(msg), label: t('chat.forward'), icon: 'arrow-redo-outline', onPress: onForward, after: true },
+    { show: !!copyText(msg).trim(), label: t('chat.copy'), icon: 'copy-outline', onPress: onCopy },
+    // Forwarded messages cannot be edited — even if they're mine, the canonical
+    // content lives on the original sender's side.
+    { show: mine && hasText && !msg.forwarded, label: t('chat.edit'), icon: 'create-outline', onPress: onEdit, after: true },
+    { label: t('chat.select'), icon: 'checkmark-circle-outline', onPress: onSelect },
+    {
+      show: !msg.deletedAt && saved,
+      label: starred ? t('chat.unstar_message') : t('chat.star_message'),
+      icon: starred ? 'star' : 'star-outline',
+      onPress: onToggleStar,
+    },
+    {
+      // Saving works both ways: a sticker someone sent me, and one I sent.
+      show: msg.attachment?.kind === 'sticker',
+      label: stickerSaved ? t('stickers.remove_sticker') : t('stickers.save_sticker'),
+      icon: stickerSaved ? 'heart-dislike-outline' : 'heart-outline',
+      onPress: onSaveSticker,
+    },
+    {
+      // One from the search has no file of ours to keep.
+      show: canKeepGif && !!msg.media?.gif && !mine && !msg.viewOnce && !msg.deletedAt && !isGifLink(msg.media.uri),
+      label: t('gifs.keep'),
+      icon: 'heart-outline',
+      onPress: onKeepGif,
+    },
+    {
+      // Only the sender can see who read a message, so only offer it there.
+      show: mine && !msg.deletedAt && saved,
+      label: t('chat.message_info'),
+      icon: 'information-circle-outline',
+      onPress: onInfo,
+      after: true,
+    },
+    {
+      // A wink someone else made from their own file (#680).
+      show: !mine && !msg.deletedAt && saved && msg.attachment?.kind === 'wink' && !!msg.attachment.custom,
+      label: t('chat.report_wink'),
+      icon: 'flag-outline',
+      onPress: onReportWink,
+      after: true,
+      destructive: true,
+    },
+    { label: t('chat.delete'), icon: 'trash-outline', onPress: onDelete, after: true, destructive: true },
+  ];
   return (
-    <Modal transparent statusBarTranslucent animationType="none" visible onRequestClose={close}>
-      {/* Frosted backdrop, as on iOS: the conversation behind is clearly
-          blurred and only lightly dimmed, and the pressed message stays sharp
-          above it. Android needs `dimezisBlurView` to blur at all; without it
-          expo-blur draws a flat translucent tint and a heavy black layer on
-          top was all that was left of the "blur". */}
-      <Animated.View style={[StyleSheet.absoluteFill, backdropStyle]}>
-        <BlurView
-          intensity={100}
-          tint={isDark ? 'dark' : 'light'}
-          experimentalBlurMethod="dimezisBlurView"
-          blurReductionFactor={2}
-          style={StyleSheet.absoluteFill}
-        />
+    <FocusMenu rect={rect} mine={mine} box={box} items={items} reactions={reactions} onReact={onReact} onClose={onClose}>
+      {/* Lifted off the dimmed screen, where a dark bubble gets lost. Laid
+          under the words, since a border of the bubble's own would take room
+          and wrap them again. */}
+      {mine || kind.bare ? null : (
         <View
           style={[
             StyleSheet.absoluteFill,
-            { backgroundColor: isDark ? 'rgba(0,0,0,0.28)' : 'rgba(0,0,0,0.12)' },
+            bubbleRadii(layout, mine, msg.isLastInGroup, layout.myBubbleSide, msg.isFirstInGroup),
+            isDark && { backgroundColor: withAlpha(colors.text, 0.08) },
+            { borderWidth: StyleSheet.hairlineWidth, borderColor: withAlpha(colors.text, 0.16) },
           ]}
         />
-      </Animated.View>
-      <Pressable style={StyleSheet.absoluteFill} onPress={close} />
-
-      {/* Reaction bar */}
-      <Unfold
-        p={p}
-        from={cornerOf({ mine, above: true })}
-        style={[
-          styles.menuBar,
-          { top: barTop, left: barLeft, width: barW },
-          isLiquidLayout(layout) && { elevation: 0 },
-        ]}
-      >
-        <SheetGlass color={colors.surface} />
-        {CHAT_REACTIONS.map((emoji, i) => {
-          const active = myEmojis.has(emoji);
-          return (
-            <OneByOne key={emoji} at={i}>
-              <Pressable
-                onPress={() => {
-                  if (full && !active) return closeThen(() => onReact(emoji));
-                  onReact(emoji);
-                  close();
-                }}
-                style={({ pressed }) => [
-                  styles.menuBarBtn,
-                  active && { backgroundColor: `${colors.primary}22` },
-                  pressed && { transform: [{ scale: 1.22 }] },
-                ]}
-              >
-                <Text style={styles.menuBarEmoji}>{emoji}</Text>
-              </Pressable>
-            </OneByOne>
-          );
-        })}
-        <OneByOne at={CHAT_REACTIONS.length}>
-          <Pressable onPress={() => setPickerOpen(true)} style={styles.menuBarBtn} accessibilityLabel="More reactions">
-            <Ionicons name="add" size={22} color={colors.text} />
-          </Pressable>
-        </OneByOne>
-      </Unfold>
-
-      <SheetModal visible={pickerOpen} onRequestClose={() => setPickerOpen(false)}>
-        <KeyboardAvoidingView behavior="padding" style={styles.emojiPickerFill}>
-          <Pressable style={styles.emojiPickerScrim} onPress={() => setPickerOpen(false)}>
-            <Pressable style={styles.emojiPicker} onPress={closeKeyboard}>
-              <SheetGlass color={colors.surface} />
-              <Text style={[styles.emojiPickerTitle, { color: colors.text }]}>{t('reactions.picker_title')}</Text>
-              <TextInput
-                value={pickerQuery}
-                onChangeText={setPickerQuery}
-                placeholder={t('reactions.picker_search')}
-                placeholderTextColor={colors.textSecondary}
-                style={[styles.emojiPickerSearch, { color: colors.text, borderColor: colors.border }]}
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-              <EmojiGrid query={pickerQuery}>
-                {(emoji) => (
-                  <Pressable
-                    onPress={() => {
-                      if (full && !myEmojis.has(emoji)) return closeThen(() => onReact(emoji));
-                      onReact(emoji);
-                      if (!myEmojis.has(emoji)) setPickerOpen(false);
-                    }}
-                    style={[styles.emojiPickerCell, myEmojis.has(emoji) && { backgroundColor: `${colors.primary}22` }]}
-                  >
-                    <Text style={styles.emojiPickerEmoji}>{emoji}</Text>
-                  </Pressable>
-                )}
-              </EmojiGrid>
-            </Pressable>
-          </Pressable>
-        </KeyboardAvoidingView>
-      </SheetModal>
-
-      {/* Cloned message bubble — stays crisp above the blur */}
-      <Animated.View
-        pointerEvents="none"
-        style={[
-          styles.bubble,
-          box,
-          // As wide as the words make it, as in the thread: held to the width
-          // measured there, a rounding was enough to send the time to a line of
-          // its own, and the copy stood taller than the bubble.
-          { position: 'absolute', left: rect.x, top: rect.y, minWidth: rect.width, maxWidth: rect.width + 1 },
-          bubbleStyle,
-        ]}
-      >
-        {/* Lifted off the dimmed screen, where a dark bubble gets lost. Laid
-            under the words, since a border of the bubble's own would take room
-            and wrap them again. */}
-        {mine || bubbleKind(msg, '').bare ? null : (
-          <View
-            style={[
-              StyleSheet.absoluteFill,
-              bubbleRadii(layout, mine, msg.isLastInGroup, layout.myBubbleSide, msg.isFirstInGroup),
-              isDark && { backgroundColor: withAlpha(colors.text, 0.08) },
-              { borderWidth: StyleSheet.hairlineWidth, borderColor: withAlpha(colors.text, 0.16) },
-            ]}
-          />
-        )}
-        <BubbleBody msg={msg} mine={mine} isGroup={isGroup} query="" />
-      </Animated.View>
-
-      {/* Context menu */}
-      <Unfold
-        p={p}
-        from={cornerOf({ mine, above: false })}
-        style={[
-          styles.menuCard,
-          { top: menuTop, left: menuLeft, width: menuW },
-          isLiquidLayout(layout) && { elevation: 0 },
-        ]}
-      >
-        <SheetGlass color={colors.surface} />
-        {(
-          [
-            { show: showReply, label: t('chat.reply'), icon: 'arrow-undo-outline', onPress: onReply, destructive: false },
-            { show: showForward, label: t('chat.forward'), icon: 'arrow-redo-outline', onPress: onForward, after: true, destructive: false },
-            { show: showCopy, label: t('chat.copy'), icon: 'copy-outline', onPress: onCopy, destructive: false },
-            { show: showEdit, label: t('chat.edit'), icon: 'create-outline', onPress: onEdit, after: true, destructive: false },
-            { show: showSelect, label: t('chat.select'), icon: 'checkmark-circle-outline', onPress: onSelect, destructive: false },
-            {
-              show: showStar,
-              label: starred ? t('chat.unstar_message') : t('chat.star_message'),
-              icon: starred ? 'star' : 'star-outline',
-              onPress: onToggleStar,
-              destructive: false,
-            },
-            {
-              show: showSticker,
-              label: stickerSaved ? t('stickers.remove_sticker') : t('stickers.save_sticker'),
-              icon: stickerSaved ? 'heart-dislike-outline' : 'heart-outline',
-              onPress: onSaveSticker,
-              destructive: false,
-            },
-            { show: showKeepGif, label: t('gifs.keep'), icon: 'heart-outline', onPress: onKeepGif, destructive: false },
-            {
-              show: showInfo,
-              label: t('chat.message_info'),
-              icon: 'information-circle-outline',
-              onPress: onInfo,
-              after: true,
-              destructive: false,
-            },
-            {
-              show: showReportWink,
-              label: t('chat.report_wink'),
-              icon: 'flag-outline',
-              onPress: onReportWink,
-              after: true,
-              destructive: true,
-            },
-            { show: showDelete, label: t('chat.delete'), icon: 'trash-outline', onPress: onDelete, after: true, destructive: true },
-          ] as const
-        )
-          .filter((it) => it.show)
-          .map((it, i, arr) => (
-            <View key={it.label}>
-              <Pressable
-                onPress={() => {
-                  if ('after' in it) return closeThen(it.onPress);
-                  it.onPress();
-                  close();
-                }}
-                style={({ pressed }) => [styles.menuItem, pressed && { backgroundColor: colors.surfaceMuted }]}
-              >
-                <Text
-                  style={[
-                    styles.menuItemText,
-                    { color: it.destructive ? colors.danger : colors.text },
-                  ]}
-                >
-                  {it.label}
-                </Text>
-                <Ionicons
-                  name={it.icon as keyof typeof Ionicons.glyphMap}
-                  size={18}
-                  color={it.destructive ? colors.danger : colors.text}
-                />
-              </Pressable>
-              {i < arr.length - 1 ? (
-                <View style={[styles.menuSep, { backgroundColor: colors.divider }]} />
-              ) : null}
-            </View>
-          ))}
-      </Unfold>
-    </Modal>
+      )}
+      <BubbleBody msg={msg} mine={mine} isGroup={isGroup} query="" />
+    </FocusMenu>
   );
 }
 
@@ -6609,44 +5908,15 @@ const FORMAT_ACTIONS = [
   { marker: '```', glyph: '</>', labelKey: 'formatting.monospace', glyphStyle: { fontFamily: Fonts.mono } },
 ] as const;
 
-// A browser's text area starts two lines tall, does not grow by itself and
-// draws its own frame on focus. The phone does the right thing without help.
-const COMPOSER_ROWS = Platform.OS === 'web' ? { rows: 1 } : null;
-const COMPOSER_WEB = Platform.OS === 'web' ? ({ outlineStyle: 'none', fieldSizing: 'content' } as object) : null;
-
-/** The translucent fill of the composer's floating shapes. */
-function Frost({ color, dark }: { color: string; dark: boolean }) {
-  return (
-    <View pointerEvents="none" style={styles.frost}>
-      <BlurView intensity={40} tint={dark ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: withAlpha(color, 0.72) }]} />
-    </View>
-  );
-}
-
-/** The line of bubble around a photo. */
-const PICTURE_FRAME = 3;
-/** The thread's margins and, in a group, the column of avatars. */
-const BESIDE_BUBBLE = Spacing.md * 2 + 40;
-
-const styles = StyleSheet.create({
-  link: { textDecorationLine: 'underline' },
-  timeRoom: { color: 'transparent' },
-  // On the baseline of the last line, a touch lower, as a footnote sits.
-  timeCorner: { position: 'absolute', right: 0, bottom: -1 },
-  timeUnder: { marginTop: 3 },
+const styles = {
+  ...threadStyles,
+  ...StyleSheet.create({
   // The count of votes is short, and leaves the end of its line free.
   timeBesideVotes: { marginTop: -16 },
   timeUnderFile: { marginTop: -7 },
   timeUnderGame: { paddingHorizontal: 9, paddingBottom: 4 },
-  headOnPicture: { paddingHorizontal: 9, paddingTop: 5, paddingBottom: 5 },
   secondArrow: { marginLeft: -8 },
   sourceText: { fontWeight: '600' },
-  senderFloat: { alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 2, borderRadius: Radii.pill },
-  // At the start of the bubble: the time is at its end.
-  reactions: { alignSelf: 'flex-start' },
-  reactionsUnder: { marginTop: REACTION_OVERLAP + 4 },
-  playNudge: { marginLeft: 3 },
   deletedTime: { ...Typography.micro, fontVariant: ['tabular-nums'] },
   mentionFab: {
     position: 'absolute',
@@ -6686,15 +5956,6 @@ const styles = StyleSheet.create({
   lockGateCancel: { ...Typography.body, textAlign: 'center', padding: Spacing.sm },
   disabled: { opacity: 0.55 },
 
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: Spacing.sm,
-    paddingRight: Spacing.md,
-    paddingVertical: Spacing.sm,
-    gap: Spacing.xs,
-    borderBottomWidth: 1,
-  },
   searchHeader: {
     paddingHorizontal: Spacing.sm,
     paddingTop: Spacing.sm,
@@ -6722,27 +5983,6 @@ const styles = StyleSheet.create({
     ...Typography.caption,
     fontWeight: '600',
   },
-  backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: Radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  iconBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: Radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  iconBtnPressed: { opacity: 0.6 },
-  peer: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-  },
   peerAvatar: {
     width: 40,
     height: 40,
@@ -6757,12 +5997,6 @@ const styles = StyleSheet.create({
     borderRadius: Radii.pill,
     borderWidth: 2,
   },
-  peerInfo: { flex: 1 },
-  peerNameRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
-  peerName: { ...Typography.bodyStrong, fontSize: 16 },
-  peerStatus: { ...Typography.caption },
-  peerStatusRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 },
-  headerActions: { flexDirection: 'row', gap: 2 },
 
   searchField: {
     flex: 1,
@@ -6780,35 +6014,6 @@ const styles = StyleSheet.create({
     padding: 0,
   },
 
-  headerFloat: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    // Above the thread, which is declared after it in the tree.
-    zIndex: 10,
-  },
-  thread: { flex: 1 },
-  threadContent: {
-    paddingHorizontal: Spacing.md,
-    paddingTop: Spacing.md,
-    paddingBottom: Spacing.lg,
-  },
-  threadHeader: {
-    alignItems: 'center',
-    gap: Spacing.sm,
-    marginBottom: Spacing.md,
-  },
-  e2eNotice: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 6,
-    borderRadius: Radii.lg,
-    maxWidth: '88%',
-  },
-  e2eNoticeText: { ...Typography.micro, flexShrink: 1 },
   historyBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -6840,114 +6045,13 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 
-  bubbleRow: {
-    flexDirection: 'row',
-    marginBottom: 6,
-    alignItems: 'flex-end',
-    gap: 6,
-  },
-  bubbleGroup: { alignItems: 'flex-start', maxWidth: '82%' },
-
-  swipeReplyIcon: {
-    position: 'absolute',
-    left: -44,
-    top: 0,
-    bottom: 0,
-    width: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  swipeReplyCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: Radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
-  },
 
 
-  menuBar: {
-    position: 'absolute',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    height: REACTION_BAR_HEIGHT,
-    borderRadius: Radii.pill,
-    paddingHorizontal: 6,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOpacity: 0.18,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 10,
-  },
-  menuBarBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: Radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  menuBarEmoji: { fontSize: 27 },
-	 emojiPickerFill: { flex: 1 },
-	 emojiPickerScrim: { flex: 1, justifyContent: 'flex-end' },
-	 emojiPicker: { height: '70%', borderTopLeftRadius: Radii.xl, borderTopRightRadius: Radii.xl, padding: Spacing.lg, overflow: 'hidden' },
-	 emojiPickerTitle: { ...Typography.h3, marginBottom: Spacing.sm },
-	 emojiPickerSearch: { height: 42, borderWidth: 1, borderRadius: Radii.md, paddingHorizontal: Spacing.md, marginBottom: Spacing.md },
-	 emojiPickerCell: { width: 44, height: 44, borderRadius: Radii.sm, alignItems: 'center', justifyContent: 'center' },
-	 emojiPickerEmoji: { fontSize: 25 },
 
-  menuCard: {
-    position: 'absolute',
-    borderRadius: Radii.lg,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOpacity: 0.18,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 10,
-  },
-  menuItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: Spacing.md,
-    height: MENU_ITEM_HEIGHT,
-  },
-  menuItemText: { ...Typography.body },
-  menuSep: { height: StyleSheet.hairlineWidth },
 
-  senderAvatar: {
-    width: 26,
-    height: 26,
-    borderRadius: Radii.pill,
-  },
-  senderAvatarSpacer: { width: 26 },
-  // Everything about its box comes from the theme (useBubbleBox).
-  bubble: {},
-  replyBarLine: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  senderName: { ...Typography.label, flexShrink: 1 },
-  senderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    marginBottom: 3,
-  },
-  bubbleText: {
-    ...Typography.body,
-    // A browser lets a long link push the bubble off the screen unless told
-    // that it may break anywhere. The phones already do.
-    ...(Platform.OS === 'web' ? ({ wordBreak: 'break-word' } as object) : {}),
-    lineHeight: 21,
-  },
+
   sealedRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
   sealedText: { flexShrink: 1 },
-  captionWrap: {
-    paddingHorizontal: 9,
-    paddingTop: 7,
-    paddingBottom: 4,
-  },
 
   // Deleted message placeholder.
   deletedRow: {
@@ -6987,66 +6091,7 @@ const styles = StyleSheet.create({
   viewOnceTitle: { ...Typography.label },
   viewOnceHint: { ...Typography.micro },
 
-  media: {
-    overflow: 'hidden',
-    alignSelf: 'center',
-  },
-  mediaImage: { width: '100%', height: '100%' },
-  videoScrim: {
-    ...StyleSheet.absoluteFillObject,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(0,0,0,0.18)',
-  },
-  playButton: {
-    width: 54,
-    height: 54,
-    borderRadius: Radii.pill,
-    backgroundColor: BubbleColors.mediaScrim,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  videoBadge: {
-    position: 'absolute',
-    left: 8,
-    top: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: Radii.pill,
-  },
-  videoBadgeText: {
-    ...Typography.micro,
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '600',
-  },
 
-  composerWrap: {
-    flexDirection: 'column',
-  },
-  composerRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: Spacing.sm,
-    paddingHorizontal: Spacing.sm,
-    paddingTop: Spacing.sm,
-    paddingBottom: Spacing.sm,
-  },
-  replyBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    marginBottom: 4,
-    borderRadius: Radii.lg,
-  },
-  // The quotes being answered: three fit, more scroll, so the field stays put.
-  replyBars: { marginBottom: 4, borderRadius: Radii.lg, overflow: 'hidden' },
   replyBarsHead: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -7055,40 +6100,6 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.sm,
   },
   replyBarsCount: { flex: 1 },
-  replyBarsList: { maxHeight: 168, flexGrow: 0 },
-  replyBarStripe: {
-    width: 3,
-    height: 34,
-    borderRadius: Radii.pill,
-    flexShrink: 0,
-  },
-  replyBarContent: { flex: 1, gap: 2 },
-  replyBarName: { ...Typography.label },
-  replyBarText: { ...Typography.caption, flex: 1 },
-  // The field: a pill that floats, its controls on the last line of text.
-  composer: {
-    flex: 1,
-    borderRadius: Radii.xl,
-    paddingHorizontal: 4,
-    paddingVertical: 4,
-    minHeight: 44,
-  },
-  composerField: { flexDirection: 'row', alignItems: 'flex-end', gap: 2 },
-  composerIcons: { flexDirection: 'row', gap: 2 },
-  // Beside the way to the emojis, which does not move.
-  composerIconsAway: { position: 'absolute', right: 38, bottom: 0 },
-  frost: { ...StyleSheet.absoluteFillObject, borderRadius: Radii.xl, overflow: 'hidden' },
-  composerCircle: { width: 44, height: 44, borderRadius: Radii.pill },
-  // Lines the field's text up with where it is beside the circle.
-  composerAttachIn: { marginRight: 14 },
-  composerCircleHit: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  composerIconBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: Radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   formatGroup: { flexDirection: 'row', alignItems: 'center' },
   formatBtn: {
     minWidth: 30,
@@ -7099,33 +6110,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   formatGlyph: { ...Typography.bodyStrong },
-  composerInput: {
-    flex: 1,
-    minHeight: 36,
-    maxHeight: 120,
-    paddingTop: 7,
-    paddingBottom: 7,
-    paddingHorizontal: 8,
-    ...Typography.body,
-  },
-  sendBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: Radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  // The composer stays still under the finger: it dims, it does not bounce.
-  sendBtnPressed: { opacity: 0.7 },
-  endSlot: { position: 'absolute', width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
 
-  // ── Voice recording ──────────────────────────────────────────────────────────
-  micWrap: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   micHalo: {
     position: 'absolute',
     width: 36,
@@ -7187,6 +6172,7 @@ const styles = StyleSheet.create({
   },
 
   // ── Typing indicator ────────────────────────────────────────────────────────
+  typingRow: { flexDirection: 'row', alignItems: 'flex-end', marginBottom: 6 },
   typingBubble: {
     paddingVertical: 11,
     paddingHorizontal: 14,
@@ -7203,14 +6189,6 @@ const styles = StyleSheet.create({
     height: 7,
     borderRadius: Radii.pill,
   },
-  // ── Selection mode ──────────────────────────────────────────────────────────
-  bubbleRowSelectable: { paddingLeft: 4, paddingRight: 4, borderRadius: Radii.md },
-  selectCheck: {
-    width: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-    alignSelf: 'center',
-  },
 
   // ── Forwarded indicator ─────────────────────────────────────────────────────
   forwardedRow: {
@@ -7224,18 +6202,6 @@ const styles = StyleSheet.create({
     fontStyle: 'italic',
   },
 
-  pendingBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.sm + 2,
-    borderTopWidth: 1,
-  },
-  pendingText: {
-    ...Typography.caption,
-    flex: 1,
-  },
   pendingActions: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -7249,4 +6215,5 @@ const styles = StyleSheet.create({
   acceptBtnText: {
     ...Typography.label,
   },
-});
+  }),
+};

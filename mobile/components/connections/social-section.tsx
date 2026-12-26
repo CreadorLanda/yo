@@ -10,11 +10,12 @@ import { listShares, setSocial, type ShareDTO, type SocialDTO, type SocialPatch,
 import { shareReason } from '@/data/also-to';
 import { appAlert } from '@/data/dialog-store';
 import { putApp } from '@/data/connections-store';
+import { refreshInbox } from '@/data/inbox-store';
 import { listTime } from '@/data/time-labels';
 import { useTheme } from '@/hooks/use-theme';
 import { getLocale, t } from '@/i18n';
 
-type Toggle = 'auto_stories' | 'auto_posts' | 'auto_channels' | 'inbox';
+type Toggle = 'auto_stories' | 'auto_posts' | 'auto_channels' | 'inbox' | 'in_chats';
 
 const AUTO = [
   { key: 'auto_stories', icon: 'aperture-outline' },
@@ -53,7 +54,10 @@ export function SocialSection({ app, social }: { app: ToolkitDTO; social: Social
 
   const onSwitch = (key: Toggle, on: boolean) => {
     setAsked((a) => ({ ...a, [key]: on }));
-    void save({ [key]: on }).finally(() => setAsked((a) => ({ ...a, [key]: undefined })));
+    void save({ [key]: on }).finally(() => {
+      setAsked((a) => ({ ...a, [key]: undefined }));
+      if (key === 'inbox' || key === 'in_chats') void refreshInbox();
+    });
   };
 
   const toggle = (key: Toggle, icon: keyof typeof Ionicons.glyphMap, last: boolean, off: boolean, hint?: string) => {
@@ -117,6 +121,8 @@ export function SocialSection({ app, social }: { app: ToolkitDTO; social: Social
           {toggle('inbox', 'chatbubbles-outline', true, !ready, t('connections.inbox_hint', { name: app.name }))}
           {ready && social.inbox && !social.inbox_refused ? (
             <>
+              <View style={[styles.divider, { backgroundColor: colors.divider }]} />
+              {toggle('in_chats', 'list-outline', true, false, t('connections.in_chats_hint'))}
               <View style={[styles.divider, { backgroundColor: colors.divider }]} />
               <Pressable
                 onPress={() => router.push({ pathname: '/inbox', params: { app: app.slug } })}

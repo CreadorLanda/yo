@@ -108,6 +108,8 @@ type SocialView struct {
 	AutoPosts    bool    `json:"auto_posts"`
 	AutoChannels bool    `json:"auto_channels"`
 	Inbox        bool    `json:"inbox"`
+	// InChats: its conversations stand among the chats of here.
+	InChats bool `json:"in_chats"`
 	// InboxRefused: the app does not let its messages be read.
 	InboxRefused bool `json:"inbox_refused"`
 	// CanShare: this server can publish there.
@@ -121,6 +123,7 @@ type SocialRequest struct {
 	AutoPosts    *bool   `json:"auto_posts"`
 	AutoChannels *bool   `json:"auto_channels"`
 	Inbox        *bool   `json:"inbox"`
+	InChats      *bool   `json:"in_chats"`
 }
 
 // ShareRequest publishes one thing at one or more social apps.
@@ -161,19 +164,35 @@ type InboxApp struct {
 	App     string `json:"app"`
 	Account string `json:"account"`
 	Refused bool   `json:"refused"`
+	InChats bool   `json:"in_chats"`
 }
 
 type ThreadView struct {
 	ID   uuid.UUID `json:"id"`
 	App  string    `json:"app"`
 	Name string    `json:"name"`
-	// LastAt is the last message, and Mine whether the person sent it.
+	// LastAt is the last message, and Mine whether the person sent it. Sealed
+	// is its first words, which only the person's phones open, and Kind what
+	// came with it (see [MessageView]).
 	LastAt time.Time `json:"last_at"`
 	Mine   bool      `json:"mine"`
+	Sealed string    `json:"sealed,omitempty"`
+	Kind   string    `json:"kind,omitempty"`
 	Unread int       `json:"unread"`
 	// ReplyUntil is when the 24 hours to answer end. Absent: they ended, and
 	// the other person has to write first.
 	ReplyUntil *time.Time `json:"reply_until,omitempty"`
+	PinnedAt   *time.Time `json:"pinned_at,omitempty"`
+	Muted      bool       `json:"muted"`
+	Archived   bool       `json:"archived"`
+}
+
+// ThreadRequest changes how a conversation is kept here. Nothing of it is seen
+// at the app itself.
+type ThreadRequest struct {
+	Pinned   *bool `json:"pinned"`
+	Muted    *bool `json:"muted"`
+	Archived *bool `json:"archived"`
 }
 
 // ThreadPage is a conversation, oldest message first. Open is where it is at
@@ -181,9 +200,13 @@ type ThreadView struct {
 type ThreadPage struct {
 	Thread   ThreadView    `json:"thread"`
 	Messages []MessageView `json:"messages"`
-	Open     string        `json:"open"`
+	// Next is the cursor of older messages. Empty: these are the first.
+	Next string `json:"next,omitempty"`
+	Open string `json:"open"`
 	// MaxBytes is the longest answer the app takes.
 	MaxBytes int `json:"max_bytes"`
+	// Can is what else can be done here.
+	Can abilities `json:"can"`
 }
 
 type MessageView struct {
@@ -192,12 +215,36 @@ type MessageView struct {
 	Text string    `json:"text"`
 	At   time.Time `json:"at"`
 	// Attachment is what came with it: "photo", "video", "audio", "file",
-	// "sticker" or "other". It is seen at the app itself.
+	// "sticker", "share", "story_mention", "story_reply" or "other". URL is
+	// where it is, at the app itself, for as long as that address works.
 	Attachment string `json:"attachment,omitempty"`
+	URL        string `json:"url,omitempty"`
+	Preview    string `json:"preview,omitempty"`
+	Width      int    `json:"width,omitempty"`
+	Height     int    `json:"height,omitempty"`
+	// ReplyTo is the message it answers.
+	ReplyTo   string         `json:"reply_to,omitempty"`
+	Reactions []ReactionView `json:"reactions,omitempty"`
 }
 
+type ReactionView struct {
+	Emoji string `json:"emoji"`
+	Mine  bool   `json:"mine"`
+}
+
+// ReplyRequest is words or a photo, never both: there they are two messages.
 type ReplyRequest struct {
-	Text string `json:"text" binding:"required"`
+	Text string `json:"text"`
+	// Media is a photo uploaded only for this. It is gone an hour later.
+	Media *uuid.UUID `json:"media_id"`
+	// ReplyTo is the message it answers, where that can be said.
+	ReplyTo string `json:"reply_to"`
+}
+
+// ReactRequest leaves an emoji on a message, or takes it back when empty.
+type ReactRequest struct {
+	Message string `json:"message_id" binding:"required"`
+	Emoji   string `json:"emoji"`
 }
 
 type connectionRow struct {

@@ -6,7 +6,27 @@ import type { InboxDTO, InboxThreadDTO } from '@/data/api/inbox';
 let answers: (() => Promise<InboxDTO>)[] = [];
 let looked = 0;
 mock.module('react', () => ({ useSyncExternalStore: (_: unknown, get: () => unknown) => get() }));
+let kept: [string, object][] = [];
+let refuse = false;
+const settings: [string, object][] = [];
+let keysAsked = 0;
+mock.module('@/data/crypto/device-keys', () => ({ ensureKeysPublished: async () => void keysAsked++ }));
+mock.module('@/data/inbox-words', () => ({ forgetWords: () => {}, withWords: async ({ sealed, ...x }: { sealed?: string }) => ({ ...x, text: sealed ?? '' }) }));
+mock.module('@/data/connections-store', () => ({ putApp: () => {} }));
+mock.module('@/data/api/integrations', () => ({
+  setSocial: async (app: string, patch: object) => {
+    settings.push([app, patch]);
+    if (refuse) throw new Error('offline');
+    return {};
+  },
+}));
 mock.module('@/data/api/inbox', () => ({
+  keepInboxThread: async (id: string, how: { muted?: boolean; pinned?: boolean; archived?: boolean }) => {
+    kept.push([id, how]);
+    if (refuse) throw new Error('offline');
+    const was = inboxThread(id)!;
+    return { ...was, ...(how.pinned ? { pinned_at: '2026-12-25T12:00:00Z' } : {}) };
+  },
   getInbox: () => answers.shift()!(),
   lookAtInbox: () => {
     looked++;
@@ -14,7 +34,7 @@ mock.module('@/data/api/inbox', () => ({
   },
 }));
 const { byteLength, inboxAppName, replyWindow } = await import('@/data/inbox-window');
-const { handleInboxEvent, putInboxThread, quietInboxPush, refreshInbox, resetInbox, setInboxOnScreen, useInbox } = await import('@/data/inbox-store');
+const { handleInboxEvent, inboxThread, keepInbox, putInboxThread, quietInboxPush, refreshInbox, resetInbox, setInboxOnScreen, showInChats, tellsOfInbox, useInbox } = await import('@/data/inbox-store');
 
 const NOW = Date.UTC(2026, 11, 25, 12);
 const MIN = 60_000;
@@ -47,15 +67,18 @@ describe('the window to answer', () => {
 
 describe('the store', () => {
   const thread = (id: string, over: Partial<InboxThreadDTO> = {}): InboxThreadDTO => ({
-    id, app: 'instagram', name: id, last_at: '2026-12-25T10:00:00Z', mine: false, unread: 0, ...over,
+    id, app: 'instagram', name: id, last_at: '2026-12-25T10:00:00Z', mine: false, text: 'olá', unread: 0, muted: false, archived: false, ...over,
   });
   const inbox = (...threads: InboxThreadDTO[]): InboxDTO => ({
-    threads, unread: threads.reduce((n, x) => n + x.unread, 0), apps: [{ app: 'instagram', account: '@ana', refused: false }],
+    threads, unread: threads.reduce((n, x) => n + x.unread, 0), apps: [{ app: 'instagram', account: '@ana', refused: false, in_chats: true }],
   });
   beforeEach(() => {
     resetInbox();
     answers = [];
     looked = 0;
+    kept = [];
+    refuse = false;
+    settings.length = 0;
   });
 
   test('what was opened loses its badge, and what was answered goes first', async () => {
@@ -98,15 +121,66 @@ describe('the store', () => {
     expect(answers).toHaveLength(0);
   });
 
-  test('what is being read makes no noise', () => {
-    const push = { type: 'inbox.message', app: 'instagram', thread_id: 'ana' };
-    expect(quietInboxPush(push)).toBe(false);
+  test('a message brings its conversation with it, and is only told of when it should be', async () => {
+    answers = [async () => inbox(thread('ana'))];
+    await refreshInbox();
+    const news = thread('ana', { unread: 1, text: 'estás aí?', last_at: '2026-12-25T11:00:00Z' });
+    const arrived: InboxThreadDTO[] = [];
+    // The words come closed, and are opened on the way in.
+    const { text: sealed, ...rest } = news;
+    expect(handleInboxEvent('inbox.message', { type: 'inbox.message', thread: { ...rest, sealed } }, (x) => arrived.push(x))).toBe(true);
+    expect(arrived).toEqual([]);
+    await Bun.sleep(0);
+    expect(arrived).toEqual([news]);
+    // One that comes late does not cover what is newer.
+    handleInboxEvent('inbox.message', { thread: { ...rest, last_at: '2026-12-25T10:30:00Z', sealed: 'antes' } }, (x) => arrived.push(x));
+    await Bun.sleep(0);
+    expect(arrived).toHaveLength(1);
+    expect(keysAsked).toBeGreaterThan(0);
+    expect(inboxThread('ana')).toMatchObject({ unread: 1, text: 'estás aí?' });
+    expect(tellsOfInbox(news)).toBe(true);
+    for (const over of [{ muted: true }, { mine: true }, { unread: 0 }]) expect(tellsOfInbox({ ...news, ...over })).toBe(false);
     setInboxOnScreen('ana');
-    expect(quietInboxPush(push)).toBe(true);
-    expect(quietInboxPush({ ...push, thread_id: 'rui' })).toBe(false);
-    expect(quietInboxPush({ type: 'inbox.message', app: 'instagram' })).toBe(false);
+    expect(tellsOfInbox(news)).toBe(false);
+    setInboxOnScreen('rui');
+    expect(tellsOfInbox(news)).toBe(true);
+    // An event without what it is about is nobody else's either.
+    expect(handleInboxEvent('inbox.message', undefined)).toBe(true);
+    expect(quietInboxPush({ type: 'inbox.message', app: 'instagram' })).toBe(true);
+    expect(quietInboxPush({ type: 'message.new' })).toBe(false);
     expect(quietInboxPush(undefined)).toBe(false);
-    setInboxOnScreen(null);
-    expect(quietInboxPush(push)).toBe(false);
+  });
+
+  test('pinning, muting and archiving show at once, and go back when they fail', async () => {
+    answers = [async () => inbox(thread('ana', { unread: 2 }), thread('rui', { unread: 1 }))];
+    await refreshInbox();
+    const muting = keepInbox('ana', { muted: true });
+    expect(inboxThread('ana')?.muted).toBe(true);
+    await muting;
+    await keepInbox('ana', { pinned: true });
+    expect(inboxThread('ana')?.pinned_at).toBe('2026-12-25T12:00:00Z');
+    await keepInbox('ana', { archived: true });
+    // What is archived is not waiting for anybody.
+    expect(useInbox().inbox?.unread).toBe(1);
+    expect(kept).toEqual([['ana', { muted: true }], ['ana', { pinned: true }], ['ana', { archived: true }]]);
+    refuse = true;
+    const failed = keepInbox('rui', { archived: true });
+    expect(inboxThread('rui')?.archived).toBe(true);
+    await expect(failed).rejects.toThrow('offline');
+    expect(inboxThread('rui')?.archived).toBe(false);
+  });
+
+  test('an app leaves the chats, and stays when the server says no', async () => {
+    answers = [async () => inbox(thread('ana'))];
+    await refreshInbox();
+    const useShown = () => useInbox().inbox?.apps[0].in_chats;
+    await showInChats('instagram', false);
+    expect(useShown()).toBe(false);
+    expect(settings).toEqual([['instagram', { in_chats: false }]]);
+    refuse = true;
+    const back = showInChats('instagram', true);
+    expect(useShown()).toBe(true);
+    await expect(back).rejects.toThrow('offline');
+    expect(useShown()).toBe(false);
   });
 });

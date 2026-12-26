@@ -48,6 +48,11 @@ export type ChatPreview = {
   isSelf?: boolean;
   /** What is waiting from this person: messages, stories and missed calls, kept apart (#503). */
   counts?: import('@/data/person-counts').PersonCounts;
+  /** When it was last written in, and when it was pinned: where it stands in the list. */
+  at?: string;
+  pinnedAt?: string | null;
+  /** Written on another app (#337), which only lets it be answered until then. */
+  outside?: { app: string; reply_until?: string };
 };
 
 export const CHATS: ChatPreview[] = [
@@ -146,6 +151,8 @@ export type MediaAttachment = {
   mime?: string;
   /** Shown on the placeholder so the user knows before downloading. */
   sizeBytes?: number;
+  /** A still of a video that can be shown without asking for the video. */
+  poster?: string;
   /** The picture's own size, when the sender's app said it. */
   width?: number;
   height?: number;
@@ -283,6 +290,8 @@ export type Message = {
   storyReply?: StoryReplyRef;
   fromMe: boolean;
   timestamp: string;
+  /** How many saw it, as it is shown: a channel post says that instead of a tick. */
+  views?: string;
   status?: 'sending' | 'sent' | 'delivered' | 'read' | 'failed';
   /** Snapshot from the server's per-chat read cursor when history was loaded. */
   isUnread?: boolean;
@@ -684,6 +693,8 @@ export type ChannelPost = {
   authorId?: string;
   text: string;
   mediaUri?: string;
+  /** Its shape and length, when the server knows them. */
+  media?: { width?: number; height?: number; durationSec?: number };
   timestamp: string;
   /** Server timestamp used as the first key when replaying channel events. */
   createdAt?: string;

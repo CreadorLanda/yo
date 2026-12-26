@@ -438,16 +438,20 @@ func notPublished(kind, reason, locale string) string {
 
 var sharedName = regexp.MustCompile(`^\d{1,3}-\d{1,2}\.(jpg|mp4)$`)
 
-// SharedFile is where a file is, while its share is on its way.
+// SharedFile is where a file is, while its share or its message is on its way.
 func (s *Service) SharedFile(ctx context.Context, token, name string) (string, error) {
 	if len(token) != 64 || !sharedName.MatchString(name) || s.social.Dir == "" {
 		return "", ErrNotFound
 	}
 	sh, err := s.repo.ShareByToken(ctx, token)
+	id := sh.ID
+	if errors.Is(err, ErrNotFound) {
+		id, err = s.repo.SendByToken(ctx, token)
+	}
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(s.shareDir(sh.ID), name), nil
+	return filepath.Join(s.shareDir(id), name), nil
 }
 
 // tidyShares removes what is left of shares that ended while their files could
@@ -463,7 +467,7 @@ func (s *Service) tidyShares(ctx context.Context) {
 	if err != nil || len(entries) == 0 {
 		return
 	}
-	queued, err := s.repo.QueuedShares(ctx)
+	queued, err := s.repo.OnTheirWay(ctx)
 	if err != nil {
 		log.Warn().Err(err).Msg("share files not tidied")
 		return

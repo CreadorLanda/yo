@@ -18,7 +18,9 @@ func registerSocial(g *gin.RouterGroup, c *Controller) {
 	g.GET("/inbox", c.GetInbox)
 	g.POST("/inbox/look", c.PostLook)
 	g.GET("/inbox/:thread", c.GetThread)
+	g.PUT("/inbox/:thread", c.PutThread)
 	g.POST("/inbox/:thread/messages", c.PostReply)
+	g.POST("/inbox/:thread/reactions", c.PostReaction)
 }
 
 // RegisterShared is public: the app that something is published at fetches the
@@ -110,12 +112,47 @@ func (c *Controller) GetThread(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	v, err := c.svc.Thread(ctx.Request.Context(), middleware.UserIDFrom(ctx), id)
+	v, err := c.svc.Thread(ctx.Request.Context(), middleware.UserIDFrom(ctx), id, ctx.Query("older"))
 	if err != nil {
 		writeAppErr(ctx, err)
 		return
 	}
 	ctx.JSON(http.StatusOK, v)
+}
+
+func (c *Controller) PutThread(ctx *gin.Context) {
+	id, ok := threadParam(ctx)
+	if !ok {
+		return
+	}
+	var req ThreadRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
+		return
+	}
+	v, err := c.svc.Keep(ctx.Request.Context(), middleware.UserIDFrom(ctx), id, req)
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, v)
+}
+
+func (c *Controller) PostReaction(ctx *gin.Context) {
+	id, ok := threadParam(ctx)
+	if !ok {
+		return
+	}
+	var req ReactRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
+		return
+	}
+	if err := c.svc.React(ctx.Request.Context(), middleware.UserIDFrom(ctx), id, req); err != nil {
+		writeAppErr(ctx, err)
+		return
+	}
+	ctx.Status(http.StatusNoContent)
 }
 
 func (c *Controller) PostReply(ctx *gin.Context) {
@@ -128,7 +165,7 @@ func (c *Controller) PostReply(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
 		return
 	}
-	m, t, err := c.svc.Reply(ctx.Request.Context(), middleware.UserIDFrom(ctx), id, req.Text)
+	m, t, err := c.svc.Reply(ctx.Request.Context(), middleware.UserIDFrom(ctx), id, req)
 	if err != nil {
 		writeAppErr(ctx, err)
 		return

@@ -70,6 +70,8 @@ type Picture struct {
 	Story bool
 	// Among cuts a video of a post to the shapes a photo may have.
 	Among bool
+	// Whole keeps a photo's shape, however long or wide: it is not for a post.
+	Whole bool
 	// From and Length are the part of a video to take. Zero Length: all of it.
 	From, Length time.Duration
 }
@@ -165,6 +167,8 @@ func (t Tool) flatArgs(ctx context.Context, p Picture, out string) ([]string, er
 		}
 		fmt.Fprintf(&g, "[0:v:0]%sscale=w='min(iw,%d)':h='min(ih,%d)':force_original_aspect_ratio=decrease:force_divisible_by=2:flags=bicubic%s,setsar=1",
 			turn, storyHeight, storyHeight, colour)
+	case p.Whole:
+		fmt.Fprintf(&g, "[0:v:0]%sscale=w='min(iw,%d)':h=-2:flags=bicubic%s,setsar=1", turn, postWidth, colour)
 	default:
 		fmt.Fprintf(&g, "[0:v:0]%scrop=w='min(iw,ih*%s)':h='min(ih,iw/%s)',scale=w='min(iw,%d)':h=-2:flags=bicubic%s,setsar=1",
 			turn, num(maxPostShape), num(minPostShape), postWidth, colour)

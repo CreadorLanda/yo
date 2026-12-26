@@ -204,6 +204,8 @@ func writeErr(ctx *gin.Context, err error) {
 	case errors.Is(err, ErrLinkFailed), errors.Is(err, ErrTargetNeeded), errors.Is(err, ErrPageNeeded),
 		errors.Is(err, ErrInvalidShare), errors.Is(err, ErrInvalidText):
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	case errors.Is(err, ErrFileFormat), errors.Is(err, ErrFileGone):
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_file"})
 	case errors.Is(err, ErrUnavailable), errors.Is(err, connectors.ErrNotConfigured):
 		ctx.JSON(http.StatusServiceUnavailable, gin.H{"error": ErrUnavailable.Error()})
 	case errors.Is(err, connectors.ErrAction):

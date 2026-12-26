@@ -1,6 +1,7 @@
 package integrations
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -17,7 +19,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"golang.org/x/crypto/curve25519"
 
+	"github.com/CreadorLanda/zwosocial/server/internal/crypto"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/connectors"
 )
 
@@ -26,6 +30,8 @@ import (
 type said2 struct {
 	id, from, text string
 	at             time.Time
+	// more is whatever else comes with it.
+	more map[string]any
 }
 
 type call struct {
@@ -64,6 +70,11 @@ func (m *meta) answer(action string, args map[string]any) (json.RawMessage, erro
 	fields, _ := args["fields"].(string)
 	line := func(s said2) map[string]any {
 		out := map[string]any{"id": s.id, "created_time": s.at.UTC().Format(metaTimeLayout), "from": map[string]any{"id": s.from, "username": s.from, "name": strings.ToUpper(s.from)}}
+		for key, v := range s.more {
+			if strings.Contains(fields, key) {
+				out[key] = v
+			}
+		}
 		if strings.Contains(fields, ",message,") {
 			out["message"] = s.text
 		}
@@ -108,15 +119,35 @@ func (m *meta) answer(action string, args map[string]any) (json.RawMessage, erro
 		for _, s := range slices.Backward(m.chats[strings.TrimPrefix(args["conversation_id"].(string), "c-")]) {
 			lines = append(lines, line(s))
 		}
-		return ok(map[string]any{"data": lines})
+		// A page holds as many as were asked for, and the cursor is how many
+		// were given already.
+		limit, _ := args["limit"].(int)
+		from := 0
+		if after, _ := args["after"].(string); after != "" {
+			from, _ = strconv.Atoi(after)
+		}
+		to := min(from+limit, len(lines))
+		out := map[string]any{"data": lines[from:to]}
+		if to < len(lines) {
+			out["paging"] = map[string]any{"next": "https://graph.example/next", "cursors": map[string]any{"after": strconv.Itoa(to)}}
+		} else {
+			out["paging"] = map[string]any{"cursors": map[string]any{"after": strconv.Itoa(to)}}
+		}
+		return ok(out)
 	}
 	return ok(map[string]any{"id": "done", "message_id": "m-sent"})
 }
 
 func (m *meta) says(who, from, text string, ago time.Duration) {
+	m.sends(who, from, text, ago, nil)
+}
+
+func (m *meta) sends(who, from, text string, ago time.Duration, more map[string]any) string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.chats[who] = append(m.chats[who], said2{id: uuid.NewString(), from: from, text: text, at: time.Now().Add(-ago)})
+	id := uuid.NewString()
+	m.chats[who] = append(m.chats[who], said2{id: id, from: from, text: text, at: time.Now().Add(-ago), more: more})
+	return id
 }
 
 // of is every call of an action, or of one that starts with it.
@@ -186,6 +217,9 @@ type phones struct {
 	events []string
 	online bool
 	locale string
+	keys   [][]byte
+	// told is everything the open apps were told.
+	told string
 }
 
 func (p *phones) NotifyUser(_ context.Context, _ uuid.UUID, category, title, body string, data map[string]string) error {
@@ -201,10 +235,22 @@ func (p *phones) NotifyUserNative(ctx context.Context, id uuid.UUID, category, t
 	return nil
 }
 
-func (p *phones) PublishJSON(_ []uuid.UUID, typ, _ string, _ any) {
+func (p *phones) PublishJSON(_ []uuid.UUID, typ, _ string, what any) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.events = append(p.events, typ)
+	raw, _ := json.Marshal(what)
+	p.events, p.told = append(p.events, typ), p.told+string(raw)
+}
+
+// PhoneKeys is the phone of whoever the test is about.
+func (p *phones) PhoneKeys(context.Context, uuid.UUID) ([][]byte, error) { return p.keys, nil }
+
+// phoneSecret opens what is closed for that phone.
+var phoneSecret = bytes.Repeat([]byte{7}, 32)
+
+func read(sealed string) string {
+	text, _ := crypto.OpenSealed(phoneSecret, sealed)
+	return text
 }
 func (p *phones) Online(uuid.UUID) bool                        { return p.online }
 func (p *phones) UserLocale(context.Context, uuid.UUID) string { return p.locale }
@@ -212,7 +258,7 @@ func (p *phones) UserLocale(context.Context, uuid.UUID) string { return p.locale
 func (p *phones) take(t *testing.T, n int) []buzz {
 	t.Helper()
 	got := p.pushes
-	p.pushes, p.events = nil, nil
+	p.pushes, p.events, p.told = nil, nil, ""
 	if len(got) != n {
 		t.Fatalf("%d pushes, want %d: %+v", len(got), n, got)
 	}
@@ -228,12 +274,16 @@ type socialRig struct {
 }
 
 func newSocialRig(t *testing.T) *socialRig {
+	public, err := curve25519.X25519(phoneSecret, curve25519.Basepoint)
+	if err != nil {
+		t.Fatal(err)
+	}
 	r := &socialRig{
 		rig: newRig(t), meta: &meta{t: t, chats: map[string][]said2{}, fail: map[string][]error{}, pages: []Target{{ID: "555001", Name: "Loja da Ana"}}},
-		files: &fakeFiles{videos: map[uuid.UUID]time.Duration{}, gone: map[uuid.UUID]bool{}}, phones: &phones{locale: "pt"},
+		files: &fakeFiles{videos: map[uuid.UUID]time.Duration{}, gone: map[uuid.UUID]bool{}}, phones: &phones{locale: "pt", keys: [][]byte{public}},
 	}
 	r.fake.Answer = r.meta.answer
-	r.svc.WithSocial(Social{Files: r.files, Dir: t.TempDir(), PublicURL: "https://api.example.com/api", Push: r.phones, Live: r.phones, Locales: r.phones, Every: 5 * time.Minute})
+	r.svc.WithSocial(Social{Files: r.files, Dir: t.TempDir(), PublicURL: "https://api.example.com/api", Push: r.phones, Live: r.phones, Locales: r.phones, Phones: r.phones, Every: 5 * time.Minute})
 	r.me = createUser(t, r.pool, "soc_"+uuid.NewString()[:8])
 	return r
 }
@@ -657,24 +707,26 @@ func TestMessagesAreToldApartAndAnsweredWithin24Hours(t *testing.T) {
 	r.meta.says("rui", "rui", "e outro", 0)
 	r.look("instagram")
 	p := r.phones.take(t, 1)[0]
-	if p.title != "Instagram · RUI" || p.body != "2 mensagens novas. Tens 24 horas para responder" || p.category != "messages" || p.data["type"] != "inbox.message" || p.data["app"] != "instagram" || p.native {
+	if p.title != "RUI · Instagram" || p.body != "" || read(p.data["sealed"]) != "e outro" || p.data["name"] != "RUI" || p.data["unread"] != "2" || p.data["thread_id"] == "" || p.category != "messages" || p.data["type"] != "inbox.message" || p.data["app"] != "instagram" || p.native {
 		t.Fatalf("push: %+v", p)
 	}
 	r.look("instagram")
 	r.phones.take(t, 0)
-	// Nobody asked what was said, and it is written nowhere.
-	for _, c := range r.meta.of("INSTAGRAM_LIST_ALL") {
-		if strings.Contains(c.args["fields"].(string), "message,") {
-			t.Errorf("asked for the words: %v", c.args)
-		}
+	// The first words are kept for the list, and only the phone opens them.
+	var kept string
+	if err := r.pool.QueryRow(ctx, `SELECT last_sealed FROM integration_threads WHERE user_id = $1 AND ref = 'c-rui'`, r.me).Scan(&kept); err != nil {
+		t.Fatal(err)
+	}
+	if read(kept) != "e outro" || strings.Contains(kept, "outro") {
+		t.Errorf("kept as %q", kept)
 	}
 	in = r.inbox()
-	if in.Unread != 1 || in.Threads[0].Unread != 2 || in.Threads[0].Mine {
+	if in.Unread != 1 || in.Threads[0].Unread != 2 || in.Threads[0].Mine || read(in.Threads[0].Sealed) != "e outro" || read(in.Threads[1].Sealed) != "há muito tempo" {
 		t.Fatalf("inbox: %+v", in)
 	}
 
 	id := in.Threads[0].ID
-	page, err := r.svc.Thread(ctx, r.me, id)
+	page, err := r.svc.Thread(ctx, r.me, id, "")
 	if err != nil || len(page.Messages) != 3 || page.Messages[0].Text != "segredo antigo" || page.Messages[2].Text != "e outro" || page.Messages[2].Mine || page.Thread.Unread != 0 || page.Open == "" {
 		t.Fatalf("thread: %+v %v", page, err)
 	}
@@ -682,15 +734,15 @@ func TestMessagesAreToldApartAndAnsweredWithin24Hours(t *testing.T) {
 		t.Error("read, and still unread")
 	}
 	other := createUser(t, r.pool, "soc_"+uuid.NewString()[:8])
-	if _, err := r.svc.Thread(ctx, other, id); !errors.Is(err, ErrNotFound) {
+	if _, err := r.svc.Thread(ctx, other, id, ""); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("someone else's: %v", err)
 	}
-	if _, _, err := r.svc.Reply(ctx, other, id, "olá"); !errors.Is(err, ErrNotFound) {
+	if _, _, err := r.svc.Reply(ctx, other, id, ReplyRequest{Text: "olá"}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("someone else's: %v", err)
 	}
 
-	msg, th, err := r.svc.Reply(ctx, r.me, id, " olá\nRui ")
-	if err != nil || msg.Text != "olá\nRui" || !msg.Mine || !th.Mine {
+	msg, th, err := r.svc.Reply(ctx, r.me, id, ReplyRequest{Text: " olá\nRui "})
+	if err != nil || msg.Text != "olá\nRui" || !msg.Mine || !th.Mine || read(th.Sealed) != "olá Rui" {
 		t.Fatalf("reply: %+v %+v %v", msg, th, err)
 	}
 	sent := r.meta.of("INSTAGRAM_SEND_TEXT_MESSAGE")
@@ -698,18 +750,18 @@ func TestMessagesAreToldApartAndAnsweredWithin24Hours(t *testing.T) {
 		t.Fatalf("sent: %+v", sent)
 	}
 	for _, bad := range []string{"  ", strings.Repeat("é", 501)} {
-		if _, _, err := r.svc.Reply(ctx, r.me, id, bad); !errors.Is(err, ErrInvalidText) {
+		if _, _, err := r.svc.Reply(ctx, r.me, id, ReplyRequest{Text: bad}); !errors.Is(err, ErrInvalidText) {
 			t.Errorf("%d bytes: %v", len(bad), err)
 		}
 	}
 
 	// Too late: nothing is sent, until they write again.
 	late := in.Threads[1].ID
-	if _, _, err := r.svc.Reply(ctx, r.me, late, "olá"); !errors.Is(err, ErrWindowClosed) {
+	if _, _, err := r.svc.Reply(ctx, r.me, late, ReplyRequest{Text: "olá"}); !errors.Is(err, ErrWindowClosed) {
 		t.Fatalf("after 72 hours: %v", err)
 	}
 	r.meta.says("eva", "eva", "ainda aí?", time.Minute)
-	if _, _, err := r.svc.Reply(ctx, r.me, late, "sim"); err != nil {
+	if _, _, err := r.svc.Reply(ctx, r.me, late, ReplyRequest{Text: "sim"}); err != nil {
 		t.Fatalf("she wrote since: %v", err)
 	}
 	if n := len(r.meta.of("INSTAGRAM_SEND")); n != 2 {
@@ -717,7 +769,7 @@ func TestMessagesAreToldApartAndAnsweredWithin24Hours(t *testing.T) {
 	}
 	// Or when Instagram counts it differently.
 	r.meta.fail["INSTAGRAM_SEND_TEXT_MESSAGE"] = []error{fmt.Errorf("%w: (#10) error_subcode 2534022", connectors.ErrAction), errors.New("timeout")}
-	if _, _, err := r.svc.Reply(ctx, r.me, id, "olá"); !errors.Is(err, ErrWindowClosed) {
+	if _, _, err := r.svc.Reply(ctx, r.me, id, ReplyRequest{Text: "olá"}); !errors.Is(err, ErrWindowClosed) {
 		t.Fatalf("Instagram said no: %v", err)
 	}
 	for _, th := range r.inbox().Threads {
@@ -725,8 +777,28 @@ func TestMessagesAreToldApartAndAnsweredWithin24Hours(t *testing.T) {
 			t.Error("still open")
 		}
 	}
-	if _, _, err := r.svc.Reply(ctx, r.me, late, "olá"); !errors.Is(err, ErrReplyUnknown) {
+	if _, _, err := r.svc.Reply(ctx, r.me, late, ReplyRequest{Text: "olá"}); !errors.Is(err, ErrReplyUnknown) {
 		t.Fatalf("no answer: %v", err)
+	}
+}
+
+// Someone who never set up a phone has nothing to open them with: no words are
+// kept nor told, and there is still a message.
+func TestWithoutAPhoneNoWordsAreKept(t *testing.T) {
+	r := newSocialRig(t)
+	r.phones.keys = nil
+	r.connect(r.me, "instagram")
+	r.look("instagram")
+	r.meta.says("rui", "rui", "segredo", 0)
+	r.look("instagram")
+	if told := r.phones.told + fmt.Sprint(r.phones.pushes); strings.Contains(told, "segredo") {
+		t.Errorf("told: %s", told)
+	}
+	if p := r.phones.take(t, 1)[0]; p.title != "RUI · Instagram" || p.body != "Mensagem nova" || p.data["sealed"] != "" {
+		t.Errorf("push: %+v", p)
+	}
+	if in := r.inbox(); in.Threads[0].Sealed != "" || in.Threads[0].Unread != 1 {
+		t.Errorf("inbox: %+v", in)
 	}
 }
 
@@ -744,8 +816,12 @@ func TestAPageHasItsOwnMessages(t *testing.T) {
 	r.phones.online = true
 	r.meta.says("4421", "4421", "bom dia", 0)
 	r.look("facebook")
+	// Nothing on its way to a phone can be read before it gets there.
+	if told := r.phones.told + fmt.Sprint(r.phones.pushes); !strings.Contains(told, `"sealed":"zs1.`) || strings.Contains(told, "bom dia") {
+		t.Errorf("told: %s", told)
+	}
 	p := r.phones.take(t, 1)[0]
-	if p.title != "Facebook · 4421" || p.body != "Mensagem nova. Tens 24 horas para responder" || !p.native {
+	if p.title != "4421 · Facebook" || p.body != "" || read(p.data["sealed"]) != "bom dia" || !p.native {
 		t.Fatalf("push: %+v", p)
 	}
 	// The page's own answer, written there, is not a message to it.
@@ -759,7 +835,7 @@ func TestAPageHasItsOwnMessages(t *testing.T) {
 	if n := len(r.meta.of("FACEBOOK_GET_CONVERSATION_MESSAGES")); n != 0 {
 		t.Errorf("%d calls for what the list already said", n)
 	}
-	if _, _, err := r.svc.Reply(ctx, r.me, in.Threads[0].ID, "até já"); err != nil {
+	if _, _, err := r.svc.Reply(ctx, r.me, in.Threads[0].ID, ReplyRequest{Text: "até já"}); err != nil {
 		t.Fatal(err)
 	}
 	if c := r.meta.of("FACEBOOK_SEND_MESSAGE")[0].args; c["messaging_type"] != "RESPONSE" || c["page_id"] != "555001" || c["tag"] != nil {
@@ -899,5 +975,187 @@ func TestAnOldConversationIsForgotten(t *testing.T) {
 	r.look("instagram")
 	if in := r.inbox(); len(in.Threads) != 2 {
 		t.Fatalf("someone wrote again: %+v", in.Threads)
+	}
+}
+
+// A conversation is kept like one of here: on top, quiet, put away, or out of
+// the list with all of its app.
+func TestAConversationIsKeptLikeOneOfHere(t *testing.T) {
+	r, ctx := newSocialRig(t), context.Background()
+	r.connect(r.me, "instagram")
+	r.look("instagram")
+	r.meta.says("rui", "rui", "olá", 4*time.Second)
+	r.look("instagram")
+	r.phones.take(t, 1)
+	id := r.inbox().Threads[0].ID
+	yes, not := true, false
+	keep := func(req ThreadRequest) ThreadView {
+		t.Helper()
+		v, err := r.svc.Keep(ctx, r.me, id, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	if v := keep(ThreadRequest{Pinned: &yes}); v.PinnedAt == nil || v.Muted || v.Archived || read(v.Sealed) != "olá" {
+		t.Fatalf("pinned: %+v", v)
+	}
+	if v := keep(ThreadRequest{Muted: &yes}); v.PinnedAt == nil || !v.Muted {
+		t.Fatalf("muted: %+v", v)
+	}
+	// Quiet: counted, and never pushed nor shown over the screen.
+	r.phones.online = true
+	r.meta.says("rui", "rui", "estás?", 2*time.Second)
+	r.look("instagram")
+	if slices.Contains(r.phones.events, "inbox.message") || !slices.Contains(r.phones.events, "inbox.changed") {
+		t.Errorf("events: %v", r.phones.events)
+	}
+	r.phones.take(t, 0)
+	if in := r.inbox(); in.Unread != 1 || in.Threads[0].Unread != 2 || in.Threads[0].PinnedAt == nil || !in.Threads[0].Muted {
+		t.Fatalf("after a message: %+v", in)
+	}
+	if v := keep(ThreadRequest{Archived: &yes, Pinned: &not}); !v.Archived || v.PinnedAt != nil || !v.Muted {
+		t.Fatalf("archived: %+v", v)
+	}
+	if in := r.inbox(); in.Unread != 0 || len(in.Threads) != 1 {
+		t.Fatalf("archived: %+v", in)
+	}
+	keep(ThreadRequest{Archived: &not, Muted: &not})
+	r.meta.says("rui", "rui", "?", 0)
+	r.look("instagram")
+	if !slices.Contains(r.phones.events, "inbox.message") {
+		t.Errorf("events: %v", r.phones.events)
+	}
+	r.phones.take(t, 1)
+	other := createUser(t, r.pool, "soc_"+uuid.NewString()[:8])
+	if _, err := r.svc.Keep(ctx, other, id, ThreadRequest{Pinned: &yes}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("someone else's: %v", err)
+	}
+
+	v, err := r.svc.SetSocial(ctx, r.me, "instagram", SocialRequest{InChats: &not})
+	if err != nil || v.Social.InChats || !v.Social.Inbox {
+		t.Fatalf("hidden: %+v %v", v.Social, err)
+	}
+	if in := r.inbox(); in.Apps[0].InChats || len(in.Threads) != 1 {
+		t.Fatalf("hidden: %+v", in)
+	}
+}
+
+func TestAConversationShowsAllThatWasSent(t *testing.T) {
+	r, ctx := newSocialRig(t), context.Background()
+	r.connect(r.me, "instagram")
+	for i := range 30 {
+		r.meta.says("rui", "rui", fmt.Sprintf("n%d", i), time.Hour-time.Duration(i)*time.Minute)
+	}
+	mine := r.meta.sends("rui", "178414", "a minha", 20*time.Minute, map[string]any{"reactions": map[string]any{"data": []map[string]any{
+		{"reaction": "love", "emoji": "love", "users": []map[string]any{{"id": "rui", "username": "rui"}, {"id": "178414", "username": "ana.pt"}}},
+	}}})
+	r.meta.sends("rui", "rui", "", 10*time.Minute, map[string]any{
+		"attachments": map[string]any{"data": []map[string]any{{"image_data": map[string]any{"url": "https://lookaside.fbsbx.com/a.jpg?x=1&y=2", "width": 1080, "height": 720}}}},
+		"reply_to":    map[string]any{"mid": mine},
+	})
+	r.meta.sends("rui", "rui", "", 9*time.Minute, map[string]any{
+		"attachments": map[string]any{"data": []map[string]any{{"video_data": map[string]any{"url": "https://evil.example/v.mp4", "width": 10, "height": 20}}}},
+	})
+	r.meta.sends("rui", "rui", "adoro", 8*time.Minute, map[string]any{"story": map[string]any{"mention": map[string]any{"id": "1", "link": "https://www.instagram.com/stories/ana.pt/1"}}})
+	r.look("instagram")
+	in := r.inbox()
+	if in.Threads[0].Kind != "" || read(in.Threads[0].Sealed) != "adoro" {
+		t.Errorf("list: %+v", in.Threads[0])
+	}
+	id := in.Threads[0].ID
+	page, err := r.svc.Thread(ctx, r.me, id, "")
+	if err != nil || len(page.Messages) != 25 || page.Next == "" {
+		t.Fatalf("%d messages, next %q: %v", len(page.Messages), page.Next, err)
+	}
+	if page.Can != (abilities{Quote: true, React: true, Photo: true}) {
+		t.Errorf("can: %+v", page.Can)
+	}
+	got := page.Messages[21:]
+	if m := got[0]; !m.Mine || !slices.Equal(m.Reactions, []ReactionView{{Emoji: "❤️"}, {Emoji: "❤️", Mine: true}}) {
+		t.Errorf("mine: %+v", m)
+	}
+	if m := got[1]; m.Attachment != "photo" || m.URL != "https://lookaside.fbsbx.com/a.jpg?x=1&y=2" || m.Width != 1080 || m.Height != 720 || m.ReplyTo != mine {
+		t.Errorf("photo: %+v", m)
+	}
+	if m := got[2]; m.Attachment != "video" || m.URL != "" {
+		t.Errorf("an address of nobody we know reached the app: %+v", m)
+	}
+	if m := got[3]; m.Attachment != "story_mention" || m.Text != "adoro" || m.URL == "" {
+		t.Errorf("mention: %+v", m)
+	}
+	older, err := r.svc.Thread(ctx, r.me, id, page.Next)
+	if err != nil || len(older.Messages) != 9 || older.Next != "" || older.Messages[0].Text != "n0" || older.Messages[8].Text != "n8" {
+		t.Fatalf("older: %+v %v", older, err)
+	}
+	if last := r.inbox().Threads[0]; read(last.Sealed) != "adoro" {
+		t.Errorf("an older page became the last message: %+v", last)
+	}
+
+	// An account that is refused the rest still shows the words.
+	r.meta.fail["INSTAGRAM_LIST_ALL_MESSAGES"] = []error{fmt.Errorf("%w: (#100) Tried accessing nonexisting field", connectors.ErrAction)}
+	if page, err = r.svc.Thread(ctx, r.me, id, ""); err != nil || len(page.Messages) != 25 || len(page.Messages[21].Reactions) != 0 || page.Messages[22].Attachment != "photo" {
+		t.Fatalf("without the rest: %v", err)
+	}
+}
+
+func TestAPhotoAQuoteAndAnEmojiGoOut(t *testing.T) {
+	r, ctx := newSocialRig(t), context.Background()
+	r.connect(r.me, "instagram")
+	r.meta.says("rui", "rui", "olá", time.Minute)
+	r.look("instagram")
+	id := r.inbox().Threads[0].ID
+	first := r.meta.chats["rui"][0].id
+
+	photo := uuid.New()
+	m, th, err := r.svc.Reply(ctx, r.me, id, ReplyRequest{Media: &photo})
+	if err != nil || m.Attachment != "photo" || th.Kind != "photo" || th.Sealed != "" {
+		t.Fatalf("photo: %+v %+v %v", m, th, err)
+	}
+	address := r.meta.of("INSTAGRAM_SEND_IMAGE")[0].args["image_url"].(string)
+	if code, body := fetch(t, r.svc, address); code != http.StatusOK || body != "a picture" {
+		t.Fatalf("%s: %d %q", address, code, body)
+	}
+	if made := r.files.made[len(r.files.made)-1]; !made.Whole {
+		t.Errorf("made as %+v", made)
+	}
+	if left := time.Until(r.files.drop[photo]); left < 50*time.Minute || left > time.Hour {
+		t.Errorf("the original goes in %v", left)
+	}
+	// Tidying leaves it while it can be fetched, and not longer.
+	r.svc.tidyShares(ctx)
+	if code, _ := fetch(t, r.svc, address); code != http.StatusOK {
+		t.Fatalf("tidied too soon: %d", code)
+	}
+	r.exec(`UPDATE integration_sends SET until = now() - interval '1 second' WHERE user_id = $1`, r.me)
+	if code, _ := fetch(t, r.svc, address); code != http.StatusNotFound {
+		t.Fatalf("still there: %d", code)
+	}
+
+	if _, _, err := r.svc.Reply(ctx, r.me, id, ReplyRequest{Text: "sim", ReplyTo: first}); err != nil {
+		t.Fatal(err)
+	}
+	if c := r.meta.of("INSTAGRAM_SEND_TEXT_MESSAGE")[0].args; c["reply_to_message_id"] != first {
+		t.Errorf("sent: %v", c)
+	}
+	for _, emoji := range []string{"🔥", ""} {
+		if err := r.svc.React(ctx, r.me, id, ReactRequest{Message: first, Emoji: emoji}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	calls := r.meta.of("INSTAGRAM_REACT_TO_MESSAGE")
+	if len(calls) != 2 || calls[0].args["action"] != "react" || calls[0].args["reaction"] != "🔥" || calls[1].args["action"] != "unreact" || calls[1].args["reaction"] != nil {
+		t.Fatalf("reactions: %+v", calls)
+	}
+	if err := r.svc.React(ctx, r.me, id, ReactRequest{Message: first, Emoji: "love"}); !errors.Is(err, ErrInvalidText) {
+		t.Errorf("a word: %v", err)
+	}
+	video := uuid.New()
+	r.files.videos[video] = time.Second
+	if _, _, err := r.svc.Reply(ctx, r.me, id, ReplyRequest{Media: &video}); !errors.Is(err, ErrFileFormat) {
+		t.Errorf("a video: %v", err)
+	}
+	if _, _, err := r.svc.Reply(ctx, r.me, id, ReplyRequest{Media: &photo, Text: "e isto"}); !errors.Is(err, ErrInvalidText) {
+		t.Errorf("both: %v", err)
 	}
 }

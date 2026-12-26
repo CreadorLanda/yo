@@ -354,7 +354,7 @@ func New(cfg config.Config) (*Server, error) {
 		WithSocial(integrations.Social{
 			Files: sharedFiles{mediaSvc}, Dir: filepath.Join(cfg.Media.Dir, ".share"),
 			PublicURL: integrations.PublicURL(cfg.Integrations.WebhookURL),
-			Push:      notifSvc, Live: hub, Locales: notifSvc, Every: cfg.Integrations.InboxEvery,
+			Push:      notifSvc, Live: hub, Locales: notifSvc, Phones: keysRepo, Every: cfg.Integrations.InboxEvery,
 		})
 	integrationsCtl := integrations.NewController(integrationsSvc)
 	integrations.Register(authed, integrationsCtl)
@@ -1256,7 +1256,7 @@ func (f sharedFiles) DropAt(ctx context.Context, owner, id uuid.UUID, at time.Ti
 
 func (f sharedFiles) Flatten(ctx context.Context, owner uuid.UUID, r integrations.FileRequest, out string) error {
 	return sharedFileErr(f.svc.Flatten(ctx, owner, media.FlatRequest{
-		Media: r.Media, Overlay: r.Overlay, Story: r.Story, Among: r.Among, From: r.From, Length: r.Length,
+		Media: r.Media, Overlay: r.Overlay, Story: r.Story, Among: r.Among, Whole: r.Whole, From: r.From, Length: r.Length,
 	}, out))
 }
 

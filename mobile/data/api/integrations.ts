@@ -35,13 +35,15 @@ export type SocialDTO = {
   auto_posts: boolean;
   auto_channels: boolean;
   inbox: boolean;
+  /** Those conversations are among the chats, and not only in a place of their own. */
+  in_chats: boolean;
   /** The app does not let its messages be read. */
   inbox_refused: boolean;
   /** This server can publish there. */
   can_share: boolean;
 };
 
-export type SocialPatch = Partial<Pick<SocialDTO, 'page' | 'auto_stories' | 'auto_posts' | 'auto_channels' | 'inbox'>>;
+export type SocialPatch = Partial<Pick<SocialDTO, 'page' | 'auto_stories' | 'auto_posts' | 'auto_channels' | 'inbox' | 'in_chats'>>;
 
 export type ShareKind = 'story' | 'post' | 'reel';
 

@@ -57,6 +57,9 @@ func (w *Worker) loop(ctx context.Context, every time.Duration, kick <-chan stru
 const (
 	sharesAtOnce = 4
 	looksAtOnce  = 8
+	// threadsAtOnce is how many conversations of one account are asked for
+	// together.
+	threadsAtOnce = 4
 )
 
 // publishDue takes every share that is due one step further.

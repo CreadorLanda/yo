@@ -4,8 +4,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ChatRow } from '@/components/chat/chat-row';
 import { AppMark } from '@/components/connections/app-logo';
-import { InboxPerson } from '@/components/inbox/person';
+import { ManageInboxSheet } from '@/components/inbox/manage-sheet';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FilterChip } from '@/components/ui/filter-chips';
 import { PrimaryButton } from '@/components/ui/primary-button';
@@ -14,11 +15,12 @@ import { Text } from '@/components/ui/text';
 import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import type { InboxThreadDTO } from '@/data/api/inbox';
 import { appRoute } from '@/data/connected-apps';
-import { refreshInbox, useInbox } from '@/data/inbox-store';
-import { inboxAppName, replyWindow } from '@/data/inbox-window';
-import { listTime } from '@/data/time-labels';
+import { appAlert } from '@/data/dialog-store';
+import { inboxRow } from '@/data/inbox-rows';
+import { refreshInbox, showInChats, useInbox } from '@/data/inbox-store';
+import { inboxAppName } from '@/data/inbox-window';
 import { useTheme } from '@/hooks/use-theme';
-import { getLocale, t } from '@/i18n';
+import { t } from '@/i18n';
 
 /**
  * Messages from Instagram and Facebook (#337). Each says which app it is from
@@ -30,6 +32,7 @@ export default function InboxScreen() {
   const { inbox, failed } = useInbox();
   const [app, setApp] = useState(asked ?? '');
   const [looking, setLooking] = useState(false);
+  const [managed, setManaged] = useState<InboxThreadDTO | null>(null);
   const [now, setNow] = useState(Date.now());
 
   // The time left goes down while the list is open.
@@ -52,7 +55,8 @@ export default function InboxScreen() {
 
   const apps = inbox?.apps ?? [];
   const one = apps.some((a) => a.app === app) && apps.length > 1 ? app : '';
-  const threads = (inbox?.threads ?? []).filter((x) => !one || x.app === one);
+  const threads = (inbox?.threads ?? []).filter((x) => !x.archived && (!one || x.app === one));
+  const hidden = apps.filter((a) => !a.in_chats && (!one || a.app === one));
   const refused = apps.filter((a) => a.refused && (!one || a.app === one));
 
   return (
@@ -103,6 +107,20 @@ export default function InboxScreen() {
                   {t('inbox.window_rule', { name: one || apps.length === 1 ? inboxAppName(one || apps[0].app) : t('inbox.title') })}
                 </Text>
               </View>
+              {hidden.map((a) => (
+                <Pressable
+                  key={`${a.app}-hidden`}
+                  onPress={() => void showInChats(a.app, true).catch(() => appAlert(t('chats.action_failed_title'), t('chats.action_failed_body')))}
+                  style={({ pressed }) => [styles.note, { backgroundColor: colors.surfaceMuted }, pressed && styles.pressed]}
+                  accessibilityRole="button"
+                >
+                  <Ionicons name="eye-off-outline" size={20} color={colors.textSecondary} />
+                  <View style={styles.grow}>
+                    <Text style={[Typography.caption, { color: colors.textSecondary }]}>{t('inbox.is_hidden', { name: inboxAppName(a.app) })}</Text>
+                    <Text style={[Typography.label, { color: colors.primary }]}>{t('inbox.show', { name: inboxAppName(a.app) })}</Text>
+                  </View>
+                </Pressable>
+              ))}
               {refused.map((a) => (
                 <Pressable
                   key={a.app}
@@ -140,57 +158,10 @@ export default function InboxScreen() {
           )
         }
         ItemSeparatorComponent={() => <View style={[styles.divider, { backgroundColor: colors.divider }]} />}
-        renderItem={({ item }) => <Row thread={item} now={now} />}
+        renderItem={({ item }) => <ChatRow chat={inboxRow(item, new Date(now))} now={now} onManage={() => setManaged(item)} />}
       />
+      <ManageInboxSheet thread={managed} onClose={() => setManaged(null)} />
     </SafeAreaView>
-  );
-}
-
-function Row({ thread, now }: { thread: InboxThreadDTO; now: number }) {
-  const { colors } = useTheme();
-  const w = replyWindow(thread, now);
-  const name = thread.name || t('inbox.someone');
-  const waiting = thread.unread > 0;
-  const line = !w.open ? t('inbox.closed_short') : thread.mine ? t('inbox.answered', { left: w.left }) : t('inbox.left', { left: w.left });
-  return (
-    <Pressable
-      onPress={() => router.push({ pathname: '/inbox/[id]', params: { id: thread.id } })}
-      style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.surfaceMuted }]}
-      accessibilityRole="button"
-      accessibilityLabel={[name, inboxAppName(thread.app), line, waiting ? t('inbox.unread', { count: thread.unread }) : '']
-        .filter(Boolean)
-        .join(', ')}
-    >
-      <InboxPerson id={thread.id} name={name} app={thread.app} />
-      <View style={[styles.grow, styles.words]}>
-        <Text style={[waiting ? Typography.bodyStrong : Typography.body, { color: colors.text }]} numberOfLines={1}>
-          {name}
-        </Text>
-        <View style={styles.line}>
-          <Ionicons
-            name={w.open ? 'time-outline' : 'lock-closed-outline'}
-            size={13}
-            color={w.open && w.soon && !thread.mine ? colors.danger : colors.textMuted}
-          />
-          <Text
-            style={[Typography.caption, styles.grow, { color: w.open && w.soon && !thread.mine ? colors.danger : colors.textSecondary }]}
-            numberOfLines={1}
-          >
-            {line}
-          </Text>
-        </View>
-      </View>
-      <View style={styles.side}>
-        <Text style={[Typography.micro, { color: colors.textMuted }]}>
-          {listTime(thread.last_at, new Date(now), getLocale(), t('chat.yesterday'))}
-        </Text>
-        {waiting ? (
-          <View style={[styles.badge, { backgroundColor: colors.primary }]}>
-            <Text style={[styles.badgeText, { color: colors.onPrimary }]}>{thread.unread}</Text>
-          </View>
-        ) : null}
-      </View>
-    </Pressable>
   );
 }
 
@@ -209,19 +180,8 @@ const styles = StyleSheet.create({
   top: { padding: Spacing.lg, gap: Spacing.md },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
   note: { flexDirection: 'row', gap: Spacing.sm, borderRadius: Radii.lg, padding: Spacing.md },
+  pressed: { opacity: 0.7 },
   loading: { marginTop: Spacing.xxl },
   connect: { flex: 1, padding: Spacing.lg },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.lg,
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
-  },
-  words: { gap: Spacing.xxs },
-  line: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
-  side: { alignItems: 'flex-end', gap: Spacing.xs, minHeight: 40 },
-  badge: { minWidth: 22, height: 22, borderRadius: Radii.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
-  badgeText: { ...Typography.micro, fontWeight: '700' },
   divider: { height: StyleSheet.hairlineWidth, marginLeft: Spacing.lg * 2 + Sizes.listAvatar },
 });

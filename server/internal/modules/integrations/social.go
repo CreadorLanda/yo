@@ -28,7 +28,9 @@ type FileRequest struct {
 	Media, Overlay *uuid.UUID
 	Story          bool
 	// Among is a video among other files, which have to have a post's shape.
-	Among        bool
+	Among bool
+	// Whole keeps a photo's shape, whatever it is.
+	Whole        bool
 	From, Length time.Duration
 }
 
@@ -49,6 +51,11 @@ type Locales interface {
 	UserLocale(ctx context.Context, userID uuid.UUID) string
 }
 
+// PhoneKeys are the public keys of someone's phones, the last used first.
+type PhoneKeys interface {
+	PhoneKeys(ctx context.Context, userID uuid.UUID) ([][]byte, error)
+}
+
 // Social is what publishing at social apps, and their messages, need from the
 // rest of the server.
 type Social struct {
@@ -61,6 +68,8 @@ type Social struct {
 	Push      Notifier
 	Live      Broadcaster
 	Locales   Locales
+	// Phones closes what is kept of a message for the phones of its person.
+	Phones PhoneKeys
 	// Every is how often messages are looked for at each account.
 	Every time.Duration
 }
@@ -97,7 +106,7 @@ const refusedAfter = 3
 func (s *Service) socialView(r socialRow) *SocialView {
 	v := &SocialView{
 		NeedsPage: r.needsPage(), AutoStories: r.AutoStories, AutoPosts: r.AutoPosts, AutoChannels: r.AutoChannels,
-		Inbox: r.Inbox, InboxRefused: r.Inbox && r.Fails >= refusedAfter, CanShare: s.canShare(),
+		Inbox: r.Inbox, InChats: r.InChats, InboxRefused: r.Inbox && r.Fails >= refusedAfter, CanShare: s.canShare(),
 	}
 	if r.PageID != "" {
 		v.Page = &Target{ID: r.PageID, Name: r.PageName}
