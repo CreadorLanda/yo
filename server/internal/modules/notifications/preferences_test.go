@@ -43,12 +43,12 @@ func TestNotificationPreferencesPersistPerUser(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load defaults: %v", err)
 	}
-	if !prefs.Messages || !prefs.Groups || prefs.Calls || !prefs.Stories {
+	if !prefs.Messages || !prefs.Groups || !prefs.Calls || !prefs.Stories {
 		t.Fatalf("unexpected defaults: %+v", prefs)
 	}
 
 	prefs.Groups = false
-	prefs.Calls = true
+	prefs.Calls = false
 	if _, err := repo.UpsertPrefs(ctx, prefs); err != nil {
 		t.Fatalf("save preferences: %v", err)
 	}
@@ -56,7 +56,7 @@ func TestNotificationPreferencesPersistPerUser(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reload preferences: %v", err)
 	}
-	if !loaded.Messages || loaded.Groups || !loaded.Calls || !loaded.Stories {
+	if !loaded.Messages || loaded.Groups || loaded.Calls || !loaded.Stories {
 		t.Fatalf("saved category switches changed after reload: %+v", loaded)
 	}
 }

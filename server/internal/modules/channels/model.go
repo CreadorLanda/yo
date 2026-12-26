@@ -75,7 +75,11 @@ type Post struct {
 	Text      string    `json:"text"`
 	PostType  PostType  `json:"post_type"`
 	MediaURL  string    `json:"media_url,omitempty"`
-	Views     int       `json:"views"`
+	// As the media was uploaded; absent when nobody said.
+	MediaWidth      int `json:"media_width,omitempty"`
+	MediaHeight     int `json:"media_height,omitempty"`
+	MediaDurationMS int `json:"media_duration_ms,omitempty"`
+	Views           int `json:"views"`
 	// CommentCount includes replies, so a post reads right before anyone
 	// opens its comments (#553).
 	CommentCount int             `json:"comment_count"`

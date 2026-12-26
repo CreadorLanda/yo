@@ -38,11 +38,29 @@ type Item struct {
 	// A game, "voice" or "video", what changed in the account.
 	Detail  string `json:"detail,omitempty"`
 	Preview string `json:"preview"`
+
+	// An entry many people share: how many, the last few of them (named ones
+	// only) and the emoji they left. Any other entry is one person's.
+	People int          `json:"people"`
+	Actors []Actor      `json:"actors,omitempty"`
+	Emojis []EmojiCount `json:"emojis,omitempty"`
+	// Seq is where the entry stands in the list, newest first.
+	Seq int64 `json:"seq"`
+
+	grouped bool
+	topic   string
+}
+
+type EmojiCount struct {
+	Emoji string `json:"emoji"`
+	Count int    `json:"count"`
 }
 
 type Page struct {
 	Items  []Item `json:"items"`
 	Unread int    `json:"unread"`
+	// Next is the cursor of the following page.
+	Next int64 `json:"next"`
 }
 
 // ReadRequest names entries, or all of them, or all of one kind: seeing the
@@ -51,6 +69,7 @@ type ReadRequest struct {
 	IDs  []int64 `json:"ids"`
 	All  bool    `json:"all"`
 	Kind string  `json:"kind"`
-	// ChatID narrows Kind to one conversation.
-	ChatID *uuid.UUID `json:"chat_id"`
+	// ChatID and StoryID narrow Kind to one conversation, or one story.
+	ChatID  *uuid.UUID `json:"chat_id"`
+	StoryID *uuid.UUID `json:"story_id"`
 }

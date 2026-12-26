@@ -17,11 +17,15 @@ func isPT(locale string) bool {
 // pushText is an entry's push, in the person's language (#654).
 func pushText(it Item, locale string) (title, body string) {
 	pt := isPT(locale)
-	pick := func(en, ptText string) string {
-		if pt {
-			return ptText
+	// many, when given, is the Portuguese for more than one person.
+	pick := func(en, ptText string, many ...string) string {
+		if !pt {
+			return en
 		}
-		return en
+		if len(many) > 0 && it.People > 1 {
+			return many[0]
+		}
+		return ptText
 	}
 	who := pick("Someone", "Alguém")
 	if it.Actor != nil {
@@ -44,6 +48,10 @@ func pushText(it Item, locale string) (title, body string) {
 		return pick(en, ptText) + " “" + it.Preview + "”"
 	}
 	switch activityfeed.Kind(it.Kind) {
+	case activityfeed.StoryReaction:
+		return crowd(it, who, pt), pick("Reacted ", "Reagiu ", "Reagiram ") + faces(it) + pick("to your story", "à tua story")
+	case activityfeed.StoryComment:
+		return crowd(it, who, pt), quote(pick("Commented on your story", "Comentou a tua story", "Comentaram a tua story"))
 	case activityfeed.StoryMention:
 		return who, pick("Mentioned you in their story", "Mencionou-te numa story")
 	case activityfeed.StoryReshared:
@@ -82,6 +90,53 @@ func pushText(it Item, locale string) (title, body string) {
 			"Ended the collaborative story", "Terminou a story colaborativa")
 	}
 	return "ZwoSocial", pick("New activity", "Nova atividade")
+}
+
+// crowd names the people in a shared entry: "Ana", "Ana and Rui", "Ana and 30
+// others". who is the last to join it.
+func crowd(it Item, who string, pt bool) string {
+	others := it.People - 1
+	if others < 1 {
+		return who
+	}
+	if others == 1 && it.Actor != nil && len(it.Actors) == 2 {
+		second := it.Actors[1].Name
+		if second == "" {
+			second = "@" + it.Actors[1].Username
+		}
+		if pt {
+			return who + " e " + second
+		}
+		return who + " and " + second
+	}
+	switch {
+	case pt && others == 1:
+		return who + " e mais 1 pessoa"
+	case pt:
+		return who + " e mais " + strconv.Itoa(others) + " pessoas"
+	case others == 1:
+		return who + " and 1 other"
+	}
+	return who + " and " + strconv.Itoa(others) + " others"
+}
+
+// facesShown is how many different emoji a push about reactions shows.
+const facesShown = 3
+
+// faces is the emoji people left, the most used first, ready to go before the
+// rest of a sentence.
+func faces(it Item) string {
+	var b strings.Builder
+	for i, e := range it.Emojis {
+		if i == facesShown {
+			break
+		}
+		b.WriteString(e.Emoji)
+	}
+	if b.Len() == 0 {
+		return ""
+	}
+	return b.String() + " "
 }
 
 // collabTitle heads a grouped push: the collab's name, or what it is.

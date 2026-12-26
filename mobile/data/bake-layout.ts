@@ -17,7 +17,8 @@ async function open(uri: string): Promise<SkImage> {
  *
  * Done on the phone: only photos, so there is nothing a server is needed
  * for. A story with a video in it is put together by the server instead
- * (`story-render`), from the same places.
+ * (`story-render`), from the same places; here it is drawn from the `still`
+ * of each video, to be shown before that. The filter is for the photos.
  */
 export async function bakeLayout(
   input: { layout: StoryLayout; items: readonly LayoutItem[]; tiny?: string | null; filter: FilterId },
@@ -25,6 +26,7 @@ export async function bakeLayout(
 ): Promise<string> {
   const { layout, items, filter } = input;
   const matrix = filterById(filter).matrix;
+  const tint = (item?: LayoutItem) => (item?.kind === 'image' ? matrix : null);
   const surface = Skia.Surface.MakeOffscreen(canvas.width, canvas.height);
   if (!surface) throw new Error('layout: no surface');
   try {
@@ -34,7 +36,8 @@ export async function bakeLayout(
       const fit = coverFit({ width: back.width(), height: back.height() }, canvas);
       const paint = Skia.Paint();
       const sigma = BACKDROP_BLUR * canvas.width;
-      const colours = matrix ? Skia.ImageFilter.MakeColorFilter(Skia.ColorFilter.MakeMatrix(matrix), null) : null;
+      const under = tint(items[0]);
+      const colours = under ? Skia.ImageFilter.MakeColorFilter(Skia.ColorFilter.MakeMatrix(under), null) : null;
       paint.setImageFilter(Skia.ImageFilter.MakeBlur(sigma, sigma, TileMode.Clamp, colours));
       out.drawImageRectCubic(
         back,
@@ -58,11 +61,12 @@ export async function bakeLayout(
       // Brought to the size it is drawn at first: the system shrinks a photo
       // better than one pass of the drawing would, and twelve megapixels each
       // are not held at once.
-      const file = await asJpeg(item.uri, Math.ceil(Math.max(p.w / p.crop.w, p.h / p.crop.h)));
+      const file = await asJpeg(item.still ?? item.uri, Math.ceil(Math.max(p.w / p.crop.w, p.h / p.crop.h)));
       const image = await open(file.uri);
       const paint = Skia.Paint();
       paint.setAntiAlias(true);
-      if (matrix) paint.setColorFilter(Skia.ColorFilter.MakeMatrix(matrix));
+      const colours = tint(item);
+      if (colours) paint.setColorFilter(Skia.ColorFilter.MakeMatrix(colours));
       const box = Skia.XYWHRect(-p.w / 2, -p.h / 2, p.w, p.h);
       out.save();
       out.translate(p.cx, p.cy);

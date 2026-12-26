@@ -12,6 +12,7 @@ import { keepRealtimeWith, type AppStateSource } from '@/data/realtime-keeper';
 export function keepRealtime(
   onEvent: (ev: RealtimeEvent) => void,
   onReconnect?: () => void,
+  onFirstOpen?: () => void,
 ): () => void {
   return keepRealtimeWith<RealtimeEvent>(
     {
@@ -20,5 +21,6 @@ export function keepRealtime(
     },
     onEvent,
     onReconnect,
+    onFirstOpen,
   );
 }

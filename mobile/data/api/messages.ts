@@ -1,7 +1,5 @@
-import * as SecureStore from 'expo-secure-store';
-
 import type { Verification } from './auth';
-import { ACCESS_KEY, api, getBaseUrl } from './client';
+import { api, getBaseUrl, getFreshAccessToken } from './client';
 import { phoneIsLocked } from '@/data/phone-lock';
 import { startHeartbeat } from '../realtime-heartbeat';
 import { reportAnswer, reportNoAnswer } from '../connection';
@@ -444,7 +442,7 @@ export async function connectRealtime(
 ): Promise<WebSocket | null> {
   // Locked, the app could not open what arrives. The keeper tries again.
   if (await phoneIsLocked()) throw new Error('phone_locked');
-  const token = await SecureStore.getItemAsync(ACCESS_KEY);
+  const token = await getFreshAccessToken();
   if (!token) return null;
   return openRealtimeWithToken(token, onEvent, onClose);
 }

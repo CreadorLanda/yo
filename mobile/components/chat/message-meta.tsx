@@ -29,7 +29,9 @@ export function metaParts(msg: Message): MetaParts {
     edited: msg.edited && msg.attachment?.kind !== 'location' ? t('chat.edited') : undefined,
     ttl: timeLeft(msg.expiresAt),
     starred: msg.isStarred,
-    tick: msg.fromMe,
+    // Everyone a channel reaches: who has it says less than how many saw it.
+    tick: msg.fromMe && msg.views === undefined,
+    views: msg.views,
   };
 }
 
@@ -78,6 +80,12 @@ export function MessageMeta({
         <View style={styles.left}>
           <Ionicons name="timer-outline" size={size} color={color} />
           <Text style={word}>{parts.ttl}</Text>
+        </View>
+      ) : null}
+      {parts.views ? (
+        <View style={styles.left}>
+          <Ionicons name="eye-outline" size={size + 2} color={color} />
+          <Text style={word}>{parts.views}</Text>
         </View>
       ) : null}
       <Text style={word}>{parts.time}</Text>

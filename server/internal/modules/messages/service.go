@@ -208,6 +208,8 @@ func (s *Service) AcceptChat(ctx context.Context, chatID, userID uuid.UUID) (Cha
 	if err := s.repo.UpdateChatStatus(ctx, chatID, ChatStatusActive); err != nil {
 		return Chat{}, err
 	}
+	// Accepted: they are told even if the accepter's connection drops now.
+	ctx = context.WithoutCancel(ctx)
 
 	// Tell the person who asked.
 	//
@@ -419,6 +421,22 @@ func (s *Service) SendMessage(ctx context.Context, chatID, senderID uuid.UUID, r
 	if err := s.requireParticipant(ctx, chatID, senderID); err != nil {
 		return Message{}, err
 	}
+	if len(req.ClientMsgID) > 64 {
+		return Message{}, ErrInvalidClientMsgID
+	}
+	// A retry of a message that did land, whose answer was lost. Before any
+	// limit: the first message of a request, a nudge and a wink are each
+	// allowed once, so the copy already stored would refuse its own retry and
+	// the sender would see a message that arrived marked as failed.
+	if req.ClientMsgID != "" {
+		id, err := s.repo.ClientMessage(ctx, chatID, senderID, req.ClientMsgID)
+		if err != nil {
+			return Message{}, err
+		}
+		if id != 0 {
+			return s.getMessage(ctx, chatID, id)
+		}
+	}
 	msgType := req.MessageType
 	if msgType == "" {
 		msgType = MsgText
@@ -551,9 +569,6 @@ func (s *Service) SendMessage(ctx context.Context, chatID, senderID uuid.UUID, r
 	origin.ChatID = req.SourceChatID
 	origin.MessageID = req.SourceMessageID
 
-	if len(req.ClientMsgID) > 64 {
-		return Message{}, ErrInvalidClientMsgID
-	}
 	// Last of the checks, so a nudge refused for any other reason does not
 	// spend the sender's allowance.
 	if msgType == MsgNudge {
@@ -566,6 +581,12 @@ func (s *Service) SendMessage(ctx context.Context, chatID, senderID uuid.UUID, r
 			return Message{}, err
 		}
 	}
+	// From the insert on, everyone has to hear of it, even if the sender's
+	// connection drops now and cancels the request. The retry would find a
+	// duplicate and announce nothing, so nobody would ever be told. The insert
+	// is included: cancelled around its commit, the row could be stored while
+	// the request fails.
+	ctx = context.WithoutCancel(ctx)
 	id, duplicate, err := s.repo.InsertClientMessage(ctx, chatID, senderID, req.ClientMsgID, req.Content, msgType,
 		req.ReplyToID, req.ViewLimit, origin, req.MediaIDs)
 	if err != nil {
@@ -660,8 +681,12 @@ func (s *Service) EditMessage(ctx context.Context, chatID, userID uuid.UUID, msg
 		return Message{}, envelopeError(content)
 	}
 	if err := s.repo.EditMessage(ctx, chatID, userID, msgID, content); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Message{}, ErrMessageNotFound
+		}
 		return Message{}, err
 	}
+	ctx = context.WithoutCancel(ctx) // written: everyone has to hear of it
 	msg, err := s.getMessage(ctx, chatID, msgID)
 	if err != nil {
 		return Message{}, err
@@ -685,12 +710,19 @@ func (s *Service) DeleteMessage(ctx context.Context, chatID, userID uuid.UUID, m
 	if existing.SenderID == nil || *existing.SenderID != userID {
 		return Message{}, ErrNotSender
 	}
+	// Already gone: a retry of a delete whose answer was lost. It is what they
+	// asked for, so it is not an error, and saying it again costs nothing.
+	if existing.DeletedAt != nil {
+		s.broadcast(ctx, chatID, "message.deleted", existing)
+		return *existing, nil
+	}
 	if err := s.repo.SoftDeleteMessage(ctx, chatID, userID, msgID); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Message{}, ErrMessageNotFound
 		}
 		return Message{}, err
 	}
+	ctx = context.WithoutCancel(ctx)
 	msg, err := s.repo.GetMessage(ctx, chatID, msgID)
 	if err != nil {
 		return Message{}, err
@@ -774,6 +806,9 @@ func (s *Service) SetReceipts(ctx context.Context, chatID, userID uuid.UUID, req
 	if err != nil {
 		return err
 	}
+	// From here on it is written step by step, and stopping halfway would
+	// leave the sender's ticks and the reader's own count disagreeing.
+	ctx = context.WithoutCancel(ctx)
 	// Reading is what starts a disappearing message's clock. Done here
 	// rather than in the client so it cannot be skipped by not asking.
 	// Everyone in the chat is told the deadlines, so both sides count down
@@ -806,6 +841,11 @@ func (s *Service) SetReceipts(ctx context.Context, chatID, userID uuid.UUID, req
 			s.hub.PublishJSON(receiptRecipients, "receipt", chatID.String(), ev)
 		}
 	}
+	// Reading a message reads what came before it. The app names only the
+	// last one, and the sender kept grey ticks on all the others for good.
+	if actuallyRead && maxID > 0 {
+		s.receiptsBefore(ctx, chatID, userID, maxID, req.Status, isDirect, receiptRecipients)
+	}
 	// The reader's own unread count follows what they actually read. Keyed on
 	// the receipt as shown, someone with read receipts off or in ghost mode
 	// never moved their cursor, and every chat stayed unread for them forever.
@@ -813,6 +853,36 @@ func (s *Service) SetReceipts(ctx context.Context, chatID, userID uuid.UUID, req
 		_ = s.repo.SetLastRead(ctx, chatID, userID, maxID)
 	}
 	return nil
+}
+
+// receiptsBefore records the read for the messages before upTo and announces
+// them together. Best effort: the read that was named is already recorded.
+func (s *Service) receiptsBefore(ctx context.Context, chatID, userID uuid.UUID, upTo int64, status ReceiptStatus, isDirect bool, to []uuid.UUID) {
+	changed, err := s.repo.ReceiptsUpTo(ctx, chatID, userID, upTo, status)
+	if err != nil {
+		log.Warn().Err(err).Str("chat", chatID.String()).Msg("earlier receipts not recorded")
+		return
+	}
+	if len(changed) == 0 || len(to) == 0 {
+		return
+	}
+	states := map[int64]ReceiptState{}
+	if !isDirect {
+		if states, err = s.repo.ReceiptStates(ctx, changed); err != nil {
+			return
+		}
+	}
+	newest := states[changed[0]]
+	ev := Receipt{
+		MessageID: changed[0], UserID: userID, Status: status,
+		DeliveredTo: newest.DeliveredTo, ReadBy: newest.ReadBy, Recipients: newest.Recipients,
+	}
+	for _, id := range changed[1:] {
+		st := states[id]
+		st.MessageID = id
+		ev.Earlier = append(ev.Earlier, st)
+	}
+	s.hub.PublishJSON(to, "receipt", chatID.String(), ev)
 }
 
 // MarkRead is a convenience: mark everything up to messageID as read.
@@ -901,6 +971,7 @@ func (s *Service) React(ctx context.Context, chatID, userID uuid.UUID, msgID int
 			return nil, err
 		}
 	}
+	ctx = context.WithoutCancel(ctx)
 	list, err := s.repo.ListReactions(ctx, msgID)
 	if err != nil {
 		return nil, err
@@ -972,7 +1043,9 @@ func (s *Service) broadcast(ctx context.Context, chatID uuid.UUID, typ string, p
 	if s.hub == nil {
 		return
 	}
-	ids, err := s.repo.ParticipantIDs(ctx, chatID)
+	// What is announced is already stored, so it goes out even if whoever did
+	// it has just lost the connection.
+	ids, err := s.repo.ParticipantIDs(context.WithoutCancel(ctx), chatID)
 	if err != nil || len(ids) == 0 {
 		return
 	}
