@@ -116,6 +116,7 @@ export const pt = {
     send: 'Enviar',
     notNow: 'Agora não',
     play: 'Jogar',
+    install: 'Instalar',
     yourTurn: 'A tua vez',
     mum: 'Mãe',
     rings: 'está a ligar',

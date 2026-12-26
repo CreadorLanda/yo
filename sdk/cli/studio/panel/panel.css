@@ -146,6 +146,12 @@
 .g-page > * { margin-left: 20px; margin-right: 20px; }
 .g-cover { position: relative; margin: 0; overflow: hidden; background: var(--a-quiet); }
 .g-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.g-cover .t-screen :not(.t-wall) > img { position: static; }
+.g-middle { position: absolute; inset: 0; display: grid; place-items: center; }
+.g-cover .g-middle .g-icon { position: static; width: 158px; height: 158px; border-radius: 36px; }
+.g-shows { position: absolute; inset: 0; background: color-mix(in srgb, var(--a-main) 10%, var(--a-quiet)); }
+.g-cover .g-shows img:first-child { left: 45px; top: 90px; width: 270px; height: 480px; border-radius: 27px 27px 0 0; object-position: top; }
+.g-cover .g-shows .g-icon { inset: 52px auto auto 27px; width: 76px; height: 76px; border-radius: 18px; box-shadow: 0 0 0 4px var(--a-tile); }
 .g-head { display: flex; align-items: center; gap: 14px; margin-top: 18px; }
 .g-head > img, .g-head > i { flex: none; width: 60px; height: 60px; border-radius: 15px; object-fit: cover; background: var(--a-quiet); }
 .g-head p, .g-page > p { color: var(--a-soft); }

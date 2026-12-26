@@ -113,6 +113,7 @@ export const en: Words = {
     send: 'Send',
     notNow: 'Not now',
     play: 'Play',
+    install: 'Install',
     yourTurn: 'Your turn',
     mum: 'Mum',
     rings: 'is calling',
