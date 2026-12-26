@@ -108,3 +108,14 @@ A correção está no código nativo, por isso precisa de nova build: `bunx expo
 Atenção: `setup` passa o áudio das chamadas para o módulo de áudio do LiveKit, o que afeta todas as chamadas. Verificar numa chamada real (nos dois sentidos, altifalante e auricular, segundo plano) antes de publicar.
 
 O que `setup` também faz, a verificar num dev build antes de publicar: troca as fábricas de codificador e descodificador de vídeo (simulcast), liga `enableMediaProjectionService` e cria o módulo de áudio em cada arranque do processo, incluindo os despertares por FCM sem chamada.
+
+## Receber de outras apps
+
+*Enviar para… › ZwoSocial* abre `/share`, a lista de *Reencaminhar* em forma de ecrã (`components/chat/forward-picker`, `screen`).
+
+- **Android.** O `app.json` declara `SEND` e `SEND_MULTIPLE` para qualquer tipo, e o `modules/shared-files` (Kotlin) copia o que chega para `cache/shared-in`, porque os endereços que a outra app entrega deixam de funcionar ao fim de algum tempo. Só são lidos endereços fornecidos por outra app: um caminho, ou um endereço nosso, podia indicar um ficheiro privado desta app. Com a app já aberta, o ecrã aparece logo e indica que ainda está a receber.
+- **iPhone.** Não há extensão de partilha, por isso o ZwoSocial não aparece na fila de ícones de apps. Aparece como *Abrir com* ou *Copiar para o ZwoSocial* num ficheiro (`CFBundleDocumentTypes`), e o ficheiro chega como endereço `file://` ao `app/+native-intent.tsx`. Ficheiros que chegam em três segundos são uma só partilha. Um pacote `.wastickers` continua a ir para as figurinhas. Várias fotografias de uma vez a partir da app Fotografias precisam da extensão, e a extensão precisa de um App Group, que este projeto não tem (`__tests__/app-config.test.ts`).
+- **O store.** O `data/incoming-share` guarda o que está à espera. É o único que recebe o que chega: uma conversa exportada do WhatsApp passa para o `data/incoming-imports` e abre `/whatsapp-import`. O ecrã é uma rota, por isso o que está à frente da app (início de sessão, bloqueio) está também à frente dele. O que uma execução anterior deixou em `cache/shared-in` é apagado quando a app abre.
+- **Enviar.** O `data/share-prepare` prepara cada ficheiro como o menu da própria conversa, uma fotografia sem o sítio onde foi tirada. O `data/share-send` põe-no na caixa de saída de cada conversa, e o `data/shared-upload` faz com que um só carregamento sirva todas: o mesmo ficheiro cifrado, com a chave selada para cada conversa.
+
+Altera código nativo: precisa de uma build nova e não vai por OTA.

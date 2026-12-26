@@ -423,10 +423,10 @@ func TestInvitedToAPage(t *testing.T) {
 	if !e.w.got(b, "play.web.invite") || e.w.got(b, "play.invite") {
 		t.Error("the invitation has the name that an older app would act on")
 	}
-	if title := e.w.pushed(b, "play.web.invite"); !strings.Contains(title, "chama-te para a mesa") {
+	if title := e.w.pushed(b, "play.web.invite"); !strings.Contains(title, "enviou-lhe um convite para a mesa") {
 		t.Errorf("the push says %q", title)
 	}
-	for lang, want := range map[string]string{"pt": "Trumuno, e há um lugar para ti", "en": "Trumuno, and there is a seat for you"} {
+	for lang, want := range map[string]string{"pt": "Trumuno, e há um lugar para si", "en": "Trumuno, and there is a seat for you"} {
 		if _, body := pushText(pushInvite, "Bia", Table{Game: duel, Web: &Web{Name: "Trumuno"}}, lang); body != want {
 			t.Errorf("%s: %q", lang, body)
 		}

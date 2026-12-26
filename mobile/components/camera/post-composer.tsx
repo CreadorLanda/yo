@@ -16,6 +16,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 
+import { AlsoTo, useAlsoTo } from '@/components/connections/also-to';
 import { DRAG_AWAY } from '@/components/ui/keyboard-away';
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
 import { LensPhoto } from '@/components/lens/lens-photo';
@@ -64,6 +65,8 @@ export function PostComposer({
   const [visibility, setVisibility] = useState<PostVisibility>('contacts');
   const [page, setPage] = useState(0);
   const publishLock = useRef(false);
+  const videos = items.filter((it) => it.kind === 'video').length;
+  const to = useAlsoTo('posts', { kind, photos: items.length - videos, videos });
 
   const at = Math.min(page, items.length - 1);
   const seen = items[at];
@@ -90,6 +93,7 @@ export function PostComposer({
       authorName: profile.name,
       authorUsername: profile.username,
       authorAvatar: profile.avatarUri,
+      shareOut: to.chosen.length > 0 ? { apps: to.chosen } : undefined,
     });
     // Leave at once: the toast and the grid tile report how it goes.
     router.back();
@@ -222,6 +226,9 @@ export function PostComposer({
                   on={visibility === 'public'}
                   onPress={() => setVisibility('public')}
                 />
+              </View>
+              <View style={styles.also}>
+                <AlsoTo to={to} notes={[visibility !== 'public' && t('connections.also_everyone')]} />
               </View>
             </View>
           </ScrollView>
@@ -373,6 +380,7 @@ const make = (c: PanelColors) => StyleSheet.create({
     marginTop: Spacing.xl,
     marginBottom: Spacing.sm,
   },
+  also: { marginTop: Spacing.xl },
   audience: {
     borderRadius: Radii.xl,
     backgroundColor: c.pane,

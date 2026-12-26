@@ -23,12 +23,13 @@ export function mergeLines<T extends MiniLine>(a: T[], b: T[]): T[] {
 /**
  * The message to mark read: the newest from someone else. Reading in the
  * mini chat counts as reading the conversation, as if it were open.
+ *
+ * By id and not by place: a page comes newest first, and taking its last line
+ * read the oldest message on it and left the others unread.
  */
 export function newestIncoming(lines: MiniLine[]): number | null {
-  for (let i = lines.length - 1; i >= 0; i -= 1) {
-    if (!lines[i].mine && lines[i].id > 0) return lines[i].id;
-  }
-  return null;
+  const newest = lines.reduce((max, l) => (l.mine ? max : Math.max(max, l.id)), 0);
+  return newest > 0 ? newest : null;
 }
 
 /**

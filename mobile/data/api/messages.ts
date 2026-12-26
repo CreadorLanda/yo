@@ -1,7 +1,5 @@
-import * as SecureStore from 'expo-secure-store';
-
 import type { Verification } from './auth';
-import { ACCESS_KEY, api, getBaseUrl } from './client';
+import { api, getBaseUrl, getFreshAccessToken } from './client';
 import { phoneIsLocked } from '@/data/phone-lock';
 import { startHeartbeat } from '../realtime-heartbeat';
 import { reportAnswer, reportNoAnswer } from '../connection';
@@ -107,6 +105,8 @@ export interface MessageDTO {
   reply_to_id?: number;
   created_at: string;
   edited_at?: string;
+  /** When its link card was added, to a message that went without it. Not an edit. */
+  card_at?: string;
   deleted_at?: string;
   sender_name?: string;
   sender_avatar?: string;
@@ -132,6 +132,8 @@ export interface MessageDTO {
   source_message_id?: number;
   /** Present on poll messages; the body itself stays end-to-end encrypted. */
   poll_votes?: PollTally;
+  /** Present on an import request once somebody answered (#771). */
+  import_answers?: ImportAnswersDTO;
 }
 
 export type ReceiptStatus = 'delivered' | 'read';
@@ -288,9 +290,36 @@ export function votePoll(chatId: string, messageId: number, optionIds: string[])
   });
 }
 
+export interface ImportAnswersDTO {
+  ours: number;
+  not_ours: number;
+  /** What the current user answered. */
+  mine?: boolean;
+}
+
+/** Say whether an imported conversation is ours too (#771). The last answer counts. */
+export function answerImportRequest(chatId: string, messageId: number, ours: boolean) {
+  return api.put<ImportAnswersDTO>(`/api/chats/${chatId}/messages/${messageId}/import-answer`, { ours });
+}
+
+export interface ImportRequestDTO {
+  chat_id: string;
+  message_id: number;
+  ours: number;
+  not_ours: number;
+}
+
+/** What this user asked, with the answers so far. */
+export const listImportRequests = () => api.get<{ requests: ImportRequestDTO[] }>('/api/import-requests');
+
 /** Edit own message */
 export function editMessage(chatId: string, messageId: number, content: string) {
   return api.patch<MessageDTO>(`/api/chats/${chatId}/messages/${messageId}`, { content });
+}
+
+/** The same message with its link card, for one that went before the card was made. Once only. */
+export function putMessageCard(chatId: string, messageId: number, content: string) {
+  return api.put<MessageDTO>(`/api/chats/${chatId}/messages/${messageId}/card`, { content });
 }
 
 /** The most the server takes in one call. */
@@ -444,7 +473,7 @@ export async function connectRealtime(
 ): Promise<WebSocket | null> {
   // Locked, the app could not open what arrives. The keeper tries again.
   if (await phoneIsLocked()) throw new Error('phone_locked');
-  const token = await SecureStore.getItemAsync(ACCESS_KEY);
+  const token = await getFreshAccessToken();
   if (!token) return null;
   return openRealtimeWithToken(token, onEvent, onClose);
 }

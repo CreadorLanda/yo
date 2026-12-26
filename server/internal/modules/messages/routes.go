@@ -18,6 +18,7 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	rg.GET("/chats/:id/messages", c.GetMessages)
 	rg.PATCH("/chats/:id/messages/:mid", c.PatchMessage)
 	rg.DELETE("/chats/:id/messages/:mid", c.DeleteMessage)
+	rg.PUT("/chats/:id/messages/:mid/card", c.PutMessageCard)
 	rg.POST("/chats/:id/messages/hide", c.PostHideMessages)
 
 	// Receipts / read / typing
@@ -27,6 +28,9 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	// Voting is its own endpoint: any participant may vote, whereas editing
 	// the message that carries the poll is the author's alone.
 	rg.POST("/chats/:id/messages/:mid/vote", c.PostPollVote)
+	// The same for saying whether an imported conversation is theirs (#771).
+	rg.PUT("/chats/:id/messages/:mid/import-answer", c.PutImportAnswer)
+	rg.GET("/import-requests", c.GetImportRequests)
 	rg.POST("/chats/:id/read", c.PostRead)
 	rg.POST("/chats/:id/typing", c.PostTyping)
 

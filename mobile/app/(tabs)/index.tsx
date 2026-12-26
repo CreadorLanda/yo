@@ -1,13 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react';
 import {
   AppState,
   FlatList,
   Platform,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
@@ -15,27 +14,27 @@ import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/components/ui/empty-state';
-import { DRAG_AWAY, closeKeyboard } from '@/components/ui/keyboard-away';
+import { DRAG_AWAY } from '@/components/ui/keyboard-away';
+import { AppMark } from '@/components/connections/app-logo';
 import { Avatar } from '@/components/ui/avatar';
 import { ChatPeekSheet, type PeekTarget } from '@/components/chat/chat-peek-sheet';
 import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Shadows, Sizes, Spacing, Typography } from '@/constants/theme';
-import { withAlpha } from '@/data/theme-model';
 import { appAlert } from '@/data/dialog-store';
-import { stripFormatting } from '@/data/formatting';
 import { authPinStatus } from '@/data/api/auth';
 import { pinReminderStage, type PinReminderStage } from '@/data/pin-pad-policy';
 import { getShownPinReminders, markPinReminderShown } from '@/data/pin-reminder';
 import { handleSecurityNoticeEvent } from '@/data/security-notice';
 import { type ChatDTO } from '@/data/api/messages';
 import { answerKeyRequest } from '@/data/crypto';
+import { settleAsks } from '@/data/imports-store';
 import { keepRealtime } from '@/data/realtime-socket';
 import { displayChatName } from '@/data/chat-identity';
 import { getCurrentUser } from '@/data/auth-store';
 import { useUnreadMissedByCaller } from '@/data/call-missed-store';
 import { canPeek } from '@/data/chat-peek';
-import { countParts, personCountsByChat, unseenStoriesByAuthor } from '@/data/person-counts';
+import { personCountsByChat, unseenStoriesByAuthor } from '@/data/person-counts';
 import { useStories } from '@/data/story-store';
 import { ackIncomingEvent } from '@/data/delivery-ack';
 import {
@@ -50,17 +49,24 @@ import {
   useChats,
   getCachedChat,
 } from '@/data/chat-store';
-import { presentMessageInApp } from '@/data/push';
+import { presentInboxInApp, presentMessageInApp } from '@/data/push';
 import { bannerPayloadFromEvent } from '@/data/realtime-banner';
 import { getNotifPrefs } from '@/data/api/notifications';
-import { hasNotifPrefs, messageNoticesOn, noteNotifPrefs } from '@/data/notif-prefs';
+import { noteNotifChoices, noticeWanted } from '@/data/notif-only';
+import { hasNotifPrefs, messageNoticesOn } from '@/data/notif-prefs';
 import { bootstrapChatPrefs, getChatPrefs, useLockedChatIds } from '@/data/chat-prefs';
 import { bootstrapMentions, reconcileMentions, recordMention, useMentionChatIds } from '@/data/mention-store';
 import { mentionsMe } from '@/data/mentions';
 import { ChannelInvitesSheet } from '@/components/channel/invites-sheet';
+import { InboxPerson } from '@/components/inbox/person';
+import { ActionSheet } from '@/components/ui/action-sheet';
 import { AnonInbox } from '@/components/story/anon-inbox';
-import { VerificationBadge, badgeKind } from '@/components/ui/verification-badge';
 import { handleAnonEvent, refreshAnon, useAnonConversations } from '@/data/anon-store';
+import { ManageInboxSheet } from '@/components/inbox/manage-sheet';
+import type { InboxThreadDTO } from '@/data/api/inbox';
+import { inboxHasPlace, inboxRow, mergeRows, threadsInChats, unreadApart } from '@/data/inbox-rows';
+import { handleInboxEvent, inboxThread, refreshInbox, useInbox } from '@/data/inbox-store';
+import { inboxAppName } from '@/data/inbox-window';
 import { listChannelInvites } from '@/data/api/channels';
 import { anonInbox, type AnonThread } from '@/data/api/stories';
 import { useRevealedChats } from '@/data/chat-lock';
@@ -69,6 +75,7 @@ import { decryptMessageContent } from '@/data/message-map';
 import { isMachineText, mediaCaption, type PreviewIcon, previewShape } from '@/data/message-preview';
 import { isSealedBody } from '@/data/message-sync';
 import { prefetchThreads } from '@/data/thread-prefetch';
+import { syncUnreadThreads } from '@/data/thread-sync';
 import { bootstrapGroups } from '@/data/group-store';
 import {
   addCustomFilter,
@@ -78,9 +85,11 @@ import {
   type CustomFilter,
 } from '@/data/filter-store';
 import type { ChatPreview } from '@/data/mock';
-import { PreviewLine } from '@/components/chat/preview-line';
+import { ChatRow } from '@/components/chat/chat-row';
+import { FilterChip, FilterRow } from '@/components/ui/filter-chips';
 import { ScrollView as SheetScroll, SheetModal } from '@/components/ui/sheet';
 import { useLast } from '@/hooks/use-last';
+import { useIntroCards } from '@/hooks/use-intro-cards';
 import { useTheme } from '@/hooks/use-theme';
 import { handleCallEvent } from '@/data/incoming-call';
 import { handleLiveEvent } from '@/data/live-store';
@@ -104,6 +113,7 @@ export default function ChatsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [manageTarget, setManageTarget] = useState<ChatPreview | null>(null);
   const [peekTarget, setPeekTarget] = useState<PeekTarget | null>(null);
+  useIntroCards(showCreate || !!manageTarget || !!peekTarget);
   // What waits for you from each person: stories and missed calls join the
   // messages in one count per chat (#503).
   const feedStories = useStories();
@@ -163,6 +173,7 @@ export default function ChatsScreen() {
     useCallback(() => {
       void refreshChats();
       void refreshAnon();
+      void refreshInbox();
     }, []),
   );
 
@@ -173,7 +184,7 @@ export default function ChatsScreen() {
     const me = getCurrentUser()?.id;
     if (me && !hasNotifPrefs(me)) {
       getNotifPrefs()
-        .then((p) => noteNotifPrefs(me, p))
+        .then((p) => noteNotifChoices(me, p))
         .catch(() => {
           /* offline: announce, as before, until they are known */
         });
@@ -200,8 +211,18 @@ export default function ChatsScreen() {
         if (handleNoContactEvent(evt?.type, evt?.payload)) return;
         // Anonymous conversations keep their own list and badge (#514).
         if (handleAnonEvent(evt?.type)) return;
+        // Instagram and Facebook messages, in among the chats (#337).
+        const inboxHere = (thread: InboxThreadDTO) => {
+          if (AppState.currentState === 'active' && messageNoticesOn(getCurrentUser()?.id, false)) presentInboxInApp(thread);
+        };
+        if (handleInboxEvent(evt?.type, evt?.payload, inboxHere)) return;
         // Replies, mentions and channels: the activity tab and its badge (#547).
         if (handleActivityEvent(evt?.type, evt?.payload)) return;
+        // Somebody said whether an imported conversation is theirs (#771).
+        if (evt?.type === 'import.answered') {
+          void settleAsks().catch(() => {});
+          return;
+        }
         // Collaborative stories refresh their list and invite badge (#654).
         if (handleCollabEvent(evt?.type)) return;
         // A new sign-in elsewhere warns this device (#585 §2).
@@ -216,10 +237,16 @@ export default function ChatsScreen() {
           const chatId = (evt as { chat_id?: string }).chat_id
             ?? (evt?.payload as { chat_id?: string } | undefined)?.chat_id;
           const cached = chatId ? getCachedChat(chatId) : undefined;
+          const inGroup = cached?.type === 'group';
+          const sender = (evt.payload as { sender_id?: string } | undefined)?.sender_id;
           const banner = bannerPayloadFromEvent(evt, me, {
             appState: AppState.currentState,
             mutedUntil: cached?.muted_until,
-            noticesOn: messageNoticesOn(me, cached?.type === 'group'),
+            noticesOn:
+              messageNoticesOn(me, inGroup) &&
+              (inGroup
+                ? noticeWanted(me, 'groups', { kind: 'group', id: chatId })
+                : noticeWanted(me, 'messages', { kind: 'person', id: sender })),
           });
           if (banner) void presentMessageInApp(banner);
         }
@@ -240,6 +267,7 @@ export default function ChatsScreen() {
       () => {
         void refreshChats();
         void refreshAnon();
+        void refreshInbox();
         void refreshActivity();
         if (Platform.OS !== 'web') catchUpPlay();
       },
@@ -267,8 +295,10 @@ export default function ChatsScreen() {
   useEffect(() => {
     const me = getCurrentUser()?.id;
     if (!me) return;
-    const ids = apiChats.filter((c) => !lockedIds.has(c.id)).slice(0, 12).map((c) => c.id);
-    void prefetchThreads(ids, me);
+    const open = apiChats.filter((c) => !lockedIds.has(c.id));
+    // Disk first, then the network for the unread ones: the message someone
+    // was just notified of is there when they open the chat.
+    void prefetchThreads(open.slice(0, 12).map((c) => c.id), me).then(() => syncUnreadThreads(open));
   }, [apiChats, lockedIds]);
 
   // Decrypt the last-message previews. The server decrypts its own at-rest
@@ -320,6 +350,7 @@ export default function ChatsScreen() {
           } as never,
             me,
             c.peer_user_id,
+            { history: true },
           ));
           // The net. A type this build does not know about, or one added
           // without a case, still must not put a record in front of anybody
@@ -340,6 +371,8 @@ export default function ChatsScreen() {
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
+    // The other apps are asked for what is new too, which must not hold the list.
+    void refreshInbox(true);
     await refreshChats();
     setRefreshing(false);
   }, []);
@@ -377,6 +410,17 @@ export default function ChatsScreen() {
     loadAnon();
   }, [loadAnon]);
   const anonCount = anonThreads.length;
+  const { inbox } = useInbox();
+  // The time left to answer on those apps goes down while the list is open.
+  const outside = useMemo(() => threadsInChats(inbox), [inbox]);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (outside.length === 0) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, [outside]);
+  const [manageInbox, setManageInbox] = useState<InboxThreadDTO | null>(null);
   const { conversations: anonConversations } = useAnonConversations();
   const anonConvUnread = anonConversations.reduce((n, c) => n + (c.me.status === 'invited' ? 1 : c.unread), 0);
   useEffect(() => {
@@ -385,7 +429,7 @@ export default function ChatsScreen() {
   const anonUnread = anonThreads.reduce((n, x) => n + (x.unread ?? 0), 0);
 
   const archivedChats = useArchivedChats();
-  const archivedCount = archivedChats.length;
+  const archivedCount = archivedChats.length + (inbox?.threads.filter((x) => x.archived).length ?? 0);
   useEffect(() => {
     void refreshChats({ archived: true });
   }, []);
@@ -429,13 +473,17 @@ export default function ChatsScreen() {
       muted: !!c.muted_until,
       hasMention: mentionChatIds.has(c.id),
       counts: counts[c.id],
+      at: c.last_message?.created_at ?? c.created_at,
+      pinnedAt: c.pinned_at,
     }));
 
     // Locked chats leave the list entirely rather than showing a dimmed
     // preview. A row that says "locked" still tells anyone holding the phone
     // who you talk to and how often — which is most of what the lock was
     // meant to hide. They come back only through search, with the code.
-    const visible = combined.filter((c) => !lockedIds.has(c.id) || revealed.has(c.id));
+    const mine = combined.filter((c) => !lockedIds.has(c.id) || revealed.has(c.id));
+    // What people write on Instagram and Facebook (#337), each in its place.
+    const visible = mergeRows(mine, outside.map((x) => inboxRow(x)));
 
     if (activeFilter === 'pending') return visible.filter((c) => c.isPending);
     if (activeFilter === 'unread') return visible.filter((c) => c.unreadCount > 0);
@@ -444,7 +492,24 @@ export default function ChatsScreen() {
     const custom = customFilters.find((f) => f.id === activeFilter);
     if (custom) return visible.filter((c) => custom.chatIds.includes(c.id));
     return visible;
-  }, [activeFilter, customFilters, apiChats, apiLoaded, previews, lockedIds, revealed, mentionChatIds, feedStories, missedByCaller]);
+  }, [activeFilter, customFilters, apiChats, apiLoaded, previews, lockedIds, revealed, mentionChatIds, feedStories, missedByCaller, outside]);
+
+  // What a list of one's own can be made of.
+  const pickable = useMemo<PickableChat[]>(
+    () => [
+      ...apiChats.map((c) => ({
+        id: c.id,
+        name: displayChatName(c, t('chats.saved_messages'), 'Chat'),
+        avatar: <Avatar uri={c.avatar_url} id={c.peer_user_id ?? c.id} username={displayChatName(c, t('chats.saved_messages'), 'Chat')} size={40} />,
+      })),
+      ...outside.map((x) => {
+        const name = x.name || t('inbox.someone');
+        return { id: x.id, name, avatar: <InboxPerson id={x.id} name={name} app={x.app} size={40} /> };
+      }),
+    ],
+    [apiChats, outside],
+  );
+  const apart = inbox?.apps.filter((a) => !a.in_chats || a.refused) ?? [];
 
   // Long-press management. Every action hits the API through the store,
   // so the state survives leaving the screen.
@@ -586,6 +651,37 @@ export default function ChatsScreen() {
                 </Pressable>
               ) : null}
 
+              {/* What people write on Instagram and Facebook is among the chats.
+                  An app hidden from there, or that needs something, is here. */}
+              {inbox && inboxHasPlace(inbox) ? (
+                <Pressable
+                  onPress={() => router.push({ pathname: '/inbox', params: { app: apart.length === 1 ? apart[0].app : '' } })}
+                  style={({ pressed }) => [
+                    styles.archivedRow,
+                    pressed && { backgroundColor: colors.surfaceMuted },
+                  ]}
+                  accessibilityRole="button"
+                >
+                  <View style={styles.marks}>
+                    {apart.slice(0, 2).map((a) => (
+                      <AppMark key={a.app} app={a.app} size={apart.length > 1 ? 16 : 20} />
+                    ))}
+                  </View>
+                  <Text style={[styles.archivedLabel, { color: colors.text }]}>
+                    {apart.length > 1 ? t('inbox.title') : inboxAppName(apart[0].app)}
+                  </Text>
+                  {unreadApart(inbox) > 0 ? (
+                    <View style={[styles.anonBadge, { backgroundColor: colors.primary }]}>
+                      <Text style={[styles.anonBadgeText, { color: colors.onPrimary }]}>
+                        {unreadApart(inbox)}
+                      </Text>
+                    </View>
+                  ) : (
+                    <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+                  )}
+                </Pressable>
+              ) : null}
+
               {/* Always shown: it is also the only way in to create an
                   anonymous group or join one by link (#514). */}
               <Pressable
@@ -673,7 +769,11 @@ export default function ChatsScreen() {
             <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
           }
           renderItem={({ item }) => (
-            <ChatRow chat={item} onManage={() => setManageTarget(item)} />
+            <ChatRow
+              chat={item}
+              now={now}
+              onManage={() => (item.outside ? setManageInbox(inboxThread(item.id) ?? null) : setManageTarget(item))}
+            />
           )}
           ItemSeparatorComponent={ChatSeparator}
           ListEmptyComponent={
@@ -718,7 +818,7 @@ export default function ChatsScreen() {
 
       <CreateFilterSheet
         visible={showCreate}
-        chats={apiChats}
+        chats={pickable}
         onClose={() => setShowCreate(false)}
         onSave={handleSaveFilter}
       />
@@ -727,6 +827,7 @@ export default function ChatsScreen() {
         onClose={() => setManageTarget(null)}
         onAction={runManage}
       />
+      <ManageInboxSheet thread={manageInbox} onClose={() => setManageInbox(null)} />
       <ChatPeekSheet
         target={peekTarget}
         onClose={() => setPeekTarget(null)}
@@ -762,78 +863,26 @@ function ManageChatSheet({
   onClose: () => void;
   onAction: (chat: ChatPreview, action: 'pin' | 'mute' | 'archive' | 'delete' | 'peek') => void;
 }) {
-  const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
   const chat = useLast(asked);
   if (!chat) return null;
-
-  const items: {
-    key: 'pin' | 'mute' | 'archive' | 'delete' | 'peek';
-    icon: keyof typeof Ionicons.glyphMap;
-    label: string;
-    danger?: boolean;
-  }[] = [
-    { key: 'peek', icon: 'eye-outline', label: t('chats.peek') },
-    {
-      key: 'pin',
-      icon: chat.pinned ? 'pin' : 'pin-outline',
-      label: chat.pinned ? t('chats.unpin') : t('chats.pin'),
-    },
-    {
-      key: 'mute',
-      icon: chat.muted ? 'volume-high-outline' : 'volume-mute-outline',
-      label: chat.muted ? t('chats.unmute') : t('chats.mute'),
-    },
-    { key: 'archive', icon: 'archive-outline', label: t('chats.archive') },
-    { key: 'delete', icon: 'trash-outline', label: t('chats.delete'), danger: true },
-  ];
-
   return (
-    <SheetModal visible={asked != null} onRequestClose={onClose}>
-      <Pressable style={styles.manageBackdrop} onPress={onClose}>
-        <Pressable
-          style={[
-            styles.manageSheet,
-            { paddingBottom: insets.bottom + Spacing.md },
-          ]}
-          onPress={(e) => {
-            e.stopPropagation();
-            closeKeyboard();
-          }}
-        >
-          <SheetGlass color={colors.surface} />
-          <View style={styles.sheetHandle}>
-            <View style={[styles.sheetHandleBar, { backgroundColor: colors.border }]} />
-          </View>
-          <Text style={[styles.manageTitle, { color: colors.text }]} numberOfLines={1}>
-            {chat.name}
-          </Text>
-          {items.map((it) => (
-            <Pressable
-              key={it.key}
-              onPress={() => onAction(chat, it.key)}
-              style={({ pressed }) => [
-                styles.manageRow,
-                pressed && { backgroundColor: colors.surfaceMuted },
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel={it.label}
-            >
-              <Ionicons
-                name={it.icon}
-                size={20}
-                color={it.danger ? colors.danger : colors.textSecondary}
-              />
-              <Text
-                style={[styles.manageLabel, { color: it.danger ? colors.danger : colors.text }]}
-              >
-                {it.label}
-              </Text>
-            </Pressable>
-          ))}
-        </Pressable>
-      </Pressable>
-    </SheetModal>
+    <ActionSheet
+      visible={asked != null}
+      title={chat.name}
+      onClose={onClose}
+      onPick={(key) => onAction(chat, key)}
+      actions={[
+        { key: 'peek', icon: 'eye-outline', label: t('chats.peek') },
+        { key: 'pin', icon: chat.pinned ? 'pin' : 'pin-outline', label: chat.pinned ? t('chats.unpin') : t('chats.pin') },
+        {
+          key: 'mute',
+          icon: chat.muted ? 'volume-high-outline' : 'volume-mute-outline',
+          label: chat.muted ? t('chats.unmute') : t('chats.mute'),
+        },
+        { key: 'archive', icon: 'archive-outline', label: t('chats.archive') },
+        { key: 'delete', icon: 'trash-outline', label: t('chats.delete'), danger: true },
+      ]}
+    />
   );
 }
 
@@ -862,11 +911,7 @@ function FilterBar({
 
   return (
     <View style={[styles.filterWrap, { backgroundColor: canvas }]}>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.filterRow}
-      >
+      <FilterRow>
         {builtins.map((f) => (
           <FilterChip
             key={f.id}
@@ -896,47 +941,14 @@ function FilterBar({
         >
           <Ionicons name="add" size={18} color={colors.textSecondary} />
         </Pressable>
-      </ScrollView>
+      </FilterRow>
     </View>
   );
 }
 
-function FilterChip({
-  label,
-  active,
-  onPress,
-  onLongPress,
-}: {
-  label: string;
-  active: boolean;
-  onPress: () => void;
-  onLongPress?: () => void;
-}) {
-  const { colors } = useTheme();
-  return (
-    <Pressable
-      onPress={onPress}
-      onLongPress={onLongPress}
-      delayLongPress={320}
-      style={({ pressed }) => [
-        styles.chip,
-        { backgroundColor: active ? withAlpha(colors.primary, 0.14) : colors.surfaceMuted },
-        pressed && { opacity: 0.8 },
-      ]}
-      accessibilityRole="button"
-      accessibilityState={{ selected: active }}
-    >
-      <Text
-        style={[styles.chipText, { color: active ? colors.primary : colors.textSecondary }]}
-        numberOfLines={1}
-      >
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
-
 // ── Create-filter sheet ───────────────────────────────────────────────────────
+type PickableChat = { id: string; name: string; avatar: ReactElement };
+
 function CreateFilterSheet({
   visible,
   chats,
@@ -944,7 +956,7 @@ function CreateFilterSheet({
   onSave,
 }: {
   visible: boolean;
-  chats: ChatDTO[];
+  chats: PickableChat[];
   onClose: () => void;
   onSave: (name: string, chatIds: string[]) => void;
 }) {
@@ -1016,14 +1028,9 @@ function CreateFilterSheet({
                     onPress={() => toggle(chat.id)}
                     style={({ pressed }) => [styles.selectRow, pressed && { backgroundColor: colors.surfaceMuted }]}
                   >
-                    <Avatar
-                      uri={chat.avatar_url}
-                      id={chat.peer_user_id ?? chat.id}
-                      username={displayChatName(chat, t('chats.saved_messages'), 'Chat')}
-                      size={40}
-                    />
+                    {chat.avatar}
                     <Text style={[styles.selectName, { color: colors.text }]} numberOfLines={1}>
-                      {displayChatName(chat, t('chats.saved_messages'), 'Chat')}
+                      {chat.name}
                     </Text>
                     <View
                       style={[
@@ -1077,217 +1084,11 @@ function ChatSeparator() {
 /** What a row shows for its last message. */
 type RowPreview = { icon?: PreviewIcon; text: string };
 
-function ChatRow({ chat, onManage }: { chat: ChatPreview; onManage: () => void }) {
-  const { colors, layout, canvas, chat: chrome } = useTheme();
-  const badge = unreadOf(chrome, colors);
-  // The theme creator has always offered this knob; the list never read it.
-  const avatar = layout.listAvatarSize || Sizes.listAvatar;
-  const unread = chat.unreadCount > 0;
-  // One count per person: messages, unseen stories and missed calls together (#503).
-  const waiting = chat.counts?.total ?? chat.unreadCount;
-  return (
-    <Pressable
-      onPress={() => router.push(`/chat/${chat.id}`)}
-      onLongPress={onManage}
-      style={({ pressed }) => [
-        styles.row,
-        { backgroundColor: canvas },
-        pressed && [styles.rowPressed, { backgroundColor: colors.surfaceMuted }],
-      ]}
-      accessibilityRole="button"
-      accessibilityLabel={t('chats.open_chat', { name: chat.name })}
-    >
-      <View>
-        {/* Falls back to a generated face rather than an empty circle —
-            a list of grey circles is a list you cannot read at a glance. */}
-        <Avatar
-          uri={chat.avatarUri}
-          id={chat.peerUserId ?? chat.id}
-          username={chat.name}
-          size={avatar}
-        />
-        {chat.isGroup ? (
-          <View style={[styles.groupBadge, { backgroundColor: colors.primary, borderColor: colors.background }]}>
-            <Ionicons name="people" size={11} color={colors.onPrimary} />
-          </View>
-        ) : chat.online && layout.showOnlineDot ? (
-          <View
-            style={[
-              styles.onlineDot,
-              { backgroundColor: colors.success, borderColor: colors.background },
-            ]}
-          />
-        ) : null}
-        {chat.isPending ? (
-          <View style={[styles.groupBadge, { backgroundColor: colors.warning, borderColor: colors.background }]}>
-            <Ionicons name="person-add" size={10} color="#FFFFFF" />
-          </View>
-        ) : null}
-      </View>
-
-      <View style={styles.rowText}>
-        <View style={styles.rowTop}>
-          <View style={styles.nameLine}>
-            <Text
-              style={[styles.name, { color: colors.text }, unread && styles.nameUnread]}
-              numberOfLines={1}
-            >
-              {chat.name}
-            </Text>
-            <VerificationBadge kind={badgeKind(chat)} size={15} interactive={false} />
-          </View>
-          <Text
-            style={[
-              styles.time,
-              { color: colors.textMuted },
-              unread && [styles.timeUnread, { color: colors.primary }],
-            ]}
-          >
-            {chat.timestamp}
-          </Text>
-        </View>
-        <View style={styles.rowBottom}>
-          <PreviewLine
-            icon={chat.lastMessageIcon}
-            text={stripFormatting(chat.lastMessage)}
-            style={[
-              styles.preview,
-              { color: colors.textSecondary },
-              unread && [styles.previewUnread, { color: colors.text }],
-            ]}
-            numberOfLines={1}
-          />
-          <View style={styles.badges}>
-            {chat.pinned ? (
-              <Ionicons name="pin" size={14} color={colors.textMuted} />
-            ) : null}
-            {chat.muted ? (
-              <Ionicons name="volume-mute" size={14} color={colors.textMuted} />
-            ) : null}
-            {chat.hasMention ? (
-              <View
-                style={[styles.unreadBadge, { backgroundColor: badge.ground }]}
-                accessibilityLabel={t('chats.mentioned_you')}
-              >
-                <Text style={[styles.unreadBadgeText, { color: badge.ink }]}>@</Text>
-              </View>
-            ) : null}
-            {/* With none, the bold name says it. */}
-            {waiting > 0 && layout.unreadBadgeStyle !== 'none' ? (
-              <View
-                style={[layout.unreadBadgeStyle === 'dot' ? styles.unreadDot : styles.unreadBadge, { backgroundColor: badge.ground }]}
-                accessibilityLabel={countParts(chat.counts ?? { messages: chat.unreadCount, stories: 0, calls: 0, total: waiting })
-                  .map((p) => t(p.key, { n: p.n }))
-                  .join(', ')}
-              >
-                {layout.unreadBadgeStyle === 'dot' ? null : <Text style={[styles.unreadBadgeText, { color: badge.ink }]}>{waiting}</Text>}
-              </View>
-            ) : null}
-          </View>
-        </View>
-      </View>
-    </Pressable>
-  );
-}
-
-
 const styles = StyleSheet.create({
   scene: { flex: 1 },
   container: { flex: 1 },
 
   list: { paddingBottom: 140, flexGrow: 1 },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.md,
-    paddingHorizontal: Spacing.lg,
-    minHeight: 76,
-    paddingVertical: Spacing.md,
-  },
-  rowPressed: {},
-  onlineDot: {
-    position: 'absolute',
-    right: 1,
-    bottom: 1,
-    width: 13,
-    height: 13,
-    borderRadius: Radii.pill,
-    borderWidth: 2,
-  },
-  groupBadge: {
-    position: 'absolute',
-    right: -1,
-    bottom: -1,
-    width: 20,
-    height: 20,
-    borderRadius: Radii.pill,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  rowText: { flex: 1, gap: Spacing.xxs },
-  rowTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Spacing.sm,
-  },
-  nameLine: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.xxs },
-  name: {
-    ...Typography.bodyStrong,
-    flexShrink: 1,
-  },
-  nameUnread: {},
-  time: { ...Typography.micro, fontVariant: ['tabular-nums'] },
-  timeUnread: { fontWeight: '600' },
-  rowBottom: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Spacing.sm,
-  },
-  preview: { ...Typography.callout, flex: 1 },
-  previewUnread: {},
-  badges: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
-  unreadBadge: {
-    minWidth: 22,
-    height: 22,
-    borderRadius: Radii.pill,
-    paddingHorizontal: 7,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  unreadDot: { width: 11, height: 11, borderRadius: Radii.pill, marginHorizontal: 5 },
-  unreadBadgeText: {
-    ...Typography.micro,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
-  manageBackdrop: {
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  manageSheet: {
-    borderTopLeftRadius: Radii.xxl,
-    borderTopRightRadius: Radii.xxl,
-    paddingTop: Spacing.lg,
-    overflow: 'hidden',
-  },
-  manageTitle: {
-    ...Typography.h3,
-    paddingHorizontal: Spacing.xl,
-    paddingBottom: Spacing.sm,
-  },
-  manageRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.lg,
-    paddingHorizontal: Spacing.xl,
-    minHeight: Sizes.control,
-  },
-  manageLabel: {
-    ...Typography.body,
-  },
   archivedRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1296,6 +1097,7 @@ const styles = StyleSheet.create({
     minHeight: Sizes.control,
   },
   archivedLabel: { ...Typography.bodyStrong, flex: 1 },
+  marks: { flexDirection: 'row', gap: Spacing.xs },
   pinReminderCard: {
     marginHorizontal: Spacing.lg,
     marginVertical: Spacing.sm,
@@ -1325,24 +1127,6 @@ const styles = StyleSheet.create({
 
   // ── Filter chips ─────────────────────────────────────────────────────────────
   filterWrap: {},
-  filterRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.xs,
-    paddingBottom: Spacing.sm,
-  },
-  chip: {
-    height: 32,
-    paddingHorizontal: Spacing.md + 2,
-    borderRadius: Radii.pill,
-    justifyContent: 'center',
-  },
-  chipText: {
-    ...Typography.label,
-    maxWidth: 130,
-  },
   addChip: {
     width: 32,
     height: 32,

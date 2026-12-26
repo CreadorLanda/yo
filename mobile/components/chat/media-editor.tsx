@@ -3,7 +3,7 @@ import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as VideoThumbnails from 'expo-video-thumbnails';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Dimensions,
@@ -86,11 +86,19 @@ export function MediaEditor({
   mode,
   onCancel,
   onDone,
+  limits = true,
+  onCaption,
+  extra,
 }: {
   asset: EditorAsset | null;
   mode: 'send' | 'sticker';
   onCancel: () => void;
   onDone: (result: EditorResult) => void;
+  /** Whether how many times it opens can be chosen: only in the encrypted chats. */
+  limits?: boolean;
+  onCaption?: (caption: string) => void;
+  /** Over the caption: where else it goes. */
+  extra?: ReactNode;
 }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -595,8 +603,9 @@ export function MediaEditor({
             edge to edge, so nothing resizes for it, and the caption was typed
             blind underneath. The inset it sits above goes away while open. */}
         <KeyboardStickyView offset={{ closed: 0, opened: insets.bottom }}>
+        {extra ? <View style={styles.extra}>{extra}</View> : null}
         <View style={[styles.bottom, { paddingBottom: insets.bottom + Spacing.sm }]} {...KEEP_KEYBOARD}>
-          {mode === 'send' ? (
+          {mode === 'send' && limits ? (
             <Pressable
               onPress={() => {
                 const i = VIEW_LIMITS.indexOf(viewLimit as never);
@@ -619,7 +628,10 @@ export function MediaEditor({
           {mode === 'send' ? (
             <TextInput
               value={caption}
-              onChangeText={setCaption}
+              onChangeText={(text) => {
+                setCaption(text);
+                onCaption?.(text);
+              }}
               placeholder={t('editor.caption_placeholder')}
               placeholderTextColor="rgba(255,255,255,0.5)"
               style={styles.caption}
@@ -632,6 +644,8 @@ export function MediaEditor({
             onPress={finish}
             disabled={busy}
             style={[styles.send, { backgroundColor: colors.primary }]}
+            accessibilityRole="button"
+            accessibilityLabel={t(mode === 'sticker' ? 'common.save' : 'common.send')}
           >
             {busy ? (
               <ActivityIndicator color={colors.onPrimary} />
@@ -698,6 +712,7 @@ const styles = StyleSheet.create({
   },
   textInput: { flex: 1, ...Typography.h3, paddingVertical: Spacing.sm },
   addBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  extra: { paddingHorizontal: Spacing.md, paddingTop: Spacing.sm },
   bottom: {
     flexDirection: 'row',
     alignItems: 'flex-end',

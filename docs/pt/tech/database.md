@@ -191,7 +191,7 @@ CREATE TABLE user_badges (
 
 ### O que os criadores fazem (#753, #754)
 
-Migrações `0116` a `0123`. Os ficheiros estão no disco, pelo seu hash (`PACKAGES_DIR`, `internal/platform/packstore`); estas tabelas dizem o que são.
+Migrações `0130` a `0137`. Os ficheiros estão no disco, pelo seu hash (`PACKAGES_DIR`, `internal/platform/packstore`); estas tabelas dizem o que são.
 
 | Tabela | Guarda |
 |---|---|
@@ -216,7 +216,7 @@ Uma versão de uma criação é `public`, uma espera em `review` e uma está com
 
 O que o tempo leva (`creators.Sweeper`): pedidos de entrada, envios, sessões e convites que acabaram; testes ao fim de 90 dias; os ficheiros de uma versão que não é das últimas dez, e ao fim de 30 dias os do que foi recusado, retirado ou acabou (180 para o que foi desligado); como correu, ao fim de 90 dias, erros ao fim de 180, comentários e denúncias fechadas ao fim de um ano, progresso em que ninguém tocou em dois anos; e depois cada ficheiro no disco de que nenhuma linha fala. `chat_shared` sai ao fim de 180 dias (`retention`).
 
-**À mesa** (`0130`, `0131`). Um jogo numa página joga-se nas mesas do módulo `play`, onde `play_tables.game` é
+**À mesa** (`0138`, `0139`). Um jogo numa página joga-se nas mesas do módulo `play`, onde `play_tables.game` é
 `web:<id>`. `web_build`, `web_name` e `web_seats` são aquilo com que a mesa começou: uma versão nova não muda nada a quem está a jogar, e os
 ficheiros dessa versão ficam enquanto houver uma mesa aberta com ela. `web_channel` está vazio na galeria e nos jogos da equipa, é `beta` numa
 versão em teste e `dev` numa que está num computador, e `web_by` é quem a faz. `play_people.watching` é quem veio só

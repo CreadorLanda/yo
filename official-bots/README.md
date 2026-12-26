@@ -84,8 +84,8 @@ Group admins add it from **Group info → Bots**. What it can do depends on what
 | Granted | What works |
 |---|---|
 | nothing extra (privacy mode) | welcomes, `/rules`, and `/warn` |
-| **Let it moderate members** (`members.manage`) | also `/mute`, `/kick`, `/ban` and `/unban`, and muting newcomers until they accept the rules |
-| **Let it read every message** (`messages.read.all`) and moderate | also content filters: links, banned words, flood, repeated messages and slow mode |
+| **Allow it to moderate members** (`members.manage`) | also `/mute`, `/kick`, `/ban` and `/unban`, and muting newcomers until they accept the rules |
+| **Allow it to read every message** (`messages.read.all`) and moderate | also content filters: links, banned words, flood, repeated messages and slow mode |
 
 Content filters never run without full read, because the bot cannot see the messages. `/mod` shows what is on and, in words, what is missing.
 
@@ -162,7 +162,7 @@ They can also be typed loosely: `/issue the send button disappears`, `/pr my-bra
 
 **Before it can run**
 
-1. The server needs the connected-apps module, `COMPOSIO_API_KEY` and `COMPOSIO_AUTH_CONFIG_GITHUB` (an auth config that uses Composio-managed OAuth).
+1. The server needs the connected-apps module, `COMPOSIO_API_KEY`. The server finds or makes the auth config for GitHub by itself; `COMPOSIO_AUTH_CONFIG_GITHUB` picks another.
 2. The bot's account must be **verified**: the server lets only verified bots use people's accounts.
 
 It keeps no GitHub token. Each action goes to `POST /api/bot/v1/integrations/github/execute` with the person it is for, and the server runs it with that person's linked account if they let the bot in.

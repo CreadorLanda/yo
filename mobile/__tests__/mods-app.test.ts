@@ -14,11 +14,11 @@ const REF = { id: 'ao.neto.dado', v: '1.2.0', n: 'Dado', t: 'dado', d: { n: 5 },
 
 describe('what a message says of its mod', () => {
   test('goes beside the words, and an app without mods reads the words', () => {
-    const body = encodeTextBody('Saiu 5', null, null, undefined, undefined, REF);
+    const body = encodeTextBody('Saiu 5', null, null, undefined, undefined, undefined, REF);
     expect(decodeTextBody(body)).toEqual({ text: 'Saiu 5', mod: REF });
     expect(textOfBody(body)).toBe('Saiu 5');
     // With no type they are only words, and it is still said where they came from.
-    expect(decodeTextBody(encodeTextBody('Olá', null, null, undefined, undefined, { id: REF.id, v: '1.0.0', n: 'Dado' }))).toEqual({ text: 'Olá', mod: { id: REF.id, v: '1.0.0', n: 'Dado' } });
+    expect(decodeTextBody(encodeTextBody('Olá', null, null, undefined, undefined, undefined, { id: REF.id, v: '1.0.0', n: 'Dado' }))).toEqual({ text: 'Olá', mod: { id: REF.id, v: '1.0.0', n: 'Dado' } });
   });
 
   test('is read as the word of somebody else', () => {

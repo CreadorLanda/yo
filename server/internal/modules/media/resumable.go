@@ -38,7 +38,11 @@ const (
 	// uploadSessionTTL is how long an unfinished upload may sit.
 	uploadSessionTTL = 24 * time.Hour
 	// maxOpenUploads per person, so a loop cannot fill the disk with starts.
-	maxOpenUploads = 3
+	maxOpenUploads = 6
+	// uploadIdleAfter is how long without a byte before an upload no longer
+	// counts against that limit. Longer than any pause of one still going: a
+	// block may take two minutes to arrive, and a phone asks again in seconds.
+	uploadIdleAfter = 10 * time.Minute
 )
 
 // UploadSession is what a client needs to continue an upload.
@@ -70,10 +74,23 @@ func (r *Repository) insertUpload(ctx context.Context, row uploadRow) (uuid.UUID
 	return id, err
 }
 
-func (r *Repository) countOpenUploads(ctx context.Context, owner uuid.UUID) (int, error) {
-	var n int
-	err := r.db.QueryRow(ctx, `SELECT COUNT(*) FROM media_uploads WHERE owner_id = $1 AND expires_at > NOW()`, owner).Scan(&n)
-	return n, err
+// openUploads lists a person's sessions with when each was opened.
+func (r *Repository) openUploads(ctx context.Context, owner uuid.UUID) (map[uuid.UUID]time.Time, error) {
+	rows, err := r.db.Query(ctx, `SELECT id, created_at FROM media_uploads WHERE owner_id = $1 AND expires_at > NOW()`, owner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	open := map[uuid.UUID]time.Time{}
+	for rows.Next() {
+		var id uuid.UUID
+		var at time.Time
+		if err := rows.Scan(&id, &at); err != nil {
+			return nil, err
+		}
+		open[id] = at
+	}
+	return open, rows.Err()
 }
 
 // getUpload returns the session only to its owner and only while it lives,
@@ -147,10 +164,8 @@ func (s *Service) StartUpload(ctx context.Context, owner uuid.UUID, filename, co
 	if size > s.limitFor(kind) {
 		return UploadSession{}, ErrTooLarge
 	}
-	if n, err := s.repo.countOpenUploads(ctx, owner); err != nil {
+	if err := s.makeRoom(ctx, owner); err != nil {
 		return UploadSession{}, err
-	} else if n >= maxOpenUploads {
-		return UploadSession{}, ErrTooManyUploads
 	}
 	id, err := s.repo.insertUpload(ctx, uploadRow{
 		OwnerID: owner, Filename: filepath.Base(filename), ContentType: contentType, SizeBytes: size,
@@ -164,6 +179,48 @@ func (s *Service) StartUpload(ctx context.Context, owner uuid.UUID, filename, co
 		return UploadSession{}, fmt.Errorf("mkdir: %w", err)
 	}
 	return UploadSession{ID: id, SizeBytes: size, ChunkBytes: MaxChunkBytes}, nil
+}
+
+// makeRoom lets a person open one more upload. At the limit, the ones nobody
+// is sending any more give way: an app closed halfway, or a phone that lost
+// signal, never says it gave up, and a few of those used to shut the person
+// out for a day.
+func (s *Service) makeRoom(ctx context.Context, owner uuid.UUID) error {
+	open, err := s.repo.openUploads(ctx, owner)
+	if err != nil {
+		return err
+	}
+	if len(open) < maxOpenUploads {
+		return nil
+	}
+	left := len(open)
+	for id, opened := range open {
+		if s.dropIfIdle(ctx, id, opened) {
+			left--
+		}
+	}
+	if left >= maxOpenUploads {
+		return ErrTooManyUploads
+	}
+	return nil
+}
+
+func (s *Service) dropIfIdle(ctx context.Context, id uuid.UUID, opened time.Time) bool {
+	// Held while a block is arriving or the file is being finished.
+	mu := s.uploadLock(id)
+	if !mu.TryLock() {
+		return false
+	}
+	defer mu.Unlock()
+	last := opened
+	if st, err := os.Stat(s.partPath(id)); err == nil && st.ModTime().After(last) {
+		last = st.ModTime()
+	}
+	if time.Since(last) < uploadIdleAfter {
+		return false
+	}
+	s.dropUpload(ctx, id)
+	return true
 }
 
 // UploadStatus is how far the file got: what a client asks after a break.

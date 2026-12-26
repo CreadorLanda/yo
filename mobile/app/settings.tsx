@@ -11,15 +11,12 @@ import { Avatar } from '@/components/ui/avatar';
 import { Text } from '@/components/ui/text';
 import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import { appAlert, appPrompt, type DialogButton } from '@/data/dialog-store';
-import { leaveToOnboarding } from '@/data/navigation';
+import { openIntro } from '@/data/intro-store';
 import {
   authEmailRemove,
   authEmailRequest,
   authEmailVerify,
-  authPhoneChangeConfirm,
-  authPhoneChangeStart,
   authPinStatus,
-  authReauthStart,
 } from '@/data/api/auth';
 import { useDevMode } from '@/data/creations/dev-mode';
 import { useGalleryDoor } from '@/data/creations/gallery';
@@ -30,7 +27,6 @@ import { ApiError } from '@/data/api/client';
 import {
   activateGhostMode,
   deactivateGhostMode,
-  deleteMe,
   me,
   patchMe,
   type UserPatch,
@@ -45,21 +41,24 @@ import {
   useAppLockPrefs,
 } from '@/data/app-lock';
 import { LOCK_TIMEOUTS_MS, type LockTimeoutMs } from '@/data/app-lock-policy';
-import { clearSession, getCurrentUser, getSessionPhone, setUser } from '@/data/auth-store';
+import { getCurrentUser, getSessionPhone, setUser } from '@/data/auth-store';
+import { askCode, reauthenticate } from '@/data/credential-code';
 import { hasLockCode, isValidCode, setLockCode } from '@/data/chat-lock';
-import { resetAllStores } from '@/data/reset';
 
 import {
   apiLoadOnboardingChoices,
   apiSaveOnboardingChoices,
   getNotifPrefs,
   patchNotifPrefs,
+  type NotifCategory,
 } from '@/data/api/notifications';
-import { noteNotifPrefs } from '@/data/notif-prefs';
+import { chosenIn, noteNotifChoices, reachOf, useNotifChoices } from '@/data/notif-only';
 import { registerPushWithServer } from '@/data/push';
 import { useProfile } from '@/data/profile-store';
 import { noteStoryReshareDefault, setStoryReshareDefault, useStoryReshareDefault } from '@/data/story-reshare';
 import { openInApp } from '@/data/browser';
+import { askToDeleteAccount, askToSignOut } from '@/data/leave-account';
+import { privacyPolicyUrl } from '@/data/terms/text';
 import { askForGifs } from '@/data/gif/ask';
 import { setGifConsent, useGifConsent } from '@/data/gif/consent';
 import { bootstrapWinkPrefs, setWinkAutoplay, useWinkAutoplay } from '@/data/wink-prefs';
@@ -207,62 +206,7 @@ export default function SettingsScreen() {
     await setUser(u);
   };
 
-  const showCredentialError = (err: unknown) => {
-    const code = err instanceof ApiError ? err.code : '';
-    if (code === 'credential_unavailable') {
-      appAlert(t('settings.credential_failed_title'), t('settings.credential_conflict'));
-      return;
-    }
-    if (code === 'reauthentication_required') {
-      appAlert(t('settings.credential_failed_title'), t('settings.reauth_failed'));
-      return;
-    }
-    if (code === 'verification_delivery_unavailable') {
-      appAlert(t('settings.credential_failed_title'), t('settings.delivery_unavailable'));
-      return;
-    }
-    appAlert(t('settings.credential_failed_title'), t('settings.credential_failed_body'));
-  };
-
-  const promptCredentialCode = (
-    title: string,
-    message: string,
-    onCode: (code: string) => Promise<void>,
-  ) =>
-    appPrompt(title, {
-      message,
-      placeholder: t('settings.credential_code_placeholder'),
-      secure: true,
-      keyboard: 'number-pad',
-      cancelLabel: t('common.cancel'),
-      submitLabel: t('common.confirm'),
-      onSubmit: async (value) => {
-        const code = value.trim();
-        if (!/^\d{6}$/.test(code)) return false;
-        try {
-          await onCode(code);
-          return true;
-        } catch (err) {
-          showCredentialError(err);
-          return false;
-        }
-      },
-    });
-
-  const withReauthentication = (onCode: (code: string) => Promise<void>) => {
-    if (!phone) {
-      appAlert(t('settings.credential_failed_title'), t('settings.phone_unavailable'));
-      return;
-    }
-    void authReauthStart(phone)
-      .then((res) => {
-        if (res.dev_code) {
-          return onCode(res.dev_code);
-        }
-        promptCredentialCode(t('settings.reauth_code_title'), t('settings.reauth_code_hint'), onCode);
-      })
-      .catch(showCredentialError);
-  };
+  const withReauthentication = (onCode: (code: string) => Promise<void>) => void reauthenticate(phone, onCode);
 
   const verifyPendingEmail = async (code: string) => {
     await authEmailVerify(code);
@@ -287,7 +231,7 @@ export default function SettingsScreen() {
           if (res.dev_code) {
             await verifyPendingEmail(res.dev_code);
           } else {
-            promptCredentialCode(t('settings.email_code_title'), t('settings.email_code_hint'), verifyPendingEmail);
+            askCode(t('settings.email_code_title'), t('settings.email_code_hint'), verifyPendingEmail);
           }
         });
         return true;
@@ -302,7 +246,7 @@ export default function SettingsScreen() {
       if (res.dev_code) {
         await verifyPendingEmail(res.dev_code);
       } else {
-        promptCredentialCode(t('settings.email_code_title'), t('settings.email_code_hint'), verifyPendingEmail);
+        askCode(t('settings.email_code_title'), t('settings.email_code_hint'), verifyPendingEmail);
       }
     });
   };
@@ -334,35 +278,6 @@ export default function SettingsScreen() {
       { text: t('common.cancel'), style: 'cancel' },
     ];
     appAlert(t('settings.email'), email, actions);
-  };
-
-  const requestPhoneChange = () => {
-    appPrompt(t('settings.phone_change_title'), {
-      message: t('settings.phone_change_body'),
-      placeholder: t('settings.phone_placeholder'),
-      keyboard: 'default',
-      cancelLabel: t('common.cancel'),
-      submitLabel: t('common.continue'),
-      onSubmit: async (value) => {
-        const next = value.trim();
-        if (!/^\+[1-9]\d{7,14}$/.test(next) || next === phone) return false;
-        withReauthentication(async (reauthCode) => {
-          const res = await authPhoneChangeStart(next, reauthCode);
-          const confirm = async (code: string) => {
-            await authPhoneChangeConfirm(code);
-            await resetAllStores();
-            await clearSession();
-            leaveToOnboarding();
-          };
-          if (res.dev_code) {
-            await confirm(res.dev_code);
-          } else {
-            promptCredentialCode(t('settings.phone_code_title'), t('settings.phone_code_hint'), confirm);
-          }
-        });
-        return true;
-      },
-    });
   };
 
   const toggleGhostMode = async (enabled: boolean) => {
@@ -424,13 +339,34 @@ export default function SettingsScreen() {
 
   const [notifMessages, setNotifMessages] = useState(true);
   const [notifGroups, setNotifGroups] = useState(true);
-  const [notifCalls, setNotifCalls] = useState(false);
+  const [notifCalls, setNotifCalls] = useState(true);
   const [notifStories, setNotifStories] = useState(true);
   const [notifLives, setNotifLives] = useState(true);
   const [prefsLoaded, setPrefsLoaded] = useState(false);
   const [notifSaving, setNotifSaving] = useState(false);
-  const notifPrefsRef = useRef({ messages: true, groups: true, calls: false, stories: true, lives: true });
+  const notifPrefsRef = useRef({ messages: true, groups: true, calls: true, stories: true, lives: true });
   const notifSavingRef = useRef(false);
+  // The screen that chooses who may notify changes these switches too.
+  const choices = useNotifChoices();
+  useEffect(() => {
+    if (!choices || notifSavingRef.current) return;
+    setNotifMessages(choices.messages);
+    setNotifGroups(choices.groups);
+    setNotifCalls(choices.calls);
+    setNotifStories(choices.stories);
+    setNotifLives(choices.lives !== false);
+    notifPrefsRef.current = {
+      messages: choices.messages,
+      groups: choices.groups,
+      calls: choices.calls,
+      stories: choices.stories,
+      lives: choices.lives !== false,
+    };
+  }, [choices]);
+  const onlySome = (category: NotifCategory) =>
+    choices && reachOf(choices, category) === 'only'
+      ? t('notify_only.only_count', { count: chosenIn(choices, category).length })
+      : undefined;
   const [contactsVisible, setContactsVisible] = useState(true);
   const [contactsPrefsLoaded, setContactsPrefsLoaded] = useState(false);
 
@@ -448,7 +384,7 @@ export default function SettingsScreen() {
       });
     getNotifPrefs()
       .then((p) => {
-        noteNotifPrefs(getCurrentUser()?.id, p);
+        noteNotifChoices(getCurrentUser()?.id, p);
         if (cancelled) return;
         setNotifMessages(p.messages);
         setNotifGroups(p.groups);
@@ -511,7 +447,7 @@ export default function SettingsScreen() {
         });
       }
       patchNotifPrefs(patch)
-        .then((saved) => noteNotifPrefs(getCurrentUser()?.id, saved))
+        .then((saved) => noteNotifChoices(getCurrentUser()?.id, saved))
         .catch(() => {
           notifPrefsRef.current = previous;
           setNotifMessages(previous.messages);
@@ -629,86 +565,6 @@ export default function SettingsScreen() {
     ]);
   };
 
-  /**
-   * Deleting the account. Two steps, and the second names what goes.
-   *
-   * The button used to open a dialog whose destructive option had no
-   * handler at all — it looked like a decision and did nothing. Now it is
-   * real and irreversible, which is exactly why it asks twice.
-   */
-  const confirmDelete = () =>
-    appAlert(t('settings.delete_confirm_title'), t('settings.delete_confirm_body'), [
-      { text: t('settings.cancel'), style: 'cancel' },
-      {
-        text: t('settings.delete_continue'),
-        style: 'destructive',
-        onPress: () =>
-          appAlert(t('settings.delete_final_title'), t('settings.delete_final_body'), [
-            { text: t('settings.cancel'), style: 'cancel' },
-            {
-              text: t('settings.delete'),
-              style: 'destructive',
-              onPress: () => {
-                /*
-                 * Leave only if the account actually went.
-                 *
-                 * This navigated in a `.finally`, so a failed delete looked
-                 * exactly like a successful one: a generic dialog for a
-                 * moment, then onboarding. And `clearSession()` ran only on
-                 * success, so the token stayed in the keychain — the next
-                 * launch restored the session and dropped you back into the
-                 * account you thought you had deleted.
-                 *
-                 * The server refused every delete for anyone who had ever sent
-                 * a message, so that was the normal path, not the edge case.
-                 */
-                deleteMe()
-                  .then(async () => {
-                    // Local state has to go too: the account is gone, and
-                    // leaving its history on the device would outlive it.
-                    await resetAllStores();
-                    await clearSession();
-                    leaveToOnboarding();
-                  })
-                  .catch(() => {
-                    // Stay put. The account is still there, and so is the
-                    // session that reaches it.
-                    appAlert(t('settings.delete_failed_title'), t('settings.delete_failed_body'));
-                  });
-              },
-            },
-          ]),
-      },
-    ]);
-
-  const confirmLogout = () =>
-    appAlert(t('settings.logout_title'), t('settings.logout_body'), [
-      { text: t('settings.cancel'), style: 'cancel' },
-      {
-        text: t('settings.logout_confirm'),
-        style: 'destructive',
-        onPress: () => {
-          // Every in-memory store, the encrypted database and the media
-          // cache. Each one outlives the account that filled it, so the next
-          // person to sign in inherits the last one's data — see data/reset.
-          //
-          // Before clearSession, not alongside it: the first step unregisters
-          // this device for push, and that call needs the token the session
-          // is about to erase. Running both at once meant the DELETE went out
-          // authenticated-or-not depending on which promise won, so the
-          // device stayed subscribed to an account nobody was signed in to.
-          // resetAllStores never rejects and each step is bounded.
-          void (async () => {
-            await resetAllStores();
-            await clearSession();
-            // Replace only after teardown, so a new session cannot race a
-            // pending reset of this account's local stores.
-            leaveToOnboarding();
-          })();
-        },
-      },
-    ]);
-
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
       <ScreenBackdrop />
@@ -757,7 +613,7 @@ export default function SettingsScreen() {
             icon="call-outline"
             label={t('settings.phone')}
             value={phone || t('settings.phone_hidden')}
-            onPress={requestPhoneChange}
+            onPress={() => router.push('/change-phone')}
           />
           <Row
             icon="mail-outline"
@@ -765,7 +621,7 @@ export default function SettingsScreen() {
             value={email ? `${email}${emailVerified ? '' : ` · ${t('settings.email_unverified')}`}` : t('settings.email_empty')}
             onPress={manageEmail}
           />
-          <Row icon="trash-outline" label={t('settings.delete_account')} danger onPress={confirmDelete} last />
+          <Row icon="trash-outline" label={t('settings.delete_account')} danger onPress={askToDeleteAccount} last />
         </Group>
 
         <Group title={t('settings.section_privacy')}>
@@ -956,6 +812,12 @@ export default function SettingsScreen() {
             onPress={() => router.push('/key-backup')}
           />
           <Row
+            icon="logo-whatsapp"
+            label={t('wa_import.row')}
+            below={<Text style={[styles.rowHint, { color: colors.textSecondary }]}>{t('wa_import.row_hint')}</Text>}
+            onPress={() => router.push('/whatsapp-import')}
+          />
+          <Row
             icon="phone-portrait-outline"
             label={t('sessions.title')}
             onPress={() => router.push('/sessions')}
@@ -967,6 +829,7 @@ export default function SettingsScreen() {
           <Row
             icon="chatbubble-outline"
             label={t('settings.notif_messages')}
+            value={onlySome('messages')}
             control={
               <Switch
                 value={notifMessages}
@@ -980,6 +843,7 @@ export default function SettingsScreen() {
           <Row
             icon="people-outline"
             label={t('settings.notif_groups')}
+            value={onlySome('groups')}
             control={
               <Switch
                 value={notifGroups}
@@ -993,6 +857,7 @@ export default function SettingsScreen() {
           <Row
             icon="call-outline"
             label={t('settings.notif_calls')}
+            value={onlySome('calls')}
             control={
               <Switch
                 value={notifCalls}
@@ -1006,6 +871,7 @@ export default function SettingsScreen() {
           <Row
             icon="images-outline"
             label={t('settings.notif_stories')}
+            value={onlySome('stories')}
             control={
               <Switch
                 value={notifStories}
@@ -1019,6 +885,7 @@ export default function SettingsScreen() {
           <Row
             icon="radio-outline"
             label={t('settings.notif_lives')}
+            value={onlySome('lives')}
             control={
               <Switch
                 value={notifLives}
@@ -1028,6 +895,17 @@ export default function SettingsScreen() {
                 thumbColor="#FFFFFF"
               />
             }
+          />
+          <Row
+            icon="options-outline"
+            label={t('notif_topics.title')}
+            below={<Text style={[styles.rowHint, { color: colors.textSecondary }]}>{t('notif_topics.row_hint')}</Text>}
+            onPress={() => router.push('/notification-choices')}
+          />
+          <Row
+            icon="person-circle-outline"
+            label={t('notify_only.title')}
+            onPress={() => router.push('/notify-only')}
             last
           />
         </Group>
@@ -1177,6 +1055,8 @@ export default function SettingsScreen() {
         </Group>
 
         <Group title={t('settings.section_help')}>
+          <Row icon="sparkles-outline" label={t('settings.help_welcome')} onPress={() => openIntro('welcome')} />
+          <Row icon="gift-outline" label={t('settings.help_news')} onPress={() => openIntro('news')} />
           <Row
             icon="help-circle-outline"
             label={t('settings.help_faq')}
@@ -1191,14 +1071,15 @@ export default function SettingsScreen() {
 
         <Group title={t('settings.section_about')}>
           <Row icon="information-circle-outline" label={t('settings.about_version')} value={APP_VERSION} />
+          <Row icon="document-text-outline" label={t('settings.about_terms')} onPress={() => router.push('/terms')} />
           <Row
-            icon="document-text-outline"
-            label={t('settings.about_terms')}
-            /* socialize.app has never existed, so this row opened a dead
-               link. The policy is real and lives in the repository. */
-            onPress={() =>
-              void openInApp('https://github.com/CreadorLanda/yo/blob/main/docs/security/privacy-policy.md')
-            }
+            icon="shield-checkmark-outline"
+            label={t('settings.about_privacy')}
+            onPress={() => {
+              void openInApp(privacyPolicyUrl(getLocale())).catch(() =>
+                appAlert(t('chats.action_failed_title'), t('chats.action_failed_body')),
+              );
+            }}
             last
           />
         </Group>
@@ -1208,7 +1089,7 @@ export default function SettingsScreen() {
             icon="log-out-outline"
             label={t('settings.logout')}
             danger
-            onPress={confirmLogout}
+            onPress={askToSignOut}
             last
           />
         </Group>

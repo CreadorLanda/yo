@@ -47,6 +47,11 @@ type client struct {
 	hub      *Hub
 }
 
+// sendBuffer is how many events may wait for one socket. A chat opened after a
+// while acknowledges a page of messages at once, one event each, and a buffer
+// smaller than that closed the sender's socket for being slow.
+const sendBuffer = 256
+
 // Subprotocol is what a browser asks for beside its token. A browser drops a
 // handshake that accepts none of the protocols it offered, and the only other
 // one carries the token, which is never sent back.
@@ -152,7 +157,7 @@ func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request, userID, deviceID u
 		userID:   userID,
 		deviceID: deviceID,
 		conn:     conn,
-		send:     make(chan []byte, 64),
+		send:     make(chan []byte, sendBuffer),
 		hub:      h,
 	}
 	h.register(c)

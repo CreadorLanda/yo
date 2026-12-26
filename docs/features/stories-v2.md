@@ -234,6 +234,16 @@ POST   /api/stories                       {..., "collab_id": "<id>"}
 Each part is an ordinary story with `collab_id` and a `collab` roster, so
 reactions, comments, polls and views work as on any story.
 
+### Who reacted and commented
+
+A reaction or a comment on your story reaches you as a notification and in the
+Activity tab, with the emoji that was used. Many people make one line and one
+notification (*Ana and 30 others reacted to your story*). It opens the story on
+its viewers, where whoever reacted comes first and one emoji can be picked out,
+or on its comments. When your stories end, one quiet entry says how they did.
+The button on someone else's story shows the emoji you used: a tap takes it
+back, a long press picks another.
+
 ### Resharing a mention (#655)
 
 When a story names you, in a mention sticker or as an @handle in its
@@ -244,7 +254,7 @@ editor on the same photo or video, with its caption ready to change. The
 story you publish is yours, with its own audience, and starts without the
 original's comments, reactions or views.
 
-- **The author decides.** *Let people I mention reshare* is on each story's
+- **The author decides.** *Allow people I mention to reshare* is on each story's
   share step, and its default is under *Settings → Privacy → Mention
   resharing*. Switched off, the people mentioned still see *You were
   mentioned…* but not the button, and the server refuses the reshare.

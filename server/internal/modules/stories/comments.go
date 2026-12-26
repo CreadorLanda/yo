@@ -286,7 +286,17 @@ func (s *Service) DeleteComment(ctx context.Context, commentID int64, user uuid.
 		// that it exists and that it is not yours.
 		return ErrCommentNotFound
 	}
-	return s.repo.deleteComment(ctx, commentID)
+	story, who, err := s.repo.commentersUnder(ctx, commentID)
+	if err != nil {
+		return err
+	}
+	if err := s.repo.deleteComment(ctx, commentID); err != nil {
+		return err
+	}
+	if s.activity != nil {
+		go s.uncommentActivity(context.WithoutCancel(ctx), story, storyAuthor, who)
+	}
+	return nil
 }
 
 func (s *Service) ReactComment(ctx context.Context, commentID int64, user uuid.UUID, emojis []string, clear bool) error {

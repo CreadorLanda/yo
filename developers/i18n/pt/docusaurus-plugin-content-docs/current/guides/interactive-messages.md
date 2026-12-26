@@ -56,4 +56,4 @@ bot.onInteraction('yes', async (ctx) => {
 
 ## Respostas privadas
 
-`ctx.replyPrivately(...)` responde só a quem clicou ou escreveu, e a app marca-a com "Só tu vês isto". A resposta é enviada em direto e nunca é guardada. Usa-a para tudo o que for pessoal, por exemplo um erro no que a pessoa escreveu ou os dados dela.
+`ctx.replyPrivately(...)` responde só a quem clicou ou escreveu, e a app marca-a com "Só você vê isto". A resposta é enviada em direto e nunca é guardada. Usa-a para tudo o que for pessoal, por exemplo um erro no que a pessoa escreveu ou os dados dela.

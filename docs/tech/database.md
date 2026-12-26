@@ -191,7 +191,7 @@ CREATE TABLE user_badges (
 
 ### What creators make (#753, #754)
 
-Migrations `0116` to `0123`. The files are on disk, by their hash (`PACKAGES_DIR`, `internal/platform/packstore`); these tables say what they are.
+Migrations `0130` to `0137`. The files are on disk, by their hash (`PACKAGES_DIR`, `internal/platform/packstore`); these tables say what they are.
 
 | Table | Holds |
 |---|---|
@@ -216,7 +216,7 @@ One version of a creation is `public`, one waits in `review` and one is out to t
 
 What time takes away (`creators.Sweeper`): expired logins, uploads, sessions and invites; tests after 90 days; the files of a release that is not one of the last ten, and after 30 days those of what was refused, taken back or is over (180 for what was switched off); runs after 90 days, errors after 180, comments and closed reports after a year, progress that nobody touched in two years; and then every file on disk that no row speaks of. `chat_shared` goes after 180 days (`retention`).
 
-**At a table** (`0130`, `0131`). A game in a page is played at the tables of the `play` module, where `play_tables.game` is
+**At a table** (`0138`, `0139`). A game in a page is played at the tables of the `play` module, where `play_tables.game` is
 `web:<id>`. `web_build`, `web_name` and `web_seats` are what the table began with: a new release changes nothing for whoever is playing, and the
 files of that build stay while a table with it is open. `web_channel` is empty for the gallery and for the games of the team, `beta` for a
 version under test and `dev` for one that is on a computer, and `web_by` is who makes it. `play_people.watching` is whoever came only

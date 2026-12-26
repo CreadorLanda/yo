@@ -28,14 +28,23 @@ export type MediaJob = {
   /** The filter that a video still has to be given. Gone once it is in the file. */
   wear?: Wear;
   uploaded?: { id: string; url: string; sizeBytes: number; key: MediaKey };
+  /** The same in every chat that gets this file, so that it goes up once (`uploadOnce`). */
+  shared?: string;
 };
 
-export type OutboxPayload = { text: string; job?: MediaJob };
+export type OutboxPayload = {
+  text: string;
+  job?: MediaJob;
+  /** Files already on the server that the message lets its readers fetch. */
+  mediaIds?: string[];
+};
 
 export function parsePayload(raw: string | null | undefined): OutboxPayload {
   try {
     const v = JSON.parse(raw ?? '') as Partial<OutboxPayload> | null;
-    if (v && typeof v.text === 'string') return { text: v.text, job: v.job };
+    if (v && typeof v.text === 'string') {
+      return { text: v.text, job: v.job, ...(Array.isArray(v.mediaIds) ? { mediaIds: v.mediaIds } : {}) };
+    }
   } catch {
     /* an old or damaged row is a plain send */
   }

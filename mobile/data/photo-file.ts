@@ -52,7 +52,13 @@ export async function portablePhoto<T extends { uri: string; kind: string; mimeT
 /** Small enough to blur for nothing: what is behind a shrunk photo is made of it. */
 const TINY = 96;
 
-export type Measured = { width: number; height: number; tiny: string };
+export type Measured = {
+  width: number;
+  height: number;
+  tiny: string;
+  /** A video's frame at its full size: the video itself cannot be drawn into a picture. */
+  still?: string;
+};
 
 /** The size of a photo or a video as it is seen, and a tiny still of it. */
 export async function measureMedia(uri: string, kind: 'image' | 'video'): Promise<Measured> {
@@ -62,5 +68,5 @@ export async function measureMedia(uri: string, kind: 'image' | 'video'): Promis
     .resize(ref.width <= ref.height ? { width: TINY } : { height: TINY })
     .renderAsync();
   const saved = await small.saveAsync({ format: SaveFormat.JPEG, compress: 0.9 });
-  return { width: ref.width, height: ref.height, tiny: saved.uri };
+  return { width: ref.width, height: ref.height, tiny: saved.uri, ...(kind === 'video' ? { still } : {}) };
 }

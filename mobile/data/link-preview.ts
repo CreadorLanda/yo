@@ -2,8 +2,9 @@
  * Link previews, sender side (#353).
  *
  * The sender's device reads the page and builds the card. The card then
- * travels inside the end-to-end encrypted body, so the server never learns a
- * message had a link, and the receiver never fetches the page just to draw it.
+ * travels inside the end-to-end encrypted body, so the server never learns
+ * which link it is, and the receiver never fetches the page just to draw it. A
+ * card that is not ready when the message goes follows it (`link-card.ts`).
  *
  * Pure on purpose: the wire format and the HTML reading are tested without a
  * device. The fetching lives in `link-preview-fetch.ts`.
@@ -90,6 +91,8 @@ export function encodeTextBody(
   replies?: number[],
   /** A GIF from the search (#751): it is all there is, and its link takes the place of the words. */
   link?: GifLink,
+  /** Its card is still being made and comes after it: whoever gets it keeps a place. */
+  waits?: boolean,
   /** The mod that these words came from, and what it draws in their place. */
   mod?: ModRef | null,
 ): string {
@@ -98,7 +101,8 @@ export function encodeTextBody(
   const others = sanitizeReplyIds(replies);
   const gif = link ? sanitizeGif(link) : null;
   const by = mod ? readModRef(mod) : null;
-  if (!clean && !ref && !gif && !by && others.length === 0) return text;
+  const wait = !!waits && !clean && !gif && !!firstLink(text);
+  if (!clean && !ref && !gif && !by && !wait && others.length === 0) return text;
   return JSON.stringify({
     [BODY_TAG]: {
       // An app from before there were GIFs shows the link.
@@ -108,6 +112,7 @@ export function encodeTextBody(
       ...(others.length ? { replies: others } : {}),
       ...(gif ? { gif } : {}),
       ...(by ? { mod: by } : {}),
+      ...(wait ? { wait: 1 } : {}),
     },
   });
 }
@@ -119,12 +124,14 @@ export function decodeTextBody(body: string): {
   story?: StoryReplyRef;
   replies?: number[];
   gif?: GifLink;
+  /** The card was not ready when this went. */
+  waits?: true;
   mod?: ModRef;
 } {
   if (!body.startsWith(`{"${BODY_TAG}"`)) return { text: body };
   try {
     const o = (JSON.parse(body) as Record<string, unknown>)[BODY_TAG] as
-      | { text?: unknown; preview?: unknown; story?: unknown; replies?: unknown; gif?: unknown; mod?: unknown }
+      | { text?: unknown; preview?: unknown; story?: unknown; replies?: unknown; gif?: unknown; wait?: unknown; mod?: unknown }
       | undefined;
     if (!o || typeof o.text !== 'string') return { text: body };
     const preview = sanitizePreview(o.preview);
@@ -140,10 +147,41 @@ export function decodeTextBody(body: string): {
       ...(replies.length ? { replies } : {}),
       ...(gif ? { gif } : {}),
       ...(mod ? { mod } : {}),
+      ...(o.wait === 1 && !preview && !gif && firstLink(o.text) ? { waits: true as const } : {}),
     };
   } catch {
     return { text: body };
   }
+}
+
+/**
+ * A message already held, with the card that came after it.
+ *
+ * The server cannot read either version, so it cannot promise that the second
+ * says what the first said. Only the card is taken, and only for the link that
+ * is in the words: nobody can change a message this way without it showing as
+ * edited.
+ */
+export function withLateCard(held: string, late: string): string {
+  const { text, story, replies, waits, mod } = decodeTextBody(held);
+  const came = waits ? lateCard(text, late) : null;
+  return came ? encodeTextBody(text, came.card, story, replies, undefined, undefined, mod) : held;
+}
+
+/** What came for a message of these words: its card, or the news that there is none. Null when it is for other words. */
+export function lateCard(text: string, late: string): { card?: LinkPreview } | null {
+  const { text: said, preview, waits } = decodeTextBody(late);
+  if (preview) return preview.url === firstLink(text) ? { card: preview } : null;
+  return said === text && !waits ? {} : null;
+}
+
+/** How long a card may take before its place is given up. The sender reads the page for up to fourteen seconds. */
+const CARD_WAIT_MS = 20_000;
+
+/** What is left of that for a message sent at `since`. A phone with a wrong clock waits once, not for ever. */
+export function cardWaitLeft(since: string | undefined, now = Date.now()): number {
+  const at = since ? Date.parse(since) : NaN;
+  return Number.isNaN(at) ? 0 : Math.min(CARD_WAIT_MS, Math.max(0, at + CARD_WAIT_MS - now));
 }
 
 /** Just the words of a body, for notifications, the chat list and search. */

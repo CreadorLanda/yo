@@ -80,6 +80,22 @@ export async function openInApp(raw: string): Promise<OpenResult> {
 }
 
 /**
+ * Open something that lives in another app: an e-mail, an event, a pull
+ * request. That app opens it when it is installed, and the in-app browser when
+ * the phone has nothing for it.
+ */
+export async function openElsewhere(raw: string): Promise<OpenResult> {
+  const url = normalizeUrl(raw);
+  if (!url || !url.startsWith('https:') || parseOfficialLink(url)) return openInApp(raw);
+  try {
+    await Linking.openURL(url);
+    return 'browser';
+  } catch {
+    return openInApp(url);
+  }
+}
+
+/**
  * An OAuth round trip in the in-app browser, ending back in the app at
  * `zwosocial://<returnPath>`. The sheet closes itself on the redirect.
  */

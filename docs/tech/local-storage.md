@@ -170,6 +170,19 @@ CREATE TABLE creation_chats (
 -- The signed list of what is off, the year of birth that was said, developer mode,
 -- and how a test ran while there was no network to tell it.
 CREATE TABLE creation_notes (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+-- Conversations imported from WhatsApp (#771), apart from `messages`: they have
+-- no server id, and only this account sees them.
+CREATE TABLE chat_imports (
+  id         TEXT PRIMARY KEY,
+  chat_id    TEXT,                             -- null while kept on its own
+  meta       TEXT NOT NULL,                    -- JSON: people, dates, chat, request
+  state      TEXT NOT NULL,                    -- sending | done | here (no copy on the server)
+  next_part  INTEGER NOT NULL,                 -- where sending the copy goes on
+  sent_seq   INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+);
+-- plus `imported_messages` (one row each, by import and place) and `imported_files`
+-- (where each photo, voice note or document is, and its key).
 ```
 
 Migrations live in [`mobile/data/db/schema.ts`](../../mobile/data/db/schema.ts),

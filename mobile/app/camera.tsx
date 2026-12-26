@@ -7,7 +7,7 @@ import { CameraCapture } from '@/components/camera/camera-capture';
 import { PostComposer } from '@/components/camera/post-composer';
 import { StoryComposer } from '@/components/camera/story-composer';
 import { CameraColors } from '@/constants/theme';
-import { parseCameraMode, POST_MAX_ITEMS, type CameraMode, type CapturedItem } from '@/data/camera-modes';
+import { parseCameraMode, POST_MAX_ITEMS, readMore, type CameraMode, type CapturedItem } from '@/data/camera-modes';
 import type { Wear } from '@/data/lens/look';
 import { readRankParam } from '@/data/play-ranking';
 
@@ -20,6 +20,8 @@ import { readRankParam } from '@/data/play-ranking';
  *   /camera?forwardText=…&forwardMedia=…&forwardKind=video
  *                                 a message forwarded to a story: straight
  *                                 to the story editor, no lens
+ *   …&forwardMs=…&forwardMore=[…] shared from another app: how long the video
+ *                                 is, and the rest of what came with it
  *
  * One pipeline: capture, then the composer for whatever was captured. There
  * is no second camera screen for posts, reels or lives. The capture view
@@ -27,7 +29,7 @@ import { readRankParam } from '@/data/play-ranking';
  * to shoot again does not rebuild the camera.
  */
 type Composing =
-  | { kind: 'story'; item: CapturedItem | null; caption: string; forwarded?: boolean }
+  | { kind: 'story'; item: CapturedItem | null; more?: CapturedItem[]; caption: string; forwarded?: boolean }
   | { kind: 'post' }
   | { kind: 'reel'; item: CapturedItem };
 
@@ -38,6 +40,8 @@ export default function CameraScreen() {
     forwardText?: string;
     forwardMedia?: string;
     forwardKind?: string;
+    forwardMs?: string;
+    forwardMore?: string;
     forwarded?: string;
     /** An answer to one of your questions, to share as a sticker. */
     answerQ?: string;
@@ -70,8 +74,14 @@ export default function CameraScreen() {
       ? {
           kind: 'story',
           item: params.forwardMedia
-            ? { uri: params.forwardMedia, kind: params.forwardKind === 'video' ? 'video' : 'image', fromLibrary: true }
+            ? {
+                uri: params.forwardMedia,
+                kind: params.forwardKind === 'video' ? 'video' : 'image',
+                durationMs: Number(params.forwardMs) || undefined,
+                fromLibrary: true,
+              }
             : null,
+          more: readMore(params.forwardMore),
           caption: params.forwardText ?? '',
           forwarded: params.forwarded === '1',
         }
@@ -166,6 +176,7 @@ export default function CameraScreen() {
               // A new capture is a new story: nothing typed on the last one carries over.
               key={composing.item?.uri ?? 'text'}
               item={composing.item}
+              more={composing.more}
               initialCaption={composing.caption}
               initialForwarded={composing.forwarded}
               initialAnswer={sharedAnswer}

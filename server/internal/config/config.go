@@ -15,10 +15,9 @@ import (
 type Config struct {
 	Env string
 	// DevCodes returns verification codes in auth responses instead of
-	// relying on SMS or email delivery. Always on in dev; in prod only with
-	// AUTH_DEV_CODES=true, for a test deployment that has no paid delivery
-	// yet. Anyone who knows a number can then sign in as it, so it must be
-	// off before real people use the server.
+	// relying on SMS or email delivery. True only when APP_ENV=dev.
+	// AUTH_DEV_CODES=true outside dev is refused at startup: anyone who
+	// knows a number could otherwise sign in as it.
 	DevCodes bool
 	HTTP     HTTPConfig
 	Postgres PostgresConfig
@@ -96,21 +95,33 @@ type BotsConfig struct {
 	Disabled bool
 }
 
+// IntegrationsConfig: connected apps (#337) through Composio. Without an API
+// key every app is listed as unavailable.
+type IntegrationsConfig struct {
+	ComposioAPIKey  string
+	ComposioBaseURL string
+	// Toolkit slug → Composio auth config id ("ac_…"), for the ones that should
+	// not use the config found, or made, at Composio.
+	AuthConfigs map[string]string
+	// Where the provider sends the person back: the app's deep link.
+	CallbackURL string
+	// This server's address for what happens at connected apps
+	// (https://…/api/integrations/webhook). Without it, or the secret below,
+	// they cannot tell anyone anything, and only the ones a bot works with can
+	// be connected. Instagram and Facebook also fetch from here what is
+	// published there.
+	WebhookURL string
+	// What signs those deliveries. Found at Composio when empty.
+	WebhookSecret string
+	// InboxEvery is how often new messages are looked for at each Instagram and
+	// Facebook account. Every look is a call to Composio, which counts them.
+	InboxEvery time.Duration
+}
+
 // LiveKitConfig points at the self-hosted SFU.
 //
 // Empty means calls are disabled: the token endpoint answers 503 rather than
 // handing out a token to a room nobody can reach.
-// IntegrationsConfig: connected apps (#337) through Composio. Without an API
-// key, or a toolkit's auth config, that toolkit is listed as unavailable.
-type IntegrationsConfig struct {
-	ComposioAPIKey  string
-	ComposioBaseURL string
-	// Toolkit slug → Composio auth config id ("ac_…").
-	AuthConfigs map[string]string
-	// Where the provider sends the person back: the app's deep link.
-	CallbackURL string
-}
-
 type LiveKitConfig struct {
 	// URL the client dials, e.g. wss://calls.example.com.
 	URL string
@@ -157,6 +168,9 @@ type MediaConfig struct {
 	// MaxVideoBytes caps a single video upload, which is larger than the rest
 	// because a five-minute story is (0 = same as MaxUploadBytes).
 	MaxVideoBytes int64
+	// ImportsMaxBytes is the room each account has for conversations brought
+	// from other apps, sealed by the phone (#771). 0 turns the copy off.
+	ImportsMaxBytes int64
 	// FFmpegPath is the ffmpeg binary used to prepare videos; empty looks in
 	// the PATH, and without one videos are served as uploaded.
 	FFmpegPath string
@@ -181,7 +195,8 @@ type HTTPConfig struct {
 	// TrustedProxies are the addresses/CIDRs whose X-Forwarded-For is believed
 	// (TRUSTED_PROXIES, comma separated). Empty trusts none: the client IP is
 	// the socket peer and a forged header is ignored. Behind Caddy on the same
-	// host set 127.0.0.1,::1.
+	// host set 127.0.0.1,::1. In prod the variable must be set; an empty
+	// value means trust no proxy.
 	TrustedProxies []string
 	PlayStoreURL   string
 	AppStoreURL    string
@@ -235,7 +250,7 @@ func Load() (Config, error) {
 		// in server/.env; an omitted variable must never enable dev-only OTP
 		// responses in a deployed process.
 		Env:      getenv("APP_ENV", "prod"),
-		DevCodes: getenv("APP_ENV", "prod") == "dev" || getenv("AUTH_DEV_CODES", "") == "true",
+		DevCodes: getenv("APP_ENV", "prod") == "dev",
 
 		PlayNewGames: getenv("PLAY_NEW_GAMES", strconv.FormatBool(getenv("APP_ENV", "prod") == "dev")) == "true",
 		KlipyKey:     strings.TrimSpace(os.Getenv("KLIPY_API_KEY")),
@@ -302,12 +317,13 @@ func Load() (Config, error) {
 			KeyBackupSecret: os.Getenv("KEY_BACKUP_SECRET"),
 		},
 		Media: MediaConfig{
-			Dir:            getenv("MEDIA_DIR", "./data/media"),
-			MaxUploadBytes: getenvInt64("MEDIA_MAX_BYTES", 25<<20),
-			MaxVideoBytes:  getenvInt64("MEDIA_MAX_VIDEO_BYTES", 150<<20),
-			FFmpegPath:     getenv("FFMPEG_PATH", ""),
-			TTL:            getenvDuration("MEDIA_TTL", 30*24*time.Hour),
-			SweepEvery:     getenvDuration("MEDIA_SWEEP_EVERY", time.Hour),
+			Dir:             getenv("MEDIA_DIR", "./data/media"),
+			MaxUploadBytes:  getenvInt64("MEDIA_MAX_BYTES", 25<<20),
+			MaxVideoBytes:   getenvInt64("MEDIA_MAX_VIDEO_BYTES", 150<<20),
+			ImportsMaxBytes: getenvInt64("IMPORTS_MAX_BYTES", 1<<30),
+			FFmpegPath:      getenv("FFMPEG_PATH", ""),
+			TTL:             getenvDuration("MEDIA_TTL", 30*24*time.Hour),
+			SweepEvery:      getenvDuration("MEDIA_SWEEP_EVERY", time.Hour),
 		},
 		LiveKit: LiveKitConfig{
 			URL:       os.Getenv("LIVEKIT_URL"),
@@ -317,10 +333,11 @@ func Load() (Config, error) {
 		Integrations: IntegrationsConfig{
 			ComposioAPIKey:  os.Getenv("COMPOSIO_API_KEY"),
 			ComposioBaseURL: os.Getenv("COMPOSIO_BASE_URL"),
-			AuthConfigs: map[string]string{
-				"github": os.Getenv("COMPOSIO_AUTH_CONFIG_GITHUB"),
-			},
-			CallbackURL: getenv("INTEGRATIONS_CALLBACK_URL", "zwosocial://connections/callback"),
+			AuthConfigs:     composioAuthConfigs(os.Environ()),
+			CallbackURL:     getenv("INTEGRATIONS_CALLBACK_URL", "zwosocial://connections/callback"),
+			WebhookURL:      os.Getenv("INTEGRATIONS_WEBHOOK_URL"),
+			WebhookSecret:   os.Getenv("COMPOSIO_WEBHOOK_SECRET"),
+			InboxEvery:      getenvDuration("INTEGRATIONS_INBOX_EVERY", 5*time.Minute),
 		},
 		Push: PushConfig{
 			WebhookURL:         os.Getenv("PUSH_WEBHOOK_URL"),
@@ -355,6 +372,9 @@ func Load() (Config, error) {
 	if cfg.Env != "dev" && cfg.Env != "prod" {
 		return cfg, errors.New("APP_ENV must be either dev or prod")
 	}
+	if getenv("AUTH_DEV_CODES", "") == "true" && cfg.Env != "dev" {
+		return cfg, errors.New("AUTH_DEV_CODES=true is only allowed when APP_ENV=dev")
+	}
 	if cfg.SMS.WebhookURL != "" {
 		u, err := url.Parse(cfg.SMS.WebhookURL)
 		if err != nil || u.Scheme == "" || u.Host == "" || (cfg.Env == "prod" && u.Scheme != "https") {
@@ -379,6 +399,11 @@ func Load() (Config, error) {
 	if cfg.Env == "prod" && len(cfg.JWT.OTPPepper) < 32 {
 		return cfg, errors.New("OTP_PEPPER must be at least 32 bytes in prod")
 	}
+	if cfg.Env == "prod" {
+		if _, ok := os.LookupEnv("TRUSTED_PROXIES"); !ok {
+			return cfg, errors.New("TRUSTED_PROXIES must be set in prod")
+		}
+	}
 	return cfg, nil
 }
 
@@ -388,6 +413,18 @@ func splitList(v string) []string {
 	for _, p := range strings.Split(v, ",") {
 		if p = strings.TrimSpace(p); p != "" {
 			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// composioAuthConfigs collects every COMPOSIO_AUTH_CONFIG_<TOOLKIT>.
+func composioAuthConfigs(environ []string) map[string]string {
+	out := map[string]string{}
+	for _, kv := range environ {
+		key, value, _ := strings.Cut(kv, "=")
+		if slug, ok := strings.CutPrefix(key, "COMPOSIO_AUTH_CONFIG_"); ok && slug != "" && value != "" {
+			out[strings.ToLower(slug)] = value
 		}
 	}
 	return out

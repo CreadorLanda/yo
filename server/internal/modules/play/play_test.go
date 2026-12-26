@@ -244,7 +244,7 @@ func TestWhoMaySitDown(t *testing.T) {
 	if !r.Requested || r.Table != nil {
 		t.Fatalf("stranger at an ask table: %+v", r)
 	}
-	if got := e.w.pushed(host, "play.request"); !strings.Contains(got, "quer entrar na tua mesa") {
+	if got := e.w.pushed(host, "play.request"); !strings.Contains(got, "quer entrar na sua mesa") {
 		t.Errorf("host's push: %q", got)
 	}
 	if v := e.view(id, host); len(v.Requests) != 1 || v.Requests[0].UserID != stranger {

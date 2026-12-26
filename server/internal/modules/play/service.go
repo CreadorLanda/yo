@@ -18,6 +18,7 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/play/engine"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/livekit"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/pushfrom"
 )
 
 // Live reaches people's open apps.
@@ -1389,7 +1390,7 @@ func (s *Service) notify(ctx context.Context, to uuid.UUID, kind pushKind, actor
 	if online {
 		send = s.push.NotifyUserNative
 	}
-	if err := send(ctx, to, "games", title, body, data); err != nil {
+	if err := send(ctx, to, "games", title, body, pushfrom.Mark(data, pushfrom.Of(pushfrom.Game, t.Game))); err != nil {
 		log.Warn().Err(err).Str("kind", string(kind)).Msg("play: push not sent")
 	}
 }

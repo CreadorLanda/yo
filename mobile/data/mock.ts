@@ -1,4 +1,6 @@
 import type { GameId } from '@/data/api/play';
+import type { MediaKey } from '@/data/crypto/media-crypto';
+import type { AskAnswers, ImportAsk } from '@/data/whatsapp/ask';
 import type { Verification } from '@/data/api/auth';
 import type { BotInteractive } from '@/data/bot-message';
 import type { PreviewIcon } from '@/data/message-preview';
@@ -49,6 +51,11 @@ export type ChatPreview = {
   isSelf?: boolean;
   /** What is waiting from this person: messages, stories and missed calls, kept apart (#503). */
   counts?: import('@/data/person-counts').PersonCounts;
+  /** When it was last written in, and when it was pinned: where it stands in the list. */
+  at?: string;
+  pinnedAt?: string | null;
+  /** Written on another app (#337), which only lets it be answered until then. */
+  outside?: { app: string; reply_until?: string };
 };
 
 export const CHATS: ChatPreview[] = [
@@ -147,6 +154,8 @@ export type MediaAttachment = {
   mime?: string;
   /** Shown on the placeholder so the user knows before downloading. */
   sizeBytes?: number;
+  /** A still of a video that can be shown without asking for the video. */
+  poster?: string;
   /** The picture's own size, when the sender's app said it. */
   width?: number;
   height?: number;
@@ -170,6 +179,8 @@ export type ReplyRef = {
 export type MessageAttachment =
   /** Shakes the other person's screen (#126). Drawn as a row, not a bubble. */
   | { kind: 'nudge' }
+  /** Whether a conversation brought from WhatsApp is the reader's too (#771). */
+  | { kind: 'import_request'; ask: ImportAsk; answers?: AskAnswers }
   /** A short animation played over the conversation (#126). */
   | { kind: 'wink'; wink: WinkId; custom?: undefined; localUri?: undefined }
   /**
@@ -208,6 +219,8 @@ export type MessageAttachment =
   | {
       kind: 'sticker';
       uri: string;
+      /** Only on an imported one: a sticker of ours is not sealed. */
+      key?: MediaKey | null;
       /** Address of the sticker's sound; played only when its button is pressed (#462). */
       audioUri?: string;
       animated?: boolean;
@@ -274,6 +287,10 @@ export type Message = {
   text: string;
   /** End-to-end encrypted, but this phone has no key to open it. */
   sealed?: boolean;
+  /** Brought from another app by this person, and seen by nobody else (#771). */
+  imported?: 'whatsapp';
+  /** In place of a file the export did not bring, or that is still being read. */
+  importNote?: string;
   /** Sent by a bot account; its name carries a badge (#326). */
   senderIsBot?: boolean;
   /** A bot's card, buttons, menus or form (#325). */
@@ -284,10 +301,14 @@ export type Message = {
   linkPreview?: LinkPreview;
   /** The mod that it was made with, which may draw it in place of the words. */
   mod?: ModRef;
+  /** The card is still being made and comes after the message: its place is kept for a moment. */
+  linkWait?: boolean;
   /** A private reply to a story: the story it answers, shown above the text (#522). */
   storyReply?: StoryReplyRef;
   fromMe: boolean;
   timestamp: string;
+  /** How many saw it, as it is shown: a channel post says that instead of a tick. */
+  views?: string;
   status?: 'sending' | 'sent' | 'delivered' | 'read' | 'failed';
   /** Snapshot from the server's per-chat read cursor when history was loaded. */
   isUnread?: boolean;
@@ -315,6 +336,9 @@ export type Message = {
    */
   systemEvent?:
     | { kind: 'joined' }
+    /** What WhatsApp said in the middle of an imported conversation, and where one ends (#771). */
+    | { kind: 'imported'; text: string }
+    | { kind: 'imported_end' }
     | { kind: 'nickname'; actorId: string }
     | { kind: 'disappearing'; seconds: number; actorId: string }
     | {
@@ -689,6 +713,8 @@ export type ChannelPost = {
   authorId?: string;
   text: string;
   mediaUri?: string;
+  /** Its shape and length, when the server knows them. */
+  media?: { width?: number; height?: number; durationSec?: number };
   timestamp: string;
   /** Server timestamp used as the first key when replaying channel events. */
   createdAt?: string;
@@ -702,6 +728,9 @@ export type ChannelPost = {
   /** Post kind — defaults to text/image based on mediaUri when omitted. */
   type?: ChannelPostType;
   gameKind?: ChannelGameKind;
+  /** The card of its link, made by whoever wrote it. `cardOf` says whether it still fits the words. */
+  linkPreview?: LinkPreview;
+  linkWait?: boolean;
   /** Persisted event for the deterministic game stream. */
   gamePayload?: import('@/data/game').GameMessagePayload;
 };

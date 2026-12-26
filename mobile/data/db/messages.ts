@@ -1,9 +1,10 @@
 import type { MessageDTO } from '@/data/api/messages';
-import { withoutExpired } from '@/data/message-sync';
+import { withLateCard } from '@/data/link-preview';
+import { isSealedBody, withoutExpired } from '@/data/message-sync';
 import { parsePayload, type MediaJob } from '@/data/outbox-media';
 import { tickStatus } from '@/data/receipts';
 
-import { getDB } from './index';
+import { destroyDB, getDB } from './index';
 
 /**
  * Local message history.
@@ -222,6 +223,26 @@ export async function markCachedMessageOpened(
   await db.execute(`UPDATE messages SET views_left = ? WHERE id = ?`, [viewsLeft, messageId]);
 }
 
+/** Put the link card that came after a message on the copy kept here. The words stay as they were read. */
+export async function saveLateCard(serverId: number, late: string): Promise<void> {
+  const db = await getDB();
+  const res = await db.execute(`SELECT body FROM messages WHERE server_id = ?`, [serverId]);
+  const held = ((res.rows ?? []) as unknown as { body: string }[])[0]?.body;
+  if (held == null) return;
+  const body = isSealedBody(held) ? late : withLateCard(held, late);
+  if (body !== held) await db.execute(`UPDATE messages SET body = ? WHERE server_id = ?`, [body, serverId]);
+}
+
+/**
+ * Write an edit over a stored message: its body and when it was edited, and
+ * nothing else. The live event of an edit does not carry the reader's star, the
+ * reactions or the ticks, so storing it whole took them off.
+ */
+export async function saveCachedEdit(serverId: number, body: string, editedAt?: string): Promise<void> {
+  const db = await getDB();
+  await db.execute(`UPDATE messages SET body = ?, edited_at = ? WHERE server_id = ?`, [body, editedAt ?? null, serverId]);
+}
+
 /** Drop a message locally — mirrors a delete the user made or received. */
 export async function deleteCachedMessage(messageId: string): Promise<void> {
   const db = await getDB();
@@ -289,6 +310,8 @@ export async function trimCachedChat(chatId: string): Promise<void> {
 
 export type PendingSend = {
   messageType: string;
+  /** Files already uploaded that go with it: a sticker and its sound. */
+  mediaIds?: string[];
   /** Set for a photo, video, voice note or document; text sends have none. */
   job: MediaJob | null;
   /** The optimistic local id — also messages.id until the send succeeds. */
@@ -302,18 +325,22 @@ export type PendingSend = {
   status: 'sending' | 'failed';
 };
 
-/** Persist a queued text send and its outbox job in one transaction. */
-export async function insertPendingMessage(input: {
+export type NewPendingSend = {
   id: string;
   chatId: string;
   senderId: string;
+  /** What gets encrypted: the words, or an attachment's JSON. */
   text: string;
   replyToId: string | null;
   createdAt: string;
-  /** 'text' unless a media job rides along. */
+  /** 'text' when absent. */
   messageType?: string;
+  mediaIds?: string[];
   job?: MediaJob;
-}): Promise<void> {
+};
+
+/** Persist a queued send and its outbox job in one transaction. */
+export async function insertPendingMessage(input: NewPendingSend): Promise<void> {
   const db = await getDB();
   await db.transaction(async (tx) => {
     await tx.execute(
@@ -326,7 +353,7 @@ export async function insertPendingMessage(input: {
     await tx.execute(
       `INSERT INTO outbox (kind, chat_id, message_id, payload, attempts, created_at)
        VALUES ('send_message', ?, ?, ?, 0, ?)`,
-      [input.chatId, input.id, JSON.stringify({ text: input.text, job: input.job }), input.createdAt],
+      [input.chatId, input.id, JSON.stringify({ text: input.text, job: input.job, mediaIds: input.mediaIds }), input.createdAt],
     );
   });
 }
@@ -345,6 +372,7 @@ type OutboxRow = {
 };
 
 function toPendingSend(r: OutboxRow): PendingSend {
+  const payload = parsePayload(r.payload);
   return {
     id: r.message_id,
     chatId: r.chat_id,
@@ -355,7 +383,8 @@ function toPendingSend(r: OutboxRow): PendingSend {
     attempts: r.attempts,
     status: r.status === 'failed' ? 'failed' : 'sending',
     messageType: r.message_type,
-    job: parsePayload(r.payload).job ?? null,
+    mediaIds: payload.mediaIds,
+    job: payload.job ?? null,
   };
 }
 
@@ -502,18 +531,34 @@ export async function resetFailedSend(tempId: string): Promise<void> {
 }
 
 /**
- * Erase all local history.
+ * Erase all local history and the SQLCipher key.
  *
- * Called on logout. The database is one file shared by whoever signs in on
- * this device, so leaving it behind would show the next account the previous
- * one's decrypted conversations.
+ * Called on explicit logout (and when a different account signs in after a
+ * session the server ended). The database is one file shared by whoever
+ * signs in on this device, so leaving it behind would show the next account
+ * the previous one's decrypted conversations. Secrets (device keys, group
+ * keys) live in the same file: deleting only messages left that material
+ * readable to the next account.
+ *
+ * A session the server ended does *not* call this: `dropEndedSession` keeps
+ * the file so the same person can return. `leftBehindBySomeoneElse` then
+ * forces this wipe if a different account signs in.
  */
 export async function wipeLocalHistory(): Promise<void> {
-  const db = await getDB();
-  await db.transaction(async (tx) => {
-    await tx.execute('DELETE FROM messages');
-    await tx.execute('DELETE FROM chats');
-    await tx.execute('DELETE FROM sync_cursors');
-    await tx.execute('DELETE FROM outbox');
-  });
+  try {
+    const db = await getDB();
+    await db.transaction(async (tx) => {
+      await tx.execute('DELETE FROM messages');
+      await tx.execute('DELETE FROM chats');
+      await tx.execute('DELETE FROM sync_cursors');
+      await tx.execute('DELETE FROM outbox');
+      await tx.execute('DELETE FROM chat_imports');
+      await tx.execute('DELETE FROM imported_messages');
+      await tx.execute('DELETE FROM imported_files');
+      await tx.execute('DELETE FROM secrets');
+    });
+  } catch {
+    /* database already gone or never opened */
+  }
+  await destroyDB();
 }

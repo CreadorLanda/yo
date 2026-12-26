@@ -268,6 +268,30 @@ export const BadgeHues = {
 } as const;
 
 /**
+ * The cards that introduce the app and what is new in it (components/intro).
+ * Each card has a colour of its own, the same in every theme, like a badge:
+ * `from` is also the ground of its button, with `ink` on it at 4.5:1 or more.
+ */
+export const IntroHues = {
+  hello: { from: Palette.brand[600], to: Palette.brand[400], ink: Palette.neutral[0] },
+  private: { from: '#0A7C60', to: '#2DD4BF', ink: Palette.neutral[0] },
+  stories: { from: '#CF2068', to: '#FF9A62', ink: Palette.neutral[0] },
+  play: { from: '#FFB90F', to: '#FFE08A', ink: '#1B1026' },
+  safe: { from: '#1D5FE0', to: '#38BDF8', ink: Palette.neutral[0] },
+  layout: { from: '#8B35D6', to: '#FF7AC6', ink: Palette.neutral[0] },
+  gif: { from: '#BF3F0B', to: '#FFB26B', ink: Palette.neutral[0] },
+  seals: { from: '#1F6BEB', to: BadgeHues.verified.to, ink: Palette.neutral[0] },
+} as const;
+
+/** The little pictures drawn on those cards: a sky and its light, two hills, a figure. */
+export const IntroPictures = {
+  dusk: { sky: '#5B3DF5', glow: '#FF8F6B', sun: '#FFE1A8', far: '#7A2F8F', near: '#3A1D5C' },
+  sea: { sky: '#0EA5E9', glow: '#BDF0FF', sun: '#FFFFFF', far: '#1287B8', near: '#0B4F78' },
+  field: { sky: '#FFC94D', glow: '#FFF0C2', sun: '#FF7A45', far: '#3FA66B', near: '#1F6B4A' },
+  person: { sky: '#FF6FA5', glow: '#FFD0E2', skin: '#6E3A20', hair: '#1B1026', cloth: '#FFB90F' },
+} as const;
+
+/**
  * The bowling game (`app/games/bowling.tsx`). Its lane, pins and ball take the
  * theme's own colours (`data/bowling/paint.ts`); what is here is only for the
  * person who dresses their ball in a cloth, each a named African textile: the

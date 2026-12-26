@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -35,6 +36,7 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/gifs"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/groups"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/health"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/imports"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/integrations"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/keybackup"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/keys"
@@ -50,6 +52,7 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/shared"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/stickers"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/stories"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/terms"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/users"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/webgames"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
@@ -57,6 +60,7 @@ import (
 	lkplatform "github.com/CreadorLanda/zwosocial/server/internal/platform/livekit"
 	pgplatform "github.com/CreadorLanda/zwosocial/server/internal/platform/postgres"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/proxypay"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/pushfrom"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/realtime"
 	rdplatform "github.com/CreadorLanda/zwosocial/server/internal/platform/redis"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/videoprep"
@@ -83,6 +87,9 @@ type Server struct {
 	collabRemind *stories.CollabReminders
 	botWebhooks  *bots.WebhookWorker
 	creations    *creators.Sweeper
+	composio     *connectors.Composio
+	stopComposio context.CancelFunc
+	integrations *integrations.Worker
 	pubSrv       *http.Server
 	errCh        chan error
 }
@@ -127,11 +134,13 @@ func New(cfg config.Config) (*Server, error) {
 		middleware.CORS(cfg.HTTP.CORSOrigins),
 		// The sealed key backup is bigger than any chat body and caps itself
 		// (keybackup.MaxBlobBytes); under 1 MiB a backup with many groups
-		// could never be stored.
-		middleware.JSONBodyLimit(maxJSONBody, "/api/keybackup/blob"))
+		// could never be stored. What a connected app tells caps itself too.
+		middleware.JSONBodyLimit(maxJSONBody, "/api/keybackup/blob", "/api"+integrations.WebhookPath))
 	if cfg.Env == "prod" && len(cfg.HTTP.TrustedProxies) == 0 {
 		// Every per-IP limit would see the reverse proxy as the only client.
-		slog.Warn("TRUSTED_PROXIES is empty in prod: per-IP rate limits cannot tell clients apart behind a proxy")
+		// Load() already refuses an unset variable; an empty list is allowed
+		// for a direct bind, and tests may construct Config in memory.
+		slog.Error("TRUSTED_PROXIES is empty in prod: per-IP rate limits cannot tell clients apart behind a proxy")
 	}
 
 	api := r.Group("/api")
@@ -142,7 +151,7 @@ func New(cfg config.Config) (*Server, error) {
 	// Public routes (no auth required).
 	authRepo := auth.NewRepository(pg)
 	authSvc := auth.NewService(authRepo, rdb, cfg.JWT)
-	authSvc.WithDevVerificationCodes(cfg.DevCodes)
+	authSvc.WithDevVerificationCodes(cfg.Env == "dev" && cfg.DevCodes)
 	if cfg.Email.SMTPHost != "" && cfg.Email.From != "" {
 		authSvc.WithEmailSender(auth.NewSMTPSender(auth.SMTPConfig{
 			Host: cfg.Email.SMTPHost, Port: cfg.Email.SMTPPort,
@@ -162,7 +171,7 @@ func New(cfg config.Config) (*Server, error) {
 	// Protected routes — every endpoint past this point needs a valid
 	// access token. Mounted as a sub-group so /auth/* stays open.
 	authed := api.Group("")
-	authed.Use(middleware.Auth([]byte(cfg.JWT.Secret)))
+	authed.Use(middleware.AuthWithSession([]byte(cfg.JWT.Secret), authSvc.DeviceSessionActive))
 	// A backstop on writes per account (see middleware.UserRateLimit); generous on purpose.
 	authed.Use(middleware.UserRateLimit(middleware.NewRedisCounter(rdb), maxWritesPerMinute, time.Minute))
 	auth.RegisterAuthed(authed, authCtl)
@@ -207,12 +216,15 @@ func New(cfg config.Config) (*Server, error) {
 
 	keysRepo := keys.NewRepository(pg)
 	keysSvc := keys.NewService(keysRepo, usersRepo)
-	keysCtl := keys.NewController(keysSvc)
+	keysCtl := keys.NewController(keysSvc).
+		WithFetchLimiter(middleware.NewKeysFetchLimiter(middleware.NewRedisCounter(rdb))).
+		WithIdentityLimiter(middleware.NewIdentityLookupLimiter(middleware.NewRedisCounter(rdb)))
 	keys.Register(authed, keysCtl)
 
 	// PIN key backups. The share of the sealing key is computed from
 	// KEY_BACKUP_SECRET, so without it the endpoints answer 503.
-	keyBackupCtl := keybackup.NewController(keybackup.NewService(keybackup.NewRepository(pg), cfg.Crypto.KeyBackupSecret))
+	keyBackupCtl := keybackup.NewController(keybackup.NewService(keybackup.NewRepository(pg), cfg.Crypto.KeyBackupSecret)).
+		WithAccountPIN(accountPIN{svc: authSvc})
 	keybackup.Register(authed, keyBackupCtl, middleware.IPRateLimit(60, time.Hour))
 
 	// Realtime hub (WebSocket fan-out for messaging events).
@@ -282,10 +294,14 @@ func New(cfg config.Config) (*Server, error) {
 		WithGroupPolicy(groupsSvc).
 		WithNicknameNoticeRateLimiter(messages.NewNicknameNoticeRateLimiter(redisNicknameNoticeCounter{client: rdb})).
 		WithNudgeRateLimiter(messages.NewNudgeRateLimiter(redisNicknameNoticeCounter{client: rdb})).
-		WithWinkRateLimiter(messages.NewWinkRateLimiter(redisNicknameNoticeCounter{client: rdb}))
+		WithWinkRateLimiter(messages.NewWinkRateLimiter(redisNicknameNoticeCounter{client: rdb})).
+		WithImportRequestRateLimiter(messages.NewImportRequestRateLimiter(redisNicknameNoticeCounter{client: rdb})).
+		WithLocales(notifSvc)
 	botsSvc.WithModerator(moderator{groups: groupsSvc, messages: msgSvc})
 	// Online and last seen for contacts, from the sockets the hub already counts.
 	hub.SetPresenceHook(msgSvc.HandlePresence)
+	// WS still marks the session used (refresh-reuse detection). HTTP uses
+	// the read-only DeviceSessionActive check on every request.
 	msgCtl := messages.NewController(msgSvc, hub, []byte(cfg.JWT.Secret)).WithSessionCheck(authSvc.DeviceHasSession)
 	// A revoked session loses its socket at once, not when its token expires (#590).
 	authSvc.WithSocketCloser(hub)
@@ -299,6 +315,12 @@ func New(cfg config.Config) (*Server, error) {
 	// Media uploads (auth) + public file streaming by UUID.
 	mediaCtl := media.NewController(mediaSvc)
 	media.Register(authed, mediaCtl)
+	// The database takes the rows of a deleted account; its files are ours to
+	// remove.
+	usersSvc.WithAfterDelete(mediaSvc.RemoveFilesOf)
+
+	// Conversations brought from another app (#771), sealed by the phone.
+	imports.Register(authed, imports.NewController(imports.NewService(imports.NewRepository(pg), cfg.Media.ImportsMaxBytes)))
 
 	// The server is a relay for media, not a store: bytes are swept once
 	// every recipient has them, or when the deadline passes.
@@ -347,17 +369,26 @@ func New(cfg config.Config) (*Server, error) {
 
 	// Connected apps (#337): a person links a third-party account through the
 	// connector provider, and lets verified bots act with it.
-	integrationsSvc := integrations.NewService(
-		integrations.NewRepository(pg),
-		connectors.NewComposio(connectors.ComposioConfig{
-			APIKey:      cfg.Integrations.ComposioAPIKey,
-			BaseURL:     cfg.Integrations.ComposioBaseURL,
-			AuthConfigs: cfg.Integrations.AuthConfigs,
-		}),
-		cfg.Integrations.CallbackURL,
-	)
+	// What happens there reaches the person as activity and pushes.
+	composio := connectors.NewComposio(connectors.ComposioConfig{
+		APIKey:        cfg.Integrations.ComposioAPIKey,
+		BaseURL:       cfg.Integrations.ComposioBaseURL,
+		AuthConfigs:   cfg.Integrations.AuthConfigs,
+		Toolkits:      integrations.Toolkits(),
+		WebhookURL:    cfg.Integrations.WebhookURL,
+		WebhookSecret: cfg.Integrations.WebhookSecret,
+	})
+	integrationsSvc := integrations.NewService(integrations.NewRepository(pg), composio, cfg.Integrations.CallbackURL).
+		WithEvents(activitySvc, rdplatform.NewOnce(rdb)).
+		WithSocial(integrations.Social{
+			Files: sharedFiles{mediaSvc}, Dir: filepath.Join(cfg.Media.Dir, ".share"),
+			PublicURL: integrations.PublicURL(cfg.Integrations.WebhookURL),
+			Push:      notifSvc, Live: hub, Locales: notifSvc, Phones: keysRepo, Every: cfg.Integrations.InboxEvery,
+		})
 	integrationsCtl := integrations.NewController(integrationsSvc)
 	integrations.Register(authed, integrationsCtl)
+	integrations.RegisterWebhook(api, integrationsCtl)
+	integrations.RegisterShared(api, integrationsCtl)
 	// Nothing stays connected at a provider for an account that is deleted.
 	usersSvc.WithBeforeDelete(integrationsSvc.DisconnectAll)
 
@@ -394,6 +425,7 @@ func New(cfg config.Config) (*Server, error) {
 	).WithBlocks(callBlocks{blocks: blocksRepo, chats: msgRepo}).WithPrivacy(msgRepo).WithContacts(msgRepo))
 	calls.Register(authed, callsCtl)
 	blocks.Register(authed, blocksCtl)
+	terms.Register(authed, terms.NewController(terms.NewService(terms.NewRepository(pg))))
 
 	// Discover channels + posts.
 	channelsRepo := channels.NewRepository(pg)
@@ -515,6 +547,8 @@ func New(cfg config.Config) (*Server, error) {
 		retention:    retention.NewSweeper(retention.NewRepository(pg), 6*time.Hour),
 		billing:      billingSweeper,
 		collabRemind: stories.NewCollabReminders(storiesSvc, 10*time.Minute),
+		composio:     composio,
+		integrations: integrations.NewWorker(integrationsSvc),
 		botWebhooks:  botWebhooks,
 		creations:    creators.NewSweeper(creatorsSvc),
 		errCh:        make(chan error, 2),
@@ -547,7 +581,7 @@ type callRinger struct {
 }
 
 func (c callRinger) Ring(ctx context.Context, chatID, caller uuid.UUID, callerName, mode string) {
-	ids, err := c.repo.ParticipantIDs(ctx, chatID)
+	ids, err := c.ringTargets(ctx, chatID, caller)
 	if err != nil {
 		return
 	}
@@ -560,11 +594,26 @@ func (c callRinger) Ring(ctx context.Context, chatID, caller uuid.UUID, callerNa
 	}
 
 	for _, uid := range ids {
+		c.ringOne(ctx, uid, caller, callerName, mode, chatID, data)
+	}
+}
+
+// ringTargets is who a call may wake. Ghost mode is reciprocal for typing
+// and receipts: a ghost participant neither sends nor receives those
+// signals, and must not receive call.incoming either.
+func (c callRinger) ringTargets(ctx context.Context, chatID, caller uuid.UUID) ([]uuid.UUID, error) {
+	ids, err := c.repo.NonGhostParticipantIDs(ctx, chatID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]uuid.UUID, 0, len(ids))
+	for _, uid := range ids {
 		if uid == caller {
 			continue
 		}
-		c.ringOne(ctx, uid, callerName, mode, chatID, data)
+		out = append(out, uid)
 	}
+	return out, nil
 }
 
 // ringOne rings one person.
@@ -575,26 +624,32 @@ func (c callRinger) Ring(ctx context.Context, chatID, caller uuid.UUID, callerNa
 // an online person also gets the push, for Android devices only (the app on
 // the phone ignores it when it is already in front). Offline, every device
 // gets it.
-func (c callRinger) ringOne(ctx context.Context, uid uuid.UUID, callerName, mode string, chatID uuid.UUID, data map[string]string) {
+func (c callRinger) ringOne(ctx context.Context, uid, caller uuid.UUID, callerName, mode string, chatID uuid.UUID, data map[string]string) {
+	// Only the push says who it comes from: what goes over the websocket is the
+	// call itself.
+	push := pushfrom.Mark(data, pushfrom.ID(pushfrom.Person, &caller), pushfrom.ID(pushfrom.Group, &chatID))
 	// An iPhone with a PushKit token rings through CallKit, so the app on it
-	// must not also ring itself when the websocket event arrives (#402).
-	if c.push != nil && c.push.HasVoipDevice(ctx, uid) {
+	// must not also ring itself when the websocket event arrives (#402). Unless
+	// that push is one the person does not get: then an open app is what rings.
+	if c.push != nil && c.push.HasVoipDevice(ctx, uid) && c.push.Wants(ctx, uid, "calls", push) {
 		own := make(map[string]string, len(data)+1)
 		for k, v := range data {
 			own[k] = v
 		}
 		own["voip"] = "1"
 		data = own
+		push = pushfrom.Mark(push)
+		push["voip"] = "1"
 	}
 	if c.hub != nil && c.hub.Online(uid) {
 		c.hub.PublishJSON([]uuid.UUID{uid}, "call.incoming", chatID.String(), data)
 		if c.push != nil {
-			_ = c.push.NotifyUserNative(ctx, uid, "calls", callerName, callBody(mode), data)
+			_ = c.push.NotifyUserNative(ctx, uid, "calls", callerName, callBody(mode), push)
 		}
 		return
 	}
 	if c.push != nil {
-		_ = c.push.NotifyUser(ctx, uid, "calls", callerName, callBody(mode), data)
+		_ = c.push.NotifyUser(ctx, uid, "calls", callerName, callBody(mode), push)
 	}
 }
 
@@ -603,15 +658,19 @@ func (c callRinger) ringOne(ctx context.Context, uid uuid.UUID, callerName, mode
 // Used when people are pulled into a call already running: they may not be in
 // the conversation at all, so "everyone in the chat" would both miss them and
 // ring people who are already talking.
-func (c callRinger) RingUsers(ctx context.Context, chatID uuid.UUID, users []uuid.UUID, callerName, mode string) {
+func (c callRinger) RingUsers(ctx context.Context, chatID, caller uuid.UUID, users []uuid.UUID, callerName, mode string) {
 	data := map[string]string{
 		"type":        "call.incoming",
 		"chat_id":     chatID.String(),
 		"caller_name": callerName,
 		"mode":        mode,
 	}
-	for _, uid := range users {
-		c.ringOne(ctx, uid, callerName, mode, chatID, data)
+	visible, err := c.repo.NonGhostIDs(ctx, users)
+	if err != nil {
+		return
+	}
+	for _, uid := range visible {
+		c.ringOne(ctx, uid, caller, callerName, mode, chatID, data)
 	}
 }
 
@@ -714,6 +773,23 @@ func (d blockDirectory) PeerOf(ctx context.Context, chatID, userID uuid.UUID) (u
 }
 
 var errNoPeer = errors.New("no_peer")
+
+// accountPIN lets keybackup demand the account PIN without importing auth.
+type accountPIN struct{ svc *auth.Service }
+
+func (a accountPIN) RequireWhenSet(ctx context.Context, userID uuid.UUID, pin string) error {
+	err := a.svc.RequirePinWhenSet(ctx, userID, pin)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, auth.ErrPinLocked):
+		return keybackup.ErrPinLocked
+	case errors.Is(err, auth.ErrInvalidPin), errors.Is(err, auth.ErrNoPinSet):
+		return keybackup.ErrInvalidPin
+	default:
+		return err
+	}
+}
 
 // callBlocks is the same pair of questions, for the calls module.
 type callBlocks struct {
@@ -1094,15 +1170,19 @@ func (c callTrace) RecordCall(ctx context.Context, chatID, caller, callID uuid.U
 		return
 	}
 	// Live participants see the row appear as the call starts, which is what
-	// makes "join" reachable without leaving the conversation.
+	// makes "join" reachable without leaving the conversation. The whole
+	// message, like any other: without its time the open chat showed no hour
+	// on the row, and the phone could not store it.
+	ctx = context.WithoutCancel(ctx)
+	msg, err := c.repo.GetMessage(ctx, chatID, id)
+	if err != nil {
+		return
+	}
 	ids, err := c.repo.ParticipantIDs(ctx, chatID)
 	if err != nil {
 		return
 	}
-	c.hub.PublishJSON(ids, "message.new", chatID.String(), map[string]any{
-		"id": id, "chat_id": chatID.String(), "sender_id": caller.String(),
-		"content": body, "message_type": string(messages.MsgCall),
-	})
+	c.hub.PublishJSON(ids, "message.new", chatID.String(), msg)
 }
 
 type userNames struct{ repo *users.Repository }
@@ -1198,6 +1278,14 @@ func (s *Server) ListenAndServe() {
 	if s.creations != nil {
 		s.creations.Start()
 	}
+	if s.composio != nil {
+		ctx, cancel := context.WithCancel(context.Background())
+		s.stopComposio = cancel
+		go s.composio.Run(ctx)
+	}
+	if s.integrations != nil {
+		s.integrations.Start()
+	}
 }
 
 // Err returns a channel that receives the first listener error.
@@ -1251,6 +1339,12 @@ func (s *Server) Close() {
 	if s.creations != nil {
 		s.creations.Stop()
 	}
+	if s.stopComposio != nil {
+		s.stopComposio()
+	}
+	if s.integrations != nil {
+		s.integrations.Stop()
+	}
 	if s.pubSrv != nil {
 		_ = s.pubSrv.Close()
 	}
@@ -1292,6 +1386,37 @@ func (m anonMedia) Open(ctx context.Context, id uuid.UUID) (string, time.Time, *
 		return "", time.Time{}, nil, err
 	}
 	return obj.MimeType, obj.CreatedAt, f, nil
+}
+
+// sharedFiles makes what goes to Instagram and Facebook out of what people
+// uploaded here.
+type sharedFiles struct{ svc *media.Service }
+
+func (f sharedFiles) CanFlatten() bool { return f.svc.CanFlatten() }
+
+func (f sharedFiles) Own(ctx context.Context, owner, id uuid.UUID) (bool, time.Duration, error) {
+	video, length, err := f.svc.Own(ctx, owner, id)
+	return video, length, sharedFileErr(err)
+}
+
+func (f sharedFiles) DropAt(ctx context.Context, owner, id uuid.UUID, at time.Time) error {
+	return sharedFileErr(f.svc.DropAt(ctx, owner, id, at))
+}
+
+func (f sharedFiles) Flatten(ctx context.Context, owner uuid.UUID, r integrations.FileRequest, out string) error {
+	return sharedFileErr(f.svc.Flatten(ctx, owner, media.FlatRequest{
+		Media: r.Media, Overlay: r.Overlay, Story: r.Story, Among: r.Among, Whole: r.Whole, From: r.From, Length: r.Length,
+	}, out))
+}
+
+func sharedFileErr(err error) error {
+	switch {
+	case errors.Is(err, media.ErrNotFound):
+		return integrations.ErrFileGone
+	case errors.Is(err, media.ErrUnsupported):
+		return integrations.ErrFileFormat
+	}
+	return err
 }
 
 type chatOpener struct{ svc *messages.Service }

@@ -20,6 +20,8 @@ export type LayoutItem = {
   width: number;
   height: number;
   durationMs?: number;
+  /** A frame of a video, for where only a picture can be drawn. */
+  still?: string;
 };
 
 /** Where a loose item is: its middle as a fraction of the canvas, 1 = the size it first fits at. */
@@ -72,6 +74,9 @@ const GAP = 0.02;
 const RADIUS = 0.035;
 /** Cropping away more than this is what people call "too expanded". */
 const LEAST_SHOWN = 0.8;
+/** Whole, but the shape of the screen: made this much smaller, or nothing would be seen to happen. */
+const SHRUNK = 0.84;
+const NEARLY_COVERS = 1.1;
 
 const GRIDS: Record<number, number[][]> = {
   2: [[1, 1], [2]],
@@ -192,7 +197,11 @@ export function cellCrop(item: Size, cell: { w: number; h: number }, at?: CellCr
 
 const CENTRE: Spot = { x: 0.5, y: 0.5, scale: 1, rotation: 0 };
 
-export const fitSpot = (): Spot => ({ ...CENTRE });
+/** The whole item with some of the background around it, whatever its shape. */
+export const fitSpot = (item: Size, canvas: Size): Spot => ({
+  ...CENTRE,
+  scale: coverScale(item, canvas) < NEARLY_COVERS ? SHRUNK : 1,
+});
 export const fillSpot = (item: Size, canvas: Size): Spot => ({ ...CENTRE, scale: coverScale(item, canvas) });
 
 /** Whether covering the screen with it would cut too much away. */
@@ -205,7 +214,7 @@ export function singleLayout(item: LayoutItem, canvas: Size, fit: boolean): Stor
   return {
     template: 'free',
     backdrop: 'blur',
-    spots: { [item.key]: fit ? fitSpot() : fillSpot(item, canvas) },
+    spots: { [item.key]: fit ? fitSpot(item, canvas) : fillSpot(item, canvas) },
     crops: {},
     order: [item.key],
   };
@@ -303,6 +312,13 @@ export function isPlain(layout: StoryLayout, items: readonly LayoutItem[], canva
   const spot = layout.spots[items[0].key] ?? CENTRE;
   const cover = coverScale(items[0], canvas);
   return spot.x === 0.5 && spot.y === 0.5 && spot.rotation === 0 && Math.abs(spot.scale / cover - 1) < 0.01;
+}
+
+/** Another background. One item covering all of it is made smaller, so the background picked is seen. */
+export function withBackdrop(layout: StoryLayout, items: readonly LayoutItem[], canvas: Size, backdrop: Backdrop): StoryLayout {
+  const next = { ...layout, backdrop };
+  if (!isPlain(layout, items, canvas)) return next;
+  return { ...next, spots: { ...layout.spots, [items[0].key]: fitSpot(items[0], canvas) } };
 }
 
 /** Drops what falls outside the canvas, so nothing is drawn larger than it is seen. */

@@ -5,6 +5,11 @@ export type ServerActivityKind =
   | 'story_mention'
   /** Someone you mentioned added your story to theirs (#655); story_id is the reshare. */
   | 'story_reshared'
+  /** On my own story, one entry per story: people reacted to it, or commented on it. */
+  | 'story_reaction'
+  | 'story_comment'
+  /** How my stories did, once they ended: detail is a JSON object. */
+  | 'story_recap'
   | 'story_comment_reply'
   | 'story_comment_mention'
   | 'channel_comment_reply'
@@ -49,7 +54,10 @@ export type ServerActivityKind =
   | 'creator_answered'
   // The account: preview is the device that signed in, detail what changed.
   | 'new_login'
-  | 'credential_changed';
+  | 'credential_changed'
+  // An app I connected (#337): detail is a JSON object (see parseAppDetail).
+  | 'app_event'
+  | 'app_expired';
 
 export type ActivityActorDTO = { id: string; name: string; username: string; avatar_url: string };
 
@@ -78,17 +86,57 @@ export type ActivityItemDTO = {
   /** A game, "voice" or "video", what changed in the account. */
   detail?: string;
   preview: string;
+  /** How many people share the entry; one, or absent on an older server. */
+  people?: number;
+  /** The last few of them who have a name, newest first. */
+  actors?: ActivityActorDTO[];
+  /** The emoji they left, the most used first. */
+  emojis?: { emoji: string; count: number }[];
+  /** Where it stands in the list, newest first. */
+  seq?: number;
 };
 
-export function listActivity(before = 0, limit = 30) {
-  return api.get<{ items: ActivityItemDTO[]; unread: number }>(`/api/activity?before=${before}&limit=${limit}`);
+export type ActivityPageDTO = { items: ActivityItemDTO[]; unread: number; next?: number };
+
+/**
+ * `after` is the last page. An older server pages by its last entry's id
+ * instead of a cursor, and answers with everything whatever `only` says.
+ */
+export function listActivity(
+  after?: { next?: number; lastId: number },
+  only: { kinds?: ServerActivityKind[]; unread?: boolean } = {},
+  limit = 30,
+) {
+  const narrow = `${only.kinds ? `&kinds=${only.kinds.join(',')}` : ''}${only.unread ? '&unread=1' : ''}`;
+  return api.get<ActivityPageDTO>(
+    `/api/activity?cursor=${after?.next ?? 0}&before=${after?.lastId ?? 0}&limit=${limit}${narrow}`,
+  );
 }
 
 export function activityUnread() {
   return api.get<{ unread: number }>('/api/activity/unread');
 }
 
-/** `kind` reads every entry of that kind, in one chat or in all. */
-export function markActivityRead(body: { ids?: number[]; all?: boolean; kind?: ServerActivityKind; chat_id?: string }) {
+/** `kind` reads every entry of that kind, in one chat, on one story, or in all. */
+export function markActivityRead(body: {
+  ids?: number[];
+  all?: boolean;
+  kind?: ServerActivityKind;
+  chat_id?: string;
+  story_id?: string;
+}) {
   return api.post<void>('/api/activity/read', body);
+}
+
+/** How much of one kind of activity I get: in the tab and as a push, only in the tab, or not at all. */
+export type ActivityLevel = 'all' | 'quiet' | 'off';
+/** What is not there is at 'all'. */
+export type ActivityRulesDTO = { rules: Partial<Record<ServerActivityKind, Exclude<ActivityLevel, 'all'>>> };
+
+export function getActivityRules() {
+  return api.get<ActivityRulesDTO>('/api/activity/rules');
+}
+
+export function putActivityRules(kinds: ServerActivityKind[], level: ActivityLevel) {
+  return api.put<ActivityRulesDTO>('/api/activity/rules', { kinds, level });
 }

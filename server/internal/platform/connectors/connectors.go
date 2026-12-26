@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"time"
 )
 
@@ -43,7 +44,44 @@ var (
 	ErrNotConfigured = errors.New("connectors: toolkit not configured")
 	// ErrAction is an action the provider ran and that failed at the service.
 	ErrAction = errors.New("connectors: action failed")
+	// ErrLater is an action the provider did not run, because there have been
+	// too many. Nothing happened, and it can be asked again.
+	ErrLater = errors.New("connectors: too many requests")
+	// ErrSignature is a delivery that the provider did not sign, or signed too
+	// long ago.
+	ErrSignature = errors.New("connectors: bad signature")
+	// ErrPayload is a signed delivery that cannot be read.
+	ErrPayload = errors.New("connectors: unreadable delivery")
 )
+
+// DeliveryKind is what the provider is telling us.
+type DeliveryKind string
+
+const (
+	// DeliveryEvent is something that happened at the service.
+	DeliveryEvent DeliveryKind = "event"
+	// DeliveryExpired is an account whose access ended: it has to be linked again.
+	DeliveryExpired DeliveryKind = "expired"
+	// DeliveryStopped is a subscription that the provider gave up on.
+	DeliveryStopped DeliveryKind = "stopped"
+	// DeliveryOther is signed, and nothing to us.
+	DeliveryOther DeliveryKind = "other"
+)
+
+// Delivery is one message from the provider, with its signature checked.
+type Delivery struct {
+	// ID is the same when the provider sends the same delivery again.
+	ID   string
+	Kind DeliveryKind
+	// User is our reference for the person, empty when the provider has none.
+	User           string
+	AccountID      string
+	SubscriptionID string
+	// Event is the provider's name for what happened.
+	Event string
+	// Data is the event as the service told it. Numbers are json.Number.
+	Data map[string]any
+}
 
 // Provider connects accounts and acts on them. user is our opaque reference
 // for a person; it is what the provider files their accounts under.
@@ -58,4 +96,17 @@ type Provider interface {
 	Unlink(ctx context.Context, accountID string) error
 	// Execute runs one action as the account and returns its result.
 	Execute(ctx context.Context, user, accountID, action string, args map[string]any) (json.RawMessage, error)
+
+	// Listening reports whether events can reach this server at all.
+	Listening() bool
+	// Offers reports whether event can be subscribed to without anything more
+	// to set up.
+	Offers(toolkit, event string) bool
+	// Subscribe asks to be told of an event of the account, and returns the
+	// subscription's id.
+	Subscribe(ctx context.Context, user, accountID, event string, config map[string]any) (string, error)
+	// Unsubscribe ends it. One that is already gone is not an error.
+	Unsubscribe(ctx context.Context, subscriptionID string) error
+	// Receive checks who sent a delivery and reads it.
+	Receive(header http.Header, body []byte) (Delivery, error)
 }

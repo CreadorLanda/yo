@@ -3,8 +3,9 @@ import { expect, mock, test } from 'bun:test';
 const files: string[] = [];
 let keyboards = 0;
 mock.module('react-native', () => ({ Keyboard: { dismiss: () => void keyboards++ } }));
-mock.module('@/data/incoming-sticker-files', () => ({ isStickerFileUrl: (url: string) => url.startsWith('file://') && url.endsWith('.wasticker'), addIncomingStickerFile: (url: string) => void files.push(url) }));
-mock.module('../data/incoming-sticker-files', () => ({ isStickerFileUrl: (url: string) => url.startsWith('file://') && url.endsWith('.wasticker'), addIncomingStickerFile: (url: string) => void files.push(url) }));
+mock.module('@/data/incoming-imports', () => ({ takeOpenedExport: () => false }));
+mock.module('@/data/incoming-share', () => ({ receiveOpened: () => {} }));
+mock.module('@/data/incoming-sticker-files', () => ({ isStickerPackUrl: (url: string) => url.startsWith('file://') && url.endsWith('.wasticker'), addIncomingStickerFile: (url: string) => void files.push(url) }));
 const { redirectSystemPath } = await import('../app/+native-intent');
 const open = (path: string) => redirectSystemPath({ path, initial: false });
 

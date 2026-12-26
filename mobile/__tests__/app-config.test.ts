@@ -56,3 +56,19 @@ test('the app writes the keys where the extension reads them', async () => {
   expect(store).toContain('service.append(":\\(requireAuthentication ? "auth" : "no-auth")")');
   expect(swift).toContain(`static let service = "${PUSH_KEYCHAIN_SERVICE}:no-auth"`);
 });
+
+test('a app aparece na lista de apps para onde outra app envia', async () => {
+  const { android, ios } = appJson.expo;
+  // Tudo o que se possa enviar, um ou vários: o ecrã diz depois o que não pode seguir.
+  expect(android.intentFilters.map((f) => [f.action, f.category, f.data])).toEqual([
+    ['SEND', ['DEFAULT'], [{ mimeType: '*/*' }]],
+    ['SEND_MULTIPLE', ['DEFAULT'], [{ mimeType: '*/*' }]],
+  ]);
+  // Num iPhone é "Abrir com": qualquer ficheiro, entregue como cópia.
+  const types = ios.infoPlist.CFBundleDocumentTypes.flatMap((d) => d.LSItemContentTypes);
+  for (const type of ['public.image', 'public.movie', 'public.data', 'app.zwosocial.wastickers']) expect(types).toContain(type);
+  expect(ios.infoPlist.LSSupportsOpeningDocumentsInPlace).toBe(false);
+  // O módulo que recebe os ficheiros só existe no Android.
+  const module = (await Bun.file('modules/shared-files/expo-module.config.json').json()) as { platforms: string[] };
+  expect(module.platforms).toEqual(['android']);
+});

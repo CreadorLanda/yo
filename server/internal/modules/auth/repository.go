@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -690,6 +691,23 @@ func (r *Repository) HasActiveSession(ctx context.Context, userID uuid.UUID) (bo
 		)
 	`, userID).Scan(&ok)
 	return ok, err
+}
+
+// HasDeviceSession reports whether this device still holds a live session.
+// Read-only EXISTS: HTTP auth calls it on every request, so it must not
+// list sessions or write last_used_at.
+func (r *Repository) HasDeviceSession(ctx context.Context, userID, deviceID uuid.UUID) (bool, error) {
+	var ok bool
+	err := r.db.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM sessions
+			WHERE user_id = $1 AND device_id = $2 AND revoked_at IS NULL AND expires_at > NOW()
+		)
+	`, userID, deviceID).Scan(&ok)
+	if err != nil {
+		return false, fmt.Errorf("has device session: %w", err)
+	}
+	return ok, nil
 }
 
 // RevokeSessionFamily revokes the family of one of the user's own sessions.

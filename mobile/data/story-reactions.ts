@@ -129,3 +129,19 @@ export function reactionBarEmojis(
 export function countOf(counts: readonly StoryReactionCount[], emoji: string): number {
   return counts.find((c) => c.emoji === emoji)?.count ?? 0;
 }
+
+/**
+ * The one emoji that stands for what the reader left, where there is room for a
+ * single one: the last they picked. Undefined when they left none.
+ */
+export function shownReaction(mine: readonly string[] | undefined): string | undefined {
+  return mine?.[mine.length - 1];
+}
+
+/** The emoji a story got the most, busiest first. */
+export function busiestReactions(counts: readonly StoryReactionCount[], limit: number): string[] {
+  return [...counts]
+    .sort((a, b) => b.count - a.count)
+    .slice(0, limit)
+    .map((c) => c.emoji);
+}

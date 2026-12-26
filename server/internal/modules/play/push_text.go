@@ -31,18 +31,18 @@ type words struct{ title, body string }
 
 var pushWords = map[string]map[pushKind]words{
 	"en": {
-		pushInvite:       {"{from} is calling you to the table", "{game}, and there is a seat for you"},
-		pushRequest:      {"{from} wants to join your table", "Let them in to play {game}"},
-		pushAccepted:     {"You are in", "{from} kept you a seat for {game}"},
+		pushInvite:       {"{from} invites you to the table", "{game}, and there is a seat for you"},
+		pushRequest:      {"{from} wants to join your table", "Accept the request to play {game}"},
+		pushAccepted:     {"You can join now", "{from} reserved you a seat for {game}"},
 		pushWantedFriend: {"{from} wants to play {game}", "One of your favourites. Join now"},
 		pushWantedAnyone: {"Someone wants to play {game}", "One of your favourites. Play now"},
 	},
 	"pt": {
-		pushInvite:       {"{from} chama-te para a mesa", "{game}, e há um lugar para ti"},
-		pushRequest:      {"{from} quer entrar na tua mesa", "Deixa entrar para jogarem {game}"},
-		pushAccepted:     {"Já podes entrar", "{from} guardou-te um lugar para {game}"},
-		pushWantedFriend: {"{from} quer jogar {game}", "É um dos teus favoritos. Entra agora"},
-		pushWantedAnyone: {"Há alguém para jogar {game}", "É um dos teus favoritos. Joga agora"},
+		pushInvite:       {"{from} enviou-lhe um convite para a mesa", "{game}, e há um lugar para si"},
+		pushRequest:      {"{from} quer entrar na sua mesa", "Aceite o pedido para jogarem {game}"},
+		pushAccepted:     {"Já podes entrar", "{from} reservou-lhe um lugar para {game}"},
+		pushWantedFriend: {"{from} quer jogar {game}", "É um dos seus favoritos. Entre agora"},
+		pushWantedAnyone: {"Há alguém para jogar {game}", "É um dos seus favoritos. Jogue agora"},
 	},
 }
 

@@ -35,21 +35,32 @@ function sizeOf(uri: string): number | null {
 
 export async function prepareVideo(
   uri: string,
-  opts: { startMs?: number; endMs?: number; spanMs: number; wear?: Wear; progress?: (at: number) => void },
+  opts: {
+    startMs?: number;
+    endMs?: number;
+    spanMs: number;
+    /** For a chat: a file up to this many bytes goes as it is, and a larger one comes out below it. */
+    onlyAbove?: number;
+    /** The filter that it goes with, put on it here. */
+    wear?: Wear;
+    progress?: (at: number) => void;
+  },
 ): Promise<PreparedVideo> {
   const cutting = opts.startMs != null && opts.endMs != null;
+  const size = sizeOf(uri);
   if (opts.wear && !isBare(opts.wear)) {
     const cut = cutting ? { startMs: Math.round(opts.startMs as number), endMs: Math.round(opts.endMs as number) } : undefined;
-    const out = await exportWear(uri, opts.wear, { cut, bitRate: filmBps(cutting ? null : sizeOf(uri), opts.spanMs), progress: opts.progress });
+    const out = await exportWear(uri, opts.wear, { cut, bitRate: filmBps(cutting ? null : size, opts.spanMs), progress: opts.progress });
     return { uri: out.uri, durationMs: out.durationMs };
   }
-  if (!cutting && !needsCompression(sizeOf(uri), opts.spanMs)) return { uri: untagged(uri) };
+  const asItIs = opts.onlyAbove != null ? size != null && size <= opts.onlyAbove : !needsCompression(size, opts.spanMs);
+  if (!cutting && asItIs) return { uri: untagged(uri) };
   const uncut = () => ({ uri: cutting ? uri : untagged(uri) });
   try {
     const { MediaToolkit } = await import('react-native-media-toolkit');
     const out = await MediaToolkit.compressVideo(uri, {
       ...(cutting ? { startTime: Math.round(opts.startMs as number), endTime: Math.round(opts.endMs as number) } : {}),
-      targetSizeInMB: targetSizeMB(opts.spanMs),
+      targetSizeInMB: targetSizeMB(opts.spanMs, opts.onlyAbove),
       minResolution: 540,
     });
     if (!out?.uri) return uncut();

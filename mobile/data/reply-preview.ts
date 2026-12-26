@@ -21,6 +21,7 @@ export function replySnippet(m: Message): string {
       return `${t('chat.wink_label')}: ${name}`;
     }
     if (a.kind === 'nudge') return t('chat.nudge_label');
+    if (a.kind === 'import_request') return t('wa_import.ask_label');
     // The name in our own list: the one in the message is whatever was written there.
     const play = webPlayOf(a);
     if (play) return webGameName(play.id) ?? t('webgames.game');
@@ -47,6 +48,7 @@ export function replyIcon(m: Message): string | undefined {
     if (k === 'event') return 'calendar';
     if (k === 'wink') return 'happy-outline';
     if (k === 'nudge') return 'pulse';
+    if (k === 'import_request') return 'logo-whatsapp';
     return 'game-controller';
   }
   if (m.media) {
