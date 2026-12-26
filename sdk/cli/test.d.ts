@@ -35,6 +35,8 @@ export type PhoneSet = {
   net: 'good' | 'mobile' | 'bad' | 'none';
   /** How many times slower than this computer. */
   slow: number;
+  /** What their character looks like in 3D games, as the person made it: the short text of `player.look`. */
+  character: string;
 };
 
 /** One phone, and whoever holds it. */

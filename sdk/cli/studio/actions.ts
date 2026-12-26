@@ -2,7 +2,7 @@ import type { IconName } from './drawn.ts';
 import { ask, host } from './host.ts';
 import { DEVICE_IDS } from './phones/devices.ts';
 import { NET_IDS } from './phones/net.ts';
-import { change, phones, setCount, those, toggle } from './phones/all.ts';
+import { anew, change, phones, setCount, those, toggle } from './phones/all.ts';
 import { stage } from './stages/index.ts';
 import { MOST, NAMES } from './phones/people.ts';
 import { THEMES } from './phones/themes.ts';
@@ -111,6 +111,7 @@ export const ACTIONS: readonly Action[] = [
     run: () => first() && change({ letters: next<number>(LETTERS, first()!.set.get().letters) }),
   },
   { id: 'calm', name: (w) => w.calm, icon: 'calm', keys: 'M', run: () => toggle('calm') },
+  { id: 'character', name: (w) => w.character, icon: 'person', keys: 'J', here: () => !!first()?.now.get().draws, run: anew },
   {
     id: 'net',
     name: (w) => w.net,

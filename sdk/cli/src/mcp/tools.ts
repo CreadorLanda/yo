@@ -252,6 +252,7 @@ export class Desk {
             letters: { type: 'number', enum: [1, 1.3, 1.6], description: 'How big the person likes letters.' },
             calm: { type: 'boolean', description: 'The person asked for less movement.' },
             net: { type: 'string', enum: ['good', 'mobile', 'bad', 'none'] },
+            character: { type: 'string', description: 'What the character of the person looks like in 3D games: the text of player.look, like 1.s2h7k0f3t8b0o4w5n10.D9553F.F1E7D2.' },
             slow: { type: 'number', enum: [1, 4, 6], description: 'How many times slower than this computer.' },
             look,
           },

@@ -34,6 +34,18 @@ export function faceOf(id: number, size = 96): string {
   return face;
 }
 
+/** Their characters: eight people who can be told from afar, and nobody of them the same as somebody else. */
+export const CHARACTERS = [
+  '1.s2h9k0f1t8b0o6w0n7.F8B734.323866',
+  '1.s0h2k0f0t3b1o7w0n10.D9553F.F1E7D2',
+  '1.s1h3k0f7t6b2o1w9n9.67C9B1.483E74',
+  '1.s3h12k1f3t2b6o2w7n4.0587AC.F6D56B',
+  '1.s2h10k0f5t13b9o6w0n8.7A2B56.F2C681',
+  '1.s5h16k4f2t5b0o5w5n11.47944C.F4EEE0',
+  '1.s1h13k0f6t1b4o4w0n6.E98095.723459',
+  '1.s4h17k2f4t9b2o3w3n5.DC7533.21374E',
+] as const;
+
 const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 /** The id by which a game knows somebody: the same each time and for everybody in the room, and another one in each game (contract, 5.3). */
 export async function playerId(creation: string, user: string): Promise<string> {

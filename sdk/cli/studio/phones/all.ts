@@ -1,10 +1,11 @@
+import { anyLook, isLook, writeLook } from '@/data/character/look';
 import { asksFor } from '../game.ts';
 import { host, keep } from '../host.ts';
 import { store } from '../store.ts';
 import { ui } from '../ui.ts';
 import { DEVICE_IDS } from './devices.ts';
 import { NET_IDS } from './net.ts';
-import { MOST, NAMES } from './people.ts';
+import { MOST, NAMES, CHARACTERS } from './people.ts';
 import { begin as beginBoards } from './boards.ts';
 import { stage } from '../stages/index.ts';
 import { GamePhone, table, together } from './game-phone.ts';
@@ -40,6 +41,7 @@ function firstOf(id: number): Set {
     calm: false,
     net: 'good',
     slow: 1,
+    character: CHARACTERS[id - 1],
   };
 }
 
@@ -61,6 +63,7 @@ function readSet(raw: unknown, first: Set): Set {
     calm: typeof s.calm === 'boolean' ? s.calm : first.calm,
     net: one(s.net, NET_IDS, first.net),
     slow: one(s.slow, [1, 4, 6], first.slow),
+    character: isLook(s.character) ? s.character : first.character,
   };
 }
 
@@ -159,6 +162,8 @@ export function those(): readonly Phone[] {
   return picked ? list.filter((p) => p.id === picked) : list;
 }
 export const change = (more: Partial<Set>): void => those().forEach((p) => p.set.set(more));
+/** Each of them is somebody else, as if they had been to the mirror. */
+export const anew = (): void => those().forEach((p) => p.set.set({ character: writeLook(anyLook()) }));
 /** Turned the other way from how the first of them is, so that all of them end up the same. */
 export const toggle = (name: 'dark' | 'turned' | 'calm'): void => {
   const [first] = those();

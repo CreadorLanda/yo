@@ -90,6 +90,7 @@ export const pt = {
   letters: 'Letra',
   lettersAre: { '1': 'Normal', '1.3': 'Grande', '1.6': 'Enorme' } as Record<string, string>,
   calm: 'Menos movimento',
+  character: 'Outro boneco',
   net: 'Rede',
   nets: { good: 'Boa', mobile: '3G', bad: 'Má', none: 'Nenhuma' },
   netsMore: { good: 'Wi-Fi em casa', mobile: 'Atrasa e perde um pouco', bad: 'Soluça e perde muito', none: 'Nada chega nem sai' },
