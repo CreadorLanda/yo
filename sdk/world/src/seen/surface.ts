@@ -251,7 +251,7 @@ void main(){
   if(vCut.w>.75){
     vec2 q=vCut.xy*2.-1.;
     vec4 t=texture(uNoise,vCut.xy*.23+vAt.xz*.002+vec2(uTime*.006,-uTime*.011));
-    a=smoothstep(1.,.1,length(q)+(t.r-.5)*.7)*vC.a*.34;
+    a=smoothstep(1.,.1,length(q)+(t.r-.5)*.7)*vC.a*.5;
     // Nobody has their eyes in it, and it does not end in a line where the water is.
     a*=smoothstep(2.,9.,far)*smoothstep(-.2,1.6,vAt.y-uFlood);
     c=mix(ambient(vec3(0.,1.,0.)),uSunCol,.42+.2*q.y)*.98;
@@ -262,7 +262,7 @@ void main(){
     c=clamp(1.6-abs(h*vec3(3.6)-vec3(2.75,1.75,.85)),0.,1.);
     c=c*c*1.05+vec3(.16,0.,.22)*smoothstep(.3,0.,h);
     a=smoothstep(0.,.22,h)*smoothstep(1.,.78,h)*smoothstep(0.,.2,vCut.x)*smoothstep(1.,.8,vCut.x);
-    a*=.5*clamp(dot(uSunCol,vec3(.4)),0.,1.)*smoothstep(-1.,5.,vAt.y-uFlood);
+    a*=mix(.5,.22,uMood.x)*clamp(dot(uSunCol,vec3(.4)),0.,1.)*smoothstep(-1.,5.,vAt.y-uFlood);
   }else{
     float s=vCut.x*vCut.z,down=vCut.y*vHigh;
     // The faster it falls the longer its strands are.

@@ -189,8 +189,24 @@ void main(){
   }
   // Earth shows where it is steep, and stone where it is steeper.
   float steep=1.-n.y+(n3.r-.5)*.12;
-  vec3 bare=mix(uSoil[12],uSoil[15],smoothstep(.3,.5,steep))*(1.+(texture(uNoise,vec2(p.x+p.y,vAt.y*3.)*.09).r-.5)*.5);
-  alb=mix(alb,bare,smoothstep(.17,.27,steep));
+  float rocky=smoothstep(.17,.27,steep);
+  vec3 bare=vec3(0.);
+  if(rocky>0.){
+    // Rock was laid down in beds, one over the other, and cracks go down through them. It is looked at from its two sides.
+    vec2 two=n.xz*n.xz;two/=two.x+two.y+1e-4;
+    vec4 bed=texture(uNoise,vec2(p.x*.011+p.y*.013,vAt.y*.085+n2.r*.05));
+    vec4 r1=texture(uNoise,vec2(p.y,vAt.y*.55)*.07)*two.x+texture(uNoise,vec2(p.x,vAt.y*.55)*.07)*two.y;
+    vec4 r2=texture(uNoise,vec2(p.y,vAt.y)*.31)*two.x+texture(uNoise,vec2(p.x,vAt.y)*.31)*two.y;
+    float crack=texture(uNoise,vec2(p.y*.16,vAt.y*.021)).b*two.x+texture(uNoise,vec2(p.x*.16,vAt.y*.021)).b*two.y;
+    bare=mix(uSoil[12],mix(uSoil[15],uSoil[13],smoothstep(.42,.66,bed.a)*.75),smoothstep(.26,.46,steep));
+    bare*=(.74+.52*smoothstep(.3,.7,bed.r))*(.8+.42*r1.r)*(.9+.2*r2.g*near+.1*(1.-near));
+    bare*=mix(.62,1.,smoothstep(.0,.09,crack));
+    // Moss where it is not quite upright, and black streaks where water comes down.
+    bare=mix(bare,uSoil[27]*.72,smoothstep(.56,.7,r1.a)*smoothstep(.75,.45,steep)*.7);
+    bare*=1.-.32*smoothstep(.6,.74,texture(uNoise,vec2((p.x+p.y)*.05,vAt.y*.008)).r);
+    bump+=(r2.g-.5)*1.6*near*rocky;
+  }
+  alb=mix(alb,bare,rocky);
   // The beach, and what the water has just left.
   // A beach is where the water always was, and not where a flood gets to.
   float over=vAt.y-uBeach+(n2.r-.5)*.55;

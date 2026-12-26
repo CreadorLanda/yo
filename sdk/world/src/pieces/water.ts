@@ -42,7 +42,7 @@ export const WATERS: Piece[] = [
     c.post(0.5, 1.6);
     c.spots.foam = { at: [0, 0.6, 1.25] };
   }),
-  piece('water', 'falls', ['Quedas', 'Falls'], 'quedas cascata catarata kalandula rio falésia alta larga falls cataract cliff river wide', [16.7, 21, 9.2], { stands: false, options: { wide: number(['Largura', 'Width'], 4, 80, 16, 1), high: number(['Altura', 'Height'], 3, 60, 20, 1), bend: number(['Curva', 'Bend'], 0, 160, 0, 5), river: number(['Rio em cima', 'River above'], 0, 60, 6, 1), mist: yes(['Névoa', 'Mist'], true) } }, (c, w) => {
+  piece('water', 'falls', ['Quedas', 'Falls'], 'quedas cascata catarata kalandula rio falésia alta larga falls cataract cliff river wide', [16.7, 21, 10.35], { stands: false, options: { wide: number(['Largura', 'Width'], 4, 80, 16, 1), high: number(['Altura', 'Height'], 3, 60, 20, 1), bend: number(['Curva', 'Bend'], 0, 160, 0, 5), river: number(['Rio em cima', 'River above'], 0, 60, 6, 1), mist: yes(['Névoa', 'Mist'], true) } }, (c, w) => {
     // It hangs from its lip, in the middle of it, and falls towards +z. With a bend its two sides come forward, as arms do.
     const [wide, high, bend, river] = [w.wide as number, w.high as number, ((w.bend as number) * PI) / 180, w.river as number];
     const r = bend > 0.05 ? wide / bend : 0;
