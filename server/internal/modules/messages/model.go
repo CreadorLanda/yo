@@ -162,6 +162,9 @@ const (
 	// MsgWink is a short animation played in the conversation (#126). The
 	// body names which one; the server never sees it.
 	MsgWink MessageType = "wink"
+	// MsgImportRequest asks the other side of a chat whether a conversation
+	// brought from another app is theirs (#771): see import_request.go.
+	MsgImportRequest MessageType = "import_request"
 	// MsgCall is the row a call leaves in the conversation. Its content is
 	// the call id, and the client resolves the outcome from the call log —
 	// the outcome changes after the message is written, so it cannot be
@@ -178,15 +181,18 @@ type Message struct {
 	// is the kind of thing that reads as working and produces a wrong answer
 	// later. Absent means absent, and every comparison against it fails, which
 	// is the correct outcome — nobody is the sender of an unattributed message.
-	SenderID     *uuid.UUID  `json:"sender_id,omitempty"`
-	Content      string      `json:"content"` // plaintext (client input / decrypted output)
-	MessageType  MessageType `json:"message_type"`
-	ReplyToID    *int64      `json:"reply_to_id,omitempty"`
-	CreatedAt    time.Time   `json:"created_at"`
-	EditedAt     *time.Time  `json:"edited_at,omitempty"`
-	DeletedAt    *time.Time  `json:"deleted_at,omitempty"`
-	SenderName   string      `json:"sender_name,omitempty"`
-	SenderAvatar string      `json:"sender_avatar,omitempty"`
+	SenderID    *uuid.UUID  `json:"sender_id,omitempty"`
+	Content     string      `json:"content"` // plaintext (client input / decrypted output)
+	MessageType MessageType `json:"message_type"`
+	ReplyToID   *int64      `json:"reply_to_id,omitempty"`
+	CreatedAt   time.Time   `json:"created_at"`
+	EditedAt    *time.Time  `json:"edited_at,omitempty"`
+	// CardAt is when the sender's phone added the link card to a message that
+	// had gone without it. Not an edit.
+	CardAt       *time.Time `json:"card_at,omitempty"`
+	DeletedAt    *time.Time `json:"deleted_at,omitempty"`
+	SenderName   string     `json:"sender_name,omitempty"`
+	SenderAvatar string     `json:"sender_avatar,omitempty"`
 	// SenderIsBot badges a bot's messages (#326).
 	SenderIsBot bool `json:"sender_is_bot,omitempty"`
 	// Receipt summary for the requesting user / chat (optional enrichment).
@@ -195,6 +201,8 @@ type Message struct {
 	PollVotes *PollTally `json:"poll_votes,omitempty"`
 	// EventRSVP is who is going to an event with times (#336).
 	EventRSVP *EventTally `json:"event_rsvp,omitempty"`
+	// ImportAnswers is what was answered to an import request.
+	ImportAnswers *ImportAnswers `json:"import_answers,omitempty"`
 	// Set once the message has been read, in a chat with a timer. Null
 	// means either no timer or not read yet.
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
@@ -257,6 +265,18 @@ type Receipt struct {
 	DeliveredTo int `json:"delivered_to,omitempty"`
 	ReadBy      int `json:"read_by,omitempty"`
 	Recipients  int `json:"recipients,omitempty"`
+	// Earlier are the messages before this one that the same read covers.
+	// In one event, not one each: a long backlog would fill the socket's
+	// buffer and close it.
+	Earlier []ReceiptState `json:"earlier,omitempty"`
+}
+
+// ReceiptState is where one message stands, the counts only in a group.
+type ReceiptState struct {
+	MessageID   int64 `json:"message_id"`
+	DeliveredTo int   `json:"delivered_to,omitempty"`
+	ReadBy      int   `json:"read_by,omitempty"`
+	Recipients  int   `json:"recipients,omitempty"`
 }
 
 type Reaction struct {
@@ -355,6 +375,7 @@ type messageRow struct {
 	ReplyToID       *int64
 	CreatedAt       time.Time
 	EditedAt        *time.Time
+	CardAt          *time.Time
 	DeletedAt       *time.Time
 	SourceChatID    *uuid.UUID
 	SourceMessageID *int64

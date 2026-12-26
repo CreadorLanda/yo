@@ -237,14 +237,41 @@ func (r *Repository) InsertPost(
 	return id, err
 }
 
+// postColumns are a post's, with the size of what comes with it, so an app can
+// leave the right room before it loads. scanPost reads them.
+const postColumns = `
+	p.id, p.channel_id, p.author_id, p.text, p.post_type, p.media_url, p.views, p.created_at, p.game_payload, p.link_preview,
+	(SELECT COUNT(*) FROM channel_comments c WHERE c.post_id = p.id),
+	COALESCE(m.width, 0), COALESCE(m.height, 0), COALESCE(m.duration_ms, 0)
+	FROM channel_posts p
+	LEFT JOIN media_objects m ON m.id =
+		substring(p.media_url FROM '/api/media/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})')::uuid`
+
+func scanPost(row pgx.Row) (Post, error) {
+	var p Post
+	var media *string
+	var ptype string
+	var payload, card []byte
+	if err := row.Scan(
+		&p.ID, &p.ChannelID, &p.AuthorID, &p.Text, &ptype, &media, &p.Views, &p.CreatedAt, &payload, &card,
+		&p.CommentCount, &p.MediaWidth, &p.MediaHeight, &p.MediaDurationMS,
+	); err != nil {
+		return p, err
+	}
+	p.PostType = PostType(ptype)
+	if media != nil {
+		p.MediaURL = *media
+	}
+	p.GamePayload = payload
+	p.LinkPreview = card
+	return p, nil
+}
+
 func (r *Repository) ListPosts(ctx context.Context, channelID, viewer uuid.UUID, limit int) ([]Post, error) {
 	if limit <= 0 || limit > 50 {
 		limit = 30
 	}
-	rows, err := r.db.Query(ctx, `
-		SELECT p.id, p.channel_id, p.author_id, p.text, p.post_type, p.media_url, p.views, p.created_at, p.game_payload,
-		       (SELECT COUNT(*) FROM channel_comments c WHERE c.post_id = p.id)
-		FROM channel_posts p
+	rows, err := r.db.Query(ctx, `SELECT `+postColumns+`
 		WHERE p.channel_id = $1
 		ORDER BY p.created_at DESC, p.id DESC
 		LIMIT $2
@@ -255,18 +282,10 @@ func (r *Repository) ListPosts(ctx context.Context, channelID, viewer uuid.UUID,
 	defer rows.Close()
 	var out []Post
 	for rows.Next() {
-		var p Post
-		var media *string
-		var ptype string
-		var payload []byte
-		if err := rows.Scan(&p.ID, &p.ChannelID, &p.AuthorID, &p.Text, &ptype, &media, &p.Views, &p.CreatedAt, &payload, &p.CommentCount); err != nil {
+		p, err := scanPost(rows)
+		if err != nil {
 			return nil, err
 		}
-		p.PostType = PostType(ptype)
-		if media != nil {
-			p.MediaURL = *media
-		}
-		p.GamePayload = payload
 		reacts, _ := r.ListReactions(ctx, p.ID)
 		p.Reactions = reacts
 		p.MyEmojis, _ = r.MyReactions(ctx, p.ID, viewer)
@@ -279,24 +298,7 @@ func (r *Repository) ListPosts(ctx context.Context, channelID, viewer uuid.UUID,
 }
 
 func (r *Repository) GetPost(ctx context.Context, postID uuid.UUID) (Post, error) {
-	var p Post
-	var media *string
-	var ptype string
-	var payload []byte
-	err := r.db.QueryRow(ctx, `
-		SELECT id, channel_id, author_id, text, post_type, media_url, views, created_at, game_payload,
-		       (SELECT COUNT(*) FROM channel_comments c WHERE c.post_id = channel_posts.id)
-		FROM channel_posts WHERE id = $1
-	`, postID).Scan(&p.ID, &p.ChannelID, &p.AuthorID, &p.Text, &ptype, &media, &p.Views, &p.CreatedAt, &payload, &p.CommentCount)
-	if err != nil {
-		return p, err
-	}
-	p.PostType = PostType(ptype)
-	if media != nil {
-		p.MediaURL = *media
-	}
-	p.GamePayload = payload
-	return p, nil
+	return scanPost(r.db.QueryRow(ctx, `SELECT `+postColumns+` WHERE p.id = $1`, postID))
 }
 
 func payloadOrNil(payload json.RawMessage) any {

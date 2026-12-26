@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/audience"
 )
 
 // MaxCollabMembers bounds one collaborative story, owner included. Past this
@@ -73,7 +74,7 @@ type AddCollabMembersRequest struct {
 // owner. Anything else fails the whole request: a silently shorter list would
 // leave the owner thinking someone was added.
 func (s *Service) contactIDs(ctx context.Context, owner uuid.UUID, ids []uuid.UUID) ([]uuid.UUID, error) {
-	ids = uniqueOthers(owner, ids, nil)
+	ids = audience.Others(owner, ids)
 	if len(ids) == 0 {
 		return nil, nil
 	}

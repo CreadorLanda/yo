@@ -14,6 +14,7 @@ import (
 
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/users"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/pushfrom"
 	platformreactions "github.com/CreadorLanda/zwosocial/server/internal/platform/reactions"
 )
 
@@ -103,6 +104,8 @@ type Service struct {
 	nicknameNoticeRateLimit NicknameNoticeRateLimiter
 	nudgeRateLimit          NudgeRateLimiter
 	winkRateLimit           NudgeRateLimiter
+	importRequestRateLimit  NudgeRateLimiter
+	locales                 Locales
 }
 
 func NewService(repo *Repository, usersRepo *users.Repository, hub Broadcaster, push PushNotifier) *Service {
@@ -208,6 +211,8 @@ func (s *Service) AcceptChat(ctx context.Context, chatID, userID uuid.UUID) (Cha
 	if err := s.repo.UpdateChatStatus(ctx, chatID, ChatStatusActive); err != nil {
 		return Chat{}, err
 	}
+	// Accepted: they are told even if the accepter's connection drops now.
+	ctx = context.WithoutCancel(ctx)
 
 	// Tell the person who asked.
 	//
@@ -247,7 +252,8 @@ func (s *Service) notifyChatAccepted(ctx context.Context, chatID, requester, acc
 	if s.push == nil || online {
 		return
 	}
-	_ = s.push.NotifyUser(ctx, requester, "messages", accepterName, "accepted your request", data)
+	_ = s.push.NotifyUser(ctx, requester, "messages", accepterName, "accepted your request",
+		pushfrom.Mark(data, pushfrom.ID(pushfrom.Person, &accepter)))
 }
 
 // BlockChat marks a chat blocked. Any participant may block.
@@ -415,39 +421,37 @@ func (s *Service) OpenLimitedMessage(ctx context.Context, chatID uuid.UUID, mess
 
 // ── Messages ────────────────────────────────────────────────────────────────
 
-func (s *Service) SendMessage(ctx context.Context, chatID, senderID uuid.UUID, req SendMessageRequest) (Message, error) {
+// writable finds a chat for somebody who wants to write in it, and says why not
+// when they may not. A chat that nobody accepted yet is for the caller to judge.
+func (s *Service) writable(ctx context.Context, chatID, senderID uuid.UUID, msgType MessageType) (*Chat, ChatStatus, error) {
 	if err := s.requireParticipant(ctx, chatID, senderID); err != nil {
-		return Message{}, err
-	}
-	msgType := req.MessageType
-	if msgType == "" {
-		msgType = MsgText
+		return nil, "", err
 	}
 	status, err := s.repo.ChatStatus(ctx, chatID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return Message{}, ErrChatNotFound
+			return nil, "", ErrChatNotFound
 		}
-		return Message{}, err
+		return nil, "", err
 	}
 	chat, err := s.repo.GetChat(ctx, chatID)
 	if err != nil {
-		return Message{}, err
+		return nil, "", err
 	}
 	canMessage, err := s.repo.CanSendMessage(ctx, chatID, senderID)
 	if err != nil {
-		return Message{}, err
+		return nil, "", err
 	}
 	if !canMessage {
-		return Message{}, ErrMessagingRestricted
+		return nil, "", ErrMessagingRestricted
 	}
 	if s.groupPolicy != nil && chat.Type == ChatGroup {
 		allowed, err := s.groupPolicy.CanSend(ctx, chatID, senderID, string(msgType))
 		if err != nil {
-			return Message{}, err
+			return nil, "", err
 		}
 		if !allowed {
-			return Message{}, ErrGroupPermission
+			return nil, "", ErrGroupPermission
 		}
 	}
 	// A block stops a one-to-one conversation and nothing else.
@@ -459,7 +463,7 @@ func (s *Service) SendMessage(ctx context.Context, chatID, senderID uuid.UUID, r
 		if err == nil && peer != nil {
 			blocked, err := s.blocks.EitherWay(ctx, senderID, peer.ID)
 			if err == nil && blocked {
-				return Message{}, ErrChatBlocked
+				return nil, "", ErrChatBlocked
 			}
 		}
 	}
@@ -468,17 +472,72 @@ func (s *Service) SendMessage(ctx context.Context, chatID, senderID uuid.UUID, r
 	if chat.Type == ChatDirect && !chat.IsSelf {
 		if peer, err := s.repo.PeerUser(ctx, chatID, senderID); err == nil && peer != nil {
 			if until, err := s.repo.CooldownUntil(ctx, senderID, peer.ID); err == nil && until != nil {
-				return Message{}, NoContactError{Until: *until}
+				return nil, "", NoContactError{Until: *until}
 			}
 		}
 	}
 
-	switch status {
-	case ChatStatusBlocked:
+	if status == ChatStatusBlocked {
 		// No longer written by anything — kept so conversations blocked before
 		// migration 0039, on a server that has not run it yet, still refuse.
-		return Message{}, ErrChatBlocked
-	case ChatStatusPending:
+		return nil, "", ErrChatBlocked
+	}
+	return chat, status, nil
+}
+
+// MayWrite says whether somebody may write in a chat now, and whether what they
+// write is sealed for it: the same as for a message of text, for what the mods of
+// a chat share beside its messages.
+func (s *Service) MayWrite(ctx context.Context, chatID, senderID uuid.UUID, sealed string) error {
+	chat, status, err := s.writable(ctx, chatID, senderID, MsgText)
+	if err != nil {
+		return err
+	}
+	if status == ChatStatusPending {
+		return ErrPendingChatLimit
+	}
+	allowed, err := s.repo.IsMessageTypeAllowed(ctx, chatID, MsgText)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return ErrMessageTypeNotAllowed
+	}
+	if !validateEnvelopeForChat(sealed, senderID, chat.Type) {
+		return envelopeError(sealed)
+	}
+	return nil
+}
+
+func (s *Service) SendMessage(ctx context.Context, chatID, senderID uuid.UUID, req SendMessageRequest) (Message, error) {
+	if err := s.requireParticipant(ctx, chatID, senderID); err != nil {
+		return Message{}, err
+	}
+	if len(req.ClientMsgID) > 64 {
+		return Message{}, ErrInvalidClientMsgID
+	}
+	// A retry of a message that did land, whose answer was lost. Before any
+	// limit: the first message of a request, a nudge and a wink are each
+	// allowed once, so the copy already stored would refuse its own retry and
+	// the sender would see a message that arrived marked as failed.
+	if req.ClientMsgID != "" {
+		id, err := s.repo.ClientMessage(ctx, chatID, senderID, req.ClientMsgID)
+		if err != nil {
+			return Message{}, err
+		}
+		if id != 0 {
+			return s.getMessage(ctx, chatID, id)
+		}
+	}
+	msgType := req.MessageType
+	if msgType == "" {
+		msgType = MsgText
+	}
+	chat, status, err := s.writable(ctx, chatID, senderID, msgType)
+	if err != nil {
+		return Message{}, err
+	}
+	if status == ChatStatusPending {
 		// Only 1 message per user allowed until the recipient accepts.
 		count, err := s.repo.MessageCount(ctx, chatID, senderID)
 		if err != nil {
@@ -491,7 +550,7 @@ func (s *Service) SendMessage(ctx context.Context, chatID, senderID uuid.UUID, r
 	if !userSendableMessageType(msgType) {
 		return Message{}, ErrInvalidMessageType
 	}
-	allowed, err := s.repo.IsMessageTypeAllowed(ctx, chatID, msgType)
+	allowed, err := s.repo.IsMessageTypeAllowed(ctx, chatID, filteredAs(msgType))
 	if err != nil {
 		return Message{}, err
 	}
@@ -554,9 +613,6 @@ func (s *Service) SendMessage(ctx context.Context, chatID, senderID uuid.UUID, r
 	origin.ChatID = req.SourceChatID
 	origin.MessageID = req.SourceMessageID
 
-	if len(req.ClientMsgID) > 64 {
-		return Message{}, ErrInvalidClientMsgID
-	}
 	// Last of the checks, so a nudge refused for any other reason does not
 	// spend the sender's allowance.
 	if msgType == MsgNudge {
@@ -569,6 +625,17 @@ func (s *Service) SendMessage(ctx context.Context, chatID, senderID uuid.UUID, r
 			return Message{}, err
 		}
 	}
+	if msgType == MsgImportRequest {
+		if err := s.allowImportRequest(ctx, chat, status, senderID); err != nil {
+			return Message{}, err
+		}
+	}
+	// From the insert on, everyone has to hear of it, even if the sender's
+	// connection drops now and cancels the request. The retry would find a
+	// duplicate and announce nothing, so nobody would ever be told. The insert
+	// is included: cancelled around its commit, the row could be stored while
+	// the request fails.
+	ctx = context.WithoutCancel(ctx)
 	id, duplicate, err := s.repo.InsertClientMessage(ctx, chatID, senderID, req.ClientMsgID, req.Content, msgType,
 		req.ReplyToID, req.ViewLimit, origin, req.MediaIDs, req.Event)
 	if err != nil {
@@ -643,6 +710,9 @@ func (s *Service) listMessages(ctx context.Context, chatID, userID uuid.UUID, li
 	}
 	s.attachPollTallies(ctx, userID, msgs)
 	s.attachEventTallies(ctx, userID, msgs)
+	if err := s.attachImportAnswers(ctx, userID, msgs); err != nil {
+		return nil, err
+	}
 	return msgs, nil
 }
 
@@ -677,8 +747,12 @@ func (s *Service) EditMessage(ctx context.Context, chatID, userID uuid.UUID, msg
 		return Message{}, envelopeError(content)
 	}
 	if err := s.repo.EditMessage(ctx, chatID, userID, msgID, content); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Message{}, ErrMessageNotFound
+		}
 		return Message{}, err
 	}
+	ctx = context.WithoutCancel(ctx) // written: everyone has to hear of it
 	msg, err := s.getMessage(ctx, chatID, msgID)
 	if err != nil {
 		return Message{}, err
@@ -702,12 +776,19 @@ func (s *Service) DeleteMessage(ctx context.Context, chatID, userID uuid.UUID, m
 	if existing.SenderID == nil || *existing.SenderID != userID {
 		return Message{}, ErrNotSender
 	}
+	// Already gone: a retry of a delete whose answer was lost. It is what they
+	// asked for, so it is not an error, and saying it again costs nothing.
+	if existing.DeletedAt != nil {
+		s.broadcast(ctx, chatID, "message.deleted", existing)
+		return *existing, nil
+	}
 	if err := s.repo.SoftDeleteMessage(ctx, chatID, userID, msgID); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Message{}, ErrMessageNotFound
 		}
 		return Message{}, err
 	}
+	ctx = context.WithoutCancel(ctx)
 	msg, err := s.repo.GetMessage(ctx, chatID, msgID)
 	if err != nil {
 		return Message{}, err
@@ -791,6 +872,9 @@ func (s *Service) SetReceipts(ctx context.Context, chatID, userID uuid.UUID, req
 	if err != nil {
 		return err
 	}
+	// From here on it is written step by step, and stopping halfway would
+	// leave the sender's ticks and the reader's own count disagreeing.
+	ctx = context.WithoutCancel(ctx)
 	// Reading is what starts a disappearing message's clock. Done here
 	// rather than in the client so it cannot be skipped by not asking.
 	// Everyone in the chat is told the deadlines, so both sides count down
@@ -823,6 +907,11 @@ func (s *Service) SetReceipts(ctx context.Context, chatID, userID uuid.UUID, req
 			s.hub.PublishJSON(receiptRecipients, "receipt", chatID.String(), ev)
 		}
 	}
+	// Reading a message reads what came before it. The app names only the
+	// last one, and the sender kept grey ticks on all the others for good.
+	if actuallyRead && maxID > 0 {
+		s.receiptsBefore(ctx, chatID, userID, maxID, req.Status, isDirect, receiptRecipients)
+	}
 	// The reader's own unread count follows what they actually read. Keyed on
 	// the receipt as shown, someone with read receipts off or in ghost mode
 	// never moved their cursor, and every chat stayed unread for them forever.
@@ -830,6 +919,36 @@ func (s *Service) SetReceipts(ctx context.Context, chatID, userID uuid.UUID, req
 		_ = s.repo.SetLastRead(ctx, chatID, userID, maxID)
 	}
 	return nil
+}
+
+// receiptsBefore records the read for the messages before upTo and announces
+// them together. Best effort: the read that was named is already recorded.
+func (s *Service) receiptsBefore(ctx context.Context, chatID, userID uuid.UUID, upTo int64, status ReceiptStatus, isDirect bool, to []uuid.UUID) {
+	changed, err := s.repo.ReceiptsUpTo(ctx, chatID, userID, upTo, status)
+	if err != nil {
+		log.Warn().Err(err).Str("chat", chatID.String()).Msg("earlier receipts not recorded")
+		return
+	}
+	if len(changed) == 0 || len(to) == 0 {
+		return
+	}
+	states := map[int64]ReceiptState{}
+	if !isDirect {
+		if states, err = s.repo.ReceiptStates(ctx, changed); err != nil {
+			return
+		}
+	}
+	newest := states[changed[0]]
+	ev := Receipt{
+		MessageID: changed[0], UserID: userID, Status: status,
+		DeliveredTo: newest.DeliveredTo, ReadBy: newest.ReadBy, Recipients: newest.Recipients,
+	}
+	for _, id := range changed[1:] {
+		st := states[id]
+		st.MessageID = id
+		ev.Earlier = append(ev.Earlier, st)
+	}
+	s.hub.PublishJSON(to, "receipt", chatID.String(), ev)
 }
 
 // MarkRead is a convenience: mark everything up to messageID as read.
@@ -918,6 +1037,7 @@ func (s *Service) React(ctx context.Context, chatID, userID uuid.UUID, msgID int
 			return nil, err
 		}
 	}
+	ctx = context.WithoutCancel(ctx)
 	list, err := s.repo.ListReactions(ctx, msgID)
 	if err != nil {
 		return nil, err
@@ -989,7 +1109,9 @@ func (s *Service) broadcast(ctx context.Context, chatID uuid.UUID, typ string, p
 	if s.hub == nil {
 		return
 	}
-	ids, err := s.repo.ParticipantIDs(ctx, chatID)
+	// What is announced is already stored, so it goes out even if whoever did
+	// it has just lost the connection.
+	ids, err := s.repo.ParticipantIDs(context.WithoutCancel(ctx), chatID)
 	if err != nil || len(ids) == 0 {
 		return
 	}
@@ -1026,9 +1148,14 @@ func (s *Service) notifyOffline(ctx context.Context, chatID, senderID uuid.UUID,
 	if title == "" {
 		title = "ZwoSocial"
 	}
+	// By what the chat is, not by how many are in it: a group of two is still a
+	// group, and the app's own banner goes by the same rule.
+	group, err := s.repo.IsGroup(ctx, chatID)
+	if err != nil {
+		group = len(ids) > 2
+	}
 	category := "messages"
-	// Groups use same chats table; treat multi-party as groups category.
-	if len(ids) > 2 {
+	if group {
 		category = "groups"
 	}
 	data := map[string]string{
@@ -1058,6 +1185,7 @@ func (s *Service) notifyOffline(ctx context.Context, chatID, senderID uuid.UUID,
 		// apart from an older read in the chat list (#385).
 		"created_at": msg.CreatedAt.UTC().Format(time.RFC3339Nano),
 	}
+	data = pushfrom.Mark(data, pushfrom.ID(pushfrom.Person, msg.SenderID), pushfrom.ID(pushfrom.Group, &chatID))
 	for _, uid := range ids {
 		if uid == senderID {
 			continue
@@ -1247,7 +1375,7 @@ func (s *Service) announceNoContact(ctx context.Context, chatID, reporter, repor
 		return
 	}
 	if s.push != nil {
-		_ = s.push.NotifyUser(ctx, reported, "messages", "ZwoSocial", body, data)
+		_ = s.push.NotifyUser(ctx, reported, "messages", "ZwoSocial", body, pushfrom.Mark(data, pushfrom.Everyone))
 	}
 }
 

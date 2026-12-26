@@ -21,8 +21,8 @@ type Controller struct {
 	hub    *realtime.Hub
 	secret []byte
 	// sessionActive says whether a device still holds a live session. A revoked
-	// session's access token stays valid until it expires, so a socket is also
-	// refused here (#590). Nil allows every valid token.
+	// session is refused here even while its access JWT is unexpired (#590).
+	// Nil allows every valid token (tests that do not wire a checker).
 	sessionActive func(ctx context.Context, userID, deviceID uuid.UUID) (bool, error)
 }
 
@@ -113,6 +113,27 @@ func (c *Controller) PatchMessage(ctx *gin.Context) {
 		return
 	}
 	msg, err := c.svc.EditMessage(ctx.Request.Context(), chatID, middleware.UserIDFrom(ctx), msgID, req.Content)
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, msg)
+}
+
+// PutMessageCard — PUT /chats/:id/messages/:mid/card
+//
+// The same message, sealed again with its link card. See Service.AddCard.
+func (c *Controller) PutMessageCard(ctx *gin.Context) {
+	chatID, msgID, ok := parseChatMsg(ctx)
+	if !ok {
+		return
+	}
+	var req EditMessageRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request", "detail": err.Error()})
+		return
+	}
+	msg, err := c.svc.AddCard(ctx.Request.Context(), chatID, middleware.UserIDFrom(ctx), msgID, req.Content)
 	if err != nil {
 		writeErr(ctx, err)
 		return
@@ -478,9 +499,12 @@ func (c *Controller) GetWS(ctx *gin.Context) {
 		return
 	}
 	if c.sessionActive != nil {
-		// A failed lookup lets the socket in: the token is valid, and a
-		// database blip must not lock everyone out of realtime.
-		if ok, err := c.sessionActive(ctx.Request.Context(), claims.UserID, claims.DeviceID); err == nil && !ok {
+		ok, err := c.sessionActive(ctx.Request.Context(), claims.UserID, claims.DeviceID)
+		if err != nil {
+			ctx.JSON(http.StatusServiceUnavailable, gin.H{"error": "session_unavailable"})
+			return
+		}
+		if !ok {
 			ctx.JSON(http.StatusUnauthorized, gin.H{"error": "session_revoked"})
 			return
 		}
@@ -516,7 +540,7 @@ func writeErr(ctx *gin.Context, err error) {
 		ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrChatBlocked):
 		ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
-	case errors.Is(err, ErrPendingChatLimit), errors.Is(err, ErrChatNotPending):
+	case errors.Is(err, ErrPendingChatLimit), errors.Is(err, ErrChatNotPending), errors.Is(err, ErrCardNotTaken):
 		ctx.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrNicknameNoticeRateLimited):
 		ctx.Header("Retry-After", "60")
@@ -527,6 +551,12 @@ func writeErr(ctx *gin.Context, err error) {
 	case errors.Is(err, ErrWinkRateLimited):
 		ctx.Header("Retry-After", strconv.Itoa(int(WinkCooldown.Seconds())))
 		ctx.JSON(http.StatusTooManyRequests, gin.H{"error": err.Error()})
+	case errors.Is(err, ErrImportRequestRateLimited):
+		ctx.Header("Retry-After", strconv.Itoa(int(ImportRequestCooldown.Seconds())))
+		ctx.JSON(http.StatusTooManyRequests, gin.H{"error": err.Error()})
+	case errors.Is(err, ErrImportRequestNotAllowed), errors.Is(err, ErrOwnImportRequest),
+		errors.Is(err, ErrImportAnswerAdminsOnly):
+		ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrWinkTooLarge):
 		ctx.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrNudgeNotAllowed):
@@ -566,6 +596,39 @@ func (c *Controller) PostPollVote(ctx *gin.Context) {
 		return
 	}
 	ctx.JSON(http.StatusOK, tally)
+}
+
+type importAnswerRequest struct {
+	Ours *bool `json:"ours" binding:"required"`
+}
+
+// PutImportAnswer — PUT /chats/:id/messages/:mid/import-answer
+func (c *Controller) PutImportAnswer(ctx *gin.Context) {
+	chatID, msgID, ok := parseChatMsg(ctx)
+	if !ok {
+		return
+	}
+	var req importAnswerRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_payload"})
+		return
+	}
+	a, err := c.svc.AnswerImportRequest(ctx.Request.Context(), chatID, middleware.UserIDFrom(ctx), msgID, *req.Ours)
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, a)
+}
+
+// GetImportRequests — GET /import-requests
+func (c *Controller) GetImportRequests(ctx *gin.Context) {
+	list, err := c.svc.ImportRequests(ctx.Request.Context(), middleware.UserIDFrom(ctx))
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{"requests": list})
 }
 
 // PostReportChat — POST /chats/:id/report

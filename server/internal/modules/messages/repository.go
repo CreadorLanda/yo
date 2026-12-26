@@ -38,15 +38,19 @@ func NewRepository(db *pgxpool.Pool, msgKeyHex string) *Repository {
 	return r
 }
 
-func (r *Repository) encrypt(plaintext string) string {
+// ErrEncryptFailed is returned when MESSAGE_KEY is configured and sealing
+// the row fails. The original text is never stored as a fallback.
+var ErrEncryptFailed = errors.New("message_encrypt_failed")
+
+func (r *Repository) encrypt(plaintext string) (string, error) {
 	if !r.keyOK || plaintext == "" {
-		return plaintext
+		return plaintext, nil
 	}
 	enc, err := crypto.Encrypt(plaintext, r.msgKey)
 	if err != nil {
-		return plaintext
+		return "", fmt.Errorf("%w: %v", ErrEncryptFailed, err)
 	}
-	return enc
+	return enc, nil
 }
 
 func (r *Repository) decrypt(stored string) string {
@@ -186,7 +190,7 @@ const chatSelectBaseSQL = `
 		    c.links_require_confirmation, c.who_can_message, c.who_can_call,
 		    c.allowed_message_types,
 		    cp.pinned_at, cp.muted_until, cp.archived_at,
-		    lm.content, lm.message_type, lm.sender_id, lm.created_at,
+		    lm.id, lm.content, lm.message_type, lm.sender_id, lm.created_at,
 		    COALESCE(uc.n, 0),
 		    pu.id, pu.username, pu.display_name, pu.avatar_uri, COALESCE(pu.is_bot, FALSE),
 		    COALESCE(pu.verification, 'none')
@@ -195,10 +199,13 @@ const chatSelectBaseSQL = `
 		  ON cp.chat_id = c.id AND cp.user_id = $1
 		-- Newest visible message. Drives both the preview and the ordering.
 		LEFT JOIN LATERAL (
-		    SELECT m.content, m.message_type, m.sender_id, m.created_at
+		    SELECT m.id, m.content, m.message_type, m.sender_id, m.created_at
 		    FROM messages m
 		    WHERE m.chat_id = c.id
 		      AND m.deleted_at IS NULL
+		      -- Past its deadline but not swept yet: the thread hides it, so
+		      -- the list must not preview it or count it as unread.
+		      AND (m.expires_at IS NULL OR m.expires_at > NOW())
 		      AND (cp.cleared_at IS NULL OR m.created_at > cp.cleared_at)
 		      AND NOT EXISTS (SELECT 1 FROM message_hides mh WHERE mh.message_id = m.id AND mh.user_id = $1)
 		      -- A member added without history must not see, even as a
@@ -213,6 +220,7 @@ const chatSelectBaseSQL = `
 		    FROM messages m
 		    WHERE m.chat_id = c.id
 		      AND m.deleted_at IS NULL
+		      AND (m.expires_at IS NULL OR m.expires_at > NOW())
 		      AND m.sender_id <> $1
 		      AND (cp.history_from IS NULL OR m.created_at >= cp.history_from)
 		      AND (cp.last_read_message_id IS NULL OR m.id > cp.last_read_message_id)
@@ -289,6 +297,7 @@ func (r *Repository) scanChatRows(rows pgx.Rows) ([]Chat, error) {
 	for rows.Next() {
 		var (
 			c         Chat
+			lmID      *int64
 			lmContent *string
 			lmType    *string
 			lmSender  *uuid.UUID
@@ -307,7 +316,7 @@ func (r *Repository) scanChatRows(rows pgx.Rows) ([]Chat, error) {
 			&c.Privacy.LinksRequireConfirmation, &c.Privacy.WhoCanMessage,
 			&c.Privacy.WhoCanCall, &c.Privacy.AllowedMessageTypes,
 			&c.PinnedAt, &c.MutedUntil, &c.ArchivedAt,
-			&lmContent, &lmType, &lmSender, &lmAt,
+			&lmID, &lmContent, &lmType, &lmSender, &lmAt,
 			&c.UnreadCount,
 			&peerID, &peerUser, &peerName, &peerAva, &peerBot,
 			&peerBadge,
@@ -323,6 +332,9 @@ func (r *Repository) scanChatRows(rows pgx.Rows) ([]Chat, error) {
 				Content:   r.decrypt(*lmContent),
 				SenderID:  lmSender,
 				CreatedAt: *lmAt,
+			}
+			if lmID != nil {
+				preview.ID = *lmID
 			}
 			if lmType != nil {
 				preview.MessageType = MessageType(*lmType)
@@ -604,6 +616,13 @@ func (r *Repository) GetChat(ctx context.Context, chatID uuid.UUID) (*Chat, erro
 	return &c, nil
 }
 
+// IsGroup is whether the chat is a group, however few are left in it.
+func (r *Repository) IsGroup(ctx context.Context, chatID uuid.UUID) (bool, error) {
+	var group bool
+	err := r.db.QueryRow(ctx, `SELECT type = 'group' FROM chats WHERE id = $1`, chatID).Scan(&group)
+	return group, err
+}
+
 func (r *Repository) IsParticipant(ctx context.Context, chatID, userID uuid.UUID) (bool, error) {
 	var exists bool
 	err := r.db.QueryRow(ctx, `
@@ -726,7 +745,10 @@ func (r *Repository) InsertClientMessage(ctx context.Context, chatID, senderID u
 	if msgType == MsgSystem {
 		disappearSeconds = 0
 	}
-	encrypted := r.encrypt(content)
+	encrypted, err := r.encrypt(content)
+	if err != nil {
+		return 0, false, err
+	}
 	err = tx.QueryRow(ctx, q, chatID, senderID, encrypted, string(msgType), replyToID, viewLimit,
 		origin.ForwardCount, origin.ChannelID, origin.PostID, origin.ChatID, origin.MessageID,
 		disappearSeconds, clientMsgID).Scan(&id)
@@ -825,7 +847,7 @@ func (r *Repository) RegisterView(ctx context.Context, chatID uuid.UUID, message
 // described without knowing who is asking.
 const messageSelectBaseSQL = `
 	SELECT m.id, m.chat_id, m.sender_id, m.content, m.message_type, m.reply_to_id,
-	       m.created_at, m.edited_at, m.deleted_at,
+	       m.created_at, m.edited_at, m.card_at, m.deleted_at,
 	       COALESCE(u.display_name, ''), /*AVATAR*/, COALESCE(u.kind = 'bot', FALSE),
 	       rc.delivered_to, rc.read_by, rc.recipients,
 	       COALESCE(m.sender_id <> $1 AND (cpv.last_read_message_id IS NULL OR m.id > cpv.last_read_message_id), FALSE) AS is_unread,
@@ -907,6 +929,37 @@ func (r *Repository) NonGhostParticipantIDs(ctx context.Context, chatID uuid.UUI
 		ids = append(ids, id)
 	}
 	return ids, rows.Err()
+}
+
+// NonGhostIDs is ids minus anyone currently in ghost mode. Used when the
+// recipients are not "everyone in this chat" — a call invite, for one.
+func (r *Repository) NonGhostIDs(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	text := make([]string, len(ids))
+	for i, id := range ids {
+		text[i] = id.String()
+	}
+	rows, err := r.db.Query(ctx, `
+		SELECT u.id
+		FROM users u
+		WHERE u.id = ANY($1::uuid[])
+		  AND NOT (u.ghost_mode AND u.ghost_mode_expires_at > NOW())
+	`, text)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]uuid.UUID, 0, len(ids))
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
 }
 
 // visibleToReader is what keeps a page of history to what its reader may see:
@@ -995,7 +1048,7 @@ func (r *Repository) listMessages(ctx context.Context, chatID, viewerID uuid.UUI
 		var viewsUsed int
 		var reactionsJSON string
 		if err := rows.Scan(&m.ID, &m.ChatID, &m.SenderID, &m.Content,
-			&m.MessageType, &m.ReplyToID, &m.CreatedAt, &m.EditedAt, &m.DeletedAt,
+			&m.MessageType, &m.ReplyToID, &m.CreatedAt, &m.EditedAt, &m.CardAt, &m.DeletedAt,
 			&senderName, &senderAvatar, &senderBot, &deliveredTo, &readBy, &recipients, &isUnread, &isStarred,
 			&forwardCount, &srcChannel, &srcPost, &srcChat, &m.SourceMessageID, &expiresAt,
 			&viewLimit, &viewsUsed, &reactionsJSON); err != nil {
@@ -1026,6 +1079,7 @@ func (r *Repository) listMessages(ctx context.Context, chatID, viewerID uuid.UUI
 			ReplyToID:       m.ReplyToID,
 			CreatedAt:       m.CreatedAt,
 			EditedAt:        m.EditedAt,
+			CardAt:          m.CardAt,
 			DeletedAt:       m.DeletedAt,
 			SenderName:      senderName,
 			SenderAvatar:    senderAvatar,
@@ -1129,10 +1183,11 @@ func (r *Repository) DirectPeerIDs(ctx context.Context, userID uuid.UUID) ([]uui
 func (r *Repository) GetMessage(ctx context.Context, chatID uuid.UUID, msgID int64) (*Message, error) {
 	q := `
 		SELECT m.id, m.chat_id, m.sender_id, m.content, m.message_type, m.reply_to_id,
-		       m.created_at, m.edited_at, m.deleted_at,
+		       m.created_at, m.edited_at, m.card_at, m.deleted_at,
 		       COALESCE(u.display_name, ''), ` + contacts.PublicAvatar("u") + `, COALESCE(u.kind = 'bot', FALSE),
 		       m.source_chat_id, m.source_message_id,
-		       m.view_limit, m.forward_count, m.source_channel_id::text, m.source_post_id::text
+		       m.view_limit, m.forward_count, m.source_channel_id::text, m.source_post_id::text,
+		       m.expires_at
 		FROM messages m
 		LEFT JOIN users u ON u.id = m.sender_id
 		WHERE m.chat_id = $1 AND m.id = $2
@@ -1148,11 +1203,12 @@ func (r *Repository) GetMessage(ctx context.Context, chatID uuid.UUID, msgID int
 	var viewLimit *int
 	var forwardCount int
 	var sourceChannelID, sourcePostID *string
+	var expiresAt *time.Time
 	err := r.db.QueryRow(ctx, q, chatID, msgID).Scan(
 		&m.ID, &m.ChatID, &m.SenderID, &m.Content, &m.MessageType, &m.ReplyToID,
-		&m.CreatedAt, &m.EditedAt, &m.DeletedAt, &senderName, &senderAvatar, &senderBot,
+		&m.CreatedAt, &m.EditedAt, &m.CardAt, &m.DeletedAt, &senderName, &senderAvatar, &senderBot,
 		&m.SourceChatID, &m.SourceMessageID,
-		&viewLimit, &forwardCount, &sourceChannelID, &sourcePostID,
+		&viewLimit, &forwardCount, &sourceChannelID, &sourcePostID, &expiresAt,
 	)
 	if err != nil {
 		return nil, err
@@ -1170,6 +1226,7 @@ func (r *Repository) GetMessage(ctx context.Context, chatID uuid.UUID, msgID int
 		ReplyToID:       m.ReplyToID,
 		CreatedAt:       m.CreatedAt,
 		EditedAt:        m.EditedAt,
+		CardAt:          m.CardAt,
 		DeletedAt:       m.DeletedAt,
 		SenderName:      senderName,
 		SenderAvatar:    senderAvatar,
@@ -1180,15 +1237,44 @@ func (r *Repository) GetMessage(ctx context.Context, chatID uuid.UUID, msgID int
 		ForwardCount:    forwardCount,
 		SourceChannelID: sourceChannelID,
 		SourcePostID:    sourcePostID,
+		ExpiresAt:       expiresAt,
 	}, nil
 }
 
 func (r *Repository) EditMessage(ctx context.Context, chatID, senderID uuid.UUID, msgID int64, content string) error {
-	encrypted := r.encrypt(content)
+	encrypted, err := r.encrypt(content)
+	if err != nil {
+		return err
+	}
 	tag, err := r.db.Exec(ctx, `
 		UPDATE messages
 		SET content = $1, edited_at = NOW()
 		WHERE id = $2 AND chat_id = $3 AND sender_id = $4 AND deleted_at IS NULL
+	`, encrypted, msgID, chatID, senderID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
+	return nil
+}
+
+// AddCard replaces a text with the same text and its link card. One statement
+// holds every rule, so an edit or a second card arriving together cannot both
+// go in; pgx.ErrNoRows when the message no longer takes one.
+func (r *Repository) AddCard(ctx context.Context, chatID, senderID uuid.UUID, msgID int64, content string) error {
+	encrypted, err := r.encrypt(content)
+	if err != nil {
+		return err
+	}
+	tag, err := r.db.Exec(ctx, `
+		UPDATE messages
+		SET content = $1, card_at = NOW()
+		WHERE id = $2 AND chat_id = $3 AND sender_id = $4
+		  AND message_type IN ('text', 'reply')
+		  AND deleted_at IS NULL AND edited_at IS NULL AND card_at IS NULL
+		  AND created_at > NOW() - INTERVAL '24 hours'
 	`, encrypted, msgID, chatID, senderID)
 	if err != nil {
 		return err
@@ -1267,6 +1353,83 @@ func (r *Repository) ReceiptCounts(ctx context.Context, messageID int64) (delive
 		GROUP BY m.chat_id, m.sender_id
 	`, messageID).Scan(&delivered, &read, &recipients)
 	return
+}
+
+// readBacklog is how far back one read reaches for messages that never got
+// their own receipt. Older ones stay as they are.
+const readBacklog = 200
+
+// ReceiptsUpTo gives `status` to the messages at or before upTo that the
+// reader was sent and has no such receipt for, and returns the ones that
+// changed, newest first. A read never goes back to delivered.
+func (r *Repository) ReceiptsUpTo(ctx context.Context, chatID, userID uuid.UUID, upTo int64, status ReceiptStatus) ([]int64, error) {
+	rows, err := r.db.Query(ctx, `
+		WITH backlog AS (
+			SELECT m.id
+			FROM messages m
+			JOIN chat_participants cp ON cp.chat_id = m.chat_id AND cp.user_id = $2
+			WHERE m.chat_id = $1 AND m.id <= $3 AND m.sender_id <> $2 AND m.deleted_at IS NULL
+			  AND (cp.history_from IS NULL OR m.created_at >= cp.history_from)
+			  AND (cp.cleared_at IS NULL OR m.created_at > cp.cleared_at)
+			ORDER BY m.id DESC
+			LIMIT $5
+		), changed AS (
+			INSERT INTO message_receipts (message_id, user_id, status, updated_at)
+			SELECT id, $2, $4, NOW() FROM backlog
+			ON CONFLICT (message_id, user_id) DO UPDATE
+			SET status = EXCLUDED.status, updated_at = NOW()
+			WHERE EXCLUDED.status = 'read' AND message_receipts.status <> 'read'
+			RETURNING message_id
+		)
+		SELECT message_id FROM changed ORDER BY message_id DESC
+	`, chatID, userID, upTo, string(status), readBacklog)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[int64])
+}
+
+// ReceiptStates is ReceiptCounts for many messages at once.
+func (r *Repository) ReceiptStates(ctx context.Context, messageIDs []int64) (map[int64]ReceiptState, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT m.id,
+		       count(*) FILTER (WHERE mr.status IN ('delivered', 'read')),
+		       count(*) FILTER (WHERE mr.status = 'read'),
+		       (SELECT count(*) FROM chat_participants rcp
+		          JOIN users ru ON ru.id = rcp.user_id
+		         WHERE rcp.chat_id = m.chat_id AND rcp.user_id <> m.sender_id
+		           AND ru.kind <> 'bot')
+		FROM messages m
+		LEFT JOIN message_receipts mr ON mr.message_id = m.id AND mr.user_id <> m.sender_id
+		WHERE m.id = ANY($1)
+		GROUP BY m.id, m.chat_id, m.sender_id
+	`, messageIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make(map[int64]ReceiptState, len(messageIDs))
+	for rows.Next() {
+		var st ReceiptState
+		if err := rows.Scan(&st.MessageID, &st.DeliveredTo, &st.ReadBy, &st.Recipients); err != nil {
+			return nil, err
+		}
+		out[st.MessageID] = st
+	}
+	return out, rows.Err()
+}
+
+// ClientMessage finds a message by the name the sender's device gave it.
+// Zero when it was never stored.
+func (r *Repository) ClientMessage(ctx context.Context, chatID, senderID uuid.UUID, clientMsgID string) (int64, error) {
+	var id int64
+	err := r.db.QueryRow(ctx, `
+		SELECT id FROM messages WHERE chat_id = $1 AND sender_id = $2 AND client_msg_id = $3
+	`, chatID, senderID, clientMsgID).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	}
+	return id, err
 }
 
 func (r *Repository) SetLastRead(ctx context.Context, chatID, userID uuid.UUID, messageID int64) error {
@@ -1399,6 +1562,7 @@ func (r *Repository) UnreadCount(ctx context.Context, chatID, userID uuid.UUID) 
 		JOIN chat_participants cp ON cp.chat_id = m.chat_id AND cp.user_id = $2
 		WHERE m.chat_id = $1
 		  AND m.deleted_at IS NULL
+		  AND (m.expires_at IS NULL OR m.expires_at > NOW())
 		  AND m.sender_id <> $2
 		  AND (cp.history_from IS NULL OR m.created_at >= cp.history_from)
 		  AND (cp.last_read_message_id IS NULL OR m.id > cp.last_read_message_id)
@@ -1514,6 +1678,91 @@ func (r *Repository) PollTallies(ctx context.Context, messageIDs []int64, userID
 		if mine {
 			t.Mine = append(t.Mine, opt)
 		}
+	}
+	return out, rows.Err()
+}
+
+// ImportRequestSender is who asked, nil once their account is gone.
+func (r *Repository) ImportRequestSender(ctx context.Context, chatID uuid.UUID, msgID int64) (*uuid.UUID, error) {
+	var sender *uuid.UUID
+	err := r.db.QueryRow(ctx, `
+		SELECT sender_id FROM messages
+		WHERE id = $1 AND chat_id = $2 AND message_type = 'import_request' AND deleted_at IS NULL
+	`, msgID, chatID).Scan(&sender)
+	return sender, err
+}
+
+// GroupAdmin tells whether the chat is a group, and whether this participant is
+// one of its admins.
+func (r *Repository) GroupAdmin(ctx context.Context, chatID, userID uuid.UUID) (group, admin bool, err error) {
+	err = r.db.QueryRow(ctx, `
+		SELECT c.type = 'group', COALESCE(cp.role, 'member') = 'admin'
+		FROM chat_participants cp
+		JOIN chats c ON c.id = cp.chat_id
+		WHERE cp.chat_id = $1 AND cp.user_id = $2
+	`, chatID, userID).Scan(&group, &admin)
+	return group, admin, err
+}
+
+// SetImportAnswer tells whether the answer is new or different.
+func (r *Repository) SetImportAnswer(ctx context.Context, msgID int64, userID uuid.UUID, ours bool) (bool, error) {
+	tag, err := r.db.Exec(ctx, `
+		INSERT INTO message_import_answers (message_id, user_id, ours)
+		VALUES ($1, $2, $3)
+		ON CONFLICT (message_id, user_id) DO UPDATE
+		   SET ours = EXCLUDED.ours, created_at = NOW()
+		 WHERE message_import_answers.ours <> EXCLUDED.ours
+	`, msgID, userID, ours)
+	return tag.RowsAffected() > 0, err
+}
+
+func (r *Repository) ImportAnswersFor(ctx context.Context, msgIDs []int64, userID uuid.UUID) (map[int64]*ImportAnswers, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT message_id, count(*) FILTER (WHERE ours), count(*) FILTER (WHERE NOT ours),
+		       bool_or(ours) FILTER (WHERE user_id = $2)
+		FROM message_import_answers
+		WHERE message_id = ANY($1)
+		GROUP BY message_id
+	`, msgIDs, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]*ImportAnswers{}
+	for rows.Next() {
+		var id int64
+		a := &ImportAnswers{}
+		if err := rows.Scan(&id, &a.Ours, &a.NotOurs, &a.Mine); err != nil {
+			return nil, err
+		}
+		out[id] = a
+	}
+	return out, rows.Err()
+}
+
+// ImportRequestsBy lists someone's requests in the chats they are still in.
+// A deleted one is not there: it no longer asks anything.
+func (r *Repository) ImportRequestsBy(ctx context.Context, userID uuid.UUID) ([]ImportRequest, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT m.chat_id, m.id, count(a.*) FILTER (WHERE a.ours), count(a.*) FILTER (WHERE NOT a.ours)
+		FROM messages m
+		JOIN chat_participants cp ON cp.chat_id = m.chat_id AND cp.user_id = $1
+		LEFT JOIN message_import_answers a ON a.message_id = m.id
+		WHERE m.sender_id = $1 AND m.message_type = 'import_request' AND m.deleted_at IS NULL
+		GROUP BY m.chat_id, m.id
+		ORDER BY m.id
+	`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []ImportRequest{}
+	for rows.Next() {
+		var it ImportRequest
+		if err := rows.Scan(&it.ChatID, &it.MessageID, &it.Ours, &it.NotOurs); err != nil {
+			return nil, err
+		}
+		out = append(out, it)
 	}
 	return out, rows.Err()
 }

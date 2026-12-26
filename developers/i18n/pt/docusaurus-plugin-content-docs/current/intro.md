@@ -1,6 +1,6 @@
 ---
 title: Início rápido
-slug: /
+slug: /bots
 sidebar_position: 1
 ---
 

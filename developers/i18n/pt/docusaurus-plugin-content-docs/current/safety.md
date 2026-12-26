@@ -49,7 +49,7 @@ Os operadores podem parar todos os bots de uma vez. A Bot API passa a responder 
 
 ## O que os admins de grupo vêem
 
-Os admins de grupo vêem o que aconteceu com bots no grupo (**Informação do grupo → Bots → Actividade dos bots**):
+Os admins de grupo vêem o que aconteceu com bots no grupo (**Informação do grupo → Bots → Atividade dos bots**):
 
 - bots adicionados e removidos
 - leitura total dada ou retirada, e outras mudanças de permissões

@@ -308,7 +308,117 @@ export const MIGRATIONS: Migration[] = [
     `,
   },
   {
-    name: '013_event_rsvps',
+    name: '013_chat_imports',
+    sql: `
+      -- Conversations brought from WhatsApp (#771). Apart from messages: they
+      -- have no id on the server, are never sent, and nobody else sees them.
+      CREATE TABLE IF NOT EXISTS chat_imports (
+        id         TEXT PRIMARY KEY,
+        -- The Zwo chat it is shown in. Null when it is kept on its own.
+        chat_id    TEXT,
+        meta       TEXT NOT NULL,
+        state      TEXT NOT NULL,
+        -- How far the sealed copy got, to carry on from there.
+        next_part  INTEGER NOT NULL DEFAULT 0,
+        sent_seq   INTEGER NOT NULL DEFAULT -1,
+        created_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS imported_messages (
+        import_id TEXT NOT NULL,
+        seq       INTEGER NOT NULL,
+        at        INTEGER NOT NULL,
+        sender    INTEGER NOT NULL,
+        kind      TEXT NOT NULL,
+        body      TEXT NOT NULL DEFAULT '',
+        file      TEXT,
+        edited    INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (import_id, seq)
+      );
+      CREATE INDEX IF NOT EXISTS idx_imported_messages_at
+        ON imported_messages (import_id, at, seq);
+      CREATE TABLE IF NOT EXISTS imported_files (
+        import_id TEXT NOT NULL,
+        name      TEXT NOT NULL,
+        -- waiting, kept (uploaded), here (only on this phone) or gone.
+        state     TEXT NOT NULL,
+        info      TEXT,
+        -- Whether the sealed copy already says where it is.
+        told      INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (import_id, name)
+      );
+    `,
+  },
+  {
+    name: '014_creations',
+    sql: `
+      -- What was installed from the gallery (docs/tech/creators.md): the seal
+      -- each version came with, what it was allowed and when. For each account,
+      -- since the server is never told who has what.
+      CREATE TABLE IF NOT EXISTS creations (
+        account TEXT NOT NULL,
+        id      TEXT NOT NULL,
+        json    TEXT NOT NULL,
+        PRIMARY KEY (account, id)
+      );
+
+      -- What one of them may do in one chat. Apart from the row above, which is
+      -- written whole and would lose an answer given at the same moment.
+      CREATE TABLE IF NOT EXISTS creation_chats (
+        account    TEXT NOT NULL,
+        id         TEXT NOT NULL,
+        chat_id    TEXT NOT NULL,
+        permission TEXT NOT NULL,
+        yes        INTEGER NOT NULL,
+        at         INTEGER NOT NULL,
+        PRIMARY KEY (account, id, chat_id, permission)
+      );
+
+      -- Small things, one for each key: the list of what is off everywhere, the
+      -- year somebody said they were born in, whether developer mode is on.
+      CREATE TABLE IF NOT EXISTS creation_notes (
+        key   TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      );
+    `,
+  },
+  {
+    name: '015_mods',
+    sql: `
+      -- What each mod keeps (storage.local): it goes with the mod.
+      CREATE TABLE IF NOT EXISTS mod_kept (
+        account TEXT NOT NULL,
+        id      TEXT NOT NULL,
+        key     TEXT NOT NULL,
+        json    TEXT NOT NULL,
+        PRIMARY KEY (account, id, key)
+      );
+
+      -- What a chat shares through its mods, opened: each action in the order
+      -- the server gave it. The mod is only known here, since the server is not
+      -- told which one an entry is of.
+      CREATE TABLE IF NOT EXISTS mod_shared (
+        account TEXT NOT NULL,
+        chat_id TEXT NOT NULL,
+        seq     INTEGER NOT NULL,
+        id      TEXT NOT NULL,
+        json    TEXT NOT NULL,
+        PRIMARY KEY (account, chat_id, seq)
+      );
+
+      -- How things were after some action, so that a mod does not begin from the
+      -- first one each time.
+      CREATE TABLE IF NOT EXISTS mod_states (
+        account TEXT NOT NULL,
+        chat_id TEXT NOT NULL,
+        id      TEXT NOT NULL,
+        upto    INTEGER NOT NULL,
+        json    TEXT NOT NULL,
+        PRIMARY KEY (account, chat_id, id)
+      );
+    `,
+  },
+  {
+    name: '016_event_rsvps',
     sql: `
       -- Who is going to each group event (#336), so a card opened without a
       -- network still says so. "pending" is an answer given and not yet sent:

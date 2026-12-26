@@ -1,0 +1,89 @@
+{
+  "format": "yo.design",
+  "version": 1,
+  "theme": {
+    "id": "{{id}}",
+    "name": "{{name}}",
+    "author": "{{creator}}",
+    "description": "",
+    "category": "nature",
+    "swatches": ["#0B6B4F", "#F2A900", "#F5F8F3", "#0C1512"],
+    "downloads": 0,
+    "likes": 0,
+    "price": 0,
+    "tokens": {
+      "light": {
+        "primary": "#0B6B4F",
+        "onPrimary": "#FFFFFF",
+        "background": "#F5F8F3",
+        "surface": "#FFFFFF",
+        "surfaceElevated": "#FFFFFF",
+        "surfaceMuted": "#E6EDE3",
+        "text": "#10201A",
+        "textSecondary": "#4A5D54",
+        "textMuted": "#75877E",
+        "border": "#D5DFD3",
+        "divider": "#E3EAE0",
+        "success": "#12915F",
+        "warning": "#B97A00",
+        "danger": "#C8372D",
+        "info": "#F2A900"
+      },
+      "dark": {
+        "primary": "#35B98A",
+        "onPrimary": "#06231A",
+        "background": "#0C1512",
+        "surface": "#14211C",
+        "surfaceElevated": "#1B2B25",
+        "surfaceMuted": "#192721",
+        "text": "#E7F0EA",
+        "textSecondary": "#A3B5AB",
+        "textMuted": "#74887E",
+        "border": "#263932",
+        "divider": "#1E2E28",
+        "success": "#3CC98F",
+        "warning": "#F2B63C",
+        "danger": "#F0695E",
+        "info": "#F2A900"
+      }
+    },
+    "chat": {
+      "light": {
+        "wallpaper": "#DDE7D8",
+        "wallpaperImage": "resources/leaves-light.webp",
+        "bubbleMine": "#0B6B4F",
+        "textMine": "#FFFFFF",
+        "metaMine": "#FFFFFFC7",
+        "bubbleTheirs": "#FFFFFF",
+        "textTheirs": "#10201A",
+        "metaTheirs": "#6B7D74"
+      },
+      "dark": {
+        "wallpaper": "#0A110E",
+        "wallpaperImage": "resources/leaves-dark.webp",
+        "bubbleMine": "#1B6B50",
+        "textMine": "#FFFFFF",
+        "metaMine": "#FFFFFFB8",
+        "bubbleTheirs": "#1A2A24",
+        "textTheirs": "#E7F0EA",
+        "metaTheirs": "#84988E"
+      }
+    },
+    "layout": {
+      "bubbleShape": "tail",
+      "bubbleRadius": 20,
+      "replyStyle": "bar",
+      "wallpaperDim": 0,
+      "iconSet": "outline",
+      "fontFamily": "nunito"
+    },
+    "icons": {}
+  },
+  "capabilities": {
+    "semanticTokens": true,
+    "chatChrome": true,
+    "icons": true,
+    "layout": true,
+    "effects": { "deterministicAnimations": true, "reducedMotion": "system", "maxConcurrentLayers": 3 }
+  }
+}

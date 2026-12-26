@@ -3,14 +3,25 @@ import { stopAllLiveShares } from './live-location';
 import { resetChatPrefsCache } from './chat-prefs';
 import { resetChatStore } from './chat-store';
 import { resetIncomingCall } from './incoming-call';
+import { resetIncomingShare } from './incoming-share';
 import { resetBlocks } from './block-store';
 import { resetCloseFriends } from './close-friends-store';
+import { resetActivityFilters } from './activity-filters';
+import { resetActivityRules } from './activity-rules';
 import { resetActivity } from './activity-store';
+import { resetConnections } from './connections-store';
+import { resetInbox } from './inbox-store';
+import { resetChannelOutbox } from '@/data/channel-outbox';
+import { resetInboxOutbox } from './inbox-outbox';
 import { resetLives } from './live-store';
 import { leaveMedia } from './play-media';
 import { resetPlay } from './play-store';
 import { resetMentionStore } from './mention-store';
+import { resetNotifChoices } from './notif-only';
+import { resetOutbox } from './outbox';
 import { resetNoContact } from './no-contact';
+import { forgetAsked } from '@/hooks/use-asked';
+import { forgetGalleryLists } from '@/hooks/use-gallery-list';
 import { unregisterPushWithServer } from './push';
 import { resetDialogs } from './dialog-store';
 import { resetAppLock } from './app-lock';
@@ -20,20 +31,34 @@ import { wipeLocalHistory } from './db/messages';
 import { forgetEmojis } from './emoji-recents';
 import { resetEventAnswers } from './event-rsvp';
 import { resetFilterStore } from './filter-store';
+import { resetIntro } from './intro-store';
 import { resetGroupStore } from './group-store';
+import { resetLinkCards } from './link-card';
+import { resetPostCards } from './channel-card-send';
 import { clearMediaCache } from './media-cache';
+import { forgetSharedUploads } from './shared-upload';
 import { resetStickerStore } from './sticker-store';
 import { resetPostStore } from './post-store';
 import { resetCollabStore } from './collab-store';
+import { resetImports } from './imports-store';
 import { resetInAppBanner } from './in-app-banner';
 import { resetStoryDrafts } from './story-drafts';
 import { resetStoryReshare } from './story-reshare';
 import { resetStoryStore } from './story-store';
 import { resetThreads } from './thread-cache';
+import { resetThreadSync } from './thread-sync';
 import { resetBowling } from './bowling/store';
 import { resetGifConsent } from './gif/consent';
 import { resetMyGifs } from './gif/my-gifs';
 import { resetGifProvider } from './gif/provider';
+import { resetFaces } from './character/faces';
+import { resetCharacter } from './character/store';
+import { resetCreations } from './creations/life';
+import { dropShot } from './creations/shot';
+import { resetMadeHere } from './lens/made-here';
+import { resetMods } from './mods/crew';
+import { resetWebTable } from './web-games/at-table';
+import { resetWebGames } from './web-games/store';
 import { resetWinkPlayed } from './wink-prefs';
 
 /**
@@ -62,22 +87,46 @@ export async function resetAllStores(): Promise<void> {
     ['event answers', resetEventAnswers],
     ['live location', stopAllLiveShares],
     ['dialogs', resetDialogs],
+    ['intro cards', resetIntro],
     ['incoming call', resetIncomingCall],
+    ['shared from another app', resetIncomingShare],
+    ['shared uploads', forgetSharedUploads],
     ['lives', resetLives],
     ['game table media', leaveMedia],
     ['game tables', resetPlay],
+    ['web game table', resetWebTable],
+    ['web games', resetWebGames],
+    ['character', resetCharacter],
+    ['faces', resetFaces],
+    ['mods', resetMods],
+    ['creations', resetCreations],
+    ['filters made here', resetMadeHere],
+    ['what was asked', forgetAsked],
+    ['gallery lists', forgetGalleryLists],
+    ['picture of the screen', dropShot],
     ['no-contact', resetNoContact],
     ['blocks', resetBlocks],
     ['close friends', resetCloseFriends],
+    ['outbox', resetOutbox],
     ['chats', resetChatStore],
     ['mentions', resetMentionStore],
     ['activity', resetActivity],
+    ['notification choices', resetNotifChoices],
+    ['activity filters', resetActivityFilters],
+    ['activity choices', resetActivityRules],
+    ['connected apps', resetConnections],
+    ['messages from other apps', resetInbox],
+    ['answers to other apps', resetInboxOutbox],
+    ['posts on their way to channels', resetChannelOutbox],
     ['threads', resetThreads],
+    ['thread sync', resetThreadSync],
     ['chat prefs', resetChatPrefsCache],
     ['locks', relockAll],
     ['app-lock', resetAppLock],
     ['filters', resetFilterStore],
     ['groups', resetGroupStore],
+    ['link cards', resetLinkCards],
+    ['post cards', resetPostCards],
     ['stickers', resetStickerStore],
     ['emojis', forgetEmojis],
     ['stories', resetStoryStore],
@@ -91,6 +140,7 @@ export async function resetAllStores(): Promise<void> {
     ['gif search', resetGifProvider],
     ['gif permission', resetGifConsent],
     ['own gifs', resetMyGifs],
+    ['imported chats', resetImports],
     ['e2ee', clearE2EEState],
     ['local history', wipeLocalHistory],
     ['media cache', clearMediaCache],

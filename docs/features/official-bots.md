@@ -32,8 +32,8 @@ What keeps it safe:
 
 It only does what the group's admins grant, and every grant is announced:
 
-- **"Let it moderate members"** lets it mute, remove, ban and delete messages. It never acts on admins or moderators, and the server enforces that.
-- **"Let it read every message"** is needed for the content filters. Without it they never run, and `/mod` says so.
+- **"Allow it to moderate members"** lets it mute, remove, ban and delete messages. It never acts on admins or moderators, and the server enforces that.
+- **"Allow it to read every message"** is needed for the content filters. Without it they never run, and `/mod` says so.
 
 Every action is a notice in the group and an entry in its bot activity, and it can also go to a mod log in another chat. Message contents are never stored.
 

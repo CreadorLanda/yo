@@ -1,0 +1,18 @@
+{
+  "kind": "game",
+  "engine": "three",
+  "title": {
+    "pt": "Mundo 3D vazio",
+    "en": "Empty 3D world"
+  },
+  "about": {
+    "pt": "Uma praia sem nada. O resto é contigo.",
+    "en": "A beach with nothing on it. The rest is up to you."
+  },
+  "order": 0.5,
+  "base": "world",
+  "without": [
+    "src/ilha.world.json",
+    "tests/ilha.test.ts"
+  ]
+}

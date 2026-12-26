@@ -40,6 +40,16 @@ test('when it lands, what the bubble says stays, even if it says nothing', () =>
   expect(landed(sealed, undefined)).toEqual(sealed);
 });
 
+test('a link card does not go from the screen as the message lands', () => {
+  const linkPreview = { url: 'https://example.com/a', title: 'Exemplo', site: 'Example' };
+  const sealed = msg({ id: '9', text: '…' });
+  expect(landed(sealed, msg({ text: linkPreview.url, linkPreview }))).toMatchObject({ id: '9', text: linkPreview.url, linkPreview });
+  // One still being made keeps its place, on the way and once it is there.
+  const waits = waitingBubble(send({ text: encodeTextBody(linkPreview.url, null, null, undefined, undefined, true) }));
+  expect(waits).toEqual({ text: linkPreview.url, linkWait: true });
+  expect(landed(sealed, msg(waits)).linkWait).toBe(true);
+});
+
 test('and a file is from then on the one on the server', () => {
   const it = landed(msg({ id: '9', text: '…' }), msg({ media: { type: 'image', uri: job.uri, gif: true, width: 320 } }), { url: FILE, key, sizeBytes: 9 });
   expect(it.media).toEqual({ type: 'image', uri: `http://server${FILE}`, gif: true, width: 320, key, sizeBytes: 9 });

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useContext, useMemo } from 'react';
 import { useColorScheme as useSystemScheme } from 'react-native';
 
 import type { ThemeIcons } from '@/data/theme-icons';
@@ -16,6 +16,7 @@ import {
   type ThemeLayout,
   type ThemeTokens,
 } from '@/data/theme-store';
+import { WornTheme } from '@/data/worn-theme';
 
 /**
  * App theme hook.
@@ -23,38 +24,41 @@ import {
  *
  * `only` asks for one side of the theme whatever the app is set to: a call or
  * a live is dark in both, and what opens inside it has to match.
+ *
+ * Inside a `WornTheme` it is that theme that answers, and not the one in force.
  */
 export function useTheme(only?: 'light' | 'dark') {
   const system = useSystemScheme() ?? 'light';
   const pref = useSchemePreference();
   const activeId = useActiveThemeId();
   const rev = useThemeStoreRev();
+  const worn = useContext(WornTheme) ?? undefined;
 
   const scheme = only ? only : pref === 'system' ? (system === 'dark' ? 'dark' : 'light') : pref;
 
   const colors = useMemo(
-    () => getResolvedColors(scheme) as ThemeTokens,
+    () => getResolvedColors(scheme, worn) as ThemeTokens,
     // rev invalidates every pack / chrome / personal change
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [scheme, activeId, pref, rev],
+    [scheme, activeId, pref, rev, worn],
   );
 
   const layout = useMemo(
-    () => getResolvedLayout() as ThemeLayout,
+    () => getResolvedLayout(worn) as ThemeLayout,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [activeId, rev],
+    [activeId, rev, worn],
   );
 
   const chat = useMemo(
-    () => getResolvedChat(scheme) as ChatChrome,
+    () => getResolvedChat(scheme, worn) as ChatChrome,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [scheme, activeId, pref, rev],
+    [scheme, activeId, pref, rev, worn],
   );
 
   const icons = useMemo(
-    () => getResolvedIcons() as ThemeIcons,
+    () => getResolvedIcons(worn) as ThemeIcons,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [activeId, rev],
+    [activeId, rev, worn],
   );
 
   const metrics = useMemo(() => layoutMetrics(layout), [layout]);
@@ -78,7 +82,7 @@ export function useTheme(only?: 'light' | 'dark') {
     canvas,
     card,
     isDark: scheme === 'dark',
-    activeThemeId: activeId,
+    activeThemeId: worn?.id ?? activeId,
     schemePreference: pref,
   };
 }

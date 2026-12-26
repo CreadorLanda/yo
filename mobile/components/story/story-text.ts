@@ -101,6 +101,9 @@ export function storyTextFace(font?: StoryTextFont): TextStyle | undefined {
   return font && font !== 'classic' ? FONT_FACES[font] : undefined;
 }
 
+/** Where the words turn to a new line: the same in the composer and the viewer. */
+export const STORY_TEXT_WIDTH = Math.min(320, Dimensions.get('window').width - 2 * Spacing.xl);
+
 export const storyText = StyleSheet.create({
   /**
    * Words centred on the window, from its top. Not absoluteFill: the viewer

@@ -89,9 +89,10 @@ revealing account ownership. Email and destination-phone challenges are
 single-use, expire after ten minutes, and stop after five invalid attempts.
 
 Changing the phone revokes every persisted refresh session and the mobile client
-clears its local session. Access JWTs are stateless and remain valid until their
-configured access TTL (15 minutes by default); a future token-introspection or
-user-session-version check is required for immediate access-token revocation.
+clears its local session. Authenticated HTTP requests and the WebSocket handshake
+look up the live session on every call, so a revoked or logged-out device loses
+access immediately, even while its access JWT has not yet reached the configured
+TTL (15 minutes by default).
 
 In `APP_ENV=dev`, verification codes are returned as `dev_code` for local
 testing. In production email requires the SMTP variables above and phone

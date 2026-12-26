@@ -1,0 +1,132 @@
+name: Web games
+
+on:
+  pull_request:
+    paths:
+      - 'games/**'
+      - 'sdk/games/src/**'
+      - 'sdk/world/src/**'
+      # What the server carries is made here, and it is by its rules that a game is closed.
+      - 'server/internal/modules/webgames/**'
+      # And what creators make is kept and looked at there.
+      - 'server/internal/platform/creations/**'
+      - 'server/internal/platform/packstore/**'
+      - '.github/workflows/games.yml'
+  push:
+    branches: [backend/web-games]
+    paths:
+      - 'games/**'
+      - 'sdk/games/src/**'
+      - 'sdk/world/src/**'
+      # What the server carries is made here, and it is by its rules that a game is closed.
+      - 'server/internal/modules/webgames/**'
+      # And what creators make is kept and looked at there.
+      - 'server/internal/platform/creations/**'
+      - 'server/internal/platform/packstore/**'
+      - '.github/workflows/games.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  # Types, the rules of each game, and whether what the server carries is what is here.
+  unit:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: games
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: bun install --frozen-lockfile
+      # Kalandula stands on it.
+      - run: bun install --frozen-lockfile
+        working-directory: sdk/world
+      - run: bun run types
+      - run: bun run test
+      - run: bun run check
+
+  # In the Chrome of the runner, which draws with the processor. `closed` holds a hostile game to
+  # the rules of the server, and then checks that without them it does get out. `line` plays the
+  # part of the app with each of our games, and `mirror` makes a character. `probe` hears all that a
+  # game under test says.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [closed, line, probe, mirror, old]
+    defaults:
+      run:
+        working-directory: games
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      # `closed` holds a creator's game to the server itself, and `probe` hears one through it.
+      - uses: actions/setup-go@v5
+        if: matrix.test == 'closed' || matrix.test == 'probe'
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - run: bun install --frozen-lockfile
+      # Kalandula and the mirror are made with the kit of worlds, which brings what it needs from there.
+      - run: bun install --frozen-lockfile
+        working-directory: sdk/world
+      - run: bun run ${{ matrix.test }}
+
+  # The same hostile game and our own, in the web view of an Android phone (tests/phone.mjs): Chrome 83,
+  # 101 and 133. Not Android 14, whose web view (113) draws the first page on a layer that the emulator
+  # leaves black, nor the images with the services of Google, which close every app as they start.
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 30, gpu: swiftshader_indirect }
+          - { api: 33, gpu: swiftshader_indirect }
+          - { api: 36, gpu: swangle_indirect }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: bun install --frozen-lockfile
+        working-directory: games
+      - run: bun install --frozen-lockfile
+        working-directory: sdk/world
+      - name: Let the emulator use the processor
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: default
+          arch: x86_64
+          cores: 4
+          ram-size: 4096M
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu ${{ matrix.gpu }} -camera-back none
+          script: node games/tests/phone.mjs -v --shots shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phone-${{ matrix.api }}-${{ matrix.gpu }}
+          path: shots
+          retention-days: 7

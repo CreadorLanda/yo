@@ -34,6 +34,9 @@ type fakeWorld struct {
 	events  []sent
 	pushes  []sent
 	publish map[string]bool
+	// What each one may do in each room, as "room identity", and who was put out of it.
+	roles map[string]livekit.Role
+	out   []string
 }
 
 func (f *fakeWorld) PublishJSON(users []uuid.UUID, typ, _ string, payload any) {
@@ -60,7 +63,8 @@ func (f *fakeWorld) DisplayName(_ context.Context, u uuid.UUID) (string, error) 
 }
 func (f *fakeWorld) Enabled() bool { return true }
 func (f *fakeWorld) URL() string   { return "ws://sfu" }
-func (f *fakeWorld) Sign(id, _, _ string, r livekit.Role) (string, time.Time, error) {
+func (f *fakeWorld) Sign(id, _, room string, r livekit.Role) (string, time.Time, error) {
+	f.role(room, id, r)
 	return fmt.Sprintf("%s:%v", id, r.Publish), time.Now(), nil
 }
 func (f *fakeWorld) SetPublish(_ context.Context, _, id string, on, _ bool) error {
@@ -69,7 +73,24 @@ func (f *fakeWorld) SetPublish(_ context.Context, _, id string, on, _ bool) erro
 	f.publish[id] = on
 	return nil
 }
-func (f *fakeWorld) Remove(context.Context, string, string) error { return nil }
+func (f *fakeWorld) SetRole(_ context.Context, room, id string, r livekit.Role) error {
+	f.role(room, id, r)
+	return nil
+}
+func (f *fakeWorld) Remove(_ context.Context, room, id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.out = append(f.out, room+" "+id)
+	return nil
+}
+func (f *fakeWorld) role(room, id string, r livekit.Role) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.roles == nil {
+		f.roles = map[string]livekit.Role{}
+	}
+	f.roles[room+" "+id] = r
+}
 
 func (f *fakeWorld) got(to uuid.UUID, typ string) bool {
 	f.mu.Lock()
@@ -223,7 +244,7 @@ func TestWhoMaySitDown(t *testing.T) {
 	if !r.Requested || r.Table != nil {
 		t.Fatalf("stranger at an ask table: %+v", r)
 	}
-	if got := e.w.pushed(host, "play.request"); !strings.Contains(got, "quer entrar na tua mesa") {
+	if got := e.w.pushed(host, "play.request"); !strings.Contains(got, "quer entrar na sua mesa") {
 		t.Errorf("host's push: %q", got)
 	}
 	if v := e.view(id, host); len(v.Requests) != 1 || v.Requests[0].UserID != stranger {

@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/audience"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/contacts"
 )
 
@@ -104,14 +105,97 @@ func (r *Repository) CanRead(ctx context.Context, id, userID uuid.UUID) (bool, e
 			  AND (m.expires_at IS NULL OR m.expires_at > NOW())
 			  AND (
 			    m.owner_id = $2
-			    -- The cover of a live that is still running. The id reaches a person
-			    -- only in a live's preview or join answer, which have already
-			    -- checked they may watch; a ban closes it, and so does the end.
+			    -- The cover of a live that is still running. Knowing the UUID is
+			    -- not permission: the same mayWatch rules as joining apply, and
+			    -- the cover closes when the live ends.
 			    OR EXISTS (
 			      SELECT 1 FROM lives lv
 			      WHERE lv.cover_media_id = m.id AND lv.ended_at IS NULL
-			        AND NOT EXISTS (SELECT 1 FROM live_bans lb WHERE lb.live_id = lv.id AND lb.user_id = $2)
+			        AND (
+			          lv.host_id = $2
+			          OR EXISTS (
+			            SELECT 1 FROM live_members lm
+			            WHERE lm.live_id = lv.id AND lm.user_id = $2 AND lm.cohost
+			          )
+			          OR (
+			            NOT EXISTS (SELECT 1 FROM live_bans lb WHERE lb.live_id = lv.id AND lb.user_id = $2)
+			            AND (
+			              EXISTS (
+			                SELECT 1 FROM live_members lm
+			                WHERE lm.live_id = lv.id AND lm.user_id = $2
+			                  AND (lm.moderator OR lm.allowed OR lm.stage IS NOT NULL)
+			              )
+			              OR (
+			                lv.chat_id IS NOT NULL AND EXISTS (
+			                  SELECT 1 FROM chat_participants cp
+			                  WHERE cp.chat_id = lv.chat_id AND cp.user_id = $2
+			                    AND cp.role IN ('admin', 'moderator')
+			                )
+			              )
+			              OR (
+			                lv.channel_id IS NOT NULL AND EXISTS (
+			                  SELECT 1 FROM channels ch
+			                  WHERE ch.id = lv.channel_id
+			                    AND (
+			                      ch.owner_id = $2
+			                      OR EXISTS (
+			                        SELECT 1 FROM channel_members cm
+			                        WHERE cm.channel_id = ch.id AND cm.user_id = $2
+			                          AND cm.role IN ('owner', 'admin')
+			                      )
+			                    )
+			                )
+			              )
+			              OR lv.audience = 'public'
+			              OR (
+			                lv.audience = 'contacts' AND EXISTS (
+			                  SELECT 1
+			                  FROM chats dc
+			                  JOIN chat_participants viewer_cp
+			                    ON viewer_cp.chat_id = dc.id AND viewer_cp.user_id = $2
+			                  JOIN chat_participants host_cp
+			                    ON host_cp.chat_id = dc.id AND host_cp.user_id <> $2
+			                  WHERE dc.type = 'direct' AND dc.status = 'active'
+			                    AND (
+			                      host_cp.user_id = lv.host_id
+			                      OR EXISTS (
+			                        SELECT 1 FROM live_members hm
+			                        WHERE hm.live_id = lv.id AND hm.user_id = host_cp.user_id AND hm.cohost
+			                      )
+			                    )
+			                )
+			              )
+			              OR (
+			                lv.audience = 'place' AND (
+			                  (
+			                    lv.chat_id IS NOT NULL AND EXISTS (
+			                      SELECT 1 FROM chat_participants cp
+			                      WHERE cp.chat_id = lv.chat_id AND cp.user_id = $2
+			                    )
+			                  )
+			                  OR (
+			                    lv.channel_id IS NOT NULL AND EXISTS (
+			                      SELECT 1 FROM channels ch
+			                      WHERE ch.id = lv.channel_id
+			                        AND (
+			                          ch.visibility = 'public'
+			                          OR ch.owner_id = $2
+			                          OR EXISTS (
+			                            SELECT 1 FROM channel_members cm
+			                            WHERE cm.channel_id = ch.id AND cm.user_id = $2
+			                          )
+			                        )
+			                    )
+			                  )
+			                )
+			              )
+			            )
+			          )
+			        )
 			    )
+			    -- The picture that a creator goes by, which is on everything they
+			    -- made (#753). It is chosen for that, and is not the one of the account.
+			    OR EXISTS (SELECT 1 FROM creators cr WHERE cr.avatar_id = m.id AND cr.closed_at IS NULL)
 			    OR EXISTS (
 			      SELECT 1
 			      FROM chat_media_access a
@@ -121,18 +205,20 @@ func (r *Repository) CanRead(ctx context.Context, id, userID uuid.UUID) (bool, e
 			        AND msg.deleted_at IS NULL
 			        AND (msg.expires_at IS NULL OR msg.expires_at > NOW())
 			        AND (cp.history_from IS NULL OR msg.created_at >= cp.history_from)
-			        -- A limited-view message (view once, #498): once this person
-			        -- has used every view, the file is closed to them. Not at the
-			        -- instant of the last open, because the app opens the message
-			        -- and then fetches the file to play it; the window lets that
-			        -- fetch (and a slow download that began in it) finish.
+			        -- A limited-view message (view once, #498): the file stays
+			        -- closed until this person has opened it. After the last
+			        -- allowed open it stays readable for two minutes, because
+			        -- the app opens the message and then fetches the file; a
+			        -- download that never recorded an open is refused.
 			        AND (
 			          msg.view_limit IS NULL
-			          OR NOT EXISTS (
+			          OR EXISTS (
 			            SELECT 1 FROM message_views mv
 			            WHERE mv.message_id = msg.id AND mv.user_id = $2
-			              AND mv.views >= msg.view_limit
-			              AND mv.last_at < NOW() - interval '2 minutes'
+			              AND (
+			                mv.views < msg.view_limit
+			                OR mv.last_at >= NOW() - interval '2 minutes'
+			              )
 			          )
 			        )
 			    )
@@ -282,37 +368,10 @@ func (r *Repository) CanRead(ctx context.Context, id, userID uuid.UUID) (bool, e
 			        )
 			    )
 			    OR EXISTS (
-			      -- Profile posts and reels. The same audience rule as the
-			      -- posts module's own queries: the two must agree, or a post
-			      -- shows up whose pictures will not load (or the reverse).
+			      -- Profile posts and reels, for whoever may see the post.
 			      SELECT 1 FROM post_media pm
 			      JOIN posts p ON p.id = pm.post_id
-			      WHERE pm.media_id = m.id
-			        AND (
-			          p.author_id = $2
-			          OR (
-			            NOT EXISTS (
-			              SELECT 1 FROM blocks b
-			              WHERE (b.blocker_id = $2 AND b.blocked_id = p.author_id)
-			                 OR (b.blocker_id = p.author_id AND b.blocked_id = $2)
-			            )
-			            AND (
-			              p.visibility = 'public'
-			              OR (
-			                p.visibility = 'contacts'
-			                AND EXISTS (
-			                  SELECT 1
-			                  FROM chats c
-			                  JOIN chat_participants author_cp
-			                    ON author_cp.chat_id = c.id AND author_cp.user_id = p.author_id
-			                  JOIN chat_participants viewer_cp
-			                    ON viewer_cp.chat_id = c.id AND viewer_cp.user_id = $2
-			                  WHERE c.type = 'direct' AND c.status = 'active'
-			                )
-			              )
-			            )
-			          )
-			        )
+			      WHERE pm.media_id = m.id AND /*POST*/
 			    )
 			    OR EXISTS (
 			      SELECT 1 FROM channels c
@@ -325,26 +384,48 @@ func (r *Repository) CanRead(ctx context.Context, id, userID uuid.UUID) (bool, e
 			        OR split_part(regexp_replace(c.cover_url, '^https?://[^/]+', ''), '?', 1)
 			          IN ('/api/media/' || $1::text, '/api/media/' || $1::text || '/file')
 			        OR EXISTS (
+			          -- A post's picture, or the one on its link card.
 			          SELECT 1 FROM channel_posts p
 			          WHERE p.channel_id = c.id
-			            AND split_part(regexp_replace(p.media_url, '^https?://[^/]+', ''), '?', 1)
+			            AND (
+			              split_part(regexp_replace(p.media_url, '^https?://[^/]+', ''), '?', 1)
 			                IN ('/api/media/' || $1::text, '/api/media/' || $1::text || '/file')
+			              OR p.link_preview->>'image'
+			                IN ('/api/media/' || $1::text, '/api/media/' || $1::text || '/file')
+			            )
 			        )
 			      )
 			    )
 			    OR EXISTS (
-			      -- A group's photo: for its members, and while the group has a
-			      -- live invite link for whoever holds one, whose card (#581)
-			      -- and invite screen already show the name and member count.
+			      -- A group's photo: for its members, and for someone who has
+			      -- proved they hold a live invite. An active invite alone is
+			      -- not enough: a stranger who never saw the code must not
+			      -- read the picture. $3 is the invite code on this request,
+			      -- or empty; previewing GET /group-invites/:code records a
+			      -- grant so the app can still fetch the file by id.
 			      SELECT 1 FROM chats c
 			      WHERE c.type = 'group'
 			        AND split_part(regexp_replace(c.avatar_url, '^https?://[^/]+', ''), '?', 1)
 			            IN ('/api/media/' || $1::text, '/api/media/' || $1::text || '/file')
 			        AND (
 			          EXISTS (SELECT 1 FROM chat_participants cp WHERE cp.chat_id = c.id AND cp.user_id = $2)
+			          OR (
+			            $3 <> '' AND EXISTS (
+			              SELECT 1 FROM group_invites gi
+			              JOIN chat_participants maker
+			                ON maker.chat_id = gi.chat_id AND maker.user_id = gi.created_by AND maker.role = 'admin'
+			              WHERE gi.chat_id = c.id AND gi.code = $3
+			                AND gi.revoked_at IS NULL
+			                AND (gi.expires_at IS NULL OR gi.expires_at > NOW())
+			            )
+			          )
 			          OR EXISTS (
-			            SELECT 1 FROM group_invites gi
-			            WHERE gi.chat_id = c.id AND gi.revoked_at IS NULL
+			            SELECT 1 FROM group_invite_avatar_grants g
+			            JOIN group_invites gi ON gi.code = g.invite_code AND gi.chat_id = g.chat_id
+			            JOIN chat_participants maker
+			              ON maker.chat_id = gi.chat_id AND maker.user_id = gi.created_by AND maker.role = 'admin'
+			            WHERE g.chat_id = c.id AND g.user_id = $2
+			              AND gi.revoked_at IS NULL
 			              AND (gi.expires_at IS NULL OR gi.expires_at > NOW())
 			          )
 			        )
@@ -365,8 +446,11 @@ func (r *Repository) CanRead(ctx context.Context, id, userID uuid.UUID) (bool, e
 	`
 	// The photo rule is shared with every screen that returns an avatar (#626).
 	q = strings.Replace(q, "/*PHOTO*/", contacts.CanSeePhoto("u", "$2"), 1)
+	// And who sees a post is the posts module's own rule: were the two to
+	// differ, a post would show up whose pictures do not load, or the reverse.
+	q = strings.Replace(q, "/*POST*/", audience.Post("p", "$2"), 1)
 	var allowed bool
-	err := r.db.QueryRow(ctx, q, id, userID).Scan(&allowed)
+	err := r.db.QueryRow(ctx, q, id, userID, inviteFrom(ctx)).Scan(&allowed)
 	return allowed, err
 }
 

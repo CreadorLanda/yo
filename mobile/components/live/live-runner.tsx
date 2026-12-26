@@ -11,6 +11,7 @@ import { ConnectionState, DisconnectReason, RemoteParticipant, Room, Track } fro
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useCameraPermission, useMicrophonePermission } from 'react-native-vision-camera';
 
+import { TrackLens } from '@/components/lens/track-lens';
 import { MiniLive } from '@/components/live/mini-live';
 import { closeLive, patchLive, type ActiveLive } from '@/data/active-live';
 import { ApiError } from '@/data/api/client';
@@ -250,6 +251,7 @@ function Connected({
       onError={retry}
     >
       <LiveWatcher live={live} grant={grant} ask={ask} onWanted={setWanted} />
+      <TrackLens />
       {live.onScreen ? null : <MiniLive live={live} grant={grant} />}
     </LiveKitRoom>
   );

@@ -165,7 +165,7 @@ the defaults moved, the knobs did not.
 
 Chat bubbles default to a radius of 18, 12×8 padding, a 16/21 text size and a
 faint shadow on the incoming side only (`bubbleShadowStrength: 0.2`). How a
-thread is put together is in [2.2.1](#221-messages). The conversation list reads `listAvatarSize` (default 52), which it used to
+thread is put together is in [2.2.1](#221-messages). The conversation list reads `listAvatarSize` (default 56), which it used to
 ignore.
 
 #### 2.2.1 Messages
@@ -360,11 +360,13 @@ at display sizes.
 
 | Style | Size / Line | Weight | Tracking | Usage |
 |---|---|---|---|---|
+| `title` | 34 / 41 | 800 | -0.9 | The name of a tab, at the top of it |
 | `display` | 30 / 36 | 700 | -0.6 | Onboarding hero |
 | `h1` | 26 / 32 | 700 | -0.5 | Step titles, large screen titles |
 | `h2` | 21 / 26 | 700 | -0.3 | Wordmark, profile name |
 | `h3` | 17 / 22 | 600 | -0.2 | Screen header titles, sheet titles |
 | `body` | 16 / 22 | 400 | 0 | Default body, row labels |
+| `name` | 17 / 22 | 700 | -0.2 | Who a row is about |
 | `bodyStrong` | 16 / 22 | 600 | 0 | Conversation name, buttons |
 | `callout` | 15 / 20 | 400 | 0 | Message preview, row values |
 | `caption` | 13 / 18 | 400 | 0 | Helper text, hints |
@@ -388,8 +390,8 @@ bolding the name and preview further.
 | `hitTarget` | 44 | Minimum touch target, header icon buttons on the home screen |
 | `iconButton` | 40 | Back buttons and header actions elsewhere |
 | `control` | 52 | Primary buttons, single-line fields, settings rows |
-| `listAvatar` | 52 | Conversation and contact rows (fallback for `listAvatarSize`) |
-| `headerAvatar` | 36 | Avatar in a header |
+| `listAvatar` | 56 | Conversation and contact rows (fallback for `listAvatarSize`) |
+| `headerAvatar` | 44 | Avatar in a header |
 | `tabBar` | 64 | Bottom bar, excluding the home-indicator inset |
 
 `Shadows` has two steps, both neutral black: `sm` for small floating
@@ -558,6 +560,42 @@ In a game, nobody waits for the network to see their own move. `foresee` (`data/
 
 `__tests__/sheets-everywhere.test.ts` keeps every sheet to these rules.
 
+## 5.8 The gallery, tests, developer mode and the review
+
+These pages take their colours from `useTable()` ([`table-theme.ts`](../../mobile/components/play/table-theme.ts)) and not from `useTheme()`: the same theme, with each pair already far enough apart to be read, whatever theme somebody made.
+
+**The thread is the one sign of the platform.** It is the gold line of the web games, and it always means the same: a light runs along it while something is on its way, a knot is tied where something is done, it is slack where there is nothing yet, and it breaks where something failed. There is no other spinner, tick or illustration on these pages.
+
+| To say | Use |
+|---|---|
+| A place with nothing in it, that failed, or that is coming | `ThreadNote` with `empty`, `broken` or `waiting`, and `AskedNote` for an answer of the server |
+| How much of something came | `ProgressThread` |
+| How far a version has got | `VersionWay`: a knot for each step, and a break where it was refused |
+| Who invites whom | `HeldOut`: held out until there is a yes, and tied with it |
+
+- **A creation shows itself.** `Scene` draws a game by its cover, a theme as a chat that wears it (`Wear`), a filter on a picture and a mod by what it puts in a chat, always in the shape of `scene-shape.ts`, so that no list moves when a picture arrives. A page grows out of its tile (`partFrame`) and goes back into the tile of whichever is on the glass.
+- **`Wear`** dresses what is inside in a theme that is not in force: `useTheme()` answers with that one.
+- **One edge.** `useEdge()` is where the content of the gallery begins, on any width. Pages of words and rows are a `PlainScreen`: one column of 640, with what there is to do pinned under it.
+- **What nobody of the team looked at says so**, wherever it is seen, with `TestMark`.
+- **`Movable`** is for something small over any page that goes where the finger puts it, as the tools of whoever makes something and the way back from a theme on trial.
+- Lines of code, codes and addresses are in `Code`.
+
+---
+
+## 5.8 Introduction cards
+
+`IntroHues` and `IntroPictures` in `constants/theme.ts`, drawn by [`components/intro/`](../../mobile/components/intro). The welcome and what is new are one sheet whose cards go by with the finger. A card has a colour of its own, the same in every theme, like a badge: `from` is the ground of its button and `ink` the words on it (4.5:1 or more, kept by `__tests__/intro-cards.test.ts`), and `from` → `to` colour its drawing and the wash at the top of the sheet.
+
+A scene is a few things laid out on a stage of 320 by 216, back to front. Each says how `near` it is, and what is nearer moves more with the finger and floats more. Everything stands still when the phone asks for reduced motion.
+
+To announce something new:
+
+1. Put a card at the top of `NEWS` in `data/intro-cards.ts`, with an id never used before.
+2. Write `intro.news.<id>.title`, `.body` and, if it leads somewhere, `.go`, in both languages.
+3. Draw `news.<id>` in `components/intro/scenes.tsx`, with the pieces in `drawings.ts` or the app's own.
+
+Only announce what every server has turned on: a card about something that is not there is worse than none.
+
 ---
 
 ## 6. Component recipes
@@ -615,6 +653,15 @@ minHeight: 76, paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md,
 `body`, value in `callout`, chevron in `textMuted`. Dividers are hairlines
 inset to the label so the icons read as one column; groups are hairline-
 bordered `Radii.lg` cards under an uppercase `micro` header.
+
+### Phone number
+
+Every place that asks for a phone number uses `<PhoneField>`
+(`components/ui/phone-field.tsx`), never a field of its own. The country is
+chosen in `CountrySheet`, by name or by code, and the value is a `PhoneEntry`:
+the country's two letters and what was typed. `toE164` (`data/phone-number.ts`)
+turns it into what the server takes, or null while it is not a number. A zero
+typed at the start is kept, because accounts are found by the exact number.
 
 ### Dialog
 

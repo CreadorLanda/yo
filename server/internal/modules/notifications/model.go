@@ -33,6 +33,37 @@ type Prefs struct {
 	Stories  bool      `json:"stories"`
 	// Lives is being told when a contact, a group or a followed channel goes live.
 	Lives bool `json:"lives"`
+	// Channels is new posts and answers in channels, Games is being invited to
+	// a table or asked to play.
+	Channels bool `json:"channels"`
+	Games    bool `json:"games"`
+	// Only narrows a category to some people, groups, channels or games. A
+	// category that is not here notifies of everybody.
+	Only map[string][]Source `json:"only,omitempty"`
+}
+
+// category is the switch of a category, or nil for one that has none.
+func (p *Prefs) category(name string) *bool {
+	switch name {
+	case "messages":
+		return &p.Messages
+	// Events happen in groups, under the same switch. They are a category of
+	// their own because a push in "groups" is a message, with a reply box.
+	case "groups", "events":
+		return &p.Groups
+	case "calls":
+		return &p.Calls
+	case "stories":
+		return &p.Stories
+	case "lives":
+		return &p.Lives
+	case "channels":
+		return &p.Channels
+	case "games":
+		return &p.Games
+	default:
+		return nil
+	}
 }
 
 type RegisterDeviceRequest struct {
@@ -57,6 +88,8 @@ type PatchPrefsRequest struct {
 	Calls    *bool `json:"calls"`
 	Stories  *bool `json:"stories"`
 	Lives    *bool `json:"lives"`
+	Channels *bool `json:"channels"`
+	Games    *bool `json:"games"`
 }
 
 // PushJob is enqueued on Redis for a future worker (FCM/APNs).
@@ -65,7 +98,7 @@ type PushJob struct {
 	Title    string            `json:"title"`
 	Body     string            `json:"body"`
 	Data     map[string]string `json:"data,omitempty"`
-	Category string            `json:"category"` // messages | groups | events | calls | stories | lives
+	Category string            `json:"category"` // messages | groups | events | calls | stories | lives | channels | games | security
 	// NativeOnly keeps the job off the Expo route: it goes to devices that hold
 	// a native FCM token (Android) and to nobody else. Used for a ringing call
 	// to a person who is online, where the app already rings by itself on iOS.
@@ -73,4 +106,9 @@ type PushJob struct {
 	// VoipOnly sends nothing but the VoIP push that tells a ringing iPhone the
 	// call is over (#402). Everything else is skipped.
 	VoipOnly bool `json:"voip_only,omitempty"`
+	// Tokens limits a retry to the devices that missed the push, so the ones
+	// that got it do not get it twice. Empty means every device.
+	Tokens []string `json:"tokens,omitempty"`
+	// Attempt counts the retries so far.
+	Attempt int `json:"attempt,omitempty"`
 }

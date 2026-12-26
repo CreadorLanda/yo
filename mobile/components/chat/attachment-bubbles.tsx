@@ -11,6 +11,8 @@ import { contactCardRoute } from '@/data/contact-card';
 import { BowlingCard } from '@/components/game/bowling/bowling-card';
 import { ChatGameCard } from '@/components/play/chat-game-card';
 import { StickerSoundButton } from '@/components/chat/sticker-sound-button';
+import { WebGameCard } from '@/components/web-games/card';
+import { AskBubble } from '@/components/whatsapp/ask-bubble';
 import { STICKER_BUBBLE_SIZE } from '@/data/message-map';
 import type { MessageAttachment } from '@/data/mock';
 import { isVideoWink } from '@/data/custom-wink';
@@ -19,6 +21,7 @@ import { BOWLING_ID } from '@/data/bowling/match';
 import { GAME_ID, LEGACY_GAME_ID } from '@/data/game';
 import type { GameId } from '@/data/api/play';
 import { readGameId } from '@/data/play-model';
+import { webPlayOf } from '@/data/web-games/model';
 import * as Sharing from 'expo-sharing';
 
 import { LocationMap } from '@/components/chat/location-map';
@@ -50,8 +53,11 @@ export function AttachmentBubble({
   onVote,
   onPlay,
   onTable,
+  onAnswerImport,
   onLongPress,
   messageId,
+  row,
+  senderName,
   onStopLive,
   chatId,
 }: {
@@ -61,6 +67,10 @@ export function AttachmentBubble({
   mine: boolean;
   /** The message this body belongs to, so a live share can tell if it is the running one. */
   messageId?: string;
+  /** What the list knows the message by, which stays when it is sent. */
+  row?: string;
+  /** Who sent it, in a group. */
+  senderName?: string;
   /** Stops the live share this person is running in this chat. */
   onStopLive?: () => void;
   onVote?: (optionId: string) => void;
@@ -68,6 +78,8 @@ export function AttachmentBubble({
   onPlay?: () => void;
   /** Someone sat at a table from a game's card. */
   onTable?: (game: GameId, opened: boolean) => void;
+  /** Whether an imported conversation is ours too. */
+  onAnswerImport?: (ours: boolean) => void;
   /** Forwarded so a child Pressable does not swallow the bubble's menu. */
   onLongPress?: () => void;
 }) {
@@ -108,6 +120,7 @@ export function AttachmentBubble({
         {attachment.audioUri ? <StickerSoundButton uri={attachment.audioUri} /> : null}
         <CachedImage
           url={attachment.uri}
+          mediaKey={attachment.key}
           style={[styles.sticker, { width: w, height: h }]}
           contentFit="contain"
           mime="image/webp"
@@ -261,6 +274,13 @@ export function AttachmentBubble({
   // A nudge is drawn as a row of its own (NudgeRow), never inside a bubble.
   if (attachment.kind === 'nudge') return null;
 
+  // "Is this conversation yours?" (#771)
+  if (attachment.kind === 'import_request') {
+    return (
+      <AskBubble attachment={attachment} chatId={chatId} mine={mine} senderName={senderName} ink={ink} onAnswer={onAnswerImport} onLongPress={onLongPress} />
+    );
+  }
+
   // A wink (#126): what it was, and the way to see it again. It played once
   // when it arrived; after that it is a card that remembers it.
   // A wink someone made (#680): what kind of file it is, its name, and the
@@ -306,6 +326,8 @@ export function AttachmentBubble({
 
   const tableGame = attachment.kind === 'game' ? readGameId(attachment.game) : null;
   if (tableGame) return <ChatGameCard chatId={chatId} game={tableGame} tell={onTable} onLongPress={onLongPress} />;
+  const webPlay = webPlayOf(attachment);
+  if (webPlay) return <WebGameCard chatId={chatId} play={webPlay} row={row ?? messageId ?? ''} mine={mine} from={senderName} onLongPress={onLongPress} />;
   if (attachment.kind === 'game' && attachment.game === BOWLING_ID) {
     return <BowlingCard chatId={chatId} gameId={attachment.match?.gameId} onPress={onPlay} onLongPress={onLongPress} />;
   }
@@ -598,11 +620,14 @@ function DocumentRow({
   const state = useCacheState(id ?? undefined);
 
   const open = async () => {
-    if (!id) return;
+    // One that never left this phone is opened where it is.
+    const here = attachment.url?.startsWith('file:') ? attachment.url : null;
+    if (!id && !here) return;
     const uri =
-      state.status === 'ready'
+      here ??
+      (state.status === 'ready'
         ? state.uri
-        : await ensureLocal(id, { key: attachment.key, mime: attachment.mime });
+        : await ensureLocal(id!, { key: attachment.key, mime: attachment.mime }));
     if (!uri) return;
     try {
       if (await Sharing.isAvailableAsync()) {

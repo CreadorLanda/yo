@@ -3,10 +3,12 @@ import { memo } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { OneByOne } from '@/components/chat/menu-motion';
+import { ModTiles } from '@/components/mods/mod-tiles';
 import { GameMark } from '@/components/play/game-art';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import type { GameId } from '@/data/api/play';
+import type { Offering } from '@/data/mods/crew';
 import { gameNameKey } from '@/data/play-model';
 import { useOffered } from '@/data/play-offered';
 import { useTheme } from '@/hooks/use-theme';
@@ -31,6 +33,7 @@ export const AttachPanel = memo(function AttachPanel({
   onPick,
   onGame,
   events = false,
+  mods,
 }: {
   shown: boolean;
   /** How much of it, at the end, is under the edge of the screen. */
@@ -40,6 +43,8 @@ export const AttachPanel = memo(function AttachPanel({
   onGame?: (game: GameId) => void;
   /** In a group, which can have events. */
   events?: boolean;
+  /** The ones of this phone. What each puts here is a tile. */
+  mods?: readonly Offering[];
 }) {
   const { colors } = useTheme();
   const offered = useOffered();
@@ -70,6 +75,8 @@ export const AttachPanel = memo(function AttachPanel({
           </OneByOne>
         ))}
       </View>
+      {/* Somebody put them here, so they come before what was here already. */}
+      {mods?.length ? <ModTiles mods={mods} from={ATTACH_ITEMS.length} shown={shown} /> : null}
       {onGame ? (
         <>
           <Text style={[styles.title, { color: colors.textSecondary }]}>{t('play.in_chat')}</Text>

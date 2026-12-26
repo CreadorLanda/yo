@@ -1,0 +1,99 @@
+---
+description: 'Um jogo de Unity no Zwo: o pacote, a janela com um só botão, quem joga, salas, tabelas, e o que uma exportação para a web precisa.'
+title: Unity
+---
+
+# Unity
+
+Para o Unity 2021.3 e mais novos, com o módulo **Web** (WebGL), que o Unity Hub junta em *Installs, Add modules*. O Zwo inteiro é uma classe, `ZwoGames`, e funciona com Play no editor.
+
+:::note
+O pacote compila contra as bibliotecas do próprio Unity, o código dele corre em testes, e a página dele corre num Chrome a sério. Ainda não foi experimentado dentro de um editor do Unity. Se lá alguma coisa não for como aqui está, [diz-nos](https://github.com/CreadorLanda/yo/issues).
+:::
+
+<Tabs>
+<TabItem value="new" label="De um jogo acabado">
+
+```sh
+npx zwo new unity
+```
+
+Um jogo de piões, para um ou para oito. Junta a pasta no Unity Hub, abre-a, e carrega em Play. Depois abre **Window, Zwo** e carrega em **Run in Zwo Studio**.
+
+</TabItem>
+<TabItem value="mine" label="Num jogo teu">
+
+1. Em **Window, Package Manager, +, Add package from git URL**, cola:
+
+   ```text
+   https://github.com/CreadorLanda/yo.git?path=/sdk/unity
+   ```
+
+2. Abre **Window, Zwo** e carrega em **Get this project ready**. Prepara a exportação para a web, e faz uma pasta `zwo/` ao lado de `Assets/` com o que o teu jogo é, o ícone e a capa.
+3. Carrega em **Run in Zwo Studio**.
+
+</TabItem>
+</Tabs>
+
+A primeira exportação para a web demora vários minutos. As seguintes são muito mais rápidas.
+
+## A pessoa
+
+```csharp
+using Zwo;
+
+ZwoGames.Player(me => Debug.Log(me.Name));        // com uma função que ouve a resposta
+var me = await ZwoGames.PlayerAsync();             // ou à espera dela
+```
+
+Tudo o que demora um instante tem as duas maneiras. `ZwoGames.Theme` tem as cores da pessoa: `Main`, `OnMain`, `Pop`, `Ground`, `Card`, `Ink`, `Dim`. Num canvas, põe um objeto vazio com o componente **Zwo, Safe Area**, e os teus botões dentro dele.
+
+## Guardar, partilhar, tabelas
+
+```csharp
+var nivel = ZwoGames.Storage.Get("nivel", 1);
+ZwoGames.Storage.Set("nivel", nivel + 1);
+
+ZwoGames.SubmitScore(1200);
+await ZwoGames.ShareAsync("Corrida", "31,4 s", new { segundos = 31.4 });   // a pessoa vê primeiro o cartão
+float segundos = ZwoGames.Start.Data["segundos"];                        // o que o cartão de um amigo trouxe
+```
+
+`PlayerPrefs` e ficheiros desaparecem quando o jogo fecha. O que tem de ficar vai em `ZwoGames.Storage`. Marca as tuas classes com `[System.Serializable]`.
+
+## Com amigos
+
+```csharp
+async void Start()
+{
+    var room = await ZwoGames.JoinRoomAsync();     // null quando a pessoa disse que não
+    if (room == null) return;
+    room.OnMessage += (from, data) => Debug.Log(from.Name);
+}
+
+void Update()
+{
+    if (ZwoGames.Room == null) return;
+    ZwoGames.Room.Me.Set("at", transform.position);
+    foreach (var player in ZwoGames.Room.Players)
+        if (!player.IsMe) CorpoDe(player).position = player.Smooth("at", Vector3.zero);
+}
+```
+
+É [a mesma sala](together.mdx) do JavaScript: `Set` para o que fica, `Send` para o que acontece uma vez, `IsHost`, `Seconds`, `Random` e `Turns`. No editor estás lá sozinho. O Studio tem até oito telemóveis.
+
+## Onde corre
+
+**iOS 16**, ou **Android System WebView 97**, que a Play Store atualiza sozinha. Em qualquer coisa mais velha, a pessoa lê o que tem de atualizar.
+
+Compressão, threads e cache de dados ficam desligadas: uma página fechada não tem nenhuma delas, e o servidor guarda uma cópia comprimida. **Get this project ready** trata de tudo.
+
+## Enviar
+
+```sh
+unity -batchmode -quit -projectPath . -executeMethod Zwo.Editor.ZwoBuild.FromTerminal
+npx zwo check
+npx zwo submit
+```
+
+**A seguir:** [pô-lo a correr num telemóvel barato](performance.mdx).

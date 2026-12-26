@@ -6,6 +6,7 @@ import {
   clipToCanvas,
   coverScale,
   fillSpot,
+  fitSpot,
   gridCells,
   isPlain,
   layoutDurationMs,
@@ -17,6 +18,7 @@ import {
   singleLayout,
   storyCanvas,
   templatesFor,
+  withBackdrop,
   type LayoutItem,
 } from '@/data/story-layout';
 
@@ -53,6 +55,30 @@ describe('one item', () => {
     expect(p.w).toBeCloseTo(1080);
     expect(p.h).toBeCloseTo(607.5);
     expect([p.cx, p.cy, p.radius]).toEqual([540, 1170, 0]);
+  });
+
+  test('whole always looks different from filling the screen, also for a photo of its very shape', () => {
+    for (const it of [item('shot', 1080, 2340), item('near', 1080, 2200), item('wide', 1920, 1080)]) {
+      const layout = singleLayout(it, canvas, true);
+      expect(isPlain(layout, [it], canvas)).toBe(false);
+      const [p] = resolveLayout(layout, [it], canvas);
+      expect(p.w < canvas.width - 40 || p.h < canvas.height - 40).toBe(true);
+      // Kept when a finger lets go of it, not pulled back to the edges.
+      expect(settleSpot(layout.spots[it.key], it, canvas, 1)).toEqual(fitSpot(it, canvas));
+    }
+  });
+
+  test('a background picked behind a photo that hides it brings the photo in', () => {
+    const it = item('a', 1080, 2340);
+    const full = singleLayout(it, canvas, false);
+    const pink = withBackdrop(full, [it], canvas, '#FF6FB5');
+    expect(pink.backdrop).toBe('#FF6FB5');
+    expect(isPlain(pink, [it], canvas)).toBe(false);
+    // Already in view: only the colour changes.
+    expect(withBackdrop(pink, [it], canvas, 'blur').spots).toEqual(pink.spots);
+    const two = many(2);
+    const grid = relayout(full, 1, two, canvas);
+    expect(withBackdrop(grid, two, canvas, '#000000')).toEqual({ ...grid, backdrop: '#000000' });
   });
 
   test('a pinch that ends near full or whole lands exactly there', () => {

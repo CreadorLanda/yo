@@ -1,0 +1,56 @@
+---
+description: 'Up to 100 people try your version before the others, at once and with no review. What they see, what you see, and how to ask them well.'
+title: Try it with real people
+---
+
+# Try it with real people
+
+Up to 100 people can have your creation before everybody else. There is no review: it gets to them at once, and lasts 90 days.
+
+```sh
+npx zwo beta --notes "Is the second hill too hard?"
+```
+
+`--notes` is what they read before opening it. One question gets more answers than "tell me what you think".
+
+## Inviting
+
+```sh
+npx zwo testers add yara
+npx zwo testers link --uses 20 --days 7
+npx zwo testers
+```
+
+By their name in Zwo, or with a link to send in a chat. On the phone it is the same, in **Settings, Make for Zwo**, on the page of your creation.
+
+Whoever gets the invitation sees what it is, who made it, and what you will see: **their name, the version they have, how it runs and what breaks**. Nothing before they say yes. They can leave whenever they want.
+
+Send it to people of three kinds: somebody who plays a lot, somebody who never plays, and somebody with a cheap phone.
+
+## A group of them, together
+
+A game with friends is tried with friends: your testers can open a table and play with each other, in a chat where they are. Two versions do not play together, so all of them need the last one.
+
+Your own phone, connected to the Studio, has a table with you alone. To play with somebody, send it to the test.
+
+## What comes back
+
+```sh
+npx zwo errors
+npx zwo feedback --open
+```
+
+- **Errors**: what broke, how many times, on which phones, with the line of your own code.
+- **How it runs**: frames a second and how long until the first picture, for each phone.
+- **Comments**: what they wrote you, with a picture of their screen if they chose to send one.
+
+## How to watch somebody play
+
+You learn more in five minutes beside one person than in a week of comments.
+
+1. Give them the phone, and say nothing. Not even how to begin.
+2. Write down where they stop, and what they touch that does nothing.
+3. In the end ask one question: "What did you want to do there?"
+4. Change one thing. Give it to somebody else.
+
+**Next:** [send it to the gallery](publishing.mdx).

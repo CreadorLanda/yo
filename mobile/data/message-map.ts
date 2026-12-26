@@ -15,6 +15,7 @@ import { decodeBotBody, isInteractiveBody } from '@/data/bot-message';
 import { gifMedia } from '@/data/gif/link';
 import { decodeTextBody } from '@/data/link-preview';
 import { isMachineText } from '@/data/message-preview';
+import { parseAsk } from '@/data/whatsapp/ask';
 import { isUnopenedBody, PENDING_TEXT } from '@/data/message-sync';
 import { parseFunPayload } from '@/data/msn-fun';
 import { t } from '@/i18n';
@@ -227,6 +228,20 @@ export function mapApiMessage(m: MessageDTO, meId?: string | null): Message {
     if (fun) return { ...base, text: '', attachment: fun };
   }
 
+  // Whether an imported conversation is ours (#771): the question is sealed,
+  // the answers come beside it.
+  if (mt === 'import_request') {
+    const ask = parseAsk(m.content);
+    const a = m.import_answers;
+    if (ask) {
+      return {
+        ...base,
+        text: '',
+        attachment: { kind: 'import_request', ask, ...(a ? { answers: { ours: a.ours, notOurs: a.not_ours, mine: a.mine } } : {}) },
+      };
+    }
+  }
+
   // Rich attachments round-trip as JSON in the body.
   if (mt === 'location' || mt === 'contact' || mt === 'poll' || mt === 'event' || mt === 'game') {
     try {
@@ -301,14 +316,16 @@ export function mapApiMessage(m: MessageDTO, meId?: string | null): Message {
       const { text, interactive } = decodeBotBody(m.content);
       return interactive ? { ...base, text, interactive } : { ...base, text };
     }
-    const { text, preview, story, replies, gif } = decodeTextBody(m.content);
+    const { text, preview, story, replies, gif, waits, mod } = decodeTextBody(m.content);
     return {
       ...base,
       text,
       ...(gif ? { media: gifMedia(gif) } : {}),
       ...(preview ? { linkPreview: preview } : {}),
+      ...(waits ? { linkWait: true } : {}),
       ...(story ? { storyReply: story } : {}),
       ...(replies ? { moreReplyIds: replies } : {}),
+      ...(mod ? { mod } : {}),
     };
   }
   // A body this app could not use, which is for a machine to read.
@@ -324,6 +341,7 @@ export async function decryptMessageContent(
   m: MessageDTO,
   meId?: string | null,
   peerUserId?: string | null,
+  opts?: { history?: boolean },
 ): Promise<string> {
   // A group envelope opens with a sender key, not a pairwise session. When
   // the key has not arrived yet we fetch and retry once, rather than handing
@@ -333,14 +351,14 @@ export async function decryptMessageContent(
     // here used to take the whole thread down with it, not just this message.
     try {
       const chatId = String(m.chat_id);
-      const first = await decryptFromGroup(chatId, m.content);
+      const first = await decryptFromGroup(chatId, m.content, opts);
       if (first != null) return first;
       try {
         await syncGroupKeys(chatId);
       } catch {
         return '[encrypted]';
       }
-      const second = await decryptFromGroup(chatId, m.content);
+      const second = await decryptFromGroup(chatId, m.content, opts);
       if (second != null) return second;
       // Still sealed after syncing: the sender may not have been able to reach
       // us when the key went out. Ask them for it (#584).
@@ -359,7 +377,7 @@ export async function decryptMessageContent(
     meId && m.sender_id === meId ? peerUserId ?? undefined : m.sender_id;
   if (!sessionPeer) return m.content;
   try {
-    return await decryptFromPeer(sessionPeer, m.content);
+    return await decryptFromPeer(sessionPeer, m.content, opts);
   } catch {
     return '[encrypted]';
   }

@@ -495,9 +495,9 @@ export function revealAnon(threadId: string) {
 
 // ── Comments ────────────────────────────────────────────────────────────────
 
-export type StoryCommentDTO = {
+/** A comment, on a story or on a post. */
+export type CommentDTO = {
   id: number;
-  story_id: string;
   /** Set on replies; always the top-level comment, never a reply to a reply. */
   parent_id?: number;
   body: string;
@@ -513,6 +513,8 @@ export type StoryCommentDTO = {
   reactions?: StoryReactionCount[];
   my_reactions?: string[];
 };
+
+export type StoryCommentDTO = CommentDTO & { story_id: string };
 
 export function listComments(storyId: string) {
   return api.get<StoryCommentDTO[]>(`/api/stories/${storyId}/comments`);

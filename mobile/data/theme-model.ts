@@ -145,8 +145,6 @@ export type ThemeLayout = {
   /** Blur strength 10–100 when glassChrome is on. */
   glassIntensity: number;
   composerStyle: ComposerStyle;
-  /** Pattern overlay on wallpaper */
-  wallpaperPattern: boolean;
   /** Max bubble width 60–92 (% of row) */
   bubbleMaxWidth: number;
   // ── Extra personalization knobs ──────────────────────────────────────────
@@ -174,13 +172,10 @@ export type ThemeLayout = {
   swipeReply: boolean;
   selectionHighlight: boolean;
   systemMsgStyle: SystemMsgStyle;
-  chatHeaderCompact: boolean;
   fullWidthBubbles: boolean;
   groupSenderBold: boolean;
   metaSize: number;
-  enterSends: boolean;
   hapticsOnReact: boolean;
-  squircleCorners: boolean;
   linkUnderline: boolean;
   unreadBadgeStyle: UnreadBadgeStyle;
   showTypingDots: boolean;
@@ -228,12 +223,18 @@ export type ThemePack = {
   customCss?: string;
   isOfficial?: boolean;
   isOwned?: boolean;
-  /** Local publish state; publication never implies a server upload. */
+  /** It was sent to the gallery as it is now. */
   isPublished?: boolean;
   /** Version of the portable design document used to create this pack. */
   formatVersion?: 1;
   /** Forked from another pack id. */
   forkedFrom?: string;
+  /**
+   * It came from the gallery: which version it is, and which files of its
+   * package are its pictures. The person uses it as it is, and to change it
+   * makes a copy: it is never `isOwned`.
+   */
+  gallery?: { build: string; hash: string; url: string; pictures: Record<string, string> };
 };
 
 export type SchemePreference = 'system' | 'light' | 'dark';
@@ -260,6 +261,9 @@ export type CreateThemeInput = {
 
 // ── Defaults ────────────────────────────────────────────────────────────────
 
+/** Once in the format, and never drawn. A file that still says them opens, and they are left out. */
+export const GONE_SHAPES: readonly string[] = ['wallpaperPattern', 'chatHeaderCompact', 'enterSends', 'squircleCorners'];
+
 export const DEFAULT_LAYOUT: ThemeLayout = {
   myBubbleSide: 'right',
   bubbleShape: 'tail',
@@ -284,7 +288,6 @@ export const DEFAULT_LAYOUT: ThemeLayout = {
   glassChrome: false,
   glassIntensity: 45,
   composerStyle: 'rounded',
-  wallpaperPattern: false,
   bubbleMaxWidth: 82,
   bubblePaddingH: 12,
   bubblePaddingV: 8,
@@ -302,7 +305,7 @@ export const DEFAULT_LAYOUT: ThemeLayout = {
   // default described a layout the app never rendered.
   attachSide: 'left',
   inputRadius: 22,
-  listAvatarSize: 52,
+  listAvatarSize: 56,
   showOnlineDot: true,
   showHeaderBorder: true,
   wallpaperDim: 35,
@@ -312,13 +315,10 @@ export const DEFAULT_LAYOUT: ThemeLayout = {
   swipeReply: true,
   selectionHighlight: true,
   systemMsgStyle: 'pill',
-  chatHeaderCompact: false,
   fullWidthBubbles: false,
   groupSenderBold: true,
   metaSize: 11,
-  enterSends: true,
   hapticsOnReact: true,
-  squircleCorners: false,
   linkUnderline: true,
   unreadBadgeStyle: 'count',
   showTypingDots: true,
@@ -638,7 +638,7 @@ export function isLiquidLayout(layout: Pick<ThemeLayout, 'wallpaperAnimation' | 
  * bare flow even white only reached 4.2:1. At 0.45 white is over 9:1 and the
  * secondary text over 4.5:1, and the colour still moves underneath.
  */
-export const SCREEN_VEIL = 0.45;
+export const SCREEN_VEIL = 0.8;
 
 /**
  * The tint over a sheet, dialog or menu (#393). These sit over other content

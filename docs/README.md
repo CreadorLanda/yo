@@ -28,9 +28,13 @@
 - [Go Backend](./tech/backend-go.md)
 - [React Native](./tech/mobile-rn.md)
 - [Infrastructure](./tech/infrastructure.md)
+- [Creations: mods, web games, themes, filters](./tech/creators.md)
+- [3D worlds](./tech/worlds.md)
+- [Bots](./tech/bots-sdk.md)
 
 ### Security
 - [E2E Encryption](./security/encryption.md)
+- [Terms of Use](./security/terms-of-use.md)
 - [Privacy Policy](./security/privacy-policy.md)
 - [Best Practices](./security/best-practices.md)
 - [Audit & Compliance](./security/audit.md)
@@ -40,6 +44,8 @@
 
 ### Decisions
 - [0001 — No WhatsApp bridge](./decisions/0001-no-whatsapp-bridge.md)
+- [0002 — Bots inside end-to-end encrypted chats](./decisions/0002-bots-and-e2ee.md)
+- [0003 — Code by creators: web games and mods](./decisions/0003-code-by-creators.md)
 
 ### Roadmap
 - [Master Roadmap](./roadmap/roadmap.md)

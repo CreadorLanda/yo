@@ -1,0 +1,97 @@
+---
+description: 'Testes que abrem um grupo de telemóveis no terminal, com o motor da app e um tempo que só anda quando tu dizes.'
+title: Testar um mod
+---
+
+# Testar um mod
+
+`@zwosocial/mod/testing` é um grupo de telemóveis para o terminal, sem ecrã. É o motor da app, por isso o que passa aqui corre lá.
+
+Estes são para o convite da [página do estado partilhado](shared.mdx):
+
+```ts title="tests/vem.test.ts" project="coming" of="creations/mods/shared"
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { group } from '@zwosocial/mod/testing';
+
+test('uma resposta chega a toda a gente', async () => {
+  const { phones: [yara, kiala], settle } = await group('src/main.tsx', ['Yara', 'Kiala'], { lang: 'pt' });
+
+  yara.command('convite', 'Funge no sábado');
+  await settle();
+  assert.equal(yara.sent[0].text, 'Convite: Funge no sábado');
+
+  // A mesma mensagem, como cada um a tem no ecrã.
+  const [naYara, noKiala] = [yara.message(yara.sent[0]), kiala.message(yara.sent[0])];
+  noKiala.press('Eu vou');
+  await settle();
+  assert.match(naYara.text(), /1 vem/);
+  assert.ok(noKiala.has('Afinal não posso'));
+
+  noKiala.press('Afinal não posso');
+  await settle();
+  assert.match(naYara.text(), /Ainda ninguém respondeu/);
+
+  // Nada correu mal em nenhum telemóvel.
+  assert.deepEqual([...yara.logs, ...kiala.logs], []);
+});
+```
+
+```sh
+npx zwo test
+```
+
+`settle()` espera até não haver nada a caminho: as mensagens e o que se partilha chegaram a todos, e foram desenhados. Chama-o depois de cada coisa que fizeres.
+
+## O que faz um telemóvel
+
+| | |
+|---|---|
+| `command('convite', 'palavras', { opcao: 'valor' })` | escreve um comando |
+| `button()`, `button('id')` | toca no teu mosaico do "+" |
+| `action('id', { text: 'Olá' })` | escolhe a tua ação numa mensagem |
+| `page()` | o ecrã ou a folha que se abriu por último |
+| `message(sent)` | uma mensagem tua, como este telemóvel a desenha |
+| `screen('id')` | um ecrã feito com `app.addScreen` |
+| `compose('palavras')` | o que se envia depois de o teu mod o mudar |
+
+Um ecrã tem `text()`, `has('…')`, `press('…')`, `write('etiqueta', '…')`, `set('etiqueta', valor)` e, para um `Canvas`, `run(segundos)` e `touchCanvas('down', x, y)`. As coisas encontram-se pelas palavras que uma pessoa veria.
+
+## Para onde podes olhar
+
+`sent` é o que foi para a conversa, `did` o que a app fez (efeitos, sons, perguntas), `kept` o que está em `storage`, e `logs` a consola. `over()` diz porque foi parado, se foi. É um bom hábito acabar cada teste com `logs` vazio.
+
+## Alguém diz que não
+
+```ts none="é do projeto de cima"
+const { phones: [yara] } = await group('src/main.tsx', ['Yara', 'Kiala'], { denied: ['chat.context'], lang: 'pt' });
+```
+
+`denied` é o que não deixam. Experimenta o teu mod sem cada permissão que ele pede: uma pessoa pode dizer que não a qualquer uma. `lang`, `dark` e `kept` mudam como está o telemóvel, e `net` responde no lugar da rede:
+
+```ts title="tests/chuva.test.ts" project="rain" of="creations/mods/phone"
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { phone } from '@zwosocial/mod/testing';
+
+test('diz que chove, e sem rede não parte', async () => {
+  const chove = await phone('src/main.tsx', { lang: 'pt', net: () => ({ json: { daily: { precipitation_sum: [0, 12] } } }) });
+  chove.command('chuva');
+  await chove.settle();
+  assert.equal(chove.sent[0].text, 'Amanhã chove.');
+
+  const longe = await phone('src/main.tsx', { lang: 'pt', net: () => ({ status: 503, text: '' }) });
+  longe.command('chuva');
+  await longe.settle();
+  assert.equal(longe.sent.length, 0);
+  assert.equal(longe.did.at(-1)?.what, 'toast');
+});
+```
+
+## O tempo
+
+Só anda quando tu dizes. `await wait(60_000)` é um minuto para o mod, com os seus temporizadores, e nada para ti. Por isso um teste de um relógio não demora mais do que os outros.
+
+Os testes que não precisam de telemóvel não precisam de nenhum: põe as regras num ficheiro só delas, que não importe nada nosso, e chama-as.
+
+**A seguir:** [limites, e o que corre mal](limits.mdx).

@@ -39,7 +39,7 @@ type fakeRinger struct {
 
 func (f *fakeRinger) Ring(context.Context, uuid.UUID, uuid.UUID, string, string) { f.rang++ }
 
-func (f *fakeRinger) RingUsers(context.Context, uuid.UUID, []uuid.UUID, string, string) {
+func (f *fakeRinger) RingUsers(context.Context, uuid.UUID, uuid.UUID, []uuid.UUID, string, string) {
 	f.rangUsers++
 }
 
