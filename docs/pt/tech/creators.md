@@ -531,6 +531,7 @@ linha é 1, e só cresce: o que um lado não conhece deixa estar.
 | jogo | `{ type: "error", message, stack }` | alguma coisa partiu |
 | app | `{ say: "pause" \| "resume" }`, `{ say: "theme", hello }` | |
 | app | `{ say: "look", look }` | a pessoa refez a sua personagem com o jogo aberto. Só para um jogo que pediu `player` com `look: true` |
+| app | `{ say: "back" }` | só para o espelho (`games/espelho`): a pessoa voltou atrás, e há alguma coisa para desfazer |
 | ambos | `{ id, type: "ask", what, … }` → `{ id, value }` ou `{ id, error }` | ver abaixo |
 | app | `{ room: RoomEvent[] }` | secção 6 |
 
@@ -572,13 +573,24 @@ A imagem é um JPEG pequeno na
 própria mensagem, nunca um endereço. Sem `profile.basic` o nome é "Player" e
 não há imagem. O base32 é em maiúsculas, `A` a `Z` e `2` a `7`.
 
-`look` é a personagem da pessoa, a mesma em todos os jogos 3D: um texto curto que
+`look` é a personagem da pessoa, a mesma nos jogos 3D: um texto curto que
 [worlds.md](worlds.md), 5.1 descreve. Faz-se na app, em frente a um espelho, e
 guarda-se na conta e no telemóvel. Quem não fez nenhuma é a que sai da
-sua conta, e ao jogo não se diz qual das duas é. Vai com `profile.basic`, como o
-nome. Da primeira vez que um jogo a pede, uma linha por cima do jogo diz que ela existe e onde se
-muda, e nunca mais. Nenhum jogo a pode mudar. O `@zwosocial/games` dá-a como `look` de
-`zwo.player()` e de cada pessoa numa sala, e diz `zwo.on('look')` quando é outra; o Godot e o Unity também a têm.
+sua conta, e ao jogo não se diz qual das duas é. Vai com `profile.basic`, e só para um jogo que
+pediu `player` com `look: true`: até lá nem a resposta nem as pessoas de uma sala a têm.
+Nenhum jogo a pode mudar.
+
+A folha da primeira vez di-lo, mostra a cara ao lado do nome e tem um interruptor para ela, como para a
+imagem. Com o interruptor desligado, ou com um nome inventado para um jogo, esse jogo recebe um look que é só dele:
+o mesmo de cada vez, outro no jogo seguinte, e tirado de uma coisa que o jogo não conhece, por isso não o distingue.
+Quem disse que sim a um jogo antes de isto se perguntar fica como está com a imagem, e uma linha por cima do jogo
+diz-lho uma vez, com a maneira de não a mostrar. Da primeira vez de todas que um jogo a pede, uma linha diz que ela
+existe e onde se muda, e nunca mais.
+
+O `@zwosocial/games` dá-a com `zwo.player({ look: true })` e como `look` de cada pessoa numa sala, e diz
+`zwo.on('look')` quando é outra, e `person` numa sala quando um nome, uma imagem ou um look chegou tarde ou mudou.
+O Godot tem `Zwo.player(true)`, `look_changed` e `person_changed`, e o Unity `PlayerAsync(true)`, `OnLookChanged` e
+`OnPersonChanged`.
 
 Numa sala cada telemóvel diz, selado como as jogadas, o nome da sua própria pessoa para este jogo,
 o seu `look` e se a imagem pode ser mostrada, e nada de mais ninguém. Um look que não é nenhum
@@ -586,7 +598,7 @@ conta como não haver. Numa live quem vê pode ler o look, tal como o nome (6.1)
 telemóvel que a mostra, a partir da que o servidor deixa ver à sua pessoa: quem mostra a sua só a
 contactos não a mostra a mais ninguém através de um jogo. Enquanto um telemóvel não o disser, a pessoa
 é "Player" para um jogo de um criador, e tem o primeiro nome num dos nossos. Di-lo outra vez quando
-muda: um sim a meio de uma chamada, ou outro nome.
+muda: um sim a meio de uma chamada, outro nome, ou outro look.
 
 ### 5.4 Progresso
 
@@ -669,7 +681,7 @@ Numa live as jogadas são tão públicas como a live, toda a gente tem a chave, 
 ```ts
 const room = await zwo.rooms.join();       // null quando a pessoa disse que não
 room.me; room.players; room.watchers; room.host; room.isHost;
-room.on('join' | 'leave' | 'away' | 'seat' | 'host' | 'message' | 'state' | 'player' | 'turn' | 'back' | 'end', …);
+room.on('join' | 'leave' | 'away' | 'seat' | 'person' | 'host' | 'message' | 'state' | 'player' | 'turn' | 'back' | 'end', …);
 room.send(data, { to?, fast? });           // fast: pode perder-se, nunca espera
 room.set('round', 3); room.get('round');   // igual para todos
 room.me.set('x', 12); player.get('x');     // de um jogador, visto por todos

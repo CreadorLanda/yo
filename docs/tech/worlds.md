@@ -210,10 +210,11 @@ What a person looks like is a short text, `look` (`sdk/world/src/look.ts`): skin
 shoes, something on the head, two colours and a number for the back of a shirt. `1.s2h3k1f0t2b1o0w0n10.5B3DF5.FFB90F` is
 version 1, a letter for each part (`s` skin, `h` hair, `k` its colour, `f` face, `t` top, `b` bottom, `o` shoes, `w` what is
 worn, `n` the number, which may be missing) and the colours. What cannot be read becomes what a person has when nothing is
-said, and never an error. Without one it comes out of their id, so that nobody is the same as somebody else.
+said, and never an error, and an app that writes the look again writes that back as it came. Without one it comes out of their id, so that nobody is the same as somebody else.
 
 They make it once, in Zwo (`games/espelho`, opened from their profile and from "O que tenho"), and are that one in every 3D
-game. The app gives it to a game that has `profile.basic`, and to the phones of the others, sealed ([creators.md](creators.md),
+game. The app gives it to a game that has `profile.basic` and asks for it, or one that is only of that game when the person
+does not show theirs, and to the phones of the others, sealed ([creators.md](creators.md),
 5.3). Who makes themselves anew while a world is open is the new one at once, for everybody in it, unless the game has dressed
 them in something else (`who.look = …`): that stays. `who.portrait()` is a small picture of their face as an address for an
 `<img>`, made by the phone that shows it. The list of `world.places` and the arrows to people have it by themselves.
