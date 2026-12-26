@@ -6,7 +6,7 @@ import path from 'node:path';
 import { PIECES } from '../../../world/src/pieces/index.ts';
 import { wordsOf } from '../../src/lang.ts';
 import { openProject, type Project } from '../../src/project.ts';
-import { begins, newWorld, openInGame } from '../../src/studio/begins.ts';
+import { newWorld, openInGame } from '../../src/studio/begins.ts';
 import { hangsIn, modelsIn, readWorldFile, worldsIn, writeModel, writeWorldFile } from '../../src/studio/worlds.ts';
 import sheet from '../../studio/world/pieces.json';
 
