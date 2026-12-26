@@ -69,7 +69,7 @@ export const THINGS: Piece[] = [
   piece('things', 'ball.beach', ['Bola de praia', 'Beach ball'], 'bola praia chutar rolar ball beach kick roll', [1, 1, 1], { color: 'main', body: { kilos: 1.2, bounce: 0.75, slide: 0.4 } }, (c) => {
     for (let k = 0; k < 6; k++)
       c.add(
-        lathe(Array.from({ length: c.n(13, 7) }, (_, j) => { const a = (j / (c.n(13, 7) - 1)) * PI; return [max(0.001, sin(a) * 0.5), 0.5 - cos(a) * 0.5] as const; }), c.n(6, 3), [k * 60, k * 60 + 60]).each((x, y, z) => { const l = hypot(x, y - 0.5, z) * 2 || 1; return [x / l, 0.5 + (y - 0.5) / l, z / l]; }),
+        lathe(Array.from({ length: c.n(13, 7) }, (_, j) => { const a = (j / (c.n(13, 7) - 1)) * PI; return [max(0.001, sin(a) * 0.5), 0.5 - cos(a) * 0.5] as const; }), c.n(6, 4), [k * 60, k * 60 + 60]).each((x, y, z) => { const l = hypot(x, y - 0.5, z) * 2 || 1; return [x / l, 0.5 + (y - 0.5) / l, z / l]; }),
         { color: k % 2 ? lch(0.96, 0.006, 90) : lch(0.95, 0.006, 90), tint: k % 2 ? 0 : 1, shine: 0.2, open: ([, y]) => lerp(0.62, 1, smooth(0, 0.5, y)) },
       );
     for (const y of [0.012, 0.988]) c.add(ball([0.085, 0.03, 0.085], c.n(3, 1)).at(0, y, 0), { color: KIT.sun });

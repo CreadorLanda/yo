@@ -14,14 +14,17 @@ const wayOf = (s: Surface): Way => (s === 'leaf' || s === 'glass' || s === 'fall
  * From how many times its own size away something is drawn with fewer triangles, by detail: first the shape that was made
  * for it, and then two that are made out of that one. And from where it is not drawn.
  */
-const NEAR = [
+export const NEAR = [
   [2.4, 6, 14],
   [2.6, 6.4, 16],
   [2.9, 7, 18],
   [3.2, 7.4, 19],
 ];
-/** How large the cells are for the last two, for a thing whose size is 1: about two points of a picture, there. */
-const CELLS = [0.1, 0.21];
+/** What is small has few triangles, and is whole from further away: a coin, a ball, a lamp. */
+export const SMALL = 1.2;
+export const LONGER = [1.8, 1.25, 1];
+/** How large the cells are for the last two, for a thing whose size is 1: few enough that nobody sees a corner of what is round, there. */
+const CELLS = [0.055, 0.16];
 const GONE = [60, 90, 130, 170];
 
 const [M, T, V, S, B, O] = [new Matrix4(), new Matrix4(), new Vector3(), new Sphere(), new Box3(), new Vector4()];
@@ -278,7 +281,7 @@ export class WorldThings implements Things {
       const far = (it.middle.distanceTo(eye) * lens) / it.r;
       // It goes to a finer shape a little later than it left it, so that nothing goes back and forth.
       let level = 0;
-      for (const [k, from] of NEAR[how].entries()) if (far > from * (it.level > k ? 0.93 : 1)) level = k + 1;
+      for (const [k, from] of NEAR[how].entries()) if (far > from * (it.r < SMALL ? LONGER[k] : 1) * (it.level > k ? 0.93 : 1)) level = k + 1;
       const hidden = far > GONE[how] * (it.hidden ? 0.95 : 1);
       if (level !== it.level) {
         it.level = level;
