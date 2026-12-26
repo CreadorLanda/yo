@@ -339,6 +339,11 @@ export interface World {
   sound(name: KitSound | (string & {}), how?: SoundHow): Playing;
   /** Goes round and round, under everything. `null` stops it. */
   music(file: string | null, how?: { loud?: number }): void;
+  /**
+   * Where a game that makes its own sounds puts them: `null` until the first touch, which is when a phone lets a page sound. The
+   * kit wakes it, and hushes it in a pause.
+   */
+  readonly audio: { context: AudioContext; out: AudioNode } | null;
   /** A burst of something. */
   puff(kind: Puff, at: Where, how?: { color?: string; much?: number; way?: V3 }): void;
 

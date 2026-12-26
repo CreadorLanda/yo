@@ -1334,6 +1334,9 @@ export class Game implements World {
     }
     return play();
   }
+  get audio() {
+    return this.face.audio;
+  }
   music(file: string | null, how: { loud?: number } = {}) {
     if (this.begun) this.shared.set('music', file === null ? null : [file, how.loud ?? 0.5]);
     this.face.music(file, how.loud ?? 0.5);
@@ -2087,7 +2090,7 @@ const ACTS: Record<string, Both> = {
 };
 const MOVES = new Set<Move>(['wave', 'cheer', 'dance', 'clap', 'point', 'laugh', 'cry', 'bow', 'sleep', 'throw', 'kick', 'push']);
 const MOODS = new Set<Mood>(['calm', 'happy', 'shout', 'sad', 'wow']);
-const PUFFS = new Set<Puff>(['dust', 'splash', 'sparkle', 'confetti', 'smoke', 'leaves', 'ring', 'hit', 'petals', 'bubbles', 'birds']);
+const PUFFS = new Set<Puff>(['dust', 'splash', 'sparkle', 'confetti', 'smoke', 'leaves', 'ring', 'hit', 'petals', 'bubbles', 'birds', 'wind']);
 
 const num = (v: unknown) => (typeof v === 'number' && isFinite(v) ? v : 0);
 /** Something that is counted, whoever wrote it: what is no number is none. */

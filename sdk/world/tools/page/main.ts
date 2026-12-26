@@ -371,7 +371,7 @@ if (what === 'fx') {
   const t0 = num('t', 4);
   const around = q.has('eye') && !q.has('me') ? to.clone() : me.clone();
   for (let k = 0; k < 40; k++) w.crowd.update(t0 - (40 - k) / 30, 1 / 30, camera), w.bodies.forEach((b) => b.body.show(b.now));
-  if (what === 'place') for (let k = 0; k < 3; k++) {
+  if (what === 'place') for (let k = 0; k < num('pictures', 3); k++) {
     w.update(t0 + k / 60, 1 / 60, around, camera);
     gl.info.reset();
     gl.render(scene, camera);

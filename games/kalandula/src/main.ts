@@ -16,8 +16,13 @@ const alone = () => world.people.length < 2;
 
 // ---- the way up
 
-/** Alone it is the same all day, so that one runs beside the best one of before. With friends it is another one each time. */
-const newWay = () => (alone() ? Math.floor(Date.now() / 864e5) : 1 + Math.floor(Math.random() * 2 ** 31));
+/**
+ * Alone it is the same all day, so that one runs beside the best one of before, or it is the one on the card that a friend
+ * sent. With friends it is another one each time.
+ */
+const sent = (zwo.start?.data as { way?: unknown } | undefined)?.way;
+const today = typeof sent === 'number' ? sent : Math.floor(Date.now() / 864e5);
+const newWay = () => (alone() ? today : 1 + Math.floor(Math.random() * 2 ** 31));
 const laid: Laid[] = [];
 let way = 0;
 function lay(seed: unknown) {
@@ -32,6 +37,17 @@ lay(world.get('way'));
 const [bx, by, bz] = ledge(STRETCHES);
 const bell = world.add({ piece: BELL.id, name: 'sino', at: [bx * 1.045, by, bz * 1.045], turn: (Math.atan2(-bx, -bz) * 180) / Math.PI });
 
+const clock = (ms: number) => `${Math.floor(ms / 60000)}:${((ms % 60000) / 1000).toFixed(1).padStart(4, '0')}`;
+/** A friend who opens the card climbs the same way. */
+const tell = world.button({ words: { pt: 'Partilhar', en: 'Share' }, icon: 'heart', key: 'KeyP' }, () => {
+  const time = clock(me.get('ms'));
+  zwo.share({ title: 'Kalandula', text: zwo.pt ? `Cheguei ao sino em ${time}. Sobes mais depressa?` : `I got to the bell in ${time}. Can you be faster?`, data: { way } }).catch(() => {});
+});
+tell.show(false);
+
+/** The eye turns to where the way goes on, or to the bell. */
+const ahead = (k: number) => k >= 0 && world.camera.look(k < STRETCHES ? ledge(k + 1) : 'sino');
+
 // ---- the round
 
 const seconds = () => (race.state === 'playing' ? LASTS - race.left : 0);
@@ -45,6 +61,9 @@ race.on('start', () => {
 });
 // Every phone hears this, and does what is its own.
 world.on('value', 'playing', () => {
+  me.set('swept', false);
+  tell.show(false);
+  ahead(0);
   me.set('ledge', 0);
   me.set('ms', 0);
   ghost();
@@ -82,7 +101,6 @@ world.on('value', 'rung', () => {
 });
 world.on('help', (who) => who.say({ pt: 'Dá cá a mão', en: 'Give me your hand' }));
 
-const clock = (ms: number) => `${Math.floor(ms / 60000)}:${((ms % 60000) / 1000).toFixed(1).padStart(4, '0')}`;
 race.on('end', (places) => {
   if (!alone() && places.length === world.people.filter((p) => !p.isOut).length) world.add('together');
   world.set('over', race.number);
@@ -95,6 +113,7 @@ world.on('value', 'over', () => {
   const words = up && all && !alone() ? { pt: 'Subimos todos', en: 'We all got up' } : up ? { pt: 'Chegaste lá acima', en: 'You got up there' } : first ? { pt: `${first.name} chegou lá acima`, en: `${first.name} got up there` } : { pt: 'O rio ganhou desta vez', en: 'The river won this time' };
   world.title(words, { small: race.places.map((p) => `${alone() ? '' : `${p.name} `}${clock(p.get('ms'))}`).join('  ·  '), seconds: 5, to: me });
   if (me.isOut) return;
+  tell.show(up && zwo.can('share'));
   if (!up) me.carry([bx * 0.99 + (Math.random() - 0.5) * 2, by, bz * 0.99 + (Math.random() - 0.5) * 2], 2, 3);
   world.after(2.2, () => me.play(up ? 'cheer' : 'dance'));
 });
@@ -108,24 +127,26 @@ world.on('value', 'together', () => {
 // ---- the river
 
 world.each(0.5, () => {
-  if (race.state === 'playing') world.water(river(seconds() + 0.5), 0.5);
-  else if ((world.water() ?? -1) > -0.99) world.water(-1, 3);
+  if (race.state === 'playing') {
+    world.water(river(seconds() + 0.5), 0.5);
+    // Nobody is on their way any more, by foot or by the river: no need to wait for the end.
+    if (seconds() > 5 && world.people.every((p) => p.isOut || p.get('ms') || p.get('swept'))) race.end();
+  }
+  if (race.state !== 'playing' && (world.water() ?? -1) > -0.99) world.water(-1, 3);
 });
 let wet = 0;
-/** The eye turns to where the way goes on, or to the bell. */
-const ahead = (k: number) => k >= 0 && world.camera.look(k < STRETCHES ? ledge(k + 1) : 'sino');
 world.on('frame', (dt) => {
   const water = world.water() ?? -1;
   line?.draw(water, race.places);
   const [x, y, z] = me.at;
   const falls = Math.max(0, 1 - Math.hypot(x, z + 46) / 60);
-  hear(race.state === 'playing' && !me.isOut ? Math.max(0, 1 - (y - water) / 16) : 0, falls, zwo.paused);
+  hear(world.audio, race.state === 'playing' && !me.isOut ? Math.max(0, 1 - (y - water) / 16) : 0, falls);
   world.camera.wet((falls - 0.45) * 1.4);
   if (me.isOut) return;
 
   const on = ledgeAt(me.at);
   // To be beside the bell is enough: there may be friends all around it.
-  if (on === STRETCHES && !me.get('ms') && Math.hypot(x - bell.at[0], z - bell.at[2]) < 2.4) arrives(me);
+  if (on === STRETCHES && !me.get('ms') && !me.get('swept') && Math.hypot(x - bell.at[0], z - bell.at[2]) < 2.4) arrives(me);
   if (on > me.get('ledge')) {
     me.set('ledge', on);
     world.sound('check');
@@ -138,7 +159,13 @@ world.on('frame', (dt) => {
   if (wet < 0.3) return;
   wet = 0;
   const burns = me.get('ms') ? STRETCHES : Math.max(me.get('ledge'), Math.ceil((water + 1.2 - FIRST) / RISE));
-  const [lx, ly, lz] = ledge(Math.min(STRETCHES, Math.max(0, burns)));
+  const to = Math.min(STRETCHES, Math.max(0, burns));
+  // With no torch left below the top they are up there with the others, but it was the river that did it.
+  if (to === STRETCHES && !me.get('ms') && !me.get('swept')) {
+    me.set('swept', true);
+    world.message({ pt: 'O rio trouxe-te ao colo', en: 'The river carried you up' }, { to: me });
+  }
+  const [lx, ly, lz] = ledge(to);
   world.puff('splash', me.at, { much: 3 });
   world.sound('splash', { at: me.at });
   me.mood('wow');

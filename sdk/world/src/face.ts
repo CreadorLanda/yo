@@ -23,6 +23,8 @@ export interface Face {
   /** `near`: metres from which it is no longer heard. Without `at`, it is in the head of whoever plays. */
   sound(name: string, how?: { at?: V3; on?: Item; near?: number; loud?: number; pitch?: number; loop?: boolean }): Playing;
   music(file: string | null, loud: number): void;
+  /** What a game puts its own sounds in, once there may be any. */
+  readonly audio: { context: AudioContext; out: AudioNode } | null;
   haptic(kind: 'light' | 'firm' | 'win'): void;
   shake(much: number): void;
   /** The short way between falling and being back. */
@@ -92,5 +94,6 @@ export const NOBODY: Face = {
   podium: nothing,
   sky: nothing,
   portrait: async () => '',
+  audio: null,
   land: nothing,
 };
