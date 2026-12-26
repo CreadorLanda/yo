@@ -66,8 +66,11 @@ export function Movable({ start, children, label }: { start: { x: number; y: num
         accessibilityLabel={label}
         onLayout={(e) => {
           const { width, height } = e.nativeEvent.layout;
+          const was = size.value.w;
+          const [left, right] = [x.value - was / 2 <= EDGE + 1, x.value + was / 2 >= W - EDGE - 1];
           size.value = { w: width, h: height };
-          x.value = holdX(x.value);
+          // Against an edge it stays against it, however wide it gets.
+          x.value = was && left ? EDGE + width / 2 : was && right ? W - EDGE - width / 2 : holdX(x.value);
           y.value = holdY(y.value);
         }}
       >

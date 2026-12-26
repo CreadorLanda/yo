@@ -1972,6 +1972,7 @@ export default {
     type_wrong: 'Isto não é um código do Zwo. Vê se falta alguma letra.',
     handle_not_yours: 'Este endereço não se pode usar.',
     name_no: 'Esse nome não se pode usar. Escolhe outro.',
+    kept_size_one: '{{size}}, com um nome',
   },
   review: {
     team: 'Equipa',
