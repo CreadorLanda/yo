@@ -1,0 +1,7 @@
+{
+  "kind": "game",
+  "engine": "godot",
+  "title": { "pt": "Godot", "en": "Godot" },
+  "about": { "pt": "Uma corrida de pneus pelos montes, sozinho ou com amigos. Godot 4.", "en": "A race of tyres over the hills, alone or with friends. Godot 4." },
+  "order": 6
+}

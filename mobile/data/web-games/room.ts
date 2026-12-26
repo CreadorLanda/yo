@@ -154,6 +154,11 @@ const STALE = 5000;
 const GONE_MOST = 128 * 1024;
 /** The clock is told to the game again when it is this far from what the game thinks. */
 const OFF_BY = 8;
+/**
+ * A game that was still drawing its first picture when it heard of the room heard the time late, and nobody can tell. So it
+ * hears it again, this long after, in ms.
+ */
+const TIME_AGAIN = [500, 1500, 4000, 10_000];
 
 type Peer = {
   person: RoomPerson;
@@ -573,6 +578,7 @@ export function roomCore({ me, wire, tell, now = steady, random = Math.random }:
       if (id !== null && (who === self || !isUnknown(who)) && !own.empty()) kept[id] = Object.fromEntries(own.live());
     }
     gameOff = clock.gap();
+    timeAgain = TIME_AGAIN.map((after) => now() + after);
     news.push([
       'here',
       { seat: mine.seat, me: mine.id, people: people.map((p) => ({ ...p })), host: host && idOf(host), state: Object.fromEntries(shared.live()), mine: kept, seed: room?.[1] ?? 0, clock: clock.read() },
@@ -1095,6 +1101,7 @@ export function roomCore({ me, wire, tell, now = steady, random = Math.random }:
 
   /** How far the clock of the room was from the phone's when the game was last told. */
   let gameOff = 0;
+  let timeAgain: number[] = [];
   let cleanedAt = -Infinity;
   const clean = (t: number) => {
     if (t - cleanedAt < 1000 || stage !== 'in') return;
@@ -1114,7 +1121,8 @@ export function roomCore({ me, wire, tell, now = steady, random = Math.random }:
     const gone = [...known()].filter((who) => who !== self && isAbsent(who, t)).sort((a, b) => heard(b) - heard(a));
     let size = 0;
     for (const who of gone) if ((size += owns.get(who)?.size() ?? 0) > GONE_MOST) forget(who);
-    if (fellAt === null && Math.abs(clock.gap() - gameOff) > OFF_BY) {
+    if (fellAt === null && (Math.abs(clock.gap() - gameOff) > OFF_BY || t >= timeAgain[0])) {
+      timeAgain = timeAgain.filter((at) => at > t);
       gameOff = clock.gap();
       news.push(['clock', time]);
     }

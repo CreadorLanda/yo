@@ -83,6 +83,20 @@ function carrySdks() {
   }
 }
 
+/** What an engine needs to know of us is part of its project. In the repository it is kept once, in the folder of the engine. */
+function carryPlugins() {
+  for (const [from, to] of [
+    ['godot/addons/zwo', 'godot/addons/zwo'],
+    ['unity', 'unity/Packages/com.zwosocial.games'],
+  ]) {
+    const [there, into] = [path.join(here, '..', from), path.join(here, 'templates', to)];
+    if (!existsSync(there) || !existsSync(path.join(here, 'templates', to.split('/')[0]))) continue;
+    rmSync(into, { recursive: true, force: true });
+    // Without what an editor or a test leaves there. The names that end in ~ are for whoever has the package in their editor.
+    cpSync(there, into, { recursive: true, filter: (file) => !/(\.import|\.uid|Tests~)$|[\\/](bin|obj)$/.test(file) });
+  }
+}
+
 if (process.argv.includes('--size')) {
   let heavy = false;
   for (const [name, [most, how]] of Object.entries(MOST)) {
@@ -101,5 +115,6 @@ mkdirSync(dist, { recursive: true });
 writeFileSync(path.join(dist, 'package.json'), '{ "type": "module" }\n');
 copyWhatIsNotOurs();
 carrySdks();
+carryPlugins();
 if (watching) for (const b of builds) await (await esbuild.context(b)).watch();
 else await Promise.all(builds.map((b) => esbuild.build({ ...b, logLevel: 'warning' })));
