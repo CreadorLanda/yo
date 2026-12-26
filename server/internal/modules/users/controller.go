@@ -136,7 +136,10 @@ func (c *Controller) GetByUsername(ctx *gin.Context) {
 }
 
 func writeErr(ctx *gin.Context, err error) {
+	var older *OlderLook
 	switch {
+	case errors.As(err, &older):
+		ctx.JSON(http.StatusConflict, gin.H{"error": older.Error(), "look": older.Look, "look_turn": older.Turn})
 	case errors.Is(err, ErrNotFound):
 		ctx.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrUsernameInvalid), errors.Is(err, ErrInvalidVisibility), errors.Is(err, ErrInvalidLook), errors.Is(err, ErrMixedGhostPatch),
