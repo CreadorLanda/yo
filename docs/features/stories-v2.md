@@ -254,7 +254,7 @@ editor on the same photo or video, with its caption ready to change. The
 story you publish is yours, with its own audience, and starts without the
 original's comments, reactions or views.
 
-- **The author decides.** *Let people I mention reshare* is on each story's
+- **The author decides.** *Allow people I mention to reshare* is on each story's
   share step, and its default is under *Settings → Privacy → Mention
   resharing*. Switched off, the people mentioned still see *You were
   mentioned…* but not the button, and the server refuses the reshare.

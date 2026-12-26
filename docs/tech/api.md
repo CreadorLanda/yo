@@ -773,7 +773,7 @@ People invoke a command as text — `/remind when:2026-11-26T09:00:00Z what:"dri
 
 #### Moderation (#333)
 
-A bot whose installation has `members.manage` can moderate. Admins grant it with "Let it moderate members", and granting or revoking it posts `bot:moderate:<actor>:<bot>:on|off`. Admins and moderators can never be targets: such a call is `403 cannot_moderate_admin`.
+A bot whose installation has `members.manage` can moderate. Admins grant it with "Allow it to moderate members", and granting or revoking it posts `bot:moderate:<actor>:<bot>:on|off`. Admins and moderators can never be targets: such a call is `403 cannot_moderate_admin`.
 
 | Method | Path | Notes |
 |---|---|---|

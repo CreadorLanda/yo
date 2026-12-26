@@ -97,9 +97,9 @@ func liveAlertText(locale string, kind lives.AlertKind, live lives.Live, group, 
 	}
 	switch kind {
 	case lives.AlertCohost:
-		body = pick("Wants to go live with you", "Quer fazer uma live contigo")
+		body = pick("Wants to go live with you", "Quer fazer uma live consigo")
 	case lives.AlertInvite:
-		body = pick("Invited you to a live", "Convidou-te para uma live")
+		body = pick("Invited you to a live", "Enviou-lhe um convite para uma live")
 	default:
 		body = pick("Is live now", "Está em direto")
 		if group != "" {
