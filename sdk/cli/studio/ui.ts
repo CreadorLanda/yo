@@ -3,7 +3,7 @@ import { host, keep } from './host.ts';
 import { prefersDark, wear } from './look.ts';
 import { store } from './store.ts';
 
-export const TABS = ['console', 'frames', 'room', 'kept', 'page', 'check', 'colours', 'shapes'] as const;
+export const TABS = ['console', 'frames', 'room', 'kept', 'page', 'check', 'colours', 'shapes', 'controls'] as const;
 export type Tab = (typeof TABS)[number];
 export type Sound = 'one' | 'all' | 'none';
 

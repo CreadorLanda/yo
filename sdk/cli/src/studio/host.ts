@@ -15,6 +15,9 @@ const FILES: Record<string, [file: string, kind: string]> = {
 };
 /** The typefaces that a theme can ask for (studio/type.mjs). */
 const TYPE = /^\/(type\/[a-z0-9-]{1,40}\.woff2)$/;
+/** What draws a filter, and the pictures it is tried on (studio/lens). */
+const LENS = /^\/(lens\/(?:engine\.js|canvaskit\.wasm|[a-z]{1,20}\.jpg))$/;
+const LENS_KINDS: Record<string, string> = { js: 'text/javascript; charset=utf-8', wasm: 'application/wasm', jpg: 'image/jpeg' };
 /** A picture of a phone goes up to be written in the project, and nothing is larger than that. */
 const ASKED_MOST = 24 * 1024 * 1024;
 
@@ -78,14 +81,18 @@ export class Host {
       return void res.on('close', () => this.ears.delete(res));
     }
     const type = TYPE.exec(at)?.[1];
-    const file = FILES[at] ?? (type && existsSync(path.join(DIST, 'studio', type)) ? [type, 'font/woff2'] : undefined);
+    const lens = LENS.exec(at)?.[1];
+    const other = type ?? lens;
+    const file = FILES[at] ?? (other && existsSync(path.join(DIST, 'studio', other)) ? [other, type ? 'font/woff2' : LENS_KINDS[other.split('.').pop()!]] : undefined);
     if (!file) return void res.writeHead(404).end();
     const frames = this.frames.join(' ');
+    // Skia is a program of its own, and only the page of a filter runs it.
+    const runs = this.now.project.kind === 'filter' ? " 'wasm-unsafe-eval'" : '';
     res.writeHead(200, {
       'content-type': file[1],
       'cache-control': 'no-store',
       'x-content-type-options': 'nosniff',
-      'content-security-policy': `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: ${frames}; font-src 'self'; connect-src 'self' ${frames}; frame-src ${frames}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+      'content-security-policy': `default-src 'none'; script-src 'self'${runs}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: ${frames}; font-src 'self'; connect-src 'self' ${frames}; frame-src ${frames}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
     });
     res.end(readFileSync(path.join(DIST, 'studio', file[0])));
   }

@@ -13,6 +13,7 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
+import { lensEngine, lensFiles } from './studio/lens/build.mjs';
 import { modPhone, modPhoneFiles } from './studio/mod-phone/build.mjs';
 import { typefaces } from './studio/type.mjs';
 
@@ -23,7 +24,7 @@ const dist = path.join(here, 'dist');
 const watching = process.argv.includes('--watch');
 
 /** In kilobytes: the command as it is, and the Studio as a browser gets it from any server, compressed. */
-const MOST = { 'zwo.mjs': [900, 'plain'], 'studio/studio.js': [220, 'gzip'], 'studio/studio.css': [16, 'gzip'], 'within.js': [6, 'plain'] };
+const MOST = { 'zwo.mjs': [900, 'plain'], 'studio/studio.js': [220, 'gzip'], 'studio/studio.css': [16, 'gzip'], 'within.js': [6, 'plain'], 'studio/lens/engine.js': [70, 'gzip'] };
 
 /** The app names its files from its own root. */
 const app = {
@@ -72,6 +73,7 @@ const builds = [
     tsconfigRaw: { compilerOptions: { strict: true, jsx: 'react-jsx' } },
   },
   modPhone(esbuild, { outdir: 'dist/studio', minify: !watching }),
+  lensEngine({ ...common, plugins: [app] }, !watching),
 ];
 
 function copyWhatIsNotOurs() {
@@ -81,6 +83,7 @@ function copyWhatIsNotOurs() {
     throw new Error('The check of the server could not be built: it takes Go (https://go.dev/dl)');
   cpSync(path.join(here, 'test.d.ts'), path.join(dist, 'test.d.ts'));
   modPhoneFiles(path.join(dist, 'studio'));
+  lensFiles(path.join(dist, 'studio'));
   cpSync(path.join(here, 'studio/index.html'), path.join(dist, 'studio/index.html'));
   return typefaces(path.join(dist, 'studio'));
 }
