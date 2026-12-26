@@ -43,7 +43,7 @@ function Preview() {
         <ThreadNote how="waiting" title={t('developer.work_waits')} body={t('developer.work_waits_body')} />
       ) : wrong ? (
         <>
-          <ThreadNote how="broken" title={t('developer.work_wrong')} body={[t(`creations.cannot_${wrong.why}`), wrong.reason].filter(Boolean).join('\n\n')}>
+          <ThreadNote how="broken" title={t('developer.work_wrong')} body={[t(`creations.cannot_${wrong.why}`, { name: work?.name ?? '' }), wrong.reason].filter(Boolean).join('\n\n')}>
             <TableButton label={t('gallery.again')} onPress={again} />
           </ThreadNote>
           {work?.findings.length ? <Findings all={work.findings} /> : null}

@@ -69,7 +69,7 @@ async function begin(c: Creation, channels: readonly Channel[]): Promise<Install
     return null;
   }
   // What it asks for is what was sealed, whatever its page says.
-  const consent = nothingToAsk({ ...c, permissions: seen.manifest.permissions }) ? NOTHING : await askedFirst({ ...c, name: seen.manifest.name, permissions: seen.manifest.permissions, network: seen.manifest.network });
+  const consent = nothingToAsk({ ...c, permissions: seen.manifest.permissions }) ? NOTHING : await askedFirst({ ...c, name: seen.manifest.name, permissions: seen.manifest.permissions, network: seen.manifest.network }, seen.seal.channel !== 'public');
   if (!consent) return null;
   const mine: Bringing = { at: 0, signal: { aborted: false } };
   bringing.set(c.id, mine);

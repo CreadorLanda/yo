@@ -5,7 +5,7 @@ import type { Item } from '@/data/creations/model';
 import { onRunning, stopped } from '@/data/creations/running';
 import { sealFiles } from '@/data/creations/seal';
 import { threadOf } from '@/data/creations/thread';
-import type { WebGame } from '@/data/web-games/model';
+import { seatsIn, type WebGame } from '@/data/web-games/model';
 import { nameCreatorGames } from '@/data/web-games/names';
 import { alsoPlay, boxText, emptyBox } from '@/data/web-games/store';
 
@@ -39,12 +39,16 @@ export function gameOf(it: Installed): WebGame | null {
     landscape: manifest.game.landscape,
     ageRating: `${it.age}+`,
     size: it.size,
+    asks: manifest.permissions,
+    seats: seatsIn(manifest.permissions, manifest.game.players),
+    boards: manifest.game.boards,
     by: it.by.name,
-    ...(it.channel === 'dev' ? { keeps: boxOf(it.id, 'dev') } : {}),
+    ...(it.over ? { keeps: boxOf(it.id, true) } : {}),
   };
 }
 
-const boxOf = (id: string, channel = installed(id)?.channel): string => (channel === 'dev' ? `dev.${id}` : id);
+/** What it keeps while it is tried is not mixed with what the person has in it. */
+const boxOf = (id: string, over = installed(id)?.over): string => (over ? `dev.${id}` : id);
 
 /** One that is not here yet, for its card in a chat: there is a picture and a name, and no page to open. */
 export function pictureOf(item: Item): WebGame {
@@ -52,7 +56,7 @@ export function pictureOf(item: Item): WebGame {
   const at = cover.lastIndexOf('/') + 1;
   return {
     id: item.id, release: item.release, name: item.name, about: item.about, url: cover.slice(0, at), page: '', cover: cover.slice(at),
-    line: item.line ?? threadOf(item.id), landscape: false, ageRating: `${item.age}+`, size: item.size, by: item.by.name,
+    line: item.line ?? threadOf(item.id), landscape: false, ageRating: `${item.age}+`, size: item.size, asks: [], seats: 1, boards: [], by: item.by.name,
   };
 }
 
@@ -82,6 +86,6 @@ export function playCreatorGames(): void {
   keepsFor('game', {
     size: async (id) => (boxText(boxOf(id)) === '{}' ? 0 : boxText(boxOf(id)).length),
     all: async (id) => JSON.parse(boxText(boxOf(id))) as Record<string, unknown>,
-    empty: async (id) => emptyBox(boxOf(id)),
+    empty: (id) => emptyBox(boxOf(id)),
   });
 }

@@ -47,7 +47,7 @@ function Join() {
       </PlainScreen>
     );
   }
-  return <Form standing={standing.value} onDone={() => void standing.again().then(() => (next?.startsWith('/developer/') ? router.replace(next as Href) : goBack()))} />;
+  return <Form standing={standing.value} onDone={() => void standing.again().then(() => (next && /^\/(developer|themes)\//.test(next) ? router.replace(next as Href) : goBack()))} />;
 }
 
 function Form({ standing, onDone }: { standing: Standing; onDone: () => void }) {

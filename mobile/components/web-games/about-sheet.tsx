@@ -21,19 +21,26 @@ type Row = { icon: keyof typeof Ionicons.glyphMap; text: string };
  * What a game is told of whoever plays it, and what it can never reach. The
  * second list holds for every game: the page it runs in is closed to all of it.
  */
-export function AboutGame({ game, from, visible, onClose }: {
+export function AboutGame({ game, from, visible, onClose, onBoard }: {
   game: WebGame;
   /** The first name of whoever sent the play it was opened with: the game was told. */
   from?: string;
   visible: boolean;
   onClose: () => void;
+  /** Opens the board. It comes up when this has gone. */
+  onBoard: () => void;
 }) {
   const c = useTable();
   const it = useInstalled(game.id);
-  const tests = it?.channel === 'beta';
+  const tests = it?.channel === 'beta' && !it.over;
   const [comments, setComments] = useState(false);
+  const [board, setBoard] = useState(false);
   // The picture is of the game, and not of this sheet over it.
   const gone = () => {
+    if (board) {
+      setBoard(false);
+      onBoard();
+    }
     if (!comments) return;
     setComments(false);
     void takeShot(game.id).then(() => router.push({ pathname: '/testing/comment/[id]', params: { id: game.id } } as Href));
@@ -51,20 +58,30 @@ export function AboutGame({ game, from, visible, onClose }: {
     { icon: 'globe-outline', text: t('webgames.closed_net') },
   ];
   return (
-    <PlaySheet visible={visible} onClose={onClose} onGone={gone} title={game.name}>
+    <PlaySheet
+      visible={visible}
+      onClose={onClose}
+      onGone={gone}
+      title={game.name}
+      foot={
+        <>
+          <TableButton label={t('webgames.keep_playing')} tone="main" onPress={onClose} />
+          {tests ? <TableButton icon="chatbubble-ellipses-outline" label={t('testing.comment_to', { name: it.by.name })} onPress={() => { setComments(true); onClose(); }} /> : null}
+        </>
+      }
+    >
       <View style={styles.body}>
         {tests ? <View style={styles.tested}><TestMark /></View> : null}
         <Text style={[Typography.callout, { color: c.soft }]}>
           {[game.about[getLocale() === 'pt' ? 'pt' : 'en'], game.by ? t('gallery.by', { name: game.by }) : t('webgames.made_by'), t('webgames.release', { release: game.release }), game.ageRating].filter(Boolean).join(' · ')}
         </Text>
+        {game.boards.length ? <TableButton icon="trophy-outline" label={t('webgames.board')} onPress={() => { setBoard(true); onClose(); }} /> : null}
         {it ? <Allowed it={it} onClose={onClose} /> : (
           <>
             <List title={t('webgames.told')} rows={told} />
             <List title={t('webgames.closed')} rows={closed} off />
           </>
         )}
-        {tests ? <TableButton icon="chatbubble-ellipses-outline" label={t('testing.comment_to', { name: it.by.name })} onPress={() => { setComments(true); onClose(); }} /> : null}
-        <TableButton label={t('webgames.keep_playing')} tone="main" onPress={onClose} />
       </View>
     </PlaySheet>
   );
@@ -117,7 +134,7 @@ const styles = StyleSheet.create({
   list: { gap: Spacing.md },
   ways: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
-  mark: { width: 36, height: 36, borderRadius: Radii.pill, alignItems: 'center', justifyContent: 'center' },
+  mark: { width: 38, height: 38, borderRadius: Radii.pill, alignItems: 'center', justifyContent: 'center' },
   slash: { position: 'absolute', width: 24, height: 1.6, borderRadius: 1, transform: [{ rotate: '-45deg' }] },
   text: { flex: 1 },
 });
