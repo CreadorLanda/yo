@@ -13,12 +13,12 @@ export const ZWO = join(CLI, 'dist/zwo.mjs');
 /** Everything that is built here. The packages lie at its root, where every project finds them. Two scripts at once need two folders. */
 export const WORK = process.env.CODE_FOLDER ?? join(ROOT, '.code');
 
-export type Kind = 'mod' | 'game' | 'world';
+export type Kind = 'mod' | 'game' | 'world' | 'filter';
 export type Project = { lang: Lang; page: string; name: string; kind: Kind; folder: string; blocks: Block[] };
 
-const TEMPLATE: Record<Kind, string> = { mod: 'mod-message', game: 'canvas', world: 'world' };
+const TEMPLATE: Record<Kind, string> = { mod: 'mod-message', game: 'canvas', world: 'world', filter: 'filter-lut' };
 /** By where it is, or by what it imports when it is in a page about all of them. */
-export const kindOf = (b: Block): Kind => (b.page.startsWith('sdk/') ? (b.text.includes('@zwosocial/world') ? 'world' : /@zwosocial\/games|zwo\/test/.test(b.text) ? 'game' : 'mod') : b.page.includes('/worlds/') ? 'world' : b.page.includes('/games/') || b.title?.endsWith('zwo-game.json') ? 'game' : 'mod');
+export const kindOf = (b: Block): Kind => (b.page.startsWith('sdk/') ? (b.text.includes('@zwosocial/world') ? 'world' : /@zwosocial\/games|zwo\/test/.test(b.text) ? 'game' : 'mod') : b.page.endsWith('/filters') ? 'filter' : b.page.includes('/worlds/') ? 'world' : b.page.includes('/games/') || b.title?.endsWith('zwo-game.json') ? 'game' : 'mod');
 const slug = (page: string) => page.replace(/^creations\//, '').replaceAll('/', '-');
 
 /** The packages as `zwo new` brings them along, and what TypeScript and the tests of a mod need. */

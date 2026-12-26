@@ -49,15 +49,15 @@ npx zwo new filter-shader --name "Prism"
 </TabItem>
 </Tabs>
 
-<Shot name="studio-filter" alt="The Studio with a filter on two phones: the same photo before and after, with a control for how strong it is." />
+<Shot name="studio-filter" alt="The Studio with a filter on two phones, on two pictures: two friends, and a bay at the end of the day, both with a woven band above and below. On the right are its controls: Warmth and Band." />
 
-In the Studio you see it on sample pictures, or through the camera of your computer. On your phone, press **On my phone**: that is where to look at faces.
+In the Studio you see it on sample pictures, on one of yours, or through the camera of your computer. Press the picture to see it as it was. On your phone, press **On my phone**: that is where to look at faces.
 
 ## The recipe
 
 `filter.json` has the steps, in the order they run, and what people can change:
 
-```json title="filter.json" none="a whole recipe: its files are in the templates"
+```json title="filter.json" project="grain" called="Grain"
 {
   "format": "zwo.filter", "version": 1,
   "steps": [
@@ -84,7 +84,7 @@ In the Studio you see it on sample pictures, or through the camera of your compu
 
 The language is SkSL. It is almost GLSL, with one function that gives the colour of the point `at`:
 
-```glsl title="grain.sksl" none="a program for the graphics card, compiled by the check of a filter"
+```glsl title="grain.sksl" project="grain"
 uniform shader image;   // everything that was drawn before this step
 uniform float seed;     // another one for each photo
 uniform float much;     // from "with", in filter.json

@@ -88,7 +88,7 @@ The world is a file, `src/ilha.world.json`, and is not written by hand: use the 
 4. `world_see` from two sides after each change. Look at the picture: is anything in the air, inside something else, or in a straight line like a shelf?
 5. `world_check`: until nobody is left without a way to anything.
 
-Without those tools, add lines to `things` in the file, one for each, and run `npx zwo check`: it reads the world too.
+Without those tools, add lines to `things` in the file, one for each, and run `npx zwo test`: a piece whose name does not exist, or a number that is too large, is written there as `[world] things[3]…`. The game opens without that thing, and `npx zwo check` does not look at it.
 
 Code (`src/main.ts`) is only for what no thing does by itself: rounds, points that mean something, characters. Test it with `@zwosocial/world/testing`, which needs no Chrome.
 

@@ -63,7 +63,8 @@ function tellTypes(out: string, folder: string, blockOf: (file: string) => { blo
 async function testProject(p: Project): Promise<void> {
   const where = `${p.lang} ${p.page} (${p.name})`;
   const block = (file: string) => p.blocks.find((b) => b.title === file);
-  const types = await run(p.folder, 'node', TSC, '-p', '.');
+  // A filter is a recipe and a program for the graphics card, which the check compiles.
+  const types = p.kind === 'filter' ? { code: 0, out: '' } : await run(p.folder, 'node', TSC, '-p', '.');
   if (types.code) return tellTypes(types.out, relative(WORK, p.folder), (file) => (block(file) ? { block: block(file)!, from: 0 } : undefined));
 
   const checked = await run(p.folder, 'node', ZWO, 'check', '--json');
@@ -83,7 +84,7 @@ async function testProject(p: Project): Promise<void> {
     if (tried.code) return say(where, tried.out);
   }
   const tests = p.blocks.filter((b) => b.title!.endsWith('.test.ts')).map((b) => b.title!);
-  if (!tests.length || (p.kind === 'game' && !plays)) return;
+  if (!tests.length || (p.kind !== 'mod' && p.kind !== 'world' && !plays)) return;
   const played = p.kind === 'mod' ? await run(p.folder, 'node', '--no-warnings', '--test', ...tests) : await run(p.folder, 'node', ZWO, 'test');
   if (played.code) say(at(block(tests[0])!), played.out);
 }
@@ -103,12 +104,12 @@ function pieceOf(b: Block): { text: string; from: number } {
   return { text: `${head}${imports} ${open}\n${rest}\n${close}\nexport {};\n`, from: head.split('\n').length };
 }
 
-const COMPILER: Record<Kind, object> = {
+const COMPILER: Record<Exclude<Kind, 'filter'>, object> = {
   mod: { jsx: 'react-jsx', jsxImportSource: '@zwosocial/mod', lib: ['ES2023'], target: 'ES2022' },
   game: { lib: ['ES2022', 'DOM', 'DOM.Iterable'], target: 'ES2022' },
   world: { lib: ['ES2022', 'DOM', 'DOM.Iterable'], target: 'ES2022' },
 };
-async function testPieces(kind: Kind, pieces: Block[], node = false): Promise<void> {
+async function testPieces(kind: keyof typeof COMPILER, pieces: Block[], node = false): Promise<void> {
   const folder = join(WORK, `pieces-${kind}${node ? '-node' : ''}`);
   mkdirSync(folder, { recursive: true });
   if (kind === 'world') cpSync(join(CLI, 'templates/world/src/ilha.world.json'), join(folder, 'ilha.world.json'));

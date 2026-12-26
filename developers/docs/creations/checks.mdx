@@ -362,6 +362,10 @@ npx zwo check --json
 
 - **A person looks.** In …, “…” can hardly be read over “…” (… to 1). *Move the two colours apart, to 4.5 to 1 or more.*
 
+### `theme.gone` {#theme-gone}
+
+- **Would be better.** “…” changes nothing in the app. *Delete it.*
+
 ### `theme.shape` {#theme-shape}
 
 - **Refused.** This file has to begin with \{. *Look at the template that "zwo new" makes.*
@@ -387,11 +391,19 @@ npx zwo check --json
 
 ## Filters
 
+### `filter.picture` {#filter-picture}
+
+- **Refused.** "…" does not open. *Export it again, as PNG or WebP.*
+- **Refused.** "…" is … by …, and the most is … on a side. *Make it smaller. Nobody can tell on a phone.*
+- **Refused.** This colour table is … by …. *Use 512 by 512, or a strip like 1024 by 32.*
+- **Refused.** A colour table in JPEG loses colours. *Export it as PNG.*
+
 ### `filter.shader` {#filter-shader}
 
 - **Refused.** This shader weighs …, and 16 KB is the most. *Split it in two steps.*
 - **Refused.** The function that gives the colour of each pixel is missing. *Write half4 main(float2 at) \{ … \}.*
 - **Refused.** This is GLSL, and SkSL is written here. *Take #version out, and use half4, float2 and image.eval(at).*
+- **Refused.** This shader is over 16 KB. *Split it in two steps.*
 
 ### `filter.shape` {#filter-shape}
 
@@ -411,10 +423,21 @@ npx zwo check --json
 - **Refused.** “…” is not in the package. *See whether the path is right, capitals too.*
 - **Refused.** "images" has up to 4 pictures, each with its name in the shader. *For example \{ "paper": "paper.webp" \}.*
 - **Refused.** “…” does not work as the name of a picture. *Use letters, numbers and _, and a name that is not taken.*
+- **Refused.** "…" is not in the package. *It is the file that "filter" says in the manifest.*
+
+### `filter.slow` {#filter-slow}
+
+- **Refused.** The filter reads the picture … times for each point, and the most is …. *Read fewer neighbours, further apart.*
+- **Refused.** The filter works too much on each point for a phone. *Shorten the loops, and keep in a picture what does not change.*
+- **A person looks.** It is heavy for a simple phone, which will show it with less detail, or switch it off. *Read fewer neighbours, or keep in a picture what does not change.*
 
 ### `filter.unknown` {#filter-unknown}
 
 - **Would be better.** Nobody reads the field “…”. *You can delete it.*
+
+### `filter.unused` {#filter-unused}
+
+- **Would be better.** The control "…" changes nothing. *Use it in a step, like "with": \{ "amount": "$…" \}.*
 
 {/* made ends */}
 

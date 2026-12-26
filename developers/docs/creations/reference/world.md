@@ -137,6 +137,58 @@ Every piece of the kit, by its name.
 const PIECES: Readonly<Record<string, Piece>>;
 ```
 
+### clay {#clay}
+
+```ts
+import type { Chosen, Made, Option, Piece, V3 } from '../piece.js';
+import { Clay, type Lab, type Paint } from '../clay.js';
+import { type Bunch } from '../seen/leaves.js';
+export * from '../clay.js';
+export type { Made, Option, Piece, V3 };
+type Words = [pt: string, en: string];
+type Rest = Omit<Piece, 'id' | 'group' | 'name' | 'make' | 'size' | 'words'> & {
+  seed?: number;
+  stands?: boolean;
+};
+/**
+ * One piece of the kit. `form` heaps its shapes, and the heap knows whether it is near or far away.
+ */
+export declare function piece(group: Piece['group'], id: string, name: Words, words: string, size: V3, rest: Rest, form: (c: Clay, w: Chosen) => void): Piece;
+export declare const number: (name: Words, min: number, max: number, start: number, step?: number) => Option;
+export declare const yes: (name: Words, start: boolean) => Option;
+export declare const oneOf: (name: Words, of: Record<string, Words>, start: string) => Option;
+export declare const text: (name: Words, most: number, start: string) => Option;
+/** Red dust climbs up whatever stands on the ground. */
+export declare const dust: (color: Lab, high?: number, much?: number) => (p: V3) => Lab;
+/** One colour below and another above. */
+export declare const rise: (a: Lab, b: Lab, from: number, to: number) => (p: V3) => Lab;
+export type Greens = [deep: Lab, mid: Lab, light: Lab];
+export declare const greens: (c: Lab, turn?: number) => Greens;
+/**
+ * A head of leaves: a soft body that is dark inside, and cards all over it with bunches of leaves cut out of them,
+ * so that its edge against the sky is of leaves and not of a ball.
+ */
+export declare function crown(c: Clay, at: V3, r: V3, green: Greens, { cards, size, sway, droop, body, bare, tint, of, lay }?: {
+  cards?: number;
+  size?: number;
+  sway?: number;
+  droop?: number;
+  body?: number;
+  bare?: number;
+  tint?: number;
+  of?: Bunch;
+  lay?: number;
+}): void;
+/** Cards with grass cut out of them, that stand up where they are put: `places` are where, and how tall. */
+export declare function turf(c: Clay, places: readonly (readonly [x: number, y: number, z: number, tall: number])[], green: Lab, sway?: number): void;
+export declare const unit: (v: V3) => V3;
+export declare const cross: (a: V3, b: V3) => V3;
+export declare const add3: (a: V3, b: V3, k?: number) => V3;
+/** Bark, wood and stone have a grain: a little lighter and darker in lines. */
+export declare const grain: (color: Lab, across: (p: V3) => number, much?: number) => (p: V3) => Lab;
+export type { Lab, Paint };
+```
+
 ### Bot {#bot}
 
 Somebody who is not a person, and does what the code says. One phone moves them, and everybody sees it.
@@ -206,8 +258,12 @@ interface Camera {
     in?: number;
     to?: Where;
   }): Promise<void>;
+  /** Turns to somewhere while it follows, for so many seconds. The thumb that turns it always wins. */
+  look(to: Where, seconds?: number): void;
   /** A small jolt. Whoever asked for less movement does not get it. */
   shake(much?: number): void;
+  /** Drops on the glass, 0 to 1, as near a great fall. Whoever asked for less movement does not get them. */
+  wet(much: number): void;
 }
 ```
 
@@ -1106,12 +1162,75 @@ type Move = 'wave' | 'cheer' | 'dance' | 'clap' | 'point' | 'laugh' | 'cry' | 'b
 ### Puff {#puff}
 
 ```ts
-type Puff = 'dust' | 'splash' | 'sparkle' | 'confetti' | 'smoke' | 'leaves' | 'ring' | 'hit' | 'petals' | 'bubbles';
+type Puff = 'dust' | 'splash' | 'sparkle' | 'confetti' | 'smoke' | 'leaves' | 'ring' | 'hit' | 'petals' | 'bubbles' | 'birds';
 ```
 
 ### What these are made of {#world-inside}
 
 Named in the types above, and not exported.
+
+#### Bunch {#bunch}
+
+```ts
+type Bunch = (typeof BUNCHES)[number];
+```
+
+#### BUNCHES {#bunches}
+
+The bunches of leaves that are painted once, and then grow on everything.
+
+```ts
+const BUNCHES: readonly ["round", "long", "fine", "needle", "petal", "fern", "drop", "grass"];
+```
+
+#### Clay {#clay-type}
+
+```ts
+class Clay {
+  /** 1 for near, 0 for far away. */
+  readonly detail: 0 | 1;
+  /** Whether it stands on something that keeps the light away from below. */
+  private readonly stands;
+  private readonly heap;
+  readonly solid: Solid[];
+  readonly lamps: NonNullable<Made['lamps']>;
+  readonly spots: NonNullable<Made['spots']>;
+  private turns;
+  /** Luck of its own, the same each time that it is made. */
+  readonly luck: () => number;
+  constructor(
+  /** 1 for near, 0 for far away. */
+  detail: 0 | 1, seed?: number, 
+  /** Whether it stands on something that keeps the light away from below. */
+  stands?: boolean);
+  /** As many as this when it is near, and fewer when it is far. */
+  n(near: number, far?: number): number;
+  /** A number between two, by luck. */
+  between(a: number, b: number): number;
+  add(shape: Shape, paint: Paint | Lab, on?: Surface): this;
+  /** What is heaped in `make` turns by itself around a place. */
+  turning(turns: Turns, make: () => void): this;
+  box(size: V3, at: V3, more?: {
+    turn?: number;
+    tilt?: [x: number, z: number];
+    round?: number;
+  }): this;
+  post(r: number, high: number, at?: V3, tilt?: [x: number, z: number]): this;
+  ball(r: number, at: V3): this;
+  /** A shape with no hollows. */
+  hull(shape: Shape): this;
+  /** Any shape. Only for what never moves. */
+  mesh(shape: Shape): this;
+  /** What the graphics card wants. */
+  done(): Made;
+}
+```
+
+#### Greens {#greens}
+
+```ts
+type Greens = [deep: Lab, mid: Lab, light: Lab];
+```
 
 #### Group {#group}
 
@@ -1129,9 +1248,99 @@ type Known = Readonly<Record<string, {
 }>>;
 ```
 
+#### Lab {#lab}
+
+Colours are worked out in OKLab, where the same step looks the same in every hue, so one set
+of numbers dresses any theme.
+
+```ts
+type Lab = [L: number, a: number, b: number];
+```
+
+#### Paint {#paint}
+
+```ts
+type Paint = {
+  color: Lab | ((p: V3, n: V3) => Lab);
+  /** Lighter or darker, by where it is: 1 is as it is. */
+  shade?: (p: V3, n: V3) => number;
+  /** How much of the colour of the thing goes over it. */
+  tint?: number | ((p: V3) => number);
+  sway?: number | ((p: V3) => number);
+  shine?: number;
+  /** Light of its own, 0 to 1, or only when it is dark. */
+  glow?: number;
+  dusk?: number;
+  /** How much of the sky it sees, when that is known already; and then it hides nothing from the others. */
+  open?: number | ((p: V3, n: V3) => number);
+};
+```
+
+#### Rest {#rest}
+
+```ts
+type Rest = Omit<Piece, 'id' | 'group' | 'name' | 'make' | 'size' | 'words'> & {
+  seed?: number;
+  stands?: boolean;
+};
+```
+
+#### Shape {#shape}
+
+A shape: points, and the corners of its triangles.
+
+```ts
+class Shape {
+  p: number[];
+  i: number[];
+  /** Normals, for the few shapes that do not take them from their faces. */
+  n: number[] | null;
+  /** Four for each point, for cards that a bunch of leaves is cut out of: where on the card, which bunch, and 1. */
+  cut: number[] | null;
+  constructor(p: number[], i: number[], 
+  /** Normals, for the few shapes that do not take them from their faces. */
+  n?: number[] | null, 
+  /** Four for each point, for cards that a bunch of leaves is cut out of: where on the card, which bunch, and 1. */
+  cut?: number[] | null);
+  get count(): number;
+  /** Moves every point. */
+  each(f: (x: number, y: number, z: number, i: number) => readonly [number, number, number]): this;
+  at(x: number, y: number, z: number): this;
+  size(x: number, y?: number, z?: number): this;
+  private spin;
+  /** Around `y`, as everywhere: from +z towards +x. */
+  turn(deg: number): this;
+  /** Around `x`: what is above goes towards +z. */
+  tip(deg: number): this;
+  /** Around `z`: what is above goes towards -x. */
+  lean(deg: number): this;
+  /** So that what pointed up points from one place to another, and begins there. */
+  from(a: V3, b: V3): this;
+  /** Not quite as the machine made it: every point is moved by soft noise. */
+  rough(much: number, wide?: number, seed?: number): this;
+  flip(): this;
+  copy(): Shape;
+  with(...more: Shape[]): this;
+  /** Which way each point looks: as the faces around it do, the wide ones more, so that the lip of a flat thing is round and its face is flat. */
+  normals(): Float32Array;
+}
+```
+
+#### Turns {#turns}
+
+```ts
+type Turns = NonNullable<Part['turns']>;
+```
+
+#### Words {#words-type}
+
+```ts
+type Words = [pt: string, en: string];
+```
+
 ## The pieces {#pieces}
 
-The 115 pieces of the kit. The name is what is written in `piece`, in the world file and in `world.spawn`. Measures are width, height and depth, in metres.
+The 118 pieces of the kit. The name is what is written in `piece`, in the world file and in `world.spawn`. Measures are width, height and depth, in metres.
 
 ### Course {#pieces-play}
 
@@ -1145,6 +1354,8 @@ The 115 pieces of the kit. The name is what is written in `piece`, in the world 
 | `pad.spring` | Spring | 1.9 × 0.86 × 1.9 | `bounce` |  |
 | `bar.spin` | Spinning bar | 6.7 × 0.95 × 1.1 | `spin` | `long` |
 | `hammer` | Hammer | 1.25 × 4.75 × 2.2 | `swing` |  |
+| `swing` | Swing | 3 × 4.35 × 1.75 | `swing` | `high` |
+| `gust` | Gust | 4 × 3.2 × 4 | `push` |  |
 | `roller` | Roller | 5.2 × 1.5 × 1.5 | `spin` |  |
 | `wheel.big` | Big wheel | 7.45 × 6.5 × 2.3 | `spin` |  |
 | `gate.check` | Checkpoint | 4 × 2.9 × 0.85 | `check` |  |
@@ -1183,6 +1394,7 @@ The 115 pieces of the kit. The name is what is written in `piece`, in the world 
 | `mushroom.big` | Giant mushroom | 3 × 2.5 × 3 | `bounce` |  |
 | `lily.giant` | Giant lily pad | 2.8 × 0.25 × 2.8 |  |  |
 | `log` | Fallen log | 3.55 × 1.3 × 1.25 |  |  |
+| `log.roll` | Rolling log | 5.3 × 1.75 × 1.75 | `spin` |  |
 | `stump` | Stump | 1.15 × 0.62 × 1.15 | `sits` |  |
 
 ### Land {#pieces-land}

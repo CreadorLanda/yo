@@ -11,15 +11,15 @@ Um tema muda o aspeto da app inteira para quem o escolhe: as cores, a forma dos 
 npx zwo new theme --name "Floresta"
 ```
 
-<Shot name="studio-theme" alt="O Studio com um tema verde: uma conversa, a lista de conversas e as definições, lado a lado, todas com ele. À direita estão as cores, cada uma com o seu nome, e um aviso do que mal se lê." />
+<Shot name="studio-theme" alt="O Studio com um tema verde em dois telemóveis: a mesma conversa de dia e de noite, com folhas por trás. À direita estão as cores, cada uma com o seu nome e o seu número." />
 
 ## Pinta-o
 
-Nos telemóveis estão uma conversa, a lista de conversas e as definições, com o teu tema vestido. Ao lado estão **Cores** e **Formas**.
+Dois telemóveis vestem o teu tema, um no claro e outro no escuro. Toca na seta ao cimo de um telemóvel para ires da conversa à lista de conversas e às definições. Ao lado estão **Cores** e **Formas**.
 
 1. Carrega em **I**, e toca no telemóvel naquilo que queres mudar. A cor dele abre-se ao lado.
 2. Escolhe outra. Os telemóveis mudam enquanto arrastas.
-3. Faz o mesmo no escuro: **D**. Um tema tem dois, e as pessoas usam ambos.
+3. Faz o mesmo em **Escuro**. Um tema tem dois, e as pessoas usam ambos.
 
 Cada mudança vai para o teu ficheiro, `resources/theme.yo.json`, e só para lá. **Ctrl Z** desfaz.
 
@@ -51,11 +51,148 @@ Uma cor é `#5B3DF5`, ou `rgba(91, 61, 245, 0.5)`. O que não disseres fica como
 ### Cores
 
 {/* made: colours. Change it in the code, and run "bun run gen:made". */}
+
+| Em | Campo | |
+|---|---|---|
+| `tokens` | `primary` | Principal |
+| `tokens` | `onPrimary` | Por cima da principal |
+| `tokens` | `background` | Fundo |
+| `tokens` | `surface` | Cartões e barras |
+| `tokens` | `surfaceElevated` | Menus e folhas |
+| `tokens` | `surfaceMuted` | Botões quietos |
+| `tokens` | `border` | Contorno |
+| `tokens` | `divider` | Linha entre linhas |
+| `tokens` | `text` | Texto |
+| `tokens` | `textSecondary` | Segundas linhas |
+| `tokens` | `textMuted` | Horas e pistas |
+| `chat` | `wallpaper` | Fundo da conversa |
+| `chat` | `bubbleMine` | A tua bolha |
+| `chat` | `textMine` | O teu texto |
+| `chat` | `metaMine` | As tuas horas |
+| `chat` | `bubbleTheirs` | A bolha dos outros |
+| `chat` | `textTheirs` | O texto dos outros |
+| `chat` | `metaTheirs` | As horas dos outros |
+| `chat` | `datePillBg` | O dia, por trás |
+| `chat` | `datePillText` | O dia |
+| `chat` | `systemBg` | Avisos do grupo, por trás |
+| `chat` | `systemText` | Avisos do grupo |
+| `chat` | `inputBg` | Caixa de escrever |
+| `chat` | `composerBg` | Barra de escrever |
+| `chat` | `selectionBg` | Mensagem escolhida |
+| `chat` | `linkMine` | Ligações nas tuas |
+| `chat` | `linkTheirs` | Ligações nas dos outros |
+| `chat` | `headerBg` | Barra de cima |
+| `chat` | `headerFg` | O que está na barra |
+| `chat` | `sendBtnBg` | Botão de enviar |
+| `chat` | `replyBarBg` | A que respondes, por trás |
+| `chat` | `replyBarAccent` | A que respondes, o nome |
+| `chat` | `typingDot` | Pontos enquanto escrevem |
+| `chat` | `unreadBadge` | Por ler |
+| `tokens` | `success` | Correu bem, está ligado |
+| `tokens` | `warning` | Aviso |
+| `tokens` | `danger` | Perigo, por ver |
+| `tokens` | `info` | A segunda cor do fundo que se mexe |
+
 {/* made ends */}
 
 ### Formas
 
 {/* made: shapes. Change it in the code, and run "bun run gen:made". */}
+
+**Bolhas**
+
+| Campo | | Aceita |
+|---|---|---|
+| `bubbleShape` | Forma | `"tail"`, `"rounded"`, `"pill"`, `"square"` |
+| `bubbleRadius` | Cantos | 4 a 28 |
+| `showTails` | Bico na última | `true`, `false` |
+| `myBubbleSide` | As minhas ficam | `"left"`, `"right"` |
+| `density` | Distância entre elas | `"compact"`, `"cozy"`, `"roomy"` |
+| `bubblePaddingH` | Folga aos lados | 6 a 22 |
+| `bubblePaddingV` | Folga em cima e em baixo | 4 a 18 |
+| `fullWidthBubbles` | Quase a largura toda | `true`, `false` |
+| `bubbleMaxWidth` | Largura máxima | 60 a 92 |
+| `gapAfterGroup` | Espaço ao mudar de pessoa | 0 a 32 |
+| `bubbleShadow` | Sombra | `true`, `false` |
+| `bubbleShadowStrength` | Força da sombra | 0 a 1 |
+| `dimIncoming` | As dos outros mais apagadas | `true`, `false` |
+
+**Letra**
+
+| Campo | | Aceita |
+|---|---|---|
+| `fontFamily` | Tipo de letra | `"system"`, `"inter"`, `"nunito"`, `"lora"`, `"space"`, `"jetbrains"` |
+| `fontScale` | Tamanho do texto | 0.85 a 1.35 |
+| `letterSpacing` | Espaço entre letras | -0.5 a 1.5 |
+| `lineHeightExtra` | Mais espaço entre linhas | 0 a 20 |
+| `boldOutgoing` | O meu texto a negrito | `true`, `false` |
+| `groupSenderBold` | Nomes a negrito | `true`, `false` |
+| `linkUnderline` | Links sublinhados | `true`, `false` |
+| `metaSize` | Tamanho das horas | 10 a 14 |
+| `largeTimestamps` | Horas maiores | `true`, `false` |
+| `emojiScale` | Emojis sozinhos | 0.8 a 1.6 |
+| `reactionScale` | Reações | 0.8 a 1.6 |
+
+**Conversa**
+
+| Campo | | Aceita |
+|---|---|---|
+| `avatarPosition` | Caras num grupo | `"left"`, `"right"`, `"hidden"` |
+| `timestampInside` | Horas na última linha | `true`, `false` |
+| `replyStyle` | Respostas | `"quote"`, `"bar"`, `"minimal"` |
+| `datePillStyle` | O dia | `"pill"`, `"text"`, `"hidden"` |
+| `centerDatePills` | O dia ao centro | `true`, `false` |
+| `systemMsgStyle` | Avisos do grupo | `"pill"`, `"plain"` |
+| `showTypingDots` | Pontos enquanto escrevem | `true`, `false` |
+| `showHeaderBorder` | Linha por baixo da barra | `true`, `false` |
+
+**Escrever**
+
+| Campo | | Aceita |
+|---|---|---|
+| `composerStyle` | Barra por trás | `"rounded"`, `"flat"` |
+| `inputRadius` | Cantos da caixa | 0 a 32 |
+| `sendButtonStyle` | O botão de enviar | `"circle"`, `"pill"`, `"icon"` |
+| `attachSide` | O botão de anexar | `"left"`, `"right"` |
+
+**Fundo e vidro**
+
+| Campo | | Aceita |
+|---|---|---|
+| `wallpaperAnimation` | O fundo mexe-se | `"none"`, `"aurora"`, `"drift"`, `"pulse"`, `"liquid"` |
+| `wallpaperDim` | Escurecer a imagem | 0 a 80 |
+| `wallpaperBlur` | Desfocar a imagem | `true`, `false` |
+| `glassChrome` | Barras de vidro | `true`, `false` |
+| `glassIntensity` | Quanto deixa ver | 10 a 100 |
+| `amoledBlack` | Preto a sério no escuro | `true`, `false` |
+
+**Lista de conversas**
+
+| Campo | | Aceita |
+|---|---|---|
+| `headerStyle` | Cabeçalho | `"minimal"`, `"brand"`, `"colored"` |
+| `tabBarPosition` | Separadores | `"top"`, `"bottom"` |
+| `tabBarLabels` | Cada separador mostra | `"both"`, `"icons"`, `"labels"` |
+| `listAvatarSize` | Tamanho das caras | 20 a 96 |
+| `unreadBadgeStyle` | Por ler | `"count"`, `"dot"`, `"none"` |
+| `showOnlineDot` | Ponto de quem está aqui | `true`, `false` |
+
+**Ícones**
+
+| Campo | | Aceita |
+|---|---|---|
+| `iconSet` | Desenho | `"outline"`, `"filled"`, `"sharp"`, `"material"` |
+| `iconScale` | Tamanho | 0.8 a 1.4 |
+
+**No dedo**
+
+| Campo | | Aceita |
+|---|---|---|
+| `swipeReply` | Deslizar para responder | `true`, `false` |
+| `hapticsOnReact` | Vibrar ao reagir | `true`, `false` |
+| `selectionHighlight` | Pintar as escolhidas | `true`, `false` |
+| `selectionCheckSide` | O visto das escolhidas | `"left"`, `"right"` |
+
 {/* made ends */}
 
 ## Para que seja um bom tema

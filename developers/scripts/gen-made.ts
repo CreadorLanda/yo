@@ -11,16 +11,22 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import type TS from 'typescript';
 
 import { PERMISSIONS, type Permission, type When } from '../../mobile/data/creations/permissions';
 import appEn from '../../mobile/i18n/locales/en';
 import appPt from '../../mobile/i18n/locales/pt';
+import { THEME_LAYOUT_RANGES } from '../../mobile/data/theme-model';
+import { COLOURS, SHAPES } from '../../sdk/cli/studio/stages/theme/knobs';
 import { COMMANDS } from '../../sdk/cli/src/args';
 import { en as cliEn } from '../../sdk/cli/src/words/en';
 import { pt as cliPt } from '../../sdk/cli/src/words/pt';
 import { en as studioEn } from '../../sdk/cli/studio/words/en';
 import { pt as studioPt } from '../../sdk/cli/studio/words/pt';
 import { LANGS, PAGES, REPO, type Lang } from './blocks';
+
+// The one of the command line: the portal has a TypeScript with no API to read code with.
+const ts = (await import(join(REPO, 'sdk/cli/node_modules/typescript/lib/typescript.js'))).default as typeof TS;
 
 /** A brace or a `<` in the words of somebody else would be code to the page. */
 const plain = (s: string) => s.replace(/[{}<]/g, (c) => `\\${c}`).replaceAll('|', '\\|');
@@ -77,12 +83,34 @@ function commands(lang: Lang): string {
 
 type Text = { pt: string; en: string };
 type Rule = { rule: string; level: 'error' | 'warning' | 'hint'; say: Text; fix: Text };
+/** What only a graphics card can say of a filter is not in the server, but in the app and in `zwo check` (mobile/data/lens/check.ts). */
+function ofTheCard(): Rule[] {
+  const file = ts.createSourceFile('check.ts', readFileSync(join(REPO, 'mobile/data/lens/check.ts'), 'utf8'), ts.ScriptTarget.ES2022, true);
+  const out: Rule[] = [];
+  const text = (n: TS.Node): string => (ts.isStringLiteralLike(n) ? n.text : ts.isTemplateExpression(n) ? n.head.text + n.templateSpans.map((s) => `…${s.literal.text}`).join('') : '…');
+  const visit = (n: TS.Node): void => {
+    if (ts.isCallExpression(n) && n.expression.getText() === 'add') {
+      const [rule, level] = n.arguments;
+      const says = (it: TS.Node): void => {
+        if (ts.isCallExpression(it) && it.expression.getText() === 'say') {
+          const [pt, en, fixPt, fixEn] = it.arguments.map(text);
+          if (ts.isStringLiteralLike(level)) out.push({ rule: text(rule), level: level.text as Rule['level'], say: { pt, en }, fix: { pt: fixPt, en: fixEn } });
+        } else ts.forEachChild(it, says);
+      };
+      n.arguments.forEach(says);
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(file);
+  if (!out.some((r) => r.rule === 'filter.slow')) throw new Error('The check of filters is written in another way: mobile/data/lens/check.ts');
+  return out;
+}
 let rules: Rule[] | undefined;
 function readRules(): Rule[] {
   if (rules) return rules;
   const { status, stdout, stderr } = spawnSync('go', ['run', 'main.go', join(REPO, 'server/internal/platform/creations')], { cwd: join(import.meta.dir, 'checks'), encoding: 'utf8' });
   if (status) throw new Error(`The checks could not be read: ${stderr}`);
-  return (rules = JSON.parse(stdout) as Rule[]);
+  return (rules = [...(JSON.parse(stdout) as Rule[]), ...ofTheCard()]);
 }
 const GROUPS: readonly (readonly [prefixes: string, en: string, pt: string])[] = [
   ['manifest module', 'The manifest', 'O manifesto'],
@@ -142,8 +170,30 @@ function keys(lang: Lang): string {
   return [lang === 'pt' ? '| Tecla | |' : '| Key | |', '|---|---|', ...found.map(([id, key]) => `| **${key.replaceAll('+', key === '+' ? '+' : ' ')}** | ${plain(names[id])} |`), each, tabs].join('\n');
 }
 
-const MADE: Record<string, (lang: Lang) => string> = { permissions, commands, checks, keys };
-const FILES = { keys: 'creations/studio.mdx', permissions: 'creations/permissions.mdx', commands: 'creations/cli.mdx', checks: 'creations/checks.mdx' };
+// ---- themes
+
+type Design = { colour: Record<string, string>; knob: Record<string, string>; parts: Record<string, string>; grounds: Record<string, string>; pick: Record<string, string> };
+const designOf = (lang: Lang) => (lang === 'pt' ? studioPt : studioEn).design as unknown as Design;
+function colours(lang: Lang): string {
+  const d = designOf(lang);
+  const head = lang === 'pt' ? '| Em | Campo | |' : '| In | Field | |';
+  return [head, '|---|---|---|', ...COLOURS.flatMap((g) => g.colours.map((c) => `| \`${c.part}\` | \`${c.key}\` | ${plain(d.colour[c.key])} |`))].join('\n');
+}
+function shapes(lang: Lang): string {
+  const d = designOf(lang);
+  const pt = lang === 'pt';
+  return SHAPES.map((g) => {
+    const rows = g.knobs.map((k) => {
+      const range = THEME_LAYOUT_RANGES[k.key];
+      const takes = k.kind === 'pick' ? k.of.map((v) => `\`"${v}"\``).join(', ') : k.kind === 'turn' ? '`true`, `false`' : range ? `${range[0]} ${pt ? 'a' : 'to'} ${range[1]}` : pt ? 'um número' : 'a number';
+      return `| \`${k.key}\` | ${plain(d.knob[k.key])} | ${takes} |`;
+    });
+    return `**${plain(d.parts[g.id])}**\n\n${pt ? '| Campo | | Aceita |' : '| Field | | Takes |'}\n|---|---|---|\n${rows.join('\n')}`;
+  }).join('\n\n');
+}
+
+const MADE: Record<string, (lang: Lang) => string> = { permissions, commands, checks, keys, colours, shapes };
+const FILES = { colours: 'creations/themes.mdx', shapes: 'creations/themes.mdx', keys: 'creations/studio.mdx', permissions: 'creations/permissions.mdx', commands: 'creations/cli.mdx', checks: 'creations/checks.mdx' };
 
 const check = process.argv.includes('--check');
 let late = 0;
@@ -152,7 +202,7 @@ for (const [name, page] of Object.entries(FILES))
     const at = join(PAGES[lang], page);
     const was = readFileSync(at, 'utf8');
     const [open, close] = [`{/* made: ${name}. Change it in the code, and run "bun run gen:made". */}`, '{/* made ends */}'];
-    const [from, to] = [was.indexOf(open), was.indexOf(close)];
+    const [from, to] = [was.indexOf(open), was.indexOf(close, was.indexOf(open))];
     if (from < 0 || to < from) throw new Error(`${relative(REPO, at)} has no place for ${name}: ${open} … ${close}`);
     const now = `${was.slice(0, from + open.length)}\n\n${MADE[name](lang)}\n\n${was.slice(to)}`;
     if (now === was) continue;

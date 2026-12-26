@@ -85,8 +85,9 @@ export const STUDIO: readonly StudioShot[] = [
     async does(s) {
       await intoWorld(s);
       await s.key('2');
-      await s.hold(860, 520, 2600);
-      await wait(600);
+      // The brush works at each picture, and without a graphics card there are few of them.
+      await s.hold(850, 560, 9000);
+      await wait(1500);
     },
   },
   {
@@ -97,10 +98,29 @@ export const STUDIO: readonly StudioShot[] = [
       await s.key('3');
       await wait(3500);
       await s.tap(b('Night', 'Noite'));
-      await s.over(700, 730);
-      await wait(4000);
+      await s.over(760, 400);
+      await wait(12_000);
     },
   },
+  {
+    name: 'studio-mod',
+    template: 'mod-command',
+    called: b('Dice', 'Dados'),
+    async does(s) {
+      // Yara throws the dice, says yes to what the app asks, and Kiluanji answers.
+      await s.write(220, 602, '/dado 3d6');
+      await s.click(296, 590);
+      await wait(1500);
+      await s.write(620, 602, s.lang === 'pt' ? 'Agora eu' : 'My turn');
+      await s.write(620, 602, '/dado 2d6');
+      await s.click(683, 590);
+      await wait(2500);
+      await s.tap(b('The mod', 'O mod'));
+      await wait(1200);
+    },
+  },
+  { name: 'studio-theme', template: 'theme', called: b('Mango tree', 'Mangueira'), does: () => wait(3000) },
+  { name: 'studio-filter', template: 'filter-frame', called: b('Woven', 'Tecido'), does: () => wait(6000) },
 ];
 
 const PORT = 58812;
@@ -118,7 +138,11 @@ export async function openStudio(folder: string, lang: Lang): Promise<ChildProce
   let said = '';
   for (const from of [dev.stdout!, dev.stderr!]) from.on('data', (part: Buffer) => (said += part.toString()));
   for (let i = 0; i < 100; i++) {
-    if (await fetch(`http://localhost:${PORT}/`).then((r) => r.ok, () => false)) return dev;
+    if (await fetch(`http://localhost:${PORT}/`).then((r) => r.ok, () => false)) {
+      // Built once, so that a phone does not begin with nothing to show.
+      await wait(2500);
+      return dev;
+    }
     if (dev.exitCode !== null) break;
     await wait(200);
   }
@@ -197,6 +221,14 @@ export async function studioWith(chrome: Chrome, lang: Lang, dark: boolean) {
       await page.cmd('Input.dispatchKeyEvent', { type: key.length === 1 ? 'keyDown' : 'rawKeyDown', ...m });
       await page.cmd('Input.dispatchKeyEvent', { type: 'keyUp', ...m });
       await wait(250);
+    },
+    /** In the box of a phone: the place, the words, and Enter. */
+    async write(x: number, y: number, text: string) {
+      await s.click(x, y);
+      await page.cmd('Input.insertText', { text });
+      await wait(200);
+      await s.key('Enter');
+      await wait(900);
     },
     type: (text: string) => page.cmd('Input.insertText', { text }),
     async shot(clip?: StudioShot['clip']): Promise<{ data: Buffer; size: [number, number] }> {

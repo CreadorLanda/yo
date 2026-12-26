@@ -49,15 +49,15 @@ npx zwo new filter-shader --name "Prisma"
 </TabItem>
 </Tabs>
 
-<Shot name="studio-filter" alt="O Studio com um filtro em dois telemóveis: a mesma foto antes e depois, com um controlo da força dele." />
+<Shot name="studio-filter" alt="O Studio com um filtro em dois telemóveis, sobre duas imagens: dois amigos, e uma baía ao fim do dia, ambas com uma faixa de pano em cima e em baixo. À direita estão os controlos: Calor e Faixa." />
 
-No Studio vê-lo em imagens de exemplo, ou pela câmara do teu computador. No telemóvel, carrega em **No meu telemóvel**: é aí que se olha para caras.
+No Studio vês o filtro em imagens de exemplo, numa tua, ou pela câmara do teu computador. Carrega na imagem para a veres como era. No telemóvel, carrega em **No meu telemóvel**: é aí que se olha para caras.
 
 ## A receita
 
 `filter.json` tem os passos, pela ordem em que correm, e o que as pessoas podem mudar:
 
-```json title="filter.json" none="uma receita inteira: os ficheiros dela estão nos modelos"
+```json title="filter.json" project="grain" called="Grain"
 {
   "format": "zwo.filter", "version": 1,
   "steps": [
@@ -84,7 +84,7 @@ No Studio vê-lo em imagens de exemplo, ou pela câmara do teu computador. No te
 
 A linguagem é SkSL. É quase GLSL, com uma função que dá a cor do ponto `at`:
 
-```glsl title="grain.sksl" none="um programa para a placa gráfica, que a verificação de um filtro compila"
+```glsl title="grain.sksl" project="grain"
 uniform shader image;   // tudo o que foi desenhado antes deste passo
 uniform float seed;     // outra em cada foto
 uniform float much;     // de "with", em filter.json

@@ -5,7 +5,7 @@ A filter with a frame: a warmer light, and a woven band above and below, the rig
 ```sh
 npx zwo dev      # your filter on phones on this screen, on sample pictures or through your camera
 npx zwo check    # what the gallery would say of it
-npx zwo publish  # to the gallery
+npx zwo submit   # to the review, and from there to the gallery
 ```
 
 Draw your own over `band.png`. It repeats from side to side, so its right end has to meet its left one, and its top is what
