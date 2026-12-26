@@ -81,6 +81,9 @@ export type Doors = {
 };
 export type Level = 'log' | 'info' | 'warn' | 'error';
 
+/** Said once by whoever keeps what a chat shares, when the manifest does not ask for it. */
+export const NOT_SHARED = 'Nothing is shared: "message.send" is not in the permissions of zwo-mod.json.';
+
 /** No, and why, in words for the console of the creator. */
 export class Refused extends Error {
   constructor(

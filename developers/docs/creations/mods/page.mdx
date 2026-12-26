@@ -1,0 +1,133 @@
+---
+description: 'Pages and sheets drawn by the app with its own pieces: opening one, state, forms, lists, movement and the theme of each person.'
+title: A page
+---
+
+# A page of your own
+
+You write what there is to see in JSX, with function components and hooks as in React. The app draws it with its own pieces, in the theme that the person chose. There is no HTML and no CSS.
+
+```sh
+npx zwo new mod-screen
+```
+
+This splits a bill. It is one component, a button that opens it, and nothing else:
+
+```tsx title="src/main.tsx" project="split"
+import { chat, type Chat } from '@zwosocial/mod/chat';
+import { Button, Choice, close, Input, Slider, t, Text, useState, View } from '@zwosocial/mod/ui';
+
+const TITLE = { pt: 'Dividir a conta', en: 'Split the bill' };
+
+function Split({ into }: { into: Chat }) {
+  const [bill, setBill] = useState('');
+  const [people, setPeople] = useState(Math.max(2, into.members.length));
+  const [tip, setTip] = useState('0');
+
+  const total = Number(bill.replace(',', '.')) * (1 + Number(tip) / 100);
+  const each = Math.ceil(total / people) || 0;
+  const send = async () => {
+    await into.send(t({ pt: `${each} Kz de cada um, somos ${people}.`, en: `${each} Kz each, we are ${people}.` }));
+    close();
+  };
+
+  return (
+    <View style={{ gap: 20 }}>
+      <Input label={t({ pt: 'Quanto foi', en: 'How much it was' })} kind="decimal" value={bill} onChange={setBill} placeholder="24000" />
+      <Slider label={t({ pt: `Somos ${people}`, en: `We are ${people}` })} min={2} max={20} step={1} value={people} onChange={setPeople} />
+      <Choice label={t({ pt: 'Gorjeta', en: 'Tip' })} value={tip} onChange={setTip} options={['0', '10', '15'].map((v) => ({ value: v, label: `${v}%` }))} />
+      <Text size={44} weight="bold" align="center">{each} Kz</Text>
+      <Button kind="main" icon="send" label={t({ pt: 'Enviar para a conversa', en: 'Send to the chat' })} disabled={!each} onPress={send} />
+    </View>
+  );
+}
+
+chat.composer.addButton({
+  icon: 'cash',
+  label: TITLE,
+  onPress: ({ chat: here }) => here.openSheet(() => <Split into={here} />, { title: t(TITLE) }),
+});
+```
+
+```json title="public/zwo-mod.json" project="split"
+"permissions": ["chat.context", "message.send"]
+```
+
+<Phones>
+  <Phone name="split" alt="A sheet over the chat, with the title “Split the bill”: a field with 24000, a slider that says “We are 4”, three choices for the tip, the result in large letters, and a violet button to send it." />
+</Phones>
+
+Without a single colour in it, it already looks like Zwo, in light, in dark and in every theme. [Every piece that there is](components.mdx), with a picture of each.
+
+## Three places to open
+
+| | |
+|---|---|
+| `here.openSheet(() => …, { title })` | Comes from below. For something short that ends by itself |
+| `here.openScreen(() => …, { title })` | A whole page, with a way back. For what needs room, or takes time |
+| `app.addScreen('home', { title, icon, render })` | A place of its own in the list of mods, open from any chat or from none. Takes the permission `app.screens` |
+
+`close()` closes what your mod opened last. The bar on top, the name of your mod in it and the way back are the app's: you cannot draw them, and need not.
+
+A page only opens within 5 seconds of a touch on something of yours. If you have to wait for something, open first and show a `<Spinner />` while it comes.
+
+## Language
+
+`t({ pt, en })` gives the words in the language of the person. Say both: half of the people who will see your mod read the other one.
+
+## State
+
+`useState`, `useReducer`, `useEffect`, `useMemo`, `useCallback`, `useRef` and `useContext` are the ones you know. Three more are ours:
+
+| | |
+|---|---|
+| `useStored(key, first)` | Like `useState`, and still there the next time ([more](phone.mdx#keeping-things)) |
+| `votes.use()` | Something that the whole chat shares ([more](shared.mdx)) |
+| `useTheme()` | The theme, the language, the size of the letters, and whether the person asked for less movement |
+
+## Long lists
+
+```tsx
+import { Avatar, List, Row, Text } from '@zwosocial/mod/ui';
+import { useChat } from '@zwosocial/mod/chat';
+
+function People() {
+  const { members } = useChat();
+  return (
+    <List
+      items={members}
+      keyOf={(m) => m.id}
+      gap={8}
+      style={{ flex: 1, padding: 16 }}
+      render={(m) => <Row><Avatar of={m} /><Text>{m.name}</Text></Row>}
+      empty={<Text align="center" color="textSecondary">Nobody yet</Text>}
+    />
+  );
+}
+```
+
+`List` draws only what is on the screen. Give `keyOf` something that tells one from another, and each one keeps its place when the list changes. A `ScrollView` is for a page that is a little too long, and a `List` for a list. Do not put one inside the other.
+
+## Movement
+
+```tsx
+import { Animated, Text } from '@zwosocial/mod/ui';
+
+const Score = ({ n }: { n: number }) => (
+  <Animated key={n} from={{ scale: 1.6, opacity: 0 }} to={{ scale: 1, opacity: 1 }} how="bounce">
+    <Text size={64} weight="bold" align="center">{n}</Text>
+  </Animated>
+);
+```
+
+You say where it begins and where it ends, and the app does the moving: it is smooth even while your code is busy. With another `key` it is another box, and it begins again. When somebody asked their phone for less movement, what loops stands still.
+
+## For whoever cannot see it
+
+A `Button` says its `label`. A `View` with `onPress` says the words inside it: when there are none, as in a picture or an icon, give it a `label`. Letters can be 1.6 times larger than yours, so do not hold words in a box with a fixed `height`.
+
+## Numbers
+
+Up to 2,000 pieces in each page, 24 inside one another, and 3 pages with `app.addScreen`. Past the first, the page is not drawn, and the console says so.
+
+**Next:** [every piece](components.mdx), or [something that the whole chat shares](shared.mdx).

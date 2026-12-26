@@ -300,6 +300,17 @@ describe('what a chat shares', () => {
     expect(logs.join('\n')).toContain('no network');
   });
 
+  test('takes the permission to send, and the console says so to whoever forgot it', async () => {
+    putMod('ao.neto.votes', VOTES, []);
+    enter();
+    for (let i = 0; i < 2; i++) await crew.runCommand('ao.neto.votes', 'vote', '', {});
+    await wait(80);
+    await say();
+    expect(said().n).toBe(0);
+    expect(questions).toEqual([]);
+    expect(logs.filter((l) => l.includes('Nothing is shared'))).toHaveLength(1);
+  });
+
   test('is only of the mod that it is of, and what is broken is nothing', async () => {
     putMod('ao.neto.votes', VOTES, ['message.send']);
     const raw = (o: unknown) => put(KIALA, `soc1.${btoa(encodeURIComponent(JSON.stringify(o)))}`);
