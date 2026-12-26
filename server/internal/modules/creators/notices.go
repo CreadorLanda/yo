@@ -39,15 +39,15 @@ var noticeKinds = map[notice]activityfeed.Kind{
 // said: the reason, the comment, the error.
 var noticeWords = map[notice]struct{ title, body Words }{
 	noticeApproved: {Words{PT: "{name} foi aprovado", EN: "{name} was approved"}, Words{PT: "Já está na galeria.", EN: "It is in the gallery now."}},
-	noticeWaiting:  {Words{PT: "{name} foi aprovado", EN: "{name} was approved"}, Words{PT: "Pode publicá-lo quando quiser.", EN: "Publish it when you want to."}},
+	noticeWaiting:  {Words{PT: "{name} foi aprovado", EN: "{name} was approved"}, Words{PT: "Publique-o quando quiser.", EN: "Publish it when you want to."}},
 	noticeRefused:  {Words{PT: "{name} precisa de mudanças", EN: "{name} needs changes"}, Words{PT: "{text}", EN: "{text}"}},
 	noticeOff:      {Words{PT: "{name} foi desligado", EN: "{name} was switched off"}, Words{PT: "{text}", EN: "{text}"}},
-	noticeInvite:   {Words{PT: "Convite de {by} para testar {name}", EN: "{by} invites you to test {name}"}, Words{PT: "Antes de aceitar, veja o que vai ficar a saber.", EN: "Before you accept, see what they will know."}},
-	noticeFeedback: {Words{PT: "Novo comentário sobre {name}", EN: "Somebody commented on {name}"}, Words{PT: "{text}", EN: "{text}"}},
+	noticeInvite:   {Words{PT: "{by} enviou um convite para testar {name}", EN: "{by} invites you to test {name}"}, Words{PT: "Antes de aceitar, veja o que vai ficar a saber.", EN: "Before you accept, see what they will know."}},
+	noticeFeedback: {Words{PT: "Comentaram {name}", EN: "Somebody commented on {name}"}, Words{PT: "{text}", EN: "{text}"}},
 	noticeError:    {Words{PT: "{name} deu um erro", EN: "{name} had an error"}, Words{PT: "{text}", EN: "{text}"}},
-	noticeStrike:   {Words{PT: "Uma falta na sua conta de criador", EN: "A strike on your creator account"}, Words{PT: "{text} À terceira, a conta fecha.", EN: "{text} With the third, the account closes."}},
+	noticeStrike:   {Words{PT: "Um aviso na sua conta de criador", EN: "A strike on your creator account"}, Words{PT: "{text} Ao terceiro, a conta fecha.", EN: "{text} With the third, the account closes."}},
 	noticeClosed:   {Words{PT: "A sua conta de criador foi fechada", EN: "Your creator account was closed"}, Words{PT: "{text}", EN: "{text}"}},
-	noticeOpened:   {Words{PT: "A sua conta de criador está aberta outra vez", EN: "Your creator account is open again"}, Words{PT: "As suas criações voltaram ao que eram.", EN: "What you made is back as it was."}},
+	noticeOpened:   {Words{PT: "A sua conta de criador está aberta outra vez", EN: "Your creator account is open again"}, Words{PT: "O que criou voltou ao que era.", EN: "What you made is back as it was."}},
 	noticeAnswered: {Words{PT: "A equipa do Zwo respondeu", EN: "The Zwo team answered you"}, Words{PT: "{text}", EN: "{text}"}},
 }
 

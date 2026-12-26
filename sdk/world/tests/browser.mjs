@@ -259,8 +259,8 @@ try {
   // ---- each one as they made themselves
   const faces = () => on(1, () => [...document.querySelectorAll('.zw-list img')].map((i) => [i.naturalWidth, i.src.slice(0, 15)]));
   must(await until(async () => (await faces()).length === 2 && (await faces()).every(([w]) => w === 96)), `their faces are beside their names (${JSON.stringify(await faces())})`);
-  const hair = (i) => on(i, () => world.people.map((p) => [p.isMe, p.look.hair, p.look.wear]).sort());
-  must(JSON.stringify([await hair(0), await hair(1)]) === JSON.stringify([[[false, 3, 3], [true, 7, 5]], [[false, 7, 5], [true, 3, 3]]]), 'and both see the character that each one made');
+  const hair = (i) => on(i, () => world.people.map((p) => [p.isMe, p.look.hair, p.look.wear, p.look.glasses ?? 0]).sort());
+  must(JSON.stringify([await hair(0), await hair(1)]) === JSON.stringify([[[false, 3, 3, 0], [true, 7, 0, 1]], [[false, 7, 0, 1], [true, 3, 3, 0]]]), `and both see the character that each one made (${JSON.stringify([await hair(0), await hair(1)])})`);
   await shot('faces');
   // Whose face it is, and not only that there is one: the picture beside a name is the one that this person has on their own phone.
   const faceOf = (i, mine) => on(i, (mine) => document.querySelector(mine ? '.zw-list .me img' : '.zw-list li:not(.me) img')?.src ?? '', mine);
@@ -307,6 +307,21 @@ try {
     return [a, b, await calls()];
   })();
   must(paused[0] === paused[1] && paused[2] > paused[1], `nothing is drawn while the app is away (${paused})`);
+  // Whoever is out watches the others: there is nothing for their thumbs, and they read when they play.
+  await on(0, () => void world.rounds({ least: 1, count: 0, rest: null }));
+  const watching = await on(1, async () => {
+    const round = world.rounds({ least: 1, count: 0, rest: null });
+    for (let i = 0; i < 200 && round.state !== 'playing'; i++) await new Promise((r) => setTimeout(r, 50));
+    world.me.out();
+    for (let i = 0; i < 200 && !document.querySelector('.zw-out'); i++) await new Promise((r) => setTimeout(r, 50));
+    const seen = (q) => document.querySelector(q)?.getClientRects().length ?? 0;
+    const out = [document.querySelector('.zw-out')?.innerText.replace(/\s+/g, ' ').trim(), seen('.zw-stick'), seen('.zw-jump')];
+    world.me.back();
+    for (let i = 0; i < 200 && document.querySelector('.zw-out'); i++) await new Promise((r) => setTimeout(r, 50));
+    return [...out, seen('.zw-jump')];
+  });
+  must(/^A ver \S+ Entra na próxima ronda$/.test(watching[0]) && !watching[1] && !watching[2] && watching[3], `who watches reads when they play, with no stick and no jump (${watching})`);
+
   await page.run(() => app.say(0, { say: 'theme', hello: { theme: { dark: true, main: '#2E9E6B' }, insets: [48, 0, 0, 0] } }));
   must(await until(() => on(0, () => getComputedStyle(document.querySelector('.zw-jump')).backgroundColor === 'rgb(46, 158, 107)' || document.querySelector('.zw').style.getPropertyValue('--zw-glass').endsWith('0.76)'))), 'another theme changes the buttons without opening again');
   await page.run(() => {
@@ -362,6 +377,21 @@ try {
   await page.run(() => app.fall(1, 900));
   await on(0, () => world.set('ponte', 2));
   must(await until(() => on(1, () => world.get('ponte') === 2)), 'after a fall what was missed is there');
+
+  // ---- alone, the world waits for whoever answers a message
+  await on(0, () => world.room?.leave());
+  await until(() => on(0, () => !world.room));
+  const time = () => on(0, () => world.time);
+  const before6 = await time();
+  await until(async () => (await time()) > before6 + 0.3);
+  await page.run(() => app.say(0, { say: 'pause' }));
+  await until(() => on(0, () => zwo.paused));
+  const stood = await time();
+  await sleep(4000);
+  await page.run(() => app.say(0, { say: 'resume' }));
+  await until(async () => (await time()) > stood);
+  const went = (await time()) - stood;
+  must(went > 0 && went < 3, `alone, four seconds away are none in the world (${went.toFixed(2)} s)`);
 
   // ---- closing
   const closed = await on(0, async () => {

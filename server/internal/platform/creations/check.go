@@ -86,7 +86,7 @@ func Check(kind Kind, files []File, o Options) (Report, error) {
 	manifest := c.whichManifest(files)
 	if manifest != nil && manifest.Size > maxManifest {
 		c.add(Error, "manifest.json", manifest.Path, 0, Text{fmt.Sprintf("O manifesto pesa %s, e o máximo são %s.", weight(manifest.Size), weight(maxManifest)), fmt.Sprintf("The manifest weighs %s, and %s is the most.", weight(manifest.Size), weight(maxManifest))},
-			Text{"Deixa nele só os campos do formato.", "Leave in it only the fields of the format."})
+			Text{"Deixe nele só os campos do formato.", "Leave in it only the fields of the format."})
 		manifest = nil
 	}
 	if manifest != nil {
@@ -146,7 +146,7 @@ func (c *checker) whichManifest(files []File) *File {
 		fix := help["format"]
 		for _, f := range files {
 			if base := path.Base(f.Path); base == GameManifest || base == ModManifest {
-				fix = Text{fmt.Sprintf("Há um em %s: envia essa pasta, e não a de cima.", path.Dir(f.Path)), fmt.Sprintf("There is one in %s: send that folder, and not the one above.", path.Dir(f.Path))}
+				fix = Text{fmt.Sprintf("Há um em %s: envie essa pasta, e não a de cima.", path.Dir(f.Path)), fmt.Sprintf("There is one in %s: send that folder, and not the one above.", path.Dir(f.Path))}
 				break
 			}
 		}
@@ -161,10 +161,10 @@ func (c *checker) whichManifest(files []File) *File {
 func (c *checker) ownHosts(hosts []string) {
 	for _, h := range c.manifest.Network {
 		if under(h, hosts) {
-			c.add(Error, "network.host", c.kind.ManifestPath(), c.lines["network"], Text{fmt.Sprintf("%q é do Zwo. O que precisas do Zwo vem pelo SDK.", h), fmt.Sprintf("%q belongs to Zwo. What you need from Zwo comes through the SDK.", h)}, help["network"])
+			c.add(Error, "network.host", c.kind.ManifestPath(), c.lines["network"], Text{fmt.Sprintf("%q é do Zwo. O que precisa do Zwo vem pelo SDK.", h), fmt.Sprintf("%q belongs to Zwo. What you need from Zwo comes through the SDK.", h)}, help["network"])
 		} else if under(h, codeHosts) {
 			c.add(Warning, "network.code", c.kind.ManifestPath(), c.lines["network"], Text{fmt.Sprintf("%q serve para distribuir programas, e só corre o que está no pacote.", h), fmt.Sprintf("%q is there to give out programs, and only what is in the package runs.", h)},
-				Text{"Põe no pacote o que vais lá buscar.", "Put in the package what you fetch from there."})
+				Text{"Ponha no pacote o que vais lá buscar.", "Put in the package what you fetch from there."})
 		}
 	}
 }
@@ -174,10 +174,10 @@ func (c *checker) names(files []File) {
 	seen := map[string]string{}
 	for _, f := range files {
 		if !ValidPath(f.Path) {
-			fix := Text{fmt.Sprintf("Usa letras sem acentos, números, ., _ e -, sem espaços, com até %d pastas e %d caracteres.", maxDepth, maxPath),
+			fix := Text{fmt.Sprintf("Use letras sem acentos, números, ., _ e -, sem espaços, com até %d pastas e %d caracteres.", maxDepth, maxPath),
 				fmt.Sprintf("Use letters without accents, numbers, ., _ and -, without spaces, up to %d folders deep and %d characters.", maxDepth, maxPath)}
 			if strings.HasPrefix(path.Base(f.Path), ".") {
-				fix = Text{"Os nomes que começam por ponto são do teu computador ou têm segredos: deixa este de fora.", "Names that begin with a dot belong to your computer or hold secrets: leave this one out."}
+				fix = Text{"Os nomes que começam por ponto são do seu computador ou têm segredos: deixe este de fora.", "Names that begin with a dot belong to your computer or hold secrets: leave this one out."}
 			}
 			c.add(Error, "path.shape", clip(f.Path), 0, Text{"Este nome não serve num pacote.", "This name does not work in a package."}, fix)
 			continue
@@ -185,7 +185,7 @@ func (c *checker) names(files []File) {
 		low := strings.ToLower(f.Path)
 		if other, twice := seen[low]; twice {
 			c.add(Error, "path.case", f.Path, 0, Text{fmt.Sprintf("Há outro ficheiro com o mesmo nome: %s.", other), fmt.Sprintf("There is another file with the same name: %s.", other)},
-				Text{"Muda o nome de um deles. Há sistemas que não distinguem maiúsculas.", "Rename one of them. Some systems do not tell capitals apart."})
+				Text{"Mude o nome de um deles. Há sistemas que não distinguem maiúsculas.", "Rename one of them. Some systems do not tell capitals apart."})
 		}
 		seen[low] = f.Path
 		if kindOfFile(c.kind, f.Path) < 0 {
@@ -198,18 +198,18 @@ func (c *checker) unknownFile(name string) {
 	ext := strings.ToLower(path.Ext(name))
 	in := kindName(c.kind)
 	message := Text{fmt.Sprintf("Ficheiros %s não entram em %s.", ext, in.PT), fmt.Sprintf("%s files do not go into %s.", ext, in.EN)}
-	fix := Text{"Tira-o do pacote. Se é um ficheiro de dados do teu motor, dá-lhe um nome que acabe em .bin.", "Take it out of the package. If it is a data file of your engine, give it a name that ends in .bin."}
+	fix := Text{"Tire-o do pacote. Se é um ficheiro de dados do seu motor, dê-lhe um nome que acabe em .bin.", "Take it out of the package. If it is a data file of your engine, give it a name that ends in .bin."}
 	switch {
 	case ext == "":
 		message = Text{"Este ficheiro não diz de que tipo é.", "This file does not say what kind it is."}
 	case c.kind == Mod && (ext == ".html" || ext == ".htm"):
 		message = Text{"Um mod não tem páginas: a app é que desenha os ecrãs dele.", "A mod has no pages: the app draws its screens."}
-		fix = Text{"Faz os ecrãs com os componentes de @zwosocial/mod/ui. Se queres uma página, faz um jogo web.", "Make the screens with the components of @zwosocial/mod/ui. If you want a page, make a web game."}
+		fix = Text{"Faça os ecrãs com os componentes de @zwosocial/mod/ui. Se quer uma página, faça um jogo web.", "Make the screens with the components of @zwosocial/mod/ui. If you want a page, make a web game."}
 	case c.kind == Mod && (ext == ".ts" || ext == ".tsx" || ext == ".jsx"):
-		message = Text{"Este é o código que escreves, e não o que corre.", "This is the code you write, and not the one that runs."}
-		fix = Text{`Envia o que "zwo build" faz.`, `Send what "zwo build" makes.`}
+		message = Text{"Este é o código que escreve, e não o que corre.", "This is the code you write, and not the one that runs."}
+		fix = Text{`Envie o que "zwo build" faz.`, `Send what "zwo build" makes.`}
 	case c.kind != Game:
-		fix = Text{"Tira-o do pacote.", "Take it out of the package."}
+		fix = Text{"Tire-o do pacote.", "Take it out of the package."}
 	}
 	c.add(Error, "file.kind", name, 0, message, fix)
 }
@@ -221,29 +221,29 @@ func (c *checker) weigh(files []File, all int64) {
 		in, n := fullest(files)
 		c.add(Error, "size.files", "", 0,
 			Text{fmt.Sprintf("Tem %d ficheiros, e cabem %d. Só em %s estão %d.", len(files), most.Files, in, n), fmt.Sprintf("It has %d files, and %d fit. %s alone has %d.", len(files), most.Files, in, n)},
-			Text{"Envia a pasta que o teu motor exporta, e não a do projeto.", "Send the folder that your engine exports, and not the one of the project."})
+			Text{"Envie a pasta que o seu motor exporta, e não a do projeto.", "Send the folder that your engine exports, and not the one of the project."})
 	}
 	if all > most.All {
 		c.add(Error, "size.all", "", 0,
 			Text{fmt.Sprintf("Pesa %s, e o máximo são %s.", weight(all), weight(most.All)), fmt.Sprintf("It weighs %s, and %s is the most.", weight(all), weight(most.All))},
-			Text{"Comprime imagens em WebP e sons em M4A ou MP3, e tira o que não usas.", "Compress pictures to WebP and sounds to M4A or MP3, and take out what you do not use."})
+			Text{"Comprima imagens em WebP e sons em M4A ou MP3, e tire o que não usa.", "Compress pictures to WebP and sounds to M4A or MP3, and take out what you do not use."})
 	} else if c.kind == Game && all > 40*mb {
 		c.add(Hint, "size.heavy", "", 0,
 			Text{fmt.Sprintf("Pesa %s. Em dados móveis, muita gente desiste antes de abrir.", weight(all)), fmt.Sprintf("It weighs %s. On mobile data many people give up before it opens.", weight(all))},
-			Text{"Comprime imagens em WebP e sons em M4A ou MP3.", "Compress pictures to WebP and sounds to M4A or MP3."})
+			Text{"Comprima imagens em WebP e sons em M4A ou MP3.", "Compress pictures to WebP and sounds to M4A or MP3."})
 	}
 	for _, f := range files {
 		c.sizes[f.Path] = f.Size
 		if f.Size > most.One {
 			c.add(Error, "size.one", f.Path, 0,
 				Text{fmt.Sprintf("Este ficheiro pesa %s, e o máximo são %s.", weight(f.Size), weight(most.One)), fmt.Sprintf("This file weighs %s, and %s is the most.", weight(f.Size), weight(most.One))},
-				Text{"Divide-o ou comprime-o.", "Split it or compress it."})
+				Text{"Divida-o ou comprima-o.", "Split it or compress it."})
 		}
 	}
 	if m := c.manifest; m != nil && most.Script > 0 && c.sizes[m.Script] > most.Script {
 		c.add(Error, "size.script", m.Script, 0,
 			Text{fmt.Sprintf("O código pesa %s, e o máximo é %s.", weight(c.sizes[m.Script]), weight(most.Script)), fmt.Sprintf("The code weighs %s, and %s is the most.", weight(c.sizes[m.Script]), weight(most.Script))},
-			Text{"Tira bibliotecas de que não precisas, e põe imagens e dados em ficheiros à parte.", "Take out libraries that you do not need, and put pictures and data in files of their own."})
+			Text{"Tire bibliotecas de que não precisa, e ponha imagens e dados em ficheiros à parte.", "Take out libraries that you do not need, and put pictures and data in files of their own."})
 	}
 }
 

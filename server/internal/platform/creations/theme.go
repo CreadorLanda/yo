@@ -122,7 +122,7 @@ func (d document) read(src []byte) *object {
 	}
 	o, ok := root.object()
 	if !ok {
-		d.bad(root.line, "Este ficheiro tem de começar por {.", "This file has to begin with {.", "Vê o modelo que o \"zwo new\" faz.", "Look at the template that \"zwo new\" makes.")
+		d.bad(root.line, "Este ficheiro tem de começar por {.", "This file has to begin with {.", "Veja o modelo que o \"zwo new\" faz.", "Look at the template that \"zwo new\" makes.")
 		return nil
 	}
 	return o
@@ -135,16 +135,16 @@ func (d document) picture(n *node, name string, look func(p Picture)) string {
 	s = strings.TrimPrefix(s, "./")
 	if !ok || !ValidPath(s) {
 		d.bad(n.line, fmt.Sprintf("%q tem de ser o caminho de uma imagem do pacote.", name), fmt.Sprintf("%q has to be the path of a picture of the package.", name),
-			"Põe a imagem no pacote e escreve o caminho, como \"resources/fundo.webp\".", "Put the picture in the package and write its path, like \"resources/back.webp\".")
+			"Ponha a imagem no pacote e escreva o caminho, como \"resources/fundo.webp\".", "Put the picture in the package and write its path, like \"resources/back.webp\".")
 		return ""
 	}
 	d.c.after = append(d.c.after, func() {
 		p, seen := d.c.pictures[s]
 		switch {
 		case !d.c.has(s):
-			d.bad(n.line, fmt.Sprintf("%q não está no pacote.", s), fmt.Sprintf("%q is not in the package.", s), "Vê se o caminho está certo, também nas maiúsculas.", "See whether the path is right, capitals too.")
+			d.bad(n.line, fmt.Sprintf("%q não está no pacote.", s), fmt.Sprintf("%q is not in the package.", s), "Veja se o caminho está certo, também nas maiúsculas.", "See whether the path is right, capitals too.")
 		case !seen:
-			d.bad(n.line, fmt.Sprintf("%q não é uma imagem que se consiga ler.", s), fmt.Sprintf("%q is not a picture that can be read.", s), "Usa PNG, JPEG ou WebP.", "Use PNG, JPEG or WebP.")
+			d.bad(n.line, fmt.Sprintf("%q não é uma imagem que se consiga ler.", s), fmt.Sprintf("%q is not a picture that can be read.", s), "Use PNG, JPEG ou WebP.", "Use PNG, JPEG or WebP.")
 		case look != nil:
 			look(p)
 		}
@@ -162,12 +162,12 @@ func (c *checker) theme(file string, src []byte) {
 	version, _ := o.fields["version"].whole()
 	if format != "yo.design" || version != 1 {
 		d.bad(1, "Um tema é um ficheiro \"format\": \"yo.design\", \"version\": 1.", "A theme is a file with \"format\": \"yo.design\", \"version\": 1.",
-			"Exporta-o do editor de temas da app, ou começa por \"zwo new theme\".", "Export it from the theme editor of the app, or begin with \"zwo new theme\".")
+			"Exporte-o do editor de temas da app, ou comece por \"zwo new theme\".", "Export it from the theme editor of the app, or begin with \"zwo new theme\".")
 		return
 	}
 	t, ok := o.fields["theme"].object()
 	if !ok {
-		d.bad(1, "Falta \"theme\", com as cores e as formas.", "\"theme\" is missing, with the colours and the shapes.", "Exporta o tema outra vez.", "Export the theme again.")
+		d.bad(1, "Falta \"theme\", com as cores e as formas.", "\"theme\" is missing, with the colours and the shapes.", "Exporte o tema outra vez.", "Export the theme again.")
 		return
 	}
 	d.themeHead(t, o.fields["theme"].line)
@@ -182,7 +182,7 @@ func (c *checker) theme(file string, src []byte) {
 		if !ok {
 			if part.need || !n.empty() {
 				d.bad(lineOr(n, 1), fmt.Sprintf("%q tem de ser { \"light\": …, \"dark\": … }.", part.name), fmt.Sprintf("%q has to be { \"light\": …, \"dark\": … }.", part.name),
-					"Podes deixar um dos dois de fora.", "You may leave one of the two out.")
+					"Pode deixar um dos dois de fora.", "You may leave one of the two out.")
 			}
 			continue
 		}
@@ -201,7 +201,7 @@ func (c *checker) theme(file string, src []byte) {
 	if n := t.fields["icons"]; !n.empty() {
 		icons, ok := n.object()
 		if !ok {
-			d.bad(n.line, "\"icons\" tem de ser um objeto.", "\"icons\" has to be an object.", "Apaga-o, ou dá uma imagem a cada ícone.", "Delete it, or give each icon a picture.")
+			d.bad(n.line, "\"icons\" tem de ser um objeto.", "\"icons\" has to be an object.", "Apague-o, ou dê uma imagem a cada ícone.", "Delete it, or give each icon a picture.")
 			icons = &object{}
 		}
 		for _, slot := range icons.keys {
@@ -227,7 +227,7 @@ func lineOr(n *node, line int) int {
 }
 
 func (d document) unknown(line int, name string, list []string) {
-	fixPT, fixEN := "Apaga-o.", "Delete it."
+	fixPT, fixEN := "Apague-o.", "Delete it."
 	if near := nearest(name, list); near != "" {
 		fixPT, fixEN = fmt.Sprintf("Querias dizer %q?", near), fmt.Sprintf("Did you mean %q?", near)
 	}
@@ -239,7 +239,7 @@ func (d document) themeHead(t *object, line int) {
 	for _, k := range []string{"id", "name", "author", "description"} {
 		s, ok := t.fields[k].text()
 		if !ok || (k == "id" || k == "name") && strings.TrimSpace(s) == "" {
-			d.bad(lineOr(t.fields[k], line), fmt.Sprintf("Falta o texto %q.", k), fmt.Sprintf("The text %q is missing.", k), "Exporta o tema do editor: ele escreve-o.", "Export the theme from the editor: it writes it.")
+			d.bad(lineOr(t.fields[k], line), fmt.Sprintf("Falta o texto %q.", k), fmt.Sprintf("The text %q is missing.", k), "Exporte o tema do editor: ele escreve-o.", "Export the theme from the editor: it writes it.")
 		}
 	}
 	if s, _ := t.fields["category"].text(); !slices.Contains(designCategories, s) {
@@ -248,7 +248,7 @@ func (d document) themeHead(t *object, line int) {
 	}
 	for _, k := range []string{"downloads", "likes", "price"} {
 		if v, ok := t.fields[k].number(); !ok || v < 0 {
-			d.bad(lineOr(t.fields[k], line), fmt.Sprintf("%q tem de ser um número.", k), fmt.Sprintf("%q has to be a number.", k), "Escreve 0.", "Write 0.")
+			d.bad(lineOr(t.fields[k], line), fmt.Sprintf("%q tem de ser um número.", k), fmt.Sprintf("%q has to be a number.", k), "Escreva 0.", "Write 0.")
 		}
 	}
 	swatches, ok := t.fields["swatches"].list()
@@ -258,14 +258,14 @@ func (d document) themeHead(t *object, line int) {
 		ok = ok && isColor
 	}
 	if !ok {
-		d.bad(lineOr(t.fields["swatches"], line), "\"swatches\" tem de ser uma lista de cores.", "\"swatches\" has to be a list of colours.", "Usa cores como \"#5B3DF5\".", "Use colours like \"#5B3DF5\".")
+		d.bad(lineOr(t.fields["swatches"], line), "\"swatches\" tem de ser uma lista de cores.", "\"swatches\" has to be a list of colours.", "Use cores como \"#5B3DF5\".", "Use colours like \"#5B3DF5\".")
 	}
 }
 
 func (d document) colors(n *node, name string, known []string, seen map[string]map[string][4]float64) {
 	o, ok := n.object()
 	if !ok {
-		d.bad(n.line, fmt.Sprintf("%q tem de ser um objeto com cores.", name), fmt.Sprintf("%q has to be an object with colours.", name), "Usa cores como \"#5B3DF5\".", "Use colours like \"#5B3DF5\".")
+		d.bad(n.line, fmt.Sprintf("%q tem de ser um objeto com cores.", name), fmt.Sprintf("%q has to be an object with colours.", name), "Use cores como \"#5B3DF5\".", "Use colours like \"#5B3DF5\".")
 		return
 	}
 	seen[name] = map[string][4]float64{}
@@ -282,7 +282,7 @@ func (d document) colors(n *node, name string, known []string, seen map[string]m
 			s, _ := it.text()
 			color, ok := colorOf(s)
 			if !ok {
-				d.bad(it.line, fmt.Sprintf("%q não é uma cor.", clip(s)), fmt.Sprintf("%q is not a colour.", clip(s)), "Usa \"#5B3DF5\" ou \"rgba(91, 61, 245, 0.5)\".", "Use \"#5B3DF5\" or \"rgba(91, 61, 245, 0.5)\".")
+				d.bad(it.line, fmt.Sprintf("%q não é uma cor.", clip(s)), fmt.Sprintf("%q is not a colour.", clip(s)), "Use \"#5B3DF5\" ou \"rgba(91, 61, 245, 0.5)\".", "Use \"#5B3DF5\" or \"rgba(91, 61, 245, 0.5)\".")
 				continue
 			}
 			seen[name][k] = color
@@ -305,7 +305,7 @@ func (d document) readable(seen map[string]map[string][4]float64, scheme string)
 		if r := contrast(a, b); r < 3 {
 			d.c.add(Warning, "theme.contrast", d.path, 0,
 				Text{fmt.Sprintf("Em %s, %q mal se lê sobre %q (%.1f para 1).", scheme, pair.over, pair.under, r), fmt.Sprintf("In %s, %q can hardly be read over %q (%.1f to 1).", scheme, pair.over, pair.under, r)},
-				Text{"Afasta as duas cores até 4,5 para 1, ou mais.", "Move the two colours apart, to 4.5 to 1 or more."})
+				Text{"Afaste as duas cores até 4,5 para 1, ou mais.", "Move the two colours apart, to 4.5 to 1 or more."})
 		}
 	}
 }
@@ -313,7 +313,7 @@ func (d document) readable(seen map[string]map[string][4]float64, scheme string)
 func (d document) layout(n *node) {
 	o, ok := n.object()
 	if !ok {
-		d.bad(n.line, "\"layout\" tem de ser um objeto.", "\"layout\" has to be an object.", "Apaga-o para ficar com as formas da app.", "Delete it to keep the shapes of the app.")
+		d.bad(n.line, "\"layout\" tem de ser um objeto.", "\"layout\" has to be an object.", "Apague-o para ficar com as formas da app.", "Delete it to keep the shapes of the app.")
 		return
 	}
 	var all []string
@@ -328,20 +328,20 @@ func (d document) layout(n *node) {
 		it := o.fields[k]
 		if list := layoutChoices[k]; list != nil {
 			if s, _ := it.text(); !slices.Contains(list, s) {
-				d.bad(it.line, fmt.Sprintf("%q tem de ser um destes: %s.", k, strings.Join(list, ", ")), fmt.Sprintf("%q has to be one of these: %s.", k, strings.Join(list, ", ")), "Ou apaga-o.", "Or delete it.")
+				d.bad(it.line, fmt.Sprintf("%q tem de ser um destes: %s.", k, strings.Join(list, ", ")), fmt.Sprintf("%q has to be one of these: %s.", k, strings.Join(list, ", ")), "Ou apague-o.", "Or delete it.")
 			}
 		} else if r, ok := layoutRanges[k]; ok {
 			if v, ok := it.number(); !ok || v < r[0] || v > r[1] {
-				d.bad(it.line, fmt.Sprintf("%q tem de ficar entre %g e %g.", k, r[0], r[1]), fmt.Sprintf("%q has to be between %g and %g.", k, r[0], r[1]), "Ou apaga-o.", "Or delete it.")
+				d.bad(it.line, fmt.Sprintf("%q tem de ficar entre %g e %g.", k, r[0], r[1]), fmt.Sprintf("%q has to be between %g and %g.", k, r[0], r[1]), "Ou apague-o.", "Or delete it.")
 			}
 		} else if slices.Contains(layoutSwitches, k) {
 			if _, ok := it.value.(bool); !ok {
-				d.bad(it.line, fmt.Sprintf("%q tem de ser true ou false.", k), fmt.Sprintf("%q has to be true or false.", k), "Ou apaga-o.", "Or delete it.")
+				d.bad(it.line, fmt.Sprintf("%q tem de ser true ou false.", k), fmt.Sprintf("%q has to be true or false.", k), "Ou apague-o.", "Or delete it.")
 			}
 		} else if slices.Contains(goneShapes, k) {
 			d.c.add(Hint, "theme.gone", d.path, it.line,
 				Text{fmt.Sprintf("%q não muda nada na app.", k), fmt.Sprintf("%q changes nothing in the app.", k)},
-				Text{"Apaga-o.", "Delete it."})
+				Text{"Apague-o.", "Delete it."})
 		} else {
 			slices.Sort(all)
 			d.unknown(it.line, k, all)
@@ -385,7 +385,7 @@ func dashed(k string) string {
 // (mobile/data/theme-css.ts): names it knows, in one :root, and nothing else.
 func (d document) css(line int, src string) {
 	bad := func(pt, en string) {
-		d.bad(line, "customCss: "+pt, "customCss: "+en, "Apaga \"customCss\", e escreve as cores em \"tokens\" e \"chat\".", "Delete \"customCss\", and write the colours in \"tokens\" and \"chat\".")
+		d.bad(line, "customCss: "+pt, "customCss: "+en, "Apague \"customCss\", e escreva as cores em \"tokens\" e \"chat\".", "Delete \"customCss\", and write the colours in \"tokens\" and \"chat\".")
 	}
 	m := cssRoot.FindStringSubmatch(cssComment.ReplaceAllString(src, " "))
 	if m == nil || len(src) > 32_000 {

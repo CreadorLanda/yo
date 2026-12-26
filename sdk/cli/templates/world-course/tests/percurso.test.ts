@@ -16,8 +16,8 @@ test('two friends go through the course from end to end, and the first one wins'
     }),
   );
   assert.deepEqual(ways.map((way) => way.arrived), [true, true]);
-  await until(() => [yara, kiala].some((phone) => phone.read.includes('Ganhaste')), 15, 'Somebody winning');
-  const [won, lost] = yara.read.includes('Ganhaste') ? [yara, kiala] : [kiala, yara];
+  await until(() => [yara, kiala].some((phone) => phone.read.includes('Vitória')), 15, 'Somebody winning');
+  const [won, lost] = yara.read.includes('Vitória') ? [yara, kiala] : [kiala, yara];
   await until(() => lost.read.some((words) => words.startsWith(`${won.name} ganhou`)), 5, 'The other one hearing of it');
 });
 

@@ -24,6 +24,8 @@ export type Opened = {
   by: string;
   at: number;
   entry?: Entry;
+  /** Written once in all: the same action under another number is the server giving it twice. */
+  once?: string;
   states?: Worked;
   asks?: true;
   /**
@@ -40,6 +42,8 @@ export type LogDoors = {
   after: (seq: number) => Promise<{ entries: Sealed[]; first: number }>;
   add: (body: string) => Promise<{ seq: number; at: number }>;
   seal: (text: string) => Promise<string>;
+  /** Letters by chance, for each action. */
+  once: () => string;
   /** Null when there is no key for it, and there may never be: it is from before this person came. */
   open: (it: Sealed) => Promise<string | null>;
   kept: () => Promise<{ list: Opened[]; mark: Mark | null }>;
@@ -78,9 +82,9 @@ export function readShared(text: string | null, it: Pick<Sealed, 'seq' | 'sender
   if (raw.ask === true) return { ...head, asks: true };
   if (isRaw(raw.s) && typeof raw.u === 'number' && Number.isInteger(raw.u) && raw.u < it.seq) return { ...head, states: { upto: raw.u, states: raw.s, ...(raw.f === 1 ? { partial: true } : {}) } };
   const { n, a, x, k } = raw;
-  return str(n, 40) && str(a, 40) && Array.isArray(x) && str(k, 40) ? { ...head, entry: { n, a, x, k } } : null;
+  return str(n, 40) && str(a, 40) && Array.isArray(x) && str(k, 40) ? { ...head, entry: { n, a, x, k }, ...(str(raw.z, 40) ? { once: raw.z } : {}) } : null;
 }
-export const writeShared = (id: string, entry: Entry): string => JSON.stringify({ m: id, ...entry });
+export const writeShared = (id: string, entry: Entry, once?: string): string => JSON.stringify({ m: id, ...entry, z: once });
 export const writeStates = (id: string, { upto, states, partial }: Worked): string => JSON.stringify({ m: id, u: upto, s: states, ...(partial ? { f: 1 } : {}) });
 export const writeAsk = (id: string): string => JSON.stringify({ m: id, ask: true });
 
@@ -125,15 +129,22 @@ export function sharedLog(doors: LogDoors, news: (list: Opened[], again: boolean
   let again = false;
   const early = new Map<number, Sealed>();
   let mark: Mark = { first: 1, lost: {}, ahead: 0 };
+  /** Where each action was done. */
+  const done = new Map<string, number>();
   const tries = new Map<number, { times: number; next: number }>();
   let planned = false;
 
+  const word = (it: Opened | undefined): string | null => (it?.once ? `${it.by} ${it.once}` : null);
   const drop = (seq: number): void => {
+    const said = word(all.get(seq));
+    if (said !== null && done.get(said) === seq) done.delete(said);
     size -= letters.get(seq) ?? 0;
     letters.delete(seq);
     all.delete(seq);
   };
   const put = (it: Opened): void => {
+    const said = word(it);
+    if (said !== null) done.set(said, it.seq);
     const much = JSON.stringify(it).length;
     size += much - (letters.get(it.seq) ?? 0);
     // One that was there keeps its place, so the first ones here are always the oldest.
@@ -145,6 +156,16 @@ export function sharedLog(doors: LogDoors, news: (list: Opened[], again: boolean
       if (gone.entry) mark.lost[gone.id] = seq;
       drop(seq);
     }
+  };
+  /**
+   * What is sealed is opened however old it is, as it may come long after others by the same person. So it is here that an
+   * action counts once: the first of its number stays, and any after it says nothing.
+   */
+  const counted = (it: Opened): Opened[] => {
+    const at = done.get(word(it) ?? '');
+    if (at === undefined || at === it.seq) return [it];
+    const nothing = ({ seq, by, at: when }: Opened): Opened => ({ seq, id: '', by, at: when });
+    return at < it.seq ? [nothing(it)] : [it, nothing(all.get(at)!)];
   };
   const hopes = (it: Opened): boolean => !!it.shut && now() - (it.got ?? 0) <= TRIES_FOR;
   const shut = (): Opened[] => [...all.values()].filter((it) => it.shut !== undefined);
@@ -164,7 +185,7 @@ export function sharedLog(doors: LogDoors, news: (list: Opened[], again: boolean
       // Those that begin the log and do not open are from before this person came, or before this phone.
       if (text === null && mark.first === it.seq) mark.first = it.seq + 1;
       const nothing = { seq: it.seq, id: '', by: it.sender, at: it.at };
-      const opened = text === null ? { ...nothing, shut: it.body, got: now() } : (readShared(text, it) ?? nothing);
+      const [opened] = text === null ? [{ ...nothing, shut: it.body, got: now() }] : counted(readShared(text, it) ?? nothing);
       put(opened);
       kept.push(opened);
       if (opened.id) fresh.push(opened);
@@ -196,8 +217,10 @@ export function sharedLog(doors: LogDoors, news: (list: Opened[], again: boolean
       const text = await doors.open({ seq: it.seq, sender: it.by, body: it.shut!, at: it.at });
       if (text === null) continue;
       const opened = readShared(text, { seq: it.seq, sender: it.by, at: it.at }) ?? { seq: it.seq, id: '', by: it.by, at: it.at };
-      put(opened);
-      open.push(opened);
+      for (const it of counted(opened).reverse()) {
+        put(it);
+        open.push(it);
+      }
     }
     if (!open.length) return;
     for (let it = all.get(mark.first - 1); it && it.shut === undefined; it = all.get(mark.first - 1)) mark.first--;
@@ -282,7 +305,7 @@ export function sharedLog(doors: LogDoors, news: (list: Opened[], again: boolean
       if (early.size < 500) early.set(it.seq, it);
       if (!running) void log.sync().catch(() => {});
     },
-    add: (id, entry) => log.tell(writeShared(id, entry)),
+    add: (id, entry) => log.tell(writeShared(id, entry, doors.once())),
     async tell(text) {
       const body = await doors.seal(text);
       const { seq, at } = await doors.add(body);

@@ -225,6 +225,14 @@ test('one sentence is enough, and `true` is the usual measures', () => {
   expect(played({ wins: false, lives: false }).world.rules).toBeUndefined();
 });
 
+test('5: with a sea, who gets wet in a game of who falls is out, if the rules say nothing else', () => {
+  expect(inFull({ wins: { who: 'last' } }, true).water).toBe('fall');
+  expect(inFull({ lives: { n: 2 } }, true).water).toBe('fall');
+  expect(inFull({ wins: { who: 'last' }, water: { is: 'swim' } }, true).water).toBe('swim');
+  expect(inFull({ wins: { who: 'last' } }).water).toBe('swim');
+  expect(inFull({ wins: { who: 'most' } }, true).water).toBe('swim');
+});
+
 test('rules that make no game are said, in words', () => {
   const rule = (rules: unknown, things?: unknown[]) => played(rules, things).findings.map((f) => f.rule);
   expect(rule({ wins: { who: 'most', of: 'moeda' } })).toEqual(['rules.gives']);

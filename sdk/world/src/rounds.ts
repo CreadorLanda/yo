@@ -1,5 +1,5 @@
 import type { Person, Rounds, RoundsHow } from './api.ts';
-import { inFull, RULE_NAMES, type Rules, type RulesInFull } from './format.ts';
+import { hasSea, inFull, RULE_NAMES, type Rules, type RulesInFull } from './format.ts';
 import { clockOf, countOf, type Game } from './game.ts';
 import type { Both } from './piece.ts';
 import type { Somebody } from './somebody.ts';
@@ -24,6 +24,8 @@ type State = {
   r?: number[];
   /** The two teams. */
   t?: [string[], string[]];
+  /** What was given to each team by those who left it. */
+  k?: [number[], number[]];
   /** The team that won. */
   w?: 0 | 1;
 };
@@ -54,6 +56,7 @@ const measures = ({ wins, round }: RulesInFull): RoundsHow => ({
 
 export class WorldRounds implements Rounds {
   private now: State = { s: 'waiting', n: 0, at: 0, end: 0 };
+  private readonly counts = new Set<() => void>();
   private readonly starts = new Set<() => void>();
   private readonly ends = new Set<(places: Person[]) => void>();
   private said = 0;
@@ -64,6 +67,8 @@ export class WorldRounds implements Rounds {
   rules: RulesInFull | null = null;
   /** The round that whoever plays here is ready for, and since when they did not fall. */
   private ready = 0;
+  /** With how many it is played: alone, nobody is beaten. */
+  private many = 0;
   private since = 0;
 
   constructor(
@@ -77,7 +82,7 @@ export class WorldRounds implements Rounds {
   }
   /** Other measures from now on. */
   plan(how: RoundsHow | Rules) {
-    this.rules = isRules(how) ? inFull(how) : null;
+    this.rules = isRules(how) ? inFull(how, hasSea(this.game.file.land)) : null;
     this.how = this.rules ? measures(this.rules) : (how as RoundsHow);
   }
   get state() {
@@ -104,8 +109,8 @@ export class WorldRounds implements Rounds {
   get places(): readonly Person[] {
     return this.now.s === 'over' && this.now.p ? this.who(this.now.p) : this.who(this.list.map((a) => a.id));
   }
-  on(event: 'start' | 'end', hear: (places: Person[]) => void) {
-    const all = event === 'start' ? this.starts : this.ends;
+  on(event: 'count' | 'start' | 'end', hear: (places: Person[]) => void) {
+    const all = event === 'count' ? this.counts : event === 'start' ? this.starts : this.ends;
     all.add(hear as () => void);
     return () => {
       all.delete(hear as () => void);
@@ -144,8 +149,11 @@ export class WorldRounds implements Rounds {
     if (!teams || !this.now.t) return null;
     return teams.map((color, i) => ({ name: this.teamName(i as 0 | 1), color, n: this.sum(i as 0 | 1, by), mine: this.teamOf(this.game.me.id) === i }));
   }
+  /** What a team has: all that was given to it, also by who left. Of time it is what each one of them has, or the larger team would win. */
   private sum(team: 0 | 1, by: string) {
-    return this.who(this.now.t?.[team] ?? []).reduce((n, p) => n + countOf(p.get(by)), 0);
+    const all = [...this.who(this.now.t?.[team] ?? []).map((p) => countOf(p.get(by))), ...(this.now.k?.[team] ?? [])];
+    const n = all.reduce((a, b) => a + b, 0);
+    return by === LONGEST && all.length ? Math.round((n / all.length) * 10) / 10 : n;
   }
   private teamName(team: 0 | 1) {
     const color = this.rules!.teams![team];
@@ -167,6 +175,27 @@ export class WorldRounds implements Rounds {
     this.game.shared.set(this.key, next);
     this.hear(next);
   }
+  /** Somebody left. What they gave to their team stays there. */
+  gave(who: Somebody) {
+    const { now } = this;
+    const team = this.teamOf(who.id);
+    const { by } = this.how;
+    if (now.s !== 'playing' || team === null || !now.t || !by) return;
+    const k: [number[], number[]] = [[...(now.k?.[0] ?? [])], [...(now.k?.[1] ?? [])]];
+    k[team].push(countOf(who.get(by)));
+    this.go({ ...now, t: [now.t[0].filter((id) => id !== who.id), now.t[1].filter((id) => id !== who.id)], k });
+  }
+  /** Another phone may have written what cannot be, and it would hold everybody for ever. */
+  private rights(): boolean {
+    const { now, how, game } = this;
+    const { time } = game;
+    const at = Math.min(now.at, time);
+    const most = now.s === 'counting' ? time + (how.count ?? 3) : now.s === 'playing' && how.lasts ? at + how.lasts : 0;
+    const end = now.s === 'counting' || (now.s === 'playing' && how.lasts) ? (now.end && now.end <= most + 0.5 ? now.end : most) : 0;
+    if (Math.abs(at - now.at) < 0.5 && end === now.end) return false;
+    this.go({ ...now, at, end });
+    return true;
+  }
   private finish(places?: string[]) {
     const { by, order } = this.how;
     const { rules } = this;
@@ -181,13 +210,13 @@ export class WorldRounds implements Rounds {
       // Nobody arrived. Whoever is still in it won.
       all = [...this.game.everybody].filter((p) => !p.isBot && !p.isOut && this.outs).map((p) => p.id);
     }
-    this.go({ s: 'over', n: this.now.n, at: this.game.time, end: 0, p: all, t: this.now.t, ...more });
+    this.go({ s: 'over', n: this.now.n, at: this.game.time, end: 0, p: all, t: this.now.t, k: this.now.k, ...more });
     const who = this.who(all);
     for (const hear of [...this.ends]) this.game.heardBy(() => hear(who));
     if (rules?.podium) {
       const won = this.winners();
       const up = this.now.w === undefined ? who : won;
-      if (won.length) this.game.podium(up, this.how.rest ?? 7);
+      if (won.length && !this.tied) this.game.podium(up, this.how.rest ?? 7);
     }
   }
   /** Who won, by the rules: everybody who was in it in their order, and the place of each one. */
@@ -212,8 +241,8 @@ export class WorldRounds implements Rounds {
     if (t) {
       const [a, b] = t.map((ids) => {
         const its = ids.map((id) => of.get(id)).filter((v): v is number => v !== undefined);
-        if (!its.length) return -Infinity;
-        return wins.who === 'first' || wins.who === 'last' ? Math.max(...its) : its.reduce((x, y) => x + y, 0);
+        if (wins.who === 'first' || wins.who === 'last') return its.length ? Math.max(...its) : -Infinity;
+        return this.sum(ids === t[0] ? 0 : 1, by!) * (order === 'less' ? -1 : 1);
       });
       if (a !== b) w = a > b ? 0 : 1;
     }
@@ -231,14 +260,19 @@ export class WorldRounds implements Rounds {
     if (w !== undefined && t) return this.who(p.filter((id) => t[w].includes(id)));
     return this.who(p.filter((_, i) => r[i] === 1));
   }
+  /** Two teams with as much. */
+  private get tied() {
+    return !!this.now.t && this.now.w === undefined;
+  }
   /** Who comes in the middle would have an advantage, and watches. */
   private get strict() {
     const { rules } = this;
     return !!rules && (rules.lives !== null || rules.wins.who === 'longest');
   }
-  /** Somebody went out in this round: then the last one who is in it wins. Whoever came later to watch was never in it. */
+  /** Somebody went out in this round, or left it: then the last one who is in it wins. Whoever came later to watch was never in it. */
   private get outs() {
-    return [...this.game.everybody].some((p) => p.isOut && this.now.p?.includes(p.id));
+    // Whose own room is over sees everybody go, and has beaten nobody.
+    return !!this.now.p?.some((id) => this.game.person(id)?.isOut ?? !!this.game.room);
   }
   private over(people: readonly Somebody[]): boolean {
     const { now, rules } = this;
@@ -252,7 +286,7 @@ export class WorldRounds implements Rounds {
     if (rules) {
       if (rules.wins.who !== 'last' || alone) return false;
       const { t } = now;
-      return t ? new Set(left.map((p) => this.teamOf(p.id))).size < 2 && t[0].length > 0 && t[1].length > 0 : left.length === 1;
+      return t ? new Set(left.map((p) => this.teamOf(p.id))).size < 2 : left.length === 1;
     }
     // Alone, one goes on until the end. With others, whoever is left when all the rest is out has won.
     return left.length === 1 && !alone && !done.size;
@@ -263,13 +297,14 @@ export class WorldRounds implements Rounds {
     const { time } = game;
     this.show();
     if (this.rules) this.mine();
-    if (!game.isHost) return;
+    if (!game.isHost || this.rights()) return;
     const people = [...game.everybody].filter((p) => !p.isBot && !p.away);
     const least = how.least ?? 1;
     if (now.s === 'waiting' && people.length >= least) {
       this.go({ s: 'counting', n: now.n + 1, at: time, end: time + (how.count ?? 3), t: this.shared(people) });
       // Whoever wants to be at the wheel when it begins gets in while it counts.
       if (this.rules) game.renew();
+      for (const hear of [...this.counts]) game.heardBy(hear);
     } else if (now.s === 'counting') {
       if (people.length < least) this.go({ s: 'waiting', n: now.n - 1, at: time, end: 0, t: now.t });
       else if (time >= now.end) {
@@ -282,6 +317,11 @@ export class WorldRounds implements Rounds {
       } else this.sorts(people);
     } else if (now.s === 'playing') {
       this.sorts(people);
+      if (this.strict && !now.end && now.p?.length === 1 && people.length > 1) {
+        // One was trying it alone, and friends are here now: it begins again, for all of them.
+        this.go({ s: 'waiting', n: now.n, at: time, end: 0, t: now.t });
+        return;
+      }
       const late = this.rules && game.room ? LATE : 0;
       if ((now.end && time >= now.end + late) || (time - now.at > 1 && this.over(people))) this.finish();
     } else if (now.s === 'over' && how.rest !== null && time - now.at > (how.rest ?? 7)) this.again();
@@ -293,9 +333,10 @@ export class WorldRounds implements Rounds {
 
   // ---- by each phone, for whoever plays there
 
-  /** The count is still going: nobody runs. */
+  /** The count is still going: nobody runs. A count that is longer than it can be holds nobody. */
   get holds() {
-    return !!this.rules && this.now.s === 'counting';
+    const { s, end } = this.now;
+    return s === 'counting' && end - this.game.time < (this.how.count ?? 3) + 0.6;
   }
   /** What is taken out of a round is of no round. */
   get closed() {
@@ -337,6 +378,7 @@ export class WorldRounds implements Rounds {
   }
   private mine() {
     const { game, now, rules } = this;
+    if (now.s === 'playing') this.many = Math.max(this.many, game.people.length);
     const { me, time } = game;
     if (now.s !== 'playing' || game.shared.watching) return;
     if (me.isOut) {
@@ -382,7 +424,7 @@ export class WorldRounds implements Rounds {
       case 'last':
         return team ? { pt: 'Ganha a última equipa de pé', en: 'The last team standing wins' } : { pt: 'Ganha quem ficar para o fim', en: 'Last one standing wins' };
       case 'longest':
-        return team ? { pt: 'Ganha a equipa que menos cair', en: 'The team that falls the least wins' } : { pt: 'Ganha quem ficar mais tempo sem cair', en: 'Longest without falling wins' };
+        return team ? { pt: 'Ganha a equipa que aguentar mais tempo sem cair', en: 'The team that goes longest without falling wins' } : { pt: 'Ganha quem ficar mais tempo sem cair', en: 'Longest without falling wins' };
     }
     return null;
   }
@@ -391,18 +433,25 @@ export class WorldRounds implements Rounds {
     const { game, now, rules } = this;
     if (!rules || now.s !== 'over' || rules.wins.who === 'nobody') return null;
     const { pt, me } = game;
-    const all = this.who(now.p ?? []);
     const won = this.winners();
     const at = (now.p ?? []).indexOf(me.id);
     const mine = at < 0 ? 0 : (now.r?.[at] ?? 0);
+    const own = countOf(me.get(this.how.by ?? ''));
+    if (this.many < 2) {
+      // Alone nobody is beaten: what they did is said, and nothing else.
+      const long = { big: pt ? 'Resistiu' : 'You held on', small: rules.wins.who === 'longest' ? `${own} s` : clockOf(Math.max(0, (countOf(me.get(WENT)) || now.at) - this.startedAt)) };
+      if (rules.wins.who === 'last' || rules.wins.who === 'longest') return long;
+      if (rules.wins.who === 'first') return won.length ? { big: pt ? 'Conseguiu' : 'You did it', small: this.score(undefined) } : { big: pt ? 'Acabou o tempo' : 'Time is up', small: '' };
+      return { big: own && rules.wins.who === 'most' ? (pt ? 'Conseguiu' : 'You did it') : pt ? 'Acabou o tempo' : 'Time is up', small: this.score([own]) };
+    }
+    if (this.tied) return { big: pt ? 'Empate' : 'A tie', small: `${this.teamName(0)} ${pt ? 'e' : 'and'} ${this.teamName(1)}` };
     if (!won.length) return { big: pt ? 'Acabou o tempo' : 'Time is up', small: pt ? 'Ninguém chegou' : 'Nobody arrived' };
     if (now.w !== undefined) {
-      const own = this.teamOf(me.id) === now.w;
-      return { big: own ? (pt ? 'A tua equipa ganhou' : 'Your team won') : pt ? `Ganhou a equipa ${this.teamName(now.w)}` : `Team ${this.teamName(now.w)} won`, small: this.score(this.teams(this.how.by ?? '')?.map((t) => t.n).sort((a, b) => (this.how.order === 'less' ? a - b : b - a))) };
+      const ours = this.teamOf(me.id) === now.w;
+      return { big: ours ? (pt ? 'A sua equipa ganhou' : 'Your team won') : pt ? `Ganhou a equipa ${this.teamName(now.w)}` : `Team ${this.teamName(now.w)} won`, small: this.score(this.teams(this.how.by ?? '')?.map((t) => t.n).sort((a, b) => (this.how.order === 'less' ? a - b : b - a))) };
     }
-    if (all.length === 1 && won[0] === me) return { big: pt ? 'Conseguiste' : 'You did it', small: this.score([countOf(me.get(this.how.by ?? ''))]) };
     if (won.length > 1) return { big: pt ? 'Empate' : 'A tie', small: won.slice(0, 4).map((p) => p.name).join(pt ? ' e ' : ' and ') };
-    return { big: won[0] === me ? (pt ? 'Ganhaste' : 'You won') : pt ? `${won[0].name} ganhou` : `${won[0].name} won`, small: mine > 1 ? (pt ? `Ficaste em ${placeOf(mine, pt)}` : `You came ${placeOf(mine, pt)}`) : '' };
+    return { big: won[0] === me ? (pt ? 'Vitória' : 'You won') : pt ? `${won[0].name} ganhou` : `${won[0].name} won`, small: mine > 1 ? (pt ? `Ficou em ${placeOf(mine, pt)}` : `You came ${placeOf(mine, pt)}`) : '' };
   }
   /** With how much. */
   private score(all: number[] | undefined): string {
@@ -426,7 +475,11 @@ export class WorldRounds implements Rounds {
   /** Where it is now, as the phone that decides says it. */
   hear(v: unknown) {
     const it = readState(v);
-    if (!it) return;
+    if (!it) {
+      // What is there now for whoever comes cannot be read. Whoever decides writes it again.
+      if (v !== undefined && this.game.isHost && this.now.n) this.game.shared.set(this.key, this.now);
+      return;
+    }
     const was = this.showing;
     const teams = JSON.stringify(this.now.t);
     this.now = it;
@@ -435,6 +488,7 @@ export class WorldRounds implements Rounds {
     if (rules && JSON.stringify(it.t) !== teams) game.teamed();
     if (this.showing === was) return;
     if (it.s === 'playing') this.startedAt = it.at;
+    this.many = it.s === 'counting' ? 0 : it.s === 'playing' ? (it.p?.length ?? 0) : this.many;
     if (it.s === 'counting' || it.s === 'playing') game.podiumOver();
     if (it.s === 'counting' && it.end > game.time) game.countTo(it.end);
     game.clockTo(it.s === 'playing' && it.end ? it.end : null);
@@ -455,18 +509,24 @@ export class WorldRounds implements Rounds {
       this.corner();
       if (this.strict && !game.shared.watching && !it.p?.includes(game.me.id)) {
         game.me.out();
-        game.face.message(game.words({ pt: 'Entras na próxima ronda', en: 'You are in the next round' }), 4);
+        game.face.message(game.words(NEXT), 4);
+      } else {
+        const goal = this.goal();
+        if (goal) game.face.message(game.words(goal), 4);
       }
     } else if (it.s === 'over') {
       const how = this.verdict();
       if (!how) return;
-      if (!rules.podium || !it.p?.length) {
+      if (!rules.podium || !it.p?.length || this.tied) {
         game.face.title(how.big, how.small, 4);
         game.face.sound(it.p?.length ? 'win' : 'lose');
       }
     } else if (game.me.isOut) game.me.back();
   }
 }
+
+/** For whoever watches until then. */
+export const NEXT: Both = { pt: 'Entra na próxima ronda', en: 'You are in the next round' };
 
 /** What another phone says of a round, as far as it can be read. */
 function readState(v: unknown): State | null {
@@ -475,6 +535,8 @@ function readState(v: unknown): State | null {
   const ids = (a: unknown) => (Array.isArray(a) ? a.filter((id) => typeof id === 'string').slice(0, MOST) : undefined);
   const [p, a, b] = [ids(it.p), ids(it.t?.[0]), ids(it.t?.[1])];
   const r = Array.isArray(it.r) ? it.r.slice(0, MOST).map((n) => (Number.isInteger(n) && n > 0 ? n : MOST)) : undefined;
-  return { s: it.s, n: it.n, at: it.at, end: it.end, p, r, t: a && b ? [a, b] : undefined, w: it.w === 0 || it.w === 1 ? it.w : undefined };
+  const [c, d] = [0, 1].map((i) => (Array.isArray(it.k?.[i]) ? it.k[i].filter((n) => typeof n === 'number' && isFinite(n)).slice(0, MOST) : undefined));
+  if (!Number.isInteger(it.n) || it.n < 0 || it.n > 1e6) return null;
+  return { s: it.s, n: it.n, at: it.at, end: it.end, p, r, t: a && b ? [a, b] : undefined, k: c && d ? [c, d] : undefined, w: it.w === 0 || it.w === 1 ? it.w : undefined };
 }
 const placeOf = (n: number, pt: boolean) => (pt ? `${n}.º` : (['1st', '2nd', '3rd'][n - 1] ?? `${n}th`));

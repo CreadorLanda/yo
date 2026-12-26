@@ -11,7 +11,7 @@ The Studio closes the page with the very rules of the app, so what works there w
 
 ## What works
 
-WebGL and WebGL 2, WebAssembly, workers, sound after a touch, fonts and pictures of your folder, controllers and keyboards, and `fetch` of your own files.
+WebGL and WebGL 2, WebAssembly (from Chrome 97 and iOS 16 on), workers, sound after a touch, fonts and pictures of your folder, controllers and keyboards, and `fetch` of your own files.
 
 ## What does not, and what to do
 
@@ -54,6 +54,6 @@ To play with friends you need no server: that is what [rooms](together.mdx) are 
 
 ## Old phones
 
-The oldest phones that run Zwo have the web view of **Chrome 83** or **Safari 15.1**. `zwo dev` and `zwo build` write JavaScript for those, but do not bring what the browser itself does not have: `Array.prototype.at`, `structuredClone` and `replaceAll` are from after it. The Studio runs in your Chrome, which is new, so try your game on a cheap phone too.
+The oldest phones that run Zwo have the web view of **Chrome 83** or **Safari 15.1**. A closed page there cannot run WebAssembly, so what is made of it (a 3D world of `@zwosocial/world`, Godot, Unity) needs **Chrome 97** or **iOS 16**: a world tells the person what to update. `zwo dev` and `zwo build` write JavaScript for those, but do not bring what the browser itself does not have: `Array.prototype.at`, `structuredClone` and `replaceAll` are from after it. The Studio runs in your Chrome, which is new, so try your game on a cheap phone too.
 
 **Next:** [making it run on that phone](performance.mdx).

@@ -10,8 +10,8 @@ declare const DEV: boolean;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const SAY = {
   pt: {
-    done: 'Está bom', undo: 'Voltar atrás', die: 'Outro à sorte', body: 'O teu boneco. Arrasta para o rodar.', parts: 'O que queres mudar',
-    of: (list: string, name: string, n: number, all: number) => `${list}: ${name}, ${n} de ${all}`, die_said: 'Outro boneco', undone: 'Como estava antes', sorry: 'Este telemóvel não consegue desenhar o teu boneco.',
+    done: 'Está bom', undo: 'Voltar atrás', die: 'Outro à sorte', body: 'O seu boneco. Arraste para o rodar.', parts: 'O que mudar',
+    of: (list: string, name: string, n: number, all: number) => `${list}: ${name}, ${n} de ${all}`, die_said: 'Outro boneco', undone: 'Como estava antes', sorry: 'Este telemóvel não consegue desenhar o seu boneco.',
   },
   en: {
     done: 'Looks good', undo: 'Undo', die: 'Surprise me', body: 'Your character. Drag to turn them around.', parts: 'What to change',

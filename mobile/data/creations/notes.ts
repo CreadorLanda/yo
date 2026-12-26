@@ -8,7 +8,7 @@ import { listNotes, saveNote, wipeCreations } from '@/data/db/creations';
 const notes = new Map<string, string>();
 let loading: Promise<void> | null = null;
 
-/** The list of what is off belongs to the phone: with a new account it still only goes forward. */
+/** The list of what is off belongs to the phone: with a new account it still only goes forward, until the app is closed. The database goes with the account, and the newest list is the first thing that is asked for. */
 export const OFF_NOTE = 'off';
 
 export function loadNotes(): Promise<void> {

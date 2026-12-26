@@ -49,14 +49,14 @@ func (c *checker) filter(file string, src []byte) {
 	version, _ := o.fields["version"].whole()
 	if format != "zwo.filter" || version != 1 {
 		d.bad(1, "Um filtro é um ficheiro \"format\": \"zwo.filter\", \"version\": 1.", "A filter is a file with \"format\": \"zwo.filter\", \"version\": 1.",
-			"Começa por \"zwo new filter-lut\".", "Begin with \"zwo new filter-lut\".")
+			"Comece por \"zwo new filter-lut\".", "Begin with \"zwo new filter-lut\".")
 		return
 	}
 	controls := d.controls(o)
 	steps, _ := o.fields["steps"].list()
 	if len(steps) == 0 || len(steps) > maxSteps {
 		d.bad(lineOr(o.fields["steps"], 1), fmt.Sprintf("Um filtro tem entre 1 e %d passos.", maxSteps), fmt.Sprintf("A filter has between 1 and %d steps.", maxSteps),
-			"Escreve-os em \"steps\", pela ordem em que correm.", "Write them in \"steps\", in the order they run.")
+			"Escreva-os em \"steps\", pela ordem em que correm.", "Write them in \"steps\", in the order they run.")
 		steps = steps[:min(len(steps), maxSteps)]
 	}
 	for _, s := range steps {
@@ -102,7 +102,7 @@ func (d document) points(steps []*node, line int) {
 		many := math.Ceil(float64(total)/1e5) / 10
 		d.c.add(Error, "filter.picture", d.path, line,
 			Text{fmt.Sprintf("As imagens do filtro têm %g milhões de pontos, e o máximo é %d.", many, maxPoints/1_000_000), fmt.Sprintf("The pictures of the filter have %g million points, and the most is %d.", many, maxPoints/1_000_000)},
-			Text{"Diminui-as, ou usa a mesma em mais de um passo.", "Make them smaller, or use the same one in more than one step."})
+			Text{"Diminua-as, ou use a mesma em mais de um passo.", "Make them smaller, or use the same one in more than one step."})
 	}
 }
 
@@ -120,7 +120,7 @@ func (c *checker) faceOf(thumbnail *node) {
 func (d document) known(o *object, list []string) {
 	for _, k := range o.keys {
 		if !slices.Contains(list, k) {
-			fix := Text{"Podes apagá-lo.", "You can delete it."}
+			fix := Text{"Pode apagá-lo.", "You can delete it."}
 			if near := nearest(k, list); near != "" {
 				fix = Text{fmt.Sprintf("Querias dizer %q?", near), fmt.Sprintf("Did you mean %q?", near)}
 			}
@@ -159,7 +159,7 @@ func (d document) controls(o *object) []string {
 		}
 		if !wordFor(id) || slices.Contains(ids, id) || !named || !okLow || !okHigh || !okStart || low >= high || start < low || start > high {
 			d.bad(it.line, "Este controlo não está completo.", "This control is not complete.",
-				`Escreve { "id": "strength", "name": { "pt": "Força", "en": "Strength" }, "min": 0, "max": 1, "start": 0.8 }, com "start" entre os dois.`,
+				`Escreva { "id": "strength", "name": { "pt": "Força", "en": "Strength" }, "min": 0, "max": 1, "start": 0.8 }, com "start" entre os dois.`,
 				`Write { "id": "strength", "name": { "pt": "Força", "en": "Strength" }, "min": 0, "max": 1, "start": 0.8 }, with "start" between the two.`)
 			continue
 		}
@@ -183,7 +183,7 @@ func (d document) step(n *node, controls []string) {
 		}
 	}
 	if !ok || kind == "" {
-		d.bad(n.line, "Um passo é uma destas coisas: matrix, lut, shader ou picture.", "A step is one of these: matrix, lut, shader or picture.", "Faz um passo para cada uma.", "Make one step for each.")
+		d.bad(n.line, "Um passo é uma destas coisas: matrix, lut, shader ou picture.", "A step is one of these: matrix, lut, shader or picture.", "Faça um passo para cada uma.", "Make one step for each.")
 		return
 	}
 	it := o.fields[kind]
@@ -205,17 +205,17 @@ func (d document) step(n *node, controls []string) {
 			// 64 squares of 64 in a square, or one row of n squares of n.
 			if n := p.Height; (p.Width != 512 || p.Height != 512) && (p.Width != n*n || n < minTable || n > maxTable) {
 				d.bad(it.line, fmt.Sprintf("Esta tabela de cor tem %d por %d.", p.Width, p.Height), fmt.Sprintf("This colour table is %d by %d.", p.Width, p.Height),
-					"Usa 512 por 512, ou uma tira como 1024 por 32.", "Use 512 by 512, or a strip like 1024 by 32.")
+					"Use 512 por 512, ou uma tira como 1024 por 32.", "Use 512 by 512, or a strip like 1024 by 32.")
 			}
 			if p.Type == "jpeg" {
-				d.bad(it.line, "Uma tabela de cor em JPEG perde cores.", "A colour table in JPEG loses colours.", "Exporta-a em PNG.", "Export it as PNG.")
+				d.bad(it.line, "Uma tabela de cor em JPEG perde cores.", "A colour table in JPEG loses colours.", "Exporte-a em PNG.", "Export it as PNG.")
 			}
 		})
 	case "shader":
 		d.known(o, []string{"shader", "images", "with", "linear"})
 		if n := o.fields["linear"]; !n.empty() {
 			if _, ok := n.value.(bool); !ok {
-				d.bad(n.line, "\"linear\" é true ou false.", "\"linear\" is true or false.", "Usa true só para um shader que soma luz, como um brilho.", "Use true only for a shader that adds light, like a glow.")
+				d.bad(n.line, "\"linear\" é true ou false.", "\"linear\" is true or false.", "Use true só para um shader que soma luz, como um brilho.", "Use true only for a shader that adds light, like a glow.")
 			}
 		}
 		d.shader(it, o)
@@ -225,7 +225,7 @@ func (d document) step(n *node, controls []string) {
 		for k, list := range map[string][]string{"fit": fits, "blend": blends} {
 			if v := o.fields[k]; !v.empty() {
 				if s, _ := v.text(); !slices.Contains(list, s) {
-					d.bad(v.line, fmt.Sprintf("%q tem de ser um destes: %s.", k, strings.Join(list, ", ")), fmt.Sprintf("%q has to be one of these: %s.", k, strings.Join(list, ", ")), "Ou apaga-o.", "Or delete it.")
+					d.bad(v.line, fmt.Sprintf("%q tem de ser um destes: %s.", k, strings.Join(list, ", ")), fmt.Sprintf("%q has to be one of these: %s.", k, strings.Join(list, ", ")), "Ou apague-o.", "Or delete it.")
 				}
 			}
 		}
@@ -268,7 +268,7 @@ func (d document) with(n *node, controls []string, shader bool) {
 			ok = false
 		}
 		if !ok {
-			d.bad(it.line, fmt.Sprintf("O valor de %q não serve.", clip(k)), fmt.Sprintf("The value of %q does not work.", clip(k)), "Usa um número, até 4 números, ou \"$\" e o id de um controlo. Fora dos shaders só há \"amount\".", "Use a number, up to 4 numbers, or \"$\" and the id of a control. Outside shaders there is only \"amount\".")
+			d.bad(it.line, fmt.Sprintf("O valor de %q não serve.", clip(k)), fmt.Sprintf("The value of %q does not work.", clip(k)), "Use um número, até 4 números, ou \"$\" e o id de um controlo. Fora dos shaders só há \"amount\".", "Use a number, up to 4 numbers, or \"$\" and the id of a control. Outside shaders there is only \"amount\".")
 		}
 	}
 }
@@ -282,7 +282,7 @@ func (d document) shader(it *node, o *object) {
 	}
 	d.c.after = append(d.c.after, func() {
 		if !d.c.has(name) {
-			d.bad(it.line, fmt.Sprintf("%q não está no pacote.", name), fmt.Sprintf("%q is not in the package.", name), "Vê se o caminho está certo, também nas maiúsculas.", "See whether the path is right, capitals too.")
+			d.bad(it.line, fmt.Sprintf("%q não está no pacote.", name), fmt.Sprintf("%q is not in the package.", name), "Veja se o caminho está certo, também nas maiúsculas.", "See whether the path is right, capitals too.")
 		}
 	})
 	if n := o.fields["images"]; !n.empty() {
@@ -294,7 +294,7 @@ func (d document) shader(it *node, o *object) {
 		values, _ := o.fields["with"].object()
 		for _, k := range images.keys {
 			if !wordFor(k) || values != nil && slices.Contains(values.keys, k) {
-				d.bad(images.fields[k].line, fmt.Sprintf("%q não serve como nome de uma imagem.", clip(k)), fmt.Sprintf("%q does not work as the name of a picture.", clip(k)), "Usa letras, números e _, e um nome que não esteja em uso.", "Use letters, numbers and _, and a name that is not taken.")
+				d.bad(images.fields[k].line, fmt.Sprintf("%q não serve como nome de uma imagem.", clip(k)), fmt.Sprintf("%q does not work as the name of a picture.", clip(k)), "Use letras, números e _, e um nome que não esteja em uso.", "Use letters, numbers and _, and a name that is not taken.")
 				continue
 			}
 			d.picture(images.fields[k], k, nil)
@@ -307,14 +307,14 @@ func (d document) shader(it *node, o *object) {
 func (c *checker) sksl(file string, src []byte) {
 	if len(src) > maxShader {
 		c.add(Error, "filter.shader", file, 0, Text{fmt.Sprintf("Este shader pesa %s, e o máximo é %s.", weight(int64(len(src))), weight(maxShader)), fmt.Sprintf("This shader weighs %s, and %s is the most.", weight(int64(len(src))), weight(maxShader))},
-			Text{"Divide-o em dois passos.", "Split it in two steps."})
+			Text{"Divida-o em dois passos.", "Split it in two steps."})
 	}
 	if !shaderMain.Match(src) {
 		c.add(Error, "filter.shader", file, 0, Text{"Falta a função que dá a cor de cada ponto.", "The function that gives the colour of each pixel is missing."},
-			Text{"Escreve half4 main(float2 at) { … }.", "Write half4 main(float2 at) { … }."})
+			Text{"Escreva half4 main(float2 at) { … }.", "Write half4 main(float2 at) { … }."})
 	}
 	if i := bytes.Index(src, []byte("#version")); i >= 0 {
 		c.add(Error, "filter.shader", file, lineAt(src, int64(i)), Text{"Isto é GLSL, e aqui escreve-se SkSL.", "This is GLSL, and SkSL is written here."},
-			Text{"Tira #version, e usa half4, float2 e image.eval(at).", "Take #version out, and use half4, float2 and image.eval(at)."})
+			Text{"Tire #version, e use half4, float2 e image.eval(at).", "Take #version out, and use half4, float2 and image.eval(at)."})
 	}
 }

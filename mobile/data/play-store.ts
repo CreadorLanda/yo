@@ -22,7 +22,7 @@ import { ApiError } from '@/data/api/client';
 import { getCurrentUser } from '@/data/auth-store';
 import { noticeWanted } from '@/data/notif-only';
 import { refreshChatTables } from '@/data/play-chat';
-import { knownGames, newerTable, readGameId } from '@/data/play-model';
+import { newerTable, readGameId } from '@/data/play-model';
 import { rememberPeople } from '@/data/play-people';
 import { handlePlaceEvent, refreshPlaces, resetPlaces } from '@/data/play-place';
 
@@ -261,7 +261,7 @@ export function handlePlayEvent(type: string | undefined, payload: unknown): boo
       return true;
     // Of a game that runs in a page. They have other names so that an app from before them leaves them alone.
     case 'play.web.invite':
-      if (tableId !== also?.id() && state.table?.status !== 'playing') notify('invite');
+      if (tableId !== also?.id() && state.table?.status !== 'playing' && wanted()) notify('invite');
       void refreshChatTables();
       return true;
     case 'play.home':

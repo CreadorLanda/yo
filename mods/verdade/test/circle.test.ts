@@ -24,7 +24,7 @@ const full = async (people?: string[], lang?: 'pt' | 'en') => {
 test('whoever opens it sits down, and the chat is told once', async () => {
   const { phones, settle } = await open();
   const [yara, kiala] = phones;
-  expect(yara.sent).toEqual([{ type: 'circle', data: null, text: 'Abri uma roda de Verdade ou Consequência. Anda daí.', from: 'Yara' }]);
+  expect(yara.sent).toEqual([{ type: 'circle', data: null, text: 'Abri uma roda de Verdade ou Consequência. Quem entra?', from: 'Yara' }]);
   expect(yara.page().text()).toContain('Falta mais uma pessoa');
   expect(() => yara.page().press('Rodar')).toThrow('cannot be pressed');
 
@@ -42,7 +42,7 @@ test('whoever opens it sits down, and the chat is told once', async () => {
 
 test('the bottle picks the same one on every phone, and only they choose', async () => {
   const { phones, who, others } = await full();
-  expect(who.page().text()).toContain('Calhou-te a ti');
+  expect(who.page().text()).toContain('Calhou a si');
   for (const p of others) {
     expect(p.page().text()).toContain(`Calhou a ${who.name}`);
     expect(p.page().has('Verdade')).toBe(false);
@@ -66,7 +66,7 @@ test('the card is the same for everybody, and doing it is a point', async () => 
   // The next one is somebody else.
   others[0].page().press('Rodar');
   await settle();
-  expect(who.page().text()).not.toContain('Calhou-te a ti');
+  expect(who.page().text()).not.toContain('Calhou a si');
   expect(phones.flatMap((p) => p.logs)).toEqual([]);
 });
 
@@ -81,7 +81,7 @@ test('whoever spun may ask something of their own, and nobody else', async () =>
     expect(kiala.page().has('Trocar por uma minha')).toBe(false);
     yara.page().press('Trocar por uma minha');
     await settle();
-    yara.page().write('O que queres perguntar ou pedir', 'Quem comeu o último pastel?');
+    yara.page().write('O que quer perguntar ou pedir', 'Quem comeu o último pastel?');
     yara.page().press('Pôr na mesa');
     await settle();
     expect(kiala.page().text()).toContain('Quem comeu o último pastel?');

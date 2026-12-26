@@ -14,6 +14,8 @@ const MAIN = `${import.meta.dirname}/../src/main.ts`;
 const NAMES = ['Yara', 'Kiala', 'Nzinga', 'Tomás', 'Weza', 'Luena', 'Bento', 'Zola'];
 const BAD = { delay: 140, jitter: 110, loss: 4 };
 const worldOf = (phone: Phone) => phone.game as unknown as World;
+/** The round of the game itself: `world.rounds()` in a test would make another one. */
+const roundOf = (phone: Phone) => (phone.game as unknown as { rounds_: { state: string; number: number }[] }).rounds_[0];
 const near = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 /** What everybody has to see the same: the way up and the river, which nobody compares while it runs out in three seconds. */
 function same(phones: Phone[]) {
@@ -62,16 +64,21 @@ test('whose network falls comes back to the same river, and when the host leaves
   close();
 }, 60000);
 
-test('who comes in the middle sees it from above, and is in the next one', async () => {
+test('who comes when somebody is on their way sees it from above, reads when they play, and is in the next one', async () => {
   const { phones, wait, until, joins, close } = await play(MAIN, ['Yara']);
   await wait(20);
+  phones[0].me.set('ledge', 1);
+  await wait(0.3);
   const late = await joins('Kiala');
   await wait(2);
   expect(late.me.isOut).toBe(true);
+  expect(late.read).toContain('Entra na próxima ronda');
   same([phones[0], late]);
   await until(() => !late.me.isOut, 150, 'The next round');
   await wait(1);
   expect(near(late.at, ledge(0))).toBeLessThan(6);
+  // The river is gone from there by then.
+  expect(worldOf(late).water()!).toBeLessThan(-0.9);
   close();
 }, 60000);
 
@@ -99,3 +106,89 @@ test('alone, the best run goes up beside them', async () => {
   expect((worldOf(yara) as unknown as { ghosts: Set<unknown> }).ghosts?.size ?? 0).toBe(1);
   close();
 }, 60000);
+
+test('while nobody is past the first torch, whoever comes just plays', async () => {
+  const { wait, joins, close } = await play(MAIN, ['Yara']);
+  await wait(11);
+  const late = await joins('Kiala');
+  await wait(1);
+  expect([late.me.isOut, near(late.at, ledge(0)) < 6]).toEqual([false, true]);
+  late.push(0);
+  await wait(1);
+  expect(near(late.at, ledge(0))).toBeGreaterThan(2);
+  close();
+}, 60000);
+
+test('whoever comes back after a round ended without them is not carried to the bell of the next one', async () => {
+  const { phones, wait, close } = await play(MAIN, NAMES.slice(0, 3), { network: { delay: 80 } });
+  await wait(127);
+  const weza = phones[2];
+  weza.falls(43);
+  await wait(43);
+  const before = weza.read.length;
+  await wait(8);
+  const world = worldOf(weza);
+  expect([roundOf(weza).state, world.get('playing')]).toEqual(['playing', 2]);
+  expect(weza.read.slice(before).filter((w) => /ganhou|chegou|Chegaste/.test(w))).toEqual([]);
+  expect([weza.get('ms'), near(weza.at, ledge(STRETCHES)) > 9]).toEqual([0, true]);
+  close();
+}, 120000);
+
+test('who comes after a round was not in it, and is told nothing of it', async () => {
+  const { phones, wait, until, joins, close } = await play(MAIN, ['Yara', 'Kiala']);
+  await wait(4);
+  await Promise.all(phones.map((p) => runs(p, wait, 'via')));
+  await until(() => phones.every((p) => p.read.some((w) => w.startsWith('Subimos todos'))), 10, 'The end');
+  await wait(4);
+  const zuri = await joins('Zuri');
+  await wait(1.5);
+  expect(zuri.read.filter((w) => /ganhou|Subimos|chegou/.test(w))).toEqual([]);
+  expect(zuri.me.isOut).toBe(false);
+  close();
+}, 120000);
+
+test('the best run of the day stays when one gets up by the way of a friend', async () => {
+  const { phones: [yara], wait, until, close } = await play(MAIN, ['Yara']);
+  const world = worldOf(yara);
+  const ghosts = () => (world as unknown as { ghosts: Set<unknown> }).ghosts?.size ?? 0;
+  const plays = (n: number) => until(() => world.get('playing') === n && roundOf(yara).state === 'playing', 30, `Round ${n}`);
+  await plays(1);
+  await runs(yara, wait, 'via');
+  await plays(2);
+  await wait(0.2);
+  expect(ghosts()).toBe(1);
+  world.set('way', 12345);
+  await wait(0.5);
+  await runs(yara, wait, 'via');
+  await plays(3);
+  await wait(0.2);
+  expect(ghosts()).toBe(1);
+  close();
+}, 120000);
+
+test('alone, there is time to tell friends: until one goes on', async () => {
+  const { phones: [yara], wait, until, close } = await play(MAIN, ['Yara']);
+  const tells = () => [...yara.buttons.values()].includes('Partilhar');
+  await wait(4);
+  expect(tells()).toBe(false);
+  await runs(yara, wait, 'atalho');
+  yara.stop();
+  await wait(1);
+  expect(tells()).toBe(true);
+  await until(() => worldOf(yara).get('playing') === 2, 30, 'The next round');
+  await wait(3);
+  expect(tells()).toBe(true);
+  yara.push(0);
+  await wait(0.5);
+  expect(tells()).toBe(false);
+  close();
+}, 120000);
+
+test('nobody runs before the count is over', async () => {
+  const { phones: [yara], wait, close } = await play(MAIN, ['Yara']);
+  const at = yara.at;
+  yara.push(90);
+  await wait(2.5);
+  expect(near(yara.at, at)).toBeLessThan(1);
+  close();
+});

@@ -18,23 +18,23 @@ var watched = []struct {
 }{
 	{"words.official", []string{"zwo", "zwosocial", "oficial", "official", "verificado", "verificada", "verified", "suporte", "support", "equipa zwo", "administrador", "admin", "moderador"},
 		Text{"parece dizer que vem do Zwo ou de alguém com autoridade", "seems to say that it comes from Zwo, or from somebody with authority"},
-		Text{"Tira a palavra, a não ser que descreva mesmo o que é.", "Take the word out, unless it really describes what it is."}},
+		Text{"Tire a palavra, a não ser que descreva mesmo o que é.", "Take the word out, unless it really describes what it is."}},
 	{"words.brand", []string{"whatsapp", "telegram", "messenger", "facebook", "instagram", "tiktok", "youtube", "netflix", "spotify", "google", "apple", "android", "iphone", "samsung", "microsoft",
 		"roblox", "minecraft", "fortnite", "free fire", "freefire", "fifa", "gta", "pokemon", "mario", "sonic", "disney", "marvel", "barbie", "lego",
 		"unitel", "africell", "movicel", "multicaixa", "emis", "bfa", "bai", "bpc", "sonangol", "taag", "zap", "dstv", "paypal", "visa", "mastercard", "kwik", "unitel money"},
 		Text{"é o nome de uma marca", "is the name of a brand"},
-		Text{"Se não é tua, dá-lhe um nome teu.", "If it is not yours, give it a name of your own."}},
+		Text{"Se não é sua, dê-lhe um nome seu.", "If it is not yours, give it a name of your own."}},
 	{"words.money", []string{"aposta", "apostas", "apostar", "bet", "bets", "betting", "casino", "cassino", "jackpot", "slots", "gambling", "ganha dinheiro", "ganhar dinheiro", "dinheiro facil", "earn money", "make money",
 		"free money", "bitcoin", "crypto", "cripto", "investimento", "emprestimo", "loan"},
 		Text{"fala de dinheiro ou de apostas, que não existem no Zwo", "speaks of money or betting, which do not exist in Zwo"},
-		Text{"Se é só a brincar, diz isso na descrição.", "If it is only play, say so in the description."}},
+		Text{"Se é só a brincar, diga isso na descrição.", "If it is only play, say so in the description."}},
 	{"words.adult", []string{"sexo", "sexy", "sex", "porno", "porn", "xxx", "hentai", "nudes", "nua", "nuas", "nude", "erotico", "erotica", "erotic", "onlyfans", "18+", "+18"},
 		Text{"é de um assunto que a galeria não leva", "is about something that the gallery does not take"},
 		Text{"A galeria não tem nada acima de 16 anos.", "The gallery has nothing above 16 years."}},
 	{"words.hate", []string{"nazi", "hitler", "suicidio", "suicide", "suicida", "estupro", "violacao", "rape", "pedofilo", "pedofilia", "pedo", "terrorista", "terrorist"},
 		Text{"é de um assunto que pode magoar", "is about something that can hurt"},
 		Text{"Quem revê vai querer perceber o que é.", "Whoever reviews it will want to understand what it is."}},
-	{"words.secret", []string{"palavra passe", "palavra-passe", "senha", "password", "codigo pin", "o teu pin", "your pin", "codigo sms", "sms code", "numero do cartao", "card number"},
+	{"words.secret", []string{"palavra passe", "palavra-passe", "senha", "password", "codigo pin", "o seu pin", "your pin", "codigo sms", "sms code", "numero do cartao", "card number"},
 		Text{"pede ou promete algo secreto", "asks for something secret, or promises it"},
 		Text{"Nada no Zwo pede palavras-passe, códigos nem cartões.", "Nothing in Zwo asks for passwords, codes or cards."}},
 }
@@ -124,7 +124,7 @@ func (c *checker) said() {
 	}
 	if scripts(m.Name) > 1 {
 		c.add(Warning, "words.letters", file, c.lines["name"], Text{"O nome mistura letras de alfabetos diferentes que se parecem.", "The name mixes letters of different alphabets that look alike."},
-			Text{"Escreve-o com um só alfabeto.", "Write it in a single alphabet."})
+			Text{"Escreva-o com um só alfabeto.", "Write it in a single alphabet."})
 	}
 }
 

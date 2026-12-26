@@ -14,5 +14,6 @@ export type Message = {
   deletedAt?: string;
   viewOnce?: boolean;
   linkPreview?: unknown;
+  linkWait?: boolean;
   interactive?: unknown;
 };

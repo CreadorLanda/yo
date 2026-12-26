@@ -96,6 +96,7 @@ class Phone {
     const mod = (this.mod = new Mod());
     const log: SharedLog = (this.log = sharedLog(
       {
+        once: () => `once${++word}`,
         after: async (seq) => {
           await settle();
           if (!this.online) throw new Error('offline');
@@ -156,6 +157,7 @@ class Phone {
     if (this.online && it.seq >= this.from) this.log?.hear(it);
   }
 }
+let word = 0;
 let phones: Phone[] = [];
 const tellAll = (it: Sealed) => phones.forEach((p) => p.hear(it));
 const act = (server: Server, by: string, x: number, k: string, id = ID) => server.put(by, writeShared(id, { n: 'sum', a: 'add', x: [x], k }));

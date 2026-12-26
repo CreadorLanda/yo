@@ -149,8 +149,8 @@ export interface Rounds {
   readonly left: number;
   /** Who arrived, in their order. */
   readonly places: readonly Person[];
-  /** `start` and `end` are heard on one phone, and what they do is seen by all. */
-  on(event: 'start', hear: () => void): Stop;
+  /** All three are heard on one phone, and what they do is seen by all. `count`: the count begins, and nobody walks until it ends. */
+  on(event: 'count' | 'start', hear: () => void): Stop;
   on(event: 'end', hear: (places: Person[]) => void): Stop;
   /** Puts everybody at the starts, side by side. */
   gather(): void;

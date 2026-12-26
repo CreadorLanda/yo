@@ -11,7 +11,7 @@ O Studio fecha a página com as mesmas regras da app, por isso o que lá funcion
 
 ## O que funciona
 
-WebGL e WebGL 2, WebAssembly, workers, som depois de um toque, letras e imagens da tua pasta, comandos e teclados, e `fetch` dos teus próprios ficheiros.
+WebGL e WebGL 2, WebAssembly (a partir do Chrome 97 e do iOS 16), workers, som depois de um toque, letras e imagens da tua pasta, comandos e teclados, e `fetch` dos teus próprios ficheiros.
 
 ## O que não funciona, e o que fazer
 
@@ -54,6 +54,6 @@ Para jogar com amigos não precisas de servidor: é para isso que há [salas](to
 
 ## Telemóveis velhos
 
-Os telemóveis mais velhos que correm o Zwo têm a web view do **Chrome 83** ou do **Safari 15.1**. O `zwo dev` e o `zwo build` escrevem JavaScript para esses, mas não trazem o que o próprio browser não tem: `Array.prototype.at`, `structuredClone` e `replaceAll` são de depois. O Studio corre no teu Chrome, que é novo, por isso experimenta o jogo também num telemóvel barato.
+Os telemóveis mais velhos que correm o Zwo têm a web view do **Chrome 83** ou do **Safari 15.1**. Lá uma página fechada não corre WebAssembly, por isso o que é feito com ele (um mundo 3D de `@zwosocial/world`, Godot, Unity) precisa do **Chrome 97** ou do **iOS 16**: um mundo diz à pessoa o que atualizar. O `zwo dev` e o `zwo build` escrevem JavaScript para esses, mas não trazem o que o próprio browser não tem: `Array.prototype.at`, `structuredClone` e `replaceAll` são de depois. O Studio corre no teu Chrome, que é novo, por isso experimenta o jogo também num telemóvel barato.
 
 **A seguir:** [pô-lo a correr nesse telemóvel](performance.mdx).

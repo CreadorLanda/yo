@@ -20,6 +20,6 @@ test('two friends take coins until the time is over, and who has more wins', asy
       }
     }),
   );
-  await until(() => yara.read.includes('Ganhaste'), 10, 'Yara winning');
+  await until(() => yara.read.includes('Vitória'), 10, 'Yara winning');
   await until(() => kiala.read.some((words) => words.startsWith('Yara ganhou')), 5, 'The other one hearing of it');
 });

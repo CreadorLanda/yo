@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { MediaContent, pictureCorners, useBubbleStyle, type BubbleKind } from '@/components/chat/bubble-box';
 import { BubbleRow, type MenuTarget, type ReactionEntry } from '@/components/chat/bubble-row';
+import { CreationLinkCard } from '@/components/chat/creation-link-card';
 import { FocusMenu, type MenuItem } from '@/components/chat/focus-menu';
 import { LinkPreviewCard, LinkPreviewWait } from '@/components/chat/link-preview-card';
 import { MessageMeta } from '@/components/chat/message-meta';
@@ -13,6 +14,7 @@ import { VoiceMessage } from '@/components/chat/voice-message';
 import { Avatar } from '@/components/ui/avatar';
 import { Text } from '@/components/ui/text';
 import { soloEmoji, soloEmojiSize, timeFitsInline, type ThreadMessage } from '@/data/bubble-layout';
+import { findOfficialLink } from '@/data/link-policy';
 import { personColor } from '@/data/person-color';
 import { bubbleRadii } from '@/data/theme-store';
 import { withAlpha } from '@/data/theme-model';
@@ -157,7 +159,9 @@ function Body({
     );
   }
 
-  const inline = layout.timestampInside && timeFitsInline(msg);
+  // A link to something of the gallery becomes a card of it.
+  const made = words ? findOfficialLink(msg.text, 'creation') : null;
+  const inline = layout.timestampInside && timeFitsInline(msg) && !made;
   const time = <MessageMeta msg={msg} onRetry={retry} />;
   const voice = msg.media?.type === 'audio' ? msg.media : null;
   return (
@@ -196,7 +200,9 @@ function Body({
               onMentionPress={onMentionPress}
             />
           </View>
-          {msg.linkPreview ? (
+          {made ? (
+            <CreationLinkCard id={made.id} url={made.url} mine={mine} onOpen={(url) => onLinkPress?.(url)} />
+          ) : msg.linkPreview ? (
             <LinkPreviewCard preview={msg.linkPreview} mine={mine} onOpen={(url) => onLinkPress?.(url)} />
           ) : msg.linkWait ? (
             <LinkPreviewWait key={msg.sentAt} since={msg.sentAt} mine={mine} />

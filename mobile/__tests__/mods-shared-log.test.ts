@@ -25,6 +25,7 @@ function server(first = 1) {
   };
 }
 let clock = 2000;
+let word = 0;
 function phone(s: ReturnType<typeof server>, more: Partial<LogDoors> = {}) {
   const told: Opened[] = [];
   const again: Opened[] = [];
@@ -37,6 +38,7 @@ function phone(s: ReturnType<typeof server>, more: Partial<LogDoors> = {}) {
         return { seq: it.seq, at: it.at };
       },
       seal: async (text) => `sealed:${text}`,
+      once: () => `once${++word}`,
       open: async (it) => (it.body.startsWith('sealed:') ? it.body.slice(7) : null),
       kept: async () => structuredClone(disk),
       keep: (list, from, mark) => {
@@ -204,4 +206,37 @@ test('what another phone wrote is read, or it is nothing', () => {
   // A picture of what has not happened yet.
   expect(readShared(writeStates('m', { upto: 9, states: { a: 1 } }), it)).toBeNull();
   for (const bad of [null, '', '[]', '{}', '{"m":1}', '{"m":"m","n":"a","a":"b","x":{},"k":"k"}', `{"m":"${'x'.repeat(65)}","ask":true}`]) expect(readShared(bad, it)).toBeNull();
+});
+
+test('an action that the server gives twice counts once, also after a restart and whichever opens first', async () => {
+  const s = server();
+  s.put(writeShared('mod', entry('a'), 'z1'));
+  s.put(writeShared('mod', entry('b'), 'z2'));
+  s.put(writeShared('mod', entry('a'), 'z1'));
+  // Somebody else may have the same letters.
+  s.put(writeShared('mod', entry('a'), 'z1'), 'joel');
+  const one = phone(s);
+  await one.log.sync();
+  expect(one.log.of('mod').map((it) => it.seq)).toEqual([1, 2, 4]);
+  expect(one.log.upto()).toBe(4);
+
+  s.put(writeShared('mod', entry('b'), 'z2'));
+  const two = phone(s, { kept: async () => structuredClone(one.disk) });
+  await two.log.sync();
+  expect(two.log.of('mod').map((it) => it.seq)).toEqual([1, 2, 4]);
+
+  // The first of them had no key yet, so the second was taken for it.
+  const t = server();
+  t.put(writeShared('mod', entry('zero'), 'z0'));
+  t.put(writeShared('mod', entry('a'), 'z1'));
+  t.put(writeShared('mod', entry('a'), 'z1'));
+  let key = false;
+  const three = phone(t, { open: async (it) => (it.seq === 2 && !key ? null : it.body.slice(7)) });
+  await three.log.sync();
+  expect(three.log.of('mod').map((it) => it.seq)).toEqual([1, 3]);
+  key = true;
+  await three.log.sync();
+  expect(three.log.of('mod').map((it) => it.seq)).toEqual([1, 2]);
+  expect(three.disk.list.map((it) => it.id)).toEqual(['mod', 'mod', '']);
+  expect(three.again.map((it) => it.seq).sort()).toEqual([2, 3]);
 });

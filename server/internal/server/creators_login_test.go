@@ -32,7 +32,7 @@ var forComputers = []string{
 }
 
 // What anybody may ask, with a token or without one.
-var forAnybody = regexp.MustCompile(`^(GET /(z|m|g|_zwo|a|i|c|b|l|p|s|u|\.well-known)(/|$)|GET /api/(health|ready|live)|POST /api/auth/|GET /api/creations/(revoked|keys)$|POST /api/creators/login(/poll)?$)`)
+var forAnybody = regexp.MustCompile(`^(GET /(z|m|g|_zwo|a|i|c|b|l|p|s|u|\.well-known)(/|$)|GET /api/(health|ready|live)|POST /api/auth/|(GET|HEAD) /api/integrations/shared/|GET /api/creations/(revoked|keys)$|POST /api/creators/login(/poll)?$)`)
 
 func TestTheTokenOfAComputerOpensNothingElse(t *testing.T) {
 	w := whole(t)
@@ -407,4 +407,20 @@ func TestABotDoesNotSayWhoseItIs(t *testing.T) {
 	if raw := string(ana.call("GET", "/api/bots/"+name, nil).is(200).Raw); !strings.Contains(raw, ana.id.String()) {
 		t.Errorf("its owner does not know it for theirs: %s", raw)
 	}
+}
+
+// A phone that was signed out is out here too, and not only once its token runs out.
+func TestAPhoneThatWasSignedOutIsOut(t *testing.T) {
+	w := whole(t)
+	ana := w.maker("Ana")
+	const mine = "/api/creators/creations"
+	ana.call("GET", mine, nil).is(200)
+	w.exec(`UPDATE sessions SET revoked_at = now() WHERE user_id = $1`, ana.id)
+	for _, path := range []string{"/api/users/me", mine, "/api/creators/dev"} {
+		if a := ana.call("GET", path, nil); a.Status != 401 {
+			t.Errorf("%s = %d", path, a.Status)
+		}
+	}
+	// The computer that she connected is not that phone, and is signed out by itself.
+	ana.cli("GET", mine, nil).is(200)
 }

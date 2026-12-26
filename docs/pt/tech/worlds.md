@@ -159,6 +159,46 @@ Uma peça já traz os seus (uma escada trepa-se, um trampolim atira), e o que aq
 | `rides` | `{ speed: 14, seats: 4, kind: "car"\|"boat"\|"kite" }` |
 | `sound` | `{ file: "mar.mp3", near: 12 }` |
 
+### 4.1 As regras do jogo
+
+`rules` no ficheiro do mundo diz como se joga, sem código, em frases como as de `does`: `true` são as medidas de costume.
+
+| | |
+|---|---|
+| `wins` | `{ who: "first" }`: quem chegar primeiro a um `finish` |
+| | `{ who: "most", of: "moedas" }`: quem tiver mais do que as coisas dão; `"fewest"`, quem tiver menos |
+| | `{ who: "last" }`: o último de pé. Quem cai está fora, a não ser que `lives` diga outra coisa |
+| | `{ who: "longest" }`: quem ficar mais tempo sem cair |
+| | `{ who: "nobody" }`: há rondas, e ninguém ganha |
+| `round` | `{ lasts: 120, count: 3, least: 1, rest: 7 }`: dois minutos, depois de três, dois, um; basta uma pessoa para começar, e a seguinte vem 7 s depois do fim. `lasts: 0` dura até se decidir, que é o costume com `last` e `nobody` |
+| `lives` | `{ n: 3 }`: quem cai ou se magoa perde uma, e sem nenhuma fica fora até à próxima ronda. São o valor `vidas`, por isso um `heart` dá mais uma |
+| `back` | `{ to: "check" }`: quem cai volta ao último `check` a que chegou; `"start"`, sempre onde começou |
+| `water` | `{ is: "fall" }`: quem entra na água caiu, como se fosse do mundo abaixo. `"swim"`: nada. Onde o chão tem água, o costume é `fall` com `last` e `lives`, e `swim` com os outros |
+| `teams` | `{ colors: ["coral", "sea"] }`: duas equipas, o mais iguais que puder ser, cada uma vestida da sua cor. O que as pessoas delas têm conta junto, também o que alguém deu antes de sair; com `longest` é a média de cada um. `main` e `pop` não servem, porque cada telemóvel tem as suas |
+| `podium` | `{}`: no fim os três primeiros sobem a ele. Está lá sempre que alguém ganha, e `false` tira-o |
+
+Uma frase chega. Com `"rules": { "wins": { "who": "first" } }` e um `finish` no mundo há uma corrida: todos vão para as partidas, há
+uma contagem e ninguém corre antes de ela acabar, vê-se o relógio, em cada ronda as moedas estão lá outra vez, as portas estão
+fechadas e os carros, as bolas e os caixotes nos seus lugares, diz-se quem ganhou, há um pódio, e começa outra. Dois que tenham o mesmo ficam no mesmo lugar.
+
+Quem chega a meio joga logo, menos em `last`, `longest` e com `lives`, onde teria vantagem: aí vê até à próxima ronda, e lê que entra
+nela. Quem começou sozinho um jogo desses, com rondas sem fim, começa-o outra vez quando chega um amigo. Quem sai a meio de `last` está
+fora. Quando estão todos fora, ou todos chegaram, a ronda acaba antes do tempo.
+
+Em código é a mesma coisa. `world.rounds()` é a ronda que o ficheiro fez, e `world.rounds({ wins: …, round: … })` faz a mesma num
+script, com as mesmas palavras. Ouve-se, e faz-se mais por cima:
+
+```ts
+const round = world.rounds();
+round.on('start', () => world.message({ pt: 'A maré sobe', en: 'The tide rises' }));
+round.on('end', (places) => places[0]?.play('dance'));
+```
+
+Em todas as rondas ninguém anda antes de a contagem acabar. `on('count')` ouve-se quando ela começa, num só telemóvel, como `start` e `end`.
+
+`{ least, count, lasts, rest, by, order }` sozinhos são uma ronda que só conta: espera que o script junte as pessoas com `gather`, diga
+quem chegou com `arrive`, e chame `world.podium`.
+
 ---
 
 ## 5. Em código
@@ -188,6 +228,8 @@ enviar, e nada acontece duas vezes.
 - `world.add(thing)`: parte do mundo; todos os telemóveis correm esta linha, depois de `open` ou de um `model`, sempre pela mesma ordem.
   `world.spawn(thing)`: diz-o um telemóvel (em `each`, no que alguém faz), e está lá para todos.
 - `world.set(name, value)` logo a seguir a `open` é com que um valor começa: quem vem depois encontra o que lá está.
+- `on('value', nome, …)` ouve-se quando um valor muda. O que já lá estava antes de um telemóvel chegar não é novidade nele: um script
+  lê-o com `get`, logo a seguir a `open`.
 - `world.set` é a última palavra de quem a disser por último. `world.add(name, 1)` conta: de dois que somam no mesmo instante nenhum se perde.
 - Duas pessoas que tocam na mesma moeda no mesmo instante: decide a sala, e só uma a tem.
 - Quem empurra uma bola ou um caixote mexe-o logo no seu telemóvel, e é dele até outra pessoa o fazer.
@@ -272,10 +314,14 @@ menos movimento tem uma câmara que não treme, não se inclina nem corre à fre
 - 60 imagens por segundo num telemóvel médio de há quatro anos, e 30 no mais barato que corre a app: no máximo 120
   chamadas e 150 000 triângulos por imagem. Mede-se enquanto corre, e abdica, por esta ordem: pontos do
   ecrã, relva, até onde vão as sombras, sombras.
-- O kit tem no máximo 1 MB para descarregar, com a física, e tudo o resto é o que o jogo traz. Agora são 681 KB, com o three.js
+- O kit tem no máximo 1 MB para descarregar, com a física, e tudo o resto é o que o jogo traz. Agora são 692 KB, com o three.js
   (`bun run check` em `sdk/world` diz quanto pesa cada parte). A física é o Rapier 0.34, construído por nós só com o que o kit usa
   (`sdk/world/physics`): 287 KB em vez dos 586 KB do pacote que está no npm.
-- Pára quando a app diz `pause`, e devolve tudo quando é fechado.
+- Um mundo precisa de uma web view do Chrome 97 ou mais recente, ou do iOS 16: a física é WebAssembly, e a página fechada de um jogo
+  (`'wasm-unsafe-eval'`) não o consegue deixar correr numa mais antiga. Isso vê-se primeiro, e a pessoa lê o que tem de atualizar: o Android
+  System WebView, ou o iOS. O código em si está escrito para o Chrome 83 e o Safari 15.1.
+- Pára quando a app diz `pause`, e devolve tudo quando é fechado. Sozinho, o tempo também pára; com amigos, o mundo continua sem quem
+  está fora.
 
 ---
 

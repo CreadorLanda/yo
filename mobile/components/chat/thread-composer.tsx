@@ -8,6 +8,7 @@ import { threadStyles as styles } from '@/components/chat/thread-styles';
 import { Pop } from '@/components/motion/pop';
 import { AppIcon } from '@/components/ui/app-icon';
 import { Text, TextInput, type TextInputHandle } from '@/components/ui/text';
+import { answeringOf, sendOf } from '@/data/chat-wears';
 import type { ReplyRef } from '@/data/mock';
 import { withAlpha } from '@/data/theme-model';
 import { useTheme } from '@/hooks/use-theme';
@@ -61,7 +62,9 @@ export function ThreadComposer({
   /** In the pill, beside the camera. */
   children?: ReactNode;
 }) {
-  const { colors, chat, isDark } = useTheme();
+  const { colors, chat, layout, isDark } = useTheme();
+  const sends = sendOf(chat, colors, layout);
+  const answered = answeringOf(chat, colors);
   const ground = chat.inputBg || colors.surface;
   return (
     <>
@@ -81,38 +84,38 @@ export function ThreadComposer({
             </Pressable>
           </View>
         ) : null}
-        <View style={styles.composer}>
-          <Frost color={ground} dark={isDark} />
+        <View style={[styles.composer, { borderRadius: layout.inputRadius }]}>
+          <Frost color={ground} dark={isDark} radius={layout.inputRadius} />
           {editing ? (
-            <View style={[styles.replyBar, { backgroundColor: withAlpha(colors.primary, 0.12) }]}>
-              <Ionicons name="create-outline" size={18} color={colors.primary} />
+            <View style={[styles.replyBar, { backgroundColor: answered.ground }]}>
+              <Ionicons name="create-outline" size={18} color={answered.accent} />
               <View style={styles.replyBarContent}>
-                <Text style={[styles.replyBarName, { color: colors.primary }]} numberOfLines={1}>
+                <Text style={[styles.replyBarName, { color: answered.accent }]} numberOfLines={1}>
                   {t('chat.editing')}
                 </Text>
               </View>
               <Pressable onPress={editing} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('chat.cancel')}>
-                <Ionicons name="close" size={18} color={colors.textMuted} />
+                <Ionicons name="close" size={18} color={answered.soft} />
               </Pressable>
             </View>
           ) : reply ? (
-            <View style={[styles.replyBar, { backgroundColor: withAlpha(colors.primary, 0.12) }]}>
-              <View style={[styles.replyBarStripe, { backgroundColor: colors.primary }]} />
+            <View style={[styles.replyBar, { backgroundColor: answered.ground }]}>
+              <View style={[styles.replyBarStripe, { backgroundColor: answered.accent }]} />
               <View style={styles.replyBarContent}>
-                <Text style={[styles.replyBarName, { color: colors.primary }]} numberOfLines={1}>
+                <Text style={[styles.replyBarName, { color: answered.accent }]} numberOfLines={1}>
                   {reply.fromMe ? t('chat.you') : replyName ?? reply.senderName ?? ''}
                 </Text>
                 <View style={styles.replyBarLine}>
                   {reply.icon ? (
-                    <Ionicons name={reply.icon as keyof typeof Ionicons.glyphMap} size={13} color={colors.textSecondary} />
+                    <Ionicons name={reply.icon as keyof typeof Ionicons.glyphMap} size={13} color={answered.soft} />
                   ) : null}
-                  <Text style={[styles.replyBarText, { color: colors.textSecondary }]} numberOfLines={1}>
+                  <Text style={[styles.replyBarText, { color: answered.soft }]} numberOfLines={1}>
                     {reply.text}
                   </Text>
                 </View>
               </View>
               <Pressable onPress={onDropReply} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('chat.reply_cancel')}>
-                <Ionicons name="close" size={18} color={colors.textMuted} />
+                <Ionicons name="close" size={18} color={answered.soft} />
               </Pressable>
             </View>
           ) : null}
@@ -150,14 +153,14 @@ export function ThreadComposer({
           disabled={!ready}
           style={({ pressed }) => [
             styles.sendBtn,
-            { backgroundColor: ready ? colors.primary : withAlpha(ground, 0.9) },
+            { width: sends.width, backgroundColor: (ready && sends.ground) || withAlpha(ground, 0.9) },
             pressed && styles.sendBtnPressed,
           ]}
           accessibilityRole="button"
           accessibilityLabel={t('chat.send')}
           accessibilityState={{ disabled: !ready }}
         >
-          <AppIcon slot="send" size={20} color={ready ? colors.onPrimary : colors.textMuted} />
+          <AppIcon slot="send" size={sends.ground ? 20 : 24} color={ready ? sends.ink : colors.textMuted} />
         </Pressable>
       </View>
     </>

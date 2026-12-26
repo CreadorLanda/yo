@@ -1,4 +1,4 @@
-import { GROUNDS, inFull, MOST, readWorld, SKIES, type Doings, type Ground, type Sky, type SkyLook, type Thing } from '../../../world/src/format.ts';
+import { GROUNDS, hasSea, inFull, MOST, readWorld, SKIES, type Doings, type Ground, type Sky, type SkyLook, type Thing } from '../../../world/src/format.ts';
 import { groundOf } from '../../../world/src/land.ts';
 import type { V3 } from '../../../world/src/piece.ts';
 import { PIECES } from '../../../world/src/pieces/index.ts';
@@ -72,7 +72,7 @@ export class Hands {
     const out: string[] = [];
     if (!at && !piece && !name) {
       out.push(`"${doc.name}". Air: ${sky.look}, clouds ${sky.clouds}, haze ${sky.haze}, wind ${sky.wind}. People begin at ${starts.map((s) => `[${s.at.join(', ')}] turn ${s.turn}`).join('; ') || 'the middle'}.`);
-      out.push(doc.rules ? `Rules: ${JSON.stringify(doc.rules)}, which in full is ${JSON.stringify(inFull(doc.rules))}.` : 'No rules: people go about as they like, and nobody wins.');
+      out.push(doc.rules ? `Rules: ${JSON.stringify(doc.rules)}, which in full is ${JSON.stringify(inFull(doc.rules, hasSea(doc.land)))}.` : 'No rules: people go about as they like, and nobody wins.');
       if (!land) out.push('There is no ground: only things in the air.');
       else {
         out.push(`Ground: ${land.side} m on each side, from ${-land.side / 2} to ${land.side / 2} in x (west to east) and z (north to south). ${land.water === null ? 'No water' : `Water at ${land.water} m`}, and around it ${land.beyond}.`);

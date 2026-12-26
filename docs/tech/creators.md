@@ -901,7 +901,7 @@ and 4 MB for each chat, on the server and on the phone. It takes `message.send`.
 
 | | |
 |---|---|
-| `{ "m": mod, "n", "a", "x", "k" }` | an action: on what, which, with what, and a word of its own |
+| `{ "m": mod, "n", "a", "x", "k", "z" }` | an action: on what, which, with what, a word of its own, and 16 letters by chance that the app adds. The same `z` by the same person under a later `seq` is the server giving it again, and counts for nothing |
 | `{ "m": mod, "ask": true }` | somebody came later, cannot open what is from before, and asks how things are |
 | `{ "m": mod, "u": seq, "s": { } }` | how things were after `seq`: one phone answers, the first that gets there |
 | the same with `"f": 1` | the best that somebody had, as nobody who has it all has answered |

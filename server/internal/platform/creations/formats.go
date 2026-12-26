@@ -111,7 +111,7 @@ var Permissions = []Permission{
 	{"profile.basic", []Kind{Game, Mod}, Text{"Saber o seu primeiro nome, e ver a sua foto e o seu boneco", "Know your first name, and see your picture and your character"}},
 	{"storage", []Kind{Game}, Text{"Guardar o seu progresso", "Keep your progress"}},
 	{"storage.local", []Kind{Mod}, Text{"Guardar dados seus neste telemóvel", "Keep data of its own on this phone"}},
-	{"share", []Kind{Game}, Text{"Propor um cartão para a conversa. O envio é feito por si", "Suggest a card for the chat. You are the one who sends it"}},
+	{"share", []Kind{Game}, Text{"Propor um cartão para a conversa. Só segue quando tocar em enviar", "Suggest a card for the chat. You are the one who sends it"}},
 	{"rooms", []Kind{Game}, Text{"Jogar com outras pessoas", "Play with other people"}},
 	{"leaderboard", []Kind{Game}, Text{"Pôr os seus resultados nos quadros do jogo", "Put your results on the boards of the game"}},
 	{Network, []Kind{Game, Mod}, Text{"Falar com os sites que declara", "Talk to the sites it names"}},
@@ -121,9 +121,9 @@ var Permissions = []Permission{
 	{"message.compose", []Kind{Mod}, Text{"Ler e mudar o que escreve, antes de enviar", "Read and change what you write, before you send it"}},
 	{"chat.effects", []Kind{Mod}, Text{"Mostrar efeitos e tocar sons por cima da conversa", "Show effects and play sounds over the chat"}},
 	{"app.screens", []Kind{Mod}, Text{"Abrir ecrãs seus na app", "Open screens of its own in the app"}},
-	{"media.camera", []Kind{Mod}, Text{"Pedir-lhe uma foto, uma de cada vez", "Ask you for a photo, one at a time"}},
-	{"media.mic", []Kind{Mod}, Text{"Pedir-lhe uma gravação, uma de cada vez", "Ask you for a recording, one at a time"}},
-	{"location", []Kind{Mod}, Text{"Perguntar-lhe onde está, uma vez de cada vez", "Ask you where you are, once at a time"}},
+	{"media.camera", []Kind{Mod}, Text{"Pedir uma foto, uma de cada vez", "Ask you for a photo, one at a time"}},
+	{"media.mic", []Kind{Mod}, Text{"Pedir uma gravação, uma de cada vez", "Ask you for a recording, one at a time"}},
+	{"location", []Kind{Mod}, Text{"Perguntar onde está, uma vez de cada vez", "Ask you where you are, once at a time"}},
 }
 
 func permission(name string) (Permission, bool) {

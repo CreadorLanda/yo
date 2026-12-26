@@ -97,15 +97,16 @@ export type RulesInFull = {
   teams: readonly [string, string] | null;
   podium: boolean;
 };
-/** What is meant by the rules of a file: the editor shows this, and the game plays it. */
-export function inFull({ wins, round, lives, back, water, teams, podium }: Rules): RulesInFull {
+/** What is meant by the rules of a file: the editor shows this, and the game plays it. `sea`: whether the land has water. */
+export function inFull({ wins, round, lives, back, water, teams, podium }: Rules, sea = false): RulesInFull {
   const who = wins?.who ?? 'nobody';
   return {
     wins: { who, of: wins?.of },
     round: { lasts: round?.lasts ?? (who === 'last' || who === 'nobody' ? 0 : 120), count: round?.count ?? 3, least: round?.least ?? 1, rest: round?.rest ?? 7 },
     lives: lives?.n ?? (who === 'last' ? 1 : null),
     back: back?.to ?? 'check',
-    water: water?.is ?? 'swim',
+    // Where there is a sea nobody could fall otherwise, and a game of who falls would never end.
+    water: water?.is ?? (sea && (who === 'last' || lives) ? 'fall' : 'swim'),
     teams: teams?.colors ?? null,
     podium: podium !== false && who !== 'nobody',
   };
@@ -132,6 +133,9 @@ export type Finding = {
   message: Both;
   fix: Both;
 };
+
+/** Whether there is a sea around or in this land. */
+export const hasSea = (land: Pick<Land, 'water'> | null | undefined): boolean => typeof land?.water === 'number';
 
 /** The most there may be of each thing. */
 export const MOST = { things: 4000, starts: 16, tags: 8, side: 400, cells: 256, gives: 8, file: 4 * 1024 * 1024 } as const;
