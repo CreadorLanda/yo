@@ -34,7 +34,7 @@ In a project made by `zwo new` it is one of its packages, so `npx zwo` always ru
 
 Makes a folder with a project that already runs, and opens it in the Studio. Without a template, it asks.
 
-```sh
+```text
 zwo new [template]
 ```
 
@@ -58,7 +58,7 @@ zwo new --list                          # the templates there are
 
 Opens the Studio on the project of this folder, or on what an engine exported. Each time you save, the phones get the new version and stay in their room.
 
-```sh
+```text
 zwo dev [folder]
 ```
 
@@ -78,7 +78,7 @@ zwo dev ./build   # what Godot or Unity exported
 
 Looks at the package with the very code of the server: what would have it refused, what a reviewer will look at, and what would be better.
 
-```sh
+```text
 zwo check [folder]
 ```
 
@@ -94,7 +94,7 @@ zwo check --fix   # look and repair
 
 Runs tests/*.test.ts in a browser with no window. Each test asks for the phones it wants, touches, drags, waits and looks.
 
-```sh
+```text
 zwo test [files]
 ```
 
@@ -113,7 +113,7 @@ zwo test --show   # watch the tests play
 
 Writes the package just as it goes to the server.
 
-```sh
+```text
 zwo build [folder]
 ```
 
@@ -125,7 +125,7 @@ zwo build [folder]
 
 Shows a code, for you to say yes to on your phone. Nothing secret is typed.
 
-```sh
+```text
 zwo login
 ```
 
@@ -137,7 +137,7 @@ zwo login
 
 Disconnects this computer.
 
-```sh
+```text
 zwo logout
 ```
 
@@ -145,7 +145,7 @@ zwo logout
 
 Says who you are here.
 
-```sh
+```text
 zwo whoami
 ```
 
@@ -153,7 +153,7 @@ zwo whoami
 
 The version reaches the testers at once, without a review, and lasts 90 days.
 
-```sh
+```text
 zwo beta [folder]
 ```
 
@@ -166,7 +166,7 @@ zwo beta [folder]
 
 Shows what people will see, asks once, and sends only what changed.
 
-```sh
+```text
 zwo submit [folder]
 ```
 
@@ -179,7 +179,7 @@ zwo submit [folder]
 
 Where each version is.
 
-```sh
+```text
 zwo status [id]
 ```
 
@@ -191,7 +191,7 @@ zwo status [id]
 
 A version that was already approved goes back to the gallery at once. It is the way back.
 
-```sh
+```text
 zwo publish <release>
 ```
 
@@ -208,7 +208,7 @@ zwo publish 1.2.0   # back to 1.2.0
 
 Takes a version out of the review.
 
-```sh
+```text
 zwo withdraw [release]
 ```
 
@@ -221,7 +221,7 @@ zwo withdraw [release]
 
 With nothing more, shows who they are. Each creation has up to 100.
 
-```sh
+```text
 zwo testers [add <name> | remove <name or id> | link]
 ```
 
@@ -241,7 +241,7 @@ zwo testers link       # a link to send
 
 What broke on the phones of the testers.
 
-```sh
+```text
 zwo errors [id]
 ```
 
@@ -249,7 +249,7 @@ zwo errors [id]
 
 What the testers said.
 
-```sh
+```text
 zwo feedback [id]
 ```
 
@@ -261,7 +261,7 @@ zwo feedback [id]
 
 How many people use it.
 
-```sh
+```text
 zwo stats [id]
 ```
 
@@ -273,7 +273,7 @@ zwo stats [id]
 
 An MCP server, over stdio. The agent makes, runs, touches, looks and tests. Only you send to the review.
 
-```sh
+```text
 zwo mcp [folder]
 ```
 
@@ -286,7 +286,7 @@ zwo mcp [folder]
 
 Help.
 
-```sh
+```text
 zwo help [command]
 ```
 

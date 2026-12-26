@@ -69,7 +69,8 @@ function commands(lang: Lang): string {
         '',
         plain(it.long ?? `${it.does}.`),
         '',
-        '```sh',
+        // What it takes, and not something to type.
+        '```text',
         `zwo ${name}${it.takes ? ` ${it.takes}` : ''}`,
         '```',
         ...(flags.length ? ['', `| ${t.option} | |`, '|---|---|', ...flags] : []),

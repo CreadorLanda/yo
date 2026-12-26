@@ -92,7 +92,9 @@ Without those tools, add lines to `things` in the file, one for each, and run `n
 
 Code (`src/main.ts`) is only for what no thing does by itself: rounds, points that mean something, characters. Test it with `@zwosocial/world/testing`, which needs no Chrome.
 
-People jump 1.6 m up and 4.5 m far. Put a place to come back to (`check`) after each hard part.
+People jump 1.6 m up and 4.5 m far. Put a place to come back to (`check`) after each hard part. One comes back to it on falling out of the world, or on touching something with `hurt`: on an island people land on the ground or swim, and nothing sends them back unless you put it there.
+
+In a test, what one phone did reaches the others a moment later: `await wait(1)` before you look at them.
 
 ## It is done when
 

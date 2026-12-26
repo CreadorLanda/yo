@@ -34,7 +34,7 @@ Num projeto feito com `zwo new` ele é um dos pacotes, por isso o `npx zwo` corr
 
 Cria uma pasta com um projeto que já corre, e abre-o no Studio. Sem modelo, pergunta.
 
-```sh
+```text
 zwo new [modelo]
 ```
 
@@ -58,7 +58,7 @@ zwo new --list                                # os modelos que há
 
 Abre o Studio no projeto desta pasta, ou na pasta que um motor exportou. Cada vez que gravas, os telemóveis recebem a versão nova e continuam na sala.
 
-```sh
+```text
 zwo dev [pasta]
 ```
 
@@ -78,7 +78,7 @@ zwo dev ./build   # o que o Godot ou o Unity exportou
 
 Vê o pacote com o mesmo código do servidor: o que o faria recusar, o que quem revê vai olhar, e o que ficava melhor.
 
-```sh
+```text
 zwo check [pasta]
 ```
 
@@ -94,7 +94,7 @@ zwo check --fix   # ver e corrigir
 
 Corre tests/*.test.ts num browser sem janela. Cada teste pede os telemóveis que quiser, toca, arrasta, espera e olha.
 
-```sh
+```text
 zwo test [ficheiros]
 ```
 
@@ -113,7 +113,7 @@ zwo test --show   # ver os testes a jogar
 
 Escreve o pacote tal como vai para o servidor.
 
-```sh
+```text
 zwo build [pasta]
 ```
 
@@ -125,7 +125,7 @@ zwo build [pasta]
 
 Mostra um código, e dizes que sim no telemóvel. Não se escreve nada de secreto.
 
-```sh
+```text
 zwo login
 ```
 
@@ -137,7 +137,7 @@ zwo login
 
 Desliga este computador.
 
-```sh
+```text
 zwo logout
 ```
 
@@ -145,7 +145,7 @@ zwo logout
 
 Diz quem és aqui.
 
-```sh
+```text
 zwo whoami
 ```
 
@@ -153,7 +153,7 @@ zwo whoami
 
 A versão chega aos testadores na hora, sem passar pela revisão, e dura 90 dias.
 
-```sh
+```text
 zwo beta [pasta]
 ```
 
@@ -166,7 +166,7 @@ zwo beta [pasta]
 
 Mostra o que as pessoas vão ver, pergunta uma vez, e envia só o que mudou.
 
-```sh
+```text
 zwo submit [pasta]
 ```
 
@@ -179,7 +179,7 @@ zwo submit [pasta]
 
 Onde vai cada versão.
 
-```sh
+```text
 zwo status [id]
 ```
 
@@ -191,7 +191,7 @@ zwo status [id]
 
 Uma versão que já foi aprovada volta à galeria na hora. Serve para voltar atrás.
 
-```sh
+```text
 zwo publish <versão>
 ```
 
@@ -208,7 +208,7 @@ zwo publish 1.2.0   # voltar à 1.2.0
 
 Tira uma versão da revisão.
 
-```sh
+```text
 zwo withdraw [versão]
 ```
 
@@ -221,7 +221,7 @@ zwo withdraw [versão]
 
 Sem mais nada, mostra quem são. Cada criação tem até 100.
 
-```sh
+```text
 zwo testers [add <nome> | remove <nome ou id> | link]
 ```
 
@@ -241,7 +241,7 @@ zwo testers link       # um link para enviar
 
 O que partiu nos telemóveis dos testadores.
 
-```sh
+```text
 zwo errors [id]
 ```
 
@@ -249,7 +249,7 @@ zwo errors [id]
 
 O que os testadores disseram.
 
-```sh
+```text
 zwo feedback [id]
 ```
 
@@ -261,7 +261,7 @@ zwo feedback [id]
 
 Quantas pessoas a usam.
 
-```sh
+```text
 zwo stats [id]
 ```
 
@@ -273,7 +273,7 @@ zwo stats [id]
 
 Um servidor MCP, por stdio. O agente cria, corre, toca, olha e testa. Só tu envias para a revisão.
 
-```sh
+```text
 zwo mcp [pasta]
 ```
 
@@ -286,7 +286,7 @@ zwo mcp [pasta]
 
 Ajuda.
 
-```sh
+```text
 zwo help [comando]
 ```
 
