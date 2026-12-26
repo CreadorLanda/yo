@@ -38,7 +38,8 @@ const heightAt = (x: number, z: number) => {
   for (const [lx, ly, lz] of LEDGES) {
     const far = hypot(x - lx, z - lz);
     const out = (x * lx + z * lz) / AROUND;
-    const side = abs(x * lz - z * lx) / AROUND;
+    // The last one goes over into the plain: nobody falls down behind the bell.
+    const side = abs(x * lz - z * lx) / AROUND - (ly > TOP - 1 ? 3.5 : 0);
     const on = max(1 - smooth(LEDGE + 0.5, LEDGE + 2.2, far), (1 - smooth(LEDGE + 0.4, LEDGE + 2.4, side)) * smooth(AROUND - 1, AROUND + 1, out) * (1 - smooth(wall + 1.5, wall + 4, r)));
     if (on > 0) h = h < ly ? lerp(h, ly, on) : lerp(h, ly, on * (r < wall + 1.5 ? 1 : 0.6));
   }

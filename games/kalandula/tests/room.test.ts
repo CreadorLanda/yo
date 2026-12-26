@@ -1,26 +1,32 @@
-import { expect, test } from 'bun:test';
+import { beforeEach, expect, test } from 'bun:test';
 import type { World } from '@zwosocial/world';
 import { play, type Phone } from '@zwosocial/world/testing';
 import { ledge, STRETCHES } from '../src/ledges';
 import { runs } from './runs';
 
+/** The same luck each time, or a way that fails could never be seen again. SEED=7 is another one. */
+beforeEach(() => {
+  let s = Number(process.env.SEED ?? 1);
+  Math.random = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 2 ** 32;
+});
+
 const MAIN = `${import.meta.dirname}/../src/main.ts`;
 const NAMES = ['Yara', 'Kiala', 'Nzinga', 'Tomás', 'Weza', 'Luena', 'Bento', 'Zola'];
-const BAD = { delay: 140, jitter: 110, loss: 0.04 };
+const BAD = { delay: 140, jitter: 110, loss: 4 };
 const worldOf = (phone: Phone) => phone.game as unknown as World;
 const near = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-/** What everybody has to see the same: the way up, the river and where each one is. */
+/** What everybody has to see the same: the way up and the river, which nobody compares while it runs out in three seconds. */
 function same(phones: Phone[]) {
   const [first, ...others] = phones.map(worldOf);
   for (const world of others) {
     expect(world.get('way')).toBe(first.get('way'));
     expect(world.things.filter((t) => t.id.includes('~')).map((t) => t.id).sort()).toEqual(first.things.filter((t) => t.id.includes('~')).map((t) => t.id).sort());
-    expect(Math.abs(world.water()! - first.water()!)).toBeLessThan(0.6);
+    if (first.get('playing') !== first.get('over') && world.get('playing') === first.get('playing')) expect(Math.abs(world.water()! - first.water()!)).toBeLessThan(0.6);
   }
 }
 
 test('eight phones with a bad network see the same river, the same way and the same bell', async () => {
-  const { phones, wait, close } = await play(MAIN, NAMES, { network: BAD });
+  const { phones, wait, until, close } = await play(MAIN, NAMES, { network: BAD });
   await wait(5);
   same(phones);
   const all = Promise.all(phones.map((phone, k) => runs(phone, wait, k % 2 ? 'via' : 'atalho', 140)));
@@ -31,7 +37,8 @@ test('eight phones with a bad network see the same river, the same way and the s
   // Everybody got up, so it is over at once, and each phone says it in the same words.
   await wait(2);
   for (const phone of phones) expect(phone.read.some((w) => w.startsWith('Subimos todos'))).toBe(true);
-  for (const phone of phones) for (const name of NAMES) expect(near(phone.sees(name).at, ledge(STRETCHES))).toBeLessThan(9);
+  // In a crowd somebody may be nudged over the edge, and the river throws them back up: in the end all of them are there.
+  await until(() => phones.every((phone) => NAMES.every((name) => near(phone.sees(name).at, ledge(STRETCHES)) < 9)), 5, 'Everybody by the bell, on every phone');
   // And another one begins, by another way.
   const was = worldOf(phones[0]).get('way');
   await wait(12);
@@ -56,14 +63,14 @@ test('whose network falls comes back to the same river, and when the host leaves
 }, 60000);
 
 test('who comes in the middle sees it from above, and is in the next one', async () => {
-  const { phones, wait, joins, close } = await play(MAIN, ['Yara']);
+  const { phones, wait, until, joins, close } = await play(MAIN, ['Yara']);
   await wait(20);
   const late = await joins('Kiala');
   await wait(2);
   expect(late.me.isOut).toBe(true);
   same([phones[0], late]);
-  await wait(145);
-  expect(late.me.isOut).toBe(false);
+  await until(() => !late.me.isOut, 150, 'The next round');
+  await wait(1);
   expect(near(late.at, ledge(0))).toBeLessThan(6);
   close();
 }, 60000);

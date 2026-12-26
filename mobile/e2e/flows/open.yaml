@@ -5,4 +5,11 @@ appId: app.yo.messenger
 - runFlow:
     when: { platform: iOS }
     commands:
-      - tapOn: { text: 'Open', optional: true }
+      - extendedWaitUntil: { visible: 'Open in .*', timeout: 15000, optional: true }
+      # One that was not answered in time may still be under this one.
+      - repeat:
+          times: 3
+          while: { visible: 'Open in .*' }
+          commands:
+            - tapOn: { text: 'Open', optional: true }
+            - waitForAnimationToEnd: { timeout: 2000 }

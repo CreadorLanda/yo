@@ -531,6 +531,7 @@ line is 1, and it only grows: what a side does not know it leaves alone.
 | game | `{ type: "error", message, stack }` | something broke |
 | app | `{ say: "pause" \| "resume" }`, `{ say: "theme", hello }` | |
 | app | `{ say: "look", look }` | the person made their character anew while the game was open. Only to a game that asked `player` with `look: true` |
+| app | `{ say: "back" }` | only to the mirror (`games/espelho`): the person went back, and there is something to undo |
 | both | `{ id, type: "ask", what, … }` → `{ id, value }` or `{ id, error }` | see below |
 | app | `{ room: RoomEvent[] }` | section 6 |
 
@@ -572,13 +573,24 @@ The picture is a small JPEG in the
 message itself, never an address. Without `profile.basic` the name is "Player" and
 there is no picture. base32 is in capitals, `A` to `Z` and `2` to `7`.
 
-`look` is the character of the person, the same one in every 3D game: a short text that
+`look` is the character of the person, the same one in the 3D games: a short text that
 [worlds.md](worlds.md), 5.1 describes. They make it in the app, in front of a mirror, and it is
 kept in their account and on their phone. Who has made none is the one that comes out of
-their account, and the game is not told which of the two it is. It goes with `profile.basic`, like the
-name. The first time that a game asks for it, a line over the game says that they have one and where to
-change it, and never again. No game can change it. `@zwosocial/games` gives it as `look` of
-`zwo.player()` and of each person in a room, and says `zwo.on('look')` when it is another one; Godot and Unity have it too.
+their account, and the game is not told which of the two it is. It goes with `profile.basic`, and only to a
+game that asked `player` with `look: true`: until then neither the answer nor the people of a room have one.
+No game can change it.
+
+The sheet of the first time says it, shows their face beside the name and has a switch for it, as for the
+picture. With the switch off, or under a name made up for one game, the game gets a look that is only of that game:
+the same each time, another one in the next, and out of something that the game does not know, so that it cannot tell.
+Somebody who said yes to a game before this was asked is as they are with the picture, and a line over the game tells
+them once, with the way not to show it. The first time of all that a game asks, a line says that they have one and
+where to change it, and never again.
+
+`@zwosocial/games` gives it with `zwo.player({ look: true })` and as `look` of each person in a room, and says
+`zwo.on('look')` when it is another one, and `person` in a room when a name, a picture or a look came late or changed.
+Godot has `Zwo.player(true)`, `look_changed` and `person_changed`, and Unity `PlayerAsync(true)`, `OnLookChanged` and
+`OnPersonChanged`.
 
 In a room each phone says, sealed like the moves, its own person's name for this game,
 their `look` and whether the picture may be shown, and nothing of anybody else's. A look that is not one is
@@ -586,7 +598,7 @@ taken for none. In a live whoever watches can read the look, as they can the nam
 phone that shows it, from the one that the server lets its person see: whoever shows theirs to
 contacts alone shows it to nobody else through a game. Until a phone has said it, the person
 is "Player" to a creator's game, and has their first name in one of ours. It says it again when it
-changes: a yes in the middle of a call, or another name.
+changes: a yes in the middle of a call, another name, or another look.
 
 ### 5.4 Progress
 
@@ -669,7 +681,7 @@ In a live the moves are as public as the live, everybody has the key, and the ta
 ```ts
 const room = await zwo.rooms.join();       // null when the person said no
 room.me; room.players; room.watchers; room.host; room.isHost;
-room.on('join' | 'leave' | 'away' | 'seat' | 'host' | 'message' | 'state' | 'player' | 'turn' | 'back' | 'end', …);
+room.on('join' | 'leave' | 'away' | 'seat' | 'person' | 'host' | 'message' | 'state' | 'player' | 'turn' | 'back' | 'end', …);
 room.send(data, { to?, fast? });           // fast: may be lost, never waits
 room.set('round', 3); room.get('round');   // the same for everybody
 room.me.set('x', 12); player.get('x');     // of one player, seen by all
@@ -1030,10 +1042,12 @@ of `screens`.
 | Steps | 8 |
 | Controls | 8, with a name in both languages |
 | Pictures of one shader | 4, up to 2048 points on a side |
+| All the pictures together | 16 million points, each picture counted once |
 | Text of a shader | 16 KB |
 | Values in `with` | 16 |
 | Looks at a picture, for each point | 64, in all the steps together. Loops count as often as they run |
 | Loops | `for`, with an end that is a number |
+| Names | one for each constant and each function: none is declared twice, not even in another place or with other parameters |
 
 `zwo check` and the Studio compile each shader, and say what is wrong with its line
 (`filter.shader`), what asks too much (`filter.slow`, an error above 4000 and a warning above
@@ -1045,10 +1059,17 @@ the shaders to whoever reviews. The app compiles them again before it draws one.
 
 The app measures what each frame takes on the card. Over 45 frames above 16 ms (12 ms in a live
 or a call), it works on a smaller picture: three quarters, and then half. If that is not enough it
-takes the filter off, says so, and the camera, the video or the call goes on without it. A phone
-that gets hot goes to the smaller picture by itself. The Studio does the same and says the same.
+takes the filter off, says so, and the camera, the video or the call goes on without it. The Studio
+does the same and says the same.
 
-A filter of somebody else that closes the app twice is not tried again until its next version.
+A phone that gets hot goes to the smallest picture by itself, and says so. If it is still as hot a
+minute later, or is about to stop by itself, the filter comes off, and that is said too.
+
+A filter of somebody else is written down before the card is given it, in whatever way: worn, about
+to be, as a small picture or into a file. One that closes the app twice is not tried again until its
+next version, and whoever chooses it is told why.
+
+A photo or a video whose filter cannot be drawn is not written, and whoever sends it is told.
 
 ### 9.5 Made on the phone
 

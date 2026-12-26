@@ -20,6 +20,9 @@
       ],
       "three/*": [
         "./node_modules/@types/three/*"
+      ],
+      "@zwosocial/world": [
+        "../sdk/world/src/index.ts"
       ]
     },
     "noUnusedLocals": true,
@@ -32,7 +35,6 @@
     "*/src"
   ],
   "exclude": [
-    "**/tests",
-    "kalandula"
+    "**/tests"
   ]
 }

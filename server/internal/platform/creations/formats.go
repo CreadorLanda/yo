@@ -108,7 +108,7 @@ const Network = "network"
 
 // Permissions in the order they are shown.
 var Permissions = []Permission{
-	{"profile.basic", []Kind{Game, Mod}, Text{"Saber o teu primeiro nome e ver a tua foto", "Know your first name and see your picture"}},
+	{"profile.basic", []Kind{Game, Mod}, Text{"Saber o teu primeiro nome, e ver a tua foto e o teu boneco", "Know your first name, and see your picture and your character"}},
 	{"storage", []Kind{Game}, Text{"Guardar o teu progresso", "Keep your progress"}},
 	{"storage.local", []Kind{Mod}, Text{"Guardar dados seus neste telemóvel", "Keep data of its own on this phone"}},
 	{"share", []Kind{Game}, Text{"Propor um cartão para a conversa. És tu que o envias", "Suggest a card for the chat. You are the one who sends it"}},

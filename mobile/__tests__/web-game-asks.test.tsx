@@ -24,8 +24,9 @@ const none = { table: null, ended: null, look: { stage: 'over', here: new Set() 
 mock.module('../data/web-games/at-table', () => ({ enterWebTable() {}, getWebTableState: () => none, leaveWebTable() {}, startWebTable() {}, useAtWebTable: () => none, gameInRoom: () => ({ sleep() {}, join() {}, part() {}, gone() {}, do() {}, remind() {} }) }));
 mock.module('../data/web-games/table-game', () => ({ buildToOpen: () => undefined, gameOfTable: async () => null, isOfTable: () => true }));
 mock.module('../data/web-games/boards', () => ({ readScores() {}, submitScore() {} }));
-mock.module('../data/web-games/shown', () => ({ whoPlays() {} }));
+mock.module('../data/web-games/shown', () => ({ lookTo: () => '', whoPlays() {} }));
 mock.module('../data/web-games/store', () => ({ openBox: () => ({ all: () => ({}), put() {}, save() {}, push() {}, pull: async () => {} }) }));
+mock.module('../data/creations/installed', () => ({ onInstalled: () => () => {} }));
 mock.module('../data/creations/grants', () => ({ ask: async () => true, may: () => 'yes', setGrant() {}, shownTo: () => ({ name: '' }) }));
 mock.module('../hooks/use-reduce-motion', () => ({ useReduceMotion: () => false }));
 mock.module('../hooks/use-theme', () => ({ useTheme: () => ({ colors: { primary: '#000' }, isDark: false }) }));

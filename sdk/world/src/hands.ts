@@ -113,6 +113,8 @@ export class Hands {
     this.on(touch, 'pointerdown', (e: PointerEvent) => this.down(e));
     this.on(window, 'pointermove', (e: PointerEvent) => this.moved(e));
     for (const end of ['pointerup', 'pointercancel']) this.on(window, end, (e: PointerEvent) => this.up(e));
+    // A phone only lets a page sound from when the finger goes up.
+    this.on(window, 'pointerup', () => this.asks.woke());
     this.on(this.root, 'contextmenu', (e: Event) => e.preventDefault());
     // Safari scrolls and zooms the page if this is not said to it in its own way.
     this.on(this.root, 'touchmove', (e: Event) => e.cancelable && e.preventDefault(), { passive: false });

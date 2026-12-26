@@ -141,6 +141,8 @@ export interface RoomEvents {
   away(player: Player): void;
   /** Somebody sat down, or got up to watch. */
   seat(player: Player): void;
+  /** Their name, their picture or their `look` came, or is another one: draw them again. */
+  person(player: Player): void;
   /** There is another host. `null` while nobody is sitting. */
   host(player: Player | null): void;
   /** Somebody sent this with `room.send`. It comes from another phone: look at it before you use it. */

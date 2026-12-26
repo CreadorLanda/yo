@@ -14,7 +14,7 @@ const out = path.join(here, '../server/internal/modules/webgames/content');
 const check = process.argv.includes('--check');
 const stale = [];
 
-export const GAMES = ['papagaio', 'trumuno'];
+export const GAMES = ['papagaio', 'trumuno', 'kalandula'];
 /** A page of the house that is no game: the mirror where a person makes their character. */
 export const PAGES = ['espelho'];
 
@@ -30,8 +30,8 @@ const WAITS = {
   footer: { js: '})();' },
 };
 
-/** Every file of a game, as the server will hand it out. */
-export async function pack(id, dev = false) {
+/** Every file of a game, as the server will hand it out. `entry`: another beginning, for a page that only makes pictures. */
+export async function pack(id, dev = false, entry = 'src/main.ts') {
   const dir = path.join(here, id);
   const manifest = JSON.parse(readFileSync(path.join(dir, 'zwo-game.json'), 'utf8'));
   if (manifest.id !== id) throw new Error(`${id}: the manifest says ${manifest.id}`);
@@ -52,7 +52,7 @@ export async function pack(id, dev = false) {
     // Where the sources are on this computer must not change what comes out.
     absWorkingDir: here,
   };
-  const main = path.join(dir, 'src/main.ts');
+  const main = path.join(dir, entry);
   const { outputFiles } = await build(existsSync(main) ? { ...how, ...WAITS, entryPoints: [main] } : { ...how, entryPoints: [path.join(dir, 'src/page.ts')] });
   const files = {
     'game.js': Buffer.from(outputFiles[0].contents),

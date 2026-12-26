@@ -25,6 +25,7 @@ find_package(shopify_react-native-skia REQUIRED CONFIG)
 target_link_libraries(ZwoLens
   log
   android
+  GLESv3
   react-native-vision-camera::VisionCamera
   react-native-nitro-image::NitroImage
   shopify_react-native-skia::rnskia

@@ -210,6 +210,17 @@ try {
   must(words.live && !words.out.length && /3/.test(words.text) && /maré/.test(words.text), `words with letters 1.6 all stay on the screen, and are read aloud (${JSON.stringify(words)})`);
   await shot('words');
 
+  // What there is to do can be read while it counts, also with large letters.
+  const over = await on(1, async () => {
+    world.message('Ganha a equipa com mais moedas', { to: world.me, seconds: 4 });
+    void world.count(1);
+    for (let i = 0; i < 40 && !document.querySelector('.zw-three'); i++) await new Promise((r) => setTimeout(r, 50));
+    const [three, news] = ['.zw-three', '.zw-news'].map((q) => document.querySelector(q));
+    // Where it stands: it comes in larger than it is.
+    return three && news ? Math.round(news.getBoundingClientRect().bottom - three.offsetTop) + 0 : 'nothing';
+  });
+  must(typeof over === 'number' && over <= 1, `the count is under the words, and not over them (${over})`);
+
   // An arrow that says something else says it where it was.
   const arrow = () => on(0, () => [...document.querySelectorAll('.zw-arrow')].map((e) => e.textContent.trim()).join());
   for (const words of ['Farol', 'Porto']) {

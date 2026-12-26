@@ -84,6 +84,9 @@ internal class Drawer private constructor(private var handle: Long) {
     @JvmStatic private external fun moves(handle: Long): Boolean
     @JvmStatic private external fun prepareOne(handle: Long): Boolean
 
+    /** Before anybody else draws with the context that is current. What it is for is in cpp/rest-gl.hpp. */
+    @JvmStatic external fun rest()
+
     /** Puts something on a lens that a drawer already has. */
     @JvmStatic external fun wear(lens: String, program: String, pictures: Array<String>, controls: FloatArray, seed: Float)
     @JvmStatic external fun say(lens: String, what: String, why: String)

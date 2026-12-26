@@ -57,7 +57,7 @@ const look = () => {
 for (const event of ['pause', 'resume', 'theme', 'insets', 'look'] as const) zwo.on(event, () => tell({ say: event, look: look() }));
 
 const asks: { [what: string]: (given: never) => Promise<unknown> } = {
-  player: () => zwo.player(),
+  player: (how) => zwo.player(how ?? undefined),
   join: async () => !!(await zwo.rooms.join()),
   submit: (result) => zwo.leaderboard.submit(result),
   top: (which) => zwo.leaderboard.top(which),

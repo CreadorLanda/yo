@@ -156,7 +156,8 @@ void main(){
     alb.rb*=1.+(leaf.b-.5)*vec2(.22,-.1)*near;
   }else alb*=1.+brush(vIn,n)*mix(.14,.5,vM.x);
   float s;
-  vec3 c=lit(alb,n,v,vAt,vC.a,0.,uEdge*.55,s);
+  // The edge of a crown is lit from behind. A frond is nothing but edges, and would be white.
+  vec3 c=lit(alb,n,v,vAt,vC.a,0.,uEdge*(vCut.w>.5?.55:.1),s);
   // Light that comes through from the other side is yellower and more of a green.
   float t=clamp(dot(-v,uSun),0.,1.);
   c+=alb*(alb*vec3(1.5,1.35,.5)+.05)*uSunCol*(uMood.w*(t*t*t*1.5+.3*clamp(-dot(n,uSun)+.25,0.,1.))*mix(.25,1.,s)*vC.a);

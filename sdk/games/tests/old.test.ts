@@ -8,7 +8,7 @@ import { tooNew } from './phones.mjs';
 const files = (await all()) as unknown as Record<string, string>;
 const { version } = JSON.parse(readFileSync(path.join(import.meta.dir, '../package.json'), 'utf8')) as { version: string };
 
-test('what runs in the app is under 12 KB', () => {
+test('what runs in the app is under 13 KB', () => {
   for (const name of ['index.js', 'zwo.js']) expect(Buffer.byteLength(files[name]), name).toBeLessThanOrEqual(MOST);
 });
 

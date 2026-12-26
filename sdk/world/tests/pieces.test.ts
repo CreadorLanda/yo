@@ -8,7 +8,7 @@ import { BOTTOMS, FACES, HAIRS, lookFor, readLook, SHOES, TOPS, WEARS, writeLook
 import type { Chosen, Made, Option, Piece, Solid } from '../src/piece';
 import { PIECES } from '../src/pieces/index';
 import { makeBody } from '../src/seen/body';
-import { bodiesOf, ROOM } from '../src/seen/people';
+import { bodiesOf, ROOM, WHOLE } from '../src/seen/people';
 import { LONGER, NEAR, SMALL } from '../src/seen/things';
 import { fewer } from '../src/seen/fewer';
 
@@ -195,7 +195,7 @@ test('every body fits in the room that it is given, whatever it wears, and all a
   const lists = { hair: HAIRS, top: TOPS, bottom: BOTTOMS, shoes: SHOES, wear: WEARS, face: FACES };
   const plainLook = readLook('');
   for (const detail of [1, 0] as const) {
-    const most = detail ? [ROOM.points, ROOM.corners] : [ROOM.farPoints, ROOM.farCorners];
+    const most = detail ? [WHOLE.points, WHOLE.corners] : [ROOM.farPoints, ROOM.farCorners];
     const of = (more: object, what: string) => {
       const g = makeBody({ ...plainLook, ...more }, detail);
       expect(g.getAttribute('position').array.every(Number.isFinite), what).toBe(true);

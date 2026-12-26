@@ -124,6 +124,8 @@ room.message.connect(func(from, data): ...)
 - `room.is_host` is for what only one phone can decide. When the host leaves, or shows something else, there is another one.
 - `room.time()` is the same clock for everybody, in seconds, and `room.random("round 3")` the same luck.
 - `room.turns()` says whose turn it is: `is_mine`, `player`, `next()`. It jumps over whoever left.
+- `await Zwo.player(true)` brings `look` too, the character that they made in Zwo, for a game that draws people. In a room
+  `player.look` is there then. `Zwo.look_changed` and `room.person_changed` say when to draw somebody again.
 - `player.away` is somebody whose network fell, or whose phone shows something else. Their seat is kept for 45 seconds.
 - `room.me.set_value` takes up to 8 KB for all that is yours, and the room 64 KB.
 - `room.me.watching` is somebody who only came to watch, and what they set goes nowhere.

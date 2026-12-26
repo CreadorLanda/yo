@@ -84,6 +84,8 @@ export async function climbs({ phone, wait, start, steps, end, hammers = [], tim
       const aim = it === 'rope.climb' || (it === 'gust' && to) ? goal : then;
       const rope = it === 'rope.climb' || (from?.piece === 'rope.climb' && me.state === 'climb');
       if (me.state === 'climb' && !rope) phone.go(goal, 'run', 0.15);
+      // On the rim of it already: one step, and no waiting for what swings behind them.
+      else if (to && stands() && abs(dy) < 0.3 && flat < target.r + 0.8 && !/swing|wheel|lily|leaf/.test(it)) phone.go(goal, 'walk', 0.1);
       else if (rope) {
         // A rope is held on to by going at it, and one goes up by going on.
         if (me.state !== 'climb') heading = (Math.atan2(goal[0] - at[0], goal[2] - at[2]) * 180) / Math.PI;
@@ -111,14 +113,19 @@ export async function climbs({ phone, wait, start, steps, end, hammers = [], tim
         // What goes is waited for, and on what carries them they stay until the next one is near enough.
         const rides = !!from && /swing|wheel/.test(from.piece);
         const waits = abs(v[0]) + abs(v[2]) > 0.4 || /swing|wheel/.test(it) || rides;
+        // Where a log swings through the gap, one waits a step away from the edge.
+        const log = hammers.some((h) => hypot(h.at[0] - (at[0] + goal[0]) / 2, h.at[2] - (at[2] + goal[2]) / 2) < 1.2);
         // A thing that goes is waited for near the edge. One that stands still is jumped to on the run.
-        const lands = far < reach + target.r * 0.55 && far > 0.6 && t > 0;
+        const lands = (far < reach + target.r * 0.55 || (k > 60 && far < 5 && !log)) && (far > 0.6 || dy > 0.5) && t > 0;
         const ready = from?.piece !== 'log' ? off > edge * 0.45 || from === undefined || lands : off < edge * 1.4;
-        // Nobody lands where a log comes by, nor stays there for it.
-        const safe = hammers.every((h) => [0.25, 0.45, 0.65, 0.85, 1.05].every((s) => {
-          const [x, , z] = head(h, time() + s);
-          return hypot(x - goal[0], z - goal[2]) > 1.75;
-        }));
+        // Nobody jumps while a log comes through the gap: all of the way over it has to be free.
+        const safe = hammers.every((h) =>
+          [0.1, 0.3, 0.5, 0.7, 0.9, 1.1].every((s) => {
+            const [x, y, z] = head(h, time() + s);
+            const u = Math.min(1, s / 0.8);
+            return hypot(x - at[0] - (goal[0] - at[0]) * u, z - at[2] - (goal[2] - at[2]) * u) > 1.55 || abs(y - at[1] - 1 - dy * u) > 2.2;
+          }),
+        );
         const springs = /mushroom|spring|gust/.test(it) ? dy < 1.4 : true;
         if (lands && ready && springs && safe && (!waits || far < reach) && !me_is(me.state)) {
           phone.go(aim, 'run', 0.15);
@@ -126,9 +133,9 @@ export async function climbs({ phone, wait, start, steps, end, hammers = [], tim
         } else {
           const way = hypot(goal[0] - here.at[0], goal[2] - here.at[2]) || 1;
           // On a log one goes to its far end first, and jumps from there.
-          const lean = rides || from?.piece === 'log' ? 0.3 : 0.62;
+          const lean = rides || from?.piece === 'log' ? 0.3 : log ? -0.1 : 0.62;
           const [ex, ez] = [here.at[0] + ((goal[0] - here.at[0]) / way) * edge * lean, here.at[2] + ((goal[2] - here.at[2]) / way) * edge * lean];
-          if (me.state === 'hang' || (!waits && safe && from?.piece !== 'log')) phone.go(goal, 'run', 0.15);
+          if (me.state === 'hang' || (!waits && safe && !log && from?.piece !== 'log')) phone.go(goal, 'run', 0.15);
           else phone.go([ex, at[1], ez], from?.piece === 'log' ? 'run' : 'walk', 0.12);
         }
       } else phone.go(aim, 'run', 0.12);

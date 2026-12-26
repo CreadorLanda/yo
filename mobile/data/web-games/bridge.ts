@@ -60,6 +60,8 @@ export function capsOf({ asks, seats, boards }: { asks: readonly string[]; seats
 export type ToGame =
   | { zwo: 'hello'; hello: Hello }
   | { say: 'pause' | 'resume' }
+  /** Only to the mirror: the person went back, and there is something to undo. */
+  | { say: 'back' }
   /** The person changed their character while the game was open. */
   | { say: 'look'; look: string }
   | { say: 'theme'; hello: Pick<Hello, 'theme' | 'insets'> & Partial<Pick<Hello, 'letters'>> }

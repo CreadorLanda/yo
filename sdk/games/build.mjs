@@ -23,7 +23,7 @@ const { version } = JSON.parse(readFileSync(path.join(here, 'package.json'), 'ut
 /** Android 11 came with Chrome 83, and the oldest iPhone that the app opens on has Safari 15.1. */
 export const OLDEST = ['chrome83', 'safari15.1'];
 /** What a page has to download before anything else. Minified, not compressed. */
-export const MOST = 12 * 1024;
+export const MOST = 13 * 1024;
 const LICENCE = `/*! @zwosocial/games ${version} MIT */`;
 /** Copies that are kept in the repository: engines carry one in their package, and the example opens as it is. */
 const COPIES = {

@@ -15,7 +15,7 @@ import { firstName } from '@/data/play-model';
  *
  *   may(id, permission, { chatId })          'yes', 'no' or 'ask', at once. Nobody is disturbed
  *   await ask(id, permission, { chatId })    true or false. The person is asked if they have to be
- *   shownTo(id)                              the name and whether the picture goes with it
+ *   shownTo(id)                              the name, and whether the picture and the character go with it
  *   onTakenBack(({ id, permission, chatId }) => …)
  *                                            something stopped being allowed: stop doing it. With no
  *                                            permission in it, the whole thing is to stop running
@@ -117,13 +117,20 @@ export function setChatGrant(id: string, chatId: string, permission: Permission,
 /** The whole thing has to stop: it was removed, or a new version takes its place. */
 export const tellStopped = (id: string): void => tell({ id });
 
-/** What a game or a mod is told of the person: the name they chose for it, or their first one, and whether it sees the picture. */
-export function shownTo(id: string): { name: string; picture: boolean } {
+/**
+ * What a game or a mod is told of the person: the name they chose for it, or their first one, and whether it sees the
+ * picture and the character. Under a name made up for one game the character is not theirs either: it is the same in every
+ * game, and would lead from that name to the others.
+ */
+export function shownTo(id: string): { name: string; picture: boolean; look: boolean } {
   const me = getCurrentUser();
   const own = me ? firstName({ name: me.display_name ?? '', username: me.username }) : '';
   const shown = installed(id)?.shown;
-  return { name: shown?.name ?? own, picture: shown?.picture ?? true };
+  const picture = shown?.picture ?? true;
+  return { name: shown?.name ?? own, picture, look: !shown?.name && (shown?.look ?? picture) };
 }
+/** It sees the character of somebody who said yes to it before anybody told them so. */
+export const seesLookUntold = (id: string): boolean => !!installed(id) && installed(id)!.shown.look === undefined && shownTo(id).look;
 
 export function setShown(id: string, shown: Shown): void {
   changeInstalled(id, (it) => ({ ...it, shown }));

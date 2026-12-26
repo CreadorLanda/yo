@@ -85,6 +85,10 @@ export class Sound {
   get on() {
     return this.c?.state === 'running';
   }
+  /** Where a game puts the sounds that it makes itself. */
+  get own() {
+    return this.c ? { context: this.c, out: this.out as AudioNode } : null;
+  }
   hush(yes: boolean) {
     this.hushed = yes;
     if (this.c) (yes ? this.c.suspend() : this.c.resume()).catch(nothing);

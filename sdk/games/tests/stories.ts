@@ -38,12 +38,14 @@ function value(l: Luck, key: string): unknown {
     () => ({ pits: [l.whole(4), l.whole(4)], over: l.chance(0.5), deep: { x: null, y: [near(l)] } }),
   ])();
 }
-type Someone = { id: string; name: string; seat: number | null };
+type Someone = { id: string; name: string; look?: string; seat: number | null };
+const LOOKS = [undefined, '1.s2h3k1f0t2b1o0w0.5B3DF5.FFB90F', '1.s1h7k0f1t8b0o4w5n10.D9553F.F1E7D2'];
 function people(l: Luck): Someone[] {
   const seats = [0, 1, 2, 3, 4].sort(() => l.next() - 0.5);
   return IDS.filter((id) => id === 'a' || l.chance(0.55)).map((id, i) => ({
     id,
     name: l.one(['Nzinga', 'Kiluanji', 'Zé']),
+    look: l.one(LOOKS),
     seat: l.chance(id === 'a' ? 0.93 : 0.8) ? seats[i] : null,
   }));
 }
@@ -79,7 +81,7 @@ function step(l: Luck, at: number, wrote: [string, unknown][]): Step {
   for (let n = 1 + l.whole(3); n > 0; n--)
     events.push(
       l.one<() => unknown[]>([
-        () => ['in', { id: who(), name: 'Yara', seat: l.chance(0.8) ? l.whole(5) : null }],
+        () => ['in', { id: who(), name: 'Yara', look: l.one(LOOKS), seat: l.chance(0.8) ? l.whole(5) : null }],
         () => (l.chance(0.5) ? ['out', who(), true] : ['out', who()]),
         () => ['seat', who(), l.chance(0.8) ? l.whole(5) : null],
         () => ['host', who()],
@@ -98,7 +100,7 @@ function step(l: Luck, at: number, wrote: [string, unknown][]): Step {
   return { at, hear: events };
 }
 
-const EVENTS = ['join', 'leave', 'away', 'seat', 'host', 'message', 'state', 'player', 'turn', 'back', 'end'] as const;
+const EVENTS = ['join', 'leave', 'away', 'seat', 'person', 'host', 'message', 'state', 'player', 'turn', 'back', 'end'] as const;
 
 /** Lives through one, and writes down what is told, what is sent, and what there is to be seen after each step. */
 async function live(seed: number) {

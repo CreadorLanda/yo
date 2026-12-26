@@ -199,6 +199,8 @@ async function making() {
   else sh('sips', ['-s', 'format', 'png', sent, '--out', path.join(out, '11-sent.png')]);
   show();
   console.log('ok   11, and the photo that was sent is on the server');
+  // The simulator of an iPhone has no camera.
+  if (kind === 'android') flow('12-film');
 
   await team.stop('ao.exemplo.wave', 'For the proof.');
   flow('09-off');

@@ -179,6 +179,13 @@ export class Phone implements Face {
     const dt = Math.min(0.1, Math.max(0.001, ms / 1000));
     this.long += dt;
     const { game, view } = this;
+    this.pictures++;
+    // The first ones make the shaders and the shadows, and say nothing of how fast this phone is. A canvas of another size is
+    // empty, so it changes here, right before it is drawn on, or everybody would see it flash.
+    if (this.pictures > 31 && this.quality.frame(ms)) {
+      view.detail(this.quality.detail);
+      this.fit();
+    }
     if (!game.begun) game.begin();
     this.wish(dt);
     const much = game.advance();
@@ -196,7 +203,7 @@ export class Phone implements Face {
     const { width, height } = this.canvas.getBoundingClientRect();
     this.words.update((at) => view.spot(at), width, height);
     this.listen(subject);
-    if (++this.pictures === FIRST) this.seen();
+    if (this.pictures === FIRST) this.seen();
   };
   /** What is wanted, turned the way that the camera looks. */
   private wish(dt: number) {
@@ -331,6 +338,9 @@ export class Phone implements Face {
 
   puff(...given: Parameters<Face['puff']>) {
     this.view?.puff(...given);
+  }
+  get audio() {
+    return this.sound_.own;
   }
   sound(name: string, { on, ...how }: Parameters<Face['sound']>[1] = {}): Playing {
     return this.sound_.play(name, on ? { ...how, at: on.top } : how);

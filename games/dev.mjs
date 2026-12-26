@@ -10,13 +10,13 @@ import { pack } from './build.mjs';
 
 const TYPES = { js: 'text/javascript', html: 'text/html; charset=utf-8', json: 'application/json', webp: 'image/webp' };
 
-export const serve = (id, port = 0) =>
+export const serve = (id, port = 0, entry) =>
   new Promise((up) => {
     let files = {};
     const server = createServer(async (req, res) => {
       const name = new URL(req.url, 'http://x').pathname.slice(1) || 'index.html';
       try {
-        if (name === 'index.html') ({ files } = await pack(id, true));
+        if (name === 'index.html') ({ files } = await pack(id, true, entry));
       } catch (e) {
         return res.writeHead(500, { 'content-type': 'text/plain' }).end(String(e));
       }

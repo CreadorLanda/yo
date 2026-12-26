@@ -5,12 +5,16 @@ on:
     paths:
       - 'server/**'
       - 'mobile/**'
+      # The app has a copy of it, and a test that holds the two equal.
+      - 'sdk/world/src/look.ts'
       - '.github/workflows/backend-security.yml'
   push:
     branches: [audit/e2ee-server-session-removal, backend/web-games]
     paths:
       - 'server/**'
       - 'mobile/**'
+      # The app has a copy of it, and a test that holds the two equal.
+      - 'sdk/world/src/look.ts'
       - '.github/workflows/backend-security.yml'
 
 # Least privilege: these jobs only read the repository.

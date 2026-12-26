@@ -212,7 +212,7 @@ export function WebGameStage({ game, opened, door, at, chat, enter, onVersion, o
               </Animated.View>
             ) : null}
             {/* Somebody who waits comes before a word about oneself. */}
-            {line.draws && shown && !side.table?.requests.length ? <MeetCharacter /> : null}
+            {line.draws && shown && !side.table?.requests.length ? <MeetCharacter game={game.id} name={game.name} /> : null}
             {line.trouble ? (
               <TroubleCard name={game.name} by={game.by} trouble={line.trouble} alone={!chat} bottom={safe.bottom} onAgain={line.again} onClose={close} onTell={onTell} />
             ) : null}

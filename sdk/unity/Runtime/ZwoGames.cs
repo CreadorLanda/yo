@@ -22,6 +22,8 @@ namespace Zwo
         public static event Action OnSafeAreaChanged;
         /// <summary>Nobody is looking any more, or somebody is looking again. See <see cref="PausesTheGame"/>.</summary>
         public static event Action<bool> OnPaused;
+        /// <summary>The person made their character anew, and you draw people with it: ask <see cref="Player"/> again.</summary>
+        public static event Action OnLookChanged;
         /// <summary>The same as <see cref="ZwoRoom.OnMessage"/>, and there before the room is.</summary>
         public static event Action<ZwoPlayer, ZwoData> OnRoomMessage;
         /// <summary>The same as <see cref="ZwoRoom.OnPlayerJoined"/>, and there before the room is.</summary>
@@ -90,8 +92,11 @@ namespace Zwo
         /// </summary>
         public static bool Can(string what) => line.Can(what);
 
-        /// <summary>Who is playing: their id, their name and their picture.</summary>
-        public static void Player(Action<ZwoPlayer> then) => Ask("player", null, value =>
+        /// <summary>
+        /// Who is playing: their id, their name and their picture. With <paramref name="draws"/> their
+        /// <see cref="ZwoPlayer.Look"/> comes too, here and in a room, for a game that draws people with it.
+        /// </summary>
+        public static void Player(Action<ZwoPlayer> then, bool draws = false) => Ask("player", draws ? new Dictionary<string, object> { ["look"] = true } : null, value =>
         {
             var it = Json.Object(value);
             var me = new ZwoPlayer { Id = it.At("id") as string ?? "me", Name = it.At("name") as string ?? "Player", IsMe = true };
@@ -101,7 +106,7 @@ namespace Zwo
         });
 
         /// <inheritdoc cref="Player"/>
-        public static Task<ZwoPlayer> PlayerAsync() => Wait<ZwoPlayer>(Player);
+        public static Task<ZwoPlayer> PlayerAsync(bool draws = false) => Wait<ZwoPlayer>(then => Player(then, draws));
 
         /// <summary>Asks the person to play with others. Null when they said no, or when there is no room to be had.</summary>
         public static void JoinRoom(Action<ZwoRoom> then = null)
@@ -239,6 +244,7 @@ namespace Zwo
             OnThemeChanged = null;
             OnSafeAreaChanged = null;
             OnPaused = null;
+            OnLookChanged = null;
             OnRoomMessage = null;
             OnPlayerJoined = OnPlayerLeft = null;
             OnStateChanged = null;
@@ -283,6 +289,7 @@ namespace Zwo
                         break;
                     case "pause": Pause(true); break;
                     case "resume": Pause(false); break;
+                    case "look": OnLookChanged?.Invoke(); break;
                 }
             }
         }

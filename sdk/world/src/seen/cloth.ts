@@ -109,16 +109,27 @@ const DIGITS: [number, number][][][] = [
   [arc(0.5, 0.67, 0.165, 0.15, 0, 360, 18), arc(0.5, 0.34, 0.205, 0.165, 0, 360, 20)],
   [arc(0.5, 0.63, 0.2, 0.19, 0, 360, 20), [...arc(0.45, 0.58, 0.25, 0.36, 10, -50, 6), [0.38, 0.17]]],
 ];
-function digit(n: number, u: number, v: number): number {
-  let best = 9;
-  for (const line of DIGITS[n])
-    for (let k = 0; k + 1 < line.length; k++) {
-      const [[ax, ay], [bx, by]] = [line[k], line[k + 1]];
+/** The strokes of each number: where one begins, which way it goes, and one over its length squared. */
+const STROKES = DIGITS.map((lines) =>
+  lines.flatMap((line) =>
+    line.slice(1).map(([bx, by], k) => {
+      const [ax, ay] = line[k];
       const [dx, dy] = [bx - ax, by - ay];
-      const t = min(1, max(0, ((u - ax) * dx + (v - ay) * dy) / (dx * dx + dy * dy || 1)));
-      best = min(best, hypot(u - ax - dx * t, v - ay - dy * t));
-    }
-  return cut(best - 0.078, 0.025);
+      return { ax, ay, dx, dy, one: 1 / (dx * dx + dy * dy || 1) };
+    }),
+  ),
+);
+function digit(n: number, u: number, v: number): number {
+  let best = 81;
+  for (const { ax, ay, dx, dy, one } of STROKES[n]) {
+    const x = u - ax;
+    const y = v - ay;
+    const t = min(1, max(0, (x * dx + y * dy) * one));
+    const ex = x - dx * t;
+    const ey = y - dy * t;
+    best = min(best, ex * ex + ey * ey);
+  }
+  return cut(Math.sqrt(best) - 0.078, 0.025);
 }
 
 /** Red is where the other colour goes, green white, blue ink, and alpha how light the thread is. After the cloths come the ten numbers. */

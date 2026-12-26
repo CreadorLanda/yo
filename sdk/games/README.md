@@ -2,7 +2,7 @@
 
 Bring a web game to [Zwo](https://github.com/CreadorLanda/yo), the messenger: who is playing, rooms with friends, boards,
 progress that follows the person to another phone, and the colours of whoever plays. Any engine that runs in a browser will
-do. 12 KB, no dependencies, with types.
+do. 13 KB, no dependencies, with types.
 
 ```ts
 import { zwo } from '@zwosocial/games';
@@ -132,11 +132,19 @@ zwo.insets.top                       // where the phone and the strip of the app
 zwo.pt, zwo.lang                     // their language
 zwo.letters                          // how big they like letters: 1 to 1.6
 zwo.calm                             // they asked for less movement
-const { id, name, avatarUrl, look } = await zwo.player();
+const { id, name, avatarUrl } = await zwo.player();
 ```
 
-`look` is their character, the one that they made in Zwo and that is them in every 3D game: a short text. [`@zwosocial/world`](../world/README.md)
-draws it by itself. To draw it yourself, `readLook` of that package says what is in it. A player in a room has one too.
+`look` is their character, the one that they made in Zwo and that is them in the 3D games: a short text. [`@zwosocial/world`](../world/README.md)
+draws it by itself. To draw it yourself, ask for it, and `readLook` of that package says what is in it:
+
+```ts
+let { look } = await zwo.player({ look: true });           // only a game that asks has it, here and in a room
+zwo.on('look', async () => ({ look } = await zwo.player({ look: true })));   // they made themselves anew
+room.on('person', (player) => drawAgain(player));           // a name, a picture or a look came late, or is another one
+```
+
+Whoever does not show their character to your game has one that is only of your game. You are not told which it is.
 
 `theme` has `main` and `onMain` (what to write on it), `pop` for the one other thing that has to be seen, `ground` and `card`
 for what is behind, `ink` and `dim` for words, and `dark`. `zwo.mix(a, b, 0.2)` gives the ones between. All of it is also in

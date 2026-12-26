@@ -2,7 +2,7 @@ import { beforeEach, expect, mock, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { isLook, lookFor, readLook, writeLook } from '../data/character/look';
+import { anyLook, isLook, lookFor, readLook, withChoice, writeLook } from '../data/character/look';
 import { readCard } from '../data/web-games/who';
 
 const disk = new Map<string, string>();
@@ -14,9 +14,31 @@ let account: string | undefined;
 let online = true;
 let slow: Promise<void> | null = null;
 const sent: string[] = [];
+class ApiError extends Error {
+  constructor(public status: number, public code: string, message?: string, public data?: Record<string, unknown>) {
+    super(message ?? code);
+  }
+}
+mock.module('../data/api/client', () => ({ ApiError }));
+let front: ((state: string) => void)[] = [];
+mock.module('react-native', () => ({ AppState: { addEventListener: (_: string, l: (state: string) => void) => (front.push(l), { remove() {} }) } }));
+/** As the server does: a turn that is taken is refused, with the one that stays. */
+let turn = 0;
+let asks = 0;
+let loses = false;
+/** Another phone of theirs. */
+const elsewhere = (look: string) => void ([account, turn] = [look, turn + 1]);
 mock.module('../data/api/users', () => ({
-  me: async () => { if (!online) throw new Error('offline'); return { id: 'ana', look: account }; },
-  patchMe: async ({ look }: { look: string }) => { await slow; if (!online) throw new Error('offline'); sent.push(look); account = look; },
+  me: async () => { if (!online) throw new Error('offline'); asks++; return { id: 'ana', look: account, look_turn: turn }; },
+  patchMe: async ({ look, look_turn }: { look: string; look_turn: number }) => {
+    await slow;
+    if (!online) throw new Error('offline');
+    sent.push(look);
+    if (look_turn <= turn) throw new ApiError(409, 'older', undefined, { look: account, look_turn: turn });
+    [account, turn] = [look, look_turn];
+    if (loses) throw new Error('the answer was lost');
+    return { id: 'ana', look, look_turn };
+  },
 }));
 
 // Each store that a test opens listens to it: whoever closed the app does not.
@@ -36,6 +58,8 @@ const FACE = 'data:image/webp;base64,AAAA';
 beforeEach(async () => {
   disk.clear();
   [who, account, online, slow] = ['ana', undefined, true, null];
+  [turn, asks, loses] = [0, 0, false];
+  front = [];
   sent.length = 0;
   hears = [];
   await opensAgain();
@@ -52,6 +76,26 @@ test('a look is a version, choices and two colours, and nothing else gets by', (
   expect(writeLook(readLook(A))).toBe(A);
   for (const v of ['', '2' + A.slice(1), A + '\n', A.toLowerCase(), A + '.x', '1.<b>.D9553F.F1E7D2', `1.${'s222'.repeat(17)}.D9553F.F1E7D2`, null, 7, {}]) expect(isLook(v)).toBe(false);
   for (const id of ['ana', 'beto', 'x'.repeat(80), '']) expect(isLook(writeLook(lookFor(id)))).toBe(true);
+});
+
+test('what a newer app wrote is drawn without what is not known, and written back as it came', () => {
+  // A hair, a hat and two letters that are not here yet.
+  const newer = '1.s2h222k1f3t8b0o4w99n10e4m1.D9553F.F1E7D2';
+  const it = readLook(newer);
+  expect([it.hair, it.wear, it.top]).toEqual([1, 0, 8]);
+  expect(writeLook(it)).toBe(newer);
+  expect(isLook(writeLook(it))).toBe(true);
+  // Something else is chosen: only that is another one.
+  expect(writeLook(withChoice(it, { top: 2 }))).toBe(newer.replace('t8', 't2'));
+  expect(writeLook(withChoice(it, { hair: 1 }))).toBe(newer.replace('h222', 'h1'));
+  expect(writeLook({ ...it, hair: 5 })).toBe(newer.replace('h222', 'h5'));
+  // One at random over them: what is not known here stays.
+  const { newer: kept } = withChoice(it, anyLook(() => 0.5));
+  expect(Object.keys(kept ?? {}).sort()).toEqual(['e', 'm']);
+  // However much somebody writes, it is a look.
+  const most = `1.${[...'abcdegijlmpqruvx'].map((l) => `${l}999`).join('')}.D9553F.F1E7D2`;
+  expect(isLook(most)).toBe(true);
+  expect(isLook(writeLook(readLook(most)))).toBe(true);
 });
 
 test('who made none is the one that comes out of their id, always the same', async () => {
@@ -114,7 +158,7 @@ test('changed while it was on its way, the last one is the one that stays', asyn
 test('another phone made one: it comes here, and the picture of the old one goes', async () => {
   store.setMyLook(A, FACE);
   await settled();
-  account = B;
+  elsewhere(B);
   await opensAgain();
   await store.freshenLook();
   expect([store.myLook(), store.myFace()]).toEqual([B, undefined]);
@@ -151,4 +195,58 @@ test('only a small picture of this very look is kept', () => {
 test('what another phone says of its person: a look, or nothing', () => {
   expect(readCard(JSON.stringify({ name: 'Ana', picture: true, look: A }))).toEqual({ name: 'Ana', picture: true, look: A });
   for (const look of ['<img>', 'x'.repeat(5000), { s: 1 }, null]) expect(readCard(JSON.stringify({ name: 'Ana', look }))).toEqual({ name: 'Ana', picture: false });
+});
+
+test('two phones: what was made without a network before another one made theirs does not come back', async () => {
+  network(false);
+  store.setMyLook(A, FACE);
+  await settled();
+  elsewhere(B);
+  network(true);
+  await settled();
+  expect([store.myLook(), account, turn]).toEqual([B, B, 1]);
+  // And from there this phone goes on.
+  store.setMyLook(A);
+  await settled();
+  expect([account, turn]).toEqual([A, 2]);
+  await opensAgain();
+  network(true);
+  await settled();
+  expect(sent).toEqual([A, A]);
+});
+
+test('the answer was lost: it is there, and stays', async () => {
+  loses = true;
+  store.setMyLook(A, FACE);
+  await settled();
+  loses = false;
+  network(true);
+  await settled();
+  expect([store.myLook(), store.myFace(), account, turn]).toEqual([A, FACE, A, 1]);
+});
+
+test('made anew while a refused one was on its way, the last one is theirs', async () => {
+  elsewhere(B);
+  let go = () => {};
+  slow = new Promise((r) => (go = r));
+  store.setMyLook(A);
+  const last = A.replace('t8', 't2');
+  store.setMyLook(last);
+  go();
+  await settled();
+  expect([store.myLook(), account, turn]).toEqual([last, last, 2]);
+});
+
+test('the app comes to the front, and has what another phone made', async () => {
+  await store.freshenLook();
+  elsewhere(B);
+  await store.freshenLook();
+  expect(store.myLook()).not.toBe(B);
+  const real = Date.now;
+  Date.now = () => real() + 31_000;
+  front.forEach((l) => l('background'));
+  front.forEach((l) => l('active'));
+  await settled();
+  Date.now = real;
+  expect([store.myLook(), asks]).toEqual([B, 2]);
 });

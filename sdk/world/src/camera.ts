@@ -111,6 +111,8 @@ export class Eyes implements Camera {
   look(to: Where, seconds = 1.6) {
     this.aim = { to, for: seconds };
   }
+  /** How high the water is, where there is some. The eye stays over it. */
+  water: number | null = null;
   /** How wet the glass is, for whoever draws it. */
   glass = 0;
   wet(much: number) {
@@ -247,6 +249,7 @@ export class Eyes implements Camera {
     const far = max(0.55, this.now - 0.05);
     at.x = eye.x + w.x * far;
     at.y = eye.y + w.y * far;
+    if (this.water !== null && eye.y > this.water - 0.6) at.y = max(at.y, this.water + 0.4);
     at.z = eye.z + w.z * far;
     to.x = eye.x + lead.x;
     to.y = eye.y + 0.1;

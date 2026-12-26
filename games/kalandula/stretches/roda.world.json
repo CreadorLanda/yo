@@ -9,7 +9,7 @@
     { "id": "para", "piece": "island.small", "at": [0, 8, 24.4], "size": 1.25, "guide":true },
     { "id": "v1", "piece": "island.small", "at": [0.48, 0.72, 2.4], "turn": 145, "size": 0.85, "tags": ["via", "atalho"], "with": { "ground": "red"} },
     { "id": "v2", "piece": "island.small", "at": [2.4, 1.3, 4.6], "turn": 61, "size": 0.8, "tags": ["via"], "with": { "ground": "red"} },
-    { "id": "v3", "piece": "wheel.big", "at": [2, 4.1, 9.4], "tags": ["via"], "turn": 90, "color": "wood", "does": { "spin": { "in": 13}} },
+    { "id": "v3", "piece": "wheel.big", "at": [2, 4.1, 9.4], "tags": ["via"], "turn": 90, "color": "#9A6240", "does": { "spin": { "in": 13}} },
     { "id": "v4", "piece": "island.small", "at": [4.4, 5.9, 9.8], "turn": 109, "size": 0.8, "tags": ["via"], "with": { "ground": "red"} },
     { "id": "v5", "piece": "island.small", "at": [4, 6.4, 12.6], "turn": 185, "size": 0.8, "tags": ["via"], "with": { "ground": "red"} },
     { "id": "v6", "piece": "island.small", "at": [1.6, 6.8, 14.4], "turn": 26, "size": 0.8, "tags": ["via"], "with": { "ground": "red"} },

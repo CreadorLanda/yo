@@ -190,11 +190,12 @@ Authorization: Bearer <token>
   "bio": "Hello! 👋",
   "status": "online",
   "last_seen_at": "2026-05-14T12:00:00Z",
-  "look": "1.s2h7k0f3t8b0o4w5n10.D9553F.F1E7D2"
+  "look": "1.s2h7k0f3t8b0o4w5n10.D9553F.F1E7D2",
+  "look_turn": 3
 }
 ```
 
-`look` is the character of the person in 3D games ([worlds.md](worlds.md), 5.1), and is not there while they have made none. It is only in the answers about oneself: another person's profile never has it. `PATCH /users/me` with `{"look": "…"}` changes it, `""` takes it away, and what is not a look is `422 invalid_look`.
+`look` is the character of the person in 3D games ([worlds.md](worlds.md), 5.1), and is not there while they have made none. It is only in the answers about oneself: another person's profile never has it. `PATCH /users/me` with `{"look": "…"}` changes it, `""` takes it away, and what is not a look is `422 invalid_look`. `look_turn` goes up by one with each change, and `PATCH` takes it too: one more than the last that the phone knows of. A turn that is taken is `409 { "error": "older", "look", "look_turn" }` with the one that stays, so a phone that was away does not undo what another one made since. Without `look_turn`, as apps from before send it, the change takes the next turn.
 
 ---
 

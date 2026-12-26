@@ -99,3 +99,17 @@ test('carried through the air, one goes over what is in the way and comes down o
   expect(Math.hypot(y.me.at.x - 1, y.me.at.y, y.me.at.z - 10)).toBeLessThan(0.1);
   for (let i = 1; i < y.path.length; i++) expect(Math.hypot(y.path[i].x - y.path[i - 1].x, y.path[i].y - y.path[i - 1].y, y.path[i].z - y.path[i - 1].z)).toBeLessThan(0.7);
 });
+
+test('the river takes whoever hangs, and a push to the side gets them up as well', async () => {
+  const y = await ledge();
+  y.go(1.1, (t) => (y.me.hangs ? {} : jumps(t)));
+  expect(y.me.hangs).toBe(true);
+  y.water = y.me.at.y + 3;
+  y.go(0.4);
+  expect(y.me.hangs).toBe(false);
+  expect(y.me.doing).toBe('swim');
+  const other = await ledge();
+  other.go(1.1, (t) => (other.me.hangs ? {} : jumps(t)));
+  other.go(1.6, () => (kinds(other).includes('up') ? {} : { x: 1 }));
+  expect(kinds(other)).toContain('up');
+});

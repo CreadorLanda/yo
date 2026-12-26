@@ -35,6 +35,7 @@ import { resetBowling } from './bowling/store';
 import { resetGifConsent } from './gif/consent';
 import { resetMyGifs } from './gif/my-gifs';
 import { resetGifProvider } from './gif/provider';
+import { resetFaces } from './character/faces';
 import { resetCharacter } from './character/store';
 import { resetCreations } from './creations/life';
 import { dropShot } from './creations/shot';
@@ -76,6 +77,7 @@ export async function resetAllStores(): Promise<void> {
     ['web game table', resetWebTable],
     ['web games', resetWebGames],
     ['character', resetCharacter],
+    ['faces', resetFaces],
     ['mods', resetMods],
     ['creations', resetCreations],
     ['filters made here', resetMadeHere],

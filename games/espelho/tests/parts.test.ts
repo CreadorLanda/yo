@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { anyLook, PAIRS, readLook, writeLook } from '../../../sdk/world/src/look';
-import { chosen, forPicture, keyOf, PARTS, withOne } from '../src/parts';
+import { chosen, cutOf, forPicture, keyOf, PARTS, withOne } from '../src/parts';
+import { tallOf } from '../src/tall';
 
 const lists = PARTS.flatMap((p) => p.lists);
 const nzinga = readLook('1.s2h7k0f3t8b0o4w5n10.D9553F.F1E7D2');
@@ -21,7 +22,7 @@ describe('what can be chosen in front of the mirror', () => {
         const it = withOne(nzinga, list, n);
         expect(chosen(it, list)).toBe(n);
         expect(readLook(writeLook(it))).toEqual(it);
-        for (const other of lists) if (other !== list) expect(chosen(it, other)).toBe(chosen(nzinga, other));
+        for (const other of lists) if (other !== list && !(list.id === 'bottom' && other.id === 'top')) expect(chosen(it, other)).toBe(chosen(nzinga, other));
       });
   });
 
@@ -48,5 +49,35 @@ describe('what can be chosen in front of the mirror', () => {
     const colours = lists.find((l) => l.id === 'colors')!;
     for (let i = 0; i < 200; i++) expect(chosen(anyLook(), colours)).toBeGreaterThanOrEqual(0);
     expect(colours.names).toHaveLength(PAIRS.length);
+  });
+
+  test('who chooses shorts or a skirt under a dress takes the dress off, and trousers go under it', () => {
+    const bottom = lists.find((l) => l.id === 'bottom')!;
+    // Nzinga has a dress on.
+    for (const n of [0, 1, 3, 4, 8]) expect(withOne(nzinga, bottom, n)).toMatchObject({ bottom: n, top: 0 });
+    for (const n of [2, 5, 6, 7, 9]) expect(withOne(nzinga, bottom, n)).toMatchObject({ bottom: n, top: 8 });
+    // So no two pictures of the list are the same person.
+    expect(new Set(bottom.names.map((_, n) => keyOf(nzinga, bottom, n))).size).toBe(bottom.names.length);
+  });
+
+  test('a tail is seen from behind, and the rest from the front', () => {
+    const hair = lists.find((l) => l.id === 'hair')!;
+    const tail = hair.names.findIndex((n) => n.en === 'Ponytail');
+    expect(cutOf(hair, tail).from).toBeGreaterThan(90);
+    expect(cutOf(hair, 1)).toBe(hair.cut);
+  });
+
+  test('what a newer app wrote stays, except where something else is chosen', () => {
+    const newer = readLook('1.s2h222k0f3t8b0o4w5n10x4.D9553F.F1E7D2');
+    const list = (id: string) => lists.find((l) => l.id === id)!;
+    expect(writeLook(withOne(newer, list('shoes'), 1))).toBe('1.s2h222k0f3t8b0o1w5n10x4.D9553F.F1E7D2');
+    expect(writeLook(withOne(newer, list('hair'), 1))).toBe('1.s2h1k0f3t8b0o4w5n10x4.D9553F.F1E7D2');
+  });
+
+  test('how tall somebody is has their hair and their hat in it', () => {
+    const at = (hair: number, wear: number) => tallOf({ ...nzinga, hair, wear });
+    expect(at(0, 0)).toBeLessThan(at(4, 0));
+    expect(at(4, 0)).toBeLessThan(at(4, 16));
+    expect(at(4, 16)).toBeGreaterThan(1.9);
   });
 });

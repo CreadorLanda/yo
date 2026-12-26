@@ -29,7 +29,7 @@ export function MayView({ id, creation, onSheet }: { id: string; creation: Creat
   return (
     <View style={styles.view}>
       {it.permissions.length ? null : <Text style={[Typography.body, { color: c.text }]}>{t(`gallery.knows_nothing_${it.kind}`)}</Text>}
-      {seen ? <SeenAs key={it.shown.name ?? ''} shown={it.shown} own={shownTo('').name} onChange={(shown) => setShown(id, shown)} /> : null}
+      {seen ? <SeenAs key={it.shown.name ?? ''} shown={it.shown} own={shownTo('').name} game={it.kind === 'game' ? id : undefined} onChange={(shown) => setShown(id, shown)} /> : null}
       {switched.length ? (
         <Points title={t('developer.may_now')}>
           {switched.map((p) => <PermissionRow key={p} permission={p} hosts={it.network} on={!!it.grants[p]?.yes} onChange={(on) => setGrant(id, p, on)} />)}
