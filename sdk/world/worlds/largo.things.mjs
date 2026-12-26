@@ -105,7 +105,7 @@ export function furnish({ put, ground, coast, toPath, drift, hypot }) {
     { x: -24, z: -4.5, y: top + 4.2 },
     { x: -11.5, z: -17.5, y: top + 7.2 },
     { x: 9.5, z: -37, y: top + 11.4 },
-    { x: 26, z: -34, y: top + 14.4 },
+    { x: 21.6, z: -36.4, y: top + 14 },
   ];
   const coins = (list) => { for (const [x, y, z] of list) put('coin', x, z, { y }); };
   put('pad.round', -29, 6.4, { y: top + 0.9 });
@@ -124,7 +124,7 @@ export function furnish({ put, ground, coast, toPath, drift, hypot }) {
   put('lantern', b.x + 0.6, b.z + 2.0, { y: b.y });
   for (const [k, [dx, dz]] of [[4.6, -4.0], [7.6, -6.9], [10.6, -9.8], [13.4, -12.8], [16.2, -15.8]].entries()) {
     const y = b.y + (k + 1) * 0.72;
-    put('pad.cloud', b.x + dx, b.z + dz, { y, turn: k * 40, does: { move: { by: k % 2 ? [1.2, 0, 1.2] : [-1.2, 0, 1.2], in: 3 + k * 0.4 } } });
+    put('pad.cloud', b.x + dx, b.z + dz, { y, turn: k * 40, does: { move: { by: k % 2 ? [0.6, 0, 0.6] : [-0.6, 0, -0.6], in: 3.4 + k * 0.4 } } });
     put('star', b.x + dx, b.z + dz, { y: y + 1.1 });
   }
   put('island.wide', c.x, c.z, { y: c.y, turn: 60, size: 1.1 });
