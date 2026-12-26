@@ -94,7 +94,7 @@ exists once for the graphics card however many there are of it. A game brings it
 
 The interface is in `sdk/world/src/piece.ts`. Groups: `nature`, `land` (rocks, islands, bridges),
 `houses`, `street`, `play` (what games are made of: pads, bars, springs, gates), `things` (what is
-carried, taken or kicked), `light`, `water`, `rides`. The kit has 113 of them (`sdk/world/src/pieces/`).
+carried, taken or kicked), `light`, `water`, `rides`. The kit has 115 of them (`sdk/world/src/pieces/`).
 
 A piece is written with `clay.ts`, which knows only round shapes (`ball`, `lathe`, `tube`, `slab`, `sheet`, `rock`…) and
 paints each one with a colour, how much of the colour of the thing goes over it, how much the wind moves it, how much it
