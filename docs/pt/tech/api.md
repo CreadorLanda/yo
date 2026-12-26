@@ -43,7 +43,7 @@ Com o `ffmpeg` instalado (`FFMPEG_PATH`, ou o PATH) o servidor, em segundo plano
 
 Um vídeo encolhido sobre fundo desfocado, ou até seis fotos e vídeos em quadrados ou espalhados, passam a um só vídeo no servidor. Os stories só com fotos são montados no telemóvel e nunca chegam aqui.
 
-`GET /media/compose` responde `{available}`: `false` sem `ffmpeg`, e a app então não oferece disposições para vídeos. Os ficheiros são enviados primeiro como uploads normais (`video/mp4`, `video/quicktime` ou `image/jpeg`, da própria pessoa). `POST /media/compose` diz depois onde fica cada um:
+`GET /media/compose` responde `{available, effects}`: `false` sem `ffmpeg`, e a app então não oferece disposições para vídeos nem efeitos na câmara. Um servidor anterior aos efeitos não responde `effects`. Os ficheiros são enviados primeiro como uploads normais (`video/mp4`, `video/quicktime` ou `image/jpeg`, da própria pessoa). `POST /media/compose` diz depois onde fica cada um:
 
 ```json
 {
@@ -58,6 +58,23 @@ Um vídeo encolhido sobre fundo desfocado, ou até seis fotos e vídeos em quadr
 ```
 
 As medidas são píxeis da tela, `cx`/`cy` o meio do item, `rotation` graus no sentido dos ponteiros do relógio e `crop` a parte mostrada, em frações do ficheiro. Os itens são desenhados por ordem. `blur` é o item de que se faz o fundo; sem ele, `color` (`#RRGGBB`). `audio` é o vídeo que se ouve; sem ele o resultado fica mudo. Os clipes mais curtos do que `duration_ms` (no máximo cinco minutos) recomeçam.
+
+`effect` é opcional e é desenhado sobre a imagem já montada, para os efeitos da câmara:
+
+```json
+"effect": {
+  "sheets": ["…", "…"],
+  "zoom": [[1800, 1], [2220, 1.45], [4580, 1.45], [5000, 1]],
+  "focus": { "x": 0.16, "y": 0.42 },
+  "dim": [[1800, 0], [2220, 0.45]],
+  "layers": [
+    { "sheet": 0, "x": 0.09, "w": 0.63, "h": 1.9, "y": [[700, 0.6], [1800, 0.35]],
+      "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }, "from_ms": 0, "fade_ms": 0 }
+  ]
+}
+```
+
+`sheets` são uma a quatro imagens `image/png` da própria pessoa, transparentes, com 24 megapíxeis no máximo cada uma. Uma camada é uma parte de uma delas (`crop`) e o seu lugar (`x`, `w`, `h` e `y`) em frações do quadro, visível a partir de `from_ms` e a aparecer durante `fade_ms`. `y`, `zoom` e `dim` mudam com o tempo: pares de milissegundos e valor, com passagem suave de um para o seguinte e parados antes do primeiro e depois do último. `zoom` (1 a 3) aproxima-se de `focus`, com as camadas incluídas, e `dim` (0 a 1) escurece a imagem por baixo delas. No máximo 24 camadas, 64 pares por valor e dois minutos de vídeo.
 
 A resposta é `202 {id, state}`, e `GET /media/compose/:id` diz como vai: `queued`, `working`, `done` com o objeto `media` pronto, ou `failed`. Faz-se um de cada vez. Os trabalhos são só de quem os pediu, ficam em memória até 30 minutos depois de acabarem e perdem-se num reinício (`404 media_compose_not_found`: pede-se outra vez). Outros erros: `400 media_compose_invalid`, `404 media_not_found` para um ficheiro que não é da pessoa, `429 media_compose_busy`, `501 media_compose_unavailable`. O resultado não leva metadados dos originais, como o sítio onde foram filmados, e tem uma só gama e matriz de cor (BT.709, limitada); os clipes filmados em HDR são convertidos.
 

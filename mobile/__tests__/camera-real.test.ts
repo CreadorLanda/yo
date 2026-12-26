@@ -297,11 +297,23 @@ test('o filtro do visor e selecionavel e nao e oferecido para video', () => {
   expect(screen).toContain('<FilterChips value={filter} onChange={setFilter} />');
   // Offered only where a tap takes a still: the recorder writes the native
   // stream, which the live filter is not part of.
-  expect(screen).toContain('const filterOffered = offersFilter(mode, tool)');
+  expect(screen).toContain('const filterOffered = offersFilter(mode, tool, effectMs / 1000)');
   expect(screen).toContain('{filterOpen && filterOffered && !busy ?');
   // And holding to record is off while a filter is on, for the same reason.
   expect(screen).toContain("const canHold = plan.hold && filter === 'none'");
   expect(screen).not.toContain('filters_soon');
+});
+
+test('o efeito comeca com o ficheiro, vai com ele e so aparece onde o servidor o desenha', () => {
+  expect(screen).toContain('const effectOffered = drawsEffects && offersEffect(mode, tool)');
+  expect(screen).toContain('{effectOffered && !busy ?');
+  // A lente fica no mesmo sitio da arvore com e sem efeito: nao volta a abrir.
+  expect(screen).toMatch(/<EffectStage take=\{take\} clock=\{clock\}[^>]*>\s*<FilteredCamera/);
+  const start = screen.indexOf('recordStart.current = Date.now();');
+  expect(screen.indexOf('effectClock.value = withTiming(effectMs')).toBeGreaterThan(start);
+  expect(screen).toContain('effect: take ?? undefined');
+  // Meio minuto sem ninguem tocar no ecra: nao pode apagar-se.
+  expect(screen).toMatch(/if \(!recording\) return;\s*void activateKeepAwakeAsync\('camera'\)/);
 });
 
 test('a story envia a audiencia escolhida ate ao pedido de publicacao', () => {

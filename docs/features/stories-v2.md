@@ -114,6 +114,25 @@ Show what you're listening to:
 - Hold: Record video
 - Speed: 0.3x, 0.5x
 
+### Effects
+
+The sparkles button in the story and reel camera opens the effects. In each one a line of questions goes up the side of the picture and stops at one after another: the camera moves in, the picture darkens and an answer comes out at random. At the end a card shows them all together.
+
+| Effect | Questions |
+|--------|-------------|
+| My next life | Gender, age, height, weight, job, country, relationship, first letter |
+| My year | Lucky month, trip, achievement, relationship, money, word of the year |
+| My secret identity | Power, weakness, animal, element, era, mission |
+| My soulmate | First letter, age, height, job, star sign, meeting, month you meet |
+
+- Choosing one opens the front camera; it can be turned round. One tap records for as long as the effect takes, at most half a minute, and it stops on its own. The answers are new each time, and are not shown before they come out.
+- Nothing about the person is looked at: there is no face recognition, and the answers are only chance.
+- In the editor *Effects* takes it off and puts it back, and *Trim* cuts the effect together with the clip. The layout tool is there only without it.
+
+The phone records the plain clip. The words are in `data/effect-words.ts`, what each effect asks in `data/effect-decks.ts`, the movement as plain numbers in `data/effect-motion.ts`, and the two see-through pictures it moves are drawn by `data/effect-sheets.ts`. The camera and the editor show those over the clip (`components/camera/effect-stage.tsx`), and on publishing the server draws the same pictures with the same numbers into the video (`POST /media/compose`, see `docs/tech/api.md`). A server that cannot do it answers so, and the button does not appear.
+
+A new effect is one more entry in `effect-decks.ts`, with its words in both languages.
+
 ### Editing
 
 | Feature | Description |

@@ -5,8 +5,9 @@ import {
   useAudioRecorder,
 } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import * as ImagePicker from 'expo-image-picker';
-import { forwardRef, memo, useEffect, useRef, useState } from 'react';
+import { forwardRef, memo, useCallback, useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -18,19 +19,24 @@ import {
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
+  cancelAnimation,
   Easing,
   interpolate,
   interpolateColor,
+  ReduceMotion,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
+  type SharedValue,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCameraPermission, useMicrophonePermission } from 'react-native-vision-camera';
 
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
 import { RoundBtn, SideTool, Waveform } from '@/components/camera/camera-ui';
+import { EffectChips } from '@/components/camera/effect-chips';
+import { EffectStage } from '@/components/camera/effect-stage';
 import { LiveGround } from '@/components/live/live-parts';
 import { LiveSetupForm } from '@/components/live/live-setup-form';
 import { FilteredCamera, type FilteredCameraHandle } from '@/components/media/filtered-camera';
@@ -42,6 +48,7 @@ import {
   formatClock,
   fromLibrary,
   libraryRequest,
+  offersEffect,
   offersFilter,
   POST_MAX_ITEMS,
   shutterPlan,
@@ -52,9 +59,13 @@ import {
 import { setAppAudioMode } from '@/data/audio-mode';
 import { useHoldCapture } from '@/data/capture-hold';
 import { appAlert } from '@/data/dialog-store';
+import { rollEffect, type EffectId, type EffectTake } from '@/data/effect-decks';
+import { effectDurationMs } from '@/data/effect-motion';
 import { portablePhoto } from '@/data/photo-file';
 import { FILTERS, type FilterId } from '@/data/photo-filters';
-import { t } from '@/i18n';
+import { canDrawEffects } from '@/data/story-render';
+import { showToast } from '@/data/toast-store';
+import { getLocale, t } from '@/i18n';
 
 /**
  * The camera: one viewfinder and one shutter for everything the app can make.
@@ -110,6 +121,15 @@ export function CameraCapture({
   const [frontCamera, setFrontCamera] = useState(false);
   const [filter, setFilter] = useState<FilterId>('none');
   const [filterOpen, setFilterOpen] = useState(false);
+  // The effect on, with what is going to come out already in it. A new one
+  // each go, so that nobody films knowing.
+  const [take, setTake] = useState<EffectTake | null>(null);
+  const [effectOpen, setEffectOpen] = useState(false);
+  // The server draws it into the video. Where it cannot, none is offered.
+  const [drawsEffects, setDrawsEffects] = useState(false);
+  const effectClock = useSharedValue(0);
+  // How tall the buttons along the bottom are, with whatever is open there.
+  const [controls, setControls] = useState(0);
   const [recording, setRecording] = useState(false);
   const [audioRecording, setAudioRecording] = useState(false);
   const [camReady, setCamReady] = useState(false);
@@ -133,8 +153,10 @@ export function CameraCapture({
   const { hasPermission: hasCam, requestPermission: askCam } = useCameraPermission();
   const { hasPermission: hasMic, requestPermission: askMic } = useMicrophonePermission();
 
-  const plan = shutterPlan(mode, tool);
-  const filterOffered = offersFilter(mode, tool);
+  const effectMs = take ? effectDurationMs(take.rows.length) : 0;
+  const plan = shutterPlan(mode, tool, effectMs / 1000);
+  const filterOffered = offersFilter(mode, tool, effectMs / 1000);
+  const effectOffered = drawsEffects && offersEffect(mode, tool);
   const busy = recording || audioRecording;
   // A live of mine still on the air gives up the lens, and does not hear this.
   useHoldCapture('camera', true);
@@ -159,6 +181,50 @@ export function CameraCapture({
       setFilterOpen(false);
     }
   }, [filterOffered]);
+
+  useEffect(() => {
+    let alive = true;
+    void canDrawEffects().then((yes) => alive && setDrawsEffects(yes));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!effectOffered) {
+      setTake(null);
+      setEffectOpen(false);
+    }
+  }, [effectOffered]);
+
+  const chooseEffect = (id: EffectId | null) => {
+    // They are for watching oneself find out. Whoever turns the lens round
+    // with one on wants it so, and keeps it from one to the next.
+    if (id && !take) setFrontCamera(true);
+    setTake(id ? rollEffect(id, t, getLocale()) : null);
+  };
+
+  // The same function each time: the lens is not drawn again for it.
+  const dropEffect = useCallback(() => {
+    setTake(null);
+    showToast(t('effects.failed'), 'error', 3600);
+  }, []);
+
+  /** Back to how it looks before it starts. */
+  const restEffect = () => {
+    cancelAnimation(effectClock);
+    effectClock.value = 0;
+  };
+
+  // Nobody touches the screen while it films on its own, and one that goes
+  // off takes the camera with it.
+  useEffect(() => {
+    if (!recording) return;
+    void activateKeepAwakeAsync('camera').catch(() => {});
+    return () => {
+      void Promise.resolve(deactivateKeepAwake('camera')).catch(() => {});
+    };
+  }, [recording]);
 
   // The cap timer outlives the recording it was set for unless something
   // clears it, and a leftover one fires into the next recording.
@@ -286,13 +352,19 @@ export function CameraCapture({
         clearStopTimer();
         recorderLive.current = false;
         setRecording(false);
+        restEffect();
         onCapture(
-          { uri: path, kind: 'video', durationMs: Date.now() - recordStart.current, boomerang },
+          { uri: path, kind: 'video', durationMs: Date.now() - recordStart.current, boomerang, effect: take ?? undefined },
           'none',
         );
+        if (take) chooseEffect(take.id);
       });
       recorderLive.current = true;
       recordStart.current = Date.now();
+      // It starts with the file, and is drawn into it from the same moment.
+      if (take) {
+        effectClock.value = withTiming(effectMs, { duration: effectMs, easing: Easing.linear, reduceMotion: ReduceMotion.Never });
+      }
       // The cap is ours to enforce: the recorder runs until told to stop, so
       // a mode that promises three seconds has to hold itself to it.
       stopTimer.current = setTimeout(() => {
@@ -304,6 +376,7 @@ export function CameraCapture({
       clearStopTimer();
       recorderLive.current = false;
       setRecording(false);
+      restEffect();
       appAlert(t('stories.capture_failed_title'), t('stories.capture_failed_body'));
     }
   };
@@ -387,7 +460,11 @@ export function CameraCapture({
   const frameHeight = (W * 5) / 4;
   const maskHeight = Math.max(0, (H - frameHeight) / 2);
   const showLens = plan.usesLens && hasCam;
-  const hint = busy ? null : shutterHint(mode, tool, canHold);
+  const hint = busy
+    ? null
+    : take
+      ? t('effects.hint', { seconds: Math.round(plan.maxSeconds) })
+      : shutterHint(mode, tool, canHold);
 
   return (
     <View style={styles.root}>
@@ -404,6 +481,11 @@ export function CameraCapture({
             /* The same matrix as the thumbnail strip and the bake. The
                preview is the picture, not an approximation of it. */
             filter={filter}
+            take={take}
+            clock={effectClock}
+            // Until it records, it ends above the buttons.
+            effectEnd={busy ? 1 : Math.max(0, 1 - (controls + Spacing.sm) / H)}
+            onEffectFail={dropEffect}
             micGranted={!!hasMic}
             flash={flash}
             active={active}
@@ -458,9 +540,23 @@ export function CameraCapture({
             {plan.usesLens && !frontCamera ? (
               <RoundBtn onPress={() => setFlash((on) => !on)} icon={flash ? 'flash' : 'flash-off'} active={flash} />
             ) : null}
+            {effectOffered && !busy ? (
+              <RoundBtn
+                onPress={() => {
+                  setEffectOpen((open) => !open);
+                  setFilterOpen(false);
+                }}
+                icon="sparkles-outline"
+                active={effectOpen || !!take}
+                label={t('effects.title')}
+              />
+            ) : null}
             {filterOffered && !busy ? (
               <RoundBtn
-                onPress={() => setFilterOpen((open) => !open)}
+                onPress={() => {
+                  setFilterOpen((open) => !open);
+                  setEffectOpen(false);
+                }}
                 icon="color-filter-outline"
                 active={filterOpen || filter !== 'none'}
               />
@@ -469,7 +565,8 @@ export function CameraCapture({
           </View>
         </View>
 
-        {mode === 'story' && !busy ? (
+        {/* An effect is drawn down this side, and is a video of its own kind. */}
+        {mode === 'story' && !busy && !take ? (
           <View style={[styles.rail, { top: insets.top + Spacing.sm + 76 }]}>
             <SideTool icon="text" label={t('camera.tool_text')} onPress={() => chooseTool('text')} />
             <SideTool
@@ -499,8 +596,12 @@ export function CameraCapture({
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         pointerEvents="box-none"
       >
-        <View style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, Spacing.md) }]}>
+        <View
+          style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, Spacing.md) }]}
+          onLayout={(e) => setControls(Math.round(e.nativeEvent.layout.height))}
+        >
           {filterOpen && filterOffered && !busy ? <FilterChips value={filter} onChange={setFilter} /> : null}
+          {effectOpen && effectOffered && !busy ? <EffectChips value={take?.id ?? null} onChange={chooseEffect} /> : null}
 
           {mode === 'live' ? (
             <LiveGround picture>
@@ -597,13 +698,20 @@ const Viewfinder = memo(
     {
       frontCamera: boolean;
       filter: FilterId;
+      take: EffectTake | null;
+      clock: SharedValue<number>;
+      effectEnd: number;
+      onEffectFail: () => void;
       micGranted: boolean;
       flash: boolean;
       active: boolean;
       onReady: () => void;
       onDeviceAvailability: (available: boolean) => void;
     }
-  >(function Viewfinder({ frontCamera, filter, micGranted, flash, active, onReady, onDeviceAvailability }, ref) {
+  >(function Viewfinder(
+    { frontCamera, filter, take, clock, effectEnd, onEffectFail, micGranted, flash, active, onReady, onDeviceAvailability },
+    ref,
+  ) {
     const [zoom, setZoom] = useState(0);
     const zoomNow = useSharedValue(0);
     const zoomStart = useSharedValue(0);
@@ -635,20 +743,23 @@ const Viewfinder = memo(
     return (
       <GestureDetector gesture={pinch}>
         <View style={StyleSheet.absoluteFill}>
-          <FilteredCamera
-            ref={ref}
-            front={frontCamera}
-            filter={filter}
-            video
-            micGranted={micGranted}
-            /* `flash` was once state nothing read: the button toggled its own
-               icon and no light came on. */
-            torch={flash}
-            zoom={zoom}
-            isActive={active}
-            onReady={onReady}
-            onDeviceAvailability={onDeviceAvailability}
-          />
+          <EffectStage take={take} clock={clock} end={effectEnd} onFail={onEffectFail}>
+            <FilteredCamera
+              ref={ref}
+              front={frontCamera}
+              filter={filter}
+              video
+              micGranted={micGranted}
+              /* `flash` was once state nothing read: the button toggled its own
+                 icon and no light came on. */
+              torch={flash}
+              zoom={zoom}
+              isActive={active}
+              moves={!!take}
+              onReady={onReady}
+              onDeviceAvailability={onDeviceAvailability}
+            />
+          </EffectStage>
         </View>
       </GestureDetector>
     );

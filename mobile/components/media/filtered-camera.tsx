@@ -87,6 +87,8 @@ export const FilteredCamera = forwardRef<
     /** Pinch position, 0–1. Mapped to this lens's own range here. */
     zoom: number;
     isActive: boolean;
+    /** The preview is moved and enlarged while it is on screen, by an effect. */
+    moves?: boolean;
     onReady?: () => void;
     /**
      * Whether this device has a camera at all.
@@ -102,7 +104,7 @@ export const FilteredCamera = forwardRef<
     onDeviceAvailability?: (available: boolean) => void;
   }
 >(function FilteredCamera(
-  { front, filter, video, torch, zoom, isActive, micGranted, onReady, onDeviceAvailability },
+  { front, filter, video, torch, zoom, isActive, micGranted, moves, onReady, onDeviceAvailability },
   ref,
 ) {
   const device = useCameraDevice(front ? 'front' : 'back');
@@ -210,6 +212,9 @@ export const FilteredCamera = forwardRef<
     // reads, in the preview, the photo and the video alike.
     mirrorMode: 'off',
     torchMode: torch && !front ? 'on' : 'off',
+    // Android's own surface is the lighter one, and it does not follow a view
+    // that is enlarged. The other does.
+    implementationMode: moves ? 'compatible' : 'performance',
     onReady,
   };
 
@@ -232,6 +237,7 @@ type CameraProps = {
   zoom: number;
   torchMode: 'on' | 'off';
   mirrorMode: 'off';
+  implementationMode: 'performance' | 'compatible';
   onReady?: () => void;
 };
 

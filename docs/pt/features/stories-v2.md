@@ -105,6 +105,25 @@ Fontes Suportadas: Spotify, Apple Music, Deezer, Arquivos Locais
 - Segurar: Gravar vídeo
 - Velocidade: 0.3x, 0.5x
 
+### Efeitos
+
+O botão das estrelas, na câmara dos stories e dos reels, abre os efeitos. Em cada um, uma linha de perguntas sobe ao lado da imagem e para numa de cada vez: a câmara aproxima-se, a imagem escurece e sai uma resposta à sorte. No fim, um cartão mostra-as todas juntas.
+
+| Efeito | Perguntas |
+|--------|-------------|
+| A minha próxima vida | Género, idade, altura, peso, profissão, país, relação, inicial do nome |
+| O meu ano | Mês da sorte, viagem, conquista, relação, dinheiro, palavra do ano |
+| A minha identidade secreta | Poder, fraqueza, animal, elemento, época, missão |
+| A minha alma gémea | Inicial do nome, idade, altura, profissão, signo, encontro, mês do encontro |
+
+- Escolher um abre a câmara da frente, que se pode trocar. Um toque grava o tempo que o efeito dura, no máximo meio minuto, e termina sozinho. As respostas são novas de cada vez e não se veem antes de saírem.
+- Nada sobre a pessoa é analisado: não há reconhecimento facial, e as respostas são só sorte.
+- No editor, *Efeitos* tira-o e volta a pô-lo, e *Cortar* corta o efeito juntamente com o clipe. A disposição só aparece sem ele.
+
+O telemóvel grava o clipe simples. As palavras estão em `data/effect-words.ts`, o que cada efeito pergunta em `data/effect-decks.ts`, o movimento em simples números em `data/effect-motion.ts`, e as duas imagens transparentes que ele move são desenhadas por `data/effect-sheets.ts`. A câmara e o editor mostram-nas sobre o clipe (`components/camera/effect-stage.tsx`), e ao publicar o servidor desenha no vídeo as mesmas imagens com os mesmos números (`POST /media/compose`, ver `docs/pt/tech/api.md`). Um servidor que não o consiga fazer responde isso mesmo, e o botão não aparece.
+
+Um efeito novo é mais uma entrada em `effect-decks.ts`, com as suas palavras nas duas línguas.
+
 ### Edição
 
 | Recurso | Descrição |

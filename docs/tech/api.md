@@ -619,7 +619,7 @@ With `ffmpeg` installed (`FFMPEG_PATH`, else the PATH) the server, in the backgr
 
 One shrunk video over a blurred background, or up to six photos and videos in a grid or scattered, become a single video on the server. Stories with only photos are put together on the phone and never come here.
 
-`GET /media/compose` answers `{available}`: `false` without `ffmpeg`, and the app then offers no layouts for videos. The files go up first as ordinary uploads (`video/mp4`, `video/quicktime` or `image/jpeg`, the caller's own). `POST /media/compose` then says where each one goes:
+`GET /media/compose` answers `{available, effects}`: `false` without `ffmpeg`, and the app then offers no layouts for videos and no effects in the camera. `effects` is missing from a server older than them. The files go up first as ordinary uploads (`video/mp4`, `video/quicktime` or `image/jpeg`, the caller's own). `POST /media/compose` then says where each one goes:
 
 ```json
 {
@@ -634,6 +634,23 @@ One shrunk video over a blurred background, or up to six photos and videos in a 
 ```
 
 Sizes are canvas pixels, `cx`/`cy` the middle of the item, `rotation` degrees clockwise and `crop` the part shown, as fractions of the file. Items are drawn in order. `blur` is the item the background is made of; without it, `color` (`#RRGGBB`). `audio` is the video heard; without it the result is silent. Clips shorter than `duration_ms` (at most five minutes) start over.
+
+`effect` is optional and is drawn over the finished picture, for the effects of the camera:
+
+```json
+"effect": {
+  "sheets": ["…", "…"],
+  "zoom": [[1800, 1], [2220, 1.45], [4580, 1.45], [5000, 1]],
+  "focus": { "x": 0.16, "y": 0.42 },
+  "dim": [[1800, 0], [2220, 0.45]],
+  "layers": [
+    { "sheet": 0, "x": 0.09, "w": 0.63, "h": 1.9, "y": [[700, 0.6], [1800, 0.35]],
+      "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }, "from_ms": 0, "fade_ms": 0 }
+  ]
+}
+```
+
+`sheets` are one to four `image/png` files of the caller's own, see-through, at most 24 megapixels each. A layer is a part of one of them (`crop`), its place (`x`, `w`, `h` and `y`) as fractions of the frame, seen from `from_ms` on and fading in over `fade_ms`. `y`, `zoom` and `dim` change over time: pairs of milliseconds and value, eased from one to the next and still before the first and after the last. `zoom` (1 to 3) moves in on `focus`, layers included, and `dim` (0 to 1) darkens the picture under them. At most 24 layers, 64 pairs for each value and two minutes of video.
 
 The answer is `202 {id, state}`, and `GET /media/compose/:id` tells how it goes: `queued`, `working`, `done` with the finished `media` object, or `failed`. One is made at a time. Jobs are the caller's alone, live in memory for 30 minutes after they end and are lost on a restart (`404 media_compose_not_found`: ask again). Other errors: `400 media_compose_invalid`, `404 media_not_found` for a file that is not the caller's, `429 media_compose_busy`, `501 media_compose_unavailable`. The result carries no metadata from the originals, such as where they were filmed, and one range and matrix of colour (BT.709, limited); clips filmed in HDR are converted.
 
