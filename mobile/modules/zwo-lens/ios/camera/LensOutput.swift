@@ -2,6 +2,7 @@ import AVFoundation
 import NitroModules
 import UIKit
 import VisionCamera
+import ZwoLensKit
 
 /**
  * An output of VisionCamera whose frames are drawn with what a lens wears, and

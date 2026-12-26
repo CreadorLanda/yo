@@ -529,12 +529,12 @@ export class Desk {
           const isMod = path.basename(this.project!.manifest) === MOD_FILE;
           const count = (await play.page.phones()).length;
           const content: Content[] = [];
-          const alone = files.filter((f) => isMod || isOfWorld(f));
-          const shown = files.filter((f) => !alone.includes(f));
           const how = { root, only: only as string | undefined, told: () => {} };
+          const alone = isMod ? files : files.filter(isOfWorld);
+          const played = files.filter((f) => !alone.includes(f));
           const results = [
             ...(alone.length ? await runNodeTests({ ...how, files: alone }) : []),
-            ...(shown.length ? await runTests(play, { ...how, files: shown, update: !!update, w: this.run.w }) : []),
+            ...(played.length ? await runTests(play, { ...how, files: played, update: !!update, w: this.run.w }) : []),
           ];
           const failed = results.filter((r) => r.how === 'failed');
           const said = results.map(
@@ -544,8 +544,8 @@ export class Desk {
           content.push({ type: 'text', text: said.join('\n') });
           for (const r of failed.slice(0, 2))
             if (r.picture) content.push({ type: 'image', data: readFileSync(r.picture).toString('base64'), mimeType: 'image/png' });
-          // The tests of a mod have phones of their own. The others leave these as they were at the end of the last one.
-          if (!shown.length) return { content, isError: failed.length > 0 };
+          // Tests with no browser have phones of their own. The others leave these as they were at the end of the last one.
+          if (!played.length) return { content, isError: failed.length > 0 };
           await play.page.reset();
           await play.page.phones(count || 1);
           return { content, isError: failed.length > 0 };

@@ -936,7 +936,7 @@ agent.
 | `zwo new [template]`, `zwo mod new`, `zwo game new` | starts from something that already runs |
 | `zwo dev`, `zwo mod dev`, `zwo game dev [folder]` | the Studio, and the code for the phone |
 | `zwo check [--fix]` | what the server would say; `--fix` squares the icon and photographs a game that has no cover |
-| `zwo test` | `tests/*.test.ts`: a game is played in a browser with as many players as they ask for, and a mod on the phones of `@zwosocial/mod/testing` |
+| `zwo test` | `tests/*.test.ts`: a game is played in a browser with as many players as they ask for, and a mod on the phones of `@zwosocial/mod/testing`. A test that imports `@zwosocial/world/testing` needs no browser either |
 | `zwo build` | writes the package |
 | `zwo login`, `zwo logout`, `zwo whoami` | |
 | `zwo beta`, `zwo submit`, `zwo withdraw` | to the testers; to the review; out of the review |

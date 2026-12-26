@@ -26,16 +26,16 @@ export async function test(run: Run): Promise<number> {
     if (r.how === 'failed') sayFailure(r, run, project.root);
   };
   const only = typeof flags.only === 'string' ? flags.only : undefined;
-  // The phones of a mod need no browser, and neither do those of a world.
+  // The phones of a mod need no browser, and neither do those of a world with no screen.
   const isMod = path.basename(project.manifest) === MOD_FILE;
-  const alone = files.filter((f) => isMod || isOfWorld(f));
-  const shown = files.filter((f) => !alone.includes(f));
-  let results: Result[] = [];
+  const alone = isMod ? files : files.filter(isOfWorld);
+  const played = files.filter((f) => !alone.includes(f));
+  let first: Result[] = [];
   if (alone.length) {
     out.say();
-    results = await runNodeTests({ root: project.root, files: alone, only, told });
-    if (!shown.length) return sum(results, began, run);
+    first = await runNodeTests({ root: project.root, files: alone, only, told });
   }
+  if (!played.length) return sum(first, began, run);
   const play = await Play.open({ project, lang, w, show: !!flags.show, still: true }).catch((e: unknown) => {
     if (e instanceof NotBuilt) {
       sayProblems(e.problems, out);
@@ -44,21 +44,22 @@ export async function test(run: Run): Promise<number> {
     if (e instanceof NoChrome) throw new Fail('chrome', w.test.noChrome, { why: w.test.noChromeWhy });
     throw e;
   });
+  let results: Result[];
   try {
     out.say();
-    results = [...results, ...(await runTests(play, {
+    results = await runTests(play, {
       root: project.root,
-      files: shown,
+      files: played,
       w,
       update: !!flags.update,
       only,
       begins: (_, name) => out.now(`    ${ink.gold('◈')} ${name}`),
       told,
-    }))];
+    });
   } finally {
     await play.close();
   }
-  return sum(results, began, run);
+  return sum([...first, ...results], began, run);
 }
 
 function sum(results: readonly Result[], began: number, { out, w, lang }: Run): number {

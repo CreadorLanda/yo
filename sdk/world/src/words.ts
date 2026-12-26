@@ -201,7 +201,8 @@ export class Written {
       const half = t.talk ? Math.min(t.talk.offsetWidth / 2 + 8, wide / 2) : 0;
       const x = Math.min(wide - half, Math.max(half, p.x));
       style.transform = `translate(${x.toFixed(1)}px,${Math.max(t.talk ? 74 : 0, p.y).toFixed(1)}px) scale(${Math.min(1.08, Math.max(0.72, 1.28 - p.far * 0.04)).toFixed(3)})`;
-      style.zIndex = String(Math.max(0, 1000 - Math.round(p.far * 10)));
+      // Whoever is nearer is in front, and all of them are behind the buttons.
+      style.zIndex = String(-1 - Math.min(999, Math.round(p.far * 10)));
     }
     for (const { el: it, at } of this.arrows.values()) {
       const p = see(at);
