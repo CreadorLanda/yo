@@ -82,6 +82,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ✏️ Changed (Alterado)
 
+- Dados de uma pessoa ou de um grupo: há uma só linha *Jogo*, que abre a área de jogos. Saem as linhas *Verdade ou mentira* e *Bowling 3D*; os dois jogos continuam nos jogos de cada conversa
 - Textos mais formais em toda a aplicação: em português, a app passa a tratar as pessoas na terceira pessoa, sem gíria e sem supor o género; em inglês, sem contrações. Inclui as notificações, as páginas das ligações partilhadas, os bots oficiais, os jogos Papagaio e Trumuno, os ecrãs das apps ligadas e das notificações, e a Política de Privacidade.
 - As notificações de chamadas passam a vir ligadas de origem, como as outras. Quem nunca mexeu nas suas notificações fica com elas ligadas (migração 0116); quem desligou mais alguma coisa fica como estava. Desligam-se em *Definições › Notificações*
 - Canais: as publicações seguem o desenho das conversas, com o mesmo fundo, o mesmo menu ao segurar, as reações e os dias a separar, e ocupam a largura toda do ecrã. Quem publica escreve na mesma caixa das conversas e vê logo a publicação no seu sítio, a seguir caminho

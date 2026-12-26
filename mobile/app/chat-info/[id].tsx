@@ -92,7 +92,6 @@ import { refreshGroup, useGroup } from '@/data/group-store';
 import { clearMediaCache, formatBytes, mediaCacheSize } from '@/data/media-cache';
 import { mapApiMessage } from '@/data/message-map';
 import { type ChatPreview, type Message } from '@/data/mock';
-import { getGameBridge } from '@/data/game-bridge';
 import { displayChatName } from '@/data/chat-identity';
 import { block, blockedAmong, refreshBlocks, useBlocked } from '@/data/block-store';
 import { blockedGroupNoticeKey } from '@/data/group-membership-policy';
@@ -958,19 +957,7 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
             label={t('game.row')}
             subtitle={t('game.row_hint')}
             colors={colors}
-            onPress={() => router.push(`/chat/${chat.id}?game=1`)}
-          />
-          <Divider colors={colors} />
-          <Row
-            icon="bowling-ball-outline"
-            label={t('bowling.row')}
-            subtitle={t('bowling.row_hint')}
-            colors={colors}
-            onPress={() =>
-              // The match runs on the chat's messages: straight to the lane when
-              // that chat is open underneath, through it otherwise.
-              router.push(getGameBridge(chat.id) ? `/games/bowling?chat=${chat.id}` : `/chat/${chat.id}?game=bowling`)
-            }
+            onPress={() => router.push('/play')}
           />
           <Divider colors={colors} />
           <Row

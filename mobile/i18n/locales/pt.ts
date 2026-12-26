@@ -1968,7 +1968,7 @@ export default {
     tap_join: 'Toque para entrar na sala',
   },
   game: {
-    row_hint: 'Verdade ou mentira',
+    row_hint: 'Abrir a área de jogos',
     row: 'Jogo',
     channels_unsupported: 'Este jogo não tem uma sessão persistida.',
     chat_empty: 'Ainda não há mensagens nesta sala.',
@@ -2092,7 +2092,6 @@ export default {
     share_text: '🎳 Bowling: {{n}} pontos, {{strikes}} strikes. Consegue fazer melhor?',
     unavailable: 'O bowling 3D só funciona na app do telemóvel.',
     invite: '2 a 6 jogadores, à vez',
-    row_hint: '2 a 6 jogadores, à vez, numa pista a 3D',
     create: 'Criar partida',
     create_hint: 'Joga-se à vez, com dez jogadas para cada pessoa. Entram de 2 a 6 pessoas desta conversa.',
     practice: 'Treinar a solo',
