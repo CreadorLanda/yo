@@ -164,10 +164,11 @@ export const readAsking = (raw: unknown): Asking | null => (isRaw(raw) ? { name:
 function readPerson(raw: unknown): Person | null {
   if (!isRaw(raw)) return null;
   const own = id(raw.user_id);
-  const username = short(raw.username, 60);
-  if (!own || !username) return null;
+  if (!own) return null;
+  // Empty for somebody who does not show it to people they do not know.
+  const username = short(raw.username, 60) ?? '';
   const avatar = picture(raw.avatar);
-  return { id: own, username, name: short(raw.name, 60) ?? username, ...(avatar ? { avatar } : {}) };
+  return { id: own, username, name: short(raw.name, 60) ?? (username || '?'), ...(avatar ? { avatar } : {}) };
 }
 
 /** As many as may test one thing. */

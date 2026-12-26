@@ -120,6 +120,29 @@ int main() {
     check(m.ends(End::Time) && m.detail == "busy", "one that never rests is stopped in the end");
   }
   {
+    Mod m("const go = () => { Promise.reject('x'.repeat(9e6)); setTimeout(go, 1); }; go();");
+    check(m.ends(End::Time) || m.detail == "talk", "errors are cut, and one that never stops failing is stopped");
+    size_t held = 0;
+    for (auto &f : m.failed) held += f.size();
+    check(held < 12u << 20, "and what it said did not fill the app");
+  }
+  {
+    Mod m("hi('x'.repeat(4e6)); hi('after');");
+    check(m.ends(End::Time) && m.detail == "talk" && m.said.empty(), "what is too long is not copied, and it ends there");
+  }
+  {
+    Mod m("const all = new Float32Array(6e5); globalThis.onDraw = () => all; hi('up');");
+    std::promise<size_t> got;
+    m.engine->frame(1, 0, [&](std::vector<uint8_t> b) { got.set_value(b.size()); });
+    check(got.get_future().get() == 0, "a picture with too much in it is no picture");
+  }
+  {
+    Mod m("globalThis.onHear = () => {}; hi('up');");
+    m.hears("up");
+    m.engine->tell(std::string(9u << 20, 'x'));
+    check(m.ends(End::Broken) && m.detail == "full", "one that cannot be told something does not go on without it");
+  }
+  {
     const auto from = std::chrono::steady_clock::now();
     for (int i = 0; i < 200; i++) {
       Mod m("globalThis.onHear = () => { for (;;); };");

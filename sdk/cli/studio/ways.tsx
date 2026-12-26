@@ -12,7 +12,8 @@ import { useWords, words } from './words/index.ts';
 
 export const lang = () => ui.get().lang;
 /** What went wrong, in one sentence and what to do about it. */
-export const whyOf = (e: unknown): { what: string; why?: string } => (e instanceof Refused ? { what: e.message, why: e.why } : { what: (e as Error).message });
+export const whyOf = (e: unknown): { what: string; why?: string } =>
+  e instanceof Refused ? { what: e.message, why: e.why } : { what: (e as Error).message };
 
 /** Escape closes what is open, also when what had the keyboard is no longer there. */
 export function useEscape(close: (() => void) | undefined): void {

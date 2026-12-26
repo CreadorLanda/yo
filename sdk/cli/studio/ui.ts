@@ -3,7 +3,7 @@ import { host, keep } from './host.ts';
 import { prefersDark, wear } from './look.ts';
 import { store } from './store.ts';
 
-export const TABS = ['console', 'frames', 'room', 'kept', 'page', 'check'] as const;
+export const TABS = ['console', 'frames', 'room', 'kept', 'page', 'check', 'colours', 'shapes'] as const;
 export type Tab = (typeof TABS)[number];
 export type Sound = 'one' | 'all' | 'none';
 
@@ -29,7 +29,20 @@ export type Ui = {
 };
 
 export const PANEL = { least: 340, usual: 448, most: 760 };
-export const ui = store<Ui>({ lang: 'pt', dark: 'system', tab: 'console', wide: PANEL.usual, panel: true, sound: 'one', sharp: true, picked: null, palette: false, device: false, sending: false, toast: null });
+export const ui = store<Ui>({
+  lang: 'pt',
+  dark: 'system',
+  tab: 'console',
+  wide: PANEL.usual,
+  panel: true,
+  sound: 'one',
+  sharp: true,
+  picked: null,
+  palette: false,
+  device: false,
+  sending: false,
+  toast: null,
+});
 
 const KEPT = ['lang', 'dark', 'tab', 'wide', 'panel', 'sound', 'sharp'] as const;
 export const isDark = (u: Ui = ui.get()): boolean => (u.dark === 'system' ? prefersDark().matches : u.dark === 'dark');

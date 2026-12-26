@@ -252,7 +252,7 @@ func (s *Service) Decide(ctx context.Context, m Member, build uuid.UUID, d Decis
 	if err != nil {
 		return err
 	}
-	if !d.Approve && reason == "" {
+	if !d.Approve && (reason == "" || reason == takenBack) {
 		return ErrReasonNeeded
 	}
 	checklist := ""
@@ -329,7 +329,7 @@ func (s *Service) serious(m Member, reason string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if reason == "" {
+	if reason == "" || reason == takenBack {
 		return "", ErrReasonNeeded
 	}
 	return reason, nil
@@ -485,7 +485,7 @@ func (s *Service) CloseReport(ctx context.Context, m Member, id uuid.UUID, outco
 	if err != nil || !slices.Contains([]string{"nothing", "off", "strike"}, outcome) {
 		return ErrInvalid
 	}
-	if outcome != "nothing" && note == "" {
+	if outcome != "nothing" && (note == "" || note == takenBack) {
 		return ErrReasonNeeded
 	}
 	var c *Creator

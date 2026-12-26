@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 
 import { api, ApiError, getBaseUrl } from '@/data/api/client';
+import { getSave, putSave } from '@/data/api/creations';
 import { getCurrentUser } from '@/data/auth-store';
 import { putInBox } from '@/data/web-games/bridge';
 import { keep, readKept, wipeKept } from '@/data/web-games/keep';
 import { readWebGames, type WebGame, type WebPlay } from '@/data/web-games/model';
 import { nameWebGames } from '@/data/web-games/names';
+import { progress, type Progress, type Server } from '@/data/web-games/progress';
 
 /**
  * The games that run in a closed page (#753), as this phone knows them: the
@@ -103,6 +105,7 @@ export function resetWebGames(): void {
   nameWebGames([]);
   asked = null;
   opened = null;
+  open.clear();
   wipeKept();
   listeners.forEach((l) => l());
 }
@@ -112,6 +115,10 @@ export type Box = {
   put: (key: string, value: unknown) => void;
   /** Writes it down, if there is anything new. */
   save: () => void;
+  /** Brings what is newer in this person's account, before the game asks for it. */
+  pull: () => Promise<void>;
+  /** The game is closing: the account is told at once. */
+  push: () => void;
 };
 
 const boxName = (id: string) => {
@@ -120,30 +127,58 @@ const boxName = (id: string) => {
 };
 
 /** How to empty a box that a game has open, by its name: it would write what it holds over an empty one. */
-const wipes = new Map<string, () => void>();
+const open = new Map<string, Progress>();
 
-/** What a game keeps on this phone, for whoever is signed in when it opens. */
-export function openBox(id: string): Box {
+/** The account's side of what a game keeps. A version that is only on a computer has none. */
+const serverOf = (id: string): Server | undefined =>
+  id.startsWith('dev.')
+    ? undefined
+    : {
+        get: () => getSave(id),
+        put: (kept) =>
+          putSave(id, kept).then(
+            () => 'kept' as const,
+            (e: unknown) => {
+              if (e instanceof ApiError && e.code === 'older') return { older: e.data };
+              throw e;
+            },
+          ),
+      };
+
+function progressOf(id: string): Progress {
   const { who, name } = boxName(id);
-  const was = who ? parsed(readKept(name)) : null;
-  let box = (typeof was === 'object' && was !== null && !Array.isArray(was) ? was : {}) as Record<string, unknown>;
-  let changed = false;
-  wipes.set(name, () => {
-    box = {};
-    changed = false;
-  });
-  return {
-    all: () => box,
-    put: (key, value) => {
-      const next = putInBox(box, key, value);
-      if (!next) return;
-      box = next;
-      changed = true;
+  // How new it is, and whether the account has it, beside the box: an older app reads the box alone.
+  const mark = `${name}-turn`;
+  return progress({
+    read: () => {
+      const was = who ? parsed(readKept(name)) : null;
+      const data = (typeof was === 'object' && was !== null && !Array.isArray(was) ? was : {}) as Record<string, unknown>;
+      const at = (who ? parsed(readKept(mark)) : null) as { turn?: unknown; told?: unknown } | null;
+      const turn = typeof at?.turn === 'number' && Number.isSafeInteger(at.turn) ? at.turn : 0;
+      // From before accounts had it: it was never told.
+      return turn ? { data, turn, told: at!.told === true } : { data, turn: Object.keys(data).length ? 1 : 0, told: false };
     },
-    save: () => {
-      if (!changed || !who) return;
-      changed = false;
-      keep(name, JSON.stringify(box));
+    write: ({ data, turn, told }) => {
+      if (!who) return;
+      keep(name, JSON.stringify(data));
+      keep(mark, JSON.stringify({ turn, told }));
+    },
+    server: who ? serverOf(id) : undefined,
+  });
+}
+
+/** What a game keeps, for whoever is signed in when it opens. */
+export function openBox(id: string): Box {
+  const it = progressOf(id);
+  open.set(boxName(id).name, it);
+  return {
+    all: it.all,
+    put: (key, value) => void it.put(key, (all) => putInBox(all, key, value)),
+    save: it.save,
+    pull: it.pull,
+    push: () => {
+      it.save();
+      void it.push();
     },
   };
 }
@@ -160,8 +195,4 @@ export const openedWith = (id: string): Opened | undefined => (opened?.id === id
 
 /** What a game kept, for whoever wants to see how much it is, or to empty it, with no game open. */
 export const boxText = (id: string): string => readKept(boxName(id).name) ?? '{}';
-export function emptyBox(id: string): void {
-  const { name } = boxName(id);
-  wipes.get(name)?.();
-  keep(name, '{}');
-}
+export const emptyBox = (id: string): Promise<void> => (open.get(boxName(id).name) ?? progressOf(id)).empty();

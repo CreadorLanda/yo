@@ -63,7 +63,7 @@ writeFileSync(
 execFileSync('node', [join(HERE, 'node_modules/typescript/bin/tsc'), '-p', HERE, '--noEmit', 'false', '--emitDeclarationOnly', '--outDir', dist], { stdio: 'inherit' });
 // What is there without an import comes with whatever is imported.
 copyFileSync(join(HERE, 'src/globals.d.ts'), join(dist, 'globals.d.ts'));
-for (const name of ['chat', 'ui', 'game', 'storage', 'net', 'device', 'jsx-runtime']) {
+for (const name of ['index', 'chat', 'ui', 'game', 'storage', 'net', 'device', 'jsx-runtime']) {
   const file = join(dist, `${name}.d.ts`);
   writeFileSync(file, `/// <reference path="./globals.d.ts" />\n${readFileSync(file, 'utf8')}`);
 }

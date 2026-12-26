@@ -6,11 +6,32 @@ import type { Run } from '../run.ts';
 import { agoOf, dayOf, longOf } from '../when.ts';
 import { connect, creationOf, speaking } from './with-account.ts';
 
-export type Tester = { userId: string; username: string; name: string; state: 'invited' | 'in'; release: string; opened: number; seconds: number; fps: number | null; device: string; seenAt: string | null };
+export type Tester = {
+  userId: string;
+  username: string;
+  name: string;
+  state: 'invited' | 'in';
+  release: string;
+  opened: number;
+  seconds: number;
+  fps: number | null;
+  device: string;
+  seenAt: string | null;
+};
 export const readTesters = (raw: unknown): Tester[] =>
   listOf(raw, 'testers').map((t) => ({
-    ...{ userId: String(t.user_id ?? ''), username: String(t.username ?? ''), name: String(t.name ?? ''), state: t.state === 'in' ? 'in' : 'invited' },
-    ...{ release: String(t.release ?? ''), opened: Number(t.opened) || 0, seconds: Number(t.seconds) || 0, fps: typeof t.fps === 'number' ? Math.round(t.fps) : null },
+    ...{
+      userId: String(t.user_id ?? ''),
+      username: String(t.username ?? ''),
+      name: String(t.name ?? ''),
+      state: t.state === 'in' ? 'in' : 'invited',
+    },
+    ...{
+      release: String(t.release ?? ''),
+      opened: Number(t.opened) || 0,
+      seconds: Number(t.seconds) || 0,
+      fps: typeof t.fps === 'number' ? Math.round(t.fps) : null,
+    },
     ...{ device: String(t.device ?? ''), seenAt: typeof (t.last_seen_at ?? t.seen_at) === 'string' ? String(t.last_seen_at ?? t.seen_at) : null },
   }));
 
@@ -29,7 +50,8 @@ export async function testers(run: Run): Promise<number> {
       return readTesters(await api.get(`${at}/testers`));
     } catch (e) {
       // Until something is sent there is no creation, and nobody can be asked to try it.
-      if (e instanceof Refused && e.status === 404) throw new Fail('not_sent', w.status.noneYet, { why: w.testers.noVersion, next: 'zwo beta', code: EXIT.server });
+      if (e instanceof Refused && e.status === 404)
+        throw new Fail('not_sent', w.status.noneYet, { why: w.testers.noVersion, next: 'zwo beta', code: EXIT.server });
       throw e;
     }
   };
@@ -44,7 +66,16 @@ export async function testers(run: Run): Promise<number> {
         `${ink.gold(t.state === 'in' ? '◆' : '◇')} ${t.name}`,
         ink.soft(`@${t.username}`),
         t.state === 'in' && t.release ? w.testers.in(t.release) : ink.soft(w.testers.invited),
-        t.opened ? [w.testers.opened(t.opened, longOf(t.seconds)), t.fps !== null ? w.testers.fps(t.fps) : '', t.device, t.seenAt ? agoOf(t.seenAt, w, lang) : ''].filter(Boolean).join(', ') : '',
+        t.opened
+          ? [
+              w.testers.opened(t.opened, longOf(t.seconds)),
+              t.fps !== null ? w.testers.fps(t.fps) : '',
+              t.device,
+              t.seenAt ? agoOf(t.seenAt, w, lang) : '',
+            ]
+              .filter(Boolean)
+              .join(', ')
+          : '',
       ]);
       for (const line of columns(rows)) out.say(`  ${line}`);
       out.say();
@@ -63,7 +94,8 @@ export async function testers(run: Run): Promise<number> {
     return EXIT.ok;
   }
 
-  if (what !== 'add' && what !== 'remove') throw new Fail('testers', w.args.unknown(`testers ${what}`), { why: w.testers.sub, next: 'zwo help testers', code: EXIT.misuse });
+  if (what !== 'add' && what !== 'remove')
+    throw new Fail('testers', w.args.unknown(`testers ${what}`), { why: w.testers.sub, next: 'zwo help testers', code: EXIT.misuse });
   if (!who) throw new Fail('who', w.testers.who, { next: `zwo testers ${what} yara`, code: EXIT.misuse });
   const name = nameOf(who);
   const all = await speaking(run, base, list);

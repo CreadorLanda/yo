@@ -62,15 +62,40 @@ export async function create(run: Run): Promise<number> {
 
   let from = all.find((t) => t.name === args[0]);
   if (args[0] && !from) {
-    const near = nearest(args[0], all.map((t) => t.name));
-    throw new Fail('template.unknown', w.new.noTemplate(args[0]), { why: near ? w.args.near(near) : undefined, next: 'zwo new --list', code: EXIT.misuse });
+    const near = nearest(
+      args[0],
+      all.map((t) => t.name),
+    );
+    throw new Fail('template.unknown', w.new.noTemplate(args[0]), {
+      why: near ? w.args.near(near) : undefined,
+      next: 'zwo new --list',
+      code: EXIT.misuse,
+    });
   }
   if (!from) {
     if (!asks) throw new Fail('template.which', w.new.which, { next: 'zwo new --list', code: EXIT.misuse });
     const kinds = KINDS.filter((k) => all.some((t) => t.kind === k));
-    const kind = kinds.length > 1 ? kinds[await choose(terminal, w.new.what, kinds.map((k) => ({ name: w.kinds[k], more: w.new.kinds[k] })))] : kinds[0];
+    const kind =
+      kinds.length > 1
+        ? kinds[
+            await choose(
+              terminal,
+              w.new.what,
+              kinds.map((k) => ({ name: w.kinds[k], more: w.new.kinds[k] })),
+            )
+          ]
+        : kinds[0];
     const those = all.filter((t) => t.kind === kind);
-    from = those.length > 1 ? those[await choose(terminal, w.new.from, those.map((t) => ({ name: said(t.title, lang), more: said(t.about, lang) })))] : those[0];
+    from =
+      those.length > 1
+        ? those[
+            await choose(
+              terminal,
+              w.new.from,
+              those.map((t) => ({ name: said(t.title, lang), more: said(t.about, lang) })),
+            )
+          ]
+        : those[0];
   }
 
   const wrong = (name: string): string | null => {
@@ -82,7 +107,14 @@ export async function create(run: Run): Promise<number> {
   const isFree = (dir: string) => statSync(dir).isDirectory() && readdirSync(dir).every((f) => f.startsWith('.git'));
   let suggested = said(from.title, lang);
   for (let i = 2; wrong(suggested) && i < 50; i++) suggested = `${said(from.title, lang)} ${i}`;
-  const name = typeof flags.name === 'string' ? flags.name.trim() : asks ? await write(terminal, w.new.name, { suggested, wrong }) : args[1] ? path.basename(args[1]) : suggested;
+  const name =
+    typeof flags.name === 'string'
+      ? flags.name.trim()
+      : asks
+        ? await write(terminal, w.new.name, { suggested, wrong })
+        : args[1]
+          ? path.basename(args[1])
+          : suggested;
   const no = wrong(name);
   if (no) throw new Fail('name', no, { next: `zwo new ${from.name} --name "…"`, code: EXIT.misuse });
 
@@ -103,7 +135,9 @@ export async function create(run: Run): Promise<number> {
   out.answer({ ok: true, folder, id, name, template: from.name, ...(trouble ? { install: trouble } : {}) });
   out.say(`\n  ${out.ink.gold('◆')} ${w.new.made(out.ink.bold(name), shown)}`);
   if (trouble) {
-    out.say(`\n  ${out.ink.amber('!')} ${w.new.notInstalled(missing.join(', '))}\n    ${out.ink.soft(trouble.split('\n').slice(-3).join('\n    '))}\n\n    ${out.ink.violet(`cd ${shown} && ${managerOf() ?? 'npm'} install`)}`);
+    out.say(
+      `\n  ${out.ink.amber('!')} ${w.new.notInstalled(missing.join(', '))}\n    ${out.ink.soft(trouble.split('\n').slice(-3).join('\n    '))}\n\n    ${out.ink.violet(`cd ${shown} && ${managerOf() ?? 'npm'} install`)}`,
+    );
   }
   if (flags.open === false || out.json || !canAsk()) {
     out.say(`\n    ${out.ink.violet(`cd ${shown}`)}\n    ${out.ink.violet(`${me} dev`)}\n`);

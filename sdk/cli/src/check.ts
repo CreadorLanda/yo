@@ -40,9 +40,15 @@ export class Checker {
     return worker;
   }
 
-  check(kind: Kind | null, files: Package): Promise<Report> {
-    const given = [...files.values()].map(({ path: name, size, sha256, from, read }) => ({ path: name, size, sha256, ...(from ? { from } : { data: read() }) }));
-    const answer = this.ask<Report>({ what: 'check', kind, files: given });
+  /** `public`: it is about to go to the gallery, where less is allowed than among testers. `team`: the ids of the team may be used. */
+  check(kind: Kind | null, files: Package, how: { team?: boolean; public?: boolean } = {}): Promise<Report> {
+    const given = [...files.values()].map(({ path: name, size, sha256, from, read }) => ({
+      path: name,
+      size,
+      sha256,
+      ...(from ? { from } : { data: read() }),
+    }));
+    const answer = this.ask<Report>({ what: 'check', kind, files: given, how });
     this.worker?.ref();
     return answer;
   }

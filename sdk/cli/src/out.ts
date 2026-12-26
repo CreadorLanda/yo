@@ -37,7 +37,11 @@ export function widthOf(text: string): number {
   for (const c of stripVTControlCharacters(text)) {
     const at = c.codePointAt(0)!;
     if ((at >= 0x300 && at <= 0x36f) || at === 0x200d || (at >= 0xfe00 && at <= 0xfe0f)) continue;
-    n += at >= 0x1100 && /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6]|\p{Extended_Pictographic}/u.test(c) ? 2 : 1;
+    n +=
+      at >= 0x1100 &&
+      /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6]|\p{Extended_Pictographic}/u.test(c)
+        ? 2
+        : 1;
   }
   return n;
 }

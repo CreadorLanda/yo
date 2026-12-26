@@ -4,6 +4,7 @@ import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { CreationIcon } from '@/components/gallery/creation-icon';
 import { NeverSees, PermissionRow, permissionHint, permissionWords, PointRow, Points, Toggle } from '@/components/creations/permission-row';
+import { TestMark } from '@/components/creations/test-mark';
 import { PlaySheet, TableButton } from '@/components/play/bits';
 import { useTable } from '@/components/play/table-theme';
 import { Avatar } from '@/components/ui/avatar';
@@ -44,7 +45,7 @@ export function AskingHost() {
   };
   switch (question.what) {
     case 'first':
-      return <FirstTime key={key} creation={question.creation} sheet={sheet} />;
+      return <FirstTime key={key} creation={question.creation} test={question.test} sheet={sheet} />;
     case 'more':
       return <WantsMore key={key} id={question.id} sheet={sheet} />;
     case 'permission':
@@ -64,7 +65,7 @@ function AskSheet({ sheet, foot, children }: { sheet: Sheet; foot: ReactNode; ch
   );
 }
 
-function Head({ icon, name, line }: { icon?: string; name: string; line: string }) {
+function Head({ icon, name, line, test }: { icon?: string; name: string; line: string; /** Nobody of the team has looked at it. */ test?: boolean }) {
   const c = useTable();
   return (
     <View style={styles.head}>
@@ -72,6 +73,7 @@ function Head({ icon, name, line }: { icon?: string; name: string; line: string 
       <View style={styles.headWords}>
         <Text style={[Typography.h2, { color: c.text }]} accessibilityRole="header">{name}</Text>
         <Text style={[Typography.callout, { color: c.soft }]}>{line}</Text>
+        {test ? <View style={styles.mark}><TestMark /></View> : null}
       </View>
     </View>
   );
@@ -129,7 +131,7 @@ export function SeenAs({ shown, own, onChange }: { shown: Shown; own: string; on
 }
 
 /** The first time: what it will know and do, before any of it. What is risky is apart, and off. */
-function FirstTime({ creation, sheet }: { creation: Creation; sheet: Sheet }) {
+function FirstTime({ creation, test, sheet }: { creation: Creation; test: boolean; sheet: Sheet }) {
   const c = useTable();
   const own = shownTo('').name;
   const [shown, setShown] = useState<Shown>({ picture: true });
@@ -147,7 +149,7 @@ function FirstTime({ creation, sheet }: { creation: Creation; sheet: Sheet }) {
         </>
       }
     >
-      <Head icon={creation.icon} name={creation.name} line={t('gallery.by', { name: creation.by.name })} />
+      <Head icon={creation.icon} name={creation.name} line={t('gallery.by', { name: creation.by.name })} test={test} />
       {creation.permissions.includes('profile.basic') ? <SeenAs shown={shown} own={own} onChange={setShown} /> : null}
       {known.length ? <Points title={t('creations.will')}>{known.map((p) => <PermissionRow key={p} permission={p} />)}</Points> : null}
       {risky.length ? (
@@ -194,7 +196,7 @@ function WantsMore({ id, sheet }: { id: string; sheet: Sheet }) {
         </>
       }
     >
-      <Head icon={it.icon} name={it.name} line={t('creations.more_line', { release: it.next.release })} />
+      <Head icon={it.icon} name={it.name} line={t('creations.more_line', { release: it.next.release })} test={it.channel !== 'public'} />
       {news ? <Text style={[Typography.body, { color: c.text }]}>{said(news, getLocale())}</Text> : null}
       {plain.length ? <Points title={t('creations.more_asks')}>{plain.map((p) => <PermissionRow key={p} permission={p} />)}</Points> : null}
       {risky.length ? (
@@ -222,7 +224,7 @@ function OneThing({ id, permission, chatName, sheet }: { id: string; permission:
         </>
       }
     >
-      <Head icon={it?.icon} name={it?.name ?? id} line={where} />
+      <Head icon={it?.icon} name={it?.name ?? id} line={where} test={!!it && it.channel !== 'public'} />
       <PointRow icon={icon} title={permissionWords(permission)} hint={permissionHint(permission, it?.network)} />
       {when === 'chat' ? <Text style={[Typography.caption, { color: c.soft }]}>{t('creations.change_later')}</Text> : null}
     </AskSheet>
@@ -293,6 +295,7 @@ function YourAge({ sheet }: { sheet: Sheet }) {
 const styles = StyleSheet.create({
   body: { gap: Spacing.lg + 2 },
   head: { flexDirection: 'row', alignItems: 'center', gap: Spacing.lg },
+  mark: { flexDirection: 'row', marginTop: Spacing.xs },
   headWords: { flex: 1, gap: 2 },
   seen: { borderRadius: Radii.xl, paddingHorizontal: Spacing.md },
   seenRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.sm + 2 },

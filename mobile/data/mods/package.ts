@@ -63,6 +63,7 @@ async function read(it: Installed): Promise<Loaded | null> {
     name: it.name,
     source,
     files: known,
+    permissions: it.permissions,
     address: (name) => (isPath(name) && Object.hasOwn(known, name) ? files.address(folder + name) ?? undefined : undefined),
   };
 }

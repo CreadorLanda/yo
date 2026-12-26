@@ -13,6 +13,10 @@
 # is no graphics card). Postgres and Redis come from POSTGRES_URL and REDIS_URL, with the
 # migrations already applied, or else from Docker. Go comes from the PATH, or else from Docker.
 #
+# LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET say where a LiveKit is: games with others and
+# calls go through it, and without one they only ring. BENCH_WEB, BENCH_API and BENCH_STEPS are
+# the ports, for a second bench beside another one (with a ZWO_BENCH of its own).
+#
 # The app runs from a copy, because a browser has no local database: there, and only there,
 # what waits to be sent stays in memory, and the keys and the theme in the browser's own
 # storage. Large letters come from there too.
@@ -20,6 +24,7 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 export ZWO_BENCH=${ZWO_BENCH:-$HOME/.cache/zwo-bench}
+export BENCH_WEB=${BENCH_WEB:-8097} BENCH_API=${BENCH_API:-8098} BENCH_STEPS=${BENCH_STEPS:-9400}
 mkdir -p "$ZWO_BENCH/shots" "$ZWO_BENCH/media"
 
 start() {
@@ -110,26 +115,25 @@ else
   docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e GOCACHE=/work/go-build -e GOFLAGS=-buildvcs=false -e CGO_ENABLED=0 \
     -v "$HOME/go:/go" -v "$ZWO_BENCH:/work" -v "$ROOT/server:/src" -w /src golang:1.26-alpine go build -o /work/api ./cmd/api
 fi
-# There is nobody at the address of LiveKit: a call rings on the other side, and that is all it does.
 # A new server each time also forgets how many people signed in: it lets ten in every ten minutes.
 throwaway=$(openssl rand -hex 32)
-start api env -C "$ROOT/server" APP_ENV=dev HTTP_ADDR=:8098 CORS_ALLOWED_ORIGINS=http://localhost:8097 MEDIA_DIR="$ZWO_BENCH/media" \
-  LIVEKIT_URL=ws://localhost:8099 LIVEKIT_API_KEY=bench LIVEKIT_API_SECRET="$throwaway" \
+start api env -C "$ROOT/server" APP_ENV=dev HTTP_ADDR=:$BENCH_API CORS_ALLOWED_ORIGINS=http://localhost:$BENCH_WEB MEDIA_DIR="$ZWO_BENCH/media" \
+  LIVEKIT_URL="${LIVEKIT_URL:-ws://localhost:8099}" LIVEKIT_API_KEY="${LIVEKIT_API_KEY:-bench}" LIVEKIT_API_SECRET="${LIVEKIT_API_SECRET:-$throwaway}" \
   JWT_SECRET="$throwaway" OTP_PEPPER="$throwaway" MESSAGE_KEY="$throwaway" KEY_BACKUP_SECRET="$throwaway" "$ZWO_BENCH/api"
-answers() { [ "$(curl -s -m 1 -o /dev/null -w '%{http_code}' localhost:8098/api/webgames)" = 401 ]; }
+answers() { [ "$(curl -s -m 1 -o /dev/null -w '%{http_code}' localhost:$BENCH_API/api/webgames)" = 401 ]; }
 wait_for 'The server' 20 answers
 
 sync
 # With CI set, Metro does not look at what "sync" changes.
-start web env -u CI -C "$ZWO_BENCH/web" EXPO_NO_TELEMETRY=1 EXPO_PUBLIC_API_URL=http://localhost:8098 BROWSER=none bunx expo start --web --port 8097
+start web env -u CI -C "$ZWO_BENCH/web" EXPO_NO_TELEMETRY=1 EXPO_PUBLIC_API_URL=http://localhost:$BENCH_API BROWSER=none bunx expo start --web --port "$BENCH_WEB"
 wait_for 'The app' 40 grep -q 'Waiting on' "$ZWO_BENCH/web.log"
 # The first bundle takes half a minute, and a browser would sit in front of it.
-bundle=$(curl -s -m 60 localhost:8097/ | grep -oE 'src="[^"]+"' | head -1 | sed 's/src="//;s/"//;s/&amp;/\&/g')
-if ! curl -sf -m 180 -o /dev/null "localhost:8097$bundle"; then
+bundle=$(curl -s -m 60 localhost:$BENCH_WEB/ | grep -oE 'src="[^"]+"' | head -1 | sed 's/src="//;s/"//;s/&amp;/\&/g')
+if ! curl -sf -m 180 -o /dev/null "localhost:$BENCH_WEB$bundle"; then
   echo "The app does not build: see $ZWO_BENCH/web.log" >&2
   exit 1
 fi
 
 start people node "$HERE/serve.mjs"
 wait_for 'The two people' 90 grep -q '^ready' "$ZWO_BENCH/people.log"
-echo "Ready. Steps go to localhost:9400, pictures to $ZWO_BENCH/shots."
+echo "Ready. Steps go to localhost:$BENCH_STEPS, pictures to $ZWO_BENCH/shots."

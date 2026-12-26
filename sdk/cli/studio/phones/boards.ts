@@ -45,7 +45,8 @@ export function begin(): void {
   if (typeof saved === 'object' && saved !== null) {
     const all: Record<string, Record<number, number>> = {};
     for (const [id, of] of Object.entries(saved as Record<string, unknown>))
-      if (typeof of === 'object' && of !== null) all[id] = Object.fromEntries(Object.entries(of).filter(([p, v]) => NAMES[Number(p) - 1] && typeof v === 'number')) as Record<number, number>;
+      if (typeof of === 'object' && of !== null)
+        all[id] = Object.fromEntries(Object.entries(of).filter(([p, v]) => NAMES[Number(p) - 1] && typeof v === 'number')) as Record<number, number>;
     scores.set({ all });
   }
   scores.hear(() => keep('boards', scores.get().all));

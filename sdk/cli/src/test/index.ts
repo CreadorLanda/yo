@@ -66,7 +66,8 @@ function expects(got: unknown, not: boolean): Expects {
     toBeCloseTo: (v, by = 0.01) => must(Math.abs(number(got) - v) <= by, `to be ${v}, or ${by} from it`, v),
     toContain: (v) => must(parts(got, v), `to have ${said(v)} in it`, v),
     toMatch: (v) => must(v.test(String(got)), `to match ${v}`, v),
-    toHaveLength: (v) => must((got as { length?: number } | null)?.length === v, `to have ${v} in it, and it has ${(got as { length?: number } | null)?.length}`, v),
+    toHaveLength: (v) =>
+      must((got as { length?: number } | null)?.length === v, `to have ${v} in it, and it has ${(got as { length?: number } | null)?.length}`, v),
   };
 }
 export const expect = (got: unknown): Expects => expects(got, false);

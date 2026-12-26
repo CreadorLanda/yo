@@ -26,15 +26,24 @@ export async function listShared(account: string, chatId: string): Promise<Share
   return (res.rows ?? []) as SharedRow[];
 }
 
-/** `most`: only so many are kept for a chat, as on the server. */
-export async function saveShared(account: string, chatId: string, rows: readonly SharedRow[], most: number): Promise<void> {
+/** `most` and `letters`: only so many are kept for a chat, and with so much in them, as on the server. */
+export async function saveShared(account: string, chatId: string, rows: readonly SharedRow[], most: number, letters: number): Promise<void> {
   if (!rows.length) return;
   const db = await getDB();
   await db.transaction(async (tx) => {
-    for (const r of rows) await tx.execute('INSERT OR IGNORE INTO mod_shared (account, chat_id, seq, id, json) VALUES (?, ?, ?, ?, ?)', [account, chatId, r.seq, r.id, r.json]);
+    for (const r of rows)
+      await tx.execute(
+        'INSERT INTO mod_shared (account, chat_id, seq, id, json) VALUES (?, ?, ?, ?, ?) ON CONFLICT(account, chat_id, seq) DO UPDATE SET id = excluded.id, json = excluded.json',
+        [account, chatId, r.seq, r.id, r.json],
+      );
     await tx.execute(
       'DELETE FROM mod_shared WHERE account = ? AND chat_id = ? AND seq <= (SELECT seq FROM mod_shared WHERE account = ? AND chat_id = ? ORDER BY seq DESC LIMIT 1 OFFSET ?)',
       [account, chatId, account, chatId, most],
+    );
+    await tx.execute(
+      `DELETE FROM mod_shared WHERE account = ? AND chat_id = ? AND seq <= (
+         SELECT MAX(seq) FROM (SELECT seq, SUM(LENGTH(json)) OVER (ORDER BY seq DESC) AS much FROM mod_shared WHERE account = ? AND chat_id = ?) WHERE much > ?)`,
+      [account, chatId, account, chatId, letters],
     );
   });
 }
@@ -52,6 +61,14 @@ export async function saveState(account: string, chatId: string, id: string, upt
      ON CONFLICT(account, chat_id, id) DO UPDATE SET upto = excluded.upto, json = excluded.json WHERE excluded.upto > mod_states.upto`,
     [account, chatId, id, upto, json],
   );
+}
+
+/** It was taken away: nothing of it stays. */
+export async function dropMod(account: string, id: string): Promise<void> {
+  const db = await getDB();
+  await db.transaction(async (tx) => {
+    for (const table of ['mod_kept', 'mod_shared', 'mod_states']) await tx.execute(`DELETE FROM ${table} WHERE account = ? AND id = ?`, [account, id]);
+  });
 }
 
 /** Sign-out. */

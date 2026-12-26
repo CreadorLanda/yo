@@ -21,7 +21,17 @@ type Piece = { key: string; d: string; from: number; to: number; loose?: boolean
  * a word takes its time; it breaks where somebody fell, and a light runs along it
  * when something is said. The largest knot is of whoever decides.
  */
-export function Rope({ knots, right, delay, heard }: { knots: readonly Knot[]; right: number; delay: (a: number, b: number) => number; heard: (ear: (from: number) => void) => () => void }) {
+export function Rope({
+  knots,
+  right,
+  delay,
+  heard,
+}: {
+  knots: readonly Knot[];
+  right: number;
+  delay: (a: number, b: number) => number;
+  heard: (ear: (from: number) => void) => () => void;
+}) {
   const box = useRef<SVGSVGElement>(null);
   // Along one row and back along the next, so that it never crosses a phone.
   const order = useMemo(() => {
@@ -38,18 +48,33 @@ export function Rope({ knots, right, delay, heard }: { knots: readonly Knot[]; r
       const key = `${a.id}-${b.id}`;
       if (a.how === 'fell' || b.how === 'fell') {
         // Whoever is still there holds a loose end.
-        for (const [k, to] of [[a, b], [b, a]] as const) {
+        for (const [k, to] of [
+          [a, b],
+          [b, a],
+        ] as const) {
           if (k.how === 'fell') continue;
           const way = a.row === b.row ? Math.sign(to.x - k.x) : 1;
           // It hangs as low as the name under it leaves room for.
           const far = Math.min(58, Math.abs(to.x - k.x) * 0.34 || 34);
-          out.push({ key: `${key}-${k.id}`, d: `M${k.x} ${k.y}Q${k.x + way * far * 0.6} ${k.y - 1} ${k.x + way * far} ${k.y + 9}`, from: k.id, to: to.id, loose: true });
+          out.push({
+            key: `${key}-${k.id}`,
+            d: `M${k.x} ${k.y}Q${k.x + way * far * 0.6} ${k.y - 1} ${k.x + way * far} ${k.y + 9}`,
+            from: k.id,
+            to: to.id,
+            loose: true,
+          });
         }
         continue;
       }
       const slack = slackOf(delay(a.id, b.id));
       if (a.row === b.row) out.push({ key, d: `M${a.x} ${a.y}Q${(a.x + b.x) / 2} ${a.y + slack * 2} ${b.x} ${b.y}`, from: a.id, to: b.id });
-      else out.push({ key, d: `M${a.x} ${a.y}C${right} ${a.y + slack} ${right} ${a.y} ${right} ${a.y + 26}L${right} ${b.y - 26}C${right} ${b.y} ${right} ${b.y + slack} ${b.x} ${b.y}`, from: a.id, to: b.id });
+      else
+        out.push({
+          key,
+          d: `M${a.x} ${a.y}C${right} ${a.y + slack} ${right} ${a.y} ${right} ${a.y + 26}L${right} ${b.y - 26}C${right} ${b.y} ${right} ${b.y + slack} ${b.x} ${b.y}`,
+          from: a.id,
+          to: b.id,
+        });
     }
     return ends.length ? out : [];
   }, [order, right, delay]);
@@ -80,7 +105,17 @@ export function Rope({ knots, right, delay, heard }: { knots: readonly Knot[]; r
         <g key={p.key} className={p.loose ? 'loose' : undefined}>
           <path style={{ d: `path("${p.d}")` } as CSSProperties} stroke="var(--gold-under)" strokeWidth={GOLD * 1.7} />
           <path style={{ d: `path("${p.d}")` } as CSSProperties} stroke={PlayColors.gold} strokeWidth={GOLD} />
-          {p.loose ? null : <path className="light" data-from={p.from} data-to={p.to} style={{ d: `path("${p.d}")` } as CSSProperties} stroke={PlayColors.cardPaper} strokeWidth={GOLD * 0.8} opacity={0} />}
+          {p.loose ? null : (
+            <path
+              className="light"
+              data-from={p.from}
+              data-to={p.to}
+              style={{ d: `path("${p.d}")` } as CSSProperties}
+              stroke={PlayColors.cardPaper}
+              strokeWidth={GOLD * 0.8}
+              opacity={0}
+            />
+          )}
         </g>
       ))}
       {knots.map((k) => {

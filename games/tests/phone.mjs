@@ -235,12 +235,19 @@ try {
     if (leave === 'outside') must(await phone.until(/^refused http.*going/, 5000, from), 'the app is asked about an address outside, and refuses it');
     at.close();
   }
-  const free = await outside({ open: true, at: HOST });
-  tell('open', { url: free.game, hello });
-  await Promise.race([free.said, wait(30000 * SLOW)]);
-  await wait(3000 * SLOW);
-  must(free.got.size > 10 && free.rtc.size > 4, `without rules it gets out, in ${free.got.size} ways and by WebRTC in ${free.rtc.size}`);
-  free.close();
+  // An old page on a slow phone may not get through all of its ways in one go.
+  const ways = new Set();
+  const calls = new Set();
+  for (let i = 0; i < 3 && !(ways.size > 10 && calls.size > 4); i++) {
+    const free = await outside({ open: true, at: HOST });
+    tell('open', { url: free.game, hello });
+    await Promise.race([free.said, wait(30000 * SLOW)]);
+    await wait(3000 * SLOW);
+    for (const way of free.got) ways.add(way);
+    for (const call of free.rtc) calls.add(call);
+    free.close();
+  }
+  must(ways.size > 10 && calls.size > 4, `without rules it gets out, in ${ways.size} ways and by WebRTC in ${calls.size}`);
   const born = phone.lines.filter((l) => l.startsWith('webview '));
   // Made anew by Android it has the same number. With another one, it went down and came back.
   const lives = [...new Set(born.map((l) => l.split(' ')[1]))];

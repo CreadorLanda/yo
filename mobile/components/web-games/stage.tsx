@@ -16,18 +16,22 @@ import { TableButton } from '@/components/play/bits';
 import { Floating, useTable } from '@/components/play/table-theme';
 import { AboutGame } from '@/components/web-games/about-sheet';
 import { BrokenThread } from '@/components/web-games/broken-thread';
+import { BoardSheet } from '@/components/web-games/board-sheet';
 import { cardSpot } from '@/components/web-games/card';
 import { useCover } from '@/components/web-games/cover';
 import { WebGameFrame } from '@/components/web-games/frame';
 import { SendSheet } from '@/components/web-games/send-sheet';
+import { TablePill } from '@/components/web-games/table-pill';
 import { Thread } from '@/components/web-games/thread';
 import { useGameLine, type Trouble } from '@/components/web-games/use-game-line';
+import { useStageTable, type Enter, type StageTable } from '@/components/web-games/use-table';
 import { Text } from '@/components/ui/text';
 import { PlayColors, Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import { useIncomingCall } from '@/data/incoming-call';
 import { COVER_CUT, COVER_SHAPE, type Line, type WebGame, type WebPlay } from '@/data/web-games/model';
 import type { Probe } from '@/data/web-games/probe';
 import type { Opened } from '@/data/web-games/store';
+import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import { t } from '@/i18n';
 
@@ -48,14 +52,18 @@ const PATIENCE_MS = 500;
  * The strip is never the game's: whatever a game draws, what is open and how
  * to leave it are said by the app.
  */
-export function WebGameStage({ game, opened, door, at, chat, onSend, onRenew, onClosed, mark, fresh, onProbe, onPainted, onTrouble, onTell }: {
+export function WebGameStage({ game, opened, door, at, chat, enter, onVersion, onSend, onRenew, onClosed, mark, fresh, onProbe, onPainted, onTrouble, onTell }: {
   game: WebGame;
   opened?: Opened;
   /** Where on the page behind it came from, and what it can go back into. */
   door?: string;
   at: readonly string[];
-  /** The chat it was opened in, by name. */
-  chat?: string;
+  /** The chat it was opened in. */
+  chat?: { id: string; title: string; avatar?: string; group: boolean };
+  /** The table it is opened to. */
+  enter?: Enter;
+  /** A table goes on with the version that it began with, and this is it. Left out, the game is alone: nobody else has this version. */
+  onVersion?: (game: WebGame) => void;
   /** Sends a play to that chat, and answers with the message it is in. */
   onSend?: (play: WebPlay) => string;
   /** Asks the server where the game is now. */
@@ -80,16 +88,29 @@ export function WebGameStage({ game, opened, door, at, chat, onSend, onRenew, on
   const [said, setSaid] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [about, setAbout] = useState(false);
+  const [board, setBoard] = useState(false);
   const active = useActive();
   const focused = useIsFocused();
   const ringing = useIncomingCall() !== null;
   const strip = safe.top + STRIP;
+  const post = (play: WebPlay): boolean => {
+    const row = onSend?.(play);
+    if (!row) return false;
+    setSent({ spot: cardSpot(row), line: play.line });
+    setSaid(true);
+    return true;
+  };
+  const side = useStageTable({ game, chat, send: onSend && post, enter, onVersion: onVersion ?? NOBODY_ELSE });
   const line = useGameLine({
     game,
     opened,
     insets: [strip, safe.right, safe.bottom, safe.left],
-    stopped: !active || !focused || ringing || leaving || about,
+    // With others at the table it goes on behind a sheet: they would wait.
+    stopped: !active || !focused || ringing || leaving || (!side.table && (about || board || side.covered)),
+    chatId: chat?.id,
     canSend: !!onSend,
+    others: onVersion && side.others,
+    onExit: () => close(),
     renew: onRenew,
     fresh,
     probed: !!mark,
@@ -180,7 +201,7 @@ export function WebGameStage({ game, opened, door, at, chat, onSend, onRenew, on
             {line.trouble ? <Broken line={path} w={wide} h={tall} /> : <Thread line={path} w={wide} h={tall} runs={waited} />}
           </Animated.View>
           <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, over]}>
-            <Strip name={game.name} mark={mark} sent={said} height={strip} side={Math.max(safe.left, safe.right)} stage={stage} onClose={close} onLeave={() => setLeaving(true)} onAbout={() => setAbout(true)} />
+            <Strip name={game.name} mark={mark} sent={said} side={side} height={strip} edge={Math.max(safe.left, safe.right)} stage={stage} onClose={close} onLeave={() => setLeaving(true)} onAbout={() => setAbout(true)} />
             {line.trouble ? (
               <TroubleCard name={game.name} by={game.by} trouble={line.trouble} alone={!chat} bottom={safe.bottom} onAgain={line.again} onClose={close} onTell={onTell} />
             ) : null}
@@ -190,21 +211,23 @@ export function WebGameStage({ game, opened, door, at, chat, onSend, onRenew, on
       <SendSheet
         game={game}
         play={line.asked}
-        to={chat}
+        to={chat?.title}
         onSend={(play) => {
-          const row = onSend?.(play);
-          line.answer(!!row);
-          if (!row) return;
-          setSent({ spot: cardSpot(row), line: play.line });
-          setSaid(true);
+          const went = post(play);
+          line.answer(went);
+          if (!went) return;
           void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
         }}
         onClose={() => line.answer(false)}
       />
-      <AboutGame game={game} from={opened?.from} visible={about} onClose={() => setAbout(false)} />
+      <AboutGame game={game} from={opened?.from} visible={about} onClose={() => setAbout(false)} onBoard={() => setBoard(true)} />
+      <BoardSheet game={game} chatId={chat?.id} visible={board} onClose={() => setBoard(false)} />
+      {side.sheets}
     </View>
   );
 }
+
+const NOBODY_ELSE = () => {};
 
 /** The thread of the cover gives, on a cover that has lost its light. */
 function Broken(props: { line: Line; w: number; h: number }) {
@@ -216,13 +239,15 @@ function Broken(props: { line: Line; w: number; h: number }) {
   );
 }
 
-function Strip({ name, mark, sent, height, side, stage, onClose, onLeave, onAbout }: {
+function Strip({ name, mark, sent, side, height, edge, stage, onClose, onLeave, onAbout }: {
   name: string;
   mark?: 'test' | 'work';
   /** Something was just sent, and the strip says so. */
   sent: boolean;
+  /** Who is at the table, and what there is to say of them. */
+  side: StageTable;
   height: number;
-  side: number;
+  edge: number;
   stage: Stage;
   onClose: () => void;
   /** It was thrown away with the finger. */
@@ -230,6 +255,8 @@ function Strip({ name, mark, sent, height, side, stage, onClose, onLeave, onAbou
   onAbout: () => void;
 }) {
   const { aim, drag, release } = stage;
+  const still = useReduceMotion();
+  const says = side.words ?? (sent ? { key: 'sent', text: t('webgames.sent'), icon: 'checkmark' as const } : { key: 'name', text: name, icon: 'chevron-down' as const });
   const pull = Gesture.Pan()
     .activeOffsetY(10)
     .failOffsetY(-14)
@@ -246,16 +273,29 @@ function Strip({ name, mark, sent, height, side, stage, onClose, onLeave, onAbou
     });
   return (
     <GestureDetector gesture={pull}>
-      <View style={[styles.strip, { height, paddingHorizontal: Spacing.md + side }]}>
+      <View style={[styles.strip, { height, paddingHorizontal: Spacing.md + edge }]}>
         <View style={styles.names}>
           <Pressable onPress={onClose} hitSlop={6} style={({ pressed }) => [styles.pill, styles.out, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={t('webgames.close', { name })}>
-            <Animated.View key={sent ? 'sent' : 'name'} entering={FadeInUp.duration(200)} exiting={FadeOut.duration(80)} style={styles.says} accessibilityLiveRegion="polite">
-              <Ionicons name={sent ? 'checkmark' : 'chevron-down'} size={20} color={PlayColors.onScrim} />
-              <Text style={[Typography.label, styles.name]} numberOfLines={1} maxFontSizeMultiplier={1.4}>{sent ? t('webgames.sent') : name}</Text>
+            <Animated.View key={says.key} entering={FadeInUp.duration(200)} exiting={FadeOut.duration(80)} style={styles.says} accessibilityLiveRegion="polite">
+              <Ionicons name={says.icon} size={20} color={PlayColors.onScrim} />
+              <Text style={[Typography.label, styles.name]} numberOfLines={1} maxFontSizeMultiplier={1.4}>{says.text}</Text>
             </Animated.View>
           </Pressable>
           {mark ? <TestMark over work={mark === 'work'} /> : null}
         </View>
+        {side.mic ? (
+          <Pressable
+            onPress={side.mic.toggle}
+            hitSlop={4}
+            style={({ pressed }) => [styles.pill, styles.mic, side.mic?.on && styles.talks, pressed && styles.pressed]}
+            accessibilityRole="switch"
+            aria-checked={side.mic.on}
+            accessibilityLabel={t(side.mic.on ? 'play.mic_on' : 'play.mic_off')}
+          >
+            <Ionicons name={side.mic.on ? 'mic' : 'mic-off'} size={18} color={side.mic.on ? PlayColors.goldInk : PlayColors.onScrim} />
+          </Pressable>
+        ) : null}
+        {side.table ? <TablePill people={side.people} speaking={side.speaking} still={still} onPress={side.openPeople} /> : null}
         <Pressable onPress={onAbout} hitSlop={6} style={({ pressed }) => [styles.pill, styles.more, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={t('webgames.about', { name })}>
           <Ionicons name="ellipsis-horizontal" size={20} color={PlayColors.onScrim} />
         </Pressable>
@@ -334,8 +374,10 @@ const styles = StyleSheet.create({
   out: { paddingLeft: Spacing.sm, paddingRight: Spacing.lg, flexShrink: 1 },
   says: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
   more: { width: Sizes.hitTarget },
+  mic: { width: 38 },
+  talks: { backgroundColor: PlayColors.gold },
   // The name gives way before the mark does.
-  names: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, flexShrink: 1 },
+  names: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, flexGrow: 1, flexShrink: 1 },
   name: { color: PlayColors.onScrim, flexShrink: 1 },
   pressed: { opacity: 0.7 },
   trouble: { position: 'absolute', left: Spacing.md, right: Spacing.md, alignItems: 'center' },

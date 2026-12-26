@@ -81,7 +81,9 @@ export class Api {
       try {
         return await this.once(method, path, how);
       } catch (e) {
-        const again = e instanceof Unreached || (e instanceof Refused && (e.status === 502 || e.status === 504 || (e.status === 503 && e.word !== 'creations_off')));
+        const again =
+          e instanceof Unreached ||
+          (e instanceof Refused && (e.status === 502 || e.status === 504 || (e.status === 503 && e.word !== 'creations_off')));
         if (!again || n >= tries || how.signal?.aborted) throw e;
         await wait(400 * 3 ** (n - 1), how.signal);
       }
@@ -96,7 +98,11 @@ export class Api {
 
   /** The bytes of something that only its creator may fetch, up to `most`. */
   async bytes(path: string, most: number): Promise<{ type: string; data: Uint8Array }> {
-    const answer = await this.fetcher(`${this.base}/api${path}`, { headers: this.headers({ Accept: '*/*' }), redirect: 'error', signal: AbortSignal.timeout(PATIENCE) }).catch((e: Error) => {
+    const answer = await this.fetcher(`${this.base}/api${path}`, {
+      headers: this.headers({ Accept: '*/*' }),
+      redirect: 'error',
+      signal: AbortSignal.timeout(PATIENCE),
+    }).catch((e: Error) => {
       throw new Unreached(e.message);
     });
     if (!answer.ok) throw new Refused(answer.status, '', {}, null);
@@ -109,13 +115,23 @@ export class Api {
    * What the server says as it happens (server-sent events), from after the last
    * one that was heard. It comes back by itself until `signal`.
    */
-  async listen(path: string, hear: (event: string, data: unknown) => void, signal: AbortSignal, state: (on: boolean) => void = () => {}): Promise<void> {
+  async listen(
+    path: string,
+    hear: (event: string, data: unknown) => void,
+    signal: AbortSignal,
+    state: (on: boolean) => void = () => {},
+  ): Promise<void> {
     let last = '';
     for (let n = 0; !signal.aborted; n++) {
       try {
-        const answer = await this.fetcher(`${this.base}/api${path}`, { headers: this.headers({ Accept: 'text/event-stream', ...(last ? { 'Last-Event-ID': last } : {}) }), redirect: 'error', signal });
+        const answer = await this.fetcher(`${this.base}/api${path}`, {
+          headers: this.headers({ Accept: 'text/event-stream', ...(last ? { 'Last-Event-ID': last } : {}) }),
+          redirect: 'error',
+          signal,
+        });
         if (!answer.ok || !answer.body) {
-          if (answer.status === 401 || answer.status === 403 || answer.status === 404 || answer.status === 410) throw new Refused(answer.status, '', {}, null);
+          if (answer.status === 401 || answer.status === 403 || answer.status === 404 || answer.status === 410)
+            throw new Refused(answer.status, '', {}, null);
           throw new Unreached(String(answer.status));
         }
         state(true);
@@ -125,7 +141,13 @@ export class Api {
         for await (const part of answer.body as unknown as AsyncIterable<Uint8Array>) {
           rest += words.decode(part, { stream: true });
           for (let cut = rest.indexOf('\n\n'); cut >= 0; cut = rest.indexOf('\n\n')) {
-            const fields = new Map(rest.slice(0, cut).split('\n').filter((l) => /^\w+:/.test(l)).map((l) => [l.slice(0, l.indexOf(':')), l.slice(l.indexOf(':') + 1).trim()]));
+            const fields = new Map(
+              rest
+                .slice(0, cut)
+                .split('\n')
+                .filter((l) => /^\w+:/.test(l))
+                .map((l) => [l.slice(0, l.indexOf(':')), l.slice(l.indexOf(':') + 1).trim()]),
+            );
             rest = rest.slice(cut + 2);
             last = fields.get('id') ?? last;
             const event = fields.get('event');
@@ -158,7 +180,11 @@ export function failOf(e: unknown, api: string, w: Words): Fail {
   if (!(e instanceof Refused)) throw e;
   if (e.status === 401) return new Fail('account', w.api.notIn, { next: 'zwo login', code: EXIT.account });
   const known = (w.api.words as Record<string, { what: string; why?: string } | undefined>)[e.word];
-  if (known) return new Fail(e.word, known.what, { why: known.why, code: e.word === 'not_creator' || e.word === 'creator_closed' ? EXIT.account : EXIT.server });
+  if (known)
+    return new Fail(e.word, known.what, {
+      why: known.why,
+      code: e.word === 'not_creator' || e.word === 'creator_closed' ? EXIT.account : EXIT.server,
+    });
   if (e.status === 429) return new Fail('rate_limited', w.api.words.rate_limited.what, { why: w.api.words.rate_limited.why, ...server });
   return new Fail(e.word || 'server', w.api.broke(e.status), { why: w.api.brokeWhy, ...server });
 }

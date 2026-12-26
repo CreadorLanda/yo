@@ -35,6 +35,7 @@ import { resetMyGifs } from './gif/my-gifs';
 import { resetGifProvider } from './gif/provider';
 import { resetCreations } from './creations/life';
 import { resetMods } from './mods/crew';
+import { resetWebTable } from './web-games/at-table';
 import { resetWebGames } from './web-games/store';
 import { resetWinkPlayed } from './wink-prefs';
 
@@ -67,6 +68,7 @@ export async function resetAllStores(): Promise<void> {
     ['lives', resetLives],
     ['game table media', leaveMedia],
     ['game tables', resetPlay],
+    ['web game table', resetWebTable],
     ['web games', resetWebGames],
     ['mods', resetMods],
     ['creations', resetCreations],

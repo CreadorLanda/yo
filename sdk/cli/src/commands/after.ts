@@ -26,7 +26,9 @@ export async function errors(run: Run): Promise<number> {
   const { api, base } = connect(run);
   const id = creationOf(run, args[0]);
   const project = rootOf(cwd) ? openProject(undefined, cwd, w) : null;
-  const [raw, mine] = await speaking(run, base, () => Promise.all([api.get(`/creators/creations/${encodeURIComponent(id)}/errors`), mineOf(api, id)]));
+  const [raw, mine] = await speaking(run, base, () =>
+    Promise.all([api.get(`/creators/creations/${encodeURIComponent(id)}/errors`), mineOf(api, id)]),
+  );
   const kept = new Map<string, Maps | null>();
   const items = listOf(raw, 'errors').map((e) => {
     const build = String(e.build ?? '');
@@ -37,7 +39,16 @@ export async function errors(run: Run): Promise<number> {
     const stack = String(e.stack ?? '');
     const steps: Step[] = maps ? maps.steps(stack) : readStack(stack).map((s) => ({ ...s, at: s.at.replace(/^.*\/[gm]\/[^/]+\/[^/]+\//, '') }));
     const devices = Array.isArray(e.devices) ? e.devices.map(String) : e.device ? [String(e.device)] : [];
-    return { message: String(e.message ?? ''), count: Number(e.count) || 1, release, devices, firstAt: String(e.first_at ?? ''), lastAt: String(e.last_at ?? ''), steps, stack };
+    return {
+      message: String(e.message ?? ''),
+      count: Number(e.count) || 1,
+      release,
+      devices,
+      firstAt: String(e.first_at ?? ''),
+      lastAt: String(e.last_at ?? ''),
+      steps,
+      stack,
+    };
   });
   out.answer({ ok: true, items });
   if (!items.length) {
@@ -72,7 +83,13 @@ export async function feedback(run: Run): Promise<number> {
     const by = objectOf(c.by);
     return {
       ...{ id: String(c.id ?? ''), username: String(by.username ?? c.username ?? ''), name: String(by.name ?? c.name ?? '') },
-      ...{ text: String(c.text ?? ''), release: String(c.release ?? ''), device: String(c.device ?? ''), at: String(c.created_at ?? c.at ?? ''), picture: !!c.picture },
+      ...{
+        text: String(c.text ?? ''),
+        release: String(c.release ?? ''),
+        device: String(c.device ?? ''),
+        at: String(c.created_at ?? c.at ?? ''),
+        picture: !!c.picture,
+      },
     };
   });
   out.answer({ ok: true, items });
@@ -82,7 +99,9 @@ export async function feedback(run: Run): Promise<number> {
   }
   out.say();
   for (const c of items) {
-    out.say(`  ${ink.bold(c.name || `@${c.username}`)}  ${ink.soft([c.release, c.device, agoOf(c.at, w, lang), c.picture ? w.after.picture : ''].filter(Boolean).join(', '))}`);
+    out.say(
+      `  ${ink.bold(c.name || `@${c.username}`)}  ${ink.soft([c.release, c.device, agoOf(c.at, w, lang), c.picture ? w.after.picture : ''].filter(Boolean).join(', '))}`,
+    );
     out.say(`  ${wrap(c.text, out.width - 4, '  ')}\n`);
   }
   const withPicture = items.filter((c) => c.picture && /^[\w-]{1,64}$/.test(c.id));
@@ -108,7 +127,8 @@ export async function feedback(run: Run): Promise<number> {
   // One page with all of them, and beside each what was said.
   const page = path.join(folder, 'index.html');
   const plain = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-  const one = ({ file, c }: (typeof files)[number]) => `<figure><img src="${path.basename(file)}" alt=""><figcaption><b>${plain(c.name || c.username)}</b><p>${plain(c.text)}</p><small>${plain([c.release, c.device].filter(Boolean).join(', '))}</small></figcaption></figure>`;
+  const one = ({ file, c }: (typeof files)[number]) =>
+    `<figure><img src="${path.basename(file)}" alt=""><figcaption><b>${plain(c.name || c.username)}</b><p>${plain(c.text)}</p><small>${plain([c.release, c.device].filter(Boolean).join(', '))}</small></figcaption></figure>`;
   writeFileSync(
     page,
     `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${plain(id)}</title><style>:root{color-scheme:light dark}body{margin:32px;font:15px/22px system-ui;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:32px}figure{margin:0}img{width:100%;border-radius:14px}figcaption{padding-top:10px}p{margin:2px 0}small{opacity:.65}</style>${files.map(one).join('')}`,
@@ -150,7 +170,15 @@ export async function stats(run: Run): Promise<number> {
   const tried = versions.filter((v) => v.opened);
   if (tried.length) {
     out.say();
-    const rows = tried.slice(0, 10).map((v) => [v.release, w.status.testers(v.testers), `${w.testers.opened(v.opened, longOf(v.seconds))}`, v.fps === null ? '' : w.testers.fps(v.fps), v.errors ? ink.red(w.after.errorsOf(v.errors)) : '']);
+    const rows = tried
+      .slice(0, 10)
+      .map((v) => [
+        v.release,
+        w.status.testers(v.testers),
+        `${w.testers.opened(v.opened, longOf(v.seconds))}`,
+        v.fps === null ? '' : w.testers.fps(v.fps),
+        v.errors ? ink.red(w.after.errorsOf(v.errors)) : '',
+      ]);
     for (const line of columns(rows)) out.say(`  ${line}`);
   }
   out.say();

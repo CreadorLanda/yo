@@ -22,7 +22,16 @@ export type Version = {
   /** Its files are still there, so that it can be published again. */
   kept: boolean;
 };
-export type Mine = { id: string; kind: Kind; name: string; listed: boolean; off: boolean; offReason: string; versions: Version[]; counts: { users: number; testers: number; invited: number; errors: number; feedback: number } };
+export type Mine = {
+  id: string;
+  kind: Kind;
+  name: string;
+  listed: boolean;
+  off: boolean;
+  offReason: string;
+  versions: Version[];
+  counts: { users: number; testers: number; invited: number; errors: number; feedback: number };
+};
 
 type Raw = Record<string, unknown>;
 export const objectOf = (v: unknown): Raw => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Raw) : {});
@@ -43,7 +52,15 @@ export function readVersion(raw: unknown): Version | null {
   const release = text(v.release, 32);
   if (!build || !release) return null;
   return {
-    ...{ build, release, hash: text(v.hash, 64), size: count(v.size), permissions: words(v.permissions), network: words(v.network), ageRating: text(v.age_rating, 8) },
+    ...{
+      build,
+      release,
+      hash: text(v.hash, 64),
+      size: count(v.size),
+      permissions: words(v.permissions),
+      network: words(v.network),
+      ageRating: text(v.age_rating, 8),
+    },
     channel: v.channel === 'beta' || v.channel === 'dev' ? v.channel : 'public',
     state: STATES.includes(v.state as State) ? (v.state as State) : 'checking',
     ...{ notes: text(v.notes), reason: text(v.reason) },
@@ -59,7 +76,13 @@ export function readMine(raw: unknown): Mine | null {
   return {
     ...{ id, kind: m.kind as Kind, name: text(m.name, 80) || id, listed: m.listed !== false, off: m.off === true, offReason: text(m.off_reason) },
     versions: (Array.isArray(m.versions) ? m.versions : []).slice(0, 100).flatMap((v) => readVersion(v) ?? []),
-    counts: { users: count(c.users ?? m.users), testers: count(c.testers), invited: count(c.invited), errors: count(c.errors), feedback: count(c.feedback) },
+    counts: {
+      users: count(c.users ?? m.users),
+      testers: count(c.testers),
+      invited: count(c.invited),
+      errors: count(c.errors),
+      feedback: count(c.feedback),
+    },
   };
 }
 export const readFindings = (raw: unknown): Finding[] =>
@@ -85,4 +108,5 @@ export const after = (release: string): string => {
 /** What people have now: the one in the gallery. */
 export const publicOf = (m: Mine | null): Version | undefined => m?.versions.find((v) => v.state === 'public');
 /** The highest that was ever in the gallery. The next one has to pass it. */
-export const highestOf = (m: Mine | null): Version | undefined => m?.versions.filter((v) => v.publishedAt).sort((a, b) => byRelease(b.release, a.release))[0];
+export const highestOf = (m: Mine | null): Version | undefined =>
+  m?.versions.filter((v) => v.publishedAt).sort((a, b) => byRelease(b.release, a.release))[0];

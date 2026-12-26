@@ -7,7 +7,8 @@ import { configFolder } from './places.ts';
 /** Where creations are sent, unless ZWO_API or --api says another place. */
 const HOME_API = 'https://api.zwosocial.com';
 
-export type Account = { token: string; handle: string; name: string };
+/** `team`: they are of the team of Zwo, whose ids nobody else may use. */
+export type Account = { token: string; handle: string; name: string; team?: boolean };
 type Kept = { servers?: Record<string, Account> };
 
 const fileOf = () => path.join(configFolder(), 'account.json');
@@ -37,7 +38,8 @@ export function apiOf(flag: unknown, w: Words, env: NodeJS.ProcessEnv = process.
   const url = URL.canParse(said) ? new URL(said) : null;
   const near = url && /^(localhost|127\.0\.0\.1|\[::1\]|.*\.localhost)$/.test(url.hostname);
   // A token that goes over an open line is a token that somebody else has.
-  if (!url || !(url.protocol === 'https:' || (url.protocol === 'http:' && near))) throw new Fail('api', w.api.address(said), { why: w.api.addressWhy, code: EXIT.misuse });
+  if (!url || !(url.protocol === 'https:' || (url.protocol === 'http:' && near)))
+    throw new Fail('api', w.api.address(said), { why: w.api.addressWhy, code: EXIT.misuse });
   return `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
 }
 

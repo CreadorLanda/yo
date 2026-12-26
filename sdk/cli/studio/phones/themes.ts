@@ -23,3 +23,5 @@ export function lookOf(theme: ThemeId, dark: boolean): Look {
   return look;
 }
 export const flows = (look: Look): boolean => isLiquidLayout(look.layout);
+/** How much of its two colours is seen over the ground of a theme that flows, by night and by day (mobile/components/ui/liquid-backdrop.tsx). */
+export const FLOWS = { dark: 0.62, light: 0.5 };

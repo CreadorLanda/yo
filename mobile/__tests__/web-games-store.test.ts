@@ -124,10 +124,11 @@ test('what a game keeps is written once it stops, not at each word', async () =>
   for (let i = 0; i < 50; i++) box.put('best', i);
   expect(written).toBe(0);
   box.save();
-  expect(written).toBe(1);
+  // The box, and how new it is.
+  expect(written).toBe(2);
   // With nothing new there is nothing to write.
   box.save();
-  expect(written).toBe(1);
+  expect(written).toBe(2);
   disk.set = set;
   // The account that opened the box is the one it is written for, whoever is signed in by then.
   box.put('best', 99);

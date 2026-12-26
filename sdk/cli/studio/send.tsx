@@ -10,7 +10,14 @@ import { ui } from './ui.ts';
 import { Going, lang, Link, Progress, SignIn, stopAsking, useEscape, whyOf } from './ways.tsx';
 import { useWords } from './words/index.ts';
 
-type About = { release: string; next: string | null; was: { release: string; permissions: string[]; network: string[] } | null; why: string; testers: number; size: number };
+type About = {
+  release: string;
+  next: string | null;
+  was: { release: string; permissions: string[]; network: string[] } | null;
+  why: string;
+  testers: number;
+  size: number;
+};
 type Sent = { release: string; state: string; way: WayStep[] };
 type To = 'beta' | 'public';
 const RELEASE = /^\d{1,4}(\.\d{1,4}){2}$/;
@@ -59,15 +66,7 @@ function Sheet() {
   useEscape(out);
   return (
     <div className="veil sheet-veil" onPointerDown={(e) => e.target === e.currentTarget && out?.()}>
-      <div
-        ref={box}
-        className="card send"
-        role="dialog"
-        aria-modal
-        aria-label={w.send}
-        tabIndex={-1}
-        onKeyDown={(e) => e.stopPropagation()}
-      >
+      <div ref={box} className="card send" role="dialog" aria-modal aria-label={w.send} tabIndex={-1} onKeyDown={(e) => e.stopPropagation()}>
         {sent ? (
           <Done sent={sent} onClose={close} />
         ) : login ? (
@@ -111,7 +110,11 @@ function Made({ size }: { size?: number }) {
   const about = (manifest?.about as { pt?: string; en?: string } | undefined)?.[l];
   return (
     <header className="send-made">
-      {typeof manifest?.icon === 'string' ? <img src={files + manifest.icon} alt="" onError={(e) => (e.currentTarget.style.visibility = 'hidden')} /> : <i />}
+      {typeof manifest?.icon === 'string' ? (
+        <img src={files + manifest.icon} alt="" onError={(e) => (e.currentTarget.style.visibility = 'hidden')} />
+      ) : (
+        <i />
+      )}
       <div>
         <h2>{nameOf(manifest, project.name)}</h2>
         <p>
@@ -123,7 +126,17 @@ function Made({ size }: { size?: number }) {
   );
 }
 
-function Before({ about, broke, onSend, onClose }: { about: About; broke: { what: string; why?: string } | null; onSend: (to: To, release: string, notes: string) => void; onClose: () => void }) {
+function Before({
+  about,
+  broke,
+  onSend,
+  onClose,
+}: {
+  about: About;
+  broke: { what: string; why?: string } | null;
+  onSend: (to: To, release: string, notes: string) => void;
+  onClose: () => void;
+}) {
   const w = useWords();
   const l = use(ui, (u) => u.lang);
   const { findings, formats, manifest } = use(host, (h) => h);
@@ -174,9 +187,25 @@ function Before({ about, broke, onSend, onClose }: { about: About; broke: { what
         <li className={fine ? 'done' : 'broken'}>
           <h3>
             <label htmlFor="release">{w.ways.release}</label>
-            <input id="release" className="release" value={release} spellCheck={false} inputMode="decimal" aria-invalid={!fine} onChange={(e) => setRelease(e.target.value.trim())} />
+            <input
+              id="release"
+              className="release"
+              value={release}
+              spellCheck={false}
+              inputMode="decimal"
+              aria-invalid={!fine}
+              onChange={(e) => setRelease(e.target.value.trim())}
+            />
           </h3>
-          <p>{fine ? (about.next ? w.ways.raised(about.release) : about.was ? w.ways.after(about.was.release) : w.ways.firstRelease) : w.ways.notRelease}</p>
+          <p>
+            {fine
+              ? about.next
+                ? w.ways.raised(about.release)
+                : about.was
+                  ? w.ways.after(about.was.release)
+                  : w.ways.firstRelease
+              : w.ways.notRelease}
+          </p>
         </li>
         <li className="now">
           <h3 id="to">{w.ways.to}</h3>
@@ -188,7 +217,15 @@ function Before({ about, broke, onSend, onClose }: { about: About; broke: { what
               </button>
             ))}
           </div>
-          <textarea className="notes" rows={2} maxLength={1000} value={notes} placeholder={to === 'beta' ? w.ways.notesBeta : w.ways.notesPublic} aria-label={to === 'beta' ? w.ways.notesBeta : w.ways.notesPublic} onChange={(e) => setNotes(e.target.value)} />
+          <textarea
+            className="notes"
+            rows={2}
+            maxLength={1000}
+            value={notes}
+            placeholder={to === 'beta' ? w.ways.notesBeta : w.ways.notesPublic}
+            aria-label={to === 'beta' ? w.ways.notesBeta : w.ways.notesPublic}
+            onChange={(e) => setNotes(e.target.value)}
+          />
         </li>
       </ol>
       {broke ? (

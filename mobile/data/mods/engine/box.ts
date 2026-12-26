@@ -45,6 +45,9 @@ type Doors = {
 /** As in box.c. */
 const MEMORY_MOST = 28 << 20;
 const CALLS_MOST = 384 << 10;
+/** As in engine.cpp: how long an error may be, and one picture, in bytes. */
+const FAILED_MOST = 4096;
+const DRAWN_MOST = 4 << 17;
 
 /** Milliseconds: `now` only goes forward, and `date` is the one of the calendar. */
 export type Clock = { now: () => number; date: () => number };
@@ -56,12 +59,22 @@ export function openBox(engine: WebAssembly.Module, ears: BoxEars, clock: Clock 
   let doors!: Doors;
   let drawn: ArrayBuffer | null = null;
   const text = (at: number, length: number) => words.decode(new Uint8Array(doors.memory.buffer, at, length));
+  /** An error of whoever listens goes through the engine and out on the other side: it is not the engine that broke. */
+  let theirs: { error: unknown } | null = null;
+  const told = (tell: () => void): void => {
+    try {
+      tell();
+    } catch (error) {
+      theirs = { error };
+      throw error;
+    }
+  };
   const { exports } = new WebAssembly.Instance(engine, {
     app: {
-      say: (at: number, n: number) => ears.say(text(at, n)),
-      failed: (at: number, n: number) => ears.failed(text(at, n)),
+      say: (at: number, n: number) => told(() => ears.say(text(at, n))),
+      failed: (at: number, n: number) => told(() => ears.failed(text(at, Math.min(n, FAILED_MOST)))),
       drawn: (at: number, n: number) => {
-        drawn = doors.memory.buffer.slice(at, at + n) as ArrayBuffer;
+        drawn = n > DRAWN_MOST ? null : (doors.memory.buffer.slice(at, at + n) as ArrayBuffer);
       },
       later: ears.later,
       now: clock.now,
@@ -88,6 +101,11 @@ export function openBox(engine: WebAssembly.Module, ears: BoxEars, clock: Clock 
     try {
       return what() ? THREW : FINE;
     } catch (e) {
+      if (theirs) {
+        const { error } = theirs;
+        theirs = null;
+        throw error;
+      }
       return e instanceof RangeError ? TOO_DEEP : BROKE;
     }
   };

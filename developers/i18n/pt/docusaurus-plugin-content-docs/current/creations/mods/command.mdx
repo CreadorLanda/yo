@@ -1,0 +1,115 @@
+---
+description: 'As portas de entrada: um comando, um botão no "+", uma ação numa mensagem, uma palavra que dispara um efeito, e as palavras antes de serem enviadas.'
+title: Um comando, um botão, uma ação
+---
+
+# As portas de entrada
+
+Um mod não faz nada enquanto ninguém lhe tocar. É nisto que se pode tocar:
+
+| Alguém | Tu escreves | Permissão |
+|---|---|---|
+| escreve `/sorteio` | `chat.commands.register` | nenhuma |
+| abre o "+" e toca no teu mosaico | `chat.composer.addButton` | nenhuma |
+| prende uma mensagem e escolhe a tua ação no menu | `chat.actions.add` | `message.selected` |
+| escreve uma palavra tua, ou lê uma | `chat.words.on` | `chat.effects` |
+| envia seja o que for | `chat.composer.transform` | `message.compose` |
+
+Cada uma recebe a conversa onde aconteceu. Usa essa, e não a `chat` que importas: quando responderes, pode já estar outra aberta.
+
+## Um comando
+
+```tsx title="src/main.tsx" project="draw"
+import { chat, type Chat, type Person } from '@zwosocial/mod/chat';
+import { t, toast } from '@zwosocial/mod/ui';
+
+/** Alguém da conversa, à sorte, e nunca quem ficou de fora. */
+async function sorteia(aqui: Chat, para: string, fora?: Person) {
+  const podem = aqui.members.filter((m) => m.id !== fora?.id);
+  if (aqui.members.length < 2 || !podem.length) return toast(t({ pt: 'Não há mais ninguém para escolher', en: 'There is nobody else to pick' }), 'error');
+  const quem = podem[Math.floor(Math.random() * podem.length)];
+  await aqui.send(`${para || t({ pt: 'Calhou a', en: 'It is' })}: ${quem.name}`);
+}
+
+// /sorteio quem lava a louça
+chat.commands.register(
+  'sorteio',
+  {
+    about: { pt: 'Escolhe alguém da conversa', en: 'Picks somebody of the chat' },
+    options: [{ name: 'menos', type: 'person', about: { pt: 'Quem fica de fora', en: 'Who is left out' } }],
+  },
+  ({ chat: aqui, text, options }) => sorteia(aqui, text, options.menos as Person | undefined),
+);
+
+// O mesmo, para quem não conhece o comando.
+chat.composer.addButton({
+  icon: 'shuffle',
+  label: { pt: 'Sortear', en: 'Draw' },
+  onPress: ({ chat: aqui }) => sorteia(aqui, ''),
+});
+```
+
+```json title="public/zwo-mod.json" project="draw"
+"permissions": ["chat.context", "message.send"]
+```
+
+`text` é o que se escreveu a seguir ao nome. Um comando com `options` abre um pequeno formulário, com o que é certo para escolher cada uma: `text`, `number`, `person` (alguém desta conversa) ou `choice` (uma de uma lista tua). O que foi preenchido está em `options`, pelo nome.
+
+O comando em si ninguém o vê. À conversa só chega o que enviares.
+
+`members` tem toda a gente depois de a pessoa dizer que sim a `chat.context`, e só essa pessoa até lá. Por isso um mod vê quem lá está antes de contar com eles.
+
+<Phone name="draw" alt="Ao escrever “/so” na conversa abre-se uma lista por cima do teclado, com “/sorteio” e o que ele faz.">Os teus estão na mesma lista que os dos bots</Phone>
+
+## Um botão no "+"
+
+É o que as pessoas encontram, por isso dá um botão a tudo o que tem um comando. Até 3 em cada mod. Sem `icon`, o mosaico tem o ícone do mod.
+
+## Uma ação numa mensagem
+
+```tsx
+import { chat } from '@zwosocial/mod/chat';
+import { openSheet, Text } from '@zwosocial/mod/ui';
+
+chat.actions.add({
+  icon: 'language',
+  label: { pt: 'Contar palavras', en: 'Count words' },
+  onPress: ({ message }) => {
+    const palavras = message.text.split(/\s+/).filter(Boolean).length;
+    openSheet(() => <Text kind="title" align="center">{palavras}</Text>, { title: message.from.name });
+  },
+});
+```
+
+Um mod não lê conversas. É assim que se trabalha com uma mensagem: a pessoa prende-a, escolhe a tua ação, e tu recebes essa e mais nada. Até 3 em cada mod.
+
+## Uma palavra que dispara um efeito
+
+```ts
+import { chat } from '@zwosocial/mod/chat';
+
+chat.words.on(['parabéns', 'happy birthday'], 'confetti');
+chat.words.on(['chuva', 'rain'], { rain: '🌧️' });
+```
+
+A app procura as palavras, com acentos ou sem eles, e faz o efeito nos telemóveis que têm o mod. **Tu não ficas a saber**, e não há nada teu para correr: é assim que isto pode existir sem ler as mensagens de ninguém. Até 10 listas, de 10 palavras cada.
+
+## As palavras antes de serem enviadas
+
+```ts
+import { chat } from '@zwosocial/mod/chat';
+
+chat.composer.transform((text) => text.replace(/\bbjs\b/g, 'beijinhos'));
+```
+
+Corre cada vez que esta pessoa envia alguma coisa, em qualquer conversa, e por isso pede `message.compose`, que fica desligada até a pessoa a ligar por si. Tens meio segundo para responder; se não, seguem as palavras dela. Se só queres pôr palavras onde a pessoa escreve, `chat.composer.insert('…')` não pede nada, e é ela que as envia.
+
+## Números
+
+| | |
+|---|---|
+| Comandos | 20 em cada mod, com nomes até 32 letras: `a-z`, `0-9`, `-` e `_` |
+| Opções de um comando | 5, com até 25 coisas para escolher |
+| Quando um bot tem o mesmo comando | é o bot que o recebe. O teu botão continua a funcionar |
+
+**A seguir:** [um ecrã](page.mdx), para o que não cabe numa mensagem.

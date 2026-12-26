@@ -33,7 +33,17 @@ export const COMMANDS = {
 export type CommandName = keyof typeof COMMANDS;
 
 /** What people type out of habit from other tools. */
-const ALSO: Record<string, CommandName> = { init: 'new', create: 'new', start: 'dev', studio: 'dev', validate: 'check', lint: 'check', signin: 'login', signout: 'logout', me: 'whoami' };
+const ALSO: Record<string, CommandName> = {
+  init: 'new',
+  create: 'new',
+  start: 'dev',
+  studio: 'dev',
+  validate: 'check',
+  lint: 'check',
+  signin: 'login',
+  signout: 'logout',
+  me: 'whoami',
+};
 
 export type Asked = {
   command: CommandName | null;
@@ -121,7 +131,8 @@ export function readArgs(argv: readonly string[], w: Words): Asked {
     }
     if (got === undefined) throw new Fail('flag.empty', w.args.empty(`--${name}`), { next: help, code: EXIT.misuse });
     const number = Number(got);
-    if (takes === 'number' && !(got.trim() && Number.isFinite(number))) throw new Fail('flag.number', w.args.number(`--${name}`, got), { next: help, code: EXIT.misuse });
+    if (takes === 'number' && !(got.trim() && Number.isFinite(number)))
+      throw new Fail('flag.number', w.args.number(`--${name}`, got), { next: help, code: EXIT.misuse });
     flags[key] = takes === 'number' ? number : got;
   });
 
