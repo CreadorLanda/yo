@@ -410,7 +410,7 @@ A line is what the probe says (5.1): `{ type: "log", level, text, stack?, at? }`
 What moves a cursor or colours a terminal is taken out of it. It is passed on and kept nowhere.
 
 Nobody else can open it: a code that somebody sends you runs nothing on your
-phone. Trying something gives nobody its id, and one that is somebody else's is `409
+phone, and its table (6.6) has nobody else at it. Trying something gives nobody its id, and one that is somebody else's is `409
 id_taken` here too.
 
 ### 4.7 Testers
@@ -710,6 +710,22 @@ app never meets a game it cannot draw.
 - To people outside the table the events are `play.web.invite`, `play.web.answer` and
   `play.web.place`; at the table they are the same as always.
 - A play in a message (`web`) may carry `table`: its card is the way in while the table is open.
+
+**A version under test** has tables too, opened from the same places. `POST /api/play/tables`,
+`/chats/:id` and `/places/:kind/:id` take `build`, the version on the screen; without it, it is the
+one of the gallery. `web` then has `channel` (`beta` or `dev`) and `by`, the name of who makes it.
+Only whoever may run that version comes in: for a `beta`, its testers and its creator. To anybody
+else at the door the card says `can: "testing"`, and `join`, an invitation and opening one are `403
+test_only`; the app says that it is under test and whom to ask, or shows the invitation that they
+have. It is not on the home page of whoever cannot enter. The table keeps its version until it ends,
+whatever goes to the test after it, and whoever is taken out of the test loses the seat.
+
+Two versions do not play together: a table of a test, one of another test and one of the gallery are
+three tables, in the same chat too. So a **session from a computer** (`dev`), which opens on one
+account alone (4.6), has a table of that account alone. It is there for the game to be in a room and
+for its creator to see what it does in one, with a network that falls or is slow, and the app says so
+at once: to play with friends, it goes to the test. On a computer the Studio has the phones of several
+people. Each time it is saved there is a new table, with the new version.
 
 ---
 
