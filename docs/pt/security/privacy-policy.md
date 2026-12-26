@@ -21,6 +21,7 @@ Contacto: **creadorlanda@gmail.com**
 | **Chamadas** | Ligar áudio e vídeo através do nosso próprio servidor de média. As chamadas a dois são cifradas ponta a ponta; as de grupo ainda não, e o ecrã da chamada indica-o. |
 | **Localização** | Só quando a decides partilhar numa conversa, como posição única ou em tempo real durante o tempo que escolheres. Vai dentro da mensagem cifrada. A app não lê a tua localização em nenhum outro momento. |
 | **Informação do dispositivo**: plataforma, um identificador gerado para esta instalação e um token de notificações | Manter a sessão iniciada em cada dispositivo e enviar notificações. |
+| **Aceitação dos termos**: que versão dos [Termos de Utilização](terms-of-use.md) foi aceite, e quando | Provar que os termos foram aceites e voltar a pedir quando mudarem. |
 | **Metadados**: quem fala com quem, quando, tamanho e tipo das mensagens, e endereços IP nos registos do servidor | Entregar mensagens, prevenir abusos e corrigir erros. O servidor vê-os mesmo quando não consegue ler o conteúdo. |
 | **Resultados dos jogos**: pontos, partidas e vitórias nos jogos de mesa | O ranking de cada jogo. Os teus amigos veem os teus; na app escolhes se toda a gente os vê, ou ninguém. |
 | **Denúncias** | Quando denuncias uma conversa, as mensagens que escolheres são decifradas no teu telemóvel e enviadas como cópia à equipa de moderação, para as rever. |

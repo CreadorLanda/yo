@@ -21,6 +21,7 @@ Contact: **creadorlanda@gmail.com**
 | **Calls** | Connecting audio and video through our own media server. One-to-one calls are end-to-end encrypted; group calls are not yet, and the call screen says so. |
 | **Location** | Only when you choose to share it in a chat, as a single position or a live position for the time you pick. It is sent inside the encrypted message. The app does not read your location at any other time. |
 | **Device information**: platform, an identifier generated for this installation and a push notification token | Keeping you signed in on each device and sending notifications. |
+| **Acceptance of the terms**: which version of the [Terms of Use](terms-of-use.md) you accepted, and when | Prove that the terms were accepted, and ask again when they change. |
 | **Metadata**: who talks to whom, when, message sizes and types, and IP addresses in server logs | Delivering messages, preventing abuse and fixing errors. The server can see this even when it cannot read the content. |
 | **Game results**: points, games played and wins in the table games | The ranking of each game. Your friends see yours; you choose in the app whether everyone or nobody does. |
 | **Reports** | When you report a conversation, the messages you choose are decrypted on your phone and sent to the moderation team as a copy, so they can review it. |

@@ -392,6 +392,14 @@ Tudo em `/api`, com sessão iniciada. Valores binários em base64url. Ver
 | POST | `/keybackup/unlock` | `{auth_key}` | `{server_key, blob}`; `403 wrong_pin` / `429 locked` com `{attempts_left, locked_until?}`; `410 backup_wiped` depois da última; 60 por hora por IP |
 | DELETE | `/keybackup` | | `204`; pede `X-Account-Pin` quando a conta tem PIN |
 
+## Termos de Utilização
+
+`POST /terms/accept` `{version}` regista na conta que aceitou uma versão dos [Termos de Utilização](../security/terms-of-use.md): `204`. A versão é a data em que entrou em vigor (`2026-12-26`). Uma que nunca foi publicada dá `400 unknown_version`. Aceitar a mesma outra vez mantém a primeira data. O registo desaparece com a conta.
+
+A app pede-o antes do registo, por isso envia isto quando já há sessão, e volta a tentar no arranque seguinte se falhar. Nenhuma outra rota recusa alguém por não ter aceitado: o pedido é feito pela app.
+
+**Alterar os termos:** edite `mobile/data/terms/{pt,en}.ts`, ponha a nova data em `TERMS_VERSION` (`mobile/data/terms/model.ts`) e acrescente-a a `versions` em `server/internal/modules/terms/model.go`, corra `bun scripts/terms.mjs` em `mobile/` para escrever as páginas em `docs/`, e publique o servidor antes da app. A app volta a pedir a todas as pessoas no arranque seguinte. Numa correção que não muda nada para ninguém, deixe a data como está.
+
 ## Sons de figurinhas (#462)
 
 Uma figurinha pode ter um som curto. Envia-se como media normal (`audio/*`, até 300 KB, `duration_ms` até 6000) e liga-se:

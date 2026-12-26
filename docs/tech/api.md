@@ -1189,6 +1189,14 @@ All under `/api`, signed in. Binary values are base64url. See
 | POST | `/keybackup/unlock` | `{auth_key}` | `{server_key, blob}`; `403 wrong_pin` / `429 locked` with `{attempts_left, locked_until?}`; `410 backup_wiped` after the last; 60 an hour per IP |
 | DELETE | `/keybackup` | | `204`; requires `X-Account-Pin` when the account has a PIN |
 
+## Terms of Use
+
+`POST /terms/accept` `{version}` records on the account that it accepted a version of the [Terms of Use](../security/terms-of-use.md): `204`. The version is the date it took effect (`2026-12-26`). One that was never published is `400 unknown_version`. Accepting the same one again keeps the first time. The record goes with the account.
+
+The app asks before registration, so it sends this once somebody is signed in, and tries again on the next start if it fails. No other route refuses anybody for not having accepted: the question is asked by the app.
+
+**Changing the terms:** edit `mobile/data/terms/{pt,en}.ts`, set the new date in `TERMS_VERSION` (`mobile/data/terms/model.ts`) and add it to `versions` in `server/internal/modules/terms/model.go`, run `bun scripts/terms.mjs` in `mobile/` to write the pages in `docs/`, and publish the server before the app. Everybody is asked again on the next start. For a correction that changes nothing for anyone, leave the date as it is.
+
 ## Sticker sounds (#462)
 
 A sticker may have one short sound. Upload it as ordinary media (`audio/*`, at most 300 KB, `duration_ms` at most 6000), then link it:
