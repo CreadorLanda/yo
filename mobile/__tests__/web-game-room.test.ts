@@ -111,6 +111,29 @@ describe('a room', () => {
     expect(a.game.away.size).toBe(0);
   });
 
+  test('the host falls: its game knows at once that it no longer decides, and never do two decide', () => {
+    const { world, phones: [a, b, c] } = table(['Nzinga', 'Beto', 'Yara']);
+    const deciding = () => [a, b, c].filter((p) => p.game.host === p.person.id).map((p) => p.person.name);
+    expect(deciding()).toEqual(['Nzinga']);
+    world.fall(a, 12_000);
+    const seen = new Set<string>();
+    for (let i = 0; i < 220; i++) {
+      world.run(100);
+      seen.add(deciding().join('+'));
+    }
+    expect([...seen].filter((s) => s.includes('+'))).toEqual([]);
+    expect(events(a, 'host').slice(0, 1)).toEqual([['host', null]]);
+    expect(seen.has('Beto')).toBe(true);
+    expect(deciding()).toEqual(['Nzinga']);
+  });
+
+  test('alone at a table there is nobody else to decide, with a network or without one', () => {
+    const { world, phones: [a] } = table(['Nzinga']);
+    world.fall(a, 8000);
+    world.run(6000);
+    expect([events(a, 'host'), a.game.host]).toEqual([[], 'id-Nzinga']);
+  });
+
   test('somebody who gets up is gone at once, and is not said to have fallen', () => {
     const { world, phones: [a, b] } = table(['Nzinga', 'Beto']);
     world.leave(b);
