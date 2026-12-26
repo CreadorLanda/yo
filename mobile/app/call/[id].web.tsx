@@ -544,7 +544,7 @@ function pipStyle(corner: 'tl' | 'tr' | 'bl' | 'br', drag: { x: number; y: numbe
 }
 
 const CSS = `
-.zwo-call{position:absolute;inset:0;overflow:hidden;font-family:system-ui;color:var(--ink)}
+.zwo-call{position:absolute;inset:0;overflow:hidden;isolation:isolate;font-family:system-ui;color:var(--ink)}
 .zwo-main{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
 .zwo-main video{width:100%;height:100%;object-fit:cover}
 .zwo-self video{transform:scaleX(-1)}

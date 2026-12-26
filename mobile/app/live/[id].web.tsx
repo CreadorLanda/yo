@@ -731,7 +731,7 @@ export default function LiveScreen() {
 // Plain CSS because the stage is DOM: video elements, a native <input>, and a
 // keyframe animation that has no equivalent in StyleSheet.
 const CSS = `
-.zwo-live-stage{position:relative;height:100dvh;width:min(100vw,calc(100dvh*9/16));background:#000;overflow:hidden;font-family:system-ui}
+.zwo-live-stage{isolation:isolate;position:relative;height:100dvh;width:min(100vw,calc(100dvh*9/16));background:#000;overflow:hidden;font-family:system-ui}
 @media (min-width:700px){.zwo-live-stage{border-radius:16px;height:min(100dvh,900px);width:min(100vw,calc(min(100dvh,900px)*9/16))}}
 .zwo-live-media{position:absolute;inset:0;display:grid;grid-template-columns:1fr;grid-auto-rows:1fr;background:#0B0C10}
 .zwo-live-media:has(.zwo-tile:nth-of-type(3)){grid-template-columns:1fr 1fr}
