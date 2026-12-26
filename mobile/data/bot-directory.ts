@@ -32,12 +32,12 @@ export function readBotQuery(raw: string, hosts?: string[]): { by: 'link' | 'nam
 }
 
 /** Whether a bot can be added from its name alone, or needs its link. */
-export function foundByName(bot: { verified: boolean; owner_id: string }, me: string | null | undefined): boolean {
+export function foundByName(bot: { verified: boolean; owner_id?: string }, me: string | null | undefined): boolean {
   return bot.verified || (!!me && bot.owner_id === me);
 }
 
 /** Whether to warn before trusting a bot: nobody checked it, and it is not yours. */
-export function needsWarning(bot: { verified: boolean; owner_id: string }, me: string | null | undefined): boolean {
+export function needsWarning(bot: { verified: boolean; owner_id?: string }, me: string | null | undefined): boolean {
   return !foundByName(bot, me);
 }
 
