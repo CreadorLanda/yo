@@ -96,6 +96,20 @@ export function mergeThread<T extends { id: string }>(
   return [...older, ...fetched, ...newer];
 }
 
+/**
+ * Add what reached the disk after the screen was painted: a push or the chat
+ * list stored it while this chat was in the background. Only what is newer
+ * than the thread on screen; the rest is the network's to reconcile. Bubbles
+ * still being sent stay last.
+ */
+export function withNewerFromDisk<T extends { id: string }>(current: T[], disk: T[]): T[] {
+  const newest = current.reduce((max, m) => (isServerId(m.id) ? Math.max(max, Number(m.id)) : max), 0);
+  const newer = disk.filter((m) => isServerId(m.id) && Number(m.id) > newest);
+  if (newer.length === 0) return current;
+  const end = current.findIndex((m) => /^tmp[-_]/.test(m.id));
+  return end < 0 ? [...current, ...newer] : [...current.slice(0, end), ...newer, ...current.slice(end)];
+}
+
 /** Same content, so the screen can keep the list it has and not repaint. */
 export function sameThread(a: unknown[], b: unknown[]): boolean {
   return a.length === b.length && JSON.stringify(a) === JSON.stringify(b);
@@ -168,4 +182,27 @@ export async function fetchWithGapFill(
     /* keep what was gathered */
   }
   return [...all.values()].sort((a, b) => b.id - a.id);
+}
+
+/**
+ * Everything after the newest message held, oldest first; the newest page when
+ * nothing is held. It walks forward, so what is stored never leaves a hole
+ * behind it, even if there are more than `maxPages` and the rest waits.
+ */
+export async function fetchMissed(
+  list: (after?: number) => Promise<MessageDTO[]>,
+  knownNewest: number,
+  pageSize: number,
+  maxPages = 10,
+): Promise<MessageDTO[]> {
+  if (!knownNewest) return (await list()).sort((a, b) => a.id - b.id);
+  const all: MessageDTO[] = [];
+  let cursor = knownNewest;
+  for (let i = 0; i < maxPages; i++) {
+    const page = await list(cursor);
+    all.push(...page);
+    if (page.length < pageSize) break;
+    cursor = Math.max(...page.map((m) => m.id));
+  }
+  return all.sort((a, b) => a.id - b.id);
 }

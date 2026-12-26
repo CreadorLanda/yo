@@ -307,4 +307,45 @@ export const MIGRATIONS: Migration[] = [
       );
     `,
   },
+  {
+    name: '013_chat_imports',
+    sql: `
+      -- Conversations brought from WhatsApp (#771). Apart from messages: they
+      -- have no id on the server, are never sent, and nobody else sees them.
+      CREATE TABLE IF NOT EXISTS chat_imports (
+        id         TEXT PRIMARY KEY,
+        -- The Zwo chat it is shown in. Null when it is kept on its own.
+        chat_id    TEXT,
+        meta       TEXT NOT NULL,
+        state      TEXT NOT NULL,
+        -- How far the sealed copy got, to carry on from there.
+        next_part  INTEGER NOT NULL DEFAULT 0,
+        sent_seq   INTEGER NOT NULL DEFAULT -1,
+        created_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS imported_messages (
+        import_id TEXT NOT NULL,
+        seq       INTEGER NOT NULL,
+        at        INTEGER NOT NULL,
+        sender    INTEGER NOT NULL,
+        kind      TEXT NOT NULL,
+        body      TEXT NOT NULL DEFAULT '',
+        file      TEXT,
+        edited    INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (import_id, seq)
+      );
+      CREATE INDEX IF NOT EXISTS idx_imported_messages_at
+        ON imported_messages (import_id, at, seq);
+      CREATE TABLE IF NOT EXISTS imported_files (
+        import_id TEXT NOT NULL,
+        name      TEXT NOT NULL,
+        -- waiting, kept (uploaded), here (only on this phone) or gone.
+        state     TEXT NOT NULL,
+        info      TEXT,
+        -- Whether the sealed copy already says where it is.
+        told      INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (import_id, name)
+      );
+    `,
+  },
 ];

@@ -18,6 +18,7 @@ import { storyRoute } from '@/components/motion/zoom-route';
 import { TAP_AWAY } from '@/components/ui/keyboard-away';
 import { BelowOfflineBanner, OfflineBanner } from '@/components/ui/offline-banner';
 import { refreshBackupIfDue } from '@/data/key-backup-store';
+import { IntroHost } from '@/components/intro/intro-host';
 import { BadgeSheetHost } from '@/components/ui/badge-sheet-host';
 import { DialogHost } from '@/components/ui/dialog-host';
 import { IncomingCallHost } from '@/components/ui/incoming-call';
@@ -43,6 +44,8 @@ import { useStartedUnlocked } from '@/data/phone-lock';
 import { officialLinkRoute, routeForUrl } from '@/data/official-link-route';
 import { installCallTeardownGuard } from '@/data/call-teardown';
 import { ensureKeysPublished } from '@/data/crypto';
+import { runImports, syncImports } from '@/data/imports-store';
+import { startReceivingExports } from '@/data/incoming-imports';
 import { resumeLiveShares } from '@/data/live-location';
 import { setRingCanceller, setVoipEnder } from '@/data/incoming-call';
 import { enterApp, leaveToOnboarding } from '@/data/navigation';
@@ -175,6 +178,9 @@ function App() {
           ensureOutboxRunning();
           // A share that was running when the app was closed carries on, if it still may.
           void resumeLiveShares();
+          // What was imported on another phone, and what is still to be sent.
+          void syncImports();
+          startReceivingExports(() => router.push('/whatsapp-import'));
         } else {
           // Send signed-out users to onboarding explicitly rather than
           // relying on the anchor to resolve "/". A standalone build opens
@@ -223,6 +229,7 @@ function App() {
         noteForegrounded();
         // Keep the PIN key backup current; does nothing when it is fresh.
         void refreshBackupIfDue();
+        void runImports();
       } else noteBackgrounded();
     });
     return () => sub.remove();
@@ -305,12 +312,16 @@ function App() {
             <Stack.Screen name="live-link/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="settings" options={{ headerShown: false }} />
             <Stack.Screen name="terms" options={{ headerShown: false }} />
+            <Stack.Screen name="notify-only" options={{ headerShown: false }} />
             {/* Each draws its own header with a back button. Unregistered, they
                 also got the default one: "(tabs)" and the raw route name, and
                 two back arrows (#653). */}
             <Stack.Screen name="story-collabs" options={{ headerShown: false }} />
             <Stack.Screen name="account-pin" options={{ headerShown: false }} />
+            <Stack.Screen name="change-phone" options={{ headerShown: false }} />
             <Stack.Screen name="key-backup" options={{ headerShown: false }} />
+            <Stack.Screen name="whatsapp-import/index" options={{ headerShown: false }} />
+            <Stack.Screen name="whatsapp-import/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="sessions" options={{ headerShown: false }} />
             <Stack.Screen name="blocked" options={{ headerShown: false }} />
             <Stack.Screen name="stickers/index" options={{ headerShown: false }} />
@@ -384,7 +395,11 @@ function App() {
             <Stack.Screen name="bots/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="bots/add" options={{ headerShown: false }} />
             <Stack.Screen name="bots/audit" options={{ headerShown: false }} />
+            <Stack.Screen name="inbox/index" options={{ headerShown: false }} />
+            <Stack.Screen name="inbox/[id]" options={{ headerShown: false }} />
+            <Stack.Screen name="notification-choices" options={{ headerShown: false }} />
             <Stack.Screen name="connections/index" options={{ headerShown: false }} />
+            <Stack.Screen name="connections/[app]" options={{ headerShown: false }} />
             <Stack.Screen name="connections/callback" options={{ headerShown: false }} />
             <Stack.Screen name="dev/bot-components" options={{ headerShown: false }} />
             <Stack.Screen name="dev/games" options={{ headerShown: false }} />
@@ -434,6 +449,8 @@ function App() {
           <DialogHost />
           {/* What a verification badge means, from a tap on any badge. */}
           <BadgeSheetHost />
+          {/* The welcome, and what is new. */}
+          <IntroHost />
           {/*
             The ringing screen. Mounted here for the same reason as the dialog
             host: a call arrives while whatever screen happens to be on top.

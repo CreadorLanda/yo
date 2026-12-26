@@ -14,6 +14,7 @@ import { ApiError } from '@/data/api/client';
 import type { KeyBackupStatus } from '@/data/api/key-backup';
 import { PIN_LENGTH } from '@/data/crypto/key-backup';
 import { appAlert } from '@/data/dialog-store';
+import { syncImports } from '@/data/imports-store';
 import {
   backupOnThisPhone,
   backupStatus,
@@ -99,7 +100,10 @@ export default function KeyBackupScreen() {
     }
     setBusy(true);
     try {
-      await setUpBackup(pin);
+      if (!(await setUpBackup(pin))) {
+        toMenu();
+        return;
+      }
       showToast(t('key_backup.created'), 'success');
       await load();
       toMenu();
@@ -133,6 +137,8 @@ export default function KeyBackupScreen() {
       const r = await restoreFromBackup(pin);
       if (r.kind === 'restored') {
         appAlert(t('key_backup.restored_title'), t('key_backup.restored_body'));
+        // Their keys came with the others.
+        void syncImports();
         await load();
         toMenu();
         return;

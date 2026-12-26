@@ -110,7 +110,7 @@ type Ringer interface {
 	Ring(ctx context.Context, chatID, caller uuid.UUID, callerName, mode string)
 	// RingUsers reaches a named few — the people just pulled into a call,
 	// who may not be in the chat at all.
-	RingUsers(ctx context.Context, chatID uuid.UUID, users []uuid.UUID, callerName, mode string)
+	RingUsers(ctx context.Context, chatID, caller uuid.UUID, users []uuid.UUID, callerName, mode string)
 	// Stopped tells the phones still ringing that there is nothing left to
 	// answer. Without it a caller who gives up leaves the other phone ringing
 	// for the full 45 seconds, and answering lands in an empty room.
@@ -646,7 +646,7 @@ func (c *Controller) PostInvite(ctx *gin.Context) {
 	// call must not have their phone ring again.
 	if len(added) > 0 && c.svc.ring != nil {
 		name, _ := c.svc.users.DisplayName(ctx.Request.Context(), userID)
-		c.svc.ring.RingUsers(ctx.Request.Context(), chatID, added, name, mode)
+		c.svc.ring.RingUsers(ctx.Request.Context(), chatID, userID, added, name, mode)
 	}
 
 	ctx.JSON(http.StatusOK, gin.H{"invited": len(added)})

@@ -60,6 +60,13 @@ export function dhPublicOf(identityKey: string): Uint8Array | null {
   }
 }
 
+/** Whether two identities, whole or only the X25519 half, share that half. */
+export function sameDhIdentity(a: string, b: string): boolean {
+  const x = dhPublicOf(a);
+  const y = dhPublicOf(b);
+  return !!x && !!y && bytesToB64url(x) === bytesToB64url(y);
+}
+
 export function signSpkEd25519(signingSecretB64: string, spkPublicB64: string): string {
   const secret = b64urlToBytes(signingSecretB64);
   const msg = b64urlToBytes(spkPublicB64);

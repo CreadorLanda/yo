@@ -1,6 +1,7 @@
 import { deleteMe } from './api/users';
 import { clearSession } from './auth-store';
 import { appAlert } from './dialog-store';
+import { importsAtRisk } from './imports-store';
 import { leaveToOnboarding } from './navigation';
 import { resetAllStores } from './reset';
 import { t } from '@/i18n';
@@ -24,8 +25,10 @@ async function leave(): Promise<void> {
   leaveToOnboarding();
 }
 
-export function askToSignOut(): void {
-  appAlert(t('settings.logout_title'), t('settings.logout_body'), [
+export async function askToSignOut(): Promise<void> {
+  // What was imported (#771) leaves this phone too: say so when it could not come back.
+  const lost = await importsAtRisk();
+  appAlert(t('settings.logout_title'), [t('settings.logout_body'), lost && t(`wa_import.logout_${lost}`)].filter(Boolean).join('\n\n'), [
     { text: t('settings.cancel'), style: 'cancel' },
     { text: t('settings.logout_confirm'), style: 'destructive', onPress: () => void leave() },
   ]);

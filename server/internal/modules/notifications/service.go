@@ -10,6 +10,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/redis/go-redis/v9"
 	"github.com/rs/zerolog/log"
+
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/pushfrom"
 )
 
 const pushQueueKey = "q:push.send"
@@ -136,7 +138,12 @@ func (s *Service) UnregisterDevice(ctx context.Context, userID, deviceID uuid.UU
 }
 
 func (s *Service) GetPrefs(ctx context.Context, userID uuid.UUID) (Prefs, error) {
-	return s.repo.EnsurePrefs(ctx, userID)
+	p, err := s.repo.EnsurePrefs(ctx, userID)
+	if err != nil {
+		return Prefs{}, err
+	}
+	p.Only, err = s.repo.Only(ctx, userID)
+	return p, err
 }
 
 func (s *Service) PatchPrefs(ctx context.Context, userID uuid.UUID, req PatchPrefsRequest) (Prefs, error) {
@@ -159,28 +166,28 @@ func (s *Service) PatchPrefs(ctx context.Context, userID uuid.UUID, req PatchPre
 	if req.Lives != nil {
 		cur.Lives = *req.Lives
 	}
-	return s.repo.UpsertPrefs(ctx, cur)
-}
-
-func categoryEnabled(prefs Prefs, category string) bool {
-	switch category {
-	case "messages":
-		return prefs.Messages
-	case "groups":
-		return prefs.Groups
-	case "calls":
-		return prefs.Calls
-	case "stories":
-		return prefs.Stories
-	case "lives":
-		return prefs.Lives
-	default:
-		return true
+	if req.Channels != nil {
+		cur.Channels = *req.Channels
 	}
+	if req.Games != nil {
+		cur.Games = *req.Games
+	}
+	if _, err := s.repo.UpsertPrefs(ctx, cur); err != nil {
+		return Prefs{}, err
+	}
+	return s.GetPrefs(ctx, userID)
 }
 
-// NotifyUser enqueues a push job if the user has the category enabled and
-// at least one device token. Actual FCM/APNs delivery is a worker concern.
+// categoryEnabled is whether the category's switch is on. One without a switch
+// always is.
+func categoryEnabled(prefs Prefs, category string) bool {
+	on := prefs.category(category)
+	return on == nil || *on
+}
+
+// NotifyUser enqueues a push job if the user has the category enabled, wants to
+// hear from whoever it comes from (see pushfrom), and has at least one device
+// token. Actual FCM/APNs delivery is a worker concern.
 func (s *Service) NotifyUser(ctx context.Context, userID uuid.UUID, category, title, body string, data map[string]string) error {
 	return s.notify(ctx, userID, category, title, body, data, false)
 }
@@ -196,12 +203,16 @@ func (s *Service) NotifyUserNative(ctx context.Context, userID uuid.UUID, catego
 }
 
 func (s *Service) notify(ctx context.Context, userID uuid.UUID, category, title, body string, data map[string]string, nativeOnly bool) error {
+	from, data := pushfrom.Take(data)
 	prefs, err := s.repo.EnsurePrefs(ctx, userID)
 	if err != nil {
 		return err
 	}
 	if !categoryEnabled(prefs, category) {
 		return nil
+	}
+	if ok, err := s.wanted(ctx, userID, category, from); err != nil || !ok {
+		return err
 	}
 	tokens, err := s.repo.ListTokens(ctx, userID)
 	if err != nil {

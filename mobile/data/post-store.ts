@@ -13,6 +13,7 @@ import {
   type PostVisibility,
 } from './api/posts';
 import type { CapturedItem } from './camera-modes';
+import { shareOut, type ShareOut } from './share-out';
 import { showToast } from './toast-store';
 
 /**
@@ -57,6 +58,8 @@ export type PostPublishInput = {
   authorName: string;
   authorUsername: string;
   authorAvatar: string;
+  /** Other apps it goes to once it is posted here (#337). */
+  shareOut?: ShareOut;
 };
 
 type State = { posts: Post[]; loading: boolean; loaded: boolean; error: boolean };
@@ -202,6 +205,7 @@ async function runPublish(localId: string, input: PostPublishInput): Promise<voi
     failedJobs.delete(localId);
     set({ posts: [mapped, ...state.posts.filter((p) => p.id !== localId && p.id !== mapped.id)] });
     showToast(t(input.kind === 'reel' ? 'posts.posted_reel' : 'posts.posted_post'), 'success', 2600);
+    if (input.shareOut) void shareOut(input.shareOut, { kind: input.kind, caption: input.caption, mediaIds });
   } catch (e) {
     const detail = e && typeof e === 'object' && 'message' in e ? String((e as { message?: string }).message) : '';
     failedJobs.set(localId, input);
