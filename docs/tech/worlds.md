@@ -94,7 +94,7 @@ exists once for the graphics card however many there are of it. A game brings it
 
 The interface is in `sdk/world/src/piece.ts`. Groups: `nature`, `land` (rocks, islands, bridges),
 `houses`, `street`, `play` (what games are made of: pads, bars, springs, gates), `things` (what is
-carried, taken or kicked), `light`, `water`, `rides`. The kit has 113 of them (`sdk/world/src/pieces/`).
+carried, taken or kicked), `light`, `water`, `rides`. The kit has 118 of them (`sdk/world/src/pieces/`).
 
 A piece is written with `clay.ts`, which knows only round shapes (`ball`, `lathe`, `tube`, `slab`, `sheet`, `rock`…) and
 paints each one with a colour, how much of the colour of the thing goes over it, how much the wind moves it, how much it
@@ -102,12 +102,17 @@ shines and the light it gives. What the light needs is worked out there: hollows
 
 - It is drawn with `make(chosen, 1)` when it is near and `make(chosen, 0)` when it is not. Two more shapes, for further
   away, come out of the second one by themselves (`seen/fewer.ts`).
-- Its origin is where it stands on the ground, except in what turns or hangs from there: `hammer`, `roller`, `wheel.big`,
-  `ring`, `bunting`, `string.lights`, `lantern.paper`. An island has it in the middle of its grass.
+- Its origin is where it stands on the ground, except in what turns or hangs from there: `hammer`, `swing`, `roller`, `log.roll`,
+  `wheel.big`, `ring`, `bunting`, `string.lights`, `lantern.paper`. An island has it in the middle of its grass.
 - `size` is how large it is as it comes, `solid` what can be touched, `lamps` what lights it gives, and `spots` where
   things happen in it: `seat`, `left` and `right` to sit, `driver`, `seat1`… and `hold` to ride, `door`, `out`, `top`, `climb`,
   `shop`, `smoke`, `foam`.
 - A `Part` with `turns` goes round by itself: the light of the lighthouse, the blades of a fan.
+- `surface: 'falls'` is water that comes down a cliff (`falling`), its mist (`mist`) and the seven colours in the air (`bow`). It
+  ends where the water of the world is, also when that rises. The pieces `falls` and `rainbow` are made with it.
+
+A game makes pieces of its own with the same clay, and gives them when it opens: `clay.piece('things', 'my.sino', …)` and
+`open(file, { pieces: [SINO] })`. `games/kalandula/src/bell.ts` is one.
 
 To see them, from `sdk/world` (the pictures go to `LOOK_OUT`, or to a folder of the system):
 
@@ -138,7 +143,7 @@ A piece has its own to begin with (a ladder is climbed, a trampoline throws), an
 | `blink` | `{ on: 2, off: 1.5, late: 0 }`: there, and then not |
 | `crumble` | `{ after: 0.7, back: 4 }`: shakes when somebody steps on it, and falls |
 | `bounce` | `{ high: 6 }`: throws whoever steps on it that high |
-| `push` | `{ by: [0, 0, 4] }`, in the directions of the thing itself: a belt when it is solid, wind when it is a ghost. Upwards it is always wind, over the thing |
+| `push` | `{ by: [0, 0, 4] }`, in the directions of the thing itself: a belt when it is solid, wind when it is a ghost, and then streaks and leaves go by with it. Upwards it is always wind, over the thing |
 | `slip` | `{ much: 0.8 }`: ice, mud |
 | `take` | `{ gives: { moedas: 1 }, back: 8 }`: gone for everybody, and back after 8 s (without `back`, never) |
 | `check` | `{ n: 3 }`: whoever falls comes back here. One with a lower `n` does not take the place of a higher one |
@@ -198,11 +203,24 @@ The whole of it is in the types (`sdk/world/src/api.ts`), with a line about each
 - **More**: `bot`, `button`, `phrases`, `sound`, `music`, `puff`, `sky`, `model`, `height`, `ground`, `camera`, and three.js itself in `scene`,
   `camera3` and `renderer`.
 
-### 5.1 People
+### 5.1 Worlds that go together
 
-`world.me`, `world.people`: `name`, `at`, `turn`, `state` (`stand`, `walk`, `run`, `jump`, `fall`, `swim`, `climb`, `sit`,
+`world.lay(file, { slot, at, turn, flip })` puts a whole world file inside this one: there, turned, or in a mirror. Every phone runs
+the line, and the same slot takes away what was in it. It is how a course is never the same: small worlds made by hand in the
+editor, and a number in the room that says which ones (`games/kalandula/src/way.ts`). What stands in a file only as a measure for
+the hand, `"guide": true`, does not come along. It answers with its `things`, `find` and `drop`.
+
+`world.water(high, seconds)` makes the water of the whole world rise or fall, on one phone and for all, also for whoever comes
+later. `world.water()` is how high it is now.
+
+`world.record()` writes down how you go. Its `stop()` gives a short text to keep, and `world.ghost(text)` runs beside you as you were.
+Nobody else sees it.
+
+### 5.2 People
+
+`world.me`, `world.people`: `name`, `at`, `turn`, `state` (`stand`, `walk`, `run`, `jump`, `fall`, `swim`, `climb`, `hang`, `sit`,
 `ride`, `out`), `get(name)`, `set(name, value)`, `add(name, much)`, `put(at, turn)`, `push(by)`, `say(words)`,
-`play(move)`, `hold(thing)`, `drop()`, `out()`, `back()`, `fast`, `high`, `size`.
+`play(move)`, `carry(to, seconds, high)`, `hold(thing)`, `drop()`, `out()`, `back()`, `fast`, `high`, `size`.
 
 Moves: `wave`, `cheer`, `dance`, `clap`, `point`, `laugh`, `cry`, `bow`, `sleep`, `throw`, `kick`, `push`.
 
@@ -215,13 +233,18 @@ id, so that nobody is the same as somebody else.
 
 People do not write to each other in a game. They have moves and a few phrases, and the chat is where they came from.
 
-### 5.2 The camera and the hands
+### 5.3 The camera and the hands
 
-`world.camera`: `follow` (as it is), `side`, `above`, `first`, `still`, `path`. It never goes through a wall.
+`world.camera`: `follow` (as it is), `side`, `above`, `first`, `still`, `path`, and never through a wall nor under water. `look(to)`
+turns it towards somewhere while it follows, and `wet(much)` puts drops on the glass.
 A stick appears where the left thumb falls, the right one turns the camera, and there is a button to jump and up to three
 more (`world.button({ … })`). What can be done with what is near (sit, press, ride, talk) is a button of its own that comes and goes.
 Moves and phrases are in a fan at the top. With a keyboard: WASD or arrows, shift to walk, space, `E` for what is near, `Q` for the
 fan, `1` to `8` for the moves, and the mouse. With a controller too.
+
+With `open(file, { hands: true })` people hold on to an edge that they nearly reached, up to 1.3 m over their jump. Alone they pull
+themselves up in a moment, and when a friend near the edge presses **Give a hand** they are up at once: `world.on('help', (who, friend) => …)`.
+Whoever pushes away from the edge lets go, and nobody hangs from what flies by, or under water.
 
 Whoever is out of a round, or only watches, flies after one of the others, and a touch goes to the next one. Who asked the phone for
 less movement gets a camera that does not shake, lean or run ahead.
@@ -265,7 +288,7 @@ assert.equal(kiala.sees('Yara').get('moedas'), 1);
 `play` takes the script of the game (each phone has a copy of its own, put together with esbuild), a world file, or a function that
 is given `open`. A phone can `go`, `push`, `stop`, `jump`, `press`, `button`, `say`, `play`, lose its network with `falls`, and
 `leaves`. What it was told is in `read` (words), `heard` (sounds), `said`, `points`, `offers` (the button beside the thumb) and
-`buttons`. `joins('Zuri')` is somebody who comes in the middle, and with `{ watch: true }` somebody who only watches.
+`buttons`. Many can be played at once, each in a function that waits for itself: they all wait in the same time. `joins('Zuri')` is somebody who comes in the middle, and with `{ watch: true }` somebody who only watches.
 
 ---
 
