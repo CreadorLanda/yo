@@ -1,4 +1,4 @@
-import { DoubleSide, FrontSide, ShaderMaterial, Vector4, type IUniform } from 'three';
+import { CustomBlending, DoubleSide, FrontSide, OneFactor, ShaderMaterial, Vector4, ZeroFactor, type IUniform } from 'three';
 import { EDGES, END, LIGHT, LIT, OUT, SKY, WIND } from './glsl.ts';
 
 export type Uniforms = Record<string, IUniform>;
@@ -203,11 +203,17 @@ export const ghostSurface = (shared: Uniforms) =>
     transparent: true,
     side: FrontSide,
   });
+/**
+ * How much of a leaf is at a point says which of its samples are drawn, and nothing more. It stays out of the alpha of
+ * the canvas, or the page behind it would be seen around every leaf.
+ */
+export const CUT_OUT = { blending: CustomBlending, blendSrc: OneFactor, blendDst: ZeroFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor } as const;
 /** `soft` is whether the picture has several looks at each point, for the edges of the leaves. */
 export const leafSurface = (shared: Uniforms, soft = true) =>
   new ShaderMaterial({
     uniforms: { ...shared, ...plain() },
     alphaToCoverage: soft,
+    ...CUT_OUT,
     defines: { ...glows, SWAYS: '', ALONE: soft ? '.02' : '.5' },
     vertexShader: withMood(POINTS),
     fragmentShader: LEAF,

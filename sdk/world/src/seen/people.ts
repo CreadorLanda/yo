@@ -299,7 +299,7 @@ const LESS = [
   [5, 10],
   [6, 14],
   [7.5, 19],
-  [9, 24],
+  [8, 22],
 ];
 /** What a body may have at the most, near and far, so that a change of clothes finds room. */
 const ROOM = { points: 7200, corners: 40500, farPoints: 2400, farCorners: 13500, midPoints: 1900, midCorners: 9600, smallPoints: 1200, smallCorners: 6000 };

@@ -11,11 +11,12 @@
 import { build } from 'esbuild';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { openChrome } from '../../../games/tools/chrome.mjs';
 
 const here = import.meta.dirname;
-export const OUT = process.env.LOOK_OUT ?? '/tmp/claude-0/s/451473247498/scratchpad/world-art';
+export const OUT = process.env.LOOK_OUT ?? path.join(tmpdir(), 'zwo-look');
 const TYPES = { js: 'text/javascript', html: 'text/html; charset=utf-8', json: 'application/json' };
 
 export async function serve(port = 0) {
@@ -32,7 +33,7 @@ export async function serve(port = 0) {
   const files = {
     'main.js': outputFiles[0].contents,
     'index.html':
-      '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Zwo</title><style>html,body{margin:0;height:100%;overflow:hidden;background:#111;font:600 12px system-ui,sans-serif;color:#fff}canvas{position:fixed;inset:0;display:block}#words{position:fixed;inset:0;pointer-events:none}#words b{position:absolute;font-weight:600;text-shadow:0 0 3px #000,0 0 3px #000;white-space:pre}</style><link rel="icon" href="data:,"><script>onerror=(m)=>{globalThis.done="error: "+m};onunhandledrejection=(e)=>{globalThis.done="error: "+e.reason}</script><canvas></canvas><div id="words"></div><script type="module" src="main.js"></script>',
+      '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Zwo</title><style>html,body{margin:0;height:100%;overflow:hidden;background:#fff;font:600 12px system-ui,sans-serif;color:#fff}canvas{position:fixed;inset:0;display:block}#words{position:fixed;inset:0;pointer-events:none}#words b{position:absolute;font-weight:600;text-shadow:0 0 3px #000,0 0 3px #000;white-space:pre}</style><link rel="icon" href="data:,"><script>onerror=(m)=>{globalThis.done="error: "+m};onunhandledrejection=(e)=>{globalThis.done="error: "+e.reason}</script><canvas></canvas><div id="words"></div><script type="module" src="main.js"></script>',
   };
   return new Promise((up) => {
     const server = createServer((req, res) => {
