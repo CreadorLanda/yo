@@ -288,7 +288,7 @@ export class Lab {
       p.game.frame(FRAME);
     }
     this.table.tick();
-    await breath();
+    await this.read();
     const p = this.phones.find((it) => it.broken.length);
     if (p) throw p.broken.shift();
   }
@@ -315,7 +315,7 @@ export class Lab {
       }
       if (phone.broken.length) throw phone.broken.shift();
       if (!phone.game) throw new Error('The script ended without opening a world: it has to call open().');
-      await breath();
+      await this.read();
       await this.frame();
       return phone;
     });
@@ -329,7 +329,7 @@ export class Lab {
         me: { id: `me-${phone.name}`, name: phone.name },
         pt: (this.how.lang ?? 'pt') === 'pt',
         face: phone.face,
-        modelOf: (name, h) => import('./models.ts').then((m) => m.modelOf(this.how.folder ?? '.', name, h)),
+        modelOf: (name, h) => this.reads(import('./models.ts').then((m) => m.modelOf(this.how.folder ?? '.', name, h))),
       });
       if (how.together) {
         phone.seat = this.table.enter(phone.name, phone.watching);
@@ -339,6 +339,20 @@ export class Lab {
       phone.game = game;
       return game;
     };
+  }
+  /** What is read from the disk takes no time here: nothing goes on until it is read. */
+  private readonly reading = new Set<Promise<unknown>>();
+  private reads<T>(it: Promise<T>): Promise<T> {
+    const ends = it.then(() => {}, () => {}).then(() => void this.reading.delete(ends));
+    this.reading.add(ends);
+    return it;
+  }
+  private async read() {
+    await breath();
+    while (this.reading.size) {
+      await Promise.all(this.reading);
+      await breath();
+    }
   }
   private async fileOf(path: string) {
     const { readFile } = await import('node:fs/promises');

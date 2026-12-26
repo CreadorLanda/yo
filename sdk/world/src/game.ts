@@ -1030,7 +1030,8 @@ export class Game implements World {
     this.fire('say', null, this.me, words);
   }
   phrases(all: readonly Words[]) {
-    this.allPhrases = [...all.map((w) => this.words(w).slice(0, 40)), ...PHRASES.map((p) => this.words(p))].slice(0, 12);
+    const both = [...all.map((w) => this.words(w).slice(0, 40)), ...PHRASES.map((p) => this.words(p))];
+    this.allPhrases = both.filter((w, i) => both.indexOf(w) === i).slice(0, SAID);
     this.face.phrases(this.allPhrases);
   }
   play(who: Somebody, move: Move) {
@@ -1594,6 +1595,8 @@ export class Game implements World {
   }
 }
 
+/** As many phrases as fit beside a thumb. */
+const SAID = 6;
 /** Where one sits in a piece, by the names that its places have. */
 const SEATS = ['seat', 'left', 'right', 'middle'];
 const DOWN = { x: 0, y: -1, z: 0 };

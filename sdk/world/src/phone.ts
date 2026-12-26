@@ -54,6 +54,7 @@ export class Phone implements Face {
     }
     const it = canvas ?? el('canvas', '', document.body);
     if (!canvas) {
+      this.ends.push(() => it.remove());
       it.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;display:block;touch-action:none;outline:none';
       Object.assign(document.body.style, { margin: '0', overflow: 'hidden', overscrollBehavior: 'none' });
     }

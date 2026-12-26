@@ -50,6 +50,7 @@ export const CSS = `
 /* ---- the words */
 .zw-head{position:absolute;left:calc(max(14px,var(--zwo-left,0px) + 12px));right:calc(max(14px,var(--zwo-right,0px) + 12px));top:calc(max(14px,var(--zwo-top,0px) + 10px));display:flex;flex-direction:column;align-items:flex-start;transition:opacity .16s}
 .zw.fan .zw-head{opacity:0}
+.zw.fan .zw-act{visibility:hidden}
 .zw-top{display:flex;flex-wrap:wrap;align-items:center;min-height:46px;padding-right:48px;margin-bottom:-8px}
 .zw-top>*{margin:0 8px 8px 0}
 .zw-count{display:flex;align-items:center;height:calc(16px + 20px * var(--zwo-letters,1));padding:0 13px 0 9px;font-variant-numeric:tabular-nums;font-size:calc(17px * var(--zwo-letters,1));font-weight:750}
