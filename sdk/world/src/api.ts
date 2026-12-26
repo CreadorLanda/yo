@@ -41,8 +41,8 @@ export interface Thing {
   show(): void;
   /** One of the kit, of the theme (`main`, `pop`), or `#RRGGBB`. */
   color(name: string): void;
-  /** What it does from now on, as in the file: `door.does({ spin: { in: 4 } })`. `false` takes one away. */
-  does(what: Doings): void;
+  /** What it does from now on, as in the file: `door.does({ spin: { in: 4 } })`. `true` is the usual measures, and `false` takes one away. */
+  does(what: { [K in keyof Doings]: Doings[K] | true }): void;
   /** A knock, in metres a second, for what falls and rolls. */
   push(by: V3): void;
   /** Trembles for a moment. */

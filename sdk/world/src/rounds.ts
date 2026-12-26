@@ -1,5 +1,5 @@
 import type { Person, Rounds, RoundsHow } from './api.ts';
-import type { Game } from './game.ts';
+import { countOf, type Game } from './game.ts';
 import type { Somebody } from './somebody.ts';
 
 /**
@@ -91,7 +91,7 @@ export class WorldRounds implements Rounds {
     let all = places ?? this.list.map((a) => a.id);
     if (!places && by) {
       const way = order === 'less' ? 1 : -1;
-      const rest = [...this.game.everybody].filter((p) => !p.isBot && !all.includes(p.id)).sort((a, b) => (a.get(by) - b.get(by)) * way);
+      const rest = [...this.game.everybody].filter((p) => !p.isBot && !all.includes(p.id)).sort((a, b) => (countOf(a.get(by)) - countOf(b.get(by))) * way);
       all = [...all, ...rest.map((p) => p.id)];
     } else if (!places && !all.length) {
       // Nobody arrived. Whoever is still in it won.

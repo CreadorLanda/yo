@@ -245,15 +245,18 @@ export class Physics {
   }
   /** At once, wherever that is. */
   put(body: number, at: Three, q: Turn) {
+    if (!real(at, q)) return;
     this.pose(at, q);
     this.raw.place(body, 1);
   }
   /** In the next step, and what is in its way or on it goes along. */
   go(body: number, at: Three, q: Turn) {
+    if (!real(at, q)) return;
     this.pose(at, q);
     this.raw.place(body, 0);
   }
   drive(body: number, v: Three, w: Three) {
+    if (!real(v, w)) return;
     const f = this.F;
     f[0] = v.x;
     f[1] = v.y;
@@ -265,6 +268,7 @@ export class Physics {
   }
   /** A knock: how much (kilos times metres a second), and where. */
   knock(body: number, much: Three, at: Three) {
+    if (!real(much, at)) return;
     const f = this.F;
     f[0] = much.x;
     f[1] = much.y;
@@ -373,6 +377,8 @@ export class Physics {
     });
   }
 }
+/** A number that is none, in one body, stops the physics of all of them for good. */
+const real = (a: Three, b: Three & { w?: number }) => Number.isFinite(a.x + a.y + a.z + b.x + b.y + b.z + (b.w ?? 0));
 const NONE: Met[] = [];
 const NUMBERS = new Float32Array(13);
 const from = (f: Float32Array): Going => ({
