@@ -4,7 +4,8 @@ type Both = { pt: string; en: string };
 /**
  * What a person looks like, as a short text that travels with them: `1.s2h3k1f0t2b1o0w0.5B3DF5.FFB90F`.
  * One letter for each choice and a number of its list, and then their two colours. What an
- * app does not know yet is left as it would be without it, so a new hat breaks no old game.
+ * app does not know yet is drawn as it would be without it, so a new hat breaks no old game,
+ * and is written back as it came, so an old app takes nothing away from a newer one.
  */
 export type PersonLook = {
   /** 0 to 7, from the darkest to the palest. */
@@ -22,6 +23,11 @@ export type PersonLook = {
   /** `#RRGGBB` of the top, and of the rest. */
   main: string;
   other: string;
+  /**
+   * What a newer app wrote and this one does not know, by its letter: the number, and what is there in its place when the
+   * letter is known and only the number is not. Whoever chooses something else for that letter says so with `withChoice`.
+   */
+  newer?: { readonly [letter: string]: { is: number; as?: number } };
 };
 
 const name = (pt: string, en: string): Both => ({ pt, en });
@@ -39,7 +45,7 @@ export const HAIRS: readonly Both[] = [
   name('Tranças soltas', 'Box braids'),
   name('Tranças nagô', 'Cornrows'),
   name('Tranças curtas com missangas', 'Short braids with beads'),
-  name('Bantu', 'Bantu knots'),
+  name('Nós bantu', 'Bantu knots'),
   name('Twists', 'Twists'),
   name('Rastas', 'Locs'),
   name('Lenço', 'Head wrap'),
@@ -58,7 +64,7 @@ export const FACES: readonly Both[] = [
   name('Sobrancelhas fortes', 'Strong brows'),
   name('Sinal', 'Beauty mark'),
   name('Bochechas', 'Rosy cheeks'),
-  name('Dentinhos', 'Gap teeth'),
+  name('Dentes separados', 'Gap teeth'),
 ];
 export const TOPS: readonly Both[] = [
   name('T-shirt', 'T-shirt'),
@@ -153,6 +159,8 @@ const LETTERS = [
   ['w', 'wear', WEARS.length],
   ['n', 'number', 100],
 ] as const;
+/** Letters in one look. */
+const MOST = 16;
 const COLOR = /^#?([0-9a-f]{6})$/i;
 const color = (v: unknown, or: string) => {
   const m = COLOR.exec(String(v ?? ''));
@@ -161,7 +169,13 @@ const color = (v: unknown, or: string) => {
 const PLAIN: PersonLook = { skin: 2, hair: 1, hairColor: 0, face: 0, top: 0, bottom: 0, shoes: 1, wear: 0, main: PAIRS[0][0], other: PAIRS[0][1] };
 
 export function writeLook(look: PersonLook): string {
-  const choices = LETTERS.map(([l, k]) => (look[k] === undefined ? '' : `${l}${Math.max(0, Math.round(look[k]))}`)).join('');
+  const { newer = {} } = look;
+  const said = LETTERS.map(([l, k]) => {
+    const n = newer[l] && newer[l].as === look[k] ? newer[l].is : look[k];
+    return n === undefined ? '' : `${l}${Math.max(0, Math.round(n))}`;
+  });
+  const more = Object.keys(newer).filter((l) => !LETTERS.some(([known]) => known === l)).slice(0, MOST - LETTERS.length);
+  const choices = [...said, ...more.map((l) => l + newer[l].is)].join('');
   return `1.${choices}.${color(look.main, PLAIN.main).slice(1)}.${color(look.other, PLAIN.other).slice(1)}`;
 }
 
@@ -174,11 +188,25 @@ export function readLook(text: unknown, or: PersonLook = PLAIN): PersonLook {
   const [version, choices = '', main, other] = text.split('.');
   if (version !== '1') return { ...or };
   const it: PersonLook = { ...or, main: color(main, or.main), other: color(other, or.other) };
+  const newer: { [letter: string]: { is: number; as?: number } } = {};
   for (const [, letter, digits] of choices.matchAll(/([a-z])(\d{1,3})/g)) {
     const known = LETTERS.find(([l]) => l === letter);
-    if (known && Number(digits) < known[2]) it[known[1]] = Number(digits);
+    const is = Number(digits);
+    delete newer[letter];
+    if (!known) newer[letter] = { is };
+    else if (is < known[2]) it[known[1]] = is;
+    else newer[letter] = { is, as: it[known[1]] };
   }
+  if (Object.keys(newer).length) it.newer = newer;
+  else delete it.newer;
   return it;
+}
+
+/** The same person with something else chosen. What a newer app had under the same letters goes, and the rest of it stays. */
+export function withChoice(look: PersonLook, choice: Partial<Omit<PersonLook, 'newer'>>): PersonLook {
+  const { newer, ...rest } = look;
+  const left = Object.entries(newer ?? {}).filter(([l]) => !LETTERS.some(([known, k]) => known === l && k in choice));
+  return { ...rest, ...choice, ...(left.length ? { newer: Object.fromEntries(left) } : {}) };
 }
 
 /** One at random. With the same luck it is the same one. */
