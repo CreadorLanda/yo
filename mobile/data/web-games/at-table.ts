@@ -6,6 +6,7 @@ import { getWebTable, heartbeatTable, isWebTable, joinWebTable, leaveTable, type
 import { getCurrentUser } from '@/data/auth-store';
 import { connection } from '@/data/connection';
 import { decryptFromPeer, encryptForPeerOrFail, ensurePeerIdentityCurrent } from '@/data/crypto';
+import { refreshChatTables } from '@/data/play-chat';
 import { rememberPeople, whoIs } from '@/data/play-people';
 import { alsoAt } from '@/data/play-store';
 import { joinEvents } from '@/data/web-games/bridge';
@@ -176,7 +177,8 @@ export function leaveWebTable(): void {
   const was = at;
   stop();
   set(NOWHERE);
-  if (was?.own) void leaveTable(was.id).catch(() => {});
+  // The card of the table would go on saying that this person is at it.
+  if (was?.own) void leaveTable(was.id).catch(() => {}).then(refreshChatTables);
 }
 
 /** The table on the screen of a call or a live is gone, or another one took its place. */
