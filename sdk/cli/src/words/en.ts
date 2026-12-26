@@ -161,7 +161,14 @@ export const en: Words = {
   test: {
     none: 'This project has no tests yet.',
     noneNamed: (it) => `There is no test in "${it}".`,
-    noneWhy: "They go in tests/, with a name that ends in .test.ts, and begin with: import { test, expect } from 'zwo/test'.",
+    nothing: 'There is nothing to test here yet.',
+    zero: '0 tests ran',
+    noneWhy: {
+      game: "Tests go in tests/, with a name that ends in .test.ts, and begin with: import { expect, test } from 'zwo/test'. Those of a 3D world: import { play } from '@zwosocial/world/testing'.",
+      mod: "Tests go in tests/, with a name that ends in .test.ts, and begin with: import { test } from 'node:test'; import { group } from '@zwosocial/mod/testing'.",
+      theme: "Whoever wants tests puts them in tests/, with a name that ends in .test.ts: import { expect, test } from 'zwo/test'; test('it can be read', ({ theme }) => { … }).",
+      filter: "Whoever wants tests puts them in tests/, with a name that ends in .test.ts: import { expect, test } from 'zwo/test'; test('it gets warmer', async ({ filter }) => { … }).",
+    },
     noChrome: 'There is no Chrome, Edge or Chromium on this computer.',
     noChromeWhy: 'It is where the tests play. If you have it somewhere else: CHROME=/path/to/chrome',
     passed: (n) => (n === 1 ? '1 passed' : `${n} passed`),

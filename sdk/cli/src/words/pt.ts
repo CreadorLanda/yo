@@ -162,7 +162,14 @@ export const pt = {
   test: {
     none: 'Este projeto ainda não tem testes.',
     noneNamed: (it: string) => `Não há nenhum teste em "${it}".`,
-    noneWhy: "Ficam em tests/, com o nome a acabar em .test.ts, e começam por: import { test, expect } from 'zwo/test'.",
+    nothing: 'Ainda não há nada para testar aqui.',
+    zero: 'Nenhum teste correu',
+    noneWhy: {
+      game: "Os testes ficam em tests/, com o nome a acabar em .test.ts, e começam por: import { expect, test } from 'zwo/test'. Os de um mundo 3D: import { play } from '@zwosocial/world/testing'.",
+      mod: "Os testes ficam em tests/, com o nome a acabar em .test.ts, e começam por: import { test } from 'node:test'; import { group } from '@zwosocial/mod/testing'.",
+      theme: "Quem quiser testes põe-nos em tests/, com o nome a acabar em .test.ts: import { expect, test } from 'zwo/test'; test('lê-se bem', ({ theme }) => { … }).",
+      filter: "Quem quiser testes põe-nos em tests/, com o nome a acabar em .test.ts: import { expect, test } from 'zwo/test'; test('aquece', async ({ filter }) => { … }).",
+    },
     noChrome: 'Não encontrei nenhum Chrome, Edge ou Chromium neste computador.',
     noChromeWhy: 'É nele que os testes jogam. Se o tens noutro sítio: CHROME=/caminho/para/o/chrome',
     passed: (n: number) => (n === 1 ? '1 passou' : `${n} passaram`),

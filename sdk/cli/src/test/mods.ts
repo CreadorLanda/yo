@@ -6,12 +6,12 @@ import { pathToFileURL } from 'node:url';
 import { linesAround } from '../build.ts';
 import { DIST } from '../places.ts';
 import type { Told } from './reporter.ts';
-import type { Result } from './run.ts';
+import { noTestIn, type Result } from './run.ts';
 
 /**
- * The tests that need no browser: those of a mod, with the phones of `@zwosocial/mod/testing`, and those of a world,
- * with the ones of `@zwosocial/world/testing`. They are `tests/*.test.ts` with `node:test`, and Node runs them. They are
- * put together first, so that any Node will do and nothing has to be installed.
+ * The tests of Node: those of a mod, with the phones of `@zwosocial/mod/testing`, those of a world, with the ones of
+ * `@zwosocial/world/testing`, and any other with `node:test`. They are put together first, so that any Node will do and
+ * nothing has to be installed.
  */
 
 /** The one of the project when all that it needs is there too, and otherwise the one that came with this command. */
@@ -21,8 +21,9 @@ function testingOf(root: string): string {
   return whole ? own : path.join(DIST, 'packages/mod/dist/testing.js');
 }
 
-/** A test of a world says so by what it imports. The others of a game are played in the browser. */
-export const isOfWorld = (file: string): boolean => /(?:from|import)\s*\(?\s*['"]@zwosocial\/world\/testing['"]/.test(readFileSync(file, 'utf8'));
+const imports = (file: string, what: string) => new RegExp(`(?:from|import)\\s*\\(?\\s*['"]${what}['"]`).test(readFileSync(file, 'utf8'));
+/** Which of the two plays a file, by what it imports: `zwo/test` is ours, and everything else is a test of Node. */
+export const isOurs = (file: string): boolean => imports(file, 'zwo/test');
 
 /**
  * The phones of a world stand on three.js, which is always the one of the project. When the project has the kit they are used
@@ -39,6 +40,9 @@ const worldOf = (root: string): esbuild.Plugin => ({
     });
   },
 });
+
+/** Of what a test wrote, so many of the last lines are kept. */
+const SAID_MOST = 40;
 
 export async function runNodeTests({
   root,
@@ -77,7 +81,13 @@ export async function runNodeTests({
           { name: 'zwo-testing', setup: (b) => b.onResolve({ filter: /^@zwosocial\/mod\/testing$/ }, () => ({ path: testing, external: true })) },
         ],
       });
-      results.push(...(await runFile(root, file, out, only, told)));
+      const had = await runFile(root, file, out, only, told);
+      // With "only" it may have others.
+      if (!had.length && !only) {
+        had.push(noTestIn(path.relative(root, file).replaceAll('\\', '/')));
+        told(had[0]);
+      }
+      results.push(...had);
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -121,11 +131,8 @@ function runFile(root: string, file: string, built: string, only: string | undef
     if (it.how === 'failed') {
       const at = placeIn(it.stack ?? '', root);
       r.error = { message: (it.message ?? '').trim(), ...(at ? { spot: at } : {}) };
-      r.console = said
-        .splice(0)
-        .slice(-6)
-        .map((text, n) => ({ n, level: 'log', text, times: 1, phones: [], who: '' }));
     }
+    if (said.length) r.said = said.splice(0).filter(Boolean).slice(-SAID_MOST);
     results.push(r);
     tell(r);
   };
