@@ -61,7 +61,7 @@ for name in "${TESTS[@]}"; do
     "${C[@]}" "${FLAGS[@]}" -Wall -Icpp/box -c tests/box_test.c -o "$OUT/$name.o"
     "${CPP[@]}" "${FLAGS[@]}" "$OUT/$name.o" "$OUT/box.o" "$OUT"/box_[0-3].o "${LINK[@]}" -o "$OUT/$name"
   else
-    "${CPP[@]}" "${FLAGS[@]}" -std=c++20 -Wall -Icpp -Icpp/box tests/engine_test.cpp cpp/engine.cpp "$OUT/box.o" "$OUT"/box_[0-3].o "${LINK[@]}" -o "$OUT/$name"
+    "${CPP[@]}" "${FLAGS[@]}" -std=c++20 -Wall -Icpp -Icpp/box tests/engine_test.cpp cpp/mod-engine.cpp "$OUT/box.o" "$OUT"/box_[0-3].o "${LINK[@]}" -o "$OUT/$name"
   fi
   on "$name"
 done
