@@ -2567,6 +2567,7 @@ export default {
     somebody: 'somebody',
     get: 'Install',
     update: 'Update',
+    not_sent: 'that did not reach the others. Check your connection and try again.',
     off: '{{name}} does not run on this phone now.',
     broke: '{{name}} stopped. The rest of the app goes on.',
     again: 'Open again',

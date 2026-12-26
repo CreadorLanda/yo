@@ -2568,6 +2568,7 @@ export default {
     get: 'Instalar',
     update: 'Atualizar',
     off: '{{name}} não corre agora neste telemóvel.',
+    not_sent: 'isso não chegou aos outros. Vê a ligação e tenta outra vez.',
     broke: '{{name}} parou. O resto da app continua.',
     again: 'Abrir outra vez',
     about: 'O que {{name}} pode fazer',

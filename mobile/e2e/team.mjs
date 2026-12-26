@@ -1,7 +1,10 @@
 /** Whoever is on the server and has no phone in this proof: a friend, and somebody of the team. */
 import { execFileSync } from 'node:child_process';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 
 export const sql = (words) => execFileSync('psql', [process.env.POSTGRES_URL, '-Atqc', words], { encoding: 'utf8' }).trim();
+
+const newKey = () => generateKeyPairSync('x25519').publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64url');
 
 /** Somebody new, who speaks to the server with no app. */
 export async function account(api, name, username) {
@@ -21,6 +24,12 @@ export async function account(api, name, username) {
   const { tokens } = await call('POST', '/api/auth/verify', { phone, code, device: 'proof', platform: 'web' });
   token = tokens.access_token;
   await call('PATCH', '/api/users/me', { display_name: name, username });
+  // Without these nothing can be sealed for them, and whatever is said to them waits for ever.
+  await call('PUT', '/api/users/me/keys', {
+    identity_key: newKey(),
+    signed_pre_key: { key_id: 1, public_key: newKey(), signature: randomBytes(48).toString('base64url') },
+    one_time_pre_keys: Array.from({ length: 20 }, (_, i) => ({ key_id: i + 1, public_key: newKey() })),
+  });
   const got = await call('GET', '/api/users/me');
   return { name, id: (got.user ?? got).id, call };
 }
