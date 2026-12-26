@@ -1936,7 +1936,7 @@ const ACTS: Record<string, Both> = {
 };
 const MOVES = new Set<Move>(['wave', 'cheer', 'dance', 'clap', 'point', 'laugh', 'cry', 'bow', 'sleep', 'throw', 'kick', 'push']);
 const MOODS = new Set<Mood>(['calm', 'happy', 'shout', 'sad', 'wow']);
-const PUFFS = new Set<Puff>(['dust', 'splash', 'sparkle', 'confetti', 'smoke', 'leaves', 'ring', 'hit', 'petals', 'bubbles', 'birds']);
+const PUFFS = new Set<Puff>(['dust', 'splash', 'sparkle', 'confetti', 'smoke', 'leaves', 'ring', 'hit', 'petals', 'bubbles', 'birds', 'wind']);
 
 const num = (v: unknown) => (typeof v === 'number' && isFinite(v) ? v : 0);
 const isPlace = (v: unknown): v is V3 => Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number' && Math.abs(n) < 1e4);

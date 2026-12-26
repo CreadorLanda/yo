@@ -145,6 +145,20 @@ export class View {
     if (item.fades < 1 || item.hidden) it.fade(item.hidden ? 0 : item.fades);
     if (!moves && this.ground && !this.lent) this.stands(item);
   }
+  /** Air that pushes is seen: it takes streaks and leaves along. */
+  private blow(dt: number) {
+    if ((this.blew += dt) < 0.1) return;
+    this.blew = 0;
+    for (const item of this.items.keys()) {
+      const { push } = item.what;
+      if (!push || item.hidden || item.fades < 0.6 || P.set(item.is.x, item.is.y, item.is.z).distanceTo(this.camera.position) > 34) continue;
+      const way = new Vector3(...push.by).applyQuaternion(Q.set(item.is.q.x, item.is.q.y, item.is.q.z, item.is.q.w));
+      const [wide, high, deep] = item.model.size.map((v, k) => v * item.size[k]);
+      const at = new Vector3((Math.random() - 0.5) * wide, Math.random() * high, (Math.random() - 0.5) * deep).add(P).addScaledVector(way, -0.18);
+      this.effects.puff('wind', at, { way: way.multiplyScalar(1.4), much: 1 });
+    }
+  }
+  private blew = 0;
   /** Grass does not grow through a wall, and the ground is darker around the foot of things. */
   private stands(item: Item) {
     if (!this.game.land || Math.abs(item.is.y - this.game.height(item.is.x, item.is.z)) > 0.8) return;
@@ -314,6 +328,7 @@ export class View {
     this.ground?.update(t, dt, around, [...this.crowd.values()].map((c) => c.at), camera);
     this.things.update(t, camera);
     this.air.update(t, dt, camera);
+    this.blow(dt);
     this.effects.wet(eyes.glass);
     this.effects.update(t, dt, camera);
     this.gl.render(this.scene, camera);

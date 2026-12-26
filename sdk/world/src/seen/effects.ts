@@ -31,7 +31,7 @@ const WORDS = 14;
 const DROPS = 26;
 
 /** The forms that the graphics card draws. */
-const FORM = { puff: 0, drop: 1, spark: 2, paper: 3, leaf: 4, petal: 5, ring: 6, burst: 7, bubble: 8, bird: 9 } as const;
+const FORM = { puff: 0, drop: 1, spark: 2, paper: 3, leaf: 4, petal: 5, ring: 6, burst: 7, bubble: 8, bird: 9, streak: 10 } as const;
 
 type One = {
   form: keyof typeof FORM;
@@ -74,11 +74,15 @@ const KINDS: Record<Puff, One[]> = {
     { form: 'puff', many: 4, lasts: [0.3, 0.55], size: [0.14, 0.24], out: [0.6, 1.8], up: [0.2, 1], falls: 0, drag: 5, grows: 1.4, wide: 0.05, colors: ['bone'] },
   ],
   petals: [{ form: 'petal', many: 18, lasts: [2.4, 4.4], size: [0.055, 0.1], out: [0.3, 1.5], up: [0.6, 2.2], falls: 1.3, drag: 2.6, grows: 0, wide: 0.6, colors: ['rose', 'snow', null] }],
+  wind: [
+    { form: 'streak', many: 2, lasts: [0.45, 0.8], size: [0.035, 0.06], out: [0, 0.2], up: [-0.1, 0.1], falls: 0, drag: 0.6, grows: 0, wide: 0.7, colors: [null] },
+    { form: 'leaf', many: 1, lasts: [0.7, 1.2], size: [0.05, 0.09], out: [0, 0.6], up: [0, 0.5], falls: 0.6, drag: 0.8, grows: 0, wide: 0.7, colors: ['leaf'] },
+  ],
   birds: [{ form: 'bird', many: 9, lasts: [2.6, 4.6], size: [0.3, 0.46], out: [1.6, 4.2], up: [2.6, 5.2], falls: -2.2, drag: 0.5, grows: 0, wide: 1.1, colors: ['snow', 'bone', null] }],
   bubbles: [{ form: 'bubble', many: 12, lasts: [1.2, 2.6], size: [0.05, 0.15], out: [0.3, 1.1], up: [0.4, 1.1], falls: -0.9, drag: 1.6, grows: 0.15, wide: 0.3, colors: ['snow'] }],
 };
 /** The colour of a kind when nobody asked for one. */
-const USUAL: Record<Puff, string> = { dust: 'sand', splash: 'sky', sparkle: 'sun', confetti: 'main', smoke: 'bone', leaves: 'sun', ring: 'snow', hit: 'sun', petals: 'rose', bubbles: 'snow', birds: 'stone' };
+const USUAL: Record<Puff, string> = { dust: 'sand', splash: 'sky', sparkle: 'sun', confetti: 'main', smoke: 'bone', leaves: 'sun', ring: 'snow', hit: 'sun', petals: 'rose', bubbles: 'snow', birds: 'stone', wind: 'snow' };
 
 const V = new Vector3();
 const [A, B, C] = [new Vector3(), new Vector3(), new Vector3()];
@@ -423,12 +427,12 @@ void main(){
     float bow=position.x*position.x*.35;
     vN=cross(x,y);
     p=at+(x*position.x*(form>4.5?.8:form>3.5?.55:.5+.5*luck)+y*position.y+vN*bow)*size;
-  }else if(form>.5&&form<1.5){
-    // Drops are long the way they fly.
+  }else if((form>.5&&form<1.5)||form>9.5){
+    // Drops are long the way they fly, and wind is nothing else.
     vec3 v=way.xyz*exp(-drag*t);v.y-=falls*(1.-exp(-drag*t))/drag;
     float fast=length(v);
     vec3 y=normalize(v+.001),x=normalize(cross(y,toEye));
-    p=at+(x*position.x+y*position.y*(1.+min(fast*.22,1.6)))*size;
+    p=at+(x*position.x+y*position.y*(form>9.5?16.:1.+min(fast*.22,1.6)))*size;
   }else{
     float a=form<.5?luck*6.28+t*(luck-.5):form<2.5?luck*.8+t*1.5*(luck-.5):0.;
     float cs=cos(a),sn=sin(a);
@@ -451,7 +455,10 @@ void main(){
   float form=is.x,luck=is.y,r=length(q),a=0.;
   vec3 col=c.rgb,n=normalize(vN);
   float add=0.;
-  if(form<.5){
+  if(form>9.5){
+    a=smoothstep(1.,.2,abs(q.x))*smoothstep(1.,.1,abs(q.y))*sin(3.1416*u)*.75;
+    col*=ambient(vec3(0.,1.,0.))*1.1+uSunCol*.6;
+  }else if(form<.5){
     // A small cloud: round, eaten away from its edge, with light from above.
     vec4 t=texture(uNoise,q*.11+luck*7.+u*.05);
     float d=r+(t.r-.5)*.75;
