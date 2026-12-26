@@ -41,7 +41,7 @@ env:
   EXPO_NO_TELEMETRY: '1'
   MAESTRO_CLI_NO_ANALYTICS: '1'
   # The first one on a Mac builds what drives the simulator.
-  MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000'
+  MAESTRO_DRIVER_STARTUP_TIMEOUT: '900000'
 
 jobs:
   android-build:
