@@ -123,11 +123,13 @@ int main() {
     Mod one("Promise.reject('é'.repeat(4e6));");
     check(one.fails(1) && one.failed[0].size() <= 4000, "an error is cut");
     // Many in each turn, or a slow computer could go on for ever within what it may say in a second.
+    const auto from = std::chrono::steady_clock::now();
     Mod m("const e = 'x'.repeat(3e3); const go = () => { for (let i = 0; i < 500; i++) Promise.reject(e); setTimeout(go, 1); }; go();");
     check(m.ends(End::Time) && m.detail == "talk", "one that never stops failing is stopped");
     size_t held = 0;
     for (auto &f : m.failed) held += f.size();
-    check(held < 12u << 20, "and what it said did not fill the app");
+    const std::chrono::duration<double> took = std::chrono::steady_clock::now() - from;
+    check(held < (9 + 3 * took.count()) * (1 << 20), "and it said no more than it may");
   }
   {
     Mod m("hi('x'.repeat(4e6)); hi('after');");
