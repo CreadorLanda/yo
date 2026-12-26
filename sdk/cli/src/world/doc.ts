@@ -1,6 +1,7 @@
-import { readWorld, writeWorld, type Finding, type Land, type Sky, type Thing, type WorldFile } from '../../../world/src/format.ts';
+import { MOST, readWorld, writeWorld, type Finding, type Land, type Sky, type Thing, type WorldFile } from '../../../world/src/format.ts';
 import type { V3 } from '../../../world/src/piece.ts';
 import { between, cutOut, differs, merged, putIn, same, type Change, type Rect, type Rest, type Start } from './change.ts';
+import { asksFirst, Kept } from './kept.ts';
 
 /** What was done, for the words of "undo". The Studio has a name for each one. */
 export type StepName =
@@ -104,6 +105,12 @@ export class Doc {
   disk: string;
   /** What is in the file now is no world, and why. Nothing is written over it until somebody says so. */
   broken: Finding | null = null;
+  /** It can be read, but not all of it as it was meant. Nothing is written until somebody says so. */
+  asks: Finding | null = null;
+  private allowed = false;
+  private kept: Kept | null = null;
+  /** Hears that there is no room for one more thing. */
+  full: (() => void) | null = null;
 
   constructor(
     text: string,
@@ -114,7 +121,15 @@ export class Doc {
     const { world, findings } = readWorld(text);
     this.broken = findings.find((f) => BROKEN.includes(f.rule)) ?? null;
     this.take(world);
+    this.asks = asksFirst(findings);
+    if (!this.broken) this.kept = new Kept(text, world);
     this.texts.set(0, text);
+  }
+  /** Whoever builds knows what `asks` says, and wants it written all the same. */
+  allow(): void {
+    this.allowed = true;
+    this.asks = null;
+    this.tell({});
   }
   private take(world: WorldFile) {
     this.list = [...world.things];
@@ -152,11 +167,11 @@ export class Doc {
   }
   /** The text of the file with all of this in it. */
   get text(): string {
-    return (this.written ??= (this.open ? undefined : this.texts.get(this.done)) ?? writeWorld(this.world));
+    return (this.written ??= (this.open ? undefined : this.texts.get(this.done)) ?? this.kept?.write(this.world) ?? writeWorld(this.world));
   }
   /** Something here is not on the disk yet. */
   get waits(): boolean {
-    return !this.broken && !this.open && this.text !== this.disk;
+    return !this.broken && !this.asks && !this.open && this.text !== this.disk;
   }
   /** Something short that no other thing is called. Not the next number: two people who add things at the same time would both have it. */
   fresh(): string {
@@ -164,7 +179,7 @@ export class Doc {
       const id = Math.floor(this.luck() * 36 ** 4)
         .toString(36)
         .padStart(4, '0');
-      if (this.where(id) < 0 && !this.open?.was.has(id)) return id;
+      if (this.where(id) < 0 && !this.open?.was.has(id) && !this.kept?.isTaken(id)) return id;
     }
   }
   hear(ear: (news: News) => void): () => void {
@@ -203,6 +218,11 @@ export class Doc {
   isThere(id: string): boolean {
     const n = startOf(id);
     return n >= 0 ? n < this.rest.starts.length : this.where(id) >= 0;
+  }
+
+  /** How many more things fit. What is in the file and cannot be read has its place too. */
+  get room(): number {
+    return MOST.things - this.list.length - (this.kept?.more ?? 0);
   }
 
   // ---- changing it
@@ -287,6 +307,8 @@ export class Doc {
     const t = tidy(it);
     const here = this.where(t.id);
     if (here >= 0 && same(this.list[here], t)) return;
+    // More than this and neither the game nor the next opening would have them.
+    if (here < 0 && this.room <= 0) return void this.full?.();
     this.does(name, () => {
       if (here < 0) {
         const n = at ?? this.list.length;
@@ -470,12 +492,15 @@ export class Doc {
       this.tell({});
       return false;
     }
+    this.asks = this.allowed ? null : asksFirst(findings);
     // Somebody is in the middle of a gesture: it ends here, and nothing of it is lost.
     while (this.depth) this.end();
     const mine = this.world;
     const waits = this.text !== this.disk;
     const next = waits ? merged(readWorld(this.disk).world, mine, theirs) : theirs;
     this.disk = text;
+    this.kept = new Kept(text, theirs, this.kept ?? undefined);
+    this.written = null;
     if (this.text === text) {
       this.tell({});
       return false;
