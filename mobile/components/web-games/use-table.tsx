@@ -1,3 +1,4 @@
+import { useIsFocused } from '@react-navigation/native';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
@@ -59,6 +60,8 @@ export function useStageTable({ game, chat, send, enter, onVersion }: {
   /** The table began with another version, and that is the one to open. */
   onVersion: (game: WebGame) => void;
 }): StageTable {
+  // A sheet is over the whole screen, and would stay in front of a page that opens over the game.
+  const focused = useIsFocused();
   const me = useCurrentUser()?.id ?? '';
   const at = useAtWebTable();
   const table = at.table?.web.id === game.id && !at.ended ? at.table : null;
@@ -306,7 +309,7 @@ export function useStageTable({ game, chat, send, enter, onVersion }: {
           table={open}
           me={me}
           busy={busy}
-          visible={sheet === 'whom'}
+          visible={focused && sheet === 'whom'}
           onPick={(who) => void pick(who)}
           onClose={() => {
             if (busy) return;
@@ -322,7 +325,7 @@ export function useStageTable({ game, chat, send, enter, onVersion }: {
               people={people}
               me={me}
               voice={!!talks}
-              visible={sheet === 'people'}
+              visible={focused && sheet === 'people'}
               onClose={() => setSheet((s) => (s === 'people' ? null : s))}
               onGone={gone}
               onInvite={() => {
@@ -338,7 +341,7 @@ export function useStageTable({ game, chat, send, enter, onVersion }: {
             <TableInvite
               table={table}
               me={me}
-              visible={sheet === 'invite'}
+              visible={focused && sheet === 'invite'}
               onClose={() => {
                 setSheet(null);
                 const { invited } = waiting.current;

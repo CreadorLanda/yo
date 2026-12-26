@@ -11,6 +11,10 @@ appId: app.yo.messenger
 - extendedWaitUntil: { visible: 'About .*|Allow', timeout: 90000 }
 - waitForAnimationToEnd: { timeout: 6000 }
 - runFlow: { when: { visible: 'Allow' }, commands: [tapOn: 'Allow'] }
+# With whom is asked next. Away from it one plays alone.
+- extendedWaitUntil: { visible: 'About .*|Play with whom\?', timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 6000 }
+- runFlow: { when: { visible: 'Play with whom\?' }, commands: [tapOn: { point: '50%,25%' }] }
 - extendedWaitUntil: { visible: 'About .*', timeout: 60000 }
 - waitForAnimationToEnd: { timeout: 6000 }
 - takeScreenshot: 08-${ID}

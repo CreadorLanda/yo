@@ -31,8 +31,8 @@ test('every word that a step looks for is one that the app says', () => {
     for (const [, key, words] of text.matchAll(/\b(visible|tapOn|text|element|below|above|rightOf|assertVisible|notVisible): '((?:[^']|'')+)'/g)) {
       const looked = words.replaceAll("''", "'").replace(/\$\{\w+\}/g, 'x1');
       if (NOT_OURS.has(looked)) continue;
-      const re = new RegExp(`^(?:${looked})$`, 's');
-      if (!asShown.some((s) => re.test(s))) missing.push(`${file}: ${key} ${words}`);
+      // Of several, each has to be one that is said.
+      for (const one of looked.split('|')) if (!NOT_OURS.has(one) && !asShown.some((s) => new RegExp(`^(?:${one})$`, 's').test(s))) missing.push(`${file}: ${key} ${one}`);
     }
   }
   expect(missing).toEqual([]);
