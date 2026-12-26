@@ -85,7 +85,7 @@ try {
   must(await page.run(() => document.getElementById('undo').hidden), 'there is nothing to take back yet');
   // All that is large, one over the other.
   const all = [];
-  for (const [tab, name] of [['Pele', 'tom 2'], ['Cabelo', 'Twists'], ['Na cabeça', 'Chapéu de palha'], ['De cima', 'Casaco'], ['De baixo', '9 de 10'], ['Sapatos', '5 de ']]) all.push(await page.pick(tab, name).catch((e) => e.message));
+  for (const [tab, name] of [['Corpo', 'Pele: escura,'], ['Cabelo', 'Twists'], ['Na cabeça', 'Chapéu de palha'], ['De cima', 'Casaco'], ['De baixo', '9 de 10'], ['Sapatos', '5 de ']]) all.push(await page.pick(tab, name).catch((e) => e.message));
   must(all.every((it) => it === true), `each thing is chosen as it is touched (${all})`);
   must(await page.until(drawn, 60000), 'the pictures of whoever wears the most are made too');
   await page.keep('most');
