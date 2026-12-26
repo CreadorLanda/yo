@@ -216,11 +216,20 @@ export const PlayColors = {
   /** A pin and a ball, where they are drawn flat. */
   pin: { body: '#FFFCF6', shade: '#DED3E4', band: '#FF3D73', line: '#1B1026' },
   ball: { body: '#FFB90F', shade: '#DB8E00', band: '#FFFCF6', mark: '#1B1026', line: '#1B1026' },
+  // Kota's cars, the blue and white vans that carry people in Luanda: one blue
+  // as they are, five in other colours, each with a mark of its own on the door.
+  van: {
+    roof: '#FFFCF6', glass: '#2B2340', lamp: '#FFB90F', tyre: '#1B1026', hub: '#A9ACBC', line: '#1B1026', mark: '#FFFCF6',
+    sides: ['#1677D2', '#FF3D73', '#089653', '#5B3DF5', '#B4530A', '#4A4458'],
+    people: '#94562F',
+  },
+  /** A zimbo, the shell that was money. */
+  shell: { body: '#FFF3DC', shade: '#E9CFA3', slit: '#7A4A1E', line: '#1B1026' },
   /** A sheet at a table under Liquid, where the theme's own is glass. */
   sheet: { light: '#FFFFFF', dark: '#1E1A2C' },
   // A game's one flat colour, under white letters. Only for a message that an
   // app without these games shows: here a game takes the theme's colours.
-  flat: { maka: '#8A5A00', burro: '#7A2E4D', sueca: '#31506E', ludo: '#4F6112', chess: '#A93F22', checkers: '#0B4F5C', connect4: '#1B3FA8', bowling: '#5A2A8C', truths: '#067A44' },
+  flat: { maka: '#8A5A00', burro: '#7A2E4D', sueca: '#31506E', ludo: '#4F6112', life: '#7B2D4F', chess: '#A93F22', checkers: '#0B4F5C', connect4: '#1B3FA8', bowling: '#5A2A8C', truths: '#067A44' },
 } as const;
 
 /**

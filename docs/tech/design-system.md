@@ -494,7 +494,7 @@ A colour only moves in lightness, never in hue, and by the least that reaches it
 | Token | Use |
 |-------|-----|
 | `flat` | One flat colour for each game, under white letters: only for a message that an app without these games shows |
-| `force`, `chessmen`, `cap`, `sewn`, `pin`, `ball` | The games' own drawings, the same in the list and at the table: the four forces (flower, sun, leaf, moon) of Maka's cards and Ludo's pieces, the chess pieces, bottle caps, shirt buttons, a pin and a ball |
+| `force`, `chessmen`, `cap`, `sewn`, `pin`, `ball`, `van`, `shell` | The games' own drawings, the same in the list and at the table: the four forces (flower, sun, leaf, moon) of Maka's cards and Ludo's pieces, the chess pieces, bottle caps, shirt buttons, a pin and a ball, Kota's vans and its shell of money |
 | `deck`, `donkey` | The French cards of Burro and Sueca and their people, and the donkey of Burro |
 | `gold`, `goldInk`, `cardPaper`, `clothShade` | The house gold and its ink, what cards are printed on, the shadow of the list as it is pulled |
 | `paper`, `ink` | A light ground for a board, and what is printed on it |
@@ -502,7 +502,7 @@ A colour only moves in lightness, never in hue, and by the least that reaches it
 | `lastMove`, `check` | Where the last move went, a king in check |
 | `clockLow`, `win`, `leave` | Over a camera: time running out, the result, leaving the table |
 
-A game is shown the same way everywhere, by its own pieces, few and large, over its name: `<GameTile>` in the list and on `/play`, `<GameCard>` in a chat, `<GameMark>` where there is room for one piece only. The drawings are in `components/play/drawings/`, as text, and `pose()` says where each one goes. `<Band>` is the line of diamonds. Names of games keep the theme's letter; Ojuju 800 is only for what is printed on a card, and is there as outlines, not as a typeface.
+A game is shown the same way everywhere, by its own pieces, few and large, over its name: `<GameTile>` in the list and on `/play`, `<GameCard>` in a chat, `<GameMark>` where there is room for one piece only. The drawings are in `components/play/drawings/`, as text, and `pose()` says where each one goes. `<Band>` is the line of diamonds. Kota's road is squares in the board's own shades with the stops in the accent; its six vans differ by the mark on the door as well as by colour. Names of games keep the theme's letter; Ojuju 800 is only for what is printed on a card, and is there as outlines, not as a typeface.
 
 A call and a live follow the theme, and so does a game in one: `<PlaceGround />` replaces the video, the faces move into the tiles, and the call's or the live's own controls stay where they were. When the keyboard leaves too little height for the game, only the faces and whose turn it is stay. Only a story is dark whatever the theme is, and `<DarkTable>` makes `useTable()` answer in dark there.
 

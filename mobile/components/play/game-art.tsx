@@ -7,6 +7,7 @@ import { donkey, frenchCard } from '@/components/play/drawings/deck';
 import { dieFace } from '@/components/play/drawings/ludo';
 import { bowlingBall } from '@/components/play/drawings/pins';
 import { bottleCap, button4, chessPiece } from '@/components/play/drawings/pieces';
+import { van, VAN_TALL } from '@/components/play/drawings/life';
 import { pose, type Placed } from '@/components/play/drawings/pose';
 import { PlayColors } from '@/constants/theme';
 import { CARD_TALL } from '@/data/play-cards';
@@ -76,6 +77,8 @@ export function GameMark({ game, size }: { game: GameKind; size: number }) {
       return <Drawing svg={bottleCap(true, true)} w={size} h={size} />;
     case 'connect4':
       return <Drawing svg={button4(true)} w={size} h={size} />;
+    case 'life':
+      return <Drawing svg={van(0, 2, id)} w={size} h={size * VAN_TALL} />;
     case 'bowling':
       return <Drawing svg={bowlingBall(id)} w={size} h={size} />;
     case 'truths':

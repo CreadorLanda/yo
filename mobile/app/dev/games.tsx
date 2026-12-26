@@ -18,10 +18,11 @@ import { GameRow, ResultCard, TableMain } from '@/components/play/table-view';
 import { TablePreview, useTable } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
-import type { BurroView, FrenchCard, GameId, LudoView, PlayCard, PlayMatch, PlayPerson, PlayTable, SuecaHand, SuecaView } from '@/data/api/play';
+import type { BurroView, FrenchCard, GameId, LifeView, LudoView, PlayCard, PlayMatch, PlayPerson, PlayTable, SuecaHand, SuecaView } from '@/data/api/play';
 import { dockSizes } from '@/data/call-grid';
 import type { CornerForm } from '@/data/games-door';
 import { foldLineKey, foldsFor } from '@/data/play-list';
+import { lifeSample } from '@/data/play-life-sample';
 import { GAME_IDS, MAKA, readGameId } from '@/data/play-model';
 import { tableColors, type GameKind } from '@/data/play-theme';
 import { DEFAULT_LAYOUT } from '@/data/theme-model';
@@ -39,13 +40,14 @@ import { setLocale, t } from '@/i18n';
  *   /dev/games?scene=table&game=burro&n=5&phase=give&cards=14
  *   /dev/games?scene=table&game=burro&n=4&phase=takes
  *   /dev/games?scene=table&game=sueca&phase=shown&cards=7
+ *   /dev/games?scene=table&game=life&ask=house
  *   /dev/games?scene=table&game=ludo&phase=choose&n=3
  */
 
 const SCENES = ['corner', 'list', 'waiting', 'lacking', 'button', 'call', 'card', 'table', 'over', 'names', 'themes'] as const;
 type Scene = (typeof SCENES)[number];
 const FORMS: readonly CornerForm[] = ['full', 'small', 'tucked', 'gone'];
-const GAMES: readonly GameKind[] = [MAKA, 'burro', 'sueca', 'ludo', 'bowling', 'chess', 'checkers', 'connect4', 'truths'];
+const GAMES: readonly GameKind[] = [MAKA, 'burro', 'sueca', 'ludo', 'life', 'bowling', 'chess', 'checkers', 'connect4', 'truths'];
 const HEADER = 80;
 
 const person = (id: string, name: string): PlayPerson => ({
@@ -91,7 +93,7 @@ export default function GamesGallery() {
         ) : (scene === 'table' || scene === 'over') && q.game === 'ludo' ? (
           <AtLudo key={`${scene} ${q.phase} ${q.n} ${q.place}`} place={q.place === '1'} over={scene === 'over'} n={Number(q.n) || 4} phase={q.phase ?? 'roll'} w={w} h={h} top={top} bottom={bottom} />
         ) : scene === 'table' || scene === 'over' ? (
-          <AtTable key={`${scene} ${q.game}`} over={scene === 'over'} game={readGameId(q.game) ?? MAKA} w={w} h={h} top={top} bottom={bottom} />
+          <AtTable key={`${scene} ${q.game}`} over={scene === 'over'} game={readGameId(q.game) ?? MAKA} ask={q.ask as LifeView['ask']} w={w} h={h} top={top} bottom={bottom} />
         ) : scene === 'call' || scene === 'button' ? (
           <OverCall key={scene} scene={scene} w={w} bottom={bottom} picture={q.picture === '1'} />
         ) : (
@@ -218,11 +220,11 @@ const ME = person('me', 'Eu');
 const HAND = [['r', '7'], ['r', '2'], ['y', 'skip'], ['g', '4'], ['b', '9'], ['b', 'reverse']] as const;
 
 /** A table in the middle of a game, or right after one. */
-function AtTable({ game, over, w, h, top, bottom }: { game: GameId; over: boolean; w: number; h: number; top: number; bottom: number }) {
+function AtTable({ game, ask, over, w, h, top, bottom }: { game: GameId; ask?: LifeView['ask']; over: boolean; w: number; h: number; top: number; bottom: number }) {
   const [now] = useState(() => Date.now());
   const [foot, setFoot] = useState(0);
   const at = (ms: number) => new Date(now + ms).toISOString();
-  const people = game === MAKA ? [ME, NELO, TETA].map((p, seat) => ({ ...p, seat })) : [ME, NELO];
+  const people = game === 'life' ? [ME, NELO, TETA, DOMINGAS, person('k', 'Kiame'), person('z', 'Zola')].map((p, seat) => ({ ...p, seat })) : game === MAKA ? [ME, NELO, TETA].map((p, seat) => ({ ...p, seat })) : [ME, NELO];
   const duel = { players: ['me', 'n'] as [string, string], bank_ms: [512000, 377000] as [number, number], side: 0, draw_by: -1, plies: 12 };
   const view: PlayMatch['view'] =
     game === MAKA
@@ -231,6 +233,8 @@ function AtTable({ game, over, w, h, top, bottom }: { game: GameId; over: boolea
           hand: HAND.map(([color, value], id) => ({ id, color, value })), playable: [0, 1, 4], can_draw: true, can_pass: false, can_call: true, exposed: '',
           top: { id: 40, color: 'r', value: '9' }, color: 'r', dir: 1, deck_size: 61, event: { seq: 4, kind: 'play', by: 't', card: { id: 40, color: 'r', value: '9' } },
         }
+      : game === 'life'
+        ? lifeSample(people.map((p) => p.user_id), over, ask)
       : game === 'chess'
         ? { ...duel, board: 'r.bqkb.r.pppp...p.n..n.p...Np.....B.P.....N..P..PPPP..PPR.BQK..R'.padEnd(64, '.').slice(0, 64), last: [62, 45], check: false, legal: {}, moves: [], taken: 'pP' }
         : game === 'checkers'
@@ -238,7 +242,7 @@ function AtTable({ game, over, w, h, top, bottom }: { game: GameId; over: boolea
           : { ...duel, board: '...................0......10.....0110..'.padEnd(42, '.').slice(0, 42), last: 33, legal: [0, 1, 2, 3, 4, 5, 6] };
   const table: PlayTable = {
     id: 'x', host_id: 'me', game, access: 'friends', origin: 'table', status: over ? 'finished' : 'playing', from_chat: true, version: 1, people, requests: [],
-    match: { view, turn: 'me', turn_started_at: at(-8000), turn_deadline: at(17000), over, winner: over ? 'me' : undefined, reason: over ? (game === 'chess' ? 'checkmate' : 'win') : undefined },
+    match: { view, turn: 'me', turn_started_at: at(-8000), turn_deadline: at(17000), over, winner: over ? (game === 'life' ? 'z' : 'me') : undefined, reason: over ? (game === 'chess' ? 'checkmate' : 'win') : undefined },
     can_run: true, media_open: false, min_players: 2, max_players: people.length, now: at(0),
   };
   return (
