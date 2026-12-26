@@ -6,7 +6,7 @@ const FALL: Paint = { color: ([x, y, z]) => tone(lch(0.93, 0.035, 215), 0.05 * s
 const STONE = tone(KIT.stone, 0.05);
 
 export const WATERS: Piece[] = [
-  piece('water', 'pool.round', ['Lago pequeno', 'Small pond'], 'lago tanque poça água jardim peixes pond pool water garden', [4.8, 0.7, 4.8], { does: { swims: {} } }, (c) => {
+  piece('water', 'pool.round', ['Lago pequeno', 'Small pond'], 'lago tanque poça água jardim peixes pond pool water garden', [4.65, 1.1, 4.5], { does: { swims: {} } }, (c) => {
     const n = c.n(15, 9);
     for (let k = 0; k < n; k++) {
       const a = (k / n) * TAU + c.between(-0.05, 0.05);
@@ -42,7 +42,7 @@ export const WATERS: Piece[] = [
     c.post(0.5, 1.6);
     c.spots.foam = { at: [0, 0.6, 1.25] };
   }),
-  piece('water', 'well', ['Poço', 'Well'], 'poço água balde aldeia well water bucket village', [2, 2.9, 2], { color: 'clay' }, (c) => {
+  piece('water', 'well', ['Poço', 'Well'], 'poço água balde aldeia well water bucket village', [2.5, 2.75, 2.2], { color: 'clay' }, (c) => {
     const m = c.n(12, 8);
     for (let r = 0; r < 4; r++) for (let k = 0; k < m; k++) { const a = ((k + (r % 2) * 0.5) / m) * TAU; const w = (0.82 * TAU) / m; c.add(slab(w * 0.95, 0.225, 0.26, 0.06).turn((a * 180) / PI).at(sin(a) * 0.82, 0.12 + r * 0.225, cos(a) * 0.82), { color: tone(KIT.stone, c.between(-0.06, 0.05)) }); }
     c.add(hoop(0.83, 0.13, c.n(26, 13), c.n(7, 4)).size(1, 0.7, 1).at(0, 0.95, 0), { color: tone(KIT.stone, 0.05) });

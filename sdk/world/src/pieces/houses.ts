@@ -96,14 +96,14 @@ function sash(c: Clay, x: number, y: number, z: number, { wide = 0.8, high = 0.9
     for (const s of [-1, 1]) {
       const l = slab(wide * 0.52, high + 0.06, 0.055, 0.02).at((s * wide) / 2 + s * wide * 0.27, 0, 0.1);
       put(l, { color });
-      for (let k = 0; k < 5; k++) put(quad(wide * 0.38, 0.07).tip(-24).at(s * (wide / 2 + wide * 0.27), (k - 2) * high * 0.18, 0.142), { color: tone(color, 0.06), open: 1 });
+      for (let k = 0; k < 4; k++) put(quad(wide * 0.38, 0.08).tip(-24).at(s * (wide / 2 + wide * 0.27), (k - 1.5) * high * 0.22, 0.142), { color: tone(color, 0.06), open: 1 });
     }
 }
 
 /** A roof of clay tiles on two sides, in waves, thick at its edge and a little sunk in the middle, as old roofs are. */
 function tiles(c: Clay, wide: number, deep: number, base: number, high: number, over = 0.4, color: Lab = TILE) {
   const [w, d] = [wide / 2 + over, deep / 2 + over];
-  const [n, m] = [c.n(Math.round((wide + over * 2) / 0.155), Math.round((wide + over * 2) / 0.6)), c.n(6, 3)];
+  const [n, m] = [c.n(Math.round((wide + over * 2) / 0.2), Math.round((wide + over * 2) / 0.6)), c.n(5, 3)];
   const waves = (wide + over * 2) / 0.62;
   const at = (u: number, v: number, side: number, lift: number): V3 => {
     const x = (u - 0.5) * 2 * w;
@@ -209,7 +209,7 @@ export const HOUSES: Piece[] = [
     c.spots.door = { at: [-1.05, 0, D / 2 + 0.9], turn: 0 };
     c.spots.smoke = { at: [1.38, H + 2.1, -0.75] };
   }),
-  piece('houses', 'house.tall', ['Casa alta', 'Tall house'], 'casa alta sobrado varanda baixa cidade house tall balcony town', [5.2, 7.4, 5.4], { color: '#E98F7A', options: { doors: tints } }, (c, w) => {
+  piece('houses', 'house.tall', ['Casa alta', 'Tall house'], 'casa alta sobrado varanda baixa cidade house tall balcony town', [4.7, 7.25, 5.6], { color: '#E98F7A', options: { doors: tints } }, (c, w) => {
     // As the old ones of the town below: thick walls, tall windows, and a balcony of iron.
     const [W, D, H] = [4.2, 4.2, 5.6];
     const ink = paintOf(w.doors);
@@ -269,7 +269,7 @@ export const HOUSES: Piece[] = [
     c.spots.door = { at: [0, 0, R + 0.9], turn: 0 };
     c.spots.smoke = { at: [0, 4.6, 0] };
   }),
-  piece('houses', 'kiosk', ['Quiosque', 'Kiosk'], 'quiosque roulote venda comida bebida loja kiosk shop food drink', [3.4, 3.5, 3.2], { color: 'mint' }, (c) => {
+  piece('houses', 'kiosk', ['Quiosque', 'Kiosk'], 'quiosque roulote venda comida bebida loja kiosk shop food drink', [3.7, 3.6, 3.25], { color: 'mint' }, (c) => {
     const n = c.n(32, 16);
     const shape = (r: number) => outline(r, r * 0.8, r * 0.6, n);
     const ring = (r: number, y: number): V3[] => shape(r).map(([x, z]) => [x, y, z]);
@@ -310,7 +310,7 @@ export const HOUSES: Piece[] = [
     c.solid.push({ kind: 'cone', r: 1.85, high: 0.75, at: [0, 2.4, 0] });
     c.spots.shop = { at: [0, 0, 2.0], turn: 180 };
   }),
-  piece('houses', 'stall', ['Banca de mercado', 'Market stall'], 'banca mercado praça zungueira fruta venda market stall sell fruit', [3, 2.8, 2.1], { color: 'coral' }, (c) => {
+  piece('houses', 'stall', ['Banca de mercado', 'Market stall'], 'banca mercado praça zungueira fruta venda market stall sell fruit', [3, 2.5, 2.15], { color: 'coral' }, (c) => {
     for (const x of [-1.3, 1.3]) for (const [z, h] of [[-0.8, 2.1], [0.8, 2.45]]) c.add(tube([[x * 1.02, 0, z], [x, h, z]], 0.06, c.n(7, 4)), wood(0.02));
     // The cloth hangs a little between its poles.
     const strips = 7;
@@ -325,7 +325,7 @@ export const HOUSES: Piece[] = [
     const goods: [number, Lab, number][] = [[-0.98, lch(0.78, 0.15, 74), 0.075], [-0.33, lch(0.6, 0.17, 30), 0.065], [0.33, lch(0.62, 0.13, 132), 0.08], [0.98, lch(0.44, 0.11, 350), 0.055]];
     for (const [x, color, r] of goods) {
       c.add(vase([[0.16, 0], [0.27, 0.05], [0.31, 0.15], [0.28, 0.15], [0.2, 0.06], [0, 0.05]], c.n(14, 7), 8).at(x, 0.92, 0.1), { color: ([px, y, z]) => tone(KIT.sand, -0.08 + 0.05 * sin(atan2(px - x, z - 0.1) * 16) * sin(y * 130)) });
-      for (let k = 0; k < c.n(13, 5); k++) { const [a, d] = [k * 2.4, 0.2 * pow((k % 9) / 9, 0.5)]; c.add(ball(r, c.n(2, 1)).at(x + sin(a) * d, 1.04 + (k > 8 ? 0.09 : 0) + 0.05 * (1 - d * 4), 0.1 + cos(a) * d), { color: tone(color, 0.035 * sin(k * 5)) }); }
+      for (let k = 0; k < c.n(9, 5); k++) { const [a, d] = [k * 2.4, 0.2 * pow((k % 7) / 7, 0.5)]; c.add(ball(r, c.n(2, 1)).at(x + sin(a) * d, 1.04 + (k > 6 ? 0.09 : 0) + 0.05 * (1 - d * 4), 0.1 + cos(a) * d), { color: tone(color, 0.035 * sin(k * 5)) }); }
     }
     c.add(ball([0.075, 0.09, 0.075], c.n(3, 1)).at(0, 2.05, 0.2), { color: lch(0.93, 0.09, 84), dusk: 1 });
     c.lamps.push({ at: [0, 2.0, 0.2], color: '#FFC36B', reach: 5.5 });
@@ -333,7 +333,7 @@ export const HOUSES: Piece[] = [
     c.box([3, 0.12, 2.1], [0, 2.32, 0], { round: 0.05, tilt: [-11, 0] });
     c.spots.shop = { at: [0, 0, 1.6], turn: 180 };
   }),
-  piece('houses', 'tower', ['Torre', 'Tower'], 'torre forte castelo miradouro subir tower fort lookout', [5, 9.4, 5], { color: '#E9D9B8', options: { flag: yes(['Bandeira', 'Flag'], true) } }, (c, w) => {
+  piece('houses', 'tower', ['Torre', 'Tower'], 'torre forte castelo miradouro subir tower fort lookout', [4.2, 9.4, 4.75], { color: '#E9D9B8', options: { flag: yes(['Bandeira', 'Flag'], true) } }, (c, w) => {
     const n = c.n(30, 15);
     c.add(lathe([[2.1, -0.2], [2.08, 0.1], [1.9, 0.9], [1.72, 2.5], [1.62, 4.6], [1.6, 6.4], [1.75, 6.75], [2.05, 6.95], [2.1, 7.05], [2.1, 7.35]], n).rough(0.05, 1.2, 4), { ...wall(), color: ([x, y, z]) => { const a = atan2(x, z); const row = floor(y / 0.42); return tone(PALE, 0.028 * sin(floor(a * 5 + (row % 2) * 0.5) * 7.1 + row * 3.3) - (abs((y / 0.42) % 1) < 0.1 ? 0.03 : 0)); } });
     c.add(lathe([[2.1, 7.2], [1.8, 7.2], [0, 7.22]], n), { color: tone(KIT.stone, 0.02) });
@@ -355,7 +355,7 @@ export const HOUSES: Piece[] = [
     c.spots.top = { at: [0, 7.25, -1.2] };
     c.spots.door = { at: [0, 0, 3], turn: 0 };
   }),
-  piece('houses', 'lighthouse', ['Farol', 'Lighthouse'], 'farol mar costa luz ilha lighthouse sea coast light', [4.2, 12.4, 4.2], { color: 'coral' }, (c) => {
+  piece('houses', 'lighthouse', ['Farol', 'Lighthouse'], 'farol mar costa luz ilha lighthouse sea coast light', [3.4, 12.4, 3.85], { color: 'coral' }, (c) => {
     const n = c.n(30, 15);
     const rows: [number, number][] = [[1.72, -0.2], [1.7, 0.1], [1.52, 1.6], [1.36, 3.4], [1.22, 5.2], [1.1, 7.0], [1.02, 8.6]];
     for (let k = 0; k + 1 < rows.length; k++) c.add(lathe(curve([rows[k], [(rows[k][0] + rows[k + 1][0]) / 2 - 0.01, (rows[k][1] + rows[k + 1][1]) / 2], rows[k + 1]], 3).map(([r, y]) => [r, y] as const), n), { color: k % 2 ? KIT.bone : PALE, tint: k % 2 ? 0 : 1, shade: ([, y]) => lerp(0.86, 1, smooth(0, 1, y)) });
@@ -386,7 +386,7 @@ export const HOUSES: Piece[] = [
     // Diamonds, as somebody painted them one Sunday.
     for (const z of [-1, 1]) for (let k = 0; k < c.n(11, 6); k++) c.add(plate([[0, 0.17], [0.13, 0], [0, -0.17], [-0.13, 0]], 0.03, 0.01).tip(90).at(-2.6 + (k * 5.2) / (c.n(11, 6) - 1), 1.35, z * 0.185), { color: k % 2 ? KIT.sun : KIT.clay, open: 0.96 });
   }),
-  piece('houses', 'wall.arch', ['Muro com arco', 'Wall with an arch'], 'muro arco porta passagem quintal wall arch gate passage', [4, 3.3, 0.6], { color: '#F3E3C3' }, (c) => {
+  piece('houses', 'wall.arch', ['Muro com arco', 'Wall with an arch'], 'muro arco porta passagem quintal wall arch gate passage', [4.9, 3.5, 1.4], { color: '#F3E3C3' }, (c) => {
     // The hole is in the outline, so the wall is one piece all round it.
     const [W, H, r] = [2.0, 2.55, 0.92];
     const [a, b] = [c.n(18, 9), 3];
@@ -413,7 +413,7 @@ export const HOUSES: Piece[] = [
     crown(c, [1.75, 2.75, 0.12], [0.75, 0.5, 0.36], [lch(0.45, 0.09, 142), lch(0.6, 0.12, 136), lch(0.72, 0.13, 124)], { cards: 13, size: 0.58, sway: 0.25, bare: -0.6 });
     crown(c, [1.7, 2.8, 0.2], [0.8, 0.55, 0.36], [lch(0.6, 0.17, 350), lch(0.68, 0.17, 352), lch(0.78, 0.13, 350)], { cards: 13, size: 0.52, of: 'petal', body: 0, sway: 0.28, bare: -0.6 });
   }),
-  piece('houses', 'fence.wood', ['Cerca de madeira', 'Wooden fence'], 'cerca vedação madeira jardim fence wood garden', [3, 1.15, 0.25], { color: 'bone' }, (c) => {
+  piece('houses', 'fence.wood', ['Cerca de madeira', 'Wooden fence'], 'cerca vedação madeira jardim fence wood garden', [3, 1.05, 0.1], { color: 'bone' }, (c) => {
     const p: Paint = { color: ([x, y, z]) => tone(PALE, 0.02 * sin(x * 37 + z * 11) - 0.02 + 0.015 * sin(y * 23)), tint: 1, shade: ([, y]) => lerp(0.85, 1, smooth(0, 0.4, y)) };
     for (let k = 0; k < 8; k++) {
       const x = -1.31 + k * 0.375;
@@ -423,7 +423,7 @@ export const HOUSES: Piece[] = [
     for (const y of [0.34, 0.74]) c.add(slab(3, 0.1, 0.06, 0.02, [3, 1, 1]).lean(c.between(-0.6, 0.6)).at(0, y, -0.01), p);
     c.box([3, 1.05, 0.16], [0, 0.52, 0.02], { round: 0.03 });
   }),
-  piece('houses', 'gate.wood', ['Portão', 'Wooden gate'], 'portão entrada quintal madeira gate wood entrance yard', [2.8, 2.9, 0.45], { color: 'bone' }, (c) => {
+  piece('houses', 'gate.wood', ['Portão', 'Wooden gate'], 'portão entrada quintal madeira gate wood entrance yard', [3.1, 2.65, 0.35], { color: 'bone' }, (c) => {
     for (const s of [-1, 1]) {
       c.add(tube([[s * 1.22, 0, 0], [s * 1.2, 2.45, 0]], 0.13, c.n(9, 5)), wood(-0.02));
       c.add(ball([0.18, 0.16, 0.18], c.n(3, 1)).at(s * 1.2, 2.5, 0), wood(0.03));
@@ -437,7 +437,7 @@ export const HOUSES: Piece[] = [
     c.box([2.2, 1.6, 0.12], [0, 0.85, 0], { round: 0.03 });
     c.box([2.9, 0.25, 0.25], [0, 2.52, 0], { round: 0.08 });
   }),
-  piece('houses', 'tent', ['Tenda', 'Tent'], 'tenda campismo acampar tent camping', [3.2, 2.2, 3.6], { color: 'sun' }, (c) => {
+  piece('houses', 'tent', ['Tenda', 'Tent'], 'tenda campismo acampar tent camping', [3.05, 2.1, 5.25], { color: 'sun' }, (c) => {
     const [n, m] = [c.n(16, 8), c.n(8, 4)];
     const at = (u: number, v: number, o: number): V3 => {
       const x = (u - 0.5) * 2;

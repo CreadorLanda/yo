@@ -227,7 +227,8 @@ export function swim(p: Pose, t: number, v: number) {
   const [l, r] = [pull(0), pull(0.5)];
   put(p, {
     over: 1.22 * k,
-    hy: lerp(-0.03 + 0.03 * sin(c), 0.02 * sin(c * 2), k),
+    // The water is 1.12 m over the place where they are: the chin is over it, and the back just under it.
+    hy: lerp(0.03 + 0.03 * sin(c), 0.3 + 0.025 * sin(c * 2), k),
     st: 0.42 * sin(c) * k,
     side: 0.26 * sin(c) * k,
     sp: lerp(0.08, -0.12, k),

@@ -2,7 +2,6 @@ import { KIT, PI, Shape, TAU, abs, ball, blade, block, circle, cos, curve, hoop,
 import { dyed, outline } from './play.ts';
 import { word } from './street.ts';
 
-const GLASS: Lab = lch(0.36, 0.045, 235);
 const RUBBER: Lab = tone(KIT.ink, -0.02);
 const CHROME: Paint = { color: lch(0.8, 0.012, 250), shine: 0.8 };
 const wood = (k = 0): Paint => ({ color: ([x, y, z]) => tone(KIT.wood, k + 0.03 * sin(z * 3 + y * 22) + 0.02 * sin(x * 31 + z * 9)) });
@@ -48,15 +47,31 @@ export const RIDES: Piece[] = [
     const white: Paint = { color: lch(0.955, 0.008, 90), shine: 0.28 };
     hull(c, [[0.36, 0.84, 2.1, 0.3], [0.42, 0.93, 2.24, 0.34], [0.62, 0.975, 2.32, 0.36], [0.95, 0.985, 2.32, 0.36], [1.1, 0.975, 2.29, 0.36, -0.01]], n, blue);
     const cabin: [number, number, number, number, number][] = [[1.1, 0.965, 2.28, 0.36, -0.01], [1.17, 0.962, 2.24, 0.36, -0.05], [1.45, 0.935, 2.1, 0.36, -0.16], [1.82, 0.885, 1.94, 0.36, -0.28], [2.0, 0.83, 1.84, 0.36, -0.32], [2.1, 0.72, 1.7, 0.36, -0.33], [2.14, 0.5, 1.44, 0.36, -0.33]];
-    hull(c, cabin, n, white, false);
-    // The windows lie on the cabin, a finger further out.
-    const at = (y: number) => { let k = 0; while (k < cabin.length - 2 && y > cabin[k + 1][0]) k++; const [a, b] = [cabin[k], cabin[k + 1]]; const t = (y - a[0]) / (b[0] - a[0]); return a.map((v, q) => lerp(v, b[q], t)); };
-    const glass: Paint = { color: GLASS, shine: 0.3, open: 0.95 };
-    const pane = (z0: number, z1: number, s: number) => c.add(sheet((u, v) => { const y = lerp(1.24, 1.8, v); const [, w] = at(y); return [s * (w + 0.012), y, lerp(z0, z1, s > 0 ? 1 - u : u)]; }, c.n(4, 1), 3, 0), glass);
-    for (const s of [-1, 1]) for (const [a, b] of [[-1.98, -1.18], [-1.06, -0.24], [-0.12, 0.62], [0.74, 1.38]]) pane(a + (a < -1.5 ? 0.12 : 0), b, s);
-    const screen = (front: 1 | -1) => c.add(sheet((u, v) => { const y = lerp(1.2, 1.82, v); const [, w, d, , f] = at(y); const x = (u - 0.5) * 2 * (w - 0.33) * front; return [x, y, front * (d + 0.014) + f]; }, c.n(8, 3), 4, 0), glass);
-    screen(1);
-    screen(-1);
+    /** The cabin at a height, somewhere between two of its rows. */
+    const at = (y: number) => { let k = 0; while (k < cabin.length - 2 && y > cabin[k + 1][0]) k++; const [a, b] = [cabin[k], cabin[k + 1]]; const t = (y - a[0]) / (b[0] - a[0]); return a.map((v, q) => lerp(v, b[q], t)) as (typeof cabin)[number]; };
+    const [sill, brow] = [1.24, 1.8];
+    // White below the windows and above them, and between those only what holds the roof: one sees who is inside.
+    hull(c, [cabin[0], cabin[1], at(sill), [sill + 0.002, at(sill)[1] - 0.07, at(sill)[2] - 0.07, 0.36, at(sill)[4]]], n, white, false);
+    hull(c, [[brow - 0.002, at(brow)[1] - 0.07, at(brow)[2] - 0.07, 0.36, at(brow)[4]], at(brow), ...cabin.slice(3)], n, white);
+    // The side ones end where the corner begins, and that is further back higher up.
+    const side = (s: number) => sheet((u, v) => { const y = lerp(sill - 0.01, brow + 0.01, v); const [, w, d, , f] = at(y); return [s * (w - 0.012), y, f + lerp(0.36 - d, d - 0.36, s > 0 ? 1 - u : u)]; }, 2, 3, 0);
+    const end = (front: 1 | -1, inner: number) => sheet((u, v) => { const y = lerp(sill - 0.01, brow + 0.01, v); const [, w, d, , f] = at(y); return [(u - 0.5) * 2 * (w - inner) * front, y, front * (d - 0.012) + f]; }, c.n(4, 1), 3, 0);
+    const glass: Paint = { color: lch(0.5, 0.05, 225), shine: 0.6, open: 1 };
+    const post = (x: number, z: (y: number) => number, r: number) => c.add(tube([sill - 0.03, (sill + brow) / 2, brow + 0.03].map((y): V3 => [x * (at(y)[1] - 0.045), y, z(y)]), r, c.n(6, 4), { flat: 1 }), white);
+    for (const s of [-1, 1]) {
+      c.add(side(s), glass, 'glass');
+      for (const z of [-1.12, -0.18, 0.72]) post(s, () => z, 0.055);
+      for (const f of [-1, 1]) for (const [k, r] of [[0.02, 0.06], [0.3, 0.05]]) c.add(tube([sill - 0.1, (sill + brow) / 2, brow + 0.05].map((y): V3 => { const [, w, d, , q] = at(y); return [s * (w - 0.055 - k), y, f * (d - 0.36 + (k > 0.1 ? 0.3 : 0.03)) + q]; }), r, c.n(6, 4)), white);
+    }
+    for (const f of [1, -1] as const) c.add(end(f, 0.3), glass, 'glass');
+    // Benches of sand colour, and a wheel to hold.
+    c.add(slab(1.7, 0.06, 4.0, 0.02).at(0, 0.72, -0.1), { color: tone(KIT.ink, 0.04) });
+    for (const z of [0.86, -0.38, -1.46]) {
+      c.add(slab(1.6, 0.16, 0.5, 0.06, [1, 1, 1], 1).at(0, 0.9, z), { color: KIT.sand });
+      c.add(slab(1.6, 0.56, 0.13, 0.055, [1, 1, 1], 1).tip(-9).at(0, 1.2, z - 0.3), { color: KIT.sand });
+    }
+    c.add(hoop(0.18, 0.022, c.n(16, 8), c.n(5, 3)).tip(55).at(0.42, 1.24, 1.42), { color: KIT.ink });
+    c.add(slab(1.62, 0.16, 0.3, 0.06).at(0, 1.13, 1.72), { color: tone(KIT.ink, 0.06) });
     // The face of it: lamps, a grille, bumpers.
     for (const s of [-1, 1]) {
       lampOf(c, [s * 0.68, 0.86, 2.27], 0.155, lch(0.96, 0.05, 92));
@@ -66,10 +81,10 @@ export const RIDES: Piece[] = [
       c.add(slab(0.06, 0.22, 0.14, 0.03).at(s * 1.13, 1.45, 1.5), { color: KIT.ink });
       for (const z of [-0.02, 0.68]) c.add(slab(0.03, 0.035, 0.16, 0.012).at(s * 0.99, 1.02, z), CHROME);
     }
-    c.add(slab(0.94, 0.2, 0.07, 0.03).at(0, 0.87, 2.285), { color: KIT.ink });
-    for (let k = 0; k < c.n(3, 0); k++) c.add(slab(0.88, 0.022, 0.03, 0.008).at(0, 0.81 + k * 0.06, 2.325), CHROME);
+    c.add(slab(0.94, 0.2, 0.07, 0.03).at(0, 0.87, 2.305), { color: KIT.ink });
+    for (let k = 0; k < c.n(3, 0); k++) c.add(slab(0.88, 0.022, 0.03, 0.008).at(0, 0.81 + k * 0.06, 2.345), CHROME);
     for (const z of [2.27, -2.27]) c.add(tube(curve<V3>([[-0.95, 0.5, z * 0.93], [-0.7, 0.5, z * 1.02], [0.7, 0.5, z * 1.02], [0.95, 0.5, z * 0.93]], c.n(10, 5)), 0.085, c.n(8, 5)), { color: tone(KIT.ink, 0.08) });
-    c.add(slab(0.5, 0.13, 0.03, 0.02).at(0, 0.52, 2.41), { color: KIT.bone });
+    c.add(slab(0.5, 0.13, 0.03, 0.012).at(0, 0.52, 2.415), { color: KIT.bone });
     // Where it goes, over the glass.
     if (c.detail) { c.add(slab(1.3, 0.2, 0.03, 0.03).tip(-8).at(0, 1.93, 1.63), { color: KIT.sun }); word(c, 'LARGO', [0, 1.932, 1.655], 0.13, 1.1, { color: KIT.ink, open: 1 }); }
     // Everything that did not fit inside goes on the roof.
@@ -81,8 +96,8 @@ export const RIDES: Piece[] = [
     }
     c.box([1.95, 0.8, 4.6], [0, 0.72, 0], { round: 0.25 });
     c.box([1.8, 1.0, 4.0], [0, 1.6, -0.25], { round: 0.25 });
-    c.spots.driver = { at: [0.42, 0.95, 0.95], turn: 0 };
-    for (const [k, x, z] of [[1, -0.42, 0.95], [2, 0.42, -0.3], [3, -0.42, -0.3]]) c.spots[`seat${k}`] = { at: [x, 0.95, z], turn: 0 };
+    c.spots.driver = { at: [0.42, 0.98, 0.9], turn: 0 };
+    for (const [k, x, z] of [[1, -0.42, 0.9], [2, 0.42, -0.34], [3, -0.42, -0.34]]) c.spots[`seat${k}`] = { at: [x, 0.98, z], turn: 0 };
   }),
   piece('rides', 'car.buggy', ['Buggy', 'Buggy'], 'buggy carro areia praia corrida duna car sand beach race dune', [2.2, 1.75, 3.2], { color: 'coral', does: { rides: { speed: 17, seats: 2, kind: 'car' } } }, (c) => {
     const p = dyed(0, { shine: 0.35 });
@@ -118,7 +133,7 @@ export const RIDES: Piece[] = [
     c.spots.driver = { at: [0.27, 0.84, 0.0], turn: 0 };
     c.spots.seat1 = { at: [-0.27, 0.84, 0.0], turn: 0 };
   }),
-  piece('rides', 'moto.kupapata', ['Kupapata', 'Three-wheeler'], 'kupapata kaleluia motorizada três rodas caixa carga moto three wheels cargo trike', [1.7, 1.85, 3.5], { color: 'coral', does: { rides: { speed: 11, seats: 3, kind: 'car' } } }, (c) => {
+  piece('rides', 'moto.kupapata', ['Kupapata', 'Three-wheeler'], 'kupapata kaleluia motorizada três rodas caixa carga moto three wheels cargo trike', [1.65, 1.55, 3.65], { color: 'coral', does: { rides: { speed: 11, seats: 3, kind: 'car' } } }, (c) => {
     const p = dyed(0, { shine: 0.35 });
     // In front, half of a motorbike.
     wheel(c, [0, 0.36, 1.32], 0.36, 0.14, CHROME);
@@ -177,7 +192,7 @@ export const RIDES: Piece[] = [
     c.spots.driver = { at: [0, 0.44, -0.75], turn: 0 };
     c.spots.seat1 = { at: [0, 0.44, 0.85], turn: 0 };
   }),
-  piece('rides', 'boat.small', ['Barco de pesca', 'Fishing boat'], 'barco pesca mar chata motor remos boat fishing sea', [2, 1.9, 4.6], { color: 'sea', does: { rides: { speed: 10, seats: 4, kind: 'boat' } } }, (c) => {
+  piece('rides', 'boat.small', ['Barco de pesca', 'Fishing boat'], 'barco pesca mar chata motor remos boat fishing sea', [1.85, 1.2, 4.65], { color: 'sea', does: { rides: { speed: 10, seats: 4, kind: 'boat' } } }, (c) => {
     const [n, m] = [c.n(16, 8), c.n(20, 9)];
     const wide = (z: number) => (z > -0.2 ? 0.86 * pow(max(0, 1 - pow((z + 0.2) / 2.45, 2.3)), 0.6) : 0.86 - 0.1 * pow((-0.2 - z) / 1.9, 2)) + 0.012;
     const edge = (z: number) => 0.72 + 0.3 * pow(max(0, (z + 0.6) / 2.85), 2.2);

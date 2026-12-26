@@ -131,24 +131,24 @@ function boards(c: Clay, many: number, wide: number, at: (u: number) => V3, gap 
 }
 
 export const LAND: Piece[] = [
-  piece('land', 'rock.round', ['Pedra redonda', 'Round rock'], 'pedra rocha redonda rock stone boulder round', [2, 1.35, 1.8], {}, (c) => {
+  piece('land', 'rock.round', ['Pedra redonda', 'Round rock'], 'pedra rocha redonda rock stone boulder round', [2.15, 1.35, 1.5], {}, (c) => {
     const s = rock([1, 0.85, 0.88], 3, c.n(8, 3)).each((x, y, z) => [x, y < -0.35 ? lerp(y, -0.35, 0.7) : y, z]).at(0, 0.45, 0);
     c.add(s, layers(STONE, 0.8, 1.1));
     c.add(rock([0.42, 0.32, 0.38], 9, c.n(5, 2)).at(0.95, 0.16, 0.45), layers(tone(STONE, -0.02), 0.6, 0.8));
     c.hull(rock([1, 0.85, 0.88], 3, 3).at(0, 0.45, 0));
   }),
-  piece('land', 'rock.flat', ['Laje', 'Flat rock'], 'laje pedra plana rocha saltar rock flat stone slab', [2.7, 0.62, 2.2], {}, (c) => {
+  piece('land', 'rock.flat', ['Laje', 'Flat rock'], 'laje pedra plana rocha saltar rock flat stone slab', [2.45, 0.6, 1.95], {}, (c) => {
     const make = (n: number) => rock([1.35, 0.62, 1.1], 5, n, { cuts: 9, rough: 0.09 }).each((x, y, z) => [x, y > 0 ? 0.28 * pow(y / 0.62, 0.34) * (hypot(x / 1.35, z / 1.1) > 0.98 ? 0.9 : 1) + 0.02 * drift3(x * 2, 0, z * 2, 4) : y * 0.55, z]).at(0, 0.3, 0);
     c.add(make(c.n(9, 3)), layers(tone(STONE, 0.02), 0.35, 0.9));
     c.hull(make(3));
   }),
-  piece('land', 'rock.tall', ['Pedra alta', 'Tall rock'], 'pedra alta rocha pungo andongo rock tall stone pillar', [2.3, 4.4, 2], {}, (c) => {
+  piece('land', 'rock.tall', ['Pedra alta', 'Tall rock'], 'pedra alta rocha pungo andongo rock tall stone pillar', [2.35, 4.35, 1.6], {}, (c) => {
     const make = (n: number) => rock([1, 1, 1], 11, n, { cuts: 13, rough: 0.14 }).each((x, y, z) => { const u = clamp((y + 1) / 2); const w = lerp(1.12, 0.62, pow(u, 1.3)) * (1 + 0.1 * sin(u * 9)); return [x * w + 0.25 * u * u, -0.35 + u * 4.7, z * w * 0.88]; });
     c.add(make(c.n(9, 4)), layers(mix(STONE, KIT.clay, 0.22), 0.8, 1.5));
     c.add(rock([0.62, 0.55, 0.55], 21, c.n(5, 2)).at(1.0, 0.25, 0.45), layers(mix(STONE, KIT.clay, 0.15), 0.8, 1));
     c.hull(make(3));
   }),
-  piece('land', 'rock.arch', ['Arco de pedra', 'Stone arch'], 'arco pedra passagem rocha tundavala rock arch natural gate', [6.4, 4.6, 2.2], {}, (c) => {
+  piece('land', 'rock.arch', ['Arco de pedra', 'Stone arch'], 'arco pedra passagem rocha tundavala rock arch natural gate', [7.5, 4.6, 2.75], {}, (c) => {
     const way = curve<V3>([[-2.5, -0.4, 0], [-2.45, 1.4, 0.1], [-1.5, 3.3, 0.05], [0.2, 3.75, -0.05], [1.8, 3.1, 0], [2.45, 1.3, -0.05], [2.55, -0.4, 0]], c.n(26, 12));
     const s = tube(way, (u) => 0.72 + 0.28 * pow(abs(u - 0.5) * 2, 2.2) + 0.09 * sin(u * 19), c.n(15, 8)).rough(0.42, 1.25, 4).rough(0.12, 0.42, 9);
     c.add(s, layers(mix(STONE, KIT.clay, 0.32), 0.85, 1.6));
@@ -158,8 +158,8 @@ export const LAND: Piece[] = [
   }),
   ...(
     [
-      ['island.small', ['Ilha pequena', 'Small island'], [3.6, 3.2, 3.6], 1.75, 1.75, 2.7, 1.3, 26],
-      ['island.wide', ['Ilha larga', 'Wide island'], [9.4, 5.6, 8.6], 4.6, 4.2, 5.0, 4.1, 110],
+      ['island.small', ['Ilha pequena', 'Small island'], [3.75, 3.55, 3.75], 1.75, 1.75, 2.7, 1.3, 26],
+      ['island.wide', ['Ilha larga', 'Wide island'], [9.8, 5.85, 9.4], 4.6, 4.2, 5.0, 4.1, 110],
       ['island.long', ['Ilha comprida', 'Long island'], [10.4, 4.4, 4.2], 5.1, 2.05, 3.8, 2.6, 70],
     ] as const
   ).map(([id, name, size, long, deep, down, seed, tufts]) =>
@@ -168,7 +168,7 @@ export const LAND: Piece[] = [
       island(c, long, deep, down, seed, grass, w.ground === 'grass' ? tufts : 0);
     }),
   ),
-  piece('land', 'steps.stone', ['Degraus de pedra', 'Stone steps'], 'degraus escada pedra subir steps stairs stone climb', [2.4, 1.6, 3.3], { options: { many: number(['Degraus', 'Steps'], 2, 16, 5, 1) } }, (c, w) => {
+  piece('land', 'steps.stone', ['Degraus de pedra', 'Stone steps'], 'degraus escada pedra subir steps stairs stone climb', [3, 1.6, 3.3], { options: { many: number(['Degraus', 'Steps'], 2, 16, 5, 1) } }, (c, w) => {
     const n = w.many as number;
     for (let k = 0; k < n; k++) {
       const [y, z] = [0.32 * (k + 1), -0.62 * k];
@@ -199,7 +199,7 @@ export const LAND: Piece[] = [
     c.mesh(top);
     for (const s of [-1, 1]) for (let k = 0; k < 3; k++) { const p = at((k + 0.5) / 3); c.box([0.12, 1.0, l / 3], [s * 1.02, p[1] + 0.5, p[2]], { round: 0.04 }); }
   }),
-  piece('land', 'bridge.rope', ['Ponte de corda', 'Rope bridge'], 'ponte corda balança suspensa bridge rope hanging', [2, 1.9, 8], { options: { long: number(['Comprimento', 'Length'], 4, 24, 8, 0.5) } }, (c, w) => {
+  piece('land', 'bridge.rope', ['Ponte de corda', 'Rope bridge'], 'ponte corda balança suspensa bridge rope hanging', [1.9, 2.3, 8.25], { options: { long: number(['Comprimento', 'Length'], 4, 24, 8, 0.5) } }, (c, w) => {
     const l = w.long as number;
     const sag = 0.055 * l;
     const at = (u: number): V3 => [0.03 * sin(u * 9), sag * (4 * (u - 0.5) ** 2 - 1), (0.5 - u) * l];
@@ -235,7 +235,7 @@ export const LAND: Piece[] = [
     for (const [x, z, s] of [[1.5, 0.6, 0.26], [-1.45, -0.7, 0.32], [1.35, -1.5, 0.2]]) c.add(rock([s, s * 0.75, s], s * 70, c.n(4, 2)).at(x, s * 0.25, z), layers(STONE, 0.6, 0.8));
     c.mesh(make(8, 10));
   }),
-  piece('land', 'waterfall', ['Cascata', 'Waterfall'], 'cascata queda água kalandula rocha waterfall falls rock', [5.6, 5.4, 4], { options: { mist: yes(['Névoa', 'Mist'], true) } }, (c, w) => {
+  piece('land', 'waterfall', ['Cascata', 'Waterfall'], 'cascata queda água kalandula rocha waterfall falls rock', [6.35, 5.3, 4.3], { options: { mist: yes(['Névoa', 'Mist'], true) } }, (c, w) => {
     const back = mix(STONE, KIT.clay, 0.12);
     for (const [x, y, z, a, b, d, s] of [[-2.0, 2.0, -0.6, 1.15, 2.75, 1.05, 2], [2.05, 1.85, -0.55, 1.1, 2.55, 1.05, 4], [0, 2.1, -1.3, 1.9, 2.7, 0.9, 6], [-1.35, 0.35, 0.75, 0.75, 0.62, 0.62, 8], [1.45, 0.3, 0.85, 0.8, 0.55, 0.65, 12], [0.35, 0.12, 1.35, 0.42, 0.34, 0.36, 14]])
       c.add(rock([a, b, d], s, c.n(b > 1 ? 6 : 4, 3)).at(x, y, z), layers(tone(back, s * 0.003), 0.95, 1.4));

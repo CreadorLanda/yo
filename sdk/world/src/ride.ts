@@ -70,6 +70,12 @@ export class Riding {
   in(who: Somebody, item: Item) {
     const seat = this.inside(item).findIndex((p) => !p);
     if (seat < 0 || !item.what.rides) return;
+    if (!seat && item.what.rides.kind === 'kite') {
+      // A run and a jump, and it is in the air.
+      const ride = this.of(item);
+      ride.speed = max(ride.speed, item.what.rides.speed * 0.7);
+      ride.front.vy = ride.rear.vy = 6.5;
+    }
     who.keep({ r: [item.id, seat] });
     this.game.face.sound('door', { at: item.at, pitch: 1.4 });
   }
@@ -170,7 +176,8 @@ export class Riding {
     const at = this.seat(item, r[1]);
     Object.assign(w.at, { x: at.x, y: at.y, z: at.z });
     w.turn = at.turn;
-    w.doing = item.what.rides?.kind === 'kite' || r[1] === 0 ? 'ride' : 'sit';
+    // Whoever hangs from something has their hands over their head, as on a ladder.
+    w.doing = item.what.rides?.kind === 'kite' ? 'climb' : r[1] === 0 ? 'ride' : 'sit';
     const ride = this.of(item);
     w.v.x = sin(ride.yaw / DEG) * ride.speed;
     w.v.z = cos(ride.yaw / DEG) * ride.speed;
@@ -404,6 +411,6 @@ export class Riding {
   }
 }
 /** From the hands of somebody who hangs to their feet. */
-const HANGS = 1.78;
+const HANGS = 1.6;
 const DOWN = { x: 0, y: -1, z: 0 };
 const STILL_: Wish = { x: 0, z: 0, jump: false };

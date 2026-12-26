@@ -59,7 +59,6 @@ export class Somebody implements Person {
   sat = 0;
   /** Where they look, when it is not ahead. */
   eyes: V3 | null = null;
-  shown: unknown = null;
 
   constructor(
     readonly game: Game,
@@ -204,9 +203,7 @@ export class Somebody implements Person {
     if (!isKept(v)) return;
     const was = this.kept;
     this.kept = v;
-    if (v.l !== was.l || !this.shown) {
-      this.look_ = readLook(v.l, lookFor(this.id));
-    }
+    if (v.l !== was.l) this.look_ = readLook(v.l, lookFor(this.id));
     const w = this.walker;
     if (w) {
       w.fast = held(v.f, 0, 5);

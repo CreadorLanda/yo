@@ -119,7 +119,7 @@ export const STREET: Piece[] = [
     c.post(0.09, 2.1);
     c.box([1.6, 0.56, 0.12], [0, 1.66, 0.09], { round: 0.03 });
   }),
-  piece('street', 'post.wires', ['Poste de luz', 'Power pole'], 'poste eletricidade fios bairro luz pole wires electricity', [1.8, 6.4, 0.5], { options: { wires: number(['Fios até', 'Wires, metres'], 0, 30, 0, 1) } }, (c, w) => {
+  piece('street', 'post.wires', ['Poste de luz', 'Power pole'], 'poste eletricidade fios bairro luz pole wires electricity', [1.65, 6.3, 0.7], { options: { wires: number(['Fios até', 'Wires, metres'], 0, 30, 0, 1) } }, (c, w) => {
     c.add(tube([[0, -0.2, 0], [0.04, 3, 0], [0, 6.2, 0.02]], (u) => lerp(0.125, 0.085, u), c.n(8, 5)), { color: ([x, y, z]) => tone(KIT.wood, -0.06 + 0.03 * sin(atan2(x, z) * 5 + y * 2)) });
     const tops: V3[] = [];
     for (const [y, half] of [[5.75, 0.82], [5.2, 0.62]] as const) {
@@ -135,7 +135,8 @@ export const STREET: Piece[] = [
     c.add(ball(0.085, c.n(3, 1)).at(0.5, 3.66, 0.34), BULB);
     lampAt(c, [0.5, 3.6, 0.34], 6.5);
     const far = w.wires as number;
-    if (far > 0) for (const [i, t] of tops.entries()) c.add(tube(hang(t, [t[0], t[1], t[2] + far], 0.028 * far + (i % 3) * 0.05, c.n(12, 5)), 0.011, 3), { color: tone(KIT.ink, -0.04), sway: 0 });
+    // Eight lines that are thinner than a point of the picture are only noise, so from far away there are two.
+    if (far > 0) for (const [i, t] of tops.entries()) if (c.detail || i === 0 || i === 3) c.add(tube(hang(t, [t[0], t[1], t[2] + far], 0.028 * far + (i % 3) * 0.05, c.n(12, 6)), c.detail ? 0.011 : 0.024, 3), { color: tone(KIT.ink, -0.04), sway: 0 });
     c.post(0.13, 6);
   }),
   piece('street', 'umbrella.sun', ['Guarda-sol', 'Parasol'], 'guarda-sol praia sombra umbrella parasol beach shade', [2.7, 2.6, 2.7], { color: 'coral' }, (c) => {
@@ -187,7 +188,7 @@ export const STREET: Piece[] = [
     for (let k = 0; k < n; k++) for (const s of [0, 1]) { const [a, b] = [((k + s) / n) * TAU, ((k + 0.5) / n) * TAU]; c.add(tube([[sin(a) * 0.35, 0.96, cos(a) * 0.35], [sin((a + b) / 2) * 0.33, 0.82, cos((a + b) / 2) * 0.33], [sin(b) * 0.3, 0.69, cos(b) * 0.3]], 0.011, 3), { color: lch(0.9, 0.03, 85) }); }
     c.post(0.33, 1.04);
   }),
-  piece('street', 'speaker', ['Coluna de som', 'Speaker'], 'coluna som música festa kuduro speaker sound music party', [1.05, 1.9, 0.85], { color: 'main' }, (c) => {
+  piece('street', 'speaker', ['Coluna de som', 'Speaker'], 'coluna som música festa kuduro speaker sound music party', [1.25, 1.85, 0.85], { color: 'main' }, (c) => {
     c.add(block(1, 1.85, 0.75, 0.09, [1, 2, 1], c.n(2, 1)), { color: tone(KIT.ink, 0.05) });
     for (const [y, r] of [[0.58, 0.39], [1.32, 0.29]] as const) {
       c.add(lathe([[0, -0.02], [r * 0.3, 0.0], [r * 0.32, 0.01], [r * 0.86, 0.075], [r * 0.95, 0.06], [r * 1.02, 0.08], [r * 1.12, 0.05], [r * 1.14, 0]], c.n(24, 12)).flip().tip(90).at(0, y, 0.38), { color: ([x, yy]) => { const d = hypot(x, yy - y) / r; return d > 0.9 ? lch(0.95, 0.006, 90) : tone(KIT.ink, 0.02 + 0.09 * d); }, tint: ([x, yy]) => (hypot(x, yy - y) / r > 0.92 ? 1 : 0), shine: 0.12 });
@@ -197,7 +198,7 @@ export const STREET: Piece[] = [
     for (const x of [-0.5, 0.5]) c.add(tube(curve<V3>([[x, 1.05, -0.14], [x * 1.16, 1.08, -0.1], [x * 1.16, 1.08, 0.1], [x, 1.05, 0.14]], 6), 0.024, c.n(5, 3)), { color: KIT.stone, shine: 0.4 });
     c.box([1, 1.85, 0.78], [0, 0.92, 0], { round: 0.07 });
   }),
-  piece('street', 'bunting', ['Bandeirinhas', 'Bunting'], 'bandeirinhas festa rua fio papel bunting flags party street string', [6, 0.9, 0.2], { color: 'main', stands: false, options: { long: number(['Comprimento', 'Length'], 2, 20, 6, 0.5), sag: number(['Barriga', 'Sag'], 0, 2, 0.5, 0.1) } }, (c, w) => {
+  piece('street', 'bunting', ['Bandeirinhas', 'Bunting'], 'bandeirinhas festa rua fio papel bunting flags party street string', [6, 0.85, 0.05], { color: 'main', stands: false, options: { long: number(['Comprimento', 'Length'], 2, 20, 6, 0.5), sag: number(['Barriga', 'Sag'], 0, 2, 0.5, 0.1) } }, (c, w) => {
     // It hangs from where it is put: both ends are at that height.
     const [l, sag] = [w.long as number, w.sag as number];
     const at = (u: number): V3 => [(u - 0.5) * l, -4 * sag * u * (1 - u), 0];

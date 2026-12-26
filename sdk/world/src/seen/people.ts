@@ -23,6 +23,7 @@ import { clothTexture, TILE } from './cloth.ts';
 import { linear, tone } from './color.ts';
 import { EDGES, END, LIGHT, LIT, OUT, SKY } from './glsl.ts';
 import type { WorldLight } from './light.ts';
+import { fewer } from './fewer.ts';
 import { Rig } from './rig.ts';
 import type { Uniforms } from './surface.ts';
 
@@ -291,9 +292,17 @@ ${END}
 void [PRINT, IS, HAIR, f];
 
 /** For each detail: from how far away somebody is drawn with fewer points. */
-const NEAR = [4.5, 7, 10, 13];
+const NEAR = [4.5, 7, 9, 11];
+/** No more than so many of them at once, by detail, and from where each of the last two shapes is enough. */
+const FIRST = [1, 1, 2, 2];
+const LESS = [
+  [5, 10],
+  [6, 14],
+  [7.5, 19],
+  [9, 24],
+];
 /** What a body may have at the most, near and far, so that a change of clothes finds room. */
-const ROOM = { points: 7200, corners: 40500, farPoints: 2400, farCorners: 13500 };
+const ROOM = { points: 7200, corners: 40500, farPoints: 2400, farCorners: 13500, midPoints: 1900, midCorners: 9600, smallPoints: 1200, smallCorners: 6000 };
 
 type Eyes = readonly [wide: number, high: number, lash: number, brow: number, freckles: number, mole: number, gap: number, light: number, blush: number];
 /** The eight faces: how large the eyes, the lashes, the brows, freckles, a mark, a gap in the teeth, how light the eyes, the cheeks. */
@@ -308,7 +317,7 @@ const FACES: readonly Eyes[] = [
   [0.0385, 0.049, 0, 0.0058, 0, 0, 1, 0.45, 0.2],
 ];
 
-/** Shadows are drawn from the shapes for far away: nobody counts the fingers of a shadow. */
+/** Shadows are drawn from the smallest shapes: nobody counts the fingers of a shadow. */
 class Bodies extends BatchedMesh {
   readonly plain: number[] = [];
   readonly near: number[] = [];
@@ -325,8 +334,9 @@ class Person implements Body {
   readonly top = new Vector3();
   look!: PersonLook;
   now: Now = { at: new Vector3(), turn: 0, doing: 'stand', speed: 0, rise: 0 };
-  near = true;
-  readonly ids = { near: -1, far: -1 };
+  /** Which of their shapes is drawn: 0 is the finest. */
+  level = 0;
+  readonly ids: number[] = [-1, -1, -1, -1];
   constructor(
     private readonly home: Crowd,
     readonly row: number,
@@ -445,30 +455,38 @@ export class Crowd implements People {
     let near = makeBody(it.look, 1);
     // Whoever has on everything that there is does with a little less of it.
     if (near.getAttribute('position').count > ROOM.points || near.getIndex()!.count > ROOM.corners) near = far;
-    if (it.ids.near < 0) {
+    // Two more out of that one, for further away and for the shadows. What does not fit is done with larger cells.
+    let mid = fewer(far, 0.034);
+    if (mid.getAttribute('position').count > ROOM.midPoints || mid.getIndex()!.count > ROOM.midCorners) mid = fewer(far, 0.06, 0.5);
+    let small = fewer(far, 0.1, 0.5);
+    if (small.getAttribute('position').count > ROOM.smallPoints || small.getIndex()!.count > ROOM.smallCorners) small = fewer(far, 0.16, 0.4);
+    const { ids } = it;
+    if (ids[0] < 0) {
       const had = this.places[it.row];
-      if (had) Object.assign(it.ids, had);
+      if (had) had.forEach((id, k) => (ids[k] = id));
       else {
-        const [p, c] = [ROOM.points + ROOM.farPoints, ROOM.corners + ROOM.farCorners];
+        const [p, c] = [ROOM.points + ROOM.farPoints + ROOM.midPoints + ROOM.smallPoints, ROOM.corners + ROOM.farCorners + ROOM.midCorners + ROOM.smallCorners];
         if (mesh.unusedVertexCount < p || mesh.unusedIndexCount < c) {
           this.room = Math.min(this.most, Math.max(2, this.room * 2));
           mesh.setGeometrySize(p * this.room + 8, c * this.room + 24);
         }
-        it.ids.near = mesh.addGeometry(near, ROOM.points, ROOM.corners);
-        it.ids.far = mesh.addGeometry(far, ROOM.farPoints, ROOM.farCorners);
-        this.places[it.row] = { ...it.ids };
+        ids[0] = mesh.addGeometry(near, ROOM.points, ROOM.corners);
+        ids[1] = mesh.addGeometry(far, ROOM.farPoints, ROOM.farCorners);
+        ids[2] = mesh.addGeometry(mid, ROOM.midPoints, ROOM.midCorners);
+        ids[3] = mesh.addGeometry(small, ROOM.smallPoints, ROOM.smallCorners);
+        this.places[it.row] = [...ids];
         // Rows and places in the call are the same number, whoever comes and goes.
         while (mesh.instanceCount <= it.row) {
-          const id = mesh.addInstance(it.ids.near);
+          const id = mesh.addInstance(ids[0]);
           mesh.setMatrixAt(id, HIDDEN);
           mesh.setVisibleAt(id, false);
         }
       }
     }
-    mesh.setGeometryAt(it.ids.near, near);
-    mesh.setGeometryAt(it.ids.far, far);
-    near.dispose();
-    far.dispose();
+    for (const [k, g] of [near, far, mid, small].entries()) {
+      mesh.setGeometryAt(ids[k], g);
+      g.dispose();
+    }
     this.shape(it);
     mesh.setVisibleAt(it.row, true);
 
@@ -484,12 +502,14 @@ export class Crowd implements People {
     this.rowsOf.needsUpdate = true;
   }
   private shape(it: Person) {
-    const id = it.near ? it.ids.near : it.ids.far;
+    const id = it.ids[it.level];
     this.mesh.near[it.row] = id;
-    this.mesh.plain[it.row] = it.ids.far;
+    this.mesh.plain[it.row] = it.ids[3];
     this.mesh.setGeometryIdAt(it.row, id);
   }
-  private readonly places: Record<number, { near: number; far: number }> = {};
+  private readonly places: Record<number, number[]> = {};
+  /** Those who are nearest to the eye, which alone are drawn with all that they have. */
+  private readonly first: { it: Person; far: number }[] = [];
   private room = 1;
 
   update(t: number, dt: number, camera: PerspectiveCamera) {
@@ -498,13 +518,23 @@ export class Crowd implements People {
     const [at, how] = [g.getAttribute('at') as InstancedBufferAttribute, g.getAttribute('how') as InstancedBufferAttribute];
     let n = 0;
     const lens = Math.tan((camera.fov * Math.PI) / 360) / 0.55;
+    const { first } = this;
+    first.length = 0;
+    for (const it of this.all) {
+      const far = (camera.position.distanceTo(it.now.at) * lens) / (it.now.size ?? 1);
+      // Whoever is one of the first stays so until somebody is nearer by more than a little.
+      if (far < NEAR[this.how] * (it.level ? 1 : 1.1)) first.push({ it, far: it.level ? far : far * 0.9 });
+    }
+    first.sort((a, b) => a.far - b.far);
+    first.length = Math.min(first.length, FIRST[this.how]);
     for (const it of this.all) {
       const { rig, now } = it;
       const size = now.size ?? 1;
       const far = (camera.position.distanceTo(now.at) * lens) / size;
-      const near = far < NEAR[this.how] * (it.near ? 1.1 : 1);
-      if (near !== it.near) {
-        it.near = near;
+      const [a, b] = LESS[this.how];
+      const level = first.some((f) => f.it === it) ? 0 : far < a * (it.level > 1 ? 0.93 : 1) ? 1 : far < b * (it.level > 2 ? 0.93 : 1) ? 2 : 3;
+      if (level !== it.level) {
+        it.level = level;
         this.shape(it);
       }
       rig.update(dt, now, far < 45);

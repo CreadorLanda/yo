@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Color, Matrix4, Mesh, PerspectiveCamera, Quaternion, Scene, Vector3, WebGLRenderer } from 'three';
+import { BufferAttribute, BufferGeometry, Color, Frustum, Matrix4, Mesh, PerspectiveCamera, Quaternion, Scene, Sphere, Vector3, WebGLRenderer } from 'three';
 import type { Sky, SkyLook } from '../../src/format.ts';
 import type { Piece } from '../../src/piece.ts';
 import { PIECES } from '../../src/pieces/index.ts';
@@ -311,6 +311,25 @@ if (what === 'fx') {
     if (k === 2) b.body.play('dance');
     if (k === 3) b.body.play('cheer');
   });
+  // `--on bench:left,bench:right` puts the first people where a piece has a place for them, `--doing` says what they do there.
+  let looked: Vector3 | null = null;
+  (q.get('on') ?? '').split(',').filter(Boolean).forEach((on, k) => {
+    const [piece, at] = on.split(':');
+    const it = w.placed.find((p) => p.piece === piece);
+    const s = it?.spots?.[at];
+    const b = w.bodies[k];
+    if (!it || !s || !b) return;
+    const [p, r, v] = [new Vector3(), new Quaternion(), new Vector3()];
+    it.at.decompose(p, r, v);
+    const ahead = new Vector3(Math.sin(((s.turn ?? 0) * Math.PI) / 180), 0, Math.cos(((s.turn ?? 0) * Math.PI) / 180)).applyQuaternion(r);
+    b.now.at.set(...s.at).applyMatrix4(it.at);
+    b.now.turn = (Math.atan2(ahead.x, ahead.z) * 180) / Math.PI;
+    b.now.doing = (q.get('doing') ?? 'sit') as Now['doing'];
+    b.body.play(null);
+    looked ??= b.now.at.clone();
+  });
+  if (looked && !q.has('me')) me.copy(looked);
+  if (q.get('doing') === 'swim') w.bodies.forEach((b) => Object.assign(b.now, { doing: 'swim', speed: 2, at: b.now.at.setY(-1.12) }));
   const eye = spot(q.get('eye'), new Vector3(me.x - Math.sin(a) * 6.4, me.y + 2.9, me.z - Math.cos(a) * 6.4));
   const to = spot(q.get('to'), new Vector3(me.x + Math.sin(a) * 3, me.y + 1.45, me.z + Math.cos(a) * 3));
   camera.fov = num('fov', 55);
@@ -347,6 +366,37 @@ if (what === 'fx') {
   w.update(t0 + 0.3, 1 / 60, around, camera);
   gl.info.reset();
   gl.render(scene, camera);
-  answer = { made, calls: gl.info.render.calls, triangles: gl.info.render.triangles, ...(ms ? { ms } : {}), programs: gl.info.programs?.length, geometries: gl.info.memory.geometries, textures: gl.info.memory.textures };
+  // What each part of the picture costs: the picture again, without it.
+  let cost: Record<string, [number, number]> | undefined;
+  let most: string[] | undefined;
+  if (has('cost')) {
+    const all = [gl.info.render.calls, gl.info.render.triangles];
+    cost = {};
+    for (const [name, p] of Object.entries({ things: w.things, ground: w.ground, air: w.air, people: w.crowd })) {
+      if (!p) continue;
+      p.node.visible = false;
+      gl.info.reset();
+      gl.render(scene, camera);
+      cost[name] = [all[0] - gl.info.render.calls, all[1] - gl.info.render.triangles];
+      p.node.visible = true;
+    }
+    const seen = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const by: Record<string, [many: number, level: number, triangles: number]> = {};
+    for (const c of w.things.cost((at, r) => seen.intersectsSphere(new Sphere(at, r)))) {
+      const it = (by[`${c.piece}:${c.level}`] ??= [0, c.level, 0]);
+      it[0]++;
+      it[2] += c.triangles;
+    }
+    most = Object.entries(by).sort((a, b) => b[1][2] - a[1][2]).slice(0, 22).map(([k, v]) => `${k} x${v[0]} ${v[2]}`);
+    const auto = gl.shadowMap.autoUpdate;
+    gl.shadowMap.autoUpdate = false;
+    gl.info.reset();
+    gl.render(scene, camera);
+    cost.shadows = [all[0] - gl.info.render.calls, all[1] - gl.info.render.triangles];
+    gl.shadowMap.autoUpdate = auto;
+    gl.info.reset();
+    gl.render(scene, camera);
+  }
+  answer = { made, cost, most, calls: gl.info.render.calls, triangles: gl.info.render.triangles, ...(ms ? { ms } : {}), programs: gl.info.programs?.length, geometries: gl.info.memory.geometries, textures: gl.info.memory.textures };
 }
 Object.assign(globalThis, { done: answer ?? 'ok' });

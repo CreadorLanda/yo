@@ -1,7 +1,7 @@
 /**
  * The yard: a world with one of everything, on a page of its own, for a person to try and for pictures to be taken of.
  *
- *   node tools/yard.mjs 58500          http://localhost:58500/?room=1 in two tabs plays with oneself
+ *   node tools/yard.mjs 58500          http://localhost:58500/ is one phone, and /two.html two of them in the same room
  */
 import { build } from 'esbuild';
 import { readFileSync, existsSync } from 'node:fs';
@@ -32,7 +32,7 @@ export async function pack(entry = 'yard/main.ts', minify = false) {
 
 export async function serve(port = 0, entry) {
   const { files } = await pack(entry);
-  files['index.html'] = readFileSync(path.join(here, 'yard/index.html'));
+  for (const name of ['index.html', 'two.html']) files[name] = readFileSync(path.join(here, 'yard', name));
   const server = createServer((req, res) => {
     const name = new URL(req.url, 'http://x').pathname.slice(1) || 'index.html';
     const world = path.join(here, '../worlds', name);
