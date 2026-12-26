@@ -9,6 +9,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeInUp, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { MeetCharacter } from '@/components/character/meet';
 import { TestMark } from '@/components/creations/test-mark';
 import { clamp, coverFrame, letGo } from '@/components/motion/zoom';
 import { useZoomStage, type Stage } from '@/components/motion/zoom-stage';
@@ -210,6 +211,8 @@ export function WebGameStage({ game, opened, door, at, chat, enter, onVersion, o
                 <Request table={side.table} asker={side.table.requests[0]} loose />
               </Animated.View>
             ) : null}
+            {/* Somebody who waits comes before a word about oneself. */}
+            {line.draws && shown && !side.table?.requests.length ? <MeetCharacter /> : null}
             {line.trouble ? (
               <TroubleCard name={game.name} by={game.by} trouble={line.trouble} alone={!chat} bottom={safe.bottom} onAgain={line.again} onClose={close} onTell={onTell} />
             ) : null}

@@ -4,7 +4,7 @@ import { carried, hint, json, missing, now } from './hint';
 import { lineTo, type StandIn, type ToGame } from './line';
 import type { Op } from './ops';
 import type { Here } from './room';
-import type { Can, Card, Get, Insets, Room, Score, Theme, Zwo } from './types';
+import type { Can, Card, Get, Insets, Me, Room, Score, Theme, Zwo } from './types';
 
 /** How long, in ms. */
 const enum Ms {
@@ -56,8 +56,8 @@ export function createZwo(alone: () => Promise<{ standIn: StandIn }>, roomOf: Ro
   const line = lineTo(({ say, room }: ToGame) => {
     if (say === 'theme') wear();
     else if (say) {
-      paused = say === 'pause';
-      if (paused) tellKept();
+      // `look` is another character, and no news of a pause: the game asks who plays again.
+      if (say !== 'look' && (paused = say === 'pause')) tellKept();
       ears.tell(say);
     }
     if (room) inRoom(room);
@@ -221,10 +221,10 @@ export function createZwo(alone: () => Promise<{ standIn: StandIn }>, roomOf: Ro
     },
     can: has,
 
-    async player() {
-      const it = (await can('player')) && ((await ask('player')) as { id: string; name: string; avatar?: string } | undefined);
-      const { id = 'me', name = who().name, avatar: avatarUrl } = it || {};
-      return { id, name: name || 'Player', avatarUrl };
+    async player(how) {
+      const it = (await can('player')) && ((await ask('player', how)) as (Me & { avatar?: string }) | undefined);
+      const { id, name = who().name, avatar, look } = it || ({} as Partial<Me & { avatar?: string }>);
+      return { id: id ?? 'me', name: name || 'Player', avatarUrl: avatar, look };
     },
     rooms: {
       join: () => (joining ??= join().finally(() => (joining = arriving = null))),

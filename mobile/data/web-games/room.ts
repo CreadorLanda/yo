@@ -23,7 +23,7 @@ import { BELIEVED, isKey, isShallow, readPacket, writePacket, type Ask, type Bea
 import { roomSender } from './room-sender';
 import { jump, keepAhead, newVoice, remember, since, tidy, type Logged, type Voice } from './room-voice';
 
-export type RoomPerson = { id: string; name: string; avatar?: string; seat: number | null };
+export type RoomPerson = { id: string; name: string; avatar?: string; look?: string; seat: number | null };
 
 /** `who` is the address of a phone on the wire. It is not the id that a game sees. */
 export type RoomWire = {
@@ -80,7 +80,7 @@ export type RoomCore = {
   /** Somebody watches who is not at the table, as in a call or a live. There may be many, and the game does not know of them. */
   crowd(who: string, here: boolean): void;
   /** How somebody is shown to the game, when that is known only later. */
-  named(who: string, as: Pick<RoomPerson, 'name' | 'avatar'>): void;
+  named(who: string, as: Pick<RoomPerson, 'name' | 'avatar' | 'look'>): void;
   /** Tells the game all of it again: it has only now asked to come in, was opened anew, or something of what it did was lost on the way here. */
   remind(): void;
   /** A packet, already opened with the key. */
@@ -1299,11 +1299,12 @@ export function roomCore({ me, wire, tell, now = steady, random = Math.random }:
       if (!is) crowd.delete(who);
       else if (crowd.has(who) || crowd.size < CROWD_MOST) crowd.set(who, false);
     },
-    named(who, { name, avatar }) {
+    named(who, { name, avatar, look }) {
       const person = who === self ? mine : peers.get(who)?.person;
-      if (!person || stage === 'over' || (person.name === name && person.avatar === avatar)) return;
+      if (!person || stage === 'over' || (person.name === name && person.avatar === avatar && person.look === look)) return;
       person.name = name;
       person.avatar = avatar;
+      person.look = look;
       if (stage === 'in' && (who === self || !isUnknown(who))) {
         news.push(['in', { ...person }]);
         if (peers.get(who)?.told === 'away') news.push(['out', person.id, true]);

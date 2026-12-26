@@ -24,6 +24,25 @@ for (const as of ['phone', 'frame'] as const)
     expect(of('alive').length).toBe(1);
   });
 
+const LOOK = '1.s2h7k1f3t8b0o4w5n10.D9553F.F1E7D2';
+test('a game that draws people says so, is given the look, and hears when it is another one', async () => {
+  const app = await ready();
+  const me = app.zwo.player({ look: true });
+  await app.pass();
+  expect(app.said.at(-1)).toMatchObject({ type: 'ask', what: 'player', look: true });
+  app.answer('player', { id: 'k7', name: 'Nzinga', look: LOOK });
+  await app.pass();
+  expect(await me).toEqual({ id: 'k7', name: 'Nzinga', avatarUrl: undefined, look: LOOK });
+  const heard: string[] = [];
+  for (const event of ['look', 'resume'] as const) app.zwo.on(event, () => heard.push(event));
+  app.say({ say: 'pause' });
+  app.say({ say: 'look' });
+  await app.pass();
+  expect(heard).toEqual(['look']);
+  // It is no news of a pause.
+  expect(app.zwo.paused).toBe(true);
+});
+
 test('alive is said once a second, also in a pause', async () => {
   const app = await ready();
   app.say({ say: 'pause' });
@@ -234,7 +253,7 @@ test('a permission that is missing is said by its name, once', async () => {
   await app.zwo.leaderboard.submit({ score: 1 });
   await app.zwo.leaderboard.submit({ score: 2 });
   await app.pass();
-  expect(app.words).toEqual(['[zwo] You called zwo.leaderboard but zwo-game.json does not list the permission "leaderboard".']);
+  expect(app.words).toEqual(['[zwo] zwo.leaderboard takes the permission "leaderboard" in zwo-game.json.']);
 });
 
 test('a touch in every frame does not use up what the app hears', async () => {

@@ -4,13 +4,13 @@
  */
 import { gameBridge } from '../../../../mobile/data/web-games/bridge';
 
-type Person = { id: string; name: string; avatar?: string; seat: number | null };
+type Person = { id: string; name: string; avatar?: string; look?: string; seat: number | null };
 type Said = { [field: string]: unknown; type?: string; zwo?: string; id?: number; what?: string };
 type Hello = { [field: string]: unknown; caps?: string[]; store?: Record<string, unknown> };
 export type Net = { delay: number; jitter: number; loss: number };
 type Given = {
   src: string;
-  phones: { hello: Hello; width: number; height: number; watch?: boolean; avatar?: string }[];
+  phones: { hello: Hello; width: number; height: number; watch?: boolean; avatar?: string; look?: string }[];
   net: Net;
   seats: number;
   scale: number;
@@ -49,8 +49,9 @@ class Phone {
     readonly hello: Hello,
     readonly watch: boolean,
     avatar?: string,
+    look?: string,
   ) {
-    this.person = { id: `p${at + 1}`, name: String(hello.name), avatar, seat: null };
+    this.person = { id: `p${at + 1}`, name: String(hello.name), avatar, look, seat: null };
     this.box = { ...hello.store };
   }
   say(m: object) {
@@ -186,7 +187,7 @@ class Phone {
     if (m.type === 'room' && this.hello.caps) this.do(m.do as unknown[][]);
     if (m.type !== 'ask' || !this.hello.caps) return;
     const answers: Record<string, () => unknown> = {
-      player: () => ({ id: this.person.id, name: this.person.name, avatar: this.person.avatar }),
+      player: () => ({ id: this.person.id, name: this.person.name, avatar: this.person.avatar, look: this.person.look }),
       share: () => true,
       invite: () => true,
       score: () => {
@@ -210,7 +211,7 @@ class Phone {
 /** Whoever sits in the lowest seat. */
 const host = () => phones.filter((p) => p.in && p.person.seat !== null).sort((a, b) => a.person.seat! - b.person.seat!)[0];
 
-const phones: Phone[] = given.map(({ hello, watch, avatar }, i) => new Phone(i, hello, !!watch, avatar));
+const phones: Phone[] = given.map(({ hello, watch, avatar, look }, i) => new Phone(i, hello, !!watch, avatar, look));
 phones.forEach((phone, i) => {
   const { width, height } = given[i];
   const hole = document.createElement('div');

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="pt">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>O teu boneco</title>
+<style>
+:root{--l:var(--zwo-letters,1);--on:1}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+body{background:var(--zwo-ground);color:var(--zwo-ink);font:500 calc(16px*var(--l))/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button:focus-visible{outline:3px solid var(--zwo-main);outline-offset:3px}
+#stage{position:relative;flex:1 1 0;min-height:180px;background:radial-gradient(ellipse 78% 62% at 50% 56%,var(--glow),transparent 100%)}
+#body{position:absolute;top:0;left:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+.round{position:absolute;bottom:14px;width:52px;height:52px;border-radius:50%;background:var(--zwo-card);display:flex;align-items:center;justify-content:center;transition:transform .16s,opacity .2s}
+.round:active{transform:scale(.92)}
+.round svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+#die{right:calc(max(16px,var(--zwo-right,0px) + 12px))}
+#die svg{transition:transform .5s cubic-bezier(.3,1.4,.5,1)}
+#undo{left:calc(max(16px,var(--zwo-left,0px) + 12px))}
+#undo[hidden]{display:flex;opacity:0;pointer-events:none;visibility:hidden}
+#panel{flex:none;display:flex;flex-direction:column;height:55%;min-height:0;background:var(--zwo-ground);position:relative}
+#tabs{display:flex;overflow-x:auto;flex:none;padding:12px calc(max(16px,var(--zwo-right,0px))) 10px calc(max(16px,var(--zwo-left,0px)));scrollbar-width:none;scroll-behavior:smooth}
+#tabs::-webkit-scrollbar,#choices::-webkit-scrollbar,.row::-webkit-scrollbar{display:none}
+#tabs button{flex:none;min-height:44px;padding:0 calc(16px*min(1.2,var(--l)));border-radius:999px;font-weight:600;color:var(--zwo-dim);white-space:nowrap;transition:background-color .2s,color .2s}
+#tabs button[aria-selected=true]{background:var(--zwo-card);color:var(--zwo-ink)}
+#choices{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding:2px calc(max(16px,var(--zwo-right,0px))) 16px calc(max(16px,var(--zwo-left,0px)));-webkit-mask-image:linear-gradient(transparent,#000 8px,#000 calc(100% - 20px),transparent);mask-image:linear-gradient(transparent,#000 8px,#000 calc(100% - 20px),transparent)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));grid-gap:10px;padding-top:6px}
+.row{display:flex;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:4px 11px 8px}
+.row .pick{flex:none;width:72px;margin:0 5px}
+.pick{position:relative;display:block;width:100%;border-radius:22px;background:var(--zwo-card);overflow:hidden;transition:transform .18s cubic-bezier(.3,1.4,.5,1)}
+.pick::before{content:"";display:block;padding-top:100%}
+.row .pick{border-radius:50%}
+.pick canvas{position:absolute;top:0;left:0;width:100%;height:100%;opacity:0;transition:opacity .18s}
+.pick canvas.there{opacity:1}
+.pick::after{content:"";position:absolute;top:0;right:0;bottom:0;left:0;border-radius:inherit;box-shadow:inset 0 0 0 0 var(--zwo-main);transition:box-shadow .16s}
+.pick[aria-checked=true]::after{box-shadow:inset 0 0 0 4px var(--zwo-main)}
+.pick:active{transform:scale(.95)}
+#foot{flex:none;padding:10px calc(max(16px,var(--zwo-right,0px))) calc(max(16px,var(--zwo-bottom,0px) + 8px)) calc(max(16px,var(--zwo-left,0px)))}
+#done{display:block;width:100%;max-width:440px;margin:0 auto;min-height:calc(34px + 20px*var(--l));border-radius:999px;background:var(--zwo-main);color:var(--zwo-on-main);font-weight:700;font-size:calc(17px*var(--l));transition:transform .16s}
+#done:active{transform:scale(.97)}
+#sorry{position:absolute;top:40%;left:24px;right:24px;text-align:center}
+.said{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (orientation:landscape){body{flex-direction:row}#panel{height:auto;width:54%;padding-top:calc(var(--zwo-top,0px))}#stage{min-width:0}.round{bottom:calc(max(14px,var(--zwo-bottom,0px) + 10px))}}
+.calm *{transition:none!important;scroll-behavior:auto!important}
+</style>
+<body>
+<main id="stage">
+<canvas id="body" tabindex="0" role="img"></canvas>
+<button class="round" id="undo" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.500 5 4 9.500 8.500 14"/><path d="M4 9.500h10a5.500 5.500 0 0 1 0 11h-3"/></svg></button>
+<button class="round" id="die" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.500" y="3.500" width="17" height="17" rx="4.500"/><path d="M8.200 8.200h.01M15.800 8.200h.01M12 12h.01M8.200 15.800h.01M15.800 15.800h.01" stroke-width="2.700"/></svg></button>
+</main>
+<section id="panel">
+<div id="tabs" role="tablist"></div>
+<div id="choices" role="tabpanel"></div>
+<div id="foot"><button id="done" type="button"></button></div>
+</section>
+<p class="said" id="told" aria-live="polite"></p>
+<script src="game.js" crossorigin></script>
+</body>
+</html>

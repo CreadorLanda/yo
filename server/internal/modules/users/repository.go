@@ -36,7 +36,7 @@ const userColumns = `id, username, display_name,
 	username_public, created_at, email, (email_verified_at IS NOT NULL) AS email_verified,
 	last_seen_visibility, photo_visibility, read_receipts,
 	ghost_mode, ghost_mode_started_at, ghost_mode_expires_at,
-	ghost_mode_last_activated_at, story_mention_reshare,
+	ghost_mode_last_activated_at, story_mention_reshare, COALESCE(look, '') AS look,
 	-- A bot's badge is kept on its bots row; a person's here.
 	COALESCE((SELECT b.verification FROM bots b WHERE b.user_id = users.id), users.verification) AS verification`
 
@@ -53,7 +53,7 @@ func scanUserAt(row pgx.Row, now time.Time) (*User, error) {
 		&u.Email, &u.EmailVerified,
 		&u.LastSeenVisibility, &u.PhotoVisibility, &u.ReadReceipts,
 		&u.GhostMode, &u.GhostModeStartedAt, &u.GhostModeExpiresAt,
-		&u.GhostModeLastActivatedAt, &u.StoryMentionReshare, &u.Verification,
+		&u.GhostModeLastActivatedAt, &u.StoryMentionReshare, &u.Look, &u.Verification,
 	); err != nil {
 		return nil, err
 	}
@@ -126,6 +126,13 @@ func (r *Repository) Patch(ctx context.Context, id uuid.UUID, p PatchRequest) (*
 	}
 	if p.StoryMentionReshare != nil {
 		add("story_mention_reshare", *p.StoryMentionReshare)
+	}
+	if p.Look != nil {
+		var look any
+		if *p.Look != "" {
+			look = *p.Look
+		}
+		add("look", look)
 	}
 	if len(setters) == 0 {
 		return r.ByID(ctx, id)

@@ -189,9 +189,12 @@ Authorization: Bearer <token>
   "avatar_url": "https://cdn.yo.alexandrelanda.com/avatars/abc.jpg",
   "bio": "Hello! 👋",
   "status": "online",
-  "last_seen_at": "2026-05-14T12:00:00Z"
+  "last_seen_at": "2026-05-14T12:00:00Z",
+  "look": "1.s2h7k0f3t8b0o4w5n10.D9553F.F1E7D2"
 }
 ```
+
+`look` is the character of the person in 3D games ([worlds.md](worlds.md), 5.1), and is not there while they have made none. It is only in the answers about oneself: another person's profile never has it. `PATCH /users/me` with `{"look": "…"}` changes it, `""` takes it away, and what is not a look is `422 invalid_look`.
 
 ---
 
@@ -1215,7 +1218,7 @@ A GIF from the search travels as an ordinary text message, inside the encrypted 
 
 ## Web games (#753)
 
-`GET /webgames` → `{games: [{id, release, name, about: {pt, en}, url, entry, cover, line, orientation, players: {min, max}, permissions, age_rating, size}]}`. Signed in only. `url` is the folder of the game, `/g/<id>/<hash>/`; `entry` and `cover` are files in it, and in `cover` the app puts each person's theme in the place of `{hue}` and `{scheme}`. `line` is the line the app draws over the cover.
+`GET /webgames` → `{games: [{id, release, name, about: {pt, en}, url, entry, cover, line, orientation, players: {min, max}, permissions, age_rating, size}], pages: […]}`. `pages` are pages of the house that are no games, like the mirror where one's character is made (`"unlisted": true` in the manifest): the same fields without a cover, and never shown in a list. Signed in only. `url` is the folder of the game, `/g/<id>/<hash>/`; `entry` and `cover` are files in it, and in `cover` the app puts each person's theme in the place of `{hue}` and `{scheme}`. `line` is the line the app draws over the cover.
 
 `GET /g/:id/:hash/:file`, at the root of the server and for anyone: the page of a game has nothing to sign in with. The hash is that of the content and of the rules it goes out with, so each file is kept for a year. They go out with the rules in `internal/modules/webgames/closed/`: no origin, no storage, no camera or location, and nothing within reach but their own folder. 6000 requests a minute for each address. The games of creators go out from the same place, with folders (`/g/:id/:hash/*file`), and only open inside the app (see below).
 

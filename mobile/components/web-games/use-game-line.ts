@@ -4,6 +4,7 @@ import { useWindowDimensions } from 'react-native';
 
 import type { FrameHandle } from '@/components/web-games/frame-props';
 import { ApiError } from '@/data/api/client';
+import { myLook, onMyLook } from '@/data/character/store';
 import { ask, may, setGrant, shownTo } from '@/data/creations/grants';
 import { showToast } from '@/data/toast-store';
 import { gameInRoom } from '@/data/web-games/at-table';
@@ -77,6 +78,8 @@ export type GameLine = {
   asked: WebPlay | null;
   answer: (sent: boolean) => void;
   again: () => void;
+  /** It draws people as they made themselves, and was told how this one is. */
+  draws: boolean;
 };
 
 /** The app's end of the line to a game: what it is told, and what is done with what it says. */
@@ -114,6 +117,7 @@ export function useGameLine({ game, opened, insets, stopped, chatId, canSend, ot
   const [clearing, setClearing] = useState<'wait' | 'renew' | null>(null);
   const [painted, setPainted] = useState(false);
   const [trouble, setTrouble] = useState<Trouble | null>(null);
+  const [draws, setDraws] = useState(false);
   const [card, setCard] = useState<{ id: number; play: WebPlay } | null>(null);
   // Another version may take its place on the same stage, as at a table of one under test, and that one has a box of its own.
   const its = game.keeps ?? game.id;
@@ -146,8 +150,11 @@ export function useGameLine({ game, opened, insets, stopped, chatId, canSend, ot
     if (!m.what) return refuse('unknown');
     if (!caps.includes(m.what)) return refuse('not_allowed');
     switch (m.what) {
-      case 'player':
-        return whoPlays(game.id);
+      case 'player': {
+        const who = await whoPlays(game.id, { draws: !!m.look });
+        if (m.look && who.look) setDraws(true);
+        return who;
+      }
       case 'join':
         // Whoever came in by a table where somebody waits has said yes to it with that very touch.
         if (others!.waiting && may(game.id, 'rooms') !== 'yes') setGrant(game.id, 'rooms', true);
@@ -221,6 +228,17 @@ export function useGameLine({ game, opened, insets, stopped, chatId, canSend, ot
         onProbe?.(m);
     }
   });
+  // Somebody who changes their character over a game is the new one in it at once.
+  useEffect(() => {
+    if (!draws) return;
+    let was = myLook();
+    return onMyLook(() => {
+      const look = myLook();
+      if (look === was) return;
+      was = look;
+      frame.current?.say({ say: 'look', look });
+    });
+  }, [draws]);
   const [line] = useState(() => gameBridge(heard, Date.now, { probed, onDropped: () => room.current?.remind() }));
   const began = useRef(0);
   const now = useRef(round);
@@ -317,6 +335,7 @@ export function useGameLine({ game, opened, insets, stopped, chatId, canSend, ot
     lost: setTrouble,
     painted,
     trouble,
+    draws,
     asked: card?.play ?? null,
     answer: (sent) => {
       if (card) {

@@ -49,3 +49,10 @@ test('it says its own version', () => {
   expect(VERSION).toBe(version);
   expect(files['zwo.js']).toContain(`"${version}"`);
 });
+
+test('what a game reads keeps its name in the files that are built', async () => {
+  const files = await all();
+  for (const word of ['look', 'avatarUrl', 'players', 'isHost'])
+    for (const text of [files['index.js'], files['zwo.js']]) expect(new RegExp(`\\b${word}\\b`).test(text), word).toBe(true);
+  expect(/\blook\b/.test(files['engine.js'] ?? 'look')).toBe(true);
+});

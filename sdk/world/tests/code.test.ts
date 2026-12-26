@@ -167,6 +167,20 @@ test('people: faster, higher, bigger, dressed, thrown, told and carrying', async
   expect(kiala.read).not.toContain('Só para ti');
 });
 
+test('everybody sees each one as they made themselves in Zwo, and a script may dress them for a while', async () => {
+  const look = '1.s2h7k1f3t8b0o4w5n10.D9553F.F1E7D2';
+  const { phones: [yara, kiala], wait } = await play(file(), ['Yara', 'Kiala'], { looks: { Yara: look } });
+  await wait(0.5);
+  expect(yara.me.look).toMatchObject({ skin: 2, hair: 7, wear: 5, main: '#D9553F' });
+  expect(kiala.sees('Yara').look).toEqual(yara.me.look);
+  // Who made none is the one of their id, the same for everybody.
+  expect(yara.sees('Kiala').look).toEqual(kiala.me.look);
+  yara.me.look = { ...yara.me.look, wear: 14 };
+  await wait(0.4);
+  expect(kiala.sees('Yara').look.wear).toBe(14);
+  expect(await yara.me.portrait()).toBe('');
+});
+
 test('words: for all, for one, counted, on a clock, in the corner and in a list', async () => {
   const done: string[] = [];
   const { yara, kiala, wait } = await two([], (world, mine) => {

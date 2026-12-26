@@ -286,6 +286,14 @@ export class Table {
   look(id: number): RoomLook | null {
     return this.places.get(id)?.core.look() ?? null;
   }
+  /** Somebody is shown in another way now. The others hear of it from their phone, a moment later. */
+  named(id: number, { name, avatar, look }: Pick<RoomPerson, 'name' | 'avatar' | 'look'>): void {
+    const place = this.places.get(id);
+    if (!place) return;
+    place.person = { ...place.person, name, avatar, look };
+    place.core.named(place.who, place.person);
+    for (const other of this.places.values()) if (other !== place) this.soon(other, 90, () => this.places.get(id) === place && other.core.named(place.who, place.person));
+  }
   personOf(id: number): RoomPerson | null {
     return this.places.get(id)?.person ?? null;
   }
