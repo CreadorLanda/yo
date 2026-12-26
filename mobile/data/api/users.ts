@@ -26,6 +26,8 @@ export type UserPatch = Partial<{
   ghost_mode: boolean;
   /** Default for new stories: the people they mention may add them to their own (#655). */
   story_mention_reshare: boolean;
+  /** Their character in the 3D games (data/character). Empty takes it away. */
+  look: string;
 }>;
 
 export const me = () => api.get<ApiUser>('/api/users/me');

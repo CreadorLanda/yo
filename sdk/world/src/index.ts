@@ -55,7 +55,7 @@ async function modelOf(file: string, how?: ModelHow): Promise<Piece> {
 }
 
 export { closest, COLORS, GROUNDS, MOST, readWorld, SKIES, writeWorld } from './format.ts';
-export { anyLook, lookFor, readLook, writeLook } from './look.ts';
+export { anyLook, isLook, lookFor, readLook, writeLook } from './look.ts';
 export { PIECES } from './pieces/index.ts';
 export type {
   Bot,
