@@ -72,9 +72,10 @@ export function Strip({ onPlay, onOpen, onNew }: { onPlay(): void; onOpen(file: 
 }
 
 /** The game opens this world from now on, and not the one before. */
-async function useIt(file: string, words: { used: string; notUsed: string }): Promise<void> {
+export async function useIt(file: string, words: { used: string; notUsed: string }): Promise<boolean> {
   const { ok } = await ask<{ ok: boolean }>('opensWorld', { file }).catch(() => ({ ok: false }));
   toast(ok ? words.used : words.notUsed);
+  return ok;
 }
 
 /** What is wrong, in one line, with one touch that puts it right. */

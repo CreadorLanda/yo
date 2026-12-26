@@ -153,6 +153,37 @@ export function atOnce(space: Space, lang: 'pt' | 'en'): Wrong[] {
       },
     });
   });
+  // Whoever is to fall needs somewhere to fall from. Where there is ground under everything, only what hurts puts anybody out.
+  const { rules, land } = doc;
+  const falls = rules && (rules.lives || rules.wins?.who === 'last' || rules.wins?.who === 'longest');
+  if (falls && land && !doc.things.some((t) => !t.guide && shapes.does(t).hurt))
+    out.push({
+      rule: 'rules.nofall',
+      level: 'warning',
+      ids: [],
+      say: { pt: 'Aqui ninguém cai: há chão ou água por baixo de tudo, e nada magoa. Assim ninguém fica de fora.', en: 'Nobody falls here: there is ground or water under everything, and nothing hurts. So nobody is ever out.' },
+    });
+  // Under a rule that counts one thing, what gives another is worth nothing, and nobody would know why.
+  const { wins } = doc.rules ?? {};
+  if (wins?.of && (wins.who === 'most' || wins.who === 'fewest')) {
+    const what = wins.of;
+    const others = doc.things.filter((t) => {
+      const { gives } = (!t.guide && shapes.does(t).take) || {};
+      return gives && Object.keys(gives).length > 0 && !(what in gives);
+    });
+    if (others.length) {
+      const names = [...new Set(others.map((t) => of(pieces, t)))].slice(0, 3);
+      const worth = (t: Thing) => (t.piece === 'star' ? 5 : t.piece === 'gem' ? 3 : 1);
+      out.push({
+        rule: 'rules.worth',
+        level: 'hint',
+        ids: others.map((t) => t.id),
+        at: others[0].at,
+        say: { pt: `Só contam ${what}, e isto dá outra coisa: ${names.map((n) => n.pt).join(', ')}.`, en: `Only ${what} count, and this gives something else: ${names.map((n) => n.en).join(', ')}.` },
+        fix: { say: { pt: `Fazer que dê ${what}`, en: `Make it give ${what}` }, does: (d) => d.step('fix', () => others.forEach((t) => setDoes(d, [t.id], 'take', { ...shapes.does(t).take, gives: { [what]: worth(t) } }, pieces))) },
+      });
+    }
+  }
   return out;
 }
 const far = (a: Thing, b: Thing) => Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1], a.at[2] - b.at[2]);

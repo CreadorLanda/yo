@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Both } from '../../../world/src/piece.ts';
+import { heightOf, surface } from '../../../world/src/land.ts';
+import type { Both, V3 } from '../../../world/src/piece.ts';
 import { Doc } from '../../src/world/doc.ts';
 import { begin, type Recipe } from '../../src/world/recipes.ts';
 import { ask, host } from '../host.ts';
@@ -20,6 +21,16 @@ type Ready = { id: string; title: Both; about: Both };
 function emptyOf(recipe: Recipe): string {
   const doc = new Doc('{ "format": "zwo.world", "version": 1, "name": "Mundo" }');
   begin(doc, recipe, Math.floor(Math.random() * 1000), { side: 120, grows: false });
+  // Eight people fit in a room, and none of them begins inside another.
+  const { at, turn } = doc.starts[0];
+  const a = (turn * Math.PI) / 180;
+  const land = surface(doc.land!);
+  const starts = Array.from({ length: 8 }, (_, i) => {
+    const [x, z] = [((i % 4) - 1.5) * 1.4, -Math.floor(i / 4) * 1.6];
+    const to = [at[0] + Math.cos(a) * x + Math.sin(a) * z, at[2] - Math.sin(a) * x + Math.cos(a) * z];
+    return { at: [to[0], heightOf(land, to[0], to[1]), to[1]].map((v) => Math.round(v * 100) / 100) as V3, turn };
+  });
+  doc.set({ starts });
   return doc.text;
 }
 

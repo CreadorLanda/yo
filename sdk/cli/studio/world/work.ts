@@ -36,6 +36,8 @@ export type Work = {
   playing: boolean;
   /** On the way down: the game is opening, and the eye goes there. */
   falls: boolean;
+  /** Why the script is not running, while the world is played without it. */
+  alone: 'broken' | 'other' | 'late' | null;
   wrongs: readonly Wrong[];
   /** How much of what a phone can draw is used, where the most is seen at once. */
   weight: { much: number; at: V3 };
@@ -56,6 +58,7 @@ export const work = store<Work>({
   runs: false,
   playing: false,
   falls: false,
+  alone: null,
   wrongs: [],
   weight: { much: 0, at: [0, 0, 0] },
   held: false,

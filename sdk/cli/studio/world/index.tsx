@@ -16,7 +16,7 @@ import { Over } from './over.ts';
 import { isDrawing, play, prepare, stop } from './play.ts';
 import { colorOf } from './scene.ts';
 import { Shelf } from './shelf.tsx';
-import { Strip } from './strip.tsx';
+import { Strip, useIt } from './strip.tsx';
 import { allPieces, cameIn, isOpen, keepEye, listen, now, openWorld, say, work, type Mode } from './work.ts';
 import { useWorldWords, wordsNow } from './words.ts';
 import './world.css';
@@ -34,7 +34,8 @@ const MODES: readonly { id: Mode; icon: IconName; keys: string }[] = [
 export default function World() {
   const w = useWorldWords();
   const worlds = use(host, (h) => h.worlds);
-  const { file, mode, playing, falls, armed } = use(work, (s) => s);
+  const inGame = use(host, (h) => !!h.round?.worlds?.files.length);
+  const { file, mode, playing, falls, alone, armed } = use(work, (s) => s);
   const here = use(ui, (u) => u.place === 'world');
   const [trouble, setTrouble] = useState<string | null>(null);
   const [dropping, setDropping] = useState(false);
@@ -258,9 +259,17 @@ export default function World() {
         </>
       ) : null}
       {playing ? (
-        <button type="button" className="w-back" onClick={stop}>
-          {w.playing}
-        </button>
+        <div className="w-back">
+          <button type="button" onClick={stop}>
+            {w.playing}
+          </button>
+          {alone ? <span role="status">{w.whyAlone[alone]}</span> : null}
+          {alone === 'other' && inGame ? (
+            <button type="button" className="does" onClick={() => void useIt(file!, w.begin).then((ok) => ok && stop())}>
+              {w.begin.useIt}
+            </button>
+          ) : null}
+        </div>
       ) : null}
       {begins && !playing ? <Begin onOpen={(f) => void open(f)} onClose={() => setBegins(false)} /> : null}
       {ready ? null : trouble === null ? (
