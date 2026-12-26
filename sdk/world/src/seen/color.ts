@@ -57,6 +57,12 @@ export const css = (lab: Lab, alpha = 1) => {
   return `rgba(${r},${g},${b},${alpha})`;
 };
 
+/** `#RRGGBB` of one of the kit, or of what is that already. */
+export const hexOf = (name: string, light = 0) => {
+  const lab = name in KIT ? KIT[name as keyof typeof KIT] : hexToLab(name);
+  return `#${screen(light ? tone(lab, light) : lab).map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('')}`.toUpperCase();
+};
+
 /** Lighter or darker, more or less of the colour, and turned to another hue: `tone(KIT.wood, 0.05)`. */
 export function tone(c: Lab, light = 0, much = 1, turn = 0): Lab {
   return lch(Math.min(1, Math.max(0, c[0] + light)), chromaOf(c) * much, ((Math.atan2(c[2], c[1]) * 180) / Math.PI + 360 + turn) % 360);

@@ -6,6 +6,7 @@
 
 #include "drawer.hpp"
 #include "engine.hpp"
+#include "rest-gl.hpp"
 #include "worn.hpp"
 
 /** The other side of Drawer.kt. Each call comes on the thread that has the card, with its context current. */
@@ -63,8 +64,7 @@ FROM_KOTLIN(void, lost)(JNIEnv *, jclass, jlong handle) { of(handle)->engine().l
 
 FROM_KOTLIN(jlong, sizeOf)(JNIEnv *, jclass, jlong handle, jint width, jint height) { return pair(of(handle)->sizeOf(width, height)); }
 
-FROM_KOTLIN(jboolean, paint)
-(JNIEnv *env, jclass, jlong handle, jint texture, jboolean external, jint width, jint height, jint ownWidth, jint ownHeight, jfloatArray place, jint light, jfloat time, jboolean bare) {
+static Frame frameOf(JNIEnv *env, jint texture, jboolean external, jint width, jint height, jint ownWidth, jint ownHeight, jfloatArray place, jint light) {
   Frame frame;
   frame.texture = static_cast<uint32_t>(texture);
   frame.external = external;
@@ -74,8 +74,29 @@ FROM_KOTLIN(jboolean, paint)
   frame.ownHeight = ownHeight;
   frame.light = light == 1 ? Light::hlg : light == 2 ? Light::pq : Light::screen;
   env->GetFloatArrayRegion(place, 0, 9, frame.place.data());
-  return of(handle)->paint(frame, time, bare);
+  return frame;
 }
+
+FROM_KOTLIN(jboolean, paint)
+(JNIEnv *env, jclass, jlong handle, jint texture, jboolean external, jint width, jint height, jint ownWidth, jint ownHeight, jfloatArray place, jint light, jfloat time, jboolean bare) {
+  return of(handle)->paint(frameOf(env, texture, external, width, height, ownWidth, ownHeight, place, light), time, bare);
+}
+
+FROM_KOTLIN(jboolean, pass)
+(JNIEnv *env, jclass, jlong handle, jint texture, jint ownWidth, jint ownHeight, jfloatArray place, jint light, jint framebuffer, jint width, jint height, jboolean whole, jboolean turned) {
+  Target target;
+  target.framebuffer = static_cast<uint32_t>(framebuffer);
+  target.width = width;
+  target.height = height;
+  target.fromBelow = true;
+  target.whole = whole;
+  target.turned = turned;
+  return of(handle)->engine().pass(frameOf(env, texture, true, ownWidth, ownHeight, ownWidth, ownHeight, place, light), target);
+}
+
+FROM_KOTLIN(void, rest)(JNIEnv *, jclass) { restGL(); }
+
+FROM_KOTLIN(void, heat)(JNIEnv *, jclass, jlong handle, jint level) { of(handle)->heat(level); }
 
 FROM_KOTLIN(jboolean, put)(JNIEnv *, jclass, jlong handle, jint framebuffer, jint width, jint height, jboolean fromBelow, jboolean whole, jboolean mirrored, jboolean turned) {
   Target target;

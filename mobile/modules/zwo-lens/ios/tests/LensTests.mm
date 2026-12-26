@@ -6,6 +6,7 @@
 #import <livekit-react-native-webrtc/ProcessorProvider.h>
 #endif
 
+#import "../ZwoLensHeat.h"
 #import "../ZwoLensNative.h"
 #include "../../cpp/worn.hpp"
 
@@ -18,6 +19,12 @@
  */
 using Colour = std::array<int, 3>;
 static const Colour kRed{200, 40, 20}, kGreen{20, 180, 60}, kBlue{30, 50, 220}, kGrey{120, 120, 120};
+/**
+ * The same in `known.mp4`, whose file says that its red, green and blue are those of old television (SMPTE-C). An iPhone
+ * brings them to the ones of a screen, where that green has more red in it: 48 and not 20. Worked out by hand from the
+ * places of the two in CIE 1931. An Android leaves them as they are written.
+ */
+static const Colour kFilmRed{195, 49, 18}, kFilmGreen{48, 177, 59}, kFilmBlue{40, 58, 221};
 
 static std::string programOf(const std::string &sksl) { return "zwo.lens 1 0 0\nstage through\nlook image image\nsksl " + std::to_string(sksl.size()) + "\n" + sksl + "\nend\n"; }
 /** Red becomes blue and blue red. */
@@ -92,8 +99,8 @@ static Colour grey(int v) { return {v, v, v}; }
   XCTAssertEqualWithAccuracy(out.durationMs, 2500, 70);
   XCTAssertFalse(out.silent);
   AVAsset *asset = [AVURLAsset assetWithURL:out.url];
-  [self frameOf:asset at:0.7 is:{swapped(kRed), swapped(kGreen), swapped(kBlue), grey(80)}];
-  [self frameOf:asset at:2.3 is:{swapped(kRed), swapped(kGreen), swapped(kBlue), grey(200)}];
+  [self frameOf:asset at:0.7 is:{swapped(kFilmRed), swapped(kFilmGreen), swapped(kFilmBlue), grey(80)}];
+  [self frameOf:asset at:2.3 is:{swapped(kFilmRed), swapped(kFilmGreen), swapped(kFilmBlue), grey(200)}];
   AVAssetTrack *sound = [asset tracksWithMediaType:AVMediaTypeAudio].firstObject;
   const auto *how = CMAudioFormatDescriptionGetStreamBasicDescription((__bridge CMFormatDescriptionRef)sound.formatDescriptions.firstObject);
   XCTAssertEqual(how->mFormatID, kAudioFormatMPEG4AAC);
@@ -112,8 +119,25 @@ static Colour grey(int v) { return {v, v, v}; }
   XCTAssertEqual(out.height, 320);
   XCTAssertEqualWithAccuracy(out.durationMs, 1500, 70);
   AVAsset *asset = [AVURLAsset assetWithURL:out.url];
-  [self frameOf:asset at:0.1 is:{swapped(kRed), swapped(kGreen), swapped(kBlue), grey(80)}];
+  [self frameOf:asset at:0.1 is:{swapped(kFilmRed), swapped(kFilmGreen), swapped(kFilmBlue), grey(80)}];
   XCTAssertEqual([asset tracksWithMediaType:AVMediaTypeAudio].count, 0u);
+}
+
+/** The first export of a run once took 25 seconds in the simulator, and the ones after it one. Twice the same tells whether it is being the first that takes so long, or the export. */
+- (void)testHowLongAStretchTakes {
+  double last = 0;
+  for (int i = 0; i < 2; i++) {
+    const CFTimeInterval from = CACurrentMediaTime();
+    XCTAssertNotNil([self export:^(ZwoLensExport *e) {
+      e.startMs = 500;
+      e.endMs = 2000;
+      e.most = 180;
+      e.muted = YES;
+    }]);
+    last = CACurrentMediaTime() - from;
+    NSLog(@"ZWO TOOK a stretch, time %d: %.2f s", i + 1, last);
+  }
+  XCTAssertLessThan(last, 5);
 }
 
 - (void)testItStopsWhenNobodyWantsIt {
@@ -172,7 +196,7 @@ static Colour grey(int v) { return {v, v, v}; }
   [self colours:@"a still has no filter" of:[UIImage imageWithContentsOfFile:picture.path].CGImage are:{kRed, kGreen, kBlue, kGrey} within:10];
 
   XCTestExpectation *begun = [self expectationWithDescription:@"begun"];
-  [stage recordTo:[self file:@"filmed.mp4"] bitRate:1'500'000 sound:NO then:^(NSError *error) {
+  [stage recordTo:[self file:@"filmed.mp4"] bitRate:1'500'000 sound:NO ended:^(NSString *why, ZwoLensWritten *written) { XCTFail(@"nobody ended it: %@", why); } then:^(NSError *error) {
     XCTAssertNil(error);
     [begun fulfill];
   }];
@@ -189,6 +213,97 @@ static Colour grey(int v) { return {v, v, v}; }
   XCTAssertEqualWithAccuracy(out.durationMs, 1500, 100);
   [self frameOf:[AVURLAsset assetWithURL:out.url] at:0.7 is:{swapped(kRed), swapped(kGreen), swapped(kBlue), kGrey}];
   CVPixelBufferRelease(frame);
+}
+
+/** With nothing worn a frame goes straight to the video, and what is in it is what the camera saw. When the camera closes, what was filmed is handed over. */
+- (void)testTheCameraClosesInTheMiddleOfAVideo {
+  ZwoLensStage *stage = [ZwoLensStage stageForLens:@"film-test"];
+  const CVPixelBufferRef frame = [self cornersOf:360 by:640];
+  void (^film)(int, int) = ^(int from, int to) {
+    for (int i = from; i < to; i++) {
+      dispatch_sync(stage.queue, ^{ [stage take:frame at:CMTimeMake(i, 30)]; });
+      [NSThread sleepForTimeInterval:0.02];
+    }
+  };
+  film(0, 2);
+  XCTestExpectation *begun = [self expectationWithDescription:@"begun"];
+  XCTestExpectation *ended = [self expectationWithDescription:@"ended by itself"];
+  __block ZwoLensWritten *out = nil;
+  [stage recordTo:[self file:@"left.mp4"] bitRate:1'500'000 sound:NO ended:^(NSString *why, ZwoLensWritten *written) {
+    XCTAssertEqualObjects(why, @"left");
+    out = written;
+    [ended fulfill];
+  } then:^(NSError *error) {
+    XCTAssertNil(error);
+    [begun fulfill];
+  }];
+  [self waitForExpectations:@[ begun ] timeout:10];
+  film(2, 32);
+  dispatch_sync(stage.queue, ^{ [stage again]; });
+  [self waitForExpectations:@[ ended ] timeout:20];
+  XCTAssertEqualWithAccuracy(out.durationMs, 1000, 100);
+  [self frameOf:[AVURLAsset assetWithURL:out.url] at:0.5 is:{kRed, kGreen, kBlue, kGrey}];
+  // Whoever touches the button just then is given the same one.
+  XCTestExpectation *same = [self expectationWithDescription:@"the same"];
+  [stage stopRecording:^(ZwoLensWritten *written, NSError *error) {
+    XCTAssertEqualObjects(written.url, out.url);
+    [same fulfill];
+  }];
+  [self waitForExpectations:@[ same ] timeout:10];
+  CVPixelBufferRelease(frame);
+}
+
+- (void)testTheAppLeavesInTheMiddleOfAVideo {
+  ZwoLensStage *stage = [ZwoLensStage stageForLens:@"leave-test"];
+  const CVPixelBufferRef frame = [self cornersOf:360 by:640];
+  for (int i = 0; i < 2; i++) dispatch_sync(stage.queue, ^{ [stage take:frame at:CMTimeMake(i, 30)]; });
+  XCTestExpectation *begun = [self expectationWithDescription:@"begun"];
+  XCTestExpectation *ended = [self expectationWithDescription:@"ended by itself"];
+  [stage recordTo:[self file:@"away.mp4"] bitRate:1'500'000 sound:NO ended:^(NSString *why, ZwoLensWritten *written) {
+    XCTAssertEqualObjects(why, @"left");
+    XCTAssertNotNil(written);
+    [ended fulfill];
+  } then:^(NSError *error) { [begun fulfill]; }];
+  [self waitForExpectations:@[ begun ] timeout:10];
+  for (int i = 2; i < 20; i++) {
+    dispatch_sync(stage.queue, ^{ [stage take:frame at:CMTimeMake(i, 30)]; });
+    [NSThread sleepForTimeInterval:0.02];
+  }
+  [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationWillResignActiveNotification object:nil];
+  [self waitForExpectations:@[ ended ] timeout:20];
+  CVPixelBufferRelease(frame);
+}
+
+- (void)testHowHotItIs {
+  const std::array<std::pair<NSProcessInfoThermalState, BOOL>, 9> goes{{{NSProcessInfoThermalStateFair, NO}, {NSProcessInfoThermalStateSerious, NO}, {NSProcessInfoThermalStateSerious, YES}, {NSProcessInfoThermalStateSerious, NO},
+                                                                       {NSProcessInfoThermalStateFair, NO}, {NSProcessInfoThermalStateNominal, NO}, {NSProcessInfoThermalStateCritical, NO}, {NSProcessInfoThermalStateFair, NO}, {NSProcessInfoThermalStateNominal, NO}}};
+  const std::array<int, 9> levels{0, 1, 2, 2, 1, 0, 2, 1, 0};
+  int level = 0;
+  for (size_t i = 0; i < goes.size(); i++) {
+    level = ZwoLensHeatNext(level, goes[i].first, goes[i].second);
+    XCTAssertEqual(level, levels[i], @"step %zu", i);
+  }
+}
+
+/** What is sent has the filter that was seen on it, or nothing is sent. */
+- (void)testWithAFilterThatCannotBeDrawnNothingIsWritten {
+  const CVPixelBufferRef lying = [self cornersOf:64 by:40];
+  const CGImageRef image = [self imageOf:lying];
+  NSURL *from = [self file:@"plain.jpg"];
+  const CGImageDestinationRef to = CGImageDestinationCreateWithURL((__bridge CFURLRef)from, CFSTR("public.jpeg"), 1, nullptr);
+  CGImageDestinationAddImage(to, image, nullptr);
+  XCTAssertTrue(CGImageDestinationFinalize(to));
+  std::string program = kSwap;
+  program.replace(0, 14, "zwo.lens 1 1 0");
+  ZwoLensDress *without = [[ZwoLensDress alloc] initWithProgram:@(program.c_str()) pictures:@[ @"/gone.png" ] controls:@[] seed:0];
+  NSURL *baked = [self file:@"without.jpg"];
+  NSString *said = nil;
+  XCTAssertEqual(ZwoLensBake(from.path, without, baked.path, 92, &said).width, 0);
+  XCTAssertNotNil(said);
+  XCTAssertFalse([NSFileManager.defaultManager fileExistsAtPath:baked.path]);
+  CFRelease(to);
+  CGImageRelease(image);
+  CVPixelBufferRelease(lying);
 }
 
 - (void)testAFrameOfALiveGoesOutWithTheFilterAndStandingUp {

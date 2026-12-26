@@ -136,7 +136,8 @@ export class Outline {
     gl.shadowMap.autoUpdate = shadow;
   }
   drop() {
-    for (const s of this.shades) s.drop();
+    // Each line is made when it is first asked for, and the second one may have been the only one.
+    for (const s of this.shades) (s as Shade | undefined)?.drop();
     this.mask.dispose();
     this.quad.geometry.dispose();
     this.quad.material.dispose();

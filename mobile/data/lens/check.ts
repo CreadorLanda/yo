@@ -1,4 +1,4 @@
-import { lookAtFilter, PICTURE_MOST, SHADER_MOST, type Filter, type Wrong } from '@/data/creations/filter';
+import { lookAtFilter, PICTURE_MOST, POINTS_MOST, SHADER_MOST, type Filter, type Wrong } from '@/data/creations/filter';
 import type { Words } from '@/data/creations/model';
 import { lineOf } from '@/data/lens/lines';
 import { makeProgram, type MadeWrong, type Program } from '@/data/lens/program';
@@ -95,6 +95,8 @@ function saidOfShader({ what, name = '' }: ScanWrong): Said {
       return say('Falta a função que dá a cor de cada ponto.', 'The function that gives the colour of each point is missing.', 'Escreve half4 main(float2 at) { return image.eval(at); }.', 'Write half4 main(float2 at) { return image.eval(at); }.');
     case 'loop':
       return say('Este ciclo não tem um fim que se saiba antes.', 'This loop has no end that is known beforehand.', 'Escreve for (int i = 0; i < 8; i++), com um número no fim. while e do não existem aqui.', 'Write for (int i = 0; i < 8; i++), with a number at the end. There is no while and no do here.');
+    case 'twice':
+      return say(`"${name}" é o nome de duas coisas.`, `"${name}" is the name of two things.`, 'Dá outro nome a uma delas. Aqui cada constante e cada função tem um nome só seu.', 'Give one of them another name. Here each constant and each function has a name of its own.');
     case 'directive':
       return say('As linhas que começam por # não existem em SkSL.', 'There are no lines that begin with # in SkSL.', 'Apaga-a. No lugar de #define usa const float.', 'Delete it. Use const float instead of #define.');
     case 'array':
@@ -156,6 +158,7 @@ export function checkFilter({ files, recipe = 'filter.json', compile }: Checking
   if (!filter) return done();
 
   const scans = new Map<string, Scan>();
+  const measured = new Map<string, number>();
   const at = (i: number, ...rest: (string | number)[]) => lineOf(text, ['steps', i, ...rest]);
   filter.steps.forEach((step, i) => {
     if (step.kind === 'shader' && !scans.has(step.shader)) scans.set(step.shader, checkShader(step.shader));
@@ -187,9 +190,15 @@ export function checkFilter({ files, recipe = 'filter.json', compile }: Checking
     const size = files.sizeOf(path);
     if (!size) return void add('filter.picture', 'error', recipe, line, say(`"${path}" não abre.`, `"${path}" does not open.`, 'Exporta-a outra vez, em PNG ou WebP.', 'Export it again, as PNG or WebP.'));
     const { width: w, height: h } = size;
+    measured.set(path, w * h);
     if (Math.max(w, h) > PICTURE_MOST) return void add('filter.picture', 'error', recipe, line, say(`"${path}" tem ${w} por ${h}, e o máximo é ${PICTURE_MOST} de lado.`, `"${path}" is ${w} by ${h}, and the most is ${PICTURE_MOST} on a side.`, 'Diminui-a. No telemóvel não se nota.', 'Make it smaller. Nobody can tell on a phone.'));
     if (table && !isTable(w, h)) add('filter.picture', 'error', recipe, line, say(`Esta tabela de cor tem ${w} por ${h}.`, `This colour table is ${w} by ${h}.`, 'Usa 512 por 512, ou uma tira como 1024 por 32.', 'Use 512 by 512, or a strip like 1024 by 32.'));
     if (table && /\.jpe?g$/i.test(path)) add('filter.picture', 'error', recipe, line, say('Uma tabela de cor em JPEG perde cores.', 'A colour table in JPEG loses colours.', 'Exporta-a em PNG.', 'Export it as PNG.'));
+  }
+
+  const points = [...measured.values()].reduce((all, n) => all + n, 0);
+  if (points > POINTS_MOST) {
+    add('filter.picture', 'error', recipe, lineOf(text, ['steps']), say(`As imagens do filtro têm ${millions(points)} milhões de pontos, e o máximo é 16.`, `The pictures of the filter have ${millions(points)} million points, and the most is 16.`, 'Diminui-as, ou usa a mesma em mais de um passo.', 'Make them smaller, or use the same one in more than one step.'));
   }
 
   const made = makeProgram({ filter, textOf: files.text });
@@ -216,6 +225,8 @@ export function checkFilter({ files, recipe = 'filter.json', compile }: Checking
   });
   return done(filter, made.program);
 }
+
+const millions = (points: number): number => Math.ceil(points / 100_000) / 10;
 
 /** 64 squares of 64 in a square, or one row of N squares of N. */
 export const isTable = (width: number, height: number): boolean => (width === 512 && height === 512) || (height >= 16 && height <= 64 && width === height * height);

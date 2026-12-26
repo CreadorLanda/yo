@@ -31,6 +31,7 @@ public:
   bool dress(const Wear &wear, std::string &said) override;
   void prepare(const Recipe &recipe) override;
   bool paint(const Frame &frame, const Wear &wear) override;
+  bool pass(const Frame &frame, const Target &target) override;
   bool put(const Target &target) override;
   bool take(int width, int height, std::vector<uint8_t> &into) override;
   std::array<int, 2> hold(const std::string &path, int most) override;
@@ -59,6 +60,8 @@ private:
   using Worn = std::shared_ptr<const Lens>;
 
   Worn ready(const Recipe &recipe, std::string &said);
+  /** What comes in, with the light of a screen, and smooth when it is drawn much smaller. */
+  sk_sp<SkShader> comes(const Frame &frame);
   sk_sp<SkSurface> room(int width, int height);
   bool draw(sk_sp<SkShader> frame, bool drawn, int width, int height, const Wear &wear);
   /** On a picture of its own. In strips when it is large, so that the card is never kept for long. */

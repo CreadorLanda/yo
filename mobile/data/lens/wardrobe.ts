@@ -16,7 +16,9 @@ import { keepPicture } from '@/data/lens/keep-picture';
 import { NO_FILTER, type Look } from '@/data/lens/look';
 import { allMadeHere, madeHere, onMadeHere, type MadeHere } from '@/data/lens/made-here';
 import { makeProgram, written, type Program } from '@/data/lens/program';
+import { closedApp } from '@/data/lens/trying';
 import { EDGES, GRAIN } from '@/data/lens/shaders';
+import { pictureSize } from '@/data/mods/picture-size';
 
 /**
  * Every filter that this phone has: what was made on it, then ours, and then those
@@ -34,9 +36,9 @@ export type Made = {
   files: readonly string[];
 };
 
-/** `files`: they are not here, or did not open. `wrong`: it is not a filter that this app can draw. */
+/** `files`: they are not here, or did not open. `wrong`: it is not a filter that this app can draw. `closed`: it closed the app each time. */
 export class CannotWear extends Error {
-  constructor(public why: 'missing' | 'files' | 'wrong') {
+  constructor(public why: 'missing' | 'files' | 'wrong' | 'closed') {
     super(why);
   }
 }
@@ -91,7 +93,8 @@ export function lookOf(id: string): Look | null {
 const made = new Map<string, Promise<Made>>();
 /** What was made ready already, for whoever cannot wait: a finger that is moving. */
 const at = new Map<string, Made>();
-const nameOf = ({ id, version }: Look) => `${id}@${version}`;
+/** Of one version of it. */
+export const nameOf = ({ id, version }: Look): string => `${id}@${version}`;
 
 export const madeNow = (id: string): Made | null => {
   const it = lookOf(id);
@@ -154,10 +157,12 @@ async function makeMine(it: Look): Promise<Made> {
 }
 
 async function makeTheirs(it: Look, from: Installed): Promise<Made> {
+  if (closedApp(nameOf(it))) throw new CannotWear('closed');
   const pack = packageOf(from);
   const recipe = readManifest(from.manifest, { id: from.id, kind: from.kind, release: from.release, files: pack.files, permissions: from.permissions, network: from.network })?.mod?.filter;
   if (!recipe) throw new CannotWear('wrong');
   const texts = new Map<string, string>();
+  const sizes = new Map<string, { width: number; height: number }>();
   try {
     const text = await pack.text(recipe);
     if (text === null) throw new CannotWear('files');
@@ -165,11 +170,16 @@ async function makeTheirs(it: Look, from: Installed): Promise<Made> {
     const filter = readFilter(text, pack.has);
     // Read whole, and held to their hashes, before anything of them is drawn.
     for (const path of filter ? filesOf(filter).shaders : []) texts.set(path, (await pack.text(path)) ?? '');
-    for (const path of filter ? filesOf(filter).pictures : []) if (!(await pack.bytes(path))) throw new CannotWear('files');
+    for (const path of filter ? filesOf(filter).pictures : []) {
+      const bytes = await pack.bytes(path);
+      if (!bytes) throw new CannotWear('files');
+      const size = pictureSize(bytes);
+      if (size) sizes.set(path, { width: size[0], height: size[1] });
+    }
   } catch (e) {
     throw e instanceof CannotWear ? e : new CannotWear('files');
   }
-  const { filter, program } = checkFilter({ files: { has: pack.has, text: (p) => texts.get(p) ?? null }, recipe, compile: await compiler() });
+  const { filter, program } = checkFilter({ files: { has: pack.has, text: (p) => texts.get(p) ?? null, sizeOf: (p) => sizes.get(p) ?? null }, recipe, compile: await compiler() });
   if (!filter || !program) throw new CannotWear('wrong');
   const files = program.pictures.map((p) => pack.address(p));
   if (files.some((f) => f === null)) throw new CannotWear('files');

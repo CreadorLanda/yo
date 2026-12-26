@@ -14,7 +14,7 @@ export function LensPhoto({ uri, wear, turnedOff, bare = false, whole = false, s
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
   const [room, setRoom] = useState({ width: 0, height: 0 });
   const made = useMade(wear);
-  const lens = useWebLens(canvas, wear, made, turnedOff);
+  const { lens, turn } = useWebLens(canvas, wear, made, turnedOff);
   const [shown, setShown] = useState<string | null>(null);
 
   useEffect(() => {
@@ -55,7 +55,7 @@ export function LensPhoto({ uri, wear, turnedOff, bare = false, whole = false, s
   return (
     <View style={style} onLayout={(e) => setRoom({ width: Math.round(e.nativeEvent.layout.width), height: Math.round(e.nativeEvent.layout.height) })}>
       <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit={whole ? 'contain' : 'cover'} />
-      {createElement('canvas', { ref: setCanvas, 'aria-hidden': true, style: { position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: shown === uri && !isBare(wear) ? 1 : 0 } })}
+      {createElement('canvas', { key: turn, ref: setCanvas, 'aria-hidden': true, style: { position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: shown === uri && !isBare(wear) ? 1 : 0 } })}
     </View>
   );
 }

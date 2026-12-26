@@ -40,8 +40,15 @@ What a filter is, and what draws it, is in [creators.md](creators.md), section 9
   and `LensVideo` show what they do, and `LensCamera` is the only camera of the app.
 - In a call or in a live the filter is in `data/lens/on-air.ts`, and `TrackLens` puts it on the camera
   beside the room, since both go on when their page is left.
-- The first time in each version of the app, the module draws a small picture and looks at it before the
-  camera is handed to it. Where that fails, the camera is the plain one, and filters go on photos only.
+- The first time in each version of the app, the module draws a small picture, on a screen and in a video,
+  and looks at it before the camera is handed to it. Where that fails, the camera is the plain one, and
+  filters go on photos only. Where it works but the card is slow, the plain camera is there until a filter
+  is wanted (`data/lens/who-draws.ts`). With nothing worn, ours draws nothing on the way to the screen.
+- What is being filmed has one owner, `Film.kt` and `ZwoLensFilm.mm`, which ends it once, whoever asks. It
+  also ends it by itself, when the camera closes, the app leaves, the phone is nearly full or the file
+  cannot be written. The camera is told either way, with the file if there is one, and never by silence.
+- `data/lens/ledger.ts` is the book of who closed the app. Whatever gives the card a filter of somebody
+  else writes it there first. New code that does goes through `tryOn` too.
 - `app/filter/[id].tsx` makes one with a finger. `data/lens/develop.ts` has its sums twice, for the
   card and for the table that is kept, and a test holds the two together.
 - In a browser there are filters on the camera, on photos and in lives, and none on videos.

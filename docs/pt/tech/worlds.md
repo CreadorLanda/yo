@@ -94,7 +94,7 @@ existe uma vez na placa gráfica, sejam quantas forem. Um jogo traz as suas com
 
 A interface está em `sdk/world/src/piece.ts`. Grupos: `nature`, `land` (rochas, ilhas, pontes),
 `houses`, `street`, `play` (aquilo de que se fazem os jogos: plataformas, barras, molas, portas de passagem), `things` (o que
-se leva, se apanha ou se chuta), `light`, `water`, `rides`. O kit tem undefined (`sdk/world/src/pieces/`).
+se leva, se apanha ou se chuta), `light`, `water`, `rides`. O kit tem 118 (`sdk/world/src/pieces/`).
 
 Uma peça escreve-se com `clay.ts`, que só conhece formas redondas (`ball`, `lathe`, `tube`, `slab`, `sheet`, `rock`…) e
 pinta cada uma com uma cor, com quanto da cor da coisa vai por cima dela, quanto o vento a mexe, quanto

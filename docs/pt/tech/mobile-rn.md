@@ -26,7 +26,9 @@ O que é um filtro, e o que o desenha, está em [creators.md](../../tech/creator
 - O que alguém escolheu é um `Wear` (`data/lens/look.ts`): o filtro, onde estão os controlos, e uma semente. Vai com a foto ou com o vídeo, e escreve-se no ficheiro uma só vez, ao enviar (`data/lens/bake.ts`). O que a câmara filmou já o tem. Quando não se consegue escrever, não se envia nada: uma foto sem o filtro com que foi vista seria outra foto.
 - `components/lens/lens-strip.tsx` é a fila de filtros em todo o lado, `LensPhoto`, `LensStill` e `LensVideo` mostram o que fazem, e `LensCamera` é a única câmara da app.
 - Numa chamada ou num direto o filtro está em `data/lens/on-air.ts`, e `TrackLens` põe-no na câmara ao lado da sala, porque ambos continuam quando se sai da página.
-- Da primeira vez em cada versão da app, o módulo desenha uma imagem pequena e olha para ela antes de lhe ser entregue a câmara. Onde isso falha, a câmara é a simples, e os filtros são só para fotos.
+- Da primeira vez em cada versão da app, o módulo desenha uma imagem pequena, num ecrã e num vídeo, e olha para ela antes de lhe ser entregue a câmara. Onde isso falha, a câmara é a simples, e os filtros são só para fotos. Onde funciona mas a placa é lenta, está lá a câmara simples até se querer um filtro (`data/lens/who-draws.ts`). Sem filtro nenhum, a nossa não desenha nada a caminho do ecrã.
+- O que se está a filmar tem um só dono, `Film.kt` e `ZwoLensFilm.mm`, que o acaba uma vez, peça quem pedir. Também o acaba sozinho, quando a câmara se fecha, a app sai do ecrã, o telemóvel está quase cheio ou o ficheiro não se consegue escrever. A câmara é avisada sempre, com o ficheiro se o houver, e nunca com silêncio.
+- `data/lens/ledger.ts` é o livro de quem fechou a app. Tudo o que entrega à placa um filtro de outra pessoa escreve-o lá primeiro. Código novo que o faça passa também por `tryOn`.
 - `app/filter/[id].tsx` faz um com o dedo. `data/lens/develop.ts` tem as contas duas vezes, para a placa e para a tabela que se guarda, e um teste garante que dizem o mesmo.
 - No browser há filtros na câmara, nas fotos e nos diretos, e não nos vídeos.
 

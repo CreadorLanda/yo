@@ -5,7 +5,7 @@ import { readWorld } from './format.ts';
 import type { Game } from './game.ts';
 import { lookFor, readLook, writeLook } from './look.ts';
 import type { Piece } from './piece.ts';
-import { ready } from './ready.ts';
+import { fileOf, ready } from './ready.ts';
 
 /**
  * Opens a world: the ground, the light, the things of the file and the person of this phone in it, who walks, runs and jumps
@@ -82,7 +82,7 @@ function cannot(): Promise<never> {
 
 /** On the table of the Studio, somebody may still be making this world: what they change in its file comes here (sdk/cli/studio/within.ts). */
 function follow(file: unknown, game: Game) {
-  const from = typeof file === 'object' && file !== null ? (file as Record<symbol, unknown>)[Symbol.for('zwo.file')] : undefined;
+  const from = fileOf(file);
   const hear = (globalThis as { zwoWorld?: (file: unknown, ear: (next: unknown) => void) => void }).zwoWorld;
   if (from && hear) hear(from, (next) => void game.become(readWorld(next, game.pieces).world));
 }
@@ -121,7 +121,7 @@ export type {
   World,
   WorldEvents,
 } from './api.ts';
-export type { Does, Doings, Finding, Ground, Land, Sky, SkyLook, Thing as ThingInFile, WorldFile } from './format.ts';
+export type { Does, Doings, Finding, Ground, Land, Rules, RulesInFull, Sky, SkyLook, Thing as ThingInFile, WorldFile } from './format.ts';
 export type { PersonLook } from './look.ts';
 export type { Both, Chosen, Made, Option, Part, Piece, Solid, Surface, V3 } from './piece.ts';
 export type { Doing, Mood, Move, Puff } from './seen.ts';

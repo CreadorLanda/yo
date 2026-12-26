@@ -6,14 +6,16 @@ import { CameraColors } from '@/constants/theme';
 import type { Wear } from '@/data/lens/look';
 import { fileUri } from '@/data/photo-file';
 import { FILM_BPS } from '@/data/video-compress';
-import type { Engine, Lens } from '@/modules/zwo-lens';
+import type { Ended, Engine, Filmed, Lens } from '@/modules/zwo-lens';
 
-/** `worn`: the filter is in the file already, and must not be put on it again. */
-export type Clip = { uri: string; durationMs?: number; worn: boolean };
+/** `worn`: the filter is in the file already, and must not be put on it again. `full`: it ended because the phone has no more room. */
+export type Clip = { uri: string; durationMs?: number; worn: boolean; full?: boolean };
+/** Exactly one of the two is called, once, whoever ended it: the person, another app, or the phone. */
+export type Filming = { done: (clip: Clip) => void; lost: (why: Ended) => void };
 
 export type CameraHandle = {
   takePhoto: () => Promise<string | null>;
-  startRecording: (onDone: (clip: Clip) => void) => Promise<void>;
+  startRecording: (filming: Filming) => Promise<void>;
   stopRecording: () => Promise<void>;
   /** A small picture of what is seen now, as it is without a filter. */
   still: () => Promise<string | null>;
@@ -39,6 +41,50 @@ function lensZoom(device: CameraDevice, zoom: number): number {
   const top = Math.min(device.maxZoom, base * MAX_ZOOM_FACTOR);
   const t = Math.min(1, Math.max(0, zoom));
   return base + t * (top - base);
+}
+
+/** A video ends in more than one way, and sometimes in two at once. */
+function once({ done, lost }: Filming): Filming {
+  let over = false;
+  const first = <T,>(then: (what: T) => void) => (what: T) => {
+    if (over) return;
+    over = true;
+    then(what);
+  };
+  return { done: first(done), lost: first(lost) };
+}
+
+/** A file is whole a moment after its video ended by itself, and whoever stops it just then is not told that it is lost. */
+const WHOLE_MS = 6000;
+
+/** With the module, which also ends a video by itself before anything of it is lost. */
+async function filmWith({ engine, lens }: { engine: Engine; lens: Lens }, sound: boolean, told: Filming): Promise<{ end: () => Promise<void> } | null> {
+  let over = false;
+  const settle = (film: Filmed | null, why: Ended | null) => {
+    if (over) return;
+    over = true;
+    hearing.remove();
+    if (film) told.done({ uri: film.uri, durationMs: film.durationMs, worn: true, ...(why === 'full' ? { full: true } : {}) });
+    else told.lost(why ?? 'failed');
+  };
+  const hearing = engine.onEnded(lens, (why, film) => settle(film, why));
+  try {
+    await engine.startRecording(lens, { bitRate: FILM_BPS, sound });
+  } catch (e) {
+    over = true;
+    hearing.remove();
+    throw e;
+  }
+  if (over) return null;
+  return {
+    end: async () => {
+      try {
+        settle(await engine.stopRecording(lens), null);
+      } catch {
+        setTimeout(() => settle(null, 'failed'), WHOLE_MS);
+      }
+    },
+  };
 }
 
 /** The picture of a tile, twice over for a sharp screen. */
@@ -136,16 +182,20 @@ export const LensCamera = forwardRef<
           photo.dispose();
         }
       },
-      async startRecording(onDone) {
+      async startRecording(told) {
         if (!device || failed) throw new Error('camera_unavailable');
+        const { done, lost } = once(told);
         if (seen) {
-          await seen.engine.startRecording(seen.lens, { bitRate: FILM_BPS, sound: micGranted });
-          filming.current = {
-            end: async () => {
-              const { uri, durationMs } = await seen.engine.stopRecording(seen.lens);
-              onDone({ uri, durationMs, worn: true });
+          filming.current = await filmWith(seen, micGranted, {
+            done: (clip) => {
+              filming.current = null;
+              done(clip);
             },
-          };
+            lost: (why) => {
+              filming.current = null;
+              lost(why);
+            },
+          });
           return;
         }
         const output = videoRef.current;
@@ -155,17 +205,19 @@ export const LensCamera = forwardRef<
         await rec.startRecording(
           (path) => {
             filming.current = null;
-            onDone({ uri: fileUri(path), worn: false });
+            done({ uri: fileUri(path), worn: false });
           },
           () => {
             filming.current = null;
+            lost('failed');
           },
         );
       },
       async stopRecording() {
         const now = filming.current;
         filming.current = null;
-        await now?.end();
+        if (!now) throw new Error('nothing is being filmed');
+        await now.end();
       },
       still: async () => (seen && !failed ? seen.engine.still(seen.lens, STILL.width, STILL.height).catch(() => null) : null),
     }),

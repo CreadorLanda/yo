@@ -37,11 +37,13 @@ public:
 
   /** Draws a frame at a size, with what is worn. `bare`: with nothing. */
   bool paint(CVPixelBufferRef buffer, const Lies &lies, std::array<int, 2> size, float time, bool bare = false);
+  /** Takes a frame that is drawn nowhere, as nothing is worn: it goes `straight` to where it is wanted. */
+  bool look(CVPixelBufferRef buffer, const Lies &lies);
 
-  /** The last picture that was painted, on a buffer of four bytes for each point. It is done when this returns. */
-  bool put(CVPixelBufferRef into);
+  /** The last picture that was painted, on a buffer of four bytes for each point. It is done when this returns. `straight`: the frame that was looked at last. */
+  bool put(CVPixelBufferRef into, bool straight = false);
   /** And on the screen. */
-  bool show(CAMetalLayer *layer, bool whole);
+  bool show(CAMetalLayer *layer, bool whole, bool straight = false);
 
   Drawer &drawer() { return *drawer_; }
   id<MTLDevice> device() const { return device_; }
@@ -55,6 +57,8 @@ private:
   id<MTLCommandQueue> queue_;
   CVMetalTextureCacheRef cache_;
   std::unique_ptr<Drawer> drawer_;
+  Frame frame_;
+  bool out(const Target &target, bool straight);
 
   /** What the card may still be looking at: as many frames as a screen may be behind. */
   struct Held {

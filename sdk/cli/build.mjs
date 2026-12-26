@@ -100,6 +100,7 @@ function copyWhatIsNotOurs() {
   lensFiles(path.join(dist, 'studio'));
   cpSync(path.join(here, 'studio/index.html'), path.join(dist, 'studio/index.html'));
   cpSync(path.join(here, 'studio/world/pieces.webp'), path.join(dist, 'studio/pieces.webp'));
+  cpSync(path.join(here, 'studio/world/begins'), path.join(dist, 'studio/begins'), { recursive: true });
   return typefaces(path.join(dist, 'studio'));
 }
 
@@ -157,6 +158,7 @@ if (process.argv.includes('--pages')) {
   const pages = builds.filter((b) => b.outdir === 'dist/studio' && 'studio' in b.entryPoints);
   await Promise.all(pages.map((b) => esbuild.build({ ...b, logLevel: 'warning' })));
   cpSync(path.join(here, 'studio/world/pieces.webp'), path.join(dist, 'studio/pieces.webp'));
+  cpSync(path.join(here, 'studio/world/begins'), path.join(dist, 'studio/begins'), { recursive: true });
   process.exit(0);
 }
 

@@ -90,9 +90,20 @@ internal class VideoWriter(private val path: String, asked: Size, bitRate: Int, 
       thread.quitSafely()
       throw e
     }
-    muxer = MediaMuxer(path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-    surface = codec.createInputSurface()
-    codec.start()
+    var file: MediaMuxer? = null
+    try {
+      file = MediaMuxer(path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+      muxer = file
+      surface = codec.createInputSurface()
+      codec.start()
+    } catch (e: Exception) {
+      // There are few encoders on a phone, and one that nobody has any more is still taken.
+      codec.release()
+      runCatching { file?.release() }
+      thread.quitSafely()
+      File(path).delete()
+      throw e
+    }
   }
 
   /** How large the surface is. */
@@ -158,6 +169,9 @@ internal class VideoWriter(private val path: String, asked: Size, bitRate: Int, 
       ended.countDown()
     }
   }
+
+  /** Nothing more goes into the file. */
+  val hasFailed: Boolean get() = synchronized(muxer) { failed != null }
 
   /** What the sound is, once. Nothing is written before it is known. */
   fun soundIs(format: MediaFormat) = safely {

@@ -8,7 +8,7 @@ import { said } from '../lang.ts';
 import { columns } from '../out.ts';
 import type { Run } from '../run.ts';
 import { bringOurs, install, managerOf, missingIn } from '../settle.ts';
-import { fill, idFor, slugOf, templates, type Template } from '../templates.ts';
+import { fill, idFor, filesOf, slugOf, templates, type Template } from '../templates.ts';
 import { KINDS } from '../types.ts';
 import { dev } from './dev.ts';
 
@@ -27,26 +27,16 @@ const whoami = (): string => {
 };
 
 function copy(from: Template, to: string, given: Parameters<typeof fill>[2]): number {
-  let n = 0;
-  const go = (dir: string, within: string) => {
-    for (const it of readdirSync(dir, { withFileTypes: true })) {
-      const file = path.join(dir, it.name);
-      if (it.isDirectory()) {
-        if (it.name !== 'node_modules' && it.name !== 'dist') go(file, path.join(within, it.name));
-        continue;
-      }
-      if (within === '' && it.name === 'template.json') continue;
-      // npm leaves every .gitignore out of what it publishes.
-      const name = it.name === '_gitignore' ? '.gitignore' : it.name;
-      const out = path.join(to, within, name);
-      mkdirSync(path.dirname(out), { recursive: true });
-      const data = readFileSync(file);
-      writeFileSync(out, TEXT.test(it.name) ? fill(data.toString('utf8'), name, given) : data);
-      n++;
-    }
-  };
-  go(from.folder, '');
-  return n;
+  const all = filesOf(from);
+  for (const [at, file] of all) {
+    // npm leaves every .gitignore out of what it publishes.
+    const name = path.basename(at) === '_gitignore' ? '.gitignore' : path.basename(at);
+    const out = path.join(to, path.dirname(at), name);
+    mkdirSync(path.dirname(out), { recursive: true });
+    const data = readFileSync(file);
+    writeFileSync(out, TEXT.test(at) ? fill(data.toString('utf8'), name, given) : data);
+  }
+  return all.size;
 }
 
 /** Starts from something that already runs: at most three answers, and it is on the screen. */

@@ -655,3 +655,35 @@ func TestKnownFormats(t *testing.T) {
 		}
 	}
 }
+
+// Half a megabyte in the package, and half a gigabyte open on a phone.
+func TestFilterPicturesTogether(t *testing.T) {
+	says := func(side, pictures int) []Finding {
+		f := good(Filter)
+		var steps []string
+		for i := range pictures {
+			name := fmt.Sprintf("p%d.webp", i)
+			f[name] = webpOf(side, side)
+			steps = append(steps, fmt.Sprintf(`{ "picture": %q }`, name))
+		}
+		f["filter.json"] = []byte(`{ "format": "zwo.filter", "version": 1, "steps": [` + strings.Join(steps, ",") + `] }`)
+		var out []Finding
+		r, err := Check(Filter, f.files(), Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, it := range r.Findings {
+			if it.Rule == "filter.picture" {
+				out = append(out, it)
+			}
+		}
+		return out
+	}
+	if got := says(2048, 3); len(got) != 0 {
+		t.Errorf("twelve million points: %v", got)
+	}
+	got := says(2048, 4)
+	if len(got) != 1 || got[0].Level != Error || got[0].Message.EN != "The pictures of the filter have 16.8 million points, and the most is 16." {
+		t.Errorf("seventeen million points: %+v", got)
+	}
+}

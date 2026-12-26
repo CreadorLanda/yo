@@ -18,9 +18,13 @@
 #include "gauge.hpp"
 #include "no-screen.hpp"
 #include "program.hpp"
+#include "rest-gl.hpp"
 #include "worn.hpp"
 
+#include "include/core/SkBitmap.h"
 #include "include/core/SkColorSpace.h"
+#include "include/core/SkStream.h"
+#include "include/encode/SkPngEncoder.h"
 #include "include/gpu/ganesh/GrContextOptions.h"
 #include "include/gpu/ganesh/gl/GrGLAssembleInterface.h"
 #include "include/gpu/ganesh/gl/GrGLDirectContext.h"
@@ -204,6 +208,7 @@ struct Pretend : Engine {
   bool take(int, int, std::vector<uint8_t> &) override { return true; }
   std::array<int, 2> hold(const std::string &, int) override { return {0, 0}; }
   bool paintHeld(int, int, const Wear &) override { return true; }
+  bool pass(const Frame &, const Target &) override { return true; }
   bool save(const std::string &, int, const Wear &) override { return true; }
   float took() override { return ms; }
   bool moves() const override { return false; }
@@ -250,6 +255,49 @@ void drawer() {
   said.clear();
   for (int i = 0; i < 100; i++) writes.paint(frame, 0);
   check(said.empty() && writes.sizeOf(720, 1280)[0] == 720, "nobody waits for a video that is being written");
+
+  // A phone that gets hot: less work first, and none only when that was not enough.
+  auto cool = std::make_unique<Pretend>();
+  auto &seen = *cool;
+  seen.ms = 1;
+  Drawer warm(std::move(cool), a, kSeen);
+  a->wear({"R", {}}, {});
+  warm.paint(frame, 0);
+  warm.heat(1);
+  warm.paint(frame, 0);
+  check(said.empty() && seen.has[0] && warm.sizeOf(720, 1280) == std::array<int, 2>{360, 640}, "hot: the filter stays, on a smaller picture: " + said);
+  warm.heat(2);
+  check(warm.idle(), "hotter: frames go by as they came");
+  warm.paint(frame, 0);
+  warm.paint(frame, 0);
+  check(said == "burning " && !seen.has[0], "and that is said once: " + said);
+  a->wear({"S", {}}, {});
+  check(warm.idle() && said == "burning burning ", "whoever puts on another one is told too: " + said);
+  warm.heat(0);
+  check(!warm.idle(), "and once it is cool there is something to draw again");
+  warm.paint(frame, 0);
+  check(seen.has[0] && warm.sizeOf(720, 1280)[0] == 720, "on the whole picture");
+  said.clear();
+  writes.heat(2);
+  writes.paint(frame, 0);
+  check(said.empty() && writes.sizeOf(720, 1280)[0] == 720, "what is being written is whole however hot it is: " + said);
+
+  // One that was too slow says nothing of the next one, also when nobody painted in between.
+  auto slow = std::make_unique<Pretend>();
+  slow->ms = 90;
+  Drawer live(std::move(slow), a, kSent);
+  for (int i = 0; i < 91; i++) live.paint(frame, 0);
+  check(live.idle(), "the slow one came off");
+  a->wear({"T", {}}, {});
+  check(!live.idle(), "and the next one is not taken for it");
+
+  // What is written with a filter that cannot be drawn would be sent as if it had it.
+  auto blind = std::make_unique<Pretend>();
+  blind->good = false;
+  Drawer writer(std::move(blind), a, 0);
+  check(!writer.paint(frame, 0) && !writer.save("", 90), "a video and a photo are not written without their filter");
+  check(!writer.paint(frame, 0), "nor is the next frame");
+  a->wear({}, {});
   a->hear(nullptr);
 }
 
@@ -362,6 +410,36 @@ void card() {
   p = put(false, true, 96, 64);
   check(near(p.at(80, 10), {200, 40, 20}) && near(p.at(10, 10), {30, 50, 220}), "lying down for an encoder, its top goes to the right: " + text(p.at(80, 10)));
 
+  // The same frame with nothing on, straight to where it goes: not one point may tell which way it came.
+  const auto straight = [&](Target target) {
+    glBindTexture(GL_TEXTURE_2D, out);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, target.width, target.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glBindFramebuffer(GL_FRAMEBUFFER, room);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, out, 0);
+    target.framebuffer = room;
+    const auto read = [&] {
+      std::vector<uint8_t> all(static_cast<size_t>(target.width * target.height) * 4);
+      glBindFramebuffer(GL_FRAMEBUFFER, room);
+      glReadPixels(0, 0, target.width, target.height, GL_RGBA, GL_UNSIGNED_BYTE, all.data());
+      return all;
+    };
+    engine->paint(frame, Wear{});
+    engine->put(target);
+    const auto one = read();
+    const bool done = engine->pass(frame, target);
+    const auto other = read();
+    int far = 0;
+    for (size_t i = 0; i < one.size(); i++) far = std::max(far, std::abs(one[i] - other[i]));
+    return done ? far : 256;
+  };
+  for (const auto &[name, target] : std::initializer_list<std::pair<const char *, Target>>{
+           {"covered", {64, 96}}, {"covered, wider", {96, 96}}, {"from below", {64, 96, 0, true}}, {"whole", {96, 96, 0, true, nullptr, true}},
+           {"mirrored", {64, 96, 0, true, nullptr, false, true}}, {"lying down", {96, 64, 0, false, nullptr, false, false, true}}, {"smaller", {32, 48, 0, true}}}) {
+    const int far = straight(target);
+    // Where two colours meet, one that is drawn twice is a little softer.
+    check(far <= (name == std::string("covered, wider") ? 60 : 2), std::string("straight, ") + name + ": " + std::to_string(far));
+  }
+
   // What does not compile, or has a picture that is not one, leaves the frame as it was.
   std::string said;
   wear.recipes[0] = std::make_shared<Recipe>(Recipe{programOf("half4 main(float2 at) { return nothing; }"), {}});
@@ -382,6 +460,68 @@ void card() {
   wear.controls[0] = {0.5f};
   p = drawn();
   check(near(p.at(10, 10), {128, 128, 128}), "and then where it was put: " + text(p.at(10, 10)));
+
+  // Somebody else draws in the same context next, with corners that are in memory and not on the card, as WebRTC does.
+  {
+    const auto compiled = [](GLenum kind, const char *text) {
+      const GLuint shader = glCreateShader(kind);
+      glShaderSource(shader, 1, &text, nullptr);
+      glCompileShader(shader);
+      return shader;
+    };
+    const GLuint theirs = glCreateProgram();
+    glAttachShader(theirs, compiled(GL_VERTEX_SHADER, "attribute vec4 at; void main() { gl_Position = at; }"));
+    glAttachShader(theirs, compiled(GL_FRAGMENT_SHADER, "precision mediump float; uniform sampler2D of; void main() { gl_FragColor = texture2D(of, vec2(2.25, 0.25)); }"));
+    glLinkProgram(theirs);
+    const GLuint repeats = textureOf(corners(64, 96), 64, 96);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    drawn();
+    put(false, false, 64, 96);
+    restGL();
+    glBindFramebuffer(GL_FRAMEBUFFER, room);
+    glViewport(0, 0, 64, 96);
+    glClearColor(0, 0, 0, 1);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glUseProgram(theirs);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, repeats);
+    static const float square[] = {-1, -1, 1, -1, -1, 1, 1, 1};
+    const auto at = static_cast<GLuint>(glGetAttribLocation(theirs, "at"));
+    glEnableVertexAttribArray(at);
+    glVertexAttribPointer(at, 2, GL_FLOAT, GL_FALSE, 0, square);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    std::vector<uint8_t> point(4);
+    glReadPixels(32, 48, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, point.data());
+    check(near({point[0], point[1], point[2]}, {200, 40, 20}), "whoever draws after us draws what they meant: " + text({point[0], point[1], point[2]}));
+    glDeleteTextures(1, &repeats);
+    glDeleteProgram(theirs);
+    p = drawn();
+    check(near(p.at(10, 10), {128, 128, 128}), "and so do we, after them: " + text(p.at(10, 10)));
+  }
+
+  // Thirty-two pictures, each as large as one may be: what the card would be given is counted before it is opened.
+  {
+    SkBitmap large;
+    large.allocN32Pixels(2048, 2048);
+    large.eraseColor(SK_ColorWHITE);
+    const std::string file = std::string(std::getenv("TMPDIR") ? std::getenv("TMPDIR") : "/tmp") + "/zwo-lens-large.png";
+    SkFILEWStream stream(file.c_str());
+    SkPngEncoder::Encode(&stream, large.pixmap(), {});
+    stream.fsync();
+    const auto with = [&](int count) {
+      std::ostringstream p;
+      p << "zwo.lens 1 " << count << " 0\nstage through\nlook image image\nsksl " << kSwap.size() << "\n" << kSwap << "\nend\n";
+      Wear many;
+      many.recipes[0] = std::make_shared<Recipe>(Recipe{p.str(), std::vector<std::string>(static_cast<size_t>(count), file)});
+      std::string why;
+      const bool done = engine->dress(many, why);
+      return done ? std::string("worn") : why;
+    };
+    check(with(3) == "worn", "twelve million points: " + with(3));
+    check(with(32) == "its pictures are too large", "and not sixteen million and more: " + with(32));
+    std::remove(file.c_str());
+    engine->dress(wear, said);
+  }
 
   // Many filters, one after the other, do not pile up on the card.
   for (int i = 0; i < 40; i++) {

@@ -7,13 +7,18 @@ import { runOnJS, useAnimatedReaction, useSharedValue, withSpring } from 'react-
 
 import { Springs } from '@/constants/motion';
 import { beside, NO_FILTER, placed, type Look, type Wear } from '@/data/lens/look';
-import { ready } from '@/data/lens/wardrobe';
+import type { Trial } from '@/data/lens/ledger';
+import { isFine, tryOn } from '@/data/lens/trying';
+import { nameOf, ready } from '@/data/lens/wardrobe';
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import type { Lens } from '@/modules/zwo-lens';
 
 /** What a lens has to be told to bring one in. */
-type Near = { id: string; text: string; files: string[]; controls: number[] };
-const NOTHING: Near = { id: NO_FILTER, text: '', files: [], controls: [] };
+type Near = { id: string; text: string; files: string[]; controls: number[]; /** Of somebody else, and not known to go well here. */ strange: string | null };
+const NOTHING: Near = { id: NO_FILTER, text: '', files: [], controls: [], strange: null };
+/** What one that nobody knows is given, by itself: its name is written down, and if it closes the app it is known by whom. */
+const ALONE_MS = 900;
+const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 /** Of the width of the picture, and in points for each second: past either, it is the next one. */
 const FAR = 0.36;
@@ -37,21 +42,36 @@ export function useLensSwipe({ lens, looks, wear, onChange, enabled }: { lens: L
   useEffect(() => {
     if (!lens || !enabled) return;
     let on = true;
+    let trial: Trial | null = null;
     near.value = { left: null, right: null };
-    void Promise.all(
-      ([-1, 1] as const).map(async (by): Promise<Near | null> => {
-        const id = beside(row ? row.split(',') : [], wear.id, by);
-        if (id === NO_FILTER) return NOTHING;
-        const made = await ready(id).catch(() => null);
-        if (!made) return null;
-        if (on) lens.prepare(made.text, [...made.files]);
-        return { id, text: made.text, files: [...made.files], controls: placed(made.controls, []) };
-      }),
-    ).then(([left, right]) => {
-      if (on) near.value = { left, right };
+    const put = (by: -1 | 1, it: Near) => {
+      near.value = by < 0 ? { left: it, right: near.value.right } : { left: near.value.left, right: it };
+    };
+    const sideOf = async (by: -1 | 1): Promise<(() => Promise<void>) | null> => {
+      const id = beside(row ? row.split(',') : [], wear.id, by);
+      if (id === NO_FILTER) return put(by, NOTHING), null;
+      const made = await ready(id).catch(() => null);
+      if (!made || !on) return null;
+      const it: Near = { id, text: made.text, files: [...made.files], controls: placed(made.controls, []), strange: made.look.by && !isFine(nameOf(made.look)) ? nameOf(made.look) : null };
+      const { strange } = it;
+      if (!strange) return lens.prepare(it.text, it.files), put(by, it), null;
+      return async () => {
+        trial = tryOn(strange);
+        lens.prepare(it.text, it.files);
+        put(by, it);
+        await pause(ALONE_MS);
+        trial.over();
+      };
+    };
+    void Promise.all(([-1, 1] as const).map(sideOf)).then(async (strangers) => {
+      // One at a time, and after the one that is worn, or an innocent one would be blamed as well.
+      const them = strangers.filter((s) => s !== null);
+      if (them.length) await pause(ALONE_MS);
+      for (const next of them) if (on) await next();
     });
     return () => {
       on = false;
+      trial?.over();
     };
   }, [lens, row, wear.id, enabled, near]);
 
@@ -67,6 +87,18 @@ export function useLensSwipe({ lens, looks, wear, onChange, enabled }: { lens: L
     },
     [boxed],
   );
+
+  // While a finger brings one in it is drawn as large as any that is worn.
+  const holding = useRef<Trial | null>(null);
+  const hold = useStableCallback((name: string) => {
+    holding.current?.over();
+    holding.current = tryOn(name);
+  });
+  const release = useStableCallback(() => {
+    holding.current?.over();
+    holding.current = null;
+  });
+  useEffect(() => release, [release]);
 
   const pan = Gesture.Pan()
     .enabled(enabled && !!boxed)
@@ -85,6 +117,7 @@ export function useLensSwipe({ lens, looks, wear, onChange, enabled }: { lens: L
           return;
         }
         side.value = now;
+        if (it.strange) runOnJS(hold)(it.strange);
         boxed.unbox().bring(it.text, it.files, it.controls);
       }
       split.value = Math.min(1, Math.max(-1, e.translationX / width.value));
@@ -104,6 +137,7 @@ export function useLensSwipe({ lens, looks, wear, onChange, enabled }: { lens: L
           runOnJS(turned)(it.id);
         }
         split.value = 0;
+        if (it.strange) runOnJS(release)();
       });
     });
 

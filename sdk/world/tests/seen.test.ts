@@ -1,12 +1,14 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { Vector3 } from 'three';
+import { Matrix4, MeshBasicMaterial, PerspectiveCamera, Vector3 } from 'three';
 import { readWorld, type Land } from '../src/format';
 import { heightOf, surface } from '../src/land';
 import type { World } from '../src/index';
 import { PIECES } from '../src/pieces/index';
+import type { WorldLight } from '../src/seen/light';
 import { Rig } from '../src/seen/rig';
+import { makeThings } from '../src/seen/things';
 import type { Doing, Now } from '../src/seen';
 import { play } from '../src/testing/index';
 
@@ -57,6 +59,29 @@ test('a foot that is on the ground does not slide', () => {
     expect(held).toBeGreaterThan(20);
     expect(slid).toBeLessThan((speed / 60) * 0.5);
   }
+});
+
+test('feet stay on what goes up and down, also with few pictures a second, and come down to it after a drop', () => {
+  const lift = (y: (t: number) => number, fps: number, doing: Doing = 'stand', speed = 0) => {
+    const rig = new Rig(0.3);
+    const it = now(doing, { speed });
+    let worst = 0;
+    for (let k = 0; k < fps * 4; k++) {
+      it.at.z += speed / fps;
+      it.at.y = y(k / fps);
+      rig.update(1 / fps, it);
+      // Of the two, the one that is lower stands. A foot that takes a step is in the air for good reason.
+      if (k > fps / 2) worst = Math.max(worst, ...(speed ? [Math.min(...[0, 1].map((i) => rig.feetAt(i)[1])) - it.at.y] : [0, 1].map((i) => rig.feetAt(i)[1] - it.at.y)).map(Math.abs));
+    }
+    return worst;
+  };
+  for (const fps of [60, 20, 5]) {
+    expect(lift((t) => t * 1.3, fps), `up at ${fps}`).toBeLessThan(0.05);
+    expect(lift((t) => -t * 1.3, fps), `down at ${fps}`).toBeLessThan(0.05);
+    expect(lift((t) => (t < 0.1 ? 0.2 : 0), fps), `after a drop at ${fps}`).toBeLessThan(0.05);
+  }
+  expect(lift((t) => t * 1.3, 60, 'walk', 2.6)).toBeLessThan(0.21);
+  expect(lift((t) => -t * 1.3, 60, 'walk', 2.6)).toBeLessThan(0.21);
 });
 
 const bumpy = (cells: number, side = 40): Land => ({
@@ -152,3 +177,26 @@ test('somebody climbs all the way up the islands, one jump after the other, and 
   await wait(2.5);
   expect(world.me.get('moedas')).toBeGreaterThan(4);
 }, 120_000);
+
+test('what was seen through for a moment does not keep other things from being drawn', () => {
+  const lamp = { move() {}, dim() {}, drop() {} };
+  const light = { surface: () => new MeshBasicMaterial(), shade: () => new MeshBasicMaterial(), color: () => [1, 1, 1], lamp: () => lamp, moved() {} } as unknown as WorldLight;
+  const at = (x: number, y = 0) => new Matrix4().makeTranslation(x, y, 0);
+  const things = makeThings(light);
+  const pad = things.add(PIECES['pad.round'], { at: at(0), moves: false });
+  things.add(PIECES['tree.palm'], { at: at(5), moves: false });
+  // Somebody stepped on it: it fades as it falls, and is there again.
+  pad.fade(0.6);
+  pad.move(at(0, -1));
+  pad.fade(0);
+  pad.move(at(0));
+  pad.fade(0.5);
+  pad.fade(1);
+  for (const id of ['ball.foot', 'crate', 'car.buggy']) expect(() => things.add(PIECES[id], { at: at(3), moves: true }), id).not.toThrow();
+  const camera = new PerspectiveCamera(60, 1, 0.1, 1000);
+  for (const far of [60, 5, 200]) {
+    camera.position.set(0, 2, far);
+    camera.updateMatrixWorld();
+    expect(() => things.update(1, camera), `from ${far} m`).not.toThrow();
+  }
+});

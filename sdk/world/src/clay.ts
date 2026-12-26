@@ -788,9 +788,12 @@ export class Clay {
   ) {
     this.luck = luck(seed);
   }
-  /** As many as this when it is near, and fewer when it is far. */
+  /**
+   * As many as this when it is near, and fewer when it is far. What goes round keeps two thirds of its sides at least: with half
+   * of them a coin is seen to have corners where the one shape takes the place of the other.
+   */
   n(near: number, far = max(3, round(near * 0.5))): number {
-    return this.detail ? near : far;
+    return this.detail ? near : near > 8 ? max(far, round(near * 0.68)) : far;
   }
   /** A number between two, by luck. */
   between(a: number, b: number) {

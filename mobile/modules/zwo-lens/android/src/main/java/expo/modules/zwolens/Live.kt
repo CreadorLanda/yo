@@ -87,7 +87,7 @@ internal class Live private constructor(override val lens: String) : VideoFrameP
 
   override fun process(frame: VideoFrame, textureHelper: SurfaceTextureHelper): VideoFrame? {
     val buffer = frame.buffer as? VideoFrame.TextureBuffer ?: return null
-    if (ended || Heat.isTooMuch || !busy.compareAndSet(false, true)) return null
+    if (ended || !busy.compareAndSet(false, true)) return null
     // It is looked at from another thread, for longer than this one waits if it has to.
     frame.retain()
     val answer = Answer()
@@ -98,6 +98,8 @@ internal class Live private constructor(override val lens: String) : VideoFrameP
       } catch (e: Exception) {
         Log.e(TAG, "a frame of a live", e)
       } finally {
+        // An encoder that works with the processor has WebRTC draw here next.
+        if (drawer != null) Drawer.rest()
         frame.release()
         busy.set(false)
         answer.give(done)
@@ -126,6 +128,7 @@ internal class Live private constructor(override val lens: String) : VideoFrameP
   private fun draw(frame: VideoFrame, buffer: VideoFrame.TextureBuffer): VideoFrame? {
     if (drawer == null && !open()) return null
     val drawer = drawer ?: return null
+    drawer.heat(Heat.level)
     if (drawer.idle) {
       drawer.prepareOne()
       return null
@@ -137,9 +140,10 @@ internal class Live private constructor(override val lens: String) : VideoFrameP
     val place = Place.of(RendererCommon.convertMatrixFromAndroidGraphicsMatrix(buffer.transformMatrix), frame.rotation, null)
     if (from == 0L) from = frame.timestampNs
     val time = maxOf(0f, (frame.timestampNs - from) / 1e9f)
-    if (!Watch.over(this) { drawer.paint(buffer.textureId, buffer.type == VideoFrame.TextureBuffer.Type.OES, at, size, place, Light.SCREEN, time) }) return null
+    // First of all, since it may have to be made, and nothing of what draws is bound yet.
     val room = room(at) ?: return null
-    if (!drawer.put(at, framebuffer = room.framebuffer, fromBelow = true) || !finished()) {
+    val done = Watch.over(this) { drawer.paint(buffer.textureId, buffer.type == VideoFrame.TextureBuffer.Type.OES, at, size, place, Light.SCREEN, time) }
+    if (!done || !drawer.put(at, framebuffer = room.framebuffer, fromBelow = true) || !finished()) {
       free.add(room)
       return null
     }

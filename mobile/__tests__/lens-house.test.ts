@@ -110,8 +110,32 @@ describe('each of ours', () => {
     // It draws some hundreds of pictures one point at a time.
   }, 60_000);
 
+  /** How light the eye finds a colour, from 0 to 100. */
+  const lightOf = (c: readonly number[]): number => {
+    const [r, g, b] = c.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+    const y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    return y > 0.008856 ? 116 * Math.cbrt(y) - 16 : 903.3 * y;
+  };
+
+  test('the one that looks after skin makes none of it lighter or darker, however much of it there is', () => {
+    const skin = HOUSE.find((h) => h.id === 'skin')!;
+    for (const at of [0, 0.25, starts(skin), 1])
+      for (const c of SKINS) {
+        const by = lightOf(draw(skin, c, at)) - lightOf(c);
+        expect(`${c} at ${at}: ${Math.abs(by) <= 1 ? 'the same' : by}`).toBe(`${c} at ${at}: the same`);
+      }
+  }, 60_000);
+
+  test('and no look on a whole picture lifts a dark skin into another one', () => {
+    for (const h of HOUSE.filter((x) => !old.includes(x.id)))
+      for (const c of SKINS.slice(0, 4)) {
+        const by = lightOf(draw(h, c, starts(h))) - lightOf(c);
+        expect(`${h.id} ${c}: ${by <= 6 ? 'right' : by}`).toBe(`${h.id} ${c}: right`);
+      }
+  }, 60_000);
+
   test('at nothing, the ones that only change colour change nothing', () => {
-    for (const id of ['clear', 'late', 'earth', 'sea', 'vivid', 'warm', 'cool', 'fade', 'dusk', 'mono', 'noir', 'sepia']) {
+    for (const id of ['skin', 'clear', 'late', 'earth', 'sea', 'vivid', 'warm', 'cool', 'fade', 'dusk', 'mono', 'noir', 'sepia']) {
       const out = draw(HOUSE.find((h) => h.id === id)!, [172, 118, 86], 0);
       [172, 118, 86].forEach((v, k) => expect(Math.abs(out[k] - v)).toBeLessThanOrEqual(1));
     }

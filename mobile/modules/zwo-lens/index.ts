@@ -15,6 +15,18 @@ export type Dress = { program: string; pictures: string[]; controls: number[]; s
 /** `silent`: there was a sound, and it could not be taken. */
 export type Filmed = { uri: string; durationMs: number; width: number; height: number; silent: boolean };
 
+/**
+ * Why a video ended by itself: the camera or the app went away, the phone is
+ * nearly full, or the file could not be written.
+ */
+export type Ended = 'left' | 'full' | 'failed';
+/** The codes of what `startRecording` fails with that somebody can do something about. */
+export const NO_ROOM = 'ERR_LENS_ROOM';
+export const CANNOT_FILM = 'ERR_LENS_FILM';
+
+/** `wrong`: empty when filters are drawn here, and drawn rightly. `weak`: they are, and with nothing worn the phone is better off with its own camera. */
+export type Found = { wrong: string; weak: boolean };
+
 export type ExportAsked = {
   uri: string;
   dress: Dress;
@@ -46,7 +58,8 @@ export type LensViewProps = ViewProps & {
 
 type Native = {
   addListener(name: 'progress', heard: (e: { id: string; at: number }) => void): { remove(): void };
-  tryOut(): Promise<string>;
+  addListener(name: 'ended', heard: (e: { lens: string; why: Ended; film: Filmed | null }) => void): { remove(): void };
+  tryOut(): Promise<Found>;
   startRecording(lens: string, bitRate: number, sound: boolean): Promise<void>;
   stopRecording(lens: string): Promise<Filmed>;
   still(lens: string, width: number, height: number): Promise<string | null>;
@@ -59,14 +72,17 @@ type Native = {
 
 /** What draws filters on whatever moves. */
 export type Engine = {
-  /** Empty when this phone draws filters, and draws them rightly. It is found out once for each version of the app. */
-  tryOut: () => Promise<string>;
+  /** It is found out once for each version of the app. */
+  tryOut: () => Promise<Found>;
   makeLens: () => Lens;
   /** An output for VisionCamera, seen by a `View` with the same lens. */
   cameraOutput: (lens: Lens) => CameraOutput;
   /** What the lens sees, with what it wears, even if that changes on the way. */
   startRecording: (lens: Lens, how: { bitRate: number; sound: boolean }) => Promise<void>;
+  /** One that ended by itself a moment ago is given all the same. */
   stopRecording: (lens: Lens) => Promise<Filmed>;
+  /** Hears of a video of this lens that ends by itself, with what there is of it. Whoever films listens from before it begins. */
+  onEnded: (lens: Lens, heard: (why: Ended, film: Filmed | null) => void) => { remove: () => void };
   /** A small picture of what the lens sees, as it is without a filter. */
   still: (lens: Lens, width: number, height: number) => Promise<string | null>;
   /** A video written once, with the filter on every frame. `stop` makes the promise fail, and leaves nothing behind. */
@@ -99,6 +115,7 @@ function open(): Engine | null {
     cameraOutput: (lens) => camera.output(lens.key),
     startRecording: (lens, { bitRate, sound }) => native.startRecording(lens.key, Math.round(bitRate), sound),
     stopRecording: (lens) => native.stopRecording(lens.key),
+    onEnded: (lens, heard) => native.addListener('ended', (e) => (e.lens === lens.key ? heard(e.why, e.film) : undefined)),
     still: (lens, width, height) => native.still(lens.key, Math.round(width), Math.round(height)),
     exportVideo(asked, progress) {
       const id = `export-${++exports}`;

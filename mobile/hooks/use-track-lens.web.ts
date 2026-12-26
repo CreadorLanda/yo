@@ -7,6 +7,7 @@ import { lensProcessor } from '@/data/lens/processor-web';
 import type { WebLens } from '@/data/lens/run-web';
 import { showToast } from '@/data/toast-store';
 import { useMade } from '@/hooks/use-lens';
+import { useTrial } from '@/hooks/use-trial';
 import { bytesAt } from '@/hooks/use-web-lens';
 import { t } from '@/i18n';
 
@@ -45,13 +46,17 @@ export function useTrackLens(track: LocalVideoTrack | null): void {
     };
   }, [track, on]);
 
+  useTrial(lens ? made : null);
   useEffect(() => {
     if (!lens || !made) return;
     let current = true;
     void Promise.all(made.files.map(bytesAt)).then(
       (pictures) => current && lens.wear({ program: made.program, pictures, controls: placed(made.controls, wear.controls) }),
-      () => wearOnAir(BARE),
-    );
+    ).catch(() => {
+      if (!current) return;
+      showToast(t('lens.cannot'), 'info', 4000);
+      wearOnAir(BARE);
+    });
     return () => {
       current = false;
     };
