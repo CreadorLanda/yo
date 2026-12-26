@@ -107,7 +107,8 @@ export function WebGameStage({ game, opened, door, at, chat, enter, onVersion, o
     insets: [strip, safe.right, safe.bottom, safe.left],
     // With others at the table it goes on behind a sheet: they would wait.
     stopped: !active || !focused || ringing || leaving || (!side.table && (about || board || side.covered)),
-    chatId: chat?.id,
+    // Whoever came by an invitation may be in the chat of the table all the same.
+    chatId: chat?.id ?? side.table?.chat_id,
     canSend: !!onSend,
     others: onVersion && side.others,
     onExit: () => close(),
@@ -221,7 +222,7 @@ export function WebGameStage({ game, opened, door, at, chat, enter, onVersion, o
         onClose={() => line.answer(false)}
       />
       <AboutGame game={game} from={opened?.from} visible={about} onClose={() => setAbout(false)} onBoard={() => setBoard(true)} />
-      <BoardSheet game={game} chatId={chat?.id} visible={board} onClose={() => setBoard(false)} />
+      <BoardSheet game={game} chatId={chat?.id ?? side.table?.chat_id} visible={board} onClose={() => setBoard(false)} />
       {side.sheets}
     </View>
   );

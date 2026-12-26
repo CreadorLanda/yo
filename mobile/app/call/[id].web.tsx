@@ -32,7 +32,7 @@ import { callKeyFingerprint, callKeyFor } from '@/data/crypto/call-key';
 import { appAlert } from '@/data/dialog-store';
 import { isTableGame } from '@/data/play-list';
 import { useRoomFaces } from '@/data/play-media';
-import { startPlace, usePlace, usePlaceKeeper } from '@/data/play-place';
+import { gameAt, startPlace, usePlace, usePlaceKeeper } from '@/data/play-place';
 import { playingElsewhere } from '@/data/play-store';
 import { showToast } from '@/data/toast-store';
 import { useTheme } from '@/hooks/use-theme';
@@ -87,7 +87,7 @@ export default function CallScreen() {
   const faces = useRoomFaces(connectedRoom);
   usePlaceKeeper('call', id, state === 'connected', playingElsewhere);
   const place = usePlace('call', id);
-  const inGame = !!place?.table;
+  const inGame = !!gameAt(place);
   const choosing = picking && !inGame;
 
   // Looks: who fills the screen, where the small picture rests, whether the
@@ -363,11 +363,11 @@ export default function CallScreen() {
   return (
     <LiveGround picture={picture}>
     <CallRoot
-      className={`zwo-call${showChrome ? '' : ' zwo-quiet'}${place?.table ? ' zwo-playing' : ''}`}
+      className={`zwo-call${showChrome ? '' : ' zwo-quiet'}${gameAt(place) ? ' zwo-playing' : ''}`}
       covered={choosing}
-      onClick={() => video && state === 'connected' && !place?.table && setChrome((v) => !v)}
+      onClick={() => video && state === 'connected' && !gameAt(place) && setChrome((v) => !v)}
     >
-      {place?.table ? <PlaceGround /> : null}
+      {gameAt(place) ? <PlaceGround /> : null}
 
       {/* Remote media lands here; plain DOM, appended by the room listeners. */}
       <div
@@ -420,9 +420,9 @@ export default function CallScreen() {
         </div>
       </div>
 
-      {place?.table ? (
+      {place && gameAt(place) ? (
         <div className="zwo-game" onClick={(e) => e.stopPropagation()}>
-          <PlaceTable place={place} me={getCurrentUser()?.id ?? ''} media={faces} onMyFace={() => void toggleCamera()} />
+          <PlaceTable place={place} me={getCurrentUser()?.id ?? ''} media={faces} room={connectedRoom} onMyFace={() => void toggleCamera()} />
         </div>
       ) : null}
 
@@ -449,7 +449,7 @@ export default function CallScreen() {
           active={!camOn}
           onPress={toggleCamera}
         />
-        {state === 'connected' && !place?.table ? (
+        {state === 'connected' && !gameAt(place) ? (
           <GamesButton ref={gamesButton} size={62} expanded={choosing} onPress={() => setPicking(true)} />
         ) : null}
         <RoundButton icon="call" label={t('call.end')} danger onPress={hangUp} />
@@ -462,6 +462,10 @@ export default function CallScreen() {
         truths={false}
         place="call"
         onClose={() => setPicking(false)}
+        onPage={(game) => {
+          setPicking(false);
+          void startPlace('call', id, `web:${game.id}`).catch((e) => showToast(playError(e), 'error'));
+        }}
         onPick={(game) => {
           setPicking(false);
           if (isTableGame(game)) void startPlace('call', id, game).catch((e) => showToast(playError(e), 'error'));
@@ -540,7 +544,7 @@ function pipStyle(corner: 'tl' | 'tr' | 'bl' | 'br', drag: { x: number; y: numbe
 }
 
 const CSS = `
-.zwo-call{position:absolute;inset:0;overflow:hidden;font-family:system-ui;color:var(--ink)}
+.zwo-call{position:absolute;inset:0;overflow:hidden;isolation:isolate;font-family:system-ui;color:var(--ink)}
 .zwo-main{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
 .zwo-main video{width:100%;height:100%;object-fit:cover}
 .zwo-self video{transform:scaleX(-1)}

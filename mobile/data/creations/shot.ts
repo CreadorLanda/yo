@@ -22,6 +22,7 @@ export async function takeShot(of: string): Promise<void> {
 export const shotOf = (of: string): string | null => (held?.of === of ? held.uri : null);
 
 export function dropShot(): void {
-  if (held) releaseCapture(held.uri);
+  // A browser never took one.
+  if (held && Platform.OS !== 'web') releaseCapture(held.uri);
   held = null;
 }

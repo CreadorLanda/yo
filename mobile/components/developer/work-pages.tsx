@@ -38,7 +38,7 @@ function Page({ open, work, children }: Props & { children: ReactNode }) {
         <CreationIcon uri={it.icon} name={it.name} size={72} />
         <View style={styles.names}>
           <Text style={[Typography.h1, { color: c.text }]} accessibilityRole="header">{it.name}</Text>
-          <Text style={[Typography.callout, { color: c.soft }]}>{it.channel === 'dev' ? `${it.release} · ${t('developer.session_turn', { turn: open.turn })}` : it.release}</Text>
+          <Text style={[Typography.callout, { color: c.soft }]}>{it.channel === 'dev' ? `${it.release} · ${t(open.turn === 1 ? 'developer.session_turn_one' : 'developer.session_turn', { turn: open.turn })}` : it.release}</Text>
           <View style={styles.mark}><TestMark work={it.channel === 'dev'} /></View>
         </View>
       </View>

@@ -204,6 +204,8 @@ export function tableSession({ table: first, me, opened = false, everybody = fal
           const now = waiting.filter((x) => x.kid === kid);
           waiting = waiting.filter((x) => x.kid !== kid);
           begin();
+          // Said under a key that did not stay, nobody else can open it.
+          if (coreOpen && saidUnder !== keeper.key?.kid) sayCard();
           for (const { who, bytes } of now) hearSealed(who, bytes);
         },
         now: time,
@@ -226,8 +228,10 @@ export function tableSession({ table: first, me, opened = false, everybody = fal
   };
 
   // ── what is said ──
+  let saidUnder: string | undefined;
   const sayCard = (to?: string) => {
     if (mySeat === null || !keeper.key || !lineOpen) return;
+    if (!to) saidUnder = keeper.key.kid;
     for (const bytes of seals.seal(keeper.key, 'card', JSON.stringify(card()))) line.send('zwo.game', bytes, to ? { to: [to] } : undefined);
   };
   const budgets = new Map<string, { packets: number; bytes: number; at: number; muted: boolean }>();
@@ -380,7 +384,8 @@ export function tableSession({ table: first, me, opened = false, everybody = fal
     tick() {
       if (over) return;
       core.tick();
-      keeper.tick();
+      // Before it is connected a phone cannot know that there is nobody to have the key from.
+      if (lineOpen) keeper.tick();
       doubt();
       if (lineOpen && !keeper.key && mySeat === null && time() - openedAt > NO_KEY && others().some((p) => seatOf(p) !== null && present.has(p.user_id))) {
         openedAt = time();

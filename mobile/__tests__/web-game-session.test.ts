@@ -55,14 +55,14 @@ function world(seed: number, { game = 'trumuno', origin = 'table', seats = 2 }: 
     after(notices, () => !p.up && p.ears.fell());
     for (const other of phones) if (other !== p) after(notices + 300, () => !p.up && other.ears.went(p.who));
   };
-  const add = (who: string, { opened = false, shown = { name: who, picture: true }, everybody = false }: { opened?: boolean; shown?: Card; everybody?: boolean } = {}) => {
+  const add = (who: string, { opened = false, shown = { name: who, picture: true }, everybody = false, slow = 0 }: { opened?: boolean; shown?: Card; everybody?: boolean; /** How long its line takes to open, in ms. */ slow?: number } = {}) => {
     const phone = { who, up: false, online: true, shown, changes: 0, game: new Game(() => t) } as Phone;
     phones.push(phone);
     phone.session = tableSession({
       table, me: who, opened, everybody,
       line: (ears): Line => {
         phone.ears = ears;
-        after(dice.between(100, 400), () => connect(phone));
+        after(slow + dice.between(100, 400), () => connect(phone));
         return {
           send: (topic, bytes, how) => carry(phone, topic, bytes, how),
           again: () => {
@@ -261,6 +261,22 @@ describe('a table on a few phones', () => {
     b.session.shown();
     await w.run(500);
     expect(a.game.people.get(beto)).toMatchObject({ name: 'Beto', avatar: expect.any(String) });
+  });
+
+  test('the names are there also when each phone began with a key of its own, or was slow to connect', async () => {
+    const game = 'ao.zeca.corrida';
+    for (let seed = 1; seed <= 20; seed++) {
+      const w = world(seed, { game });
+      w.sit([['nzinga', 0], ['beto', 1]]);
+      const a = w.add('nzinga', { opened: true });
+      const b = w.add('beto', seed % 2 ? { opened: true } : { slow: 9000 });
+      for (const p of [a, b]) p.session.join();
+      await w.run(16_000);
+      const names = (p: Phone) => ['nzinga', 'beto'].map((who) => p.game.people.get(personIn(game, who))?.name);
+      expect([names(a), names(b)], `seed ${seed}`).toEqual([['nzinga', 'beto'], ['nzinga', 'beto']]);
+      // Nobody who was only slow makes a key.
+      if (seed % 2 === 0) expect(w.passed.some((x) => x.from === 'beto' && x.topic === 'zwo.key')).toBe(false);
+    }
   });
 
   test('in a call, people who are not at the table see the game too', async () => {

@@ -140,9 +140,29 @@ CREATE TABLE custom_filters (
   name TEXT NOT NULL,
   chat_ids TEXT NOT NULL                       -- JSON array
 );
+
+-- O que se instalou da galeria, para cada conta. O servidor conta quantas pessoas
+-- disseram que sim e nunca quem, por isso esta é a única lista que existe.
+CREATE TABLE creations (
+  account TEXT NOT NULL,
+  id      TEXT NOT NULL,
+  json    TEXT NOT NULL,                       -- selo, manifesto, o que se deixou e quando
+  PRIMARY KEY (account, id)
+);
+-- O que uma delas pode numa conversa.
+CREATE TABLE creation_chats (
+  account TEXT NOT NULL, id TEXT NOT NULL, chat_id TEXT NOT NULL, permission TEXT NOT NULL,
+  yes INTEGER NOT NULL, at INTEGER NOT NULL,
+  PRIMARY KEY (account, id, chat_id, permission)
+);
+-- A lista assinada do que está desligado, o ano de nascimento que se disse, o modo
+-- programador, e como correu um teste enquanto não havia rede para o contar.
+CREATE TABLE creation_notes (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 ```
 
 Migrações em `mobile/db/migrations/*.sql`, aplicadas no primeiro arranque e em cada upgrade.
+
+Os ficheiros de um mod, de um tema ou de um filtro ficam numa pasta própria para cada versão ([`mobile/data/creations/shelf.ts`](../../../mobile/data/creations/shelf.ts)), verificados com o selo quando chegam e outra vez quando se leem. Um jogo traz os dele ao abrir. O ano de nascimento e o que está instalado nunca são enviados. Ao sair da conta vai tudo, menos a lista do que está desligado, que só anda para a frente.
 
 ---
 

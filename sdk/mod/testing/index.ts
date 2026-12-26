@@ -291,7 +291,7 @@ function pageOf(view: View, logs: string[], nameOf: (id: string) => string | und
         for (const id of ids) {
           const n = tree.get(id);
           if (!n) continue;
-          if (n.type === 'Text') lines.push(wordsOf(tree, id));
+          if (n.type === 'Text') lines.push(wordsOf(tree, id, nameOf));
           else {
             if (typeof n.props.label === 'string') lines.push(n.props.label);
             go(n.kids);

@@ -155,8 +155,8 @@ export const SILENT_FOR = 6000;
 /** This much at once, and this much a second after that. */
 const AT_ONCE = 120;
 const A_SECOND = 40;
-/** What it does in a room comes once for each frame, and is counted in there, thing by thing. */
-const IN_ROOM = { atOnce: 120, aSecond: 70 };
+/** What it does in a room comes with each frame and each time a finger moves, and is counted in there, thing by thing. */
+const IN_ROOM = { atOnce: 240, aSecond: 240 };
 const ROOM = '{"type":"room"';
 /** In a version that is being tested the probe speaks as well, up to 200 lines a second, and must not take the game's turn to speak. */
 const PROBED = 300;

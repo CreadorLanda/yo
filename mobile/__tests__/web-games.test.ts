@@ -130,8 +130,8 @@ test('what a game says in a room is counted apart, and what is not heard is told
   // One that shouts there is still heard when it asks for something else.
   heard.length = 0;
   for (let i = 0; i < 2000; i++) line.hear(move);
-  expect(heard.length).toBeLessThanOrEqual(121);
-  expect(dropped).toBeGreaterThan(1800);
+  expect(heard.length).toBeLessThanOrEqual(241);
+  expect(dropped).toBeGreaterThan(1700);
   line.hear(said({ type: 'alive' }));
   expect(heard.at(-1)).toBe('alive');
   // What makes no sense in a room was not done either.

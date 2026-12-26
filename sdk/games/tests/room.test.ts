@@ -347,6 +347,9 @@ test('the clock is the one of the room, and never goes back', async () => {
   expect(Math.abs(app.room.time() - 9000)).toBeLessThan(5);
   app.events(['clock', 8000]);
   expect(Math.abs(app.room.time() - 9000)).toBeLessThan(5);
+  // Two halves of a room that lost each other met, and this one moved to the other, whose clock is behind.
+  app.events(['here', { me: 'b', people: PEOPLE, host: 'a', state: {}, mine: {}, seed: 8, clock: 2000 }]);
+  expect(Math.abs(app.room.time() - 2000)).toBeLessThan(5);
 });
 
 test('numbers are the same on every phone, and a name gives its own to whoever comes late', async () => {

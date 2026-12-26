@@ -31,7 +31,7 @@ export type MyVersion = {
   findings: Finding[];
 };
 
-export type Me = Maker & { about?: string; site?: string; strikes: number; /** Closed by the team, and why. */ closed: { reason: string } | null };
+export type Me = Maker & { about?: string; site?: string; strikes: number; /** Of the team that runs Zwo. */ team?: true; /** Closed by the team, and why. */ closed: { reason: string } | null };
 /** `open`: anybody may become a creator. Otherwise only who was invited. */
 export type Standing = { me: Me | null; open: boolean; terms: number };
 
@@ -112,7 +112,7 @@ export function readMe(raw: unknown): Me | null {
   if (!maker || !isRaw(raw)) return null;
   const about = paragraphs(raw.about, 500);
   const site = readSite(raw.site);
-  return { ...maker, ...(about ? { about } : {}), ...(site ? { site } : {}), strikes: Math.min(3, readCount(raw.strikes)), closed: raw.closed === true ? { reason: paragraphs(raw.closed_reason, 1000) ?? '' } : null };
+  return { ...maker, ...(about ? { about } : {}), ...(site ? { site } : {}), strikes: Math.min(3, readCount(raw.strikes)), ...(raw.team === true ? { team: true as const } : {}), closed: raw.closed === true ? { reason: paragraphs(raw.closed_reason, 1000) ?? '' } : null };
 }
 
 /** Only a page of the open web over https, whatever was written. */
