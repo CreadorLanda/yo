@@ -121,12 +121,13 @@ export const PLAY: Piece[] = [
       [-1.36, 0.42, -0.1, 0.4],
     ])
       c.add(
-        ball([r, r * 0.72, r * 0.94], c.n(5, 2))
+        ball([r, r * 0.72, r * 0.94], c.n(4, 2))
           // Flat enough above to stand on, and heavy below.
           .each((a, b, d) => [a, b > 0 ? min(b, r * 0.72) * 0.86 : b * 0.72, d])
           .rough(0.05, 0.5, floor(r * 100))
           .at(x, y, z),
-        { color: ([, h]) => mix(cold, white, smooth(0.06, 0.72, h)), open: ([, h]) => lerp(0.7, 1, smooth(0.05, 0.75, h)) },
+        // A cloud is full of light, also below.
+        { color: ([, h]) => mix(cold, white, smooth(0.06, 0.72, h)), open: ([, h]) => lerp(0.85, 1, smooth(0.05, 0.75, h)), glow: 0.3 },
       );
     c.box([2.9, 0.7, 1.7], [0, 0.72, 0], { round: 0.34 });
   }),

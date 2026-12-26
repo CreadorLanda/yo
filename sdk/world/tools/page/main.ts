@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Color, Matrix4, Mesh, PerspectiveCamera, Quaternion, Scene, Vector3, WebGLRenderer } from 'three';
+import { BufferAttribute, BufferGeometry, Color, Frustum, Matrix4, Mesh, PerspectiveCamera, Quaternion, Scene, Sphere, Vector3, WebGLRenderer } from 'three';
 import type { Sky, SkyLook } from '../../src/format.ts';
 import type { Piece } from '../../src/piece.ts';
 import { PIECES } from '../../src/pieces/index.ts';
@@ -347,6 +347,37 @@ if (what === 'fx') {
   w.update(t0 + 0.3, 1 / 60, around, camera);
   gl.info.reset();
   gl.render(scene, camera);
-  answer = { made, calls: gl.info.render.calls, triangles: gl.info.render.triangles, ...(ms ? { ms } : {}), programs: gl.info.programs?.length, geometries: gl.info.memory.geometries, textures: gl.info.memory.textures };
+  // What each part of the picture costs: the picture again, without it.
+  let cost: Record<string, [number, number]> | undefined;
+  let most: string[] | undefined;
+  if (has('cost')) {
+    const all = [gl.info.render.calls, gl.info.render.triangles];
+    cost = {};
+    for (const [name, p] of Object.entries({ things: w.things, ground: w.ground, air: w.air, people: w.crowd })) {
+      if (!p) continue;
+      p.node.visible = false;
+      gl.info.reset();
+      gl.render(scene, camera);
+      cost[name] = [all[0] - gl.info.render.calls, all[1] - gl.info.render.triangles];
+      p.node.visible = true;
+    }
+    const seen = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const by: Record<string, [many: number, level: number, triangles: number]> = {};
+    for (const c of w.things.cost((at, r) => seen.intersectsSphere(new Sphere(at, r)))) {
+      const it = (by[`${c.piece}:${c.level}`] ??= [0, c.level, 0]);
+      it[0]++;
+      it[2] += c.triangles;
+    }
+    most = Object.entries(by).sort((a, b) => b[1][2] - a[1][2]).slice(0, 22).map(([k, v]) => `${k} x${v[0]} ${v[2]}`);
+    const auto = gl.shadowMap.autoUpdate;
+    gl.shadowMap.autoUpdate = false;
+    gl.info.reset();
+    gl.render(scene, camera);
+    cost.shadows = [all[0] - gl.info.render.calls, all[1] - gl.info.render.triangles];
+    gl.shadowMap.autoUpdate = auto;
+    gl.info.reset();
+    gl.render(scene, camera);
+  }
+  answer = { made, cost, most, calls: gl.info.render.calls, triangles: gl.info.render.triangles, ...(ms ? { ms } : {}), programs: gl.info.programs?.length, geometries: gl.info.memory.geometries, textures: gl.info.memory.textures };
 }
 Object.assign(globalThis, { done: answer ?? 'ok' });

@@ -353,8 +353,8 @@ export class WorldAir implements Air {
 function flock(light: WorldLight, calm: boolean) {
   const g = new InstancedBufferGeometry();
   // Two wings of two parts, bent, and a body between them.
-  g.setAttribute('position', new BufferAttribute(new Float32Array([0, 0, 0.32, 0, 0, -0.3, 0.5, 0, 0.12, 0.46, 0, -0.16, 1.15, 0, -0.2, -0.5, 0, 0.12, -0.46, 0, -0.16, -1.15, 0, -0.2]), 3));
-  g.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4, 0, 5, 1, 1, 5, 6, 5, 7, 6]);
+  g.setAttribute('position', new BufferAttribute(new Float32Array([0, 0, 0.4, 0, 0, -0.42, 0.52, 0, 0.15, 0.5, 0, -0.06, 1.28, 0, -0.2, -0.52, 0, 0.15, -0.5, 0, -0.06, -1.28, 0, -0.2, 0.09, 0, 0.12, -0.09, 0, 0.12, 0.07, 0, -0.14, -0.07, 0, -0.14, 0.14, 0, -0.5, -0.14, 0, -0.5]), 3));
+  g.setIndex([0, 8, 9, 8, 10, 9, 9, 10, 11, 10, 1, 11, 10, 12, 1, 11, 1, 13, 8, 2, 10, 2, 3, 10, 2, 4, 3, 9, 11, 5, 5, 11, 6, 5, 6, 7]);
   const n = 13;
   const next = luck(9);
   g.setAttribute('own', new InstancedBufferAttribute(Float32Array.from({ length: n * 4 }, (_, i) => (i % 4 === 3 ? next() : (next() - 0.5) * 2)), 4));
@@ -364,15 +364,15 @@ function flock(light: WorldLight, calm: boolean) {
     new ShaderMaterial({
       uniforms: { ...light.shared, slow: { value: calm ? 0.4 : 1 } },
       side: DoubleSide,
-      vertexShader: /* glsl */ `attribute vec4 own;uniform float uTime,slow;varying vec3 vAt;
+      vertexShader: /* glsl */ `attribute vec4 own;uniform float uTime,slow;varying vec3 vAt;varying float tip;
       void main(){float t=uTime*.045*slow;float a=t+own.x*.13;
       vec3 c=vec3(sin(a)*(70.+own.z*7.),34.+own.y*5.+sin(uTime*.31+own.w*9.)*1.6,cos(a)*(58.+own.z*7.)-30.);
       float f=sin(uTime*(6.5+own.w*2.)+own.w*40.)*smoothstep(-.3,.4,sin(uTime*.37+own.w*20.));
-      vec3 p=position*1.25;p.y+=abs(p.x)*(f*.72+.12)-step(1.,abs(p.x))*f*.22;
+      vec3 p=position*1.05;tip=smoothstep(.75,1.15,abs(position.x));p.y+=abs(p.x)*(f*.72+.12)-step(1.,abs(p.x))*f*.22;
       vec2 d=normalize(vec2(cos(a),-sin(a)));
       vec3 q=vec3(p.x*d.y+p.z*d.x,p.y-p.x*.22,-p.x*d.x+p.z*d.y);
       vAt=c+q;gl_Position=projectionMatrix*viewMatrix*vec4(vAt,1.);}`,
-      fragmentShader: `varying vec3 vAt;${SKY}${OUT}${LIGHT}void main(){gl_FragColor=vec4(soften(air(uBelow*.3+uAround*.12,vAt)),1.);${END}\n}`,
+      fragmentShader: `varying vec3 vAt;varying float tip;${SKY}${OUT}${LIGHT}void main(){vec3 n=normalize(cross(dFdx(vAt),dFdy(vAt)));if(dot(n,cameraPosition-vAt)<0.)n=-n;vec3 c=mix(vec3(.86,.85,.82),vec3(.12,.11,.13),tip)*(ambient(n)+uSunCol*max(dot(n,uSun),0.));gl_FragColor=vec4(soften(air(c,vAt)),1.);${END}\n}`,
     }),
   );
   m.frustumCulled = false;

@@ -1,6 +1,7 @@
 import { BatchedMesh, Box3, BufferAttribute, Color, Group, Matrix4, Sphere, Vector3, Vector4, type BufferGeometry, type PerspectiveCamera } from 'three';
 import type { Chosen, Made, Piece, Surface } from '../piece.ts';
 import type { Detail, Lamp, Placed, Things } from '../seen.ts';
+import { fewer } from './fewer.ts';
 import { STILL, type WorldLight } from './light.ts';
 import { own } from './surface.ts';
 
@@ -9,8 +10,18 @@ type Way = 'body' | 'leaf' | 'glass';
 const WAYS: readonly Way[] = ['body', 'leaf', 'glass'];
 const wayOf = (s: Surface): Way => (s === 'leaf' || s === 'glass' ? s : 'body');
 
-/** From how many times its own size away something is drawn with fewer triangles, and from where it is not drawn, by detail. */
-const NEAR = [3.5, 5, 6.5, 8];
+/**
+ * From how many times its own size away something is drawn with fewer triangles, by detail: first the shape that was made
+ * for it, and then two that are made out of that one. And from where it is not drawn.
+ */
+const NEAR = [
+  [2.4, 6, 14],
+  [2.6, 6.4, 16],
+  [3, 7.2, 18],
+  [3.4, 8, 20],
+];
+/** How large the cells are for the last two, for a thing whose size is 1: about two points of a picture, there. */
+const CELLS = [0.1, 0.21];
 const GONE = [60, 90, 130, 170];
 
 const [M, T, V, S, B, O] = [new Matrix4(), new Matrix4(), new Vector3(), new Sphere(), new Box3(), new Vector4()];
@@ -63,9 +74,9 @@ class Pool {
 
 /** A piece with one set of options, near and far. */
 type Turns = NonNullable<Made['parts'][number]['turns']>;
-type Form = { way: Way; near: BufferGeometry; far: BufferGeometry | null; turns: Turns | null };
-type Model = { near: Made; shapes: Form[]; middle: Vector3; r: number };
-type Part = Form & { pool: Pool; id: number };
+type Form = { way: Way; shapes: (BufferGeometry | undefined)[]; turns: Turns | null };
+type Model = { near: Made; forms: Form[]; middle: Vector3; r: number };
+type Part = { form: Form; turns: Turns | null; pool: Pool; id: number };
 
 class Thing implements Placed {
   readonly at = new Matrix4();
@@ -76,10 +87,12 @@ class Thing implements Placed {
   readonly rgb = new Color(1, 1, 1);
   there = 1;
   light = 0;
-  close = true;
+  /** Which of its shapes is drawn: 0 is the finest. */
+  level = 0;
   hidden = false;
   constructor(
     readonly home: WorldThings,
+    readonly piece: string,
     readonly model: Model,
     readonly seed: number,
     public moves: boolean,
@@ -174,7 +187,7 @@ export class WorldThings implements Things {
     if (had) return had;
     const near = piece.make(full, 1);
     const far = piece.make(full, 0);
-    const shapes: Model['shapes'] = [];
+    const forms: Form[] = [];
     B.makeEmpty();
     const key2 = (t?: Turns) => (t ? JSON.stringify(t) : '');
     for (const turns of new Set(near.parts.map((p) => key2(p.turns)))) for (const way of WAYS) {
@@ -184,17 +197,27 @@ export class WorldThings implements Things {
       const one = join(a);
       one.computeBoundingBox();
       B.union(one.boundingBox!);
-      shapes.push({ way, near: one, far: b.length ? join(b) : null, turns: turns ? (JSON.parse(turns) as Turns) : null });
+      forms.push({ way, shapes: [one, b.length ? join(b) : one], turns: turns ? (JSON.parse(turns) as Turns) : null });
     }
     B.getBoundingSphere(S);
-    const it: Model = { near, shapes, middle: S.center.clone(), r: S.radius };
+    const it: Model = { near, forms, middle: S.center.clone(), r: S.radius };
     this.models.set(key, it);
     return it;
   }
 
+  /** One of the shapes of a form. The last two are made when they are first wanted. */
+  shape(form: Form, model: Model, level: number): BufferGeometry {
+    const had = form.shapes[level];
+    if (had) return had;
+    const far = form.shapes[1]!;
+    // What has few already stays as it is. And what is small, a star or a key, is all outline: it keeps more of it.
+    const light = far.getIndex()!.count < 240 * 3;
+    return (form.shapes[level] = light && level === 2 ? far : fewer(far, model.r * CELLS[level - 2] * (model.r < 1.2 ? 0.55 : 1)));
+  }
+
   add(piece: Piece, how: Parameters<Things['add']>[1]): Placed {
     const model = this.model(piece, how.with);
-    const it = new Thing(this, model, how.seed ?? 0.5, how.moves ?? false);
+    const it = new Thing(this, piece.id, model, how.seed ?? 0.5, how.moves ?? false);
     const name = how.color ?? piece.color;
     if (name) it.rgb.setRGB(...this.light.color(name));
     for (const l of model.near.lamps ?? []) it.lamps.push({ it: this.light.lamp([0, 0, 0], l.color, l.reach), at: new Vector3(...l.at) });
@@ -207,14 +230,15 @@ export class WorldThings implements Things {
   private place(it: Thing) {
     if (it.there <= 0) return;
     const ghost = it.there < 1;
-    for (const { way, near, far, turns } of it.model.shapes) {
+    for (const form of it.model.forms) {
+      const { way, turns } = form;
       const pool = this.pool(ghost && way !== 'glass' ? 'ghost' : way, !it.moves && !turns);
-      const g = it.close || !far ? near : far;
+      const g = this.shape(form, it.model, it.level);
       if (ghost) whole(g, 'leaf');
       const id = pool.put(pool.shape(g));
       pool.mesh.setMatrixAt(id, it.at);
       if (it.hidden) pool.mesh.setVisibleAt(id, false);
-      it.parts.push({ way, near, far, turns, pool, id });
+      it.parts.push({ form, turns, pool, id });
       if (turns) this.wheels.add(it);
     }
     it.dye();
@@ -251,11 +275,13 @@ export class WorldThings implements Things {
     for (let i = this.turn % step; i < all.length; i += step) {
       const it = all[i];
       const far = (it.middle.distanceTo(eye) * lens) / it.r;
-      const close = far < NEAR[how] * (it.close ? 1.08 : 1);
+      // It goes to a finer shape a little later than it left it, so that nothing goes back and forth.
+      let level = 0;
+      for (const [k, from] of NEAR[how].entries()) if (far > from * (it.level > k ? 0.93 : 1)) level = k + 1;
       const hidden = far > GONE[how] * (it.hidden ? 0.95 : 1);
-      if (close !== it.close) {
-        it.close = close;
-        for (const p of it.parts) if (p.far) p.pool.mesh.setGeometryIdAt(p.id, p.pool.shape(close ? p.near : p.far));
+      if (level !== it.level) {
+        it.level = level;
+        for (const p of it.parts) p.pool.mesh.setGeometryIdAt(p.id, p.pool.shape(this.shape(p.form, it.model, level)));
       }
       if (hidden !== it.hidden) {
         it.hidden = hidden;
@@ -267,15 +293,18 @@ export class WorldThings implements Things {
   detail(is: Detail) {
     this.how = is;
   }
+  /** What each thing costs where it is now, for whoever wants to know why a picture is slow. */
+  cost(sees: (middle: Vector3, r: number) => boolean) {
+    return this.all
+      .filter((it) => !it.hidden && it.there > 0 && sees(it.middle, it.r))
+      .map((it) => ({ piece: it.piece, level: it.level, triangles: it.parts.reduce((n, p) => n + this.shape(p.form, it.model, it.level).getIndex()!.count / 3, 0) }));
+  }
   drop() {
     for (const it of this.all) for (const l of it.lamps) l.it.drop();
     this.all.length = 0;
     for (const p of this.pools.values()) p.drop();
     for (const m of this.models.values())
-      for (const s of m.shapes) {
-        s.near.dispose();
-        s.far?.dispose();
-      }
+      for (const f of m.forms) for (const g of new Set(f.shapes)) g?.dispose();
     this.node.removeFromParent();
   }
 }

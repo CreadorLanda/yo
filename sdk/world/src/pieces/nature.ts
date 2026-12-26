@@ -74,7 +74,7 @@ function frond(c: Clay, long: number, turn: number, rise: number, at: V3, green:
     const a = rise - u * u * 1.35 * long * 0.36;
     return [0, long * (0.86 * u * Math.sin(rise * 0.9) - 0.42 * u * u * u) + a * 0, long * u * (0.96 - 0.12 * u)];
   };
-  const n = c.n(13, 6);
+  const n = c.n(12, 6);
   const p: number[] = [];
   const i: number[] = [];
   const [cs, sn] = [cos((turn * PI) / 180), sin((turn * PI) / 180)];
@@ -97,7 +97,7 @@ function frond(c: Clay, long: number, turn: number, rise: number, at: V3, green:
   const s = new Shape(p, i);
   // They lie over each other, so each takes the light as the whole of them does.
   s.n = Array.from({ length: s.count }, (_, k) => unit([(p[k * 3] - middle[0]) * 0.35, 0.9 + (p[k * 3 + 1] - middle[1]) * 0.3, (p[k * 3 + 2] - middle[2]) * 0.35])).flat();
-  c.add(s, { color: ([x, , z]) => mix(tone(green, -0.07), tone(green, 0.09), smooth(0.2, long, hypot(x - at[0], z - at[2]))), sway: ([x, , z]) => sway * smooth(0, long, hypot(x - at[0], z - at[2])), open: ([x, , z]) => lerp(0.6, 1, smooth(0, long * 0.5, hypot(x - at[0], z - at[2]))) }, 'leaf');
+  c.add(s, { color: ([x, , z]) => mix(tone(green, -0.07), tone(green, 0.05), smooth(0.2, long, hypot(x - at[0], z - at[2]))), sway: ([x, , z]) => sway * smooth(0, long, hypot(x - at[0], z - at[2])), open: ([x, , z]) => lerp(0.6, 1, smooth(0, long * 0.5, hypot(x - at[0], z - at[2]))) }, 'leaf');
   c.add(
     tube([0, 0.3, 0.62, 0.97].map((u) => { const v = rib(u); return [v[0] * cs + v[2] * sn + at[0], v[1] + at[1] + 0.012, v[2] * cs - v[0] * sn + at[2]] as V3; }), (u) => long * 0.017 * (1 - 0.7 * u), c.n(5, 3)),
     { color: mix(green, KIT.sand, 0.45), sway: ([x, , z]) => sway * smooth(0, long, hypot(x - at[0], z - at[2])) },
@@ -155,10 +155,10 @@ export const NATURE: Piece[] = [
     const bark = mix(KIT.wood, KIT.sand, 0.35);
     // Rings all the way up, where its old leaves were.
     c.add(tube(way, (u) => lerp(0.235, 0.125, pow(u, 0.6)) * (1 + 0.075 * (Math.round(u * c.n(22, 9)) % 2)) + 0.12 * pow(1 - smooth(0, 0.12, u), 2), c.n(10, 6)), { color: ([, y]) => tone(bark, 0.045 * sin(y * 22) - 0.04 * smooth(1, 0, y)) });
-    const green = tone(mix(KIT.leaf, KIT.olive, 0.25), 0.02);
+    const green = tone(mix(KIT.leaf, KIT.olive, 0.2), -0.045, 1.12);
     const n = c.n(12, 8);
     for (let k = 0; k < n; k++) frond(c, c.between(2.2, 2.6), k * 137.5, k % 3 === 0 ? 1.15 : k % 3 === 1 ? 0.55 : 0.05, [top[0], top[1] + 0.05, top[2]], tone(green, c.between(-0.04, 0.04), 1, c.between(-8, 8)));
-    for (let k = 0; k < c.n(5, 3); k++) c.add(ball([0.145, 0.165, 0.145], c.n(3, 1)).at(top[0] + sin(k * 1.35) * 0.2, top[1] - 0.12 - (k % 2) * 0.08, top[2] + cos(k * 1.35) * 0.2), { color: k % 3 ? lch(0.56, 0.1, 118) : tone(KIT.wood, -0.05) });
+    for (let k = 0; k < c.n(5, 3); k++) c.add(ball([0.145, 0.165, 0.145], c.n(2, 1)).at(top[0] + sin(k * 1.35) * 0.2, top[1] - 0.12 - (k % 2) * 0.08, top[2] + cos(k * 1.35) * 0.2), { color: k % 3 ? lch(0.56, 0.1, 118) : tone(KIT.wood, -0.05) });
     for (let k = 0; k < 6; k++) c.solid.push({ kind: 'post', r: 0.2, high: 1.05, at: [way[Math.min(way.length - 1, Math.round((k / 6) * (way.length - 1)))][0], k, way[Math.round((k / 6) * (way.length - 1))][2]] });
   }),
   piece('nature', 'tree.acacia', ['Acácia', 'Acacia'], 'acácia savana sombra árvore chapéu tree savanna shade umbrella', [7.4, 5.6, 7.4], {}, (c) => {
