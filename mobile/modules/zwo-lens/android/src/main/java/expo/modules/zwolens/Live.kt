@@ -87,7 +87,7 @@ internal class Live private constructor(override val lens: String) : VideoFrameP
 
   override fun process(frame: VideoFrame, textureHelper: SurfaceTextureHelper): VideoFrame? {
     val buffer = frame.buffer as? VideoFrame.TextureBuffer ?: return null
-    if (ended || Heat.isTooMuch || !busy.compareAndSet(false, true)) return null
+    if (ended || !busy.compareAndSet(false, true)) return null
     // It is looked at from another thread, for longer than this one waits if it has to.
     frame.retain()
     val answer = Answer()
@@ -126,6 +126,7 @@ internal class Live private constructor(override val lens: String) : VideoFrameP
   private fun draw(frame: VideoFrame, buffer: VideoFrame.TextureBuffer): VideoFrame? {
     if (drawer == null && !open()) return null
     val drawer = drawer ?: return null
+    drawer.heat(Heat.level)
     if (drawer.idle) {
       drawer.prepareOne()
       return null

@@ -19,12 +19,13 @@ Pod::Spec.new do |s|
   s.dependency 'react-native-skia'
   s.dependency 'livekit-react-native-webrtc'
   s.dependency 'WebRTC-SDK'
-  s.frameworks = 'AVFoundation', 'CoreMedia', 'CoreVideo', 'ImageIO', 'Metal', 'QuartzCore', 'UniformTypeIdentifiers'
+  # Objective-C++ does not link what it includes by itself.
+  s.frameworks = 'AVFoundation', 'CoreGraphics', 'CoreMedia', 'CoreVideo', 'ImageIO', 'Metal', 'QuartzCore', 'UIKit', 'UniformTypeIdentifiers'
 
   s.source_files = 'ios/*.{h,hpp,mm,swift}', 'cpp/*.{hpp,cpp}'
   s.exclude_files = 'cpp/card-gl.cpp', 'cpp/HybridLens.{hpp,cpp}'
   s.public_header_files = 'ios/ZwoLensNative.h'
-  s.private_header_files = 'ios/*.hpp', 'ios/ZwoLensWriter.h', 'cpp/*.hpp'
+  s.private_header_files = 'ios/*.hpp', 'ios/ZwoLensWriter.h', 'ios/ZwoLensFilm.h', 'ios/ZwoLensHeat.h', 'cpp/*.hpp'
 
   skia = File.dirname(`node --print "require.resolve('@shopify/react-native-skia/package.json', { paths: ['#{__dir__}'] })"`.strip)
   s.pod_target_xcconfig = {
@@ -37,7 +38,8 @@ Pod::Spec.new do |s|
   }
 
   s.test_spec 'Tests' do |t|
-    t.source_files = 'ios/tests/*.mm'
+    t.source_files = 'ios/tests/*.{mm,swift}'
+    t.frameworks = 'CoreImage'
     t.resources = 'tests/media/*'
     # A phone does not let anybody draw without an app on the screen.
     t.requires_app_host = true

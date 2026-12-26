@@ -15,6 +15,7 @@ import android.os.Process
 import android.util.Log
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 internal const val TAG = "ZwoLens"
 
@@ -33,6 +34,10 @@ internal class GlThread(name: String, private val shared: EGLContext = EGL14.EGL
   /** Something has to be current for the context to be, also while nothing is shown. */
   private var nowhere: EGLSurface = EGL14.EGL_NO_SURFACE
 
+  /** What is drawn here can go to an encoder. */
+  var recordable = false
+    private set
+
   val here: Boolean get() = Looper.myLooper() == thread.looper
 
   /** Runs there, now if this is there. */
@@ -40,21 +45,30 @@ internal class GlThread(name: String, private val shared: EGLContext = EGL14.EGL
     if (here) work() else handler.post(work)
   }
 
-  /** Runs there and waits for what it answers. Null when it takes longer than `patience`, in milliseconds, or fails. */
-  fun <T> ask(patience: Long, work: () -> T): T? {
+  /**
+   * Runs there and waits for what it answers. Null when it takes longer than
+   * `patience`, in milliseconds, or fails. The work is still done when nobody
+   * waits for it any more, and `late` is then given what came of it, to let go of.
+   */
+  fun <T : Any> ask(patience: Long, late: (T) -> Unit = {}, work: () -> T?): T? {
     if (here) return work()
-    val done = CountDownLatch(1)
+    val given = CountDownLatch(1)
+    val taken = AtomicBoolean()
     var answer: T? = null
     handler.post {
       try {
         answer = work()
-      } catch (e: Exception) {
+      } catch (e: Throwable) {
+        // Also what is no exception, as a library that is not there: on this thread it would close the app.
         Log.e(TAG, "asked and failed", e)
-      } finally {
-        done.countDown()
       }
+      if (taken.compareAndSet(false, true)) given.countDown() else answer?.let(late)
     }
-    return if (done.await(patience, TimeUnit.MILLISECONDS)) answer else null
+    if (given.await(patience, TimeUnit.MILLISECONDS) || !taken.compareAndSet(false, true)) {
+      given.await()
+      return answer
+    }
+    return null
   }
 
   /** On the thread. False when this phone has no OpenGL ES 3. */
@@ -64,7 +78,7 @@ internal class GlThread(name: String, private val shared: EGLContext = EGL14.EGL
     val version = IntArray(2)
     if (display == EGL14.EGL_NO_DISPLAY || !EGL14.eglInitialize(display, version, 0, version, 1)) return false
     // One that an encoder can take, or any other: what is only shown does not need it.
-    config = choose(true) ?: choose(false) ?: return false
+    config = choose(true)?.also { recordable = true } ?: choose(false) ?: return false
     context = EGL14.eglCreateContext(display, config, shared, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE), 0)
     if (context == EGL14.EGL_NO_CONTEXT) return false
     nowhere = EGL14.eglCreatePbufferSurface(display, config, intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE), 0)
@@ -89,6 +103,9 @@ internal class GlThread(name: String, private val shared: EGLContext = EGL14.EGL
   } catch (e: IllegalArgumentException) {
     null
   }
+
+  /** The same, for an encoder. Null when this card draws nothing that one can take. */
+  fun surfaceOnEncoder(on: Any): EGLSurface? = if (recordable && !refusesEncoders) surfaceOn(on) else null
 
   /** Null: nowhere, with the context kept. */
   fun current(surface: EGLSurface?): Boolean {
@@ -133,6 +150,9 @@ internal class GlThread(name: String, private val shared: EGLContext = EGL14.EGL
 
   companion object {
     private const val EGL_RECORDABLE_ANDROID = 0x3142
+
+    /** As a card that has no way to an encoder. Only the tests say so. */
+    @Volatile internal var refusesEncoders = false
 
     /** A texture that a camera or a decoder can write on. */
     fun texture(target: Int = GLES11Ext.GL_TEXTURE_EXTERNAL_OES): Int {

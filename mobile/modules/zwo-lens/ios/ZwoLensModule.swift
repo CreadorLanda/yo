@@ -33,16 +33,21 @@ public final class ZwoLensModule: Module {
 
   public func definition() -> ModuleDefinition {
     Name("ZwoLens")
-    Events("progress")
+    Events("progress", "ended")
 
     AsyncFunction("tryOut") { (promise: Promise) in
-      self.work.async { promise.resolve(ZwoLensTry()) }
+      // Every phone that this app is for has a card that draws a frame well under a millisecond.
+      self.work.async { promise.resolve(["wrong": ZwoLensTry(), "weak": false]) }
     }
 
     AsyncFunction("startRecording") { (lens: String, bitRate: Int, sound: Bool, promise: Promise) in
       guard let stage = ZwoLensStage.known(forLens: lens) else { return self.nobody(promise) }
-      stage.record(to: self.newFile("mp4"), bitRate: bitRate, sound: sound) { error in
-        if let error { promise.reject(LensException(error.localizedDescription)) } else { promise.resolve(nil) }
+      stage.record(to: self.newFile("mp4"), bitRate: bitRate, sound: sound) { [weak self] why, written in
+        self?.sendEvent("ended", ["lens": lens, "why": why, "film": written.map(Self.told)])
+      } then: { error in
+        guard let error = error as NSError? else { return promise.resolve(nil) }
+        let code = [2: "ERR_LENS_ROOM", 3: "ERR_LENS_FILM"][error.code] ?? "ERR_LENS"
+        promise.reject(code, error.localizedDescription)
       }
     }
 
@@ -122,7 +127,11 @@ public final class ZwoLensModule: Module {
 
   private func settle(_ promise: Promise, _ written: ZwoLensWritten?, _ error: Error?) {
     guard let written else { return promise.reject(LensException(error?.localizedDescription ?? "it failed")) }
-    promise.resolve(["uri": written.url.absoluteString, "durationMs": written.durationMs, "width": written.width, "height": written.height, "silent": written.silent])
+    promise.resolve(Self.told(written))
+  }
+
+  private static func told(_ written: ZwoLensWritten) -> [String: Any] {
+    ["uri": written.url.absoluteString, "durationMs": written.durationMs, "width": written.width, "height": written.height, "silent": written.silent]
   }
 
   private func newFile(_ kind: String) -> URL {
