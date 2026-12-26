@@ -44,9 +44,17 @@ export type Surface =
  * `clay.ts` makes all of it out of round shapes. A geometry of three.js without `more` is taken too, with what it has: `color`,
  * `tint` (0 to 1) and `sway` (0 to 1).
  */
-export type Part = { shape: BufferGeometry; surface: Surface };
+export type Part = {
+  shape: BufferGeometry;
+  surface: Surface;
+  /** It turns by itself around a place of the piece, one turn in so many seconds: the blades of a fan, the light in a portal. */
+  turns?: { around: 'x' | 'y' | 'z'; in: number; at: V3 };
+};
 
-/** What can be touched, in the measures of the piece. A rounded one is smooth to walk along. */
+/**
+ * What can be touched, in the measures of the piece. A rounded one is smooth to walk along. `at` is the middle of a
+ * box and of a ball, and the middle of the bottom of a post and of a cone, which stand up from there.
+ */
 export type Solid =
   | { kind: 'box'; half: V3; at?: V3; turn?: number; tilt?: [x: number, z: number]; round?: number }
   | { kind: 'ball'; r: number; at?: V3 }

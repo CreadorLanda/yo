@@ -13,7 +13,7 @@ const wayOf = (s: Surface): Way => (s === 'leaf' || s === 'glass' ? s : 'body');
 const NEAR = [5, 8, 12, 15];
 const GONE = [70, 110, 160, 210];
 
-const [M, V, S, B, O] = [new Matrix4(), new Vector3(), new Sphere(), new Box3(), new Vector4()];
+const [M, T, V, S, B, O] = [new Matrix4(), new Matrix4(), new Vector3(), new Sphere(), new Box3(), new Vector4()];
 
 /** Every shape that is drawn in one way, in one call. It grows as it needs to. */
 class Pool {
@@ -62,8 +62,10 @@ class Pool {
 }
 
 /** A piece with one set of options, near and far. */
-type Model = { near: Made; shapes: { way: Way; near: BufferGeometry; far: BufferGeometry | null }[]; middle: Vector3; r: number };
-type Part = { way: Way; near: BufferGeometry; far: BufferGeometry | null; pool: Pool; id: number };
+type Turns = NonNullable<Made['parts'][number]['turns']>;
+type Form = { way: Way; near: BufferGeometry; far: BufferGeometry | null; turns: Turns | null };
+type Model = { near: Made; shapes: Form[]; middle: Vector3; r: number };
+type Part = Form & { pool: Pool; id: number };
 
 class Thing implements Placed {
   readonly at = new Matrix4();
@@ -102,7 +104,17 @@ class Thing implements Placed {
     if (still) {
       this.moves = true;
       this.home.again(this);
-    } else for (const p of this.parts) p.pool.mesh.setMatrixAt(p.id, to);
+    } else for (const p of this.parts) if (!p.turns) p.pool.mesh.setMatrixAt(p.id, to);
+  }
+  /** What turns by itself, at this moment. */
+  turn(t: number) {
+    for (const { turns, pool, id } of this.parts) {
+      if (!turns) continue;
+      const [x, y, z] = turns.at;
+      const a = ((t / turns.in) % 1) * Math.PI * 2;
+      (turns.around === 'x' ? M.makeRotationX(a) : turns.around === 'y' ? M.makeRotationY(a) : M.makeRotationZ(a)).setPosition(x, y, z);
+      pool.mesh.setMatrixAt(id, M.premultiply(this.at).multiply(T.makeTranslation(-x, -y, -z)));
+    }
   }
   color(name: string) {
     this.rgb.setRGB(...this.home.light.color(name));
@@ -137,6 +149,8 @@ export class WorldThings implements Things {
   private readonly pools = new Map<string, Pool>();
   private readonly models = new Map<string, Model>();
   private readonly all: Thing[] = [];
+  /** Those with a part that turns by itself. */
+  private readonly wheels = new Set<Thing>();
   private turn = 0;
   private how: Detail = 3;
   constructor(readonly light: WorldLight) {}
@@ -162,14 +176,15 @@ export class WorldThings implements Things {
     const far = piece.make(full, 0);
     const shapes: Model['shapes'] = [];
     B.makeEmpty();
-    for (const way of WAYS) {
-      const of = (m: Made) => m.parts.filter((p) => wayOf(p.surface) === way).map((p) => whole(p.shape, p.surface));
+    const key2 = (t?: Turns) => (t ? JSON.stringify(t) : '');
+    for (const turns of new Set(near.parts.map((p) => key2(p.turns)))) for (const way of WAYS) {
+      const of = (m: Made) => m.parts.filter((p) => wayOf(p.surface) === way && key2(p.turns) === turns).map((p) => whole(p.shape, p.surface));
       const [a, b] = [of(near), of(far)];
       if (!a.length) continue;
       const one = join(a);
       one.computeBoundingBox();
       B.union(one.boundingBox!);
-      shapes.push({ way, near: one, far: b.length ? join(b) : null });
+      shapes.push({ way, near: one, far: b.length ? join(b) : null, turns: turns ? (JSON.parse(turns) as Turns) : null });
     }
     B.getBoundingSphere(S);
     const it: Model = { near, shapes, middle: S.center.clone(), r: S.radius };
@@ -192,14 +207,15 @@ export class WorldThings implements Things {
   private place(it: Thing) {
     if (it.there <= 0) return;
     const ghost = it.there < 1;
-    for (const { way, near, far } of it.model.shapes) {
-      const pool = this.pool(ghost && way !== 'glass' ? 'ghost' : way, !it.moves);
+    for (const { way, near, far, turns } of it.model.shapes) {
+      const pool = this.pool(ghost && way !== 'glass' ? 'ghost' : way, !it.moves && !turns);
       const g = it.close || !far ? near : far;
       if (ghost) whole(g, 'leaf');
       const id = pool.put(pool.shape(g));
       pool.mesh.setMatrixAt(id, it.at);
       if (it.hidden) pool.mesh.setVisibleAt(id, false);
-      it.parts.push({ way, near, far, pool, id });
+      it.parts.push({ way, near, far, turns, pool, id });
+      if (turns) this.wheels.add(it);
     }
     it.dye();
     if (!it.moves) this.light.moved();
@@ -207,6 +223,7 @@ export class WorldThings implements Things {
   private take(it: Thing) {
     for (const p of it.parts) p.pool.take(p.id);
     it.parts.length = 0;
+    this.wheels.delete(it);
     this.light.moved();
   }
   /** Out of the calls that it was in and into the ones where it belongs now. */
@@ -223,7 +240,8 @@ export class WorldThings implements Things {
     for (const l of it.lamps) l.it.drop();
   }
 
-  update(_t: number, camera: PerspectiveCamera) {
+  update(t: number, camera: PerspectiveCamera) {
+    for (const it of this.wheels) if (!it.hidden) it.turn(t);
     // A few of them in each picture: nobody sees that a tree far away waits three pictures for its leaves.
     const { all, how } = this;
     const eye = V.setFromMatrixPosition(camera.matrixWorld);
@@ -261,7 +279,6 @@ export class WorldThings implements Things {
     this.node.removeFromParent();
   }
 }
-void M;
 
 /** A shape as every call wants it: with an index, and with colours and what goes with them in four bytes each. */
 function whole(g: BufferGeometry, surface: Surface): BufferGeometry {

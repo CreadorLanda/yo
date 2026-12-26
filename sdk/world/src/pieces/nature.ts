@@ -58,7 +58,7 @@ export const NATURE: Piece[] = [
         c.add(ball([0.11, 0.2, 0.11], 2).at(f[0], f[1] - 0.18, f[2]), { color: mix(KIT.olive, KIT.wood, 0.5), sway: 0.34 }, 'leaf');
       }
     }
-    c.solid.push({ kind: 'post', r: 1.4, high: 4.5, at: [0, 0, 0] });
+    c.post(1.4, 4.5);
   }),
   piece('nature', 'tree.round', ['Árvore redonda', 'Round tree'], 'árvore copa folhas sombra tree leaves shade', [4.4, 5.4, 4.4], {}, (c) => {
     trunk(
@@ -79,7 +79,7 @@ export const NATURE: Piece[] = [
     crown(c, [at[0] + 1.05, at[1] - 0.55, at[2] + 0.5], [0.95, 0.75, 0.9], green, { cards: 30, size: 0.85 });
     crown(c, [at[0] - 0.95, at[1] - 0.45, at[2] + 0.55], [0.9, 0.75, 0.95], green, { cards: 30, size: 0.85 });
     crown(c, [at[0] - 0.2, at[1] + 1.0, at[2] - 0.35], [1.05, 0.8, 1.0], green, { cards: 34, size: 0.9 });
-    c.solid.push({ kind: 'post', r: 0.26, high: 2.6 });
+    c.post(0.26, 2.6);
   }),
 ];
 void [abs, hypot, luck];

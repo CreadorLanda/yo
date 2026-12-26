@@ -157,8 +157,9 @@ export class Shape {
  * A box whose edges are round. `cut` is into how many parts each side goes, for what is to be bent or
  * painted along its length.
  */
-export function slab(w: number, h: number, d: number, r = 0.03, cut: readonly [number, number, number] = [1, 1, 1], steps = 1): Shape {
+export function slab(w: number, h: number, d: number, r = 0.03, cut: readonly [number, number, number] = [1, 1, 1], steps = 0): Shape {
   r = min(r, w / 2.02, h / 2.02, d / 2.02);
+  if (!steps) return plain(w, h, d, r, cut);
   const half = [w / 2 - r, h / 2 - r, d / 2 - r];
   const p: number[] = [];
   const i: number[] = [];
@@ -210,6 +211,63 @@ export function slab(w: number, h: number, d: number, r = 0.03, cut: readonly [n
   const kept: number[] = [];
   for (let k = 0; k < i.length; k += 3) if (i[k] !== i[k + 1] && i[k + 1] !== i[k + 2] && i[k] !== i[k + 2]) kept.push(i[k], i[k + 1], i[k + 2]);
   return new Shape(p, kept);
+}
+/** A box with its edges cut once. The light makes them round, because it falls on the cut as on something between two faces. */
+function plain(w: number, h: number, d: number, r: number, cut: readonly [number, number, number]): Shape {
+  const p: number[] = [];
+  const i: number[] = [];
+  const full = [w / 2, h / 2, d / 2];
+  const flat = full.map((v) => v - r * 0.62);
+  /** The points of a face, `grid[u][v]`, by its axis and its side. */
+  const faces: number[][][][] = [];
+  for (const [a, b, c] of [
+    [1, 2, 0],
+    [2, 0, 1],
+    [0, 1, 2],
+  ]) {
+    const two: number[][][] = [];
+    for (const side of [-1, 1]) {
+      const grid: number[][] = [];
+      for (let u = 0; u <= cut[a]; u++) {
+        grid.push([]);
+        for (let v = 0; v <= cut[b]; v++) {
+          const o = [0, 0, 0];
+          o[a] = lerp(-flat[a], flat[a], u / cut[a]);
+          o[b] = lerp(-flat[b], flat[b], v / cut[b]);
+          o[c] = side * full[c];
+          grid[u].push(p.length / 3);
+          p.push(...o);
+        }
+      }
+      for (let u = 0; u < cut[a]; u++)
+        for (let v = 0; v < cut[b]; v++) {
+          const [q0, q1, q2, q3] = [grid[u][v], grid[u + 1][v], grid[u + 1][v + 1], grid[u][v + 1]];
+          i.push(...(side > 0 ? [q0, q1, q2, q0, q2, q3] : [q0, q2, q1, q0, q3, q2]));
+        }
+      two.push(grid);
+    }
+    faces.push(two);
+  }
+  // Between two faces there is a strip, and between three a corner. Face `c` lies along `c + 1` and `c + 2`.
+  for (let c = 0; c < 3; c++) {
+    const n = (c + 1) % 3;
+    const along = (c + 2) % 3;
+    for (const s of [0, 1])
+      for (const t of [0, 1])
+        for (let k = 0; k < cut[along]; k++) {
+          const one = (q: number) => faces[c][s][t ? cut[n] : 0][q];
+          const two = (q: number) => faces[n][t][q][s ? cut[c] : 0];
+          const q = [one(k), one(k + 1), two(k + 1), two(k)];
+          i.push(...(s === t ? [q[0], q[2], q[1], q[0], q[3], q[2]] : [q[0], q[1], q[2], q[0], q[2], q[3]]));
+        }
+  }
+  for (const x of [0, 1])
+    for (const y of [0, 1])
+      for (const z of [0, 1]) {
+        const q = [faces[0][x][y ? cut[1] : 0][z ? cut[2] : 0], faces[1][y][z ? cut[2] : 0][x ? cut[0] : 0], faces[2][z][x ? cut[0] : 0][y ? cut[1] : 0]];
+        i.push(...((x + y + z) % 2 ? q : [q[0], q[2], q[1]]));
+      }
+  return new Shape(p, i);
 }
 /** The same, standing on the ground. */
 export const block = (w: number, h: number, d: number, r = 0.03, cut?: readonly [number, number, number], steps?: number) => slab(w, h, d, r, cut, steps).at(0, h / 2, 0);
@@ -453,11 +511,22 @@ export function plate(outline: readonly (readonly [x: number, z: number])[], thi
       const m = (k + 1) % n;
       i.push(r * n + k, r * n + m, (r + 1) * n + k, r * n + m, (r + 1) * n + m, (r + 1) * n + k);
     }
-  const c = p.length / 3;
-  p.push(middle[0], -h - puff, middle[1], middle[0], h + puff, middle[1]);
-  for (let k = 0; k < n; k++) {
-    const m = (k + 1) % n;
-    i.push(c, m, k, c + 1, 3 * n + k, 3 * n + m);
+  // The faces swell towards the middle, in rings, so that no fold runs from it to the edge.
+  const steps = puff ? [0.78, 0.52, 0.26] : [];
+  for (const [side, from] of [[-1, 0], [1, 3 * n]] as const) {
+    let last = from;
+    for (const k of steps) {
+      const at = p.length / 3;
+      for (const [x, z] of inner) p.push(middle[0] + (x - middle[0]) * k, side * (h + puff * (1 - k * k)), middle[1] + (z - middle[1]) * k);
+      for (let q = 0; q < n; q++) {
+        const m = (q + 1) % n;
+        i.push(...(side > 0 ? [last + q, last + m, at + q, last + m, at + m, at + q] : [last + m, last + q, at + q, last + m, at + q, at + m]));
+      }
+      last = at;
+    }
+    const c = p.length / 3;
+    p.push(middle[0], side * (h + puff), middle[1]);
+    for (let q = 0; q < n; q++) i.push(c, ...(side > 0 ? [last + q, last + ((q + 1) % n)] : [last + ((q + 1) % n), last + q]));
   }
   const s = new Shape(p, i);
   // Whichever way the outline was drawn, the outside is outside.
@@ -467,18 +536,26 @@ export function plate(outline: readonly (readonly [x: number, z: number])[], thi
 }
 /** Outlines for `plate`. */
 export const circle = (r: number, n = 24, rz = r) => Array.from({ length: n }, (_, k) => [sin((k / n) * TAU) * r, cos((k / n) * TAU) * rz] as const);
-export const star = (R: number, r: number, points = 5, soft = 3) =>
-  Array.from({ length: points * 2 * soft }, (_, k) => {
-    const a = (k / (points * 2 * soft)) * TAU;
-    // Between a point and a hollow, with both made round.
-    const u = abs((((k / soft) % 2) + 2) % 2 - 1);
-    const w = lerp(r, R, pow(u, 1.25));
-    return [sin(a) * w, cos(a) * w] as const;
+/** Corners that were cut off, and cut off again. */
+export function soften(line: readonly (readonly [number, number])[], times = 2, k = 0.25): [number, number][] {
+  let out = line.map(([x, y]): [number, number] => [x, y]);
+  for (let t = 0; t < times; t++) out = out.flatMap((a, i) => {
+    const b = out[(i + 1) % out.length];
+    return [[lerp(a[0], b[0], k), lerp(a[1], b[1], k)], [lerp(a[0], b[0], 1 - k), lerp(a[1], b[1], 1 - k)]] as [number, number][];
   });
-export const heart = (r: number, n = 28) =>
+  return out;
+}
+export const star = (R: number, r: number, points = 5, soft = 2) =>
+  soften(Array.from({ length: points * 2 }, (_, k) => {
+    const a = (k / (points * 2)) * TAU;
+    // Drawn out a little, for what the rounding takes away.
+    const w = k % 2 ? r * 0.97 : R * 1.12;
+    return [sin(a) * w, cos(a) * w] as const;
+  }), min(soft, 3), 0.23);
+export const heart = (r: number, n = 40) =>
   Array.from({ length: n }, (_, k) => {
     const a = (k / n) * TAU;
-    return [(r * 16 * sin(a) ** 3) / 17, (r * (13 * cos(a) - 5 * cos(2 * a) - 2 * cos(3 * a) - cos(4 * a)) + r * 2) / 17] as const;
+    return [(r * 16 * sin(a) ** 3) / 17, (r * (13 * cos(a) - 5 * cos(2 * a) - 2 * cos(3 * a) - 0.6 * cos(4 * a)) + r * 2) / 17] as const;
   });
 
 /** A cloth, a roof, a leaf: a surface that a function lays out, from 0 to 1 both ways. Give it a thickness and it has two sides. */
@@ -576,7 +653,8 @@ export type Paint = {
   /** How much of the sky it sees, when that is known already; and then it hides nothing from the others. */
   open?: number | ((p: V3, n: V3) => number);
 };
-type Heaped = { shape: Shape; paint: Paint; on: Surface };
+type Turns = NonNullable<Part['turns']>;
+type Heaped = { shape: Shape; paint: Paint; on: Surface; turns: Turns | null };
 
 const DIRECTIONS: V3[] = (() => {
   const n = 22;
@@ -673,6 +751,7 @@ export class Clay {
   readonly solid: Solid[] = [];
   readonly lamps: NonNullable<Made['lamps']> = [];
   readonly spots: NonNullable<Made['spots']> = {};
+  private turns: Turns | null = null;
   /** Luck of its own, the same each time that it is made. */
   readonly luck: () => number;
   constructor(
@@ -693,7 +772,38 @@ export class Clay {
     return a + (b - a) * this.luck();
   }
   add(shape: Shape, paint: Paint | Lab, on: Surface = 'body'): this {
-    this.heap.push({ shape, paint: Array.isArray(paint) ? { color: paint as Lab } : (paint as Paint), on });
+    this.heap.push({ shape, paint: Array.isArray(paint) ? { color: paint as Lab } : (paint as Paint), on, turns: this.turns });
+    return this;
+  }
+  /** What is heaped in `make` turns by itself around a place. */
+  turning(turns: Turns, make: () => void): this {
+    this.turns = turns;
+    make();
+    this.turns = null;
+    return this;
+  }
+
+  // What of it can be touched.
+  box(size: V3, at: V3, more: { turn?: number; tilt?: [x: number, z: number]; round?: number } = {}): this {
+    this.solid.push({ kind: 'box', half: [size[0] / 2, size[1] / 2, size[2] / 2], at, ...more });
+    return this;
+  }
+  post(r: number, high: number, at: V3 = [0, 0, 0], tilt?: [x: number, z: number]): this {
+    this.solid.push({ kind: 'post', r, high, at, ...(tilt ? { tilt } : {}) });
+    return this;
+  }
+  ball(r: number, at: V3): this {
+    this.solid.push({ kind: 'ball', r, at });
+    return this;
+  }
+  /** A shape with no hollows. */
+  hull(shape: Shape): this {
+    this.solid.push({ kind: 'hull', points: new Float32Array(shape.p) });
+    return this;
+  }
+  /** Any shape. Only for what never moves. */
+  mesh(shape: Shape): this {
+    this.solid.push({ kind: 'mesh', points: new Float32Array(shape.p), corners: new Uint32Array(shape.i) });
     return this;
   }
 
@@ -705,8 +815,9 @@ export class Clay {
       this.detail ? 30 : 18,
       this.stands,
     );
-    for (const on of ['body', 'leaf', 'glass', 'metal', 'glow'] as const) {
-      const all = this.heap.filter((h) => h.on === on);
+    const wheels = [null, ...new Set(this.heap.map((h) => h.turns).filter((t) => t !== null))];
+    for (const turns of wheels) for (const on of ['body', 'leaf', 'glass', 'metal', 'glow'] as const) {
+      const all = this.heap.filter((h) => h.on === on && h.turns === turns);
       if (!all.length) continue;
       const count = all.reduce((n, h) => n + h.shape.count, 0);
       const corners = all.reduce((n, h) => n + h.shape.i.length, 0);
@@ -756,7 +867,7 @@ export class Clay {
       g.setAttribute('more', new BufferAttribute(M, 4, true));
       if (X) g.setAttribute('cut', new BufferAttribute(X, 4, true));
       g.setIndex(new BufferAttribute(I, 1));
-      parts.push({ shape: g, surface: on });
+      parts.push({ shape: g, surface: on, ...(turns ? { turns } : {}) });
     }
     return {
       parts,

@@ -20,7 +20,7 @@ uniform vec4 uOwn;
 #include <batching_pars_vertex>
 ${WIND}
 varying vec3 vAt,vN,vIn;
-varying vec4 vC,vM;
+varying vec4 vC,vM,vOwn;
 vec3 light(vec3 c){return c*(c*(c*.305306011+.682171111)+.012522878);}
 void main(){
   mat4 place=modelMatrix;
@@ -52,10 +52,10 @@ void main(){
     vN=m*(normal/big);
     vIn=position*sqrt(big)+luck*7.;
     vec3 c=light(color.rgb);
-    c*=mix(vec3(1.),mine.rgb*1.08,more.x);
+    vOwn=vec4(mine.rgb*1.08,more.x);
     #ifdef SWAYS
       // No two of them have the same green.
-      float k=(luck-.5)*(1.-more.x);
+      float k=luck-.5;
       c*=1.+vec3(.3,.12,-.2)*k;
     #else
       c*=1.+(luck-.5)*.07;
@@ -69,7 +69,12 @@ void main(){
 
 const LOOKED = /* glsl */ `
 varying vec3 vAt,vN,vIn;
-varying vec4 vC,vM;
+varying vec4 vC,vM,vOwn;
+/** The colour of the thing goes over its own up to a sharp line, wherever between two points that is. */
+vec3 dyed(){
+  float w=fwidth(vOwn.w)*.8+.002;
+  return vC.rgb*mix(vec3(1.),vOwn.rgb,smoothstep(.5-w,.5+w,vOwn.w));
+}
 uniform float uEdge;
 ${SKY}${OUT}${LIGHT}${LIT}${EDGES}`;
 
@@ -78,7 +83,7 @@ ${LOOKED}
 void main(){
   vec3 n=normalize(vN),v=cameraPosition-vAt;
   float far=length(v);v/=far;
-  vec3 alb=vC.rgb;
+  vec3 alb=dyed();
   float gloss=vM.x;
   alb*=1.+brush(vIn,n)*.2*(1.-gloss);
   // Edges that were touched for years, and dust in the corners.
@@ -118,7 +123,7 @@ void main(){
   }
   vec3 n=normalize(vN),v=cameraPosition-vAt;
   float far=length(v);v/=far;
-  vec3 alb=vC.rgb;
+  vec3 alb=dyed();
   if(vCut.w>.5){
     float near=smoothstep(60.,16.,far);
     alb*=1.+near*((leaf.g-.52)*1.25+(leaf.b-.5)*.26);
@@ -146,12 +151,13 @@ void main(){
   float f4=f*f;f4*=f4;
   float s=sunny(vAt,n);
   vec3 r=reflect(-v,n);
+  vec3 alb=dyed();
   float e=max(dot(n,normalize(v+uSun)),0.);
-  vec3 c=vC.rgb*(ambient(n)+uSunCol*.35*s+lamps(vAt,n,.6))*.8;
+  vec3 c=alb*(ambient(n)+uSunCol*.35*s+lamps(vAt,n,.6))*.8;
   c=mix(c,sky(r),.12+.6*f4)+uSunCol*(pow(e,180.)*1.6*s);
   float a=clamp(.3+.6*f4+pow(e,180.)+vM.y,0.,1.);
-  c=mix(c,vC.rgb*2.1+.06,vM.y);
-  c+=vC.rgb*vM.z;
+  c=mix(c,alb*2.1+.06,vM.y);
+  c+=alb*vM.z;
   c=air(c,vAt);
   gl_FragColor=vec4(soften(c),a*vM.w);
 ${END}
