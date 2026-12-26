@@ -10,7 +10,7 @@ import { api } from './client';
  * copy of the rules and nobody's hand is ever on someone else's phone.
  */
 
-export type GameId = typeof MAKA | 'burro' | 'sueca' | 'ludo' | 'chess' | 'checkers' | 'connect4';
+export type GameId = typeof MAKA | 'burro' | 'sueca' | 'ludo' | 'life' | 'chess' | 'checkers' | 'connect4';
 export type TableAccess = 'friends' | 'ask' | 'open';
 export type TableStatus = 'lobby' | 'playing' | 'finished';
 /** Where a game can happen besides a table of its own. */
@@ -242,8 +242,54 @@ export type LudoView = {
   standings?: string[];
 };
 
+/** A place on the road, in squares from the corner. `to`: where it goes on. */
+export type LifeSquare = { kind: string; x: number; y: number; to?: number[] };
+export type LifeCard = { id: string; n: number };
+export type LifeCar = {
+  user_id: string;
+  /** Which of the six cars. */
+  side: number;
+  at: number;
+  money: number;
+  debt: number;
+  career: string;
+  salary: number;
+  married: boolean;
+  kids: number;
+  /** Empty before there is one, `rent` for one who rents. */
+  house: string;
+  /** The order of arrival, from 1. */
+  retired?: number;
+  /** Once everybody is there: what the house sold for, and all of it together. */
+  sale?: number;
+  total?: number;
+};
+export type LifeNote = { kind: string; id?: string; n?: number };
+export type LifeEvent = {
+  seq: number;
+  kind: 'start' | 'turn' | 'repay' | 'left';
+  by?: string;
+  roll?: number;
+  /** The squares driven over, the one it began on first. */
+  path?: number[];
+  notes?: LifeNote[];
+  auto?: boolean;
+};
+export type LifeView = {
+  players: string[];
+  road: LifeSquare[];
+  cars: LifeCar[];
+  /** What whoever is up is choosing. Empty: they spin. */
+  ask: '' | 'path' | 'career' | 'marry' | 'lane' | 'house';
+  /** Only for who has to choose. */
+  options: LifeCard[];
+  can_spin: boolean;
+  can_repay: boolean;
+  event: LifeEvent;
+};
+
 export type PlayMatch = {
-  view: MakaView | BurroView | SuecaView | LudoView | ChessView | CheckersView | Connect4View;
+  view: MakaView | BurroView | SuecaView | LudoView | LifeView | ChessView | CheckersView | Connect4View;
   turn?: string;
   turn_started_at?: string;
   turn_deadline?: string;

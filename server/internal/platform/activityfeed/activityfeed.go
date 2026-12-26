@@ -78,6 +78,10 @@ const (
 	// AnonInvite: into an anonymous group. Never says by whom.
 	AnonInvite Kind = "anon_invite"
 
+	// Group events (#336). Detail is the message that holds the event: what it
+	// is about is sealed in there, so the entry only says when.
+	EventReminder Kind = "event_reminder"
+	EventStarting Kind = "event_starting"
 	// What creators make (#753, #754). Detail is the creation, and the preview its
 	// name or the reason that was given. None of them names anybody.
 	CreationApproved   Kind = "creation_approved"
@@ -96,6 +100,10 @@ const (
 	NewLogin          Kind = "new_login"
 	CredentialChanged Kind = "credential_changed"
 
+	// A bot of theirs asked for the badge and the team answered (#327). Detail
+	// is the bot's id, the preview its @username. Never says who decided.
+	BotVerified Kind = "bot_verified"
+	BotRejected Kind = "bot_rejected"
 	// AppEvent: something happened at an app the reader connected (#337).
 	// AppExpired: that app has to be connected again. Detail is a JSON object
 	// ([AppDetail]).
@@ -114,6 +122,7 @@ var Kinds = []Kind{
 	GameAccepted, GameWanted, GameWantedAnyone, CallMissed,
 	ChatAccepted, ChatNoContact, AnonInvite, NewLogin,
 	CredentialChanged, AppEvent, AppExpired,
+	EventReminder, EventStarting, BotVerified, BotRejected,
 	CreationApproved, CreationRefused, CreationOff, CreationTestInvite,
 	CreationFeedback, CreationError, CreatorStrike, CreatorClosed,
 	CreatorOpened, CreatorAnswered,

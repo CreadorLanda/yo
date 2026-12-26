@@ -16,7 +16,7 @@ const WHERE = [
   'docs/tech/**/*.md',
   'docs/pt/tech/**/*.md',
 ];
-const THIRD_PARTY = [/(^|[^A-Za-z])uno(?![a-z])/, /Uno(?![a-z])/, /\bUNO\b/, /Connect 4/i];
+const THIRD_PARTY = [/(^|[^A-Za-z])uno(?![a-z])/, /Uno(?![a-z])/, /\bUNO\b/, /Connect 4/i, /Game of Life|Jogo da Vida/i];
 /**
  * Where each side keeps the id that released apps send and read, which nobody
  * sees, with its tests and the migration that first stored it.
@@ -32,6 +32,7 @@ const MAY_KNOW = [
   'server/migrations/0105_play_burro.',
   'server/migrations/0108_play_sueca.',
   'server/migrations/0109_play_ludo.',
+  'server/migrations/0145_play_life.',
   'server/migrations/0138_play_web.',
 ];
 

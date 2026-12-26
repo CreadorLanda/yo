@@ -12,7 +12,7 @@ import type { GameId, MakaCard, MakaColor, PlayCan, PlayMatch, PlayPerson, PlayT
  */
 export const MAKA = 'uno';
 
-export const GAME_IDS: readonly GameId[] = [MAKA, 'burro', 'sueca', 'ludo', 'chess', 'checkers', 'connect4'];
+export const GAME_IDS: readonly GameId[] = [MAKA, 'burro', 'sueca', 'ludo', 'life', 'chess', 'checkers', 'connect4'];
 /** The ones every installed app can draw. A server may hold the others back (data/play-offered.ts). */
 export const RELEASED: readonly GameId[] = [MAKA, 'chess', 'checkers', 'connect4'];
 
@@ -25,6 +25,7 @@ export const GAME_PLAYERS: Record<GameId, { min: number; max: number }> = {
   chess: { min: 2, max: 2 },
   checkers: { min: 2, max: 2 },
   connect4: { min: 2, max: 2 },
+  life: { min: 2, max: 6 },
 };
 
 /** Burro: how many cards each can be dealt. The server says the same. */

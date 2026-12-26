@@ -37,6 +37,9 @@ type Prefs struct {
 	// a table or asked to play.
 	Channels bool `json:"channels"`
 	Games    bool `json:"games"`
+	// PausedUntil is when a pause of every notification ends (#718), nil when
+	// there is none or it is over.
+	PausedUntil *time.Time `json:"paused_until"`
 	// Only narrows a category to some people, groups, channels or games. A
 	// category that is not here notifies of everybody.
 	Only map[string][]Source `json:"only,omitempty"`
@@ -47,7 +50,9 @@ func (p *Prefs) category(name string) *bool {
 	switch name {
 	case "messages":
 		return &p.Messages
-	case "groups":
+	// Events happen in groups, under the same switch. They are a category of
+	// their own because a push in "groups" is a message, with a reply box.
+	case "groups", "events":
 		return &p.Groups
 	case "calls":
 		return &p.Calls
@@ -88,6 +93,10 @@ type PatchPrefsRequest struct {
 	Lives    *bool `json:"lives"`
 	Channels *bool `json:"channels"`
 	Games    *bool `json:"games"`
+	// PauseSeconds pauses every notification for that long from now, and 0 ends
+	// the pause. A length and not a moment, so a phone whose clock is wrong
+	// still pauses for the time the person chose.
+	PauseSeconds *int `json:"pause_seconds"`
 }
 
 // PushJob is enqueued on Redis for a future worker (FCM/APNs).
@@ -96,7 +105,7 @@ type PushJob struct {
 	Title    string            `json:"title"`
 	Body     string            `json:"body"`
 	Data     map[string]string `json:"data,omitempty"`
-	Category string            `json:"category"` // messages | groups | calls | stories | lives | channels | games | security
+	Category string            `json:"category"` // messages | groups | events | calls | stories | lives | channels | games | security
 	// NativeOnly keeps the job off the Expo route: it goes to devices that hold
 	// a native FCM token (Android) and to nobody else. Used for a ringing call
 	// to a person who is online, where the app already rings by itself on iOS.

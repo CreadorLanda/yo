@@ -25,8 +25,8 @@ mock.module('../components/ui/text', () => ({ Text: 'Text' }));
 mock.module('../data/play-offered', () => ({ useOffered: () => [] }));
 mock.module('../hooks/use-play-ahead', () => ({ usePlayAhead: (table: PlayTable) => ({ table, move: async () => true }) }));
 mock.module('../i18n', () => ({ t: (k: string) => k }));
-for (const [file, name] of [['burro-table', 'BurroTable'], ['ludo-table', 'LudoTable'], ['sueca-table', 'SuecaTable'], ['maka-table', 'MakaTable'], ['duel-table', 'DuelTable']])
-  mock.module(`../components/play/${file}`, () => ({ [name]: (n: Parameters<typeof shows>[0]) => shows(n), SideMark: 'SideMark', burroFoot: () => 0, ludoFoot: () => 0, suecaFoot: () => 0, handHeight: () => 0, duelHeight: () => 430 }));
+for (const [file, name] of [['burro-table', 'BurroTable'], ['ludo-table', 'LudoTable'], ['sueca-table', 'SuecaTable'], ['maka-table', 'MakaTable'], ['duel-table', 'DuelTable'], ['life-table', 'LifeTable']])
+  mock.module(`../components/play/${file}`, () => ({ [name]: (n: Parameters<typeof shows>[0]) => shows(n), SideMark: 'SideMark', burroFoot: () => 0, ludoFoot: () => 0, suecaFoot: () => 0, handHeight: () => 0, duelHeight: () => 430, LifeMark: 'LifeMark', lifeHeight: () => 0 }));
 const { TableMain } = await import('../components/play/table-view');
 const { MAKA } = await import('../data/play-model');
 

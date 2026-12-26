@@ -5,6 +5,8 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, View } fr
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BotBadge } from '@/components/bots/bot-badge';
+import { BotRow } from '@/components/bots/bot-row';
+import { UnverifiedNote } from '@/components/bots/unverified-note';
 import { Avatar } from '@/components/ui/avatar';
 import { DRAG_AWAY } from '@/components/ui/keyboard-away';
 import { PrimaryButton } from '@/components/ui/primary-button';
@@ -12,8 +14,10 @@ import { Text } from '@/components/ui/text';
 import { TextField } from '@/components/ui/text-field';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { ApiError } from '@/data/api/client';
-import { getBot, installBot, listMyBots, type BotDTO } from '@/data/api/bots';
-import { normalizeBotUsername, scopesFor } from '@/data/bot-policy';
+import { getBot, getBotProfile, installBot, listBotDirectory, listMyBots, type BotDTO, type BotProfileDTO } from '@/data/api/bots';
+import { getCurrentUser } from '@/data/auth-store';
+import { foundByName, needsWarning, readBotQuery } from '@/data/bot-directory';
+import { canModerate, hasFullRead, scopesFor } from '@/data/bot-policy';
 import { invalidateChatBots } from '@/data/bot-store';
 import { useChats } from '@/data/chat-store';
 import { appAlert } from '@/data/dialog-store';
@@ -38,7 +42,9 @@ export default function AddBotScreen() {
   const [mine, setMine] = useState<BotDTO[] | null>(null);
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
-  const [notFound, setNotFound] = useState(false);
+  const [notFound, setNotFound] = useState<'' | 'missing' | 'unverified'>('');
+  const [listed, setListed] = useState<BotDTO[]>([]);
+  const [asks, setAsks] = useState<BotProfileDTO['requested_scopes']>([]);
   const [readAll, setReadAll] = useState(false);
   const [moderate, setModerate] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -48,7 +54,7 @@ export default function AddBotScreen() {
 
   useEffect(() => {
     if (params.botId) {
-      getBot(params.botId).then(setBot).catch(() => setNotFound(true));
+      getBot(params.botId).then(setBot).catch(() => setNotFound('missing'));
     } else {
       listMyBots()
         .then((l) => setMine(l ?? []))
@@ -56,15 +62,55 @@ export default function AddBotScreen() {
     }
   }, [params.botId]);
 
+  // The verified bots, narrowed by what is typed.
+  useEffect(() => {
+    if (params.botId) return;
+    const read = readBotQuery(query);
+    if (read?.by === 'link') return;
+    let live = true;
+    const wait = setTimeout(() => {
+      listBotDirectory({ q: query.trim() })
+        .then((l) => live && setListed(l))
+        .catch(() => live && setListed([]));
+    }, query ? 300 : 0);
+    return () => {
+      live = false;
+      clearTimeout(wait);
+    };
+  }, [query, params.botId]);
+
+  // What the bot says it needs, to show beside each switch. The switches stay
+  // off: it is the admin who decides.
+  const botId = bot?.id;
+  useEffect(() => {
+    setAsks([]);
+    if (!botId) return;
+    let live = true;
+    getBotProfile(botId)
+      .then((p) => live && setAsks(p.requested_scopes ?? []))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [botId]);
+
+  const me = getCurrentUser()?.id;
+  // Your own verified bots are already in the list above.
+  const others = listed.filter((b) => !mine?.some((m) => m.id === b.id));
+
   const search = async () => {
-    const u = normalizeBotUsername(query);
-    if (!u) return;
+    const read = readBotQuery(query);
+    if (!read) return;
     setSearching(true);
-    setNotFound(false);
+    setNotFound('');
     try {
-      setBot(await getBot(u));
+      const found = await getBot(read.id);
+      // A bot nobody checked is added from its link, never from a name that
+      // may only look like the right one (#327).
+      if (read.by === 'name' && !foundByName(found, me)) setNotFound('unverified');
+      else setBot(found);
     } catch {
-      setNotFound(true);
+      setNotFound('missing');
     } finally {
       setSearching(false);
     }
@@ -125,15 +171,14 @@ export default function AddBotScreen() {
               value={query}
               onChangeText={(v) => {
                 setQuery(v);
-                setNotFound(false);
+                setNotFound('');
               }}
-              placeholder="reminder_bot"
+              placeholder={t('bots.find_placeholder')}
               autoCapitalize="none"
               autoCorrect={false}
-              leftAdornment={<Text style={{ color: colors.textMuted }}>@</Text>}
               returnKeyType="search"
               onSubmitEditing={search}
-              error={notFound ? t('bots.not_found') : undefined}
+              error={notFound ? t(notFound === 'unverified' ? 'bots.not_verified_by_name' : 'bots.not_found') : undefined}
             />
             <PrimaryButton label={t('bots.find')} variant="secondary" loading={searching} disabled={!query.trim()} onPress={search} />
             {mine === null ? (
@@ -160,6 +205,16 @@ export default function AddBotScreen() {
                         <Text style={[styles.sub, { color: colors.textSecondary }]}>@{b.username}</Text>
                       </View>
                     </Pressable>
+                  ))}
+                </View>
+              </>
+            ) : null}
+            {others.length > 0 ? (
+              <>
+                <Text style={[styles.section, { color: colors.textSecondary }]}>{t('bots.verified_bots')}</Text>
+                <View style={[styles.list, { backgroundColor: colors.surface }]}>
+                  {others.map((b, i) => (
+                    <BotRow key={b.id} bot={b} first={i === 0} onPress={() => setBot(b)} />
                   ))}
                 </View>
               </>
@@ -210,6 +265,8 @@ export default function AddBotScreen() {
               ) : null}
             </View>
 
+            {needsWarning(bot, me) ? <UnverifiedNote /> : null}
+
             <Text style={[styles.section, { color: colors.textSecondary }]}>
               {t('bots.consent_can', { group: group?.title ?? '' })}
             </Text>
@@ -226,6 +283,7 @@ export default function AddBotScreen() {
                 <Text style={[styles.sub, { color: readAll ? colors.warning : colors.textSecondary }]}>
                   {readAll ? t('bots.allow_read_all_body') : t('bots.read_all_off_hint')}
                 </Text>
+                {hasFullRead(asks) ? <Text style={[styles.sub, { color: colors.primary }]}>{t('bots.asks_for_this')}</Text> : null}
               </View>
               <Switch value={readAll} onValueChange={setReadAll} trackColor={{ true: colors.warning, false: colors.border }} />
             </View>
@@ -235,6 +293,7 @@ export default function AddBotScreen() {
                 <Text style={[styles.sub, { color: moderate ? colors.warning : colors.textSecondary }]}>
                   {moderate ? t('bots.allow_moderate_body') : t('bots.moderate_off_hint')}
                 </Text>
+                {canModerate(asks) ? <Text style={[styles.sub, { color: colors.primary }]}>{t('bots.asks_for_this')}</Text> : null}
               </View>
               <Switch value={moderate} onValueChange={setModerate} trackColor={{ true: colors.warning, false: colors.border }} />
             </View>

@@ -42,6 +42,12 @@ type Store interface {
 	// ApplyStaffRole sets a person's role and writes rec, together. It
 	// refuses with ErrLastOwner to leave the team with no owner.
 	ApplyStaffRole(ctx context.Context, id uuid.UUID, r Role, rec AuditRecord) error
+	ListBotRequests(ctx context.Context, status string, limit, offset int) (Page[BotRequest], error)
+	// BotRequestTarget returns what a decision is about, or ErrNotFound.
+	BotRequestTarget(ctx context.Context, id uuid.UUID) (RequestTarget, error)
+	// ApplyBotDecision closes a pending request and writes rec, together, or
+	// refuses with ErrNotOpen.
+	ApplyBotDecision(ctx context.Context, botID uuid.UUID, d Decision, rec AuditRecord) error
 }
 
 type Repository struct {

@@ -19,18 +19,22 @@ type Config struct {
 	// AUTH_DEV_CODES=true outside dev is refused at startup: anyone who
 	// knows a number could otherwise sign in as it.
 	DevCodes bool
-	HTTP     HTTPConfig
-	Postgres PostgresConfig
-	Redis    RedisConfig
-	JWT      JWTConfig
-	Email    EmailConfig
-	SMS      SMSConfig
-	Crypto   CryptoConfig
-	Media    MediaConfig
-	Push     PushConfig
-	LiveKit  LiveKitConfig
-	Bots     BotsConfig
-	ProxyPay ProxyPayConfig
+	// TestCodesUntil is the exception to that, for a prod server that testers
+	// use before there is a way to send codes. It says when it ends, and then
+	// it ends by itself, without a restart. Zero: no exception.
+	TestCodesUntil time.Time
+	HTTP           HTTPConfig
+	Postgres       PostgresConfig
+	Redis          RedisConfig
+	JWT            JWTConfig
+	Email          EmailConfig
+	SMS            SMSConfig
+	Crypto         CryptoConfig
+	Media          MediaConfig
+	Push           PushConfig
+	LiveKit        LiveKitConfig
+	Bots           BotsConfig
+	ProxyPay       ProxyPayConfig
 	// Connected apps (#337).
 	Integrations IntegrationsConfig
 	// PlayNewGames offers the games that apps already on people's phones cannot
@@ -244,6 +248,16 @@ type SMSConfig struct {
 	MaxPerHour int64
 }
 
+// maxTestCodes is how far ahead TestCodesUntil may be: long enough for a round
+// of tests, too short to be forgotten.
+const maxTestCodes = 14 * 24 * time.Hour
+
+// CodesInAnswers says whether sign-in codes go back to whoever asks for them.
+// Asked each time, since the exception for testers ends while the server runs.
+func (c Config) CodesInAnswers() bool {
+	return c.Env == "dev" && c.DevCodes || time.Now().Before(c.TestCodesUntil)
+}
+
 func Load() (Config, error) {
 	cfg := Config{
 		// Production is the safe default. Local development declares APP_ENV=dev
@@ -374,6 +388,16 @@ func Load() (Config, error) {
 	}
 	if getenv("AUTH_DEV_CODES", "") == "true" && cfg.Env != "dev" {
 		return cfg, errors.New("AUTH_DEV_CODES=true is only allowed when APP_ENV=dev")
+	}
+	if v := strings.TrimSpace(os.Getenv("AUTH_TEST_CODES_UNTIL")); v != "" {
+		until, err := time.Parse(time.RFC3339, v)
+		if err != nil {
+			return cfg, errors.New("AUTH_TEST_CODES_UNTIL must be a moment like 2027-01-04T00:00:00Z")
+		}
+		if time.Until(until) > maxTestCodes {
+			return cfg, errors.New("AUTH_TEST_CODES_UNTIL can be at most 14 days ahead")
+		}
+		cfg.TestCodesUntil = until
 	}
 	if cfg.SMS.WebhookURL != "" {
 		u, err := url.Parse(cfg.SMS.WebhookURL)

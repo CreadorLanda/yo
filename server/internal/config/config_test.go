@@ -4,6 +4,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 func setRequiredEnv(t *testing.T) {
@@ -217,5 +218,39 @@ func TestGIFSearchNeedsAKey(t *testing.T) {
 		if cfg.KlipyKey != want {
 			t.Errorf("%q: KlipyKey = %q, want %q", set, cfg.KlipyKey, want)
 		}
+	}
+}
+
+func TestTestCodesHaveAnEnd(t *testing.T) {
+	load := func(until string) (Config, error) {
+		setRequiredEnv(t)
+		t.Setenv("APP_ENV", "prod")
+		t.Setenv("MESSAGE_KEY", strings.Repeat("a", 64))
+		t.Setenv("AUTH_DEV_CODES", "")
+		t.Setenv("AUTH_TEST_CODES_UNTIL", until)
+		return Load()
+	}
+	in := func(d time.Duration) string { return time.Now().Add(d).UTC().Format(time.RFC3339) }
+
+	for until, want := range map[string]bool{"": false, in(-time.Minute): false, in(48 * time.Hour): true} {
+		cfg, err := load(until)
+		if err != nil || cfg.CodesInAnswers() != want {
+			t.Errorf("until %q: codes in answers = %v, %v; want %v", until, cfg.CodesInAnswers(), err, want)
+		}
+	}
+	for _, bad := range []string{"true", "2027-01-04", in(15 * 24 * time.Hour)} {
+		if _, err := load(bad); err == nil || !strings.Contains(err.Error(), "AUTH_TEST_CODES_UNTIL") {
+			t.Errorf("until %q: %v, want a refusal", bad, err)
+		}
+	}
+
+	// It ends while the server runs.
+	cfg := Config{Env: "prod", TestCodesUntil: time.Now().Add(20 * time.Millisecond)}
+	if !cfg.CodesInAnswers() {
+		t.Error("ended before its time")
+	}
+	time.Sleep(30 * time.Millisecond)
+	if cfg.CodesInAnswers() {
+		t.Error("did not end")
 	}
 }

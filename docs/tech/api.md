@@ -816,6 +816,20 @@ How bots fit end-to-end encryption is decided in [ADR 0002](../decisions/0002-bo
 | `DELETE` | `/bots/:id/tokens` | Revoke all; the bot stops until a new token is rotated in. |
 | `POST` | `/bots/:id/dm` | Open your direct chat with the bot (`201` new, `200` existing) → `{chat_id}`. Active at once, no request. |
 
+#### Directory and verification (#327)
+
+| Method | Path | Notes |
+|---|---|---|
+| `GET` | `/bots/directory` | `q?`, `category?` (`productivity`, `moderation`, `fun`, `dev_tools`), `limit?` (30, at most 50), `offset?`. `{items: [bot + category, groups]}`: verified bots that are not suspended, those in most groups first. `owner_id` is the zero id for anyone but the owner, here and in the profile. `400 invalid_category`. |
+| `GET` | `/bots/:idOrUsername/profile` | The bot, plus `category`, `groups`, `developer_name`, `website`, `privacy_url`, `requested_scopes` and its global `commands`. Works for any bot; without the badge the developer fields are empty. |
+| `GET` | `/bots/:id/verification-request` | Owner: `{request}`, the latest one or `null`. |
+| `POST` | `/bots/:id/verification-request` | Owner: `{category, developer_name, contact_email, privacy_url, website?, requested_scopes?, note?}`. Links are `https`. `201 {request}`; `400 invalid_verification_request` with `field`; `409 verification_pending`; `403 bot_suspended`. |
+| `DELETE` | `/bots/:id/verification-request` | Owner: withdraw the open request. `204`, or `404 verification_request_not_found`. |
+
+A request is `pending`, `approved`, `rejected` (with `reason`) or `withdrawn`. What a profile says about the developer only ever comes from an approved request; a verified bot sends another request to change it. The answer reaches the owner as a `bot_verified` or `bot_rejected` activity entry. The team's side is in [Admin panel](admin-panel.md).
+
+A bot without the badge is not listed. The app adds one only from its link (`/b/<username>`) and warns first; the server still accepts any bot in `POST /chats/:id/bots`, so that older apps keep working.
+
 #### Bots in a chat (user session)
 
 | Method | Path | Notes |
@@ -1091,6 +1105,7 @@ An item has `id`, `kind` (`story_mention`, `story_reshared`, `story_reaction`, `
 | `chat_no_contact` | `chat.no_contact` | `chat_id`, no `actor` |
 | `anon_invite` | `anon.invite` | `conversation_id`; `preview` is the group's name. No `actor`: it never says who invited |
 | `story_collab_expiring` | `story.collab_expiring` | `collab_id` |
+| `event_reminder`, `event_starting` | `event.reminder`, `event.starting` | `chat_id`; `detail` is the message that holds the event (`event_id` in the push). No `actor` |
 | `app_event`, `app_expired` | `activity` | No `actor`. `detail` is JSON, `{app, name, event?, where?, url?}`, and `preview` what happened. See [Connected apps](#13-connected-apps-337) |
 | `new_login` | `new_login` | `preview` is the device |
 | `credential_changed` | `credential_changed` | `detail`: `pin_set`, `pin_changed`, `pin_removed`, `pin_reset`, `email_verified`, `email_removed`, `phone_changed`, `session_revoked`, `sessions_revoked`, `new_login_rejected` |
@@ -1110,6 +1125,10 @@ Their pushes (`data.type = "activity"`) are grouped too. The first one goes at o
 Collaborative stories (#654): an invite goes to each person invited, an accept to the owner, a decline or a leave to the owner, a new part to the owner and everyone who accepted (never its author), a removal to the person removed, the end to everyone who accepted. Declines, leaves and ends are not pushed. Pushes of new parts of one collab are grouped: at most one per person every 3 minutes, saying "N people added" when more than one did. Someone who accepted and has added nothing gets one push (`type: story.collab_expiring`, `collab_id`, `collab_title`) 2 hours before the story ends. Pushes are written in the language the app sent with its push token (`locale` on `PUT /notifications/devices`), English when none.
 
 Websocket: `activity.new` with `{item}`, to the recipient; a shared entry comes again with the same `id` when someone joins it. `activity.changed` with `{item}` corrects an entry without news in it, and `people: 0` means it is gone. `story.collab` with `{collab_id, event}` (`invited`, `accepted`, `removed`, `contribution`, `ended`) to everyone in the collab, invites included, and to someone just removed.
+
+#### Pausing notifications (#718)
+
+`PATCH /notifications/prefs` with `pause_seconds` (1 to 2592000, 30 days) holds back every push from now until then, and `0` ends the pause: `400 invalid_pause` for anything else. `GET` and `PATCH` return `paused_until`, or `null` when nothing is paused. The switches keep their values. What was held back is not sent later: messages wait in their chats and the rest in the Activity tab. Security notices (`new_login`, `credential_changed`) are sent all the same. The pause is the account's, so it holds on all its devices.
 
 ### 11. Live modes and seats (#575)
 
@@ -1145,11 +1164,11 @@ Whoever muted the conversation, or is blocked in either direction, is left out. 
 
 ### 12. Game tables
 
-Up to 6 people at a table with voice and video, playing `uno` (Maka, 2 to 4; the id is older than the name and released apps depend on it), `burro` (2 to 6), `sueca` (4), `ludo` (2 to 4), `chess`, `checkers` or `connect4` (two play, the others watch). [How each one is played](../features/games.md). Everything is under `/play` and needs a session. The server holds the whole game and decides every move: each person is sent only what they may see (`match.view`), so another player's cards never reach a phone.
+Up to 6 people at a table with voice and video, playing `uno` (Maka, 2 to 4; the id is older than the name and released apps depend on it), `burro` (2 to 6), `sueca` (4), `ludo` (2 to 4), `life` (Kota, 2 to 6), `chess`, `checkers` or `connect4` (two play, the others watch). [How each one is played](../features/games.md). Everything is under `/play` and needs a session. The server holds the whole game and decides every move: each person is sent only what they may see (`match.view`), so another player's cards never reach a phone.
 
 | Method | Route | What it does |
 |---|---|---|
-| GET | `/play/games` | `{games}`: the ids this server offers. An app shows only those it knows. `burro`, `sueca` and `ludo` are left out while `PLAY_NEW_GAMES` is off, because apps released before them cannot draw them |
+| GET | `/play/games` | `{games}`: the ids this server offers. An app shows only those it knows. `burro`, `sueca`, `ludo` and `life` are left out while `PLAY_NEW_GAMES` is off, because apps released before them cannot draw them |
 | GET | `/play/home` | Games with how many play and wait, open tables, settings, and `current` when there is a seat to go back to |
 | PATCH | `/play/settings` | `notify_friends`, `notify_anyone`, `strangers_ok`, `ranking` (who sees me in rankings: `friends`, `everyone` or `nobody`) |
 | GET | `/play/ranking/:game?scope=friends\|everyone` | `{game, scope, people, me?, total, shown}`, best first, up to 100. See Ranking below |
@@ -1188,7 +1207,7 @@ A table opened in a chat with `access` `friends` belongs to that chat. Its membe
 
 **Strangers.** `POST /play/match` answers `403 consent_required` until `strangers_ok` is on, which the app only sends after the person says they are 18 and accepts the rules. Two strangers start with camera and microphone off, and neither is published until both agree. The same two are not put together again for 30 minutes, and never when one blocked the other. Table media is not end-to-end encrypted, and the app says so.
 
-**Moves.** `{"type": "play", "card", "color"?}`, `draw`, `pass`, `uno` (saying Maka) and `catch` for Maka; `{"type": "move", "from", "to", "promo"?}` for chess, `{"type": "move", "path"}` for checkers and `{"type": "drop", "col"}` for 4 in a row. These four may also say the turn they are for: `ply` is `plies` in the view of the games for two and `event.seq` in Maka's. With it, a move sent again counts once and gets the same answer, and one for a turn that has passed gets `stale_move`; without it, as older apps send them, nothing changes. Burro takes `{"type": "play", "card", "ply"}`, `{"type": "draw", "ply"}` and `{"type": "give", "to": "left" or "right", "ply"}`, where `ply` is the turn the move is for, as in the view: sent again it counts once. Sueca takes `{"type": "play", "card", "ply"}`, `{"type": "next", "ply"}` to move on to the next hand, and `{"type": "back"}` to take back the cards the table is playing for someone. Ludo takes `{"type": "roll", "ply"}` and `{"type": "move", "piece", "ply"}`. Games for two also take `resign`, and chess and checkers `draw_offer`, `draw_accept` and `draw_decline`. A turn lasts 25 s in Maka (then the server draws and passes) and in Burro (then it plays the lowest card), 20 s in Ludo (then it throws, and moves the best piece) and 30 s in Sueca (then it plays the card that gives the least away) and in 4 in a row; chess gives each side 10 minutes and checkers 8.
+**Moves.** `{"type": "play", "card", "color"?}`, `draw`, `pass`, `uno` (saying Maka) and `catch` for Maka; `{"type": "move", "from", "to", "promo"?}` for chess, `{"type": "move", "path"}` for checkers and `{"type": "drop", "col"}` for 4 in a row. These four may also say the turn they are for: `ply` is `plies` in the view of the games for two and `event.seq` in Maka's. With it, a move sent again counts once and gets the same answer, and one for a turn that has passed gets `stale_move`; without it, as older apps send them, nothing changes. Burro takes `{"type": "play", "card", "ply"}`, `{"type": "draw", "ply"}` and `{"type": "give", "to": "left" or "right", "ply"}`, where `ply` is the turn the move is for, as in the view: sent again it counts once. Sueca takes `{"type": "play", "card", "ply"}`, `{"type": "next", "ply"}` to move on to the next hand, and `{"type": "back"}` to take back the cards the table is playing for someone. Ludo takes `{"type": "roll", "ply"}` and `{"type": "move", "piece", "ply"}`. `life` takes `{"type": "spin"}`, whose number the server draws, `{"type": "choose", "option"}` with one of `match.view.options`, and `{"type": "repay"}`, 50 back to the bank before spinning; a turn there lasts 30 s, and then the server plays the safest. Games for two also take `resign`, and chess and checkers `draw_offer`, `draw_accept` and `draw_decline`. A turn lasts 25 s in Maka (then the server draws and passes) and in Burro (then it plays the lowest card), 20 s in Ludo (then it throws, and moves the best piece) and 30 s in Sueca (then it plays the card that gives the least away) and in 4 in a row; chess gives each side 10 minutes and checkers 8.
 
 **Matches in pairs.** `match.winner` is one of the people who won and `match.winners` is all of them. A Sueca match that is missing someone waits: the table goes back to `lobby` with `match` present and not `over`, `start` answers `409 not_enough_players`, and the match goes on by itself once there are four people. `POST /play/match` answers `400 invalid_request` for a game that needs more than two.
 
@@ -1272,6 +1291,30 @@ For GitHub the allowlist (`toolkits.go`) covers reading repositories, branches, 
 A bot sends people to link an account with `https://<link host>/b/<bot username>?connect=<toolkit>`: inside the app it opens Connected apps, which offers to link the account and to let that bot in. Opening the link allows nothing by itself.
 
 Deleting an account revokes every connected account first.
+
+### 14. Group events (#336)
+
+An event is a message of type `event`, whose encrypted body holds what it is about. `POST /chats/:id/messages` takes its times next to it, in a group only (`400 invalid_event` otherwise, or when they make no sense):
+
+```json
+{ "message_type": "event", "content": "soc1g.…",
+  "event": { "starts_at": "2027-03-23T18:00:00Z", "ends_at": "2027-03-23T19:00:00Z",
+             "time_zone": "Europe/Lisbon", "repeat": "weekly", "reminder_minutes": 30 } }
+```
+
+`repeat` is `none`, `daily`, `weekly` or `monthly`, kept at the same hour in `time_zone` when the clocks change; a month without that day is skipped. `reminder_minutes` is optional, 1 to 10080, and shorter than the repeat: under 1440 for `daily` and under 10080 for `weekly`. An `event` message without `event` is still accepted, as older apps send it: it has no reminders and cannot be answered.
+
+| Method | Path | Body / notes |
+|---|---|---|
+| `PUT` | `/chats/:id/messages/:mid/rsvp` | `{answer}`: `going`, `maybe`, `no`, or `""` to take it back. Returns `{counts: {going, maybe, no}, mine}` |
+| `GET` | `/calendar/feed` | `{feed}`: the caller's calendar link as `{path, created_at}`, or `null` |
+| `POST` | `/calendar/feed` | A new link. The one before stops working |
+| `DELETE` | `/calendar/feed` | Ends the link |
+| `GET` | `/calendar/feed/:token.ics` | No session: for calendar apps. `text/calendar` with the events the person said `going` or `maybe` to, from 30 days ago to a year ahead. `404` for a wrong or ended link. 60 requests a minute per address |
+
+Messages of this type come with `event_rsvp` (`{counts, mine}`) in history and in `message.new`. Websocket: `event.rsvp` with `{message_id, counts}` to the group; the person who answered also gets `mine`.
+
+The link's token is a random id signed with a key derived from `JWT_SECRET`: only the id is stored, and changing the secret ends every link. The server leaves these requests out of its access log, and a reverse proxy in front of it should do the same for `/api/calendar/feed/`.
 
 ## Error Handling
 

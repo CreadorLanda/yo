@@ -156,3 +156,9 @@ test('with the list open every game has its pieces, those further down too', () 
   expect(isTileOut({ ...tile, up: false, ay: 700, top: 860 })).toBe(true);
   expect(isTileOut({ ...tile, up: false, ay: 90, top: 860 })).toBe(false);
 });
+
+test('Kota is in the list once the server offers it, after the card games', () => {
+  const at = (offered: readonly string[]) => ids(foldsFor({ people: 5, tables: [], me: 'a', truths: false, offered: offered as never }));
+  expect(at([MAKA, 'life', 'sueca', 'chess'])).toEqual([MAKA, 'sueca', 'life', 'chess']);
+  expect(at([MAKA, 'chess'])).toEqual([MAKA, 'chess']);
+});

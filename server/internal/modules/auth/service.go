@@ -87,7 +87,7 @@ type Service struct {
 	notifier      CredentialNotifier
 	activity      activityfeed.Recorder
 	sockets       SocketCloser
-	allowDevCodes bool
+	allowDevCodes func() bool
 }
 
 // SocketCloser closes the live connections of devices that no longer hold a
@@ -128,7 +128,10 @@ func (s *Service) WithActivity(a activityfeed.Recorder) *Service {
 	return s
 }
 
-func (s *Service) WithDevVerificationCodes(allow bool) *Service {
+// codesInAnswers: nothing has to be delivered, the answer has the code.
+func (s *Service) codesInAnswers() bool { return s.allowDevCodes != nil && s.allowDevCodes() }
+
+func (s *Service) WithDevVerificationCodes(allow func() bool) *Service {
 	s.allowDevCodes = allow
 	return s
 }
@@ -183,7 +186,7 @@ func (s *Service) Verify(ctx context.Context, in VerifyRequest) (*VerifyResult, 
 		if !validEmail(email) {
 			return nil, ErrInvalidCredential
 		}
-		if s.emailSender == nil && !s.allowDevCodes {
+		if s.emailSender == nil && !s.codesInAnswers() {
 			return nil, ErrVerificationDeliveryUnavailable
 		}
 	}
@@ -326,7 +329,7 @@ func (s *Service) startEmailVerification(ctx context.Context, userID uuid.UUID, 
 		if err := s.emailSender.Send(ctx, email, code); err != nil {
 			return "", fmt.Errorf("%w: send email verification: %v", ErrVerificationDeliveryUnavailable, err)
 		}
-	} else if !s.allowDevCodes {
+	} else if !s.codesInAnswers() {
 		return "", ErrVerificationDeliveryUnavailable
 	}
 	return code, nil
@@ -394,7 +397,7 @@ func (s *Service) deliverPhoneCode(ctx context.Context, phone, code string) erro
 		}
 		return nil
 	}
-	if !s.allowDevCodes {
+	if !s.codesInAnswers() {
 		return ErrVerificationDeliveryUnavailable
 	}
 	return nil

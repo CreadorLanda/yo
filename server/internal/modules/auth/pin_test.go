@@ -129,7 +129,7 @@ func pinTestRouter(t *testing.T) (*gin.Engine, *fakeNotifier, *pgxpool.Pool) {
 	}}
 	notifier := &fakeNotifier{}
 	svc := NewService(NewRepository(pool), rdb, cfg.JWT).
-		WithDevVerificationCodes(true).
+		WithDevVerificationCodes(func() bool { return true }).
 		WithCredentialNotifier(notifier)
 	gin.SetMode(gin.TestMode)
 	router := gin.New()

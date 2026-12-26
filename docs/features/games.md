@@ -110,3 +110,17 @@ Ludo is played in many ways. These are the ones chosen, and each is in one place
 **Time.** 20 seconds to throw and 20 to choose. After that the table does both for the person: it sends someone home if it can, or else brings a piece to the middle, or else takes one out, or else moves the one furthest on. The third time in a row like that takes the person out of the game.
 
 **Leaving.** Leaving the table, or 45 seconds without a sign from the app, is leaving the game: the pieces come off the board and the person comes last in the result. If only one is left playing, the game ends there, and the winner is whoever came in first or, if nobody did, that person.
+
+## Kota
+
+Two to six people, each with their own car, from childhood to the end of the road (#728). Its id is `life`. The money, zimbos, is the game's alone.
+
+1. Everyone starts with 100 and chooses to study, which costs 150 and leads to better paid careers, or to work at once.
+2. On their turn they spin a wheel from 1 to 10, drawn by the server, and the car moves that many squares. Every pay day on the way pays the salary.
+3. Nobody drives past a stop: the end of studies, the wedding, the fork (family or career) and the home. There they choose.
+4. Whoever is short of money gets loans of 50 from the bank. Each pay day costs a tenth of what is owed, and 50 can be paid back before spinning.
+5. Whoever reaches the end waits for the others, with 50, 30 or 10 for the first three. Then the home is sold, each passenger adds 40, the debt is taken off, and the most money wins.
+
+**Time.** 30 seconds a turn. Then the server spins and takes the safest choice. The third time in a row the person is out.
+
+**Leaving.** The car leaves the road and the others go on. If only one person is left, they win.

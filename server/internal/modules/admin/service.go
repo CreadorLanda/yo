@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
 )
 
 var (
@@ -26,6 +28,8 @@ const (
 type Service struct {
 	store Store
 	now   func() time.Time
+	// activity tells a bot's owner about a decision (#327); nil in tests.
+	activity activityfeed.Recorder
 }
 
 func NewService(store Store) *Service {

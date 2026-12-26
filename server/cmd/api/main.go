@@ -25,6 +25,9 @@ func main() {
 	if cfg.Env != "dev" && cfg.DevCodes {
 		log.Fatal().Msg("refusing to start: AUTH_DEV_CODES cannot be enabled unless APP_ENV=dev")
 	}
+	if cfg.Env != "dev" && cfg.CodesInAnswers() {
+		log.Warn().Time("until", cfg.TestCodesUntil).Msg("AUTH_TEST_CODES_UNTIL: anyone who knows a number can sign in as it")
+	}
 
 	srv, err := server.New(cfg)
 	if err != nil {

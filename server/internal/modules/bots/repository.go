@@ -26,9 +26,7 @@ const botColumns = `
 
 func scanBot(row pgx.Row) (Bot, error) {
 	var b Bot
-	err := row.Scan(&b.ID, &b.Username, &b.DisplayName, &b.AvatarURL,
-		&b.Description, &b.PrivacyMode, &b.Verified, &b.Verification, &b.OwnerID, &b.CreatedAt,
-		&b.Suspended, &b.SuspendedReason)
+	err := row.Scan(botDest(&b)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Bot{}, ErrNotFound
 	}

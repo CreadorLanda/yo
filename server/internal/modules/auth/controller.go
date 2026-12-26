@@ -16,11 +16,11 @@ import (
 // Controller adapts HTTP to the auth Service.
 type Controller struct {
 	svc      *Service
-	devCodes bool
+	devCodes func() bool
 }
 
 func NewController(svc *Service, cfg config.Config) *Controller {
-	return &Controller{svc: svc, devCodes: cfg.Env == "dev" && cfg.DevCodes}
+	return &Controller{svc: svc, devCodes: cfg.CodesInAnswers}
 }
 
 func (c *Controller) PostStart(ctx *gin.Context) {
@@ -36,7 +36,7 @@ func (c *Controller) PostStart(ctx *gin.Context) {
 	}
 	resp := gin.H{"sent": true}
 	// In dev we return the OTP so local clients can autofill; production returns metadata only.
-	if c.devCodes {
+	if c.devCodes() {
 		resp["dev_code"] = code
 	}
 	ctx.JSON(http.StatusOK, resp)
@@ -68,7 +68,7 @@ func (c *Controller) PostVerify(ctx *gin.Context) {
 	}
 	if req.Email != "" && !result.PinRequired {
 		verification := gin.H{"sent": true}
-		if c.devCodes && result.EmailCode != "" {
+		if c.devCodes() && result.EmailCode != "" {
 			verification["dev_code"] = result.EmailCode
 		}
 		resp["email_verification"] = verification
@@ -108,7 +108,7 @@ func (c *Controller) PostPinVerify(ctx *gin.Context) {
 	resp := gin.H{"pin_required": false, "user": user, "tokens": tokens}
 	if emailCode != "" {
 		verification := gin.H{"sent": true}
-		if c.devCodes {
+		if c.devCodes() {
 			verification["dev_code"] = emailCode
 		}
 		resp["email_verification"] = verification
@@ -181,7 +181,7 @@ func (c *Controller) PostRecoverRequestEmail(ctx *gin.Context) {
 		return
 	}
 	resp := gin.H{"sent": true}
-	if c.devCodes && code != "" {
+	if c.devCodes() && code != "" {
 		resp["dev_code"] = code
 	}
 	ctx.JSON(http.StatusOK, resp)
@@ -291,7 +291,7 @@ func (c *Controller) PostReauthStart(ctx *gin.Context) {
 		return
 	}
 	resp := gin.H{"sent": true}
-	if c.devCodes {
+	if c.devCodes() {
 		resp["dev_code"] = code
 	}
 	ctx.JSON(http.StatusOK, resp)
@@ -309,7 +309,7 @@ func (c *Controller) PostEmailRequest(ctx *gin.Context) {
 		return
 	}
 	resp := gin.H{"sent": true}
-	if c.devCodes {
+	if c.devCodes() {
 		resp["dev_code"] = code
 	}
 	ctx.JSON(http.StatusOK, resp)
@@ -354,7 +354,7 @@ func (c *Controller) PostPhoneChangeStart(ctx *gin.Context) {
 		return
 	}
 	resp := gin.H{"sent": true}
-	if c.devCodes {
+	if c.devCodes() {
 		resp["dev_code"] = code
 	}
 	ctx.JSON(http.StatusOK, resp)

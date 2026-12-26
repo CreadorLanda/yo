@@ -54,6 +54,7 @@ import { setRingCanceller, setVoipEnder } from '@/data/incoming-call';
 import { enterApp, leaveToOnboarding } from '@/data/navigation';
 import { cancelIncomingCallRing, ensureIncomingCallChannel } from '@/modules/incoming-call';
 import { dismissVoipRinging, endVoipCall } from '@/modules/voip-calls';
+import { ensureEventAnswersRunning } from '@/data/event-rsvp';
 import { ensureOutboxRunning } from '@/data/outbox';
 import { registerPushWithServer } from '@/data/push';
 import { bootstrapTerms, recordTerms } from '@/data/terms-store';
@@ -191,6 +192,8 @@ function App() {
           // and again on every foreground — not just on reopening the one
           // chat that queued it.
           ensureOutboxRunning();
+          // The same for an answer to a group event (#336).
+          ensureEventAnswersRunning();
           // A share that was running when the app was closed carries on, if it still may.
           void resumeLiveShares();
           // What was imported on another phone, and what is still to be sent.
@@ -451,6 +454,9 @@ function App() {
             <Stack.Screen name="bots/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="bots/add" options={{ headerShown: false }} />
             <Stack.Screen name="bots/audit" options={{ headerShown: false }} />
+            <Stack.Screen name="bots/directory" options={{ headerShown: false }} />
+            <Stack.Screen name="bots/verify" options={{ headerShown: false }} />
+            <Stack.Screen name="calendar-link" options={{ headerShown: false }} />
             <Stack.Screen name="inbox/index" options={{ headerShown: false }} />
             <Stack.Screen name="inbox/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="notification-choices" options={{ headerShown: false }} />

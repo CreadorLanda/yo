@@ -37,7 +37,7 @@ const person = (user_id: string, seat: number) => ({ user_id, seat, name: user_i
 
 describe('which game', () => {
   test('the ids are the ones the server stores, and the four that every app has are among them', () => {
-    expect([...GAME_IDS]).toEqual(['uno', 'burro', 'sueca', 'ludo', 'chess', 'checkers', 'connect4']);
+    expect([...GAME_IDS]).toEqual(['uno', 'burro', 'sueca', 'ludo', 'life', 'chess', 'checkers', 'connect4']);
     expect([...RELEASED]).toEqual(['uno', 'chess', 'checkers', 'connect4']);
   });
 

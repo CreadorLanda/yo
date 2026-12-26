@@ -6,6 +6,7 @@ const { PlayColors } = await import('../constants/theme');
 const { cardBack, forceMark, makaCard, MAKA_VALUES, slip } = await import('../components/play/drawings/cards');
 const { bottleCap, button4, chessPiece } = await import('../components/play/drawings/pieces');
 const { donkey, frenchCard, suitMark } = await import('../components/play/drawings/deck');
+const { shell, van } = await import('../components/play/drawings/life');
 const { bowlingBall, bowlingPin } = await import('../components/play/drawings/pins');
 const { band } = await import('../components/play/drawings/band');
 const { pose } = await import('../components/play/drawings/pose');
@@ -26,6 +27,8 @@ const all = (id: string): [string, string][] => [
   ...[true, false].map((a): [string, string] => [`button ${a}`, button4(a)]),
   ['pin', bowlingPin()],
   ['ball', bowlingBall(id)],
+  ...[0, 1, 2, 3, 4, 5].map((s): [string, string] => [`van ${s}`, van(s, s, id)]),
+  ['shell', shell(id)],
   ...deck,
   ...SUITS.map((s): [string, string] => [`suit ${s}`, suitMark(s)]),
   ['donkey', donkey()],
@@ -47,7 +50,7 @@ function tagsClose(svg: string): boolean {
 
 test('every drawing is SVG that a phone can draw', () => {
   const drawings = all('x');
-  expect(drawings.length).toBe(4 * 13 + 2 + 1 + 4 + 8 + 12 + 4 + 2 + 2 + 52 + 4 + 1 + 4);
+  expect(drawings.length).toBe(4 * 13 + 2 + 1 + 4 + 8 + 12 + 4 + 2 + 2 + 7 + 52 + 4 + 1 + 4);
   for (const [name, svg] of drawings) {
     expect(svg, name).toStartWith('<svg ');
     // react-native-svg skips these, or draws them otherwise than a browser.
@@ -65,7 +68,7 @@ test('a piece is light enough for a board full of them', () => {
   // Each shape is a view of its own on a phone, and there can be thirty-two pieces.
   // Measured: a board of caps with twenty shapes each took three times as long to appear.
   const views = (svg: string) => (svg.match(/<(path|circle|rect|ellipse|g|clipPath|defs)\b/g) ?? []).length;
-  for (const [name, svg] of all('x').filter(([n]) => /^(white|black|cap|button)/.test(n)))
+  for (const [name, svg] of all('x').filter(([n]) => /^(white|black|cap|button|van)/.test(n)))
     expect(views(svg), name).toBeLessThanOrEqual(/^cap .* true/.test(name) ? 24 : /^(cap|button)/.test(name) ? 11 : 15);
 });
 
@@ -103,7 +106,7 @@ test('the band is whole at both ends, whatever the width', () => {
   }
 });
 
-const GAMES = [MAKA, 'burro', 'sueca', 'ludo', 'bowling', 'chess', 'checkers', 'connect4', 'truths'] as const;
+const GAMES = [MAKA, 'burro', 'sueca', 'ludo', 'life', 'bowling', 'chess', 'checkers', 'connect4', 'truths'] as const;
 
 test('the pieces of a game are few, in the middle, and inside what holds them', () => {
   for (const [w, h] of [[150, 60], [170, 110], [366, 130], [72, 72]]) {

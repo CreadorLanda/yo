@@ -6,6 +6,7 @@ import { bodyCaption, type MediaJob } from '@/data/outbox-media';
 import { forgetOutboxFile, keepForOutbox } from '@/data/outbox-files';
 import { getGroup } from '@/data/api/groups';
 import { deliverToBots } from '@/data/bot-delivery';
+import { scheduleOfBody } from '@/data/event-time';
 import { exportWear } from '@/data/lens/bake';
 import { addLinkCard, withReadyCard } from '@/data/link-card';
 import { textOfBody } from '@/data/link-preview';
@@ -293,6 +294,8 @@ async function attemptSend(next: PendingSend): Promise<OutboxEvent> {
         dto = await apiSendMessage(next.chatId, payload, next.messageType || 'text', replyTo, undefined, {
           clientMsgId: next.id,
           ...(next.mediaIds?.length ? { mediaIds: next.mediaIds } : {}),
+          // The server reads none of an event (#336), only when it is.
+          ...(next.messageType === 'event' ? { event: scheduleOfBody(next.text) } : {}),
         });
       }
       if (discarded.delete(next.id)) {

@@ -25,7 +25,9 @@ import { webPlayOf } from '@/data/web-games/model';
 import * as Sharing from 'expo-sharing';
 
 import { LocationMap } from '@/components/chat/location-map';
+import { EventCard } from '@/components/chat/event-card';
 import { CachedImage } from '@/components/ui/cached-image';
+import { readEvent } from '@/data/event-time';
 import { useLiveShares } from '@/data/live-location';
 import { isValidPosition, liveState, mapsUrl, minutesAgo, minutesLeft } from '@/data/location-share';
 import { ensureLocal, mediaIdFromURL, useCacheState } from '@/data/media-cache';
@@ -232,6 +234,9 @@ export function AttachmentBubble({
   }
 
   if (attachment.kind === 'event') {
+    const event = readEvent(attachment);
+    if (event) return <EventCard event={event} chatId={chatId} messageId={messageId} ink={ink} onLongPress={onLongPress} />;
+    // From before events had times of their own.
     return (
       <View style={styles.card}>
         <View style={styles.eventRow}>
