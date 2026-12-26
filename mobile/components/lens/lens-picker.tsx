@@ -11,6 +11,6 @@ export function LensPicker({ uri, kind = 'image', wear, onChange, ground, doors 
   const [sliding, setSliding] = useState(false);
   const made = useMade(wear);
   const still = useFirstPicture(uri, kind);
-  if (sliding && made) return <LensSliders ground={ground} made={made} wear={wear} onChange={onChange} onClose={() => setSliding(false)} />;
+  if (sliding && made) return <LensSliders ground={ground} doors={doors} made={made} wear={wear} onChange={onChange} onClose={() => setSliding(false)} />;
   return <LensStrip ground={ground} doors={doors} still={still} wear={wear} onChange={onChange} onControls={() => setSliding(true)} />;
 }

@@ -12,7 +12,11 @@ export type How = { controls: readonly number[]; seed: number };
 
 let tools: Promise<CanvasTools> | null = null;
 const kitNow = (): Promise<CanvasTools> => {
-  tools ??= canvasKit().then((ck) => canvasTools(ck));
+  tools ??= canvasKit().then((ck) => {
+    // One card for all the stills of the page. Without one, the processor draws them.
+    const handle = typeof OffscreenCanvas === 'undefined' ? 0 : ck.GetWebGLContext(new OffscreenCanvas(1, 1));
+    return canvasTools(ck, handle ? ck.MakeWebGLContext(handle) : null);
+  });
   tools.catch(() => (tools = null));
   return tools;
 };
@@ -96,13 +100,18 @@ async function draw(frame: Image, made: Made | null, how: How, size: Size): Prom
   return out!;
 }
 
-/** As a file that the browser holds until the page goes. */
+/** As a file that the browser holds until the page goes. This Skia opens a JPEG and does not write one, which a browser does. */
 async function written(image: Image, quality: number): Promise<string> {
   const [ck, kit] = await Promise.all([canvasKit(), kitNow()]);
-  const bytes = image.encodeToBytes(ck.ImageFormat.JPEG, quality);
+  const [width, height] = [image.width(), image.height()];
+  const points = image.readPixels(0, 0, { width, height, colorType: ck.ColorType.RGBA_8888, alphaType: ck.AlphaType.Unpremul, colorSpace: ck.ColorSpace.SRGB });
   kit.drop(image);
-  if (!bytes) throw new Error('the picture was not written');
-  return URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'image/jpeg' }));
+  if (!points) throw new Error('the picture was not written');
+  const canvas = Object.assign(document.createElement('canvas'), { width, height });
+  canvas.getContext('2d', { colorSpace: 'srgb' })!.putImageData(new ImageData(new Uint8ClampedArray(points as Uint8Array<ArrayBuffer>), width, height), 0, 0);
+  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', quality / 100));
+  if (!blob) throw new Error('the picture was not written');
+  return URL.createObjectURL(blob);
 }
 
 export async function drawn(photo: OpenPhoto, made: Made | null, how: How, size: Size): Promise<string> {

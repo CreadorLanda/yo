@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { router, type Href } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
@@ -16,7 +17,7 @@ import { getLocale, t } from '@/i18n';
  * What can be changed of the filter that is on, in the place of the row it was
  * chosen from: the picture above it is what the eye is on, and nothing covers it.
  */
-export function LensSliders({ made, wear, onChange, onClose, ground = 'stage' }: { made: Made; wear: Wear; onChange: (wear: Wear) => void; onClose: () => void; ground?: 'stage' | 'page' }) {
+export function LensSliders({ made, wear, onChange, onClose, ground = 'stage', doors = true }: { made: Made; wear: Wear; onChange: (wear: Wear) => void; onClose: () => void; ground?: 'stage' | 'page'; /** Whether one that was made here can be changed from here. */ doors?: boolean }) {
   const { colors } = useTheme();
   const { height } = useWindowDimensions();
   const lang = getLocale();
@@ -40,6 +41,11 @@ export function LensSliders({ made, wear, onChange, onClose, ground = 'stage' }:
         >
           <Text style={[Typography.label, { color: soft }]}>{t('lens.reset')}</Text>
         </Pressable>
+        {doors && made.look.mine ? (
+          <Pressable onPress={() => router.push(`/filter/${made.look.id}` as Href)} hitSlop={8} style={styles.close} accessibilityRole="button" accessibilityLabel={t('lens.edit')}>
+            <Ionicons name="create-outline" size={21} color={ink} />
+          </Pressable>
+        ) : null}
         <Pressable onPress={onClose} hitSlop={8} style={styles.close} accessibilityRole="button" accessibilityLabel={t('common.done')}>
           <Ionicons name="checkmark" size={22} color={ink} />
         </Pressable>

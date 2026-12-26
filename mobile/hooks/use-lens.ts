@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { holdOpen } from '@/data/creations/updates';
 import { engineFell } from '@/data/lens/engine';
 import { BARE, isBare, placed, type Wear } from '@/data/lens/look';
 import { tryOn } from '@/data/lens/trying';
@@ -132,6 +133,9 @@ export function useMade(wear: Wear): Made | null {
       on = false;
     };
   }, [id]);
+  // A new version waits while this one is on somebody's face.
+  const theirs = made?.id === id && !!made.made.look.by;
+  useEffect(() => (theirs ? holdOpen(id) : undefined), [theirs, id]);
   if (isBare(wear)) return null;
   return made?.id === id ? made.made : madeNow(id);
 }
