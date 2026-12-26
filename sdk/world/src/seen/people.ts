@@ -306,8 +306,29 @@ const LESS = [
   [7.5, 19],
   [8, 22],
 ];
-/** What a body may have at the most, near and far, so that a change of clothes finds room. */
-const ROOM = { points: 7200, corners: 40500, farPoints: 2400, farCorners: 13500, midPoints: 1900, midCorners: 9600, smallPoints: 1200, smallCorners: 6000 };
+/** What a body may have at the most, near and far, so that a change of clothes finds room: whoever has on the most that there is, all at once. */
+export const ROOM = { points: 8900, corners: 50000, farPoints: 3000, farCorners: 15700, midPoints: 1900, midCorners: 9600, smallPoints: 1200, smallCorners: 6000 };
+
+/**
+ * The body, or as much of it as there is room for. Looks come from other phones, and one that is too much for this one
+ * would stop the world for everybody in it.
+ */
+function within(g: BufferGeometry, points: number, corners: number, cell: number): BufferGeometry {
+  let it = g;
+  // Larger cells each time, and less and less of its skin that has to be left: in the end, anything fits.
+  for (let k = 0; it.getAttribute('position').count > points || it.getIndex()!.count > corners; k++) it = fewer(g, cell * 1.4 ** k, Math.max(0, 0.62 - 0.06 * k));
+  return it;
+}
+/** Somebody in the four sizes that a world draws them in: near, far, further and smallest. */
+export function bodiesOf(look: PersonLook): [BufferGeometry, BufferGeometry, BufferGeometry, BufferGeometry] {
+  const [near, far] = [makeBody(look, 1), makeBody(look, 0)];
+  return [
+    within(near, ROOM.points, ROOM.corners, 0.012),
+    within(far, ROOM.farPoints, ROOM.farCorners, 0.02),
+    within(fewer(far, 0.034), ROOM.midPoints, ROOM.midCorners, 0.05),
+    within(fewer(far, 0.1, 0.5), ROOM.smallPoints, ROOM.smallCorners, 0.14),
+  ];
+}
 
 type Eyes = readonly [wide: number, high: number, lash: number, brow: number, freckles: number, mole: number, gap: number, light: number, blush: number];
 /** The eight faces: how large the eyes, the lashes, the brows, freckles, a mark, a gap in the teeth, how light the eyes, the cheeks. */
@@ -458,16 +479,8 @@ export class Crowd implements People {
   /** What they look like, from near and from far: two shapes, in the room that is theirs. */
   wear(it: Person) {
     const { mesh } = this;
-    if (this.only !== null) return this.wearOne(it, makeBody(it.look, this.only));
-    const far = makeBody(it.look, 0);
-    let near = makeBody(it.look, 1);
-    // Whoever has on everything that there is does with a little less of it.
-    if (near.getAttribute('position').count > ROOM.points || near.getIndex()!.count > ROOM.corners) near = far;
-    // Two more out of that one, for further away and for the shadows. What does not fit is done with larger cells.
-    let mid = fewer(far, 0.034);
-    if (mid.getAttribute('position').count > ROOM.midPoints || mid.getIndex()!.count > ROOM.midCorners) mid = fewer(far, 0.06, 0.5);
-    let small = fewer(far, 0.1, 0.5);
-    if (small.getAttribute('position').count > ROOM.smallPoints || small.getIndex()!.count > ROOM.smallCorners) small = fewer(far, 0.16, 0.4);
+    if (this.only !== null) return this.wearOne(it, within(makeBody(it.look, this.only), ROOM.points, ROOM.corners, 0.012));
+    const [near, far, mid, small] = bodiesOf(it.look);
     const { ids } = it;
     if (ids[0] < 0) {
       const had = this.places[it.row];

@@ -226,7 +226,12 @@ async function open() {
   done.onclick = () => {
     if (ending) return;
     ending = true;
-    zwo.storage.set('face', mirror.face(look, 128));
+    // Who they are is kept also when the picture of it cannot be made.
+    try {
+      zwo.storage.set('face', mirror.face(look, 128));
+    } catch (e) {
+      console.error(e);
+    }
     zwo.storage.set('look', writeLook(look));
     mirror.cheer();
     zwo.haptic('win');
