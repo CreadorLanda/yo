@@ -8,6 +8,7 @@ import { TableButton } from '@/components/play/bits';
 import { useTable } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
+import { ApiError } from '@/data/api/client';
 import { publishVersion, withdrawVersion } from '@/data/api/creators';
 import { sinceOf } from '@/data/creations/say';
 import { canPublish, canWithdraw, wayOf } from '@/data/creations/steps';
@@ -16,6 +17,9 @@ import { appAlert } from '@/data/dialog-store';
 import { showToast } from '@/data/toast-store';
 import { getLocale, t } from '@/i18n';
 
+/** A version from before the team said no, that nobody of the team saw, and one whose files are gone. */
+const WRONG: Record<string, string> = { wrong_state: 'developer.publish_not_seen', files_gone: 'developer.publish_no_files' };
+
 /** Publishing and taking back, wherever the version is seen. */
 export function useVersionActs(v: MyVersion, name: string, onChanged: () => Promise<void>) {
   const [busy, setBusy] = useState(false);
@@ -23,7 +27,7 @@ export function useVersionActs(v: MyVersion, name: string, onChanged: () => Prom
     setBusy(true);
     void does()
       .then(onChanged)
-      .then(() => showToast(said, 'success'), () => showToast(t('gallery.failed'), 'error'))
+      .then(() => showToast(said, 'success'), (e: unknown) => showToast(t(WRONG[e instanceof ApiError ? e.code : ''] ?? 'gallery.failed'), 'error', 5000))
       .finally(() => setBusy(false));
   };
   const ask = (title: string, body: string, yes: string, go: () => void, destructive?: boolean) =>

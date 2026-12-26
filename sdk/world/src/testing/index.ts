@@ -4,6 +4,8 @@ import { NOBODY, type Face } from '../face.ts';
 import * as format from '../format.ts';
 import type { Game } from '../game.ts';
 import * as looks from '../look.ts';
+import { PIECES } from '../pieces/index.ts';
+import * as clay from '../pieces/tools.ts';
 import type { V3 } from '../piece.ts';
 import type { Move } from '../seen.ts';
 import { ready } from '../ready.ts';
@@ -223,13 +225,16 @@ export class Lab {
 
   /** Runs something in the time of the test: clocks and timers are its own meanwhile. */
   async within<T>(does: () => Promise<T> | T): Promise<T> {
-    if (this.inside++) {
-      try {
-        return await does();
-      } finally {
-        this.inside--;
-      }
+    if (!this.inside++) this.enters();
+    try {
+      return await does();
+    } finally {
+      // Of many who wait at once, the last one puts the clocks back.
+      if (!--this.inside) this.exits();
     }
+  }
+  private exits = () => {};
+  private enters() {
     const g = globalThis as unknown as Record<string, unknown>;
     const was = { setTimeout: g.setTimeout, clearTimeout: g.clearTimeout, setInterval: g.setInterval, clearInterval: g.clearInterval, requestAnimationFrame: g.requestAnimationFrame };
     const later = (run: Timer['run'], ms = 0, every: number | undefined, given: unknown[]) => {
@@ -246,14 +251,11 @@ export class Lab {
       clearInterval: clear,
       requestAnimationFrame: (run: (now: number) => void) => later(() => run(this.now), 0.001, undefined, []),
     });
-    try {
-      return await does();
-    } finally {
-      this.inside--;
+    this.exits = () => {
       performance.now = real.now;
       Date.now = real.date;
       Object.assign(g, was);
-    }
+    };
   }
 
   /** Lets this many seconds go by. */
@@ -271,7 +273,21 @@ export class Lab {
         await this.frame();
       }
     });
-  async frame() {
+  private next: Promise<void> | null = null;
+  /** One picture. Whoever waits at the same time waits for the same one, so that many can be played at once. */
+  frame(): Promise<void> {
+    this.next ??= (async () => {
+      try {
+        // First everybody who waited for the last one does what they were going to do.
+        if (this.inside > 1) await breath();
+        await this.step();
+      } finally {
+        this.next = null;
+      }
+    })();
+    return this.next;
+  }
+  private async step() {
     this.now += FRAME * 1000;
     for (;;) {
       const [id, it] = [...this.timers].filter(([, t]) => t.at <= this.now).sort(([, a], [, b]) => a.at - b.at)[0] ?? [];
@@ -407,7 +423,7 @@ function zwoOf(lab: Lab, phone: Phone): Zwo {
 }
 
 /** Everything that `@zwosocial/world` gives a script, on one phone of the test. */
-const kitOf = (lab: Lab, phone: Phone) => ({ ...format, ...looks, open: lab.open(phone) });
+const kitOf = (lab: Lab, phone: Phone) => ({ ...format, ...looks, PIECES, clay, open: lab.open(phone) });
 
 /** The phones of a test, and their time. */
 export type Test = {

@@ -1,4 +1,4 @@
-import { BatchedMesh, Box3, BufferAttribute, Color, Group, Matrix4, Sphere, Vector3, Vector4, type BufferGeometry, type PerspectiveCamera } from 'three';
+import { BatchedMesh, Box3, BufferAttribute, Color, Group, Matrix3, Matrix4, Sphere, Vector3, Vector4, type BufferGeometry, type PerspectiveCamera } from 'three';
 import type { Chosen, Made, Piece, Surface } from '../piece.ts';
 import type { Detail, Lamp, Placed, Things } from '../seen.ts';
 import { fewer } from './fewer.ts';
@@ -6,9 +6,9 @@ import { STILL, type WorldLight } from './light.ts';
 import { own } from './surface.ts';
 
 /** The three ways that something is drawn. Metal and lamps go with the walls: how they shine is in their points. */
-type Way = 'body' | 'leaf' | 'glass';
-const WAYS: readonly Way[] = ['body', 'leaf', 'glass'];
-const wayOf = (s: Surface): Way => (s === 'leaf' || s === 'glass' ? s : 'body');
+type Way = 'body' | 'leaf' | 'glass' | 'falls';
+const WAYS: readonly Way[] = ['body', 'leaf', 'glass', 'falls'];
+const wayOf = (s: Surface): Way => (s === 'leaf' || s === 'glass' || s === 'falls' ? s : 'body');
 
 /**
  * From how many times its own size away something is drawn with fewer triangles, by detail: first the shape that was made
@@ -34,14 +34,15 @@ class Pool {
   private corners = 0;
   constructor(light: WorldLight, way: Way | 'ghost', still: boolean) {
     const m = (this.mesh = new BatchedMesh(64, 4096, 12288, light.surface(way)));
-    m.sortObjects = way === 'glass' || way === 'ghost';
+    const seenThrough = way === 'glass' || way === 'ghost' || way === 'falls';
+    m.sortObjects = seenThrough;
     m.frustumCulled = false;
-    if (way !== 'glass' && way !== 'ghost') {
+    if (!seenThrough) {
       m.castShadow = true;
       m.customDepthMaterial = light.shade(way);
     }
     m.layers.set(still ? STILL : 2);
-    m.renderOrder = way === 'glass' ? 30 : way === 'ghost' ? 29 : way === 'leaf' ? -1 : -2;
+    m.renderOrder = way === 'falls' ? 28 : way === 'glass' ? 30 : way === 'ghost' ? 29 : way === 'leaf' ? -1 : -2;
     m.visible = false;
   }
   shape(g: BufferGeometry): number {
@@ -210,6 +211,7 @@ export class WorldThings implements Things {
     const had = form.shapes[level];
     if (had) return had;
     const far = form.shapes[1]!;
+    if (form.way === 'falls') return far;
     // What has few already stays as it is. And what is small, a star or a key, is all outline: it keeps more of it.
     const light = far.getIndex()!.count < 240 * 3;
     return (form.shapes[level] = light && level === 2 ? far : fewer(far, model.r * CELLS[level - 2] * (model.r < 1.2 ? (level === 2 ? 0.55 : 0.78) : 1)));
@@ -232,7 +234,7 @@ export class WorldThings implements Things {
     const ghost = it.there < 1;
     for (const form of it.model.forms) {
       const { way, turns } = form;
-      const pool = this.pool(ghost && way !== 'glass' ? 'ghost' : way, !it.moves && !turns);
+      const pool = this.pool(ghost && way !== 'glass' && way !== 'falls' ? 'ghost' : way, !it.moves && !turns);
       const g = this.shape(form, it.model, it.level);
       if (ghost) whole(g, 'leaf');
       const id = pool.put(pool.shape(g));
@@ -294,6 +296,53 @@ export class WorldThings implements Things {
     }
     this.turn++;
   }
+  /**
+   * The first thing on a line, by the triangles that are drawn when it is far away. It is looked for only among those whose
+   * round the line goes through, the nearest first.
+   */
+  pick(from: Vector3, way: Vector3, which?: (it: Placed) => boolean): { it: Placed; at: Vector3; way: Vector3; far: number } | null {
+    const near: { it: Thing; from: number }[] = [];
+    for (const it of this.all) {
+      if (it.hidden || (which && !which(it))) continue;
+      const along = V.subVectors(it.middle, from).dot(way);
+      const off = V.lengthSq() - along * along;
+      if (off > it.r * it.r) continue;
+      const half = Math.sqrt(it.r * it.r - off);
+      if (along + half > 0) near.push({ it, from: along - half });
+    }
+    near.sort((a, b) => a.from - b.from);
+    let best: { it: Placed; at: Vector3; way: Vector3; far: number } | null = null;
+    for (const { it, from: begins } of near) {
+      if (best && begins > best.far) break;
+      // In the measures of the piece, where the line is as long as it was: what is found is as far away here as there.
+      M.copy(it.at).invert();
+      const o = from.clone().applyMatrix4(M);
+      const d = from.clone().add(way).applyMatrix4(M).sub(o);
+      for (const form of it.model.forms) {
+        const got = through(this.shape(form, it.model, 1), o, d, best?.far ?? Infinity);
+        if (!got) continue;
+        const normal = got.normal.applyMatrix3(new Matrix3().getNormalMatrix(it.at)).normalize();
+        if (normal.dot(way) > 0) normal.negate();
+        best = { it, at: from.clone().addScaledVector(way, got.far), way: normal, far: got.far };
+      }
+    }
+    return best;
+  }
+  /** What is drawn of a thing, for a line around it. */
+  forms(it: Placed): { leaf: boolean; shape: BufferGeometry }[] {
+    const t = it as Thing;
+    return t.model.forms.map((form) => ({ leaf: form.way === 'leaf', shape: this.shape(form, t.model, t.level) }));
+  }
+  /** Where it is. */
+  where(it: Placed): Matrix4 {
+    return (it as Thing).at;
+  }
+  /** Its middle and how far it goes from there. */
+  round(it: Placed): { middle: Vector3; r: number } {
+    const { middle, r } = it as Thing;
+    return { middle, r };
+  }
+
   detail(is: Detail) {
     this.how = is;
   }
@@ -313,12 +362,40 @@ export class WorldThings implements Things {
   }
 }
 
+/** The nearest triangle that a line goes through, from either side. */
+function through(g: BufferGeometry, o: Vector3, d: Vector3, most: number): { far: number; normal: Vector3 } | null {
+  const [p, index] = [g.getAttribute('position').array, g.getIndex()!.array];
+  let far = most;
+  let found = -1;
+  for (let k = 0; k < index.length; k += 3) {
+    const [a, b, c] = [index[k] * 3, index[k + 1] * 3, index[k + 2] * 3];
+    const [ax, ay, az] = [p[a], p[a + 1], p[a + 2]];
+    const [ux, uy, uz] = [p[b] - ax, p[b + 1] - ay, p[b + 2] - az];
+    const [vx, vy, vz] = [p[c] - ax, p[c + 1] - ay, p[c + 2] - az];
+    const [hx, hy, hz] = [d.y * vz - d.z * vy, d.z * vx - d.x * vz, d.x * vy - d.y * vx];
+    const det = ux * hx + uy * hy + uz * hz;
+    if (Math.abs(det) < 1e-12) continue;
+    const [sx, sy, sz] = [o.x - ax, o.y - ay, o.z - az];
+    const u = (sx * hx + sy * hy + sz * hz) / det;
+    if (u < 0 || u > 1) continue;
+    const [qx, qy, qz] = [sy * uz - sz * uy, sz * ux - sx * uz, sx * uy - sy * ux];
+    const v = (d.x * qx + d.y * qy + d.z * qz) / det;
+    if (v < 0 || u + v > 1) continue;
+    const t = (vx * qx + vy * qy + vz * qz) / det;
+    if (t > 0 && t < far) [far, found] = [t, k];
+  }
+  if (found < 0) return null;
+  const at = (n: number) => new Vector3(p[index[found + n] * 3], p[index[found + n] * 3 + 1], p[index[found + n] * 3 + 2]);
+  const a = at(0);
+  return { far, normal: at(1).sub(a).cross(at(2).sub(a)) };
+}
+
 /** A shape as every call wants it: with an index, and with colours and what goes with them in four bytes each. */
 function whole(g: BufferGeometry, surface: Surface): BufferGeometry {
   const n = g.getAttribute('position').count;
   if (!g.getIndex()) g.setIndex(new BufferAttribute(Uint32Array.from({ length: n }, (_, i) => i), 1));
   if (!g.getAttribute('normal')) g.computeVertexNormals();
-  if (surface === 'leaf' && !g.getAttribute('cut')) g.setAttribute('cut', new BufferAttribute(new Uint8Array(n * 4), 4, true));
+  if ((surface === 'leaf' || surface === 'falls') && !g.getAttribute('cut')) g.setAttribute('cut', new BufferAttribute(new Uint8Array(n * 4), 4, true));
   if (g.getAttribute('more')) return g;
   const byte = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 255);
   const [normal, color, tint, sway] = ['normal', 'color', 'tint', 'sway'].map((k) => g.getAttribute(k));

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { readInvitation, readTest, readTrials, SEES } from '@/data/creations/testing-model';
+import { buildTested, readInvitation, readTest, readTrials, SEES } from '@/data/creations/testing-model';
 
 const API = 'https://zwo.example';
 const creation = { id: 'ao.exemplo.corrida', kind: 'game', name: 'Corrida', about: { pt: 'a', en: 'a' }, age_rating: '9+', release: '1.2.0', creator: { handle: 'exemplo', name: 'Exemplo' } };
@@ -27,4 +27,14 @@ test('an invitation says what will be seen, and never less than there is', () =>
   expect(sees([])).toEqual(SEES);
   expect(sees(undefined)).toEqual(SEES);
   expect(readInvitation({ sees: ['name'] }, API)).toBeNull();
+});
+
+test('a comment is about the version that was tested, and not about the one of the gallery that is on the phone', () => {
+  const trial = readTest({ ...creation, build: 'tested-2', state: 'in' }, API)!;
+  expect(buildTested(trial, { channel: 'public', build: 'gallery-1' })).toBe('tested-2');
+  expect(buildTested(trial, undefined)).toBe('tested-2');
+  // An older one is still open here, and it is that one they saw.
+  expect(buildTested(trial, { channel: 'beta', build: 'tested-1' })).toBe('tested-1');
+  // One that lies over it to be reviewed is not what they test.
+  expect(buildTested(trial, { channel: 'beta', build: 'x', over: true })).toBe('tested-2');
 });

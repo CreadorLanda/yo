@@ -120,6 +120,13 @@ export abstract class Phone {
     });
   }
 
+  /** A world that it may be in was changed by whoever makes it. Only a game has worlds. */
+  world(_file: string, _text: string): void {}
+  /** Another package, where only the worlds are others: what is open goes on, and the next page is of this one. */
+  renew(round: Round): void {
+    this.round = round;
+  }
+
   get screen(): Screen {
     const { device, turned } = this.set.get();
     return screenOf(device, turned);

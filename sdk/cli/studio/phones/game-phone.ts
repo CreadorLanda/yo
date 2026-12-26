@@ -17,6 +17,8 @@ import { asksFor, capsOf, seatsOf, type What } from '../game.ts';
 import { hands, host, slowDown, touch } from '../host.ts';
 import { hear, type Said } from '../said.ts';
 import { store } from '../store.ts';
+import { ui } from '../ui.ts';
+import { worldsNow } from '../worlds.ts';
 import { submit, top } from './boards.ts';
 import { faceOf, playerId } from './people.ts';
 import { addressOf, Phone, type Got, type Set, type Start } from './phone.ts';
@@ -188,7 +190,11 @@ export class GamePhone extends Phone {
   heardFrom(frame: Frame, data: unknown): void {
     if (typeof data !== 'object' || data === null) return;
     const m = data as { studio?: string; type?: string; x?: number; y?: number; two?: boolean };
-    if (m.studio === 'here') return this.tellWithin(frame);
+    if (m.studio === 'here') {
+      this.tellWithin(frame);
+      for (const [file, text] of worldsNow()) frame.el.contentWindow?.postMessage({ studio: 'world', file, text }, '*');
+      return;
+    }
     if (m.studio === 'finger') return this.finger(frame, m as { type: 'start' | 'move' | 'end'; x: number; y: number; two: boolean });
     if (m.studio) return void dispatchEvent(new CustomEvent('zwo:key', { detail: data }));
     if (frame.port || readHeard(data)?.type !== 'here') return;
@@ -243,6 +249,9 @@ export class GamePhone extends Phone {
   }
   private tellWithin(frame: Frame): void {
     frame.el.contentWindow?.postMessage({ studio: 'set', hands: hands.get().here ? 'give' : 'make', loud: this.loud }, '*');
+  }
+  override world(file: string, text: string): void {
+    for (const f of [this.shown, this.next]) f?.el.contentWindow?.postMessage({ studio: 'world', file, text }, '*');
   }
   private loud = true;
   override sounds(yes: boolean): void {
@@ -428,7 +437,7 @@ export class GamePhone extends Phone {
   /** Nobody is playing: a call, or a sheet of the app over the game. */
   private get stopped(): boolean {
     const { call, asked } = this.now.get();
-    return !!call || !!asked;
+    return !ui.get().table || !!call || !!asked;
   }
   private wasStopped = false;
   private pause(frame: Frame, yes: boolean): void {

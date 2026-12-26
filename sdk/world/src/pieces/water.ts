@@ -1,4 +1,4 @@
-import { KIT, PI, TAU, atan2, ball, block, cos, crown, curve, greens, hoop, hypot, lathe, lch, lerp, piece, pow, rock, sheet, sin, slab, smooth, tone, tube, vase, type Paint, type Piece, type V3 } from './tools.ts';
+import { KIT, PI, TAU, atan2, ball, block, bow, cos, crown, curve, falling, greens, hoop, hypot, lathe, lch, lerp, max, min, mist, number, piece, pow, rock, round, sheet, sin, slab, smooth, tone, tube, vase, yes, type Paint, type Piece, type V3 } from './tools.ts';
 import { layers } from './land.ts';
 
 const WATER: Paint = { color: lch(0.74, 0.085, 204), shine: 0.62, open: 1 };
@@ -41,6 +41,39 @@ export const WATERS: Piece[] = [
     for (let k = 0; k < 14; k++) { const a = (k / 14) * TAU; c.box([0.98, 0.68, 0.32], [sin(a) * 1.98, 0.34, cos(a) * 1.98], { turn: (a * 180) / PI, round: 0.08 }); }
     c.post(0.5, 1.6);
     c.spots.foam = { at: [0, 0.6, 1.25] };
+  }),
+  piece('water', 'falls', ['Quedas', 'Falls'], 'quedas cascata catarata kalandula rio falésia alta larga falls cataract cliff river wide', [16.7, 21, 10.35], { stands: false, options: { wide: number(['Largura', 'Width'], 4, 80, 16, 1), high: number(['Altura', 'Height'], 3, 60, 20, 1), bend: number(['Curva', 'Bend'], 0, 160, 0, 5), river: number(['Rio em cima', 'River above'], 0, 60, 6, 1), mist: yes(['Névoa', 'Mist'], true) } }, (c, w) => {
+    // It hangs from its lip, in the middle of it, and falls towards +z. With a bend its two sides come forward, as arms do.
+    const [wide, high, bend, river] = [w.wide as number, w.high as number, ((w.bend as number) * PI) / 180, w.river as number];
+    const r = bend > 0.05 ? wide / bend : 0;
+    const at = (s: number, out: number): [number, number] => (r ? [sin(s / r) * (r - out), r - cos(s / r) * (r - out)] : [s, out]);
+    const top = river / (river + high * 1.12);
+    for (const [k, color] of [lch(0.72, 0.07, 212), lch(0.86, 0.045, 208)].entries())
+      c.add(
+        falling((u, v) => {
+          const s = (u - 0.5) * wide * (1 - k * 0.04);
+          // Tongues of it come over sooner than others.
+          const own = 0.5 * sin(u * wide * 0.41 + k * 2) + 0.3 * sin(u * wide * 1.13 + k);
+          const f = max(0, (v - top) / (1 - top));
+          const out = v < top ? (v / max(top, 0.01) - 1) * river + own * 0.3 : own * 0.3 + (1.5 + 0.5 * own + k * 0.5) * pow(f, 0.42);
+          const [x, z] = at(s, out);
+          return [x, 0.06 * k + (v < top ? 0 : -high * pow(f, 1.55)), z];
+        }, c.n(max(6, round(wide / 1.6)), max(4, round(wide / 5))), c.n(18, 9), wide),
+        { color, open: high / 255 },
+        'falls',
+      );
+    if (w.mist) {
+      const many = c.n(round(5 + wide / 5), round(3 + wide / 10));
+      for (let k = 0; k < many; k++) {
+        const [x, z] = at(((k + 0.5) / many - 0.5) * wide * 0.96, 2.6 + 1.6 * sin(k * 2.4));
+        c.add(mist([x, -high + 1 + (k % 3) * 0.6, z], min(16, 5 + high * 0.18) * c.between(0.8, 1.2)), { color: KIT.snow, open: 1 }, 'falls');
+      }
+    }
+    c.spots.foam = { at: [at(0, 2.4)[0], -high, at(0, 2.4)[1]] };
+  }),
+  piece('water', 'rainbow', ['Arco-íris', 'Rainbow'], 'arco-íris cores luz céu chuva rainbow colours light sky rain', [22, 11, 0.1], { options: { wide: number(['Largura', 'Width'], 4, 80, 20, 1) } }, (c, w) => {
+    const r = (w.wide as number) / 2;
+    c.add(bow(r, max(0.6, r * 0.2), c.n(48, 24)), { color: KIT.snow, open: 1 }, 'falls');
   }),
   piece('water', 'well', ['Poço', 'Well'], 'poço água balde aldeia well water bucket village', [2.5, 2.75, 2.2], { color: 'clay' }, (c) => {
     const m = c.n(12, 8);

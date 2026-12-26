@@ -217,6 +217,9 @@ export function openOffList(signed: { list: string; signature: string; key: stri
 /** The list to go by. An older one, or the same number with other things in it, is not taken. */
 export const laterOffList = (was: OffList | null, now: OffList | null): OffList | null => (now && (!was || now.seq > was.seq) ? now : was);
 
+/** The reason of a test that its creator took back. The team writes every other one, in words. */
+export const TAKEN_BACK = 'withdrawn';
+
 /** Why this version is off, or null while it is not. */
 export function offReason(list: OffList | null, id: string, build: string): string | null {
   return list?.items.find((it) => it.id === id && (it.build === '*' || it.build.toLowerCase() === build.toLowerCase()))?.reason ?? null;

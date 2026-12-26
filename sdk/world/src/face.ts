@@ -53,6 +53,8 @@ export interface Face {
   sky(sky: Sky & { look: SkyLook }): void;
   /** A small picture of the face of somebody who looks like that. */
   portrait(look: string): Promise<string>;
+  /** While a world is being made, its ground is another one: `shaped` where it is, or a new one. */
+  land(shaped: boolean): void;
 }
 
 const quiet: Playing = { stop() {}, loud() {} };
@@ -90,4 +92,5 @@ export const NOBODY: Face = {
   podium: nothing,
   sky: nothing,
   portrait: async () => '',
+  land: nothing,
 };

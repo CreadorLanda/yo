@@ -11,6 +11,7 @@ import { stage } from '../stages/index.ts';
 import { GamePhone, table, together } from './game-phone.ts';
 import type { Phone, Set, Start } from './phone.ts';
 import { THEMES } from './themes.ts';
+import { onlyWorlds, tellRound } from '../worlds.ts';
 
 export const phones = store<{ list: readonly Phone[] }>({ list: [] });
 
@@ -186,8 +187,13 @@ export function begin(none = false): void {
   host.hear(() => {
     const next = host.get().round;
     if (next === round) return;
+    const goesOn = onlyWorlds(round, next);
     round = next;
-    for (const p of phones.get().list) p.run(next);
+    for (const p of phones.get().list) {
+      if (goesOn) p.renew(next!);
+      else p.run(next);
+    }
+    if (goesOn) void tellRound(next!);
   });
   ui.hear(balance);
   phones.hear(balance);

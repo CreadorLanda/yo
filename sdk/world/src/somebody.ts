@@ -129,6 +129,18 @@ export class Somebody implements Person {
     this.game.stand(this);
     this.walker!.push({ x: by[0], y: by[1], z: by[2] });
   }
+  carry(at: Where, seconds = 1.2, high = 1.5) {
+    const to = this.game.above(this.game.where(at));
+    if (!this.game.does(this, 'carry', to, seconds, high)) return;
+    this.game.stand(this);
+    this.game.riding.out(this);
+    if (this.kept.s) this.keep({ s: undefined });
+    this.walker!.carry({ x: to[0], y: to[1], z: to[2] }, seconds, high);
+  }
+  /** A friend pulls them up from the edge that they hang from. */
+  lifted() {
+    if (this.game.does(this, 'lift')) this.walker?.lifted();
+  }
   say(words: Words) {
     this.game.say(this, this.game.words(words));
   }

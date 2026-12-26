@@ -746,6 +746,31 @@ export function skies(shape: Shape, n: ArrayLike<number>, open: (p: V3, n: V3) =
   return sum.map((x, k) => x / many[k]);
 }
 
+/**
+ * A cloth of water that comes over an edge and falls: `f` says where it is, across and down. It is drawn on `falls`, and has to
+ * know how wide it is in metres for its strands to be as wide as water is. How high it falls goes in `open`, over 255.
+ */
+export function falling(f: (u: number, v: number) => V3, across: number, along: number, wide: number): Shape {
+  const s = sheet(f, across, along);
+  const row = across + 1;
+  s.cut = Array.from({ length: s.count }, (_, k) => [(k % row) / across, floor(k / row) / along, min(255, round(wide)), 0]).flat();
+  return s;
+}
+/** A soft piece of mist that always looks at whoever looks at it. `size` in metres, up to 60. */
+export function mist(at: V3, size: number): Shape {
+  const s = new Shape([...at, ...at, ...at, ...at], [0, 1, 2, 0, 2, 3]);
+  s.n = [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0];
+  const z = min(255, round(size * 4));
+  s.cut = [0, 0, z, 1, 1, 0, z, 1, 1, 1, z, 1, 0, 1, z, 1];
+  return s;
+}
+/** The seven colours in the air, as half a ring of so many metres. */
+export function bow(r: number, thick: number, around = 40): Shape {
+  const s = sheet((u, v) => [cos((1 - u) * PI) * (r + (v - 0.5) * thick), sin((1 - u) * PI) * (r + (v - 0.5) * thick), 0], around, 1);
+  s.cut = Array.from({ length: s.count }, (_, k) => [(k % (around + 1)) / around, floor(k / (around + 1)), 0, 0.5]).flat();
+  return s;
+}
+
 export class Clay {
   private readonly heap: Heaped[] = [];
   readonly solid: Solid[] = [];
@@ -811,19 +836,19 @@ export class Clay {
   done(): Made {
     const parts: Part[] = [];
     const open = openness(
-      this.heap.filter((h) => h.paint.open === undefined && h.on !== 'glass').map((h) => h.shape),
+      this.heap.filter((h) => h.paint.open === undefined && h.on !== 'glass' && h.on !== 'falls').map((h) => h.shape),
       this.detail ? 30 : 18,
       this.stands,
     );
     const wheels = [null, ...new Set(this.heap.map((h) => h.turns).filter((t) => t !== null))];
-    for (const turns of wheels) for (const on of ['body', 'leaf', 'glass', 'metal', 'glow'] as const) {
+    for (const turns of wheels) for (const on of ['body', 'leaf', 'glass', 'metal', 'glow', 'falls'] as const) {
       const all = this.heap.filter((h) => h.on === on && h.turns === turns);
       if (!all.length) continue;
       const count = all.reduce((n, h) => n + h.shape.count, 0);
       const corners = all.reduce((n, h) => n + h.shape.i.length, 0);
       const [P, N] = [new Float32Array(count * 3), new Int8Array(count * 4)];
       const [C, M] = [new Uint8Array(count * 4), new Uint8Array(count * 4)];
-      const X = on === 'leaf' ? new Uint8Array(count * 4) : null;
+      const X = on === 'leaf' || on === 'falls' ? new Uint8Array(count * 4) : null;
       const I = count > 65535 ? new Uint32Array(corners) : new Uint16Array(corners);
       let [v, c] = [0, 0];
       for (const { shape, paint } of all) {

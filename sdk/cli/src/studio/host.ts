@@ -12,7 +12,12 @@ const FILES: Record<string, [file: string, kind: string]> = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/studio.js': ['studio.js', 'text/javascript; charset=utf-8'],
   '/studio.css': ['studio.css', 'text/css; charset=utf-8'],
+  '/world.js': ['world.js', 'text/javascript; charset=utf-8'],
+  '/world.css': ['world.css', 'text/css; charset=utf-8'],
+  '/pieces.webp': ['pieces.webp', 'image/webp'],
 };
+/** What more than one of those scripts has in common. */
+const PART = /^\/(part-[A-Z0-9]{4,16}\.js)$/;
 /** The typefaces that a theme can ask for (studio/type.mjs). */
 const TYPE = /^\/(type\/[a-z0-9-]{1,40}\.woff2)$/;
 /** A picture of a phone goes up to be written in the project, and nothing is larger than that. */
@@ -78,14 +83,16 @@ export class Host {
       return void res.on('close', () => this.ears.delete(res));
     }
     const type = TYPE.exec(at)?.[1];
-    const file = FILES[at] ?? (type && existsSync(path.join(DIST, 'studio', type)) ? [type, 'font/woff2'] : undefined);
+    const part = PART.exec(at)?.[1];
+    const isThere = (name: string | undefined): name is string => !!name && existsSync(path.join(DIST, 'studio', name));
+    const file = FILES[at] ?? (isThere(type) ? [type, 'font/woff2'] : isThere(part) ? [part, 'text/javascript; charset=utf-8'] : undefined);
     if (!file) return void res.writeHead(404).end();
     const frames = this.frames.join(' ');
     res.writeHead(200, {
       'content-type': file[1],
       'cache-control': 'no-store',
       'x-content-type-options': 'nosniff',
-      'content-security-policy': `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: ${frames}; font-src 'self'; connect-src 'self' ${frames}; frame-src ${frames}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+      'content-security-policy': `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: ${frames}; font-src 'self'; connect-src 'self' ${frames}; frame-src ${frames}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
     });
     res.end(readFileSync(path.join(DIST, 'studio', file[0])));
   }

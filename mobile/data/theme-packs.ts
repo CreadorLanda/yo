@@ -6,6 +6,7 @@
  */
 import { Colors } from '@/constants/theme';
 import {
+  withAlpha,
   DEFAULT_LAYOUT,
   LIQUID_THEME_LAYOUT_DEFAULTS,
   amoledizeChat,
@@ -345,7 +346,6 @@ export const THEME_PACKS: readonly ThemePack[] = [
       bubbleShape: 'square',
       showTails: false,
       bubbleRadius: 8,
-      wallpaperPattern: true,
     },
   }),
   pack({
@@ -473,7 +473,6 @@ export const THEME_PACKS: readonly ThemePack[] = [
       composerStyle: 'floating',
       bubbleShape: 'pill',
       showTails: false,
-      wallpaperPattern: true,
     },
   }),
   pack({
@@ -1194,7 +1193,6 @@ export const THEME_PACKS: readonly ThemePack[] = [
       bubbleRadius: 18,
       showTails: true,
       bubbleShadow: false,
-      squircleCorners: true,
       composerStyle: 'rounded',
       inputRadius: 20,
       sendButtonStyle: 'circle',
@@ -1304,7 +1302,6 @@ export const THEME_PACKS: readonly ThemePack[] = [
       showTails: false,
       bubbleShadow: true,
       bubbleShadowStrength: 0.6,
-      squircleCorners: false,
       composerStyle: 'flat',
       inputRadius: 4,
       sendButtonStyle: 'pill',
@@ -1416,7 +1413,6 @@ export const THEME_PACKS: readonly ThemePack[] = [
       bubbleRadius: 4,
       showTails: false,
       bubbleShadow: false,
-      squircleCorners: false,
       // A log, not a thread: rows run nearly the full width and sit close
       // together, and the sender's name does the work the bubble does now.
       density: 'compact',
@@ -1488,11 +1484,11 @@ export function chatFromTokens(colors: ThemeTokens, scheme: ThemeMode): ChatChro
     composerBg: colors.surfaceMuted,
     inputBg: colors.surface,
     linkMine: colors.onPrimary,
-    linkTheirs: colors.primary,
-    headerBg: scheme === 'dark' ? colors.surface : colors.primary,
-    headerFg: scheme === 'dark' ? colors.text : colors.onPrimary,
+    linkTheirs: colors.text,
+    headerBg: colors.surface,
+    headerFg: colors.text,
     sendBtnBg: colors.primary,
-    replyBarBg: colors.surfaceMuted,
+    replyBarBg: withAlpha(colors.primary, 0.12),
     replyBarAccent: colors.primary,
     selectionBg: `${colors.primary}18`,
     typingDot: colors.textMuted,

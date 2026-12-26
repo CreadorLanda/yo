@@ -26,6 +26,12 @@ export const CSS = `
 .zw-stick{position:absolute;width:124px;height:124px;margin:-62px 0 0 -62px;border-radius:50%;background:radial-gradient(circle,transparent 56%,var(--zw-veil) 57%,var(--zw-veil) 68%,transparent 70%);opacity:0;transform:scale(.8);transition:opacity .16s,transform .22s var(--in)}
 .zw-stick.on{opacity:1;transform:none}
 .zw-stick.rests{opacity:.5;transform:scale(.94)}
+.zw-stick b{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-8px 0 0 -16px;color:var(--zwo-ink);filter:drop-shadow(0 2px 4px var(--zw-dusk));animation:zw-show 1.9s cubic-bezier(.45,0,.25,1) .5s infinite both;pointer-events:none}
+.zw-stick b svg{width:100%;height:100%;fill:var(--zw-glass)}
+.zw-stick.shows{opacity:1}
+.zw-stick.shows i{animation:zw-show 1.9s cubic-bezier(.45,0,.25,1) .5s infinite both}
+@keyframes zw-show{0%,12%{transform:none}48%,72%{transform:translate(6px,-34px)}100%{transform:none}}
+.zw.calm .zw-stick b,.zw.calm .zw-stick.shows i{animation:none;transform:translate(6px,-30px)}
 .zw-stick i{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px;border-radius:50%;background:var(--zw-glass);box-shadow:0 1px 0 var(--zw-shine) inset,0 5px 14px var(--zw-dusk);will-change:transform}
 .zw-thumb{position:absolute;right:calc(max(18px,var(--zwo-right,0px) + 14px));bottom:calc(max(22px,var(--zwo-bottom,0px) + 16px));width:0;height:0}
 .zw-round{position:absolute;right:0;bottom:0;width:64px;height:64px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;transition:transform .16s var(--in),opacity .2s,background .2s;will-change:transform}

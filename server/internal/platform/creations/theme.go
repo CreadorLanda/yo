@@ -36,9 +36,12 @@ var (
 		"bubbleShadowStrength": {0, 1}, "inputRadius": {0, 32}, "listAvatarSize": {20, 96}, "wallpaperDim": {0, 80}, "reactionScale": {0.8, 1.6},
 		"metaSize": {10, 14}, "gapAfterGroup": {0, 32},
 	}
-	layoutSwitches = []string{"showTails", "amoledBlack", "glassChrome", "wallpaperPattern", "bubbleShadow", "timestampInside", "showOnlineDot",
-		"showHeaderBorder", "wallpaperBlur", "swipeReply", "selectionHighlight", "chatHeaderCompact", "fullWidthBubbles", "groupSenderBold", "enterSends",
-		"hapticsOnReact", "squircleCorners", "linkUnderline", "showTypingDots", "boldOutgoing", "dimIncoming", "largeTimestamps", "centerDatePills"}
+	layoutSwitches = []string{"showTails", "amoledBlack", "glassChrome", "bubbleShadow", "timestampInside", "showOnlineDot",
+		"showHeaderBorder", "wallpaperBlur", "swipeReply", "selectionHighlight", "fullWidthBubbles", "groupSenderBold",
+		"hapticsOnReact", "linkUnderline", "showTypingDots", "boldOutgoing", "dimIncoming", "largeTimestamps", "centerDatePills"}
+
+	// Once in the format, and never drawn. A theme that still says one of them is not wrong.
+	goneShapes = []string{"wallpaperPattern", "chatHeaderCompact", "enterSends", "squircleCorners"}
 
 	hexColor = regexp.MustCompile(`(?i)^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$`)
 	rgbColor = regexp.MustCompile(`(?i)^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*(0|1|0?\.\d+))?\s*\)$`)
@@ -335,6 +338,10 @@ func (d document) layout(n *node) {
 			if _, ok := it.value.(bool); !ok {
 				d.bad(it.line, fmt.Sprintf("%q tem de ser true ou false.", k), fmt.Sprintf("%q has to be true or false.", k), "Ou apaga-o.", "Or delete it.")
 			}
+		} else if slices.Contains(goneShapes, k) {
+			d.c.add(Hint, "theme.gone", d.path, it.line,
+				Text{fmt.Sprintf("%q não muda nada na app.", k), fmt.Sprintf("%q changes nothing in the app.", k)},
+				Text{"Apaga-o.", "Delete it."})
 		} else {
 			slices.Sort(all)
 			d.unknown(it.line, k, all)
@@ -354,7 +361,7 @@ var (
 		delete(out, "send-btn-bg")
 		for css, k := range map[string]string{"bubble-radius": "bubbleRadius", "font-scale": "fontScale", "bubble-max-width": "bubbleMaxWidth", "wallpaper-dim": "wallpaperDim",
 			"bubble-padding-h": "bubblePaddingH", "bubble-padding-v": "bubblePaddingV", "emoji-scale": "emojiScale", "letter-spacing": "letterSpacing", "show-tails": "showTails",
-			"bubble-shadow": "bubbleShadow", "wallpaper-pattern": "wallpaperPattern", "full-width": "fullWidthBubbles", "my-side": "myBubbleSide", "bubble-shape": "bubbleShape",
+			"bubble-shadow": "bubbleShadow", "full-width": "fullWidthBubbles", "my-side": "myBubbleSide", "bubble-shape": "bubbleShape",
 			"density": "density", "send-button": "sendButtonStyle", "composer": "composerStyle", "header-style": "headerStyle"} {
 			out[css] = k
 		}
@@ -392,6 +399,9 @@ func (d document) css(line int, src string) {
 		p := cssLine.FindStringSubmatch(it)
 		if p == nil {
 			bad(fmt.Sprintf("%q não é uma linha que se conheça.", clip(it)), fmt.Sprintf("%q is not a line that is known here.", clip(it)))
+			continue
+		}
+		if strings.EqualFold(p[1], "wallpaper-pattern") {
 			continue
 		}
 		name, value := cssNames[strings.ToLower(p[1])], strings.Trim(strings.TrimSpace(p[2]), `'"`)

@@ -259,3 +259,18 @@ export function wrongHandle(handle: string): 'short' | 'shape' | 'edges' | null 
 /** A handle made out of a name: no accents, and a dash where the words part. */
 export const handleFrom = (name: string): string =>
   name.toLocaleLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30).replace(/-+$/, '');
+
+/** Something that a creator said to the team, about one of theirs or about the account, and what came back. */
+export type Note = { id: string; creation?: string; name?: string; release?: string; text: string; at: number; open: boolean; answer?: string };
+const NOTE_MOST = 1000;
+
+export function readNote(raw: unknown): Note | null {
+  if (!isRaw(raw) || typeof raw.id !== 'string' || !/^[0-9a-fA-F-]{8,64}$/.test(raw.id)) return null;
+  const text = paragraphs(raw.text, NOTE_MOST);
+  if (!text) return null;
+  const answer = paragraphs(raw.answer, NOTE_MOST);
+  const about = isCreationId(raw.creation) ? { creation: raw.creation, name: oneLine(raw.name, 40) ?? raw.creation } : {};
+  const release = oneLine(raw.release, 20);
+  return { id: raw.id, ...about, ...(release ? { release } : {}), text, at: readTime(raw.created_at), open: typeof raw.closed_at !== 'string', ...(answer ? { answer } : {}) };
+}
+export const readNotes = (raw: unknown): Note[] => (isRaw(raw) && Array.isArray(raw.items) ? raw.items.slice(0, 100).flatMap((it) => readNote(it) ?? []) : []);

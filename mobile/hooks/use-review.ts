@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { getBaseUrl } from '@/data/api/client';
-import { getForReview, listQueue, listReports } from '@/data/api/staff';
+import { getForReview, listCreators, listGuests, listQueue, listReports, listTeamNotes } from '@/data/api/staff';
 import type { Cannot } from '@/data/creations/install';
-import { readQueue, readReports, readReview, type Review } from '@/data/creations/review-model';
+import { readCreators, readGuests, readQueue, readReports, readReview, readTeamNotes, type Review } from '@/data/creations/review-model';
 import { endTools, putTools } from '@/data/creations/tools';
 import { closeWork, openWork, type OpenWork } from '@/data/creations/work';
 import { useAsked } from '@/hooks/use-asked';
@@ -12,6 +12,13 @@ export const askQueue = async (state: 'review' | 'sample', before?: string) => r
 export const askReports = async (state: 'open' | 'closed', before?: string) => readReports(await listReports(state, before), getBaseUrl());
 export const useQueue = (state: 'review' | 'sample') => useAsked(`queue ${state}`, () => askQueue(state));
 export const useReports = (state: 'open' | 'closed') => useAsked(`reports ${state}`, () => askReports(state));
+
+export const askCreators = async (q: string, from = 0) => readCreators(await listCreators(q, from), from);
+export const useCreators = (q: string) => useAsked(`creators ${q}`, () => askCreators(q));
+export const askGuests = async (from = 0) => readGuests(await listGuests(from), from);
+export const useGuests = () => useAsked('guests', () => askGuests());
+export const askTeamNotes = async (state: 'open' | 'closed', before?: string) => readTeamNotes(await listTeamNotes(state, before), getBaseUrl());
+export const useTeamNotes = (state: 'open' | 'closed') => useAsked(`notes ${state}`, () => askTeamNotes(state));
 
 export const useReview = (build: string) =>
   useAsked<Review>(`review ${build}`, async () => {

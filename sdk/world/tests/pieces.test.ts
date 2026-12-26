@@ -80,6 +80,8 @@ test('a piece is as large as it says', () => {
   // These go down into the ground, and are measured from there up.
   const deep = ['rock.arch', 'waterfall', 'post.wires'];
   for (const p of all) {
+    // Of a gust there are only the places of its mist, and it is as large as where it blows.
+    if (p.id === 'gust') continue;
     const { lo, hi } = bounds(p.make(plain(p), 1));
     // What hangs or floats is measured whole, and what stands from the ground.
     const low = (lo[1] < -0.6 && !deep.includes(p.id)) || hi[1] <= 0.1 ? lo[1] : 0;

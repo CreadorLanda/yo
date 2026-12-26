@@ -334,6 +334,7 @@ func (r *Repository) DropOld(ctx context.Context, now time.Time) error {
 		{"errors", `DELETE FROM creation_errors WHERE last_at <= $1`, errorsLast},
 		{"feedback", `DELETE FROM creation_feedback WHERE created_at <= $1`, feedbackLast},
 		{"reports", `DELETE FROM creation_reports WHERE closed_at <= $1`, reportsLast},
+		{"answers", `DELETE FROM creator_answers WHERE closed_at <= $1`, reportsLast},
 		{"saves", `DELETE FROM creation_saves WHERE updated_at <= $1`, savesLast},
 		{"tests that were taken back", `DELETE FROM creation_off WHERE reason = '` + takenBack + `' AND created_at <= $1`, betaLasts},
 	} {

@@ -170,3 +170,26 @@ test('a bot follows whoever pressed it, also when the phone that moved it leaves
   await wait(7);
   expect(far(bots[1].at, kiala.at)).toBeLessThan(2.5);
 });
+
+test('whoever comes later and only watches does not end the round of somebody who plays alone', async () => {
+  const seen = { starts: 0, ends: [] as string[][], rounds: [] as Rounds[] };
+  const { wait, joins } = await play(
+    async ({ open }: { open: (f: unknown, h: object) => Promise<World> }) => {
+      const world = await open(file(), { together: true });
+      const race = world.rounds({ least: 1, count: 1, lasts: 20, rest: 2 });
+      seen.rounds.push(race);
+      race.on('start', () => race.gather());
+      if (race.state === 'playing') world.me.out();
+    },
+    ['Yara'],
+  );
+  await wait(3);
+  const late = await joins('Kiala');
+  await wait(3);
+  expect(late.game.me.isOut).toBe(true);
+  expect(seen.rounds.map((r) => r.state)).toEqual(['playing', 'playing']);
+  // They are in the next one.
+  await wait(18.5);
+  expect(seen.rounds[1].state).toBe('playing');
+  expect(late.game.me.isOut).toBe(false);
+});

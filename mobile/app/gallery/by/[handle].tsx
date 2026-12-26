@@ -15,6 +15,7 @@ import { VerificationBadge } from '@/components/ui/verification-badge';
 import { Spacing, Typography } from '@/constants/theme';
 import { openInApp } from '@/data/browser';
 import { useDeclaredAge } from '@/data/creations/age-store';
+import { blockThis } from '@/data/creations/block';
 import { askMaker, blockMaker, shownTo, useMakerBlocked, type MakerPage } from '@/data/creations/gallery';
 import { makerLink } from '@/data/creations/links';
 import { said } from '@/data/creations/model';
@@ -49,7 +50,7 @@ export default function MakerScreen() {
   }, [handle, attempt]);
 
   const toggle = () => {
-    const change = (on: boolean) => void blockMaker(handle, on).catch(() => showToast(t('gallery.failed'), 'error'));
+    const change = (on: boolean) => void (on ? blockThis({ handle }) : blockMaker(handle, false)).catch(() => showToast(t('gallery.failed'), 'error'));
     if (blocked) return change(false);
     appAlert(t('gallery.block_maker_title', { name: page?.maker.name }), t('gallery.block_maker_body'), [
       { text: t('common.cancel'), style: 'cancel' },
@@ -57,6 +58,7 @@ export default function MakerScreen() {
     ]);
   };
   const items = page && !blocked ? shownTo(page.items, age) : [];
+  const users = page?.items.reduce((n, it) => n + it.users, 0) ?? 0;
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: c.ground }]} edges={['top']}>
       <ScreenBackdrop veil={c.veil} />
@@ -83,7 +85,7 @@ export default function MakerScreen() {
                   <Text style={[Typography.callout, { color: c.band }]} numberOfLines={1}>{page.site.replace(/^https:\/\//, '').replace(/\/$/, '')}</Text>
                 </Pressable>
               ) : null}
-              <Text style={[Typography.caption, { color: c.soft }]}>{t(page.items.length === 1 ? 'gallery.made_one' : 'gallery.made', { count: page.items.length, users: many(page.items.reduce((n, it) => n + it.users, 0), getLocale()) })}</Text>
+              <Text style={[Typography.caption, { color: c.soft }]}>{`${t(page.items.length === 1 ? 'gallery.made_one' : 'gallery.made', { count: page.items.length })} · ${many(users, getLocale())} ${t(users === 1 ? 'gallery.users_one' : 'gallery.users')}`}</Text>
               <TableButton small label={t(blocked ? 'gallery.unblock' : 'gallery.block')} onPress={toggle} />
             </View>
           ) : undefined

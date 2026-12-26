@@ -337,23 +337,6 @@ export default function ThemeCreatorScreen() {
             ]}
           />
         ) : null}
-        {layout.wallpaperPattern ? (
-          <View style={styles.patternOverlay} pointerEvents="none">
-            {Array.from({ length: 18 }).map((_, i) => (
-              <View
-                key={i}
-                style={[
-                  styles.patternDot,
-                  {
-                    left: `${(i * 37) % 100}%`,
-                    top: `${(i * 53) % 100}%`,
-                    backgroundColor: `${primary}22`,
-                  },
-                ]}
-              />
-            ))}
-          </View>
-        ) : null}
         <View style={[styles.previewMsgRow, { justifyContent: mineEnd ? 'flex-start' : 'flex-end' }]}>
           <View
             style={[
@@ -594,12 +577,6 @@ export default function ThemeCreatorScreen() {
               ring={colors.border}
             />
             <ToggleRow
-              label={t('themes.wallpaper_pattern')}
-              value={layout.wallpaperPattern}
-              onChange={(v) => patchLayout('wallpaperPattern', v)}
-              colors={colors}
-            />
-            <ToggleRow
               label={t('themes.wallpaper_blur')}
               value={layout.wallpaperBlur}
               onChange={(v) => patchLayout('wallpaperBlur', v)}
@@ -823,7 +800,6 @@ export default function ThemeCreatorScreen() {
             <Label color={colors.textSecondary}>{t('themes.gap_group')}: {layout.gapAfterGroup}</Label>
             <StepRow value={layout.gapAfterGroup} min={2} max={16} step={1} onChange={(v) => patchLayout('gapAfterGroup', v)} colors={colors} />
             <ToggleRow label={t('themes.center_dates')} value={layout.centerDatePills} onChange={(v) => patchLayout('centerDatePills', v)} colors={colors} />
-            <ToggleRow label={t('themes.chat_header_compact')} value={layout.chatHeaderCompact} onChange={(v) => patchLayout('chatHeaderCompact', v)} colors={colors} />
           </>
         ) : null}
 
@@ -943,9 +919,7 @@ export default function ThemeCreatorScreen() {
             <ToggleRow label={t('themes.show_online_dot')} value={layout.showOnlineDot} onChange={(v) => patchLayout('showOnlineDot', v)} colors={colors} />
             <ToggleRow label={t('themes.show_header_border')} value={layout.showHeaderBorder} onChange={(v) => patchLayout('showHeaderBorder', v)} colors={colors} />
             <ToggleRow label={t('themes.show_typing')} value={layout.showTypingDots} onChange={(v) => patchLayout('showTypingDots', v)} colors={colors} />
-            <ToggleRow label={t('themes.enter_sends')} value={layout.enterSends} onChange={(v) => patchLayout('enterSends', v)} colors={colors} />
             <ToggleRow label={t('themes.haptics_react')} value={layout.hapticsOnReact} onChange={(v) => patchLayout('hapticsOnReact', v)} colors={colors} />
-            <ToggleRow label={t('themes.squircle')} value={layout.squircleCorners} onChange={(v) => patchLayout('squircleCorners', v)} colors={colors} />
           </>
         ) : null}
 
@@ -1287,14 +1261,6 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     minHeight: 132,
     overflow: 'hidden',
-  },
-  patternOverlay: { ...StyleSheet.absoluteFillObject },
-  patternDot: {
-    position: 'absolute',
-    width: 10,
-    height: 10,
-    borderRadius: 2,
-    transform: [{ rotate: '45deg' }],
   },
   previewMsgRow: { flexDirection: 'row' },
   previewBubble: { gap: 2 },
