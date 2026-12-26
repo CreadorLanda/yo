@@ -109,7 +109,7 @@ export const en: Words = {
       withdraw: { does: 'Takes a version out of the review', takes: '[release]', long: undefined, flags: { id: 'Of which creation' }, examples: [] },
       testers: {
         does: 'Who tries it before the others',
-        takes: '[add <name> | remove <name> | link]',
+        takes: '[add <name> | remove <name or id> | link]',
         long: 'With nothing more, shows who they are. Each creation has up to 100.',
         flags: { id: 'Of which creation', uses: 'How many people the link lets in', days: 'How many days the link lasts' },
         examples: [
@@ -332,6 +332,7 @@ export const en: Words = {
     noOneWhy: 'It is their username, the one that begins with @.',
     removed: (name) => `${name} no longer tests.`,
     notThere: (name) => `${name} is not among the testers.`,
+    many: (name) => `There is more than one person called ${name}. Say which, by what is beside them.`,
     link: (uses, day) => `Lets in ${uses === 1 ? '1 person' : `${uses} people`}, until ${day}:`,
     sub: 'It is: add, remove or link.',
     who: 'Say who, by the name they have on Zwo.',

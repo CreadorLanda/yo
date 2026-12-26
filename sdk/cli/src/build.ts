@@ -118,13 +118,13 @@ function finish(files: Package, project: Project, w: Words): Pick<Built, 'files'
 
 /**
  * The modules of the app that a mod uses, which stay outside its bundle and go in its
- * manifest. What JSX turns into is asked for by the compiler and not by whoever wrote
- * the mod: every app has it, and it has no version of its own.
+ * manifest. The package itself and what JSX turns into are asked for by the compiler and
+ * not by whoever wrote the mod: every app has them, and they have no version of their own.
  */
 const COMPILED = /\/jsx(-dev)?-runtime$/;
 function modulesOf(meta: esbuild.Metafile): string[] {
   const all = Object.values(meta.outputs).flatMap((o) => o.imports.filter((i) => i.external).map((i) => i.path));
-  return [...new Set(all)].filter((m) => m.startsWith('@zwosocial/mod') && !COMPILED.test(m)).sort();
+  return [...new Set(all)].filter((m) => m.startsWith('@zwosocial/mod/') && !COMPILED.test(m)).sort();
 }
 
 /** Puts a project together, again and again. Made once, since the second time is much faster than the first. */
