@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { anyLook, PAIRS, readLook, writeLook } from '../../../sdk/world/src/look';
+import { MOVED, anyLook, PAIRS, readLook, writeLook } from '../../../sdk/world/src/look';
 import { chosen, forPicture, keyOf, PARTS, withOne } from '../src/parts';
 
 const lists = PARTS.flatMap((p) => p.lists);

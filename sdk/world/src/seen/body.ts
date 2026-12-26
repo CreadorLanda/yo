@@ -1244,7 +1244,9 @@ function wear(t: Tailor, look: PersonLook, c: Colors, high: High, from: number) 
     case 13: {
       const o = high.top * 0.75;
       const band = Array.from({ length: t.n(13, 7) }, (_, k): V3 => {
-        const q = around(90, lerp(12, 168, k / (t.n(13, 7) - 1)), 0.012 + o);
+        // Over the top it is as high as the hair is, and at its ends it lies on the head.
+        const e = lerp(6, 174, k / (t.n(13, 7) - 1));
+        const q = around(90, e, 0.012 + o * sin((e * PI) / 180));
         return [q[0], q[1], 0.03];
       });
       t.add(tube(band, 0.009, t.n(5, 4)), cloth(c.main));
