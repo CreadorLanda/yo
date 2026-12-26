@@ -14,6 +14,7 @@ import { Radii, Spacing, Typography } from '@/constants/theme';
 import { useCurrentUser } from '@/data/auth-store';
 import { gameNameKey, readGameId } from '@/data/play-model';
 import type { TableColors } from '@/data/play-theme';
+import { handleCreationsEvent } from '@/data/creations/off-list';
 import { catchUpPlay, dismissPlayNotice, handlePlayEvent, usePlay, type PlayNotice } from '@/data/play-store';
 import { keepRealtime } from '@/data/realtime-socket';
 import { t } from '@/i18n';
@@ -44,7 +45,7 @@ export function PlayNoticeHost() {
   useEffect(() => {
     if (Platform.OS !== 'web' || !me) return;
     return keepRealtime(
-      (evt) => void handlePlayEvent(evt?.type, evt?.payload),
+      (evt) => void (handleCreationsEvent(evt?.type, evt?.payload) || handlePlayEvent(evt?.type, evt?.payload)),
       catchUpPlay,
     );
   }, [me]);

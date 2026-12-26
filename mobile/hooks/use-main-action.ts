@@ -2,7 +2,7 @@ import { router, type Href } from 'expo-router';
 
 import { openDoorAt } from '@/components/motion/zoom-door';
 import { tileOf } from '@/data/creations/browse';
-import { haveCreation, sayCannot, stopBringing, useBringing } from '@/data/creations/flow';
+import { haveCreation, haveTest, sayCannot, stopBringing, useBringing } from '@/data/creations/flow';
 import { useInstalled } from '@/data/creations/installed';
 import { mainOf, type Main } from '@/data/creations/main-action';
 import type { Item } from '@/data/creations/model';
@@ -17,9 +17,12 @@ import { useScreenKey } from '@/hooks/use-zoom-from';
 /** Where the picture of a creation is on this page, for what opens to grow out of it. */
 export type Spotted = { place: string; id: string };
 
-/** What the one main button of a creation says and does. */
-export function useMainAction(item: Item, spot: Spotted): { main: Main; act: () => void; progress: number | null; stop: () => void } {
-  const it = useInstalled(item.id);
+/** What the one main button of a creation says and does. `test`: on the page of something this person tests, where it is that version it is about. */
+export function useMainAction(item: Item, spot: Spotted, test = false): { main: Main; act: () => void; progress: number | null; stop: () => void } {
+  const here = useInstalled(item.id);
+  // With the one from the gallery on the phone, the one to be tested is still to come.
+  const it = test && here?.channel !== 'beta' ? undefined : here;
+  const have = () => (test ? haveTest(item.id, item.name) : haveCreation(item.id, item.name));
   const stop = useStop(item.id);
   const active = useActiveThemeId();
   const trying = useThemeTrial();
@@ -37,7 +40,7 @@ export function useMainAction(item: Item, spot: Spotted): { main: Main; act: () 
   });
 
   const play = async () => {
-    if (!item.house && !(await haveCreation(item.id, item.name))) return;
+    if (!item.house && !(await have())) return;
     openWith(item.id);
     const at = tileOf(spot.place, spot.id);
     const zoom = await openDoorAt(screen, at, { web: true });
@@ -50,11 +53,10 @@ export function useMainAction(item: Item, spot: Spotted): { main: Main; act: () 
         case 'play':
           return play();
         case 'install':
-          await haveCreation(item.id, item.name);
+          await have();
           return;
         case 'use': {
-          const here = await haveCreation(item.id, item.name);
-          if (!here) return;
+          if (!(await have())) return;
           if (item.kind === 'theme') applyTheme(item.id);
           else openCreation(item.kind, item.id);
           return;

@@ -237,13 +237,15 @@ function Strip({ name, mark, sent, height, side, stage, onClose, onLeave, onAbou
   return (
     <GestureDetector gesture={pull}>
       <View style={[styles.strip, { height, paddingHorizontal: Spacing.md + side }]}>
-        <Pressable onPress={onClose} hitSlop={6} style={({ pressed }) => [styles.pill, styles.out, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={t('webgames.close', { name })}>
-          <Animated.View key={sent ? 'sent' : 'name'} entering={FadeInUp.duration(200)} exiting={FadeOut.duration(80)} style={styles.says} accessibilityLiveRegion="polite">
-            <Ionicons name={sent ? 'checkmark' : 'chevron-down'} size={20} color={PlayColors.onScrim} />
-            <Text style={[Typography.label, styles.name]} numberOfLines={1} maxFontSizeMultiplier={1.4}>{sent ? t('webgames.sent') : name}</Text>
-          </Animated.View>
-        </Pressable>
-        {mark ? <View style={styles.mark}><TestMark over work={mark === 'work'} /></View> : null}
+        <View style={styles.names}>
+          <Pressable onPress={onClose} hitSlop={6} style={({ pressed }) => [styles.pill, styles.out, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={t('webgames.close', { name })}>
+            <Animated.View key={sent ? 'sent' : 'name'} entering={FadeInUp.duration(200)} exiting={FadeOut.duration(80)} style={styles.says} accessibilityLiveRegion="polite">
+              <Ionicons name={sent ? 'checkmark' : 'chevron-down'} size={20} color={PlayColors.onScrim} />
+              <Text style={[Typography.label, styles.name]} numberOfLines={1} maxFontSizeMultiplier={1.4}>{sent ? t('webgames.sent') : name}</Text>
+            </Animated.View>
+          </Pressable>
+          {mark ? <TestMark over work={mark === 'work'} /> : null}
+        </View>
         <Pressable onPress={onAbout} hitSlop={6} style={({ pressed }) => [styles.pill, styles.more, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={t('webgames.about', { name })}>
           <Ionicons name="ellipsis-horizontal" size={20} color={PlayColors.onScrim} />
         </Pressable>
@@ -310,8 +312,8 @@ const styles = StyleSheet.create({
   out: { paddingLeft: Spacing.sm, paddingRight: Spacing.lg, flexShrink: 1 },
   says: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
   more: { width: Sizes.hitTarget },
-  // Beside the name, wherever the name ends, and as tall as the pills it is between.
-  mark: { flex: 1, height: 38, justifyContent: 'center' },
+  // The name gives way before the mark does.
+  names: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, flexShrink: 1 },
   name: { color: PlayColors.onScrim, flexShrink: 1 },
   pressed: { opacity: 0.7 },
   trouble: { position: 'absolute', left: Spacing.md, right: Spacing.md, alignItems: 'center' },

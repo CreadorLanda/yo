@@ -1,5 +1,6 @@
 import { ApiError } from '@/data/api/client';
-import { sendLog, type LogLine } from '@/data/api/creators';
+import { sendLog } from '@/data/api/creators';
+import { handful, type LogLine } from '@/data/creations/log-line';
 import type { Probe } from '@/data/web-games/probe';
 
 /**
@@ -8,23 +9,10 @@ import type { Probe } from '@/data/web-games/probe';
  * network does not take in time is let go of: a console is not worth a queue.
  */
 const EVERY_MS = 700;
-const LINES_MOST = 200;
-/** Well under the 64 KB that the server takes, since letters with accents weigh more. */
-const LETTERS_MOST = 30_000;
 const WAIT_MOST = 400;
 const LONG = 4096;
 
 export type ToComputer = { tell: (said: Probe) => void; stop: () => void };
-
-const weigh = (l: LogLine) => (l.type === 'log' ? l.text.length + (l.stack?.length ?? 0) : 0) + 90;
-
-/** As many lines as fit in one go, and always at least one. */
-export function handful(lines: readonly LogLine[]): readonly LogLine[] {
-  let letters = 0;
-  let n = 0;
-  while (n < lines.length && n < LINES_MOST && (letters += weigh(lines[n])) <= LETTERS_MOST) n++;
-  return lines.slice(0, Math.max(1, n));
-}
 
 export function tellComputer(session: string): ToComputer {
   let lines: readonly LogLine[] = [];
