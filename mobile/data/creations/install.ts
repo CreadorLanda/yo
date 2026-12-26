@@ -146,7 +146,7 @@ export class CannotInstall extends Error {
 }
 
 /** The person said yes. Throws `CannotInstall` when it is not to be opened, or `Stopped`. */
-export async function install(c: Creation, consent: Consent, { channels, ...how }: Bring & { channels?: readonly Channel[] } = {}): Promise<Installed> {
+export async function install(c: Creation, consent: Consent, { channels, over, ...how }: Bring & { channels?: readonly Channel[]; /** Only for as long as its page is open. */ over?: boolean } = {}): Promise<Installed> {
   const seen = await examine(c, channels);
   if (!seen.ok) throw new CannotInstall(seen.why, seen.reason);
   const version = versionOf(c, seen);
@@ -170,6 +170,7 @@ export async function install(c: Creation, consent: Consent, { channels, ...how 
     used: was?.used ?? now,
     grants: grantsFrom(version.permissions, consent.allowed, now),
     shown: consent.shown,
+    ...(over ? { over } : {}),
   };
   putInstalled(it);
   if (!was && it.channel === 'public') void countInstall(it.id).catch(() => {});

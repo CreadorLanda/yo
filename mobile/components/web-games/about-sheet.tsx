@@ -30,7 +30,7 @@ export function AboutGame({ game, from, visible, onClose }: {
 }) {
   const c = useTable();
   const it = useInstalled(game.id);
-  const tests = it?.channel === 'beta';
+  const tests = it?.channel === 'beta' && !it.over;
   const [comments, setComments] = useState(false);
   // The picture is of the game, and not of this sheet over it.
   const gone = () => {

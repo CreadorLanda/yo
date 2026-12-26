@@ -1,0 +1,155 @@
+import { creationOf, isCreationId, isPath, isRaw, readCount, readItem, readKind, readMaker, readTime, type Creation, type Item, type Kind, type Maker } from '@/data/creations/model';
+import { isPermission, readHosts, type Permission } from '@/data/creations/permissions';
+import { readFinding, readVersion, type Finding, type MyVersion, type Part } from '@/data/creations/studio-model';
+import { oneLine, paragraphs } from '@/data/plain-words';
+
+/** What the team sees of what waits for it (docs/tech/creators.md, section 4.8), in shapes that the pages can count on. Pure. */
+
+/** Why somebody has to look: nobody ever did, it asks for more than before, its creator had warnings, or it is a sample of what the checks let out. */
+export const WHYS = ['first', 'more', 'strikes', 'sample'] as const;
+export type Why = (typeof WHYS)[number];
+export type Reviewee = Maker & { id: string; strikes: number; closed: boolean; made: number };
+export type Waiting = { id: string; item: Item; version: MyVersion; by: Reviewee; why: Why };
+
+export type Diff<T = string> = { added: T[]; changed: string[]; removed: T[] };
+export type FieldChange = { field: string; before: string; after: string };
+export type Review = {
+  version: MyVersion;
+  item: { id: string; kind: Kind; name: string };
+  by: Reviewee;
+  /** The last one that was in the gallery. */
+  previous: MyVersion | null;
+  changes: { files: Diff; permissions: Diff<Permission>; hosts: Diff; fields: FieldChange[] };
+  asks: Permission[];
+  hosts: string[];
+  findings: Finding[];
+  /** How many people told of it and were not answered yet. */
+  reports: number;
+  /** To run it, for a day. Null when its files are gone or it is switched off. */
+  creation: Creation | null;
+};
+
+export type Told = {
+  id: string;
+  creation: string;
+  name: string;
+  build: string;
+  release: string;
+  item: Item | null;
+  off: boolean;
+  by: Maker | null;
+  /** Who told of it. Its creator never hears. */
+  from: string;
+  reason: string;
+  note?: string;
+  /** How many more open ones there are about the same thing. */
+  others: number;
+  at: number;
+  outcome?: 'nothing' | 'off' | 'strike';
+  answer?: string;
+};
+
+const PAGE_MOST = 100;
+const FILES_MOST = 5000;
+const each = <T>(raw: unknown, read: (it: unknown) => T | null, most = PAGE_MOST): T[] => (Array.isArray(raw) ? raw.slice(0, most).flatMap((it) => read(it) ?? []) : []);
+const next = (raw: unknown): string | null => (typeof raw === 'string' && raw && raw.length < 200 ? raw : null);
+const uuid = (raw: unknown): string => (typeof raw === 'string' && /^[0-9a-fA-F-]{8,64}$/.test(raw) ? raw : '');
+
+export function readReviewee(raw: unknown): Reviewee | null {
+  const maker = readMaker(raw);
+  return maker && isRaw(raw) ? { ...maker, id: uuid(raw.id), strikes: Math.min(3, readCount(raw.strikes)), closed: typeof raw.closed_at === 'string', made: readCount(raw.creations) } : null;
+}
+
+function readWaiting(raw: unknown, api: string): Waiting | null {
+  if (!isRaw(raw)) return null;
+  const version = readVersion(raw);
+  const item = readItem(raw.item, api);
+  const by = readReviewee(raw.creator);
+  // A reason that this app has no word for is still a reason to look at all of it.
+  return version && item && by ? { id: version.build, item, version, by, why: WHYS.find((w) => w === raw.why) ?? 'first' } : null;
+}
+
+export const readQueue = (raw: unknown, api: string): Part<Waiting> & { total: number } =>
+  isRaw(raw) ? { items: each(raw.items, (it) => readWaiting(it, api)), next: next(raw.next), total: readCount(raw.total) } : { items: [], next: null, total: 0 };
+
+const paths = (raw: unknown) => each(raw, (p) => (isPath(p) ? p : null), FILES_MOST);
+const field = (raw: unknown): FieldChange | null => {
+  if (!isRaw(raw)) return null;
+  const name = oneLine(raw.field, 40);
+  return name ? { field: name, before: paragraphs(raw.before, 2000) ?? '', after: paragraphs(raw.after, 2000) ?? '' } : null;
+};
+
+export function readReview(raw: unknown, api: string): Review | null {
+  if (!isRaw(raw) || !isRaw(raw.version)) return null;
+  const version = readVersion(raw.version);
+  const kind = readKind(raw.version.kind);
+  const by = readReviewee(raw.creator);
+  const { creation: id } = raw.version;
+  if (!version || !kind || !by || !isCreationId(id)) return null;
+  const name = (isRaw(raw.manifest) && oneLine(raw.manifest.name, 40)) || id;
+  const { files, permissions, network, fields } = isRaw(raw.changes) ? raw.changes : ({} as Record<string, unknown>);
+  const part = (of: unknown): Record<string, unknown> => (isRaw(of) ? of : {});
+  const granted = (of: unknown) => each(of, (p) => (isPermission(p) ? p : null));
+  const creation = creationOf(raw, name, api);
+  return {
+    version,
+    item: { id, kind, name },
+    by,
+    previous: readVersion(raw.previous),
+    changes: {
+      files: { added: paths(part(files).added), changed: paths(part(files).changed), removed: paths(part(files).removed) },
+      permissions: { added: granted(part(permissions).added), changed: [], removed: granted(part(permissions).removed) },
+      hosts: { added: readHosts(part(network).added), changed: [], removed: readHosts(part(network).removed) },
+      fields: each(fields, field),
+    },
+    asks: granted(raw.version.permissions),
+    hosts: readHosts(raw.version.network),
+    findings: each(raw.findings, readFinding, 200),
+    reports: readCount(raw.reports),
+    creation: creation?.id === id && creation.kind === kind ? creation : null,
+  };
+}
+
+const OUTCOMES = ['nothing', 'off', 'strike'] as const;
+
+function readTold(raw: unknown, api: string): Told | null {
+  if (!isRaw(raw) || !isCreationId(raw.creation) || !uuid(raw.id)) return null;
+  const note = paragraphs(raw.note, 1000);
+  const answer = paragraphs(raw.answer, 1000);
+  const outcome = OUTCOMES.find((o) => o === raw.outcome);
+  return {
+    id: uuid(raw.id),
+    creation: raw.creation,
+    name: oneLine(raw.name, 40) ?? raw.creation,
+    build: uuid(raw.build),
+    release: oneLine(raw.release, 20) ?? '',
+    item: readItem(raw.item, api),
+    off: raw.off === true,
+    by: readMaker(raw.creator),
+    from: oneLine(raw.reporter, 60) ?? '',
+    reason: oneLine(raw.reason, 20) ?? 'other',
+    ...(note ? { note } : {}),
+    others: readCount(raw.others),
+    at: readTime(raw.created_at),
+    ...(outcome ? { outcome } : {}),
+    ...(answer ? { answer } : {}),
+  };
+}
+
+export const readReports = (raw: unknown, api: string): Part<Told> & { total: number } =>
+  isRaw(raw) ? { items: each(raw.items, (it) => readTold(it, api)), next: next(raw.next), total: readCount(raw.total) } : { items: [], next: null, total: 0 };
+
+/**
+ * What somebody of the team looks at before they say yes. Each is a question
+ * with one answer, and a yes needs all of them.
+ */
+export const CHECKS = ['opens', 'asks', 'age', 'honest', 'safe', 'own'] as const;
+export type Check = (typeof CHECKS)[number];
+export type Checklist = Record<Check, boolean>;
+export const NOTHING_CHECKED: Checklist = { opens: false, asks: false, age: false, honest: false, safe: false, own: false };
+export const allChecked = (list: Checklist): boolean => CHECKS.every((c) => list[c]);
+
+/** What can be done now with a version, for somebody who decides. */
+export function waysOf(v: Pick<MyVersion, 'state'>): { decides: boolean; out: boolean; off: boolean } {
+  return { decides: v.state === 'review', out: v.state === 'public', off: v.state === 'off' };
+}

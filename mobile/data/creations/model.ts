@@ -279,3 +279,17 @@ export function readCreation(raw: unknown, api: string): Creation | null {
     blocked: raw.blocked === true,
   };
 }
+
+/** What is to be opened, as its seal says it. The seal is only believed once it was opened. */
+export function creationOf(raw: Raw, name: string, api: string): Creation | null {
+  try {
+    const seal: unknown = typeof raw.seal === 'string' ? JSON.parse(raw.seal) : null;
+    if (isRaw(seal)) {
+      name ||= String(seal.id);
+      return readCreation({ ...raw, id: seal.id, kind: seal.kind, release: seal.release, name, about: { pt: name, en: name }, age_rating: seal.age_rating, size: seal.size, creator: { handle: seal.creator, name: seal.creator }, permissions: seal.permissions, network: seal.network }, api);
+    }
+  } catch {
+    // With no seal that can be read there is nothing to open, and the page says so.
+  }
+  return null;
+}
