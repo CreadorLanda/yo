@@ -590,9 +590,11 @@ function ChatLockUnavailable({ onBack }: { onBack: () => void }) {
 function ChatScreenContent() {
   // `message` scrolls to that message once it is loaded: a mention opened
   // from the activity tab (#547).
-  const { id, game: openGame, message: focusMessage } = useLocalSearchParams<{
+  const { id, game: openGame, table: gameTable, message: focusMessage } = useLocalSearchParams<{
     id: string;
     game?: string;
+    /** The table of that game, when it runs in a page. */
+    table?: string;
     message?: string;
   }>();
   const chatPrefs = useChatPrefs(id);
@@ -3541,7 +3543,7 @@ useEffect(() => {
     if (openGame?.startsWith('web:') && !gameRouteHandled.current) {
       if (!apiChatInfo) return;
       gameRouteHandled.current = true;
-      router.push({ pathname: '/games/web/[id]', params: { id: openGame.slice(4), chat: id } });
+      router.push({ pathname: '/games/web/[id]', params: { id: openGame.slice(4), chat: id, ...(gameTable ? { table: gameTable } : {}) } });
       return;
     }
     if ((openGame !== '1' && openGame !== BOWLING_ID) || gameRouteHandled.current) return;
@@ -3555,7 +3557,7 @@ useEffect(() => {
     if (isGroup && !group) return; // members still arriving
     gameRouteHandled.current = true;
     appAlert(t(openGame === BOWLING_ID ? 'bowling.title' : 'game.title'), t('game.need_two'));
-  }, [id, openGame, gamePlayers.length, apiChatInfo, isGroup, group]);
+  }, [id, openGame, gameTable, gamePlayers.length, apiChatInfo, isGroup, group]);
 
   const sendGame = (payload: GameMessagePayload) => {
     // The invite bubble and the engine share the same message shape; the
@@ -3620,9 +3622,11 @@ useEffect(() => {
       bowling: bowlingEvents,
       sendBowling,
       title: chat?.name ?? '',
+      avatar: chat?.avatarUri,
+      group: isGroup,
       sendWeb: canSendWeb ? sendWeb : undefined,
     }, bridgeOwner);
-  }, [bridgeOwner, id, gamePlayers, gamePayloads, gameChat, meId, bridgeSend, bridgeSendText, bowlingEvents, sendBowling, chat?.name, canSendWeb, sendWeb]);
+  }, [bridgeOwner, id, gamePlayers, gamePayloads, gameChat, meId, bridgeSend, bridgeSendText, bowlingEvents, sendBowling, chat?.name, chat?.avatarUri, isGroup, canSendWeb, sendWeb]);
   useEffect(() => {
     if (!id) return;
     return () => clearGameBridge(id, bridgeOwner);

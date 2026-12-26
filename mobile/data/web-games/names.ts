@@ -15,4 +15,5 @@ export function nameCreatorGames(games: readonly { id: string; name: string }[])
   made = new Map(games.map(({ id, name }) => [id, name]));
 }
 
+/** By its own id, without the `web:` that a table has before it. */
 export const webGameName = (id: string): string | undefined => names.get(id) ?? made.get(id);

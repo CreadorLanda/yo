@@ -85,6 +85,6 @@ export function playCreatorGames(): void {
   keepsFor('game', {
     size: async (id) => (boxText(boxOf(id)) === '{}' ? 0 : boxText(boxOf(id)).length),
     all: async (id) => JSON.parse(boxText(boxOf(id))) as Record<string, unknown>,
-    empty: async (id) => emptyBox(boxOf(id)),
+    empty: (id) => emptyBox(boxOf(id)),
   });
 }
