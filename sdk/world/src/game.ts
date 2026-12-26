@@ -5,7 +5,7 @@ import { Robot } from './bot.ts';
 import { NOBODY, type Face } from './face.ts';
 import type { Finding, Ground, Land, Sky, Thing as ThingFile, WorldFile } from './format.ts';
 import { readWorld } from './format.ts';
-import { v3, Item, blows, type Changed, type Door } from './item.ts';
+import { v3, Item, blows, readChanged, type Changed, type Door } from './item.ts';
 import { groundOf, heightOf, resurface, surface, type Surface3 } from './land.ts';
 import { Ghost, readRun, Recorder } from './ghost.ts';
 import { laid } from './lay.ts';
@@ -195,7 +195,7 @@ export class Game implements World {
     this.named.set(item.id, item);
     item.build();
     this.face.add(item);
-    const known = this.shared.get<Changed>(`x.${item.id}`);
+    const known = readChanged(this.shared.get(`x.${item.id}`));
     if (known?.u) {
       this.lose(item);
       return item;
@@ -263,6 +263,21 @@ export class Game implements World {
     const ground = this.land ? heightOf(this.land, x, z) : -Infinity;
     // Far below it is what was meant: a fall, or a cave of somebody's own.
     return [x, y < ground && y > ground - 8 ? ground : y, z];
+  }
+  /** What a script got wrong, on the line where it is: whoever makes the game reads it, and the world goes on. */
+  wrong(words: Both) {
+    console.warn(`[world] ${this.words(words)}`);
+  }
+  found(findings: readonly Finding[]) {
+    for (const f of findings) if (f.rule !== 'name.nobody') this.wrong({ pt: `${f.message.pt} ${f.fix.pt}`, en: `${f.message.en} ${f.fix.en}` });
+  }
+  /** Whether what a script gave are numbers that somebody can be put at, or pushed by. A sum that came out wrong moves nobody. */
+  can(what: string, ...given: unknown[]): boolean {
+    const odd = given.find((v) => (Array.isArray(v) ? v.length !== 3 || !v.every((n) => typeof n === 'number' && isFinite(n)) : typeof v === 'number' && !isFinite(v)));
+    if (odd === undefined) return true;
+    const is = Array.isArray(odd) ? `[${odd.join(', ')}]` : String(odd);
+    this.wrong({ pt: `${what}(${is}): isso não são números que sirvam, e nada mudou.`, en: `${what}(${is}): those are not numbers that will do, and nothing changed.` });
+    return false;
   }
   words(w: Words): string {
     return typeof w === 'string' ? w : this.pt ? w.pt : w.en;
@@ -597,7 +612,7 @@ export class Game implements World {
         continue;
       }
       if (key.startsWith('t.')) {
-        const at = Number((all[key] as unknown[])?.[1]) || 0;
+        const at = num((all[key] as unknown[] | null)?.[1]);
         const back = item?.what.take?.back;
         if (!item || (back !== undefined && time > at + back + 2)) shared.set(key, undefined);
         else if (back === undefined && time > at + 3) {
@@ -609,7 +624,7 @@ export class Game implements World {
           } else shared.set(`s.${item.id}`, undefined);
           shared.set(key, undefined);
         }
-      } else if (key.startsWith('c.') && item?.what.crumble && time > Number(all[key]) + item.what.crumble.after + item.what.crumble.back + 2) shared.set(key, undefined);
+      } else if (key.startsWith('c.') && item?.what.crumble && time > num(all[key]) + item.what.crumble.after + item.what.crumble.back + 2) shared.set(key, undefined);
     }
     if (gone) shared.set('gone', lettersOf(gone));
   }
@@ -894,7 +909,7 @@ export class Game implements World {
       if (says) this.face.bubble(it, far < (says.near ?? 3) ? this.words(says.text) : null);
       if (busy) continue;
       if (opens && opens.when !== 'button') {
-        const enough = typeof opens.when === 'object' ? Object.entries(opens.when).every(([k, n]) => me.get(k) >= n) : true;
+        const enough = typeof opens.when === 'object' ? Object.entries(opens.when).every(([k, n]) => countOf(me.get(k)) >= n) : true;
         // Beside where it was, or a door that went away would close on whoever is under it.
         const base = Math.hypot(w.at.x - it.base.x, w.at.z - it.base.z);
         const wide = Math.max(it.model.size[0] * it.size[0], it.model.size[2] * it.size[2]) / 2;
@@ -1198,7 +1213,7 @@ export class Game implements World {
     for (const name of new Set([...this.gives, ...this.showing.keys()])) {
       const how = this.showing.get(name);
       const mine = this.me.kept.v?.[name];
-      const value = Number(mine ?? this.get(name)) || 0;
+      const value = countOf(mine ?? this.get(name));
       const show = how ? how.show : mine !== undefined;
       this.face.points(name, show ? { value, words: how?.words ?? name, of: how?.of, icon: how?.icon } : null);
     }
@@ -1219,7 +1234,7 @@ export class Game implements World {
     const { listed } = this;
     if (!listed) return this.face.places(null);
     const way = listed.order === 'less' ? 1 : -1;
-    const rows = this.players.map((p) => ({ id: p.id, name: p.name, color: p.color, n: p.get(listed.by), me: p.isMe, look: writeLook(p.look) }));
+    const rows = this.players.map((p) => ({ id: p.id, name: p.name, color: p.color, n: countOf(p.get(listed.by)), me: p.isMe, look: writeLook(p.look) }));
     rows.sort((a, b) => (a.n - b.n) * way);
     this.face.places(rows.map(({ n, ...r }) => ({ ...r, value: String(n) })));
   }
@@ -1449,7 +1464,7 @@ export class Game implements World {
   private asFile(it: NewThing, id: string): ThingFile {
     const at = this.where(it.at);
     const { world, findings } = readWorld({ format: 'zwo.world', version: 1, things: [{ ...it, id: it.id ?? id, at }] }, this.pieces);
-    for (const f of findings) if (f.rule !== 'name.nobody') console.warn(`[world] ${this.words(f.message)} ${this.words(f.fix)}`);
+    this.found(findings);
     const file = world.things[0];
     if (!file) throw new Error(findings[0] ? findings[0].message.en : 'That is not a thing.');
     if (!this.pieces[file.piece]) throw new Error(`There is no "${file.piece}" yet. A model is there after its line: await world.model('${file.piece.slice(3)}.glb');`);
@@ -1580,7 +1595,7 @@ export class Game implements World {
     for (const { file: it, number } of mine) {
       // Its options can be read only now.
       const { world, findings } = readWorld({ format: 'zwo.world', version: 1, things: [it] }, this.pieces);
-      for (const f of findings) if (f.rule !== 'name.nobody') console.warn(`[world] ${this.words(f.message)} ${this.words(f.fix)}`);
+      this.found(findings);
       const item = world.things[0] && this.place(world.things[0], number);
       if (item && this.begun) item.step(this.time, true);
     }
@@ -1662,13 +1677,16 @@ export class Game implements World {
       case 'o':
         if (it && (value === undefined || (Array.isArray(value) && value.length === 4 && value.every((n) => typeof n === 'number' && isFinite(n)))) && JSON.stringify(it.door) !== JSON.stringify(value)) this.doorIs(it, value as Door | undefined);
         break;
-      case 'x':
-        if (it && isChanged(value) && value.u) this.lose(it);
-        else if (it && (value === undefined || isChanged(value)) && JSON.stringify(value ?? {}) !== JSON.stringify(it.changed)) {
-          it.apply((value as Changed) ?? {});
+      case 'x': {
+        const said = value === undefined ? {} : readChanged(value);
+        if (!it || !said) break;
+        if (said.u) this.lose(it);
+        else if (JSON.stringify(said) !== JSON.stringify(it.changed)) {
+          it.apply(said);
           this.live.add(it);
         }
         break;
+      }
       case 'sea':
         this.tideIs(value);
         break;
@@ -1717,7 +1735,7 @@ export class Game implements World {
         this.podiumIs(value);
         break;
       case 'music':
-        if (Array.isArray(value) && typeof value[0] === 'string') this.face.music(value[0], Number(value[1]) || 0.5);
+        if (Array.isArray(value) && typeof value[0] === 'string') this.face.music(value[0], num(value[1]) || 0.5);
         else this.face.music(null, 0);
         break;
       case 'sky':
@@ -1800,7 +1818,7 @@ export class Game implements World {
         if (typeof a === 'string' && a.length < 200) this.face.sound(a, soundHow(b));
         break;
       case 'q': {
-        const it = this.named.get(String(a));
+        const it = typeof a === 'string' && this.named.get(a);
         if (it) this.shakeItem(it, false);
         break;
       }
@@ -1940,14 +1958,10 @@ const MOODS = new Set<Mood>(['calm', 'happy', 'shout', 'sad', 'wow']);
 const PUFFS = new Set<Puff>(['dust', 'splash', 'sparkle', 'confetti', 'smoke', 'leaves', 'ring', 'hit', 'petals', 'bubbles', 'birds']);
 
 const num = (v: unknown) => (typeof v === 'number' && isFinite(v) ? v : 0);
+/** Something that is counted, whoever wrote it: what is no number is none. */
+export const countOf = (v: unknown) => (typeof v === 'string' ? Number(v) || 0 : typeof v === 'boolean' ? Number(v) : num(v));
 const isPlace = (v: unknown): v is V3 => Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number' && Math.abs(n) < 1e4);
 const isBoth = (v: unknown): v is Both => typeof v === 'object' && v !== null && typeof (v as Both).pt === 'string' && typeof (v as Both).en === 'string';
-const isChanged = (v: unknown): v is Changed => {
-  if (typeof v !== 'object' || v === null) return false;
-  const { p, g, c, d, v: kept } = v as Record<string, unknown>;
-  const numbers = (a: unknown, n: number) => Array.isArray(a) && a.length === n && a.every((x) => typeof x === 'number' && Math.abs(x) < 1e9);
-  return (p === undefined || numbers(p, 4)) && (g === undefined || (Array.isArray(g) && g.length === 4 && isPlace(g[0]) && isPlace(g[1]) && numbers(g.slice(2), 2))) && (c === undefined || typeof c === 'string') && (d === undefined || (typeof d === 'object' && d !== null)) && (kept === undefined || (typeof kept === 'object' && kept !== null));
-};
 const puffHow = (v: unknown) => {
   const { color, much, way } = (typeof v === 'object' && v !== null ? v : {}) as Record<string, unknown>;
   return { color: typeof color === 'string' ? color.slice(0, 20) : undefined, much: Math.min(4, Math.max(0, num(much) || 1)), way: isPlace(way) ? way : undefined };

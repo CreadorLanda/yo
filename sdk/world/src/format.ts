@@ -441,6 +441,19 @@ function readDoes(r: Reader, v: unknown, way: Way): Doings | undefined {
   return Object.keys(out).length ? (out as Doings) : undefined;
 }
 
+/**
+ * What a script says that a thing does while the game runs, or another phone: read as the file is. `now` is what it does
+ * already, for whoever only says what is another measure of it.
+ */
+export function readDoings(v: unknown, now: Does = {}): { does: Doings; findings: Finding[] } {
+  const notes = new Notes();
+  const whole = isAny(v) ? Object.fromEntries(Object.entries(v).map(([k, it]) => [k, owns(now, k) && (it === true || isAny(it)) ? { ...now[k as Doing], ...(it === true ? {} : it) } : it])) : v;
+  const does = readDoes(new Reader(notes), whole, ['does']) ?? {};
+  return { does, findings: notes.done() };
+}
+/** A colour of the kit, or `#RRGGBB`. */
+export const isColor = (v: unknown): v is string => typeof v === 'string' && ((COLORS as readonly string[]).includes(v) || /^#[0-9a-f]{6}$/i.test(v));
+
 // ---- how it is played
 
 const RULES: { [K in keyof Rules]-?: Sentence } = {

@@ -27,7 +27,27 @@ export type Kept = {
   c?: string;
 };
 
-const isKept = (v: unknown): v is Kept => typeof v === 'object' && v !== null && !Array.isArray(v);
+/** What another phone says of its person, as far as it can be read. */
+function readKept(v: unknown): Kept | null {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return null;
+  const { l, v: own, f, h, z, o, i, s, r, c } = v as Record<string, unknown>;
+  const text = (k: unknown) => (typeof k === 'string' && k.length <= 120 ? k : undefined);
+  const seat = Array.isArray(r) && typeof r[0] === 'string' && Number.isInteger(r[1]) && r[1] >= 0 && r[1] < 16 ? ([r[0], r[1]] as [string, number]) : undefined;
+  const out: Kept = {
+    l: text(l),
+    v: typeof own === 'object' && own !== null && !Array.isArray(own) ? (own as Record<string, Value>) : undefined,
+    f: f === undefined ? undefined : held(f, 0, 5),
+    h: h === undefined ? undefined : held(h, 0, 10),
+    z: z === undefined ? undefined : held(z, 0.3, 4),
+    o: o ? 1 : undefined,
+    i: text(i),
+    s: text(s),
+    r: seat,
+    c: text(c),
+  };
+  for (const k of Object.keys(out) as (keyof Kept)[]) if (out[k] === undefined) delete out[k];
+  return out;
+}
 const held = (v: unknown, least: number, most: number) => (typeof v === 'number' && isFinite(v) ? Math.min(most, Math.max(least, v)) : 1);
 
 /** Somebody in the world: this phone moves them, or another one says how they go. */
@@ -112,11 +132,12 @@ export class Somebody implements Person {
     this.keep({ v });
   }
   add(name: string, much = 1) {
-    if (!this.game.does(this, 'add', name, much)) return;
+    if (!this.game.can('add', much) || !this.game.does(this, 'add', name, much)) return;
     const was = this.kept.v?.[name];
     this.keep({ v: { ...this.kept.v, [name]: (typeof was === 'number' ? was : 0) + much } });
   }
   put(at: Where, turn?: number) {
+    if (!this.game.can('put', at, turn ?? 0)) return;
     const to = this.game.above(this.game.where(at));
     if (!this.game.does(this, 'put', to, turn ?? null)) return;
     this.game.stand(this);
@@ -125,11 +146,13 @@ export class Somebody implements Person {
     this.settle();
   }
   push(by: V3) {
+    if (!this.game.can('push', by)) return;
     if (!this.game.does(this, 'push', by)) return;
     this.game.stand(this);
     this.walker!.push({ x: by[0], y: by[1], z: by[2] });
   }
   carry(at: Where, seconds = 1.2, high = 1.5) {
+    if (!this.game.can('carry', at, seconds, high)) return;
     const to = this.game.above(this.game.where(at));
     if (!this.game.does(this, 'carry', to, seconds, high)) return;
     this.game.stand(this);
@@ -179,19 +202,19 @@ export class Somebody implements Person {
     return this.kept.f ?? 1;
   }
   set fast(v: number) {
-    if (this.game.does(this, 'fast', v)) this.keep({ f: held(v, 0, 5) });
+    if (this.game.can('fast', v) && this.game.does(this, 'fast', v)) this.keep({ f: held(v, 0, 5) });
   }
   get high() {
     return this.kept.h ?? 1;
   }
   set high(v: number) {
-    if (this.game.does(this, 'high', v)) this.keep({ h: held(v, 0, 10) });
+    if (this.game.can('high', v) && this.game.does(this, 'high', v)) this.keep({ h: held(v, 0, 10) });
   }
   get size() {
     return this.kept.z ?? 1;
   }
   set size(v: number) {
-    if (this.game.does(this, 'size', v)) this.keep({ z: held(v, 0.3, 4) });
+    if (this.game.can('size', v) && this.game.does(this, 'size', v)) this.keep({ z: held(v, 0.3, 4) });
   }
   get look(): PersonLook {
     return this.look_;
@@ -214,8 +237,9 @@ export class Somebody implements Person {
     this.game.told(this);
   }
   /** What is known of them now, from here or from their own phone. */
-  wear(v: unknown) {
-    if (!isKept(v)) return;
+  wear(said: unknown) {
+    const v = readKept(said);
+    if (!v) return;
     const was = this.kept;
     this.kept = v;
     if (v.l !== was.l) this.look_ = readLook(v.l, lookFor(this.id));
