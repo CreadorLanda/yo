@@ -18,6 +18,7 @@ import { storyRoute } from '@/components/motion/zoom-route';
 import { TAP_AWAY } from '@/components/ui/keyboard-away';
 import { BelowOfflineBanner, OfflineBanner } from '@/components/ui/offline-banner';
 import { refreshBackupIfDue } from '@/data/key-backup-store';
+import { IntroHost } from '@/components/intro/intro-host';
 import { BadgeSheetHost } from '@/components/ui/badge-sheet-host';
 import { DialogHost } from '@/components/ui/dialog-host';
 import { IncomingCallHost } from '@/components/ui/incoming-call';
@@ -420,6 +421,8 @@ function App() {
           <DialogHost />
           {/* What a verification badge means, from a tap on any badge. */}
           <BadgeSheetHost />
+          {/* The welcome, and what is new. */}
+          <IntroHost />
           {/*
             The ringing screen. Mounted here for the same reason as the dialog
             host: a call arrives while whatever screen happens to be on top.

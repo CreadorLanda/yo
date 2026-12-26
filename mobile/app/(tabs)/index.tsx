@@ -81,6 +81,7 @@ import type { ChatPreview } from '@/data/mock';
 import { PreviewLine } from '@/components/chat/preview-line';
 import { ScrollView as SheetScroll, SheetModal } from '@/components/ui/sheet';
 import { useLast } from '@/hooks/use-last';
+import { useIntroCards } from '@/hooks/use-intro-cards';
 import { useTheme } from '@/hooks/use-theme';
 import { handleCallEvent } from '@/data/incoming-call';
 import { handleLiveEvent } from '@/data/live-store';
@@ -102,6 +103,7 @@ export default function ChatsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [manageTarget, setManageTarget] = useState<ChatPreview | null>(null);
   const [peekTarget, setPeekTarget] = useState<PeekTarget | null>(null);
+  useIntroCards(showCreate || !!manageTarget || !!peekTarget);
   // What waits for you from each person: stories and missed calls join the
   // messages in one count per chat (#503).
   const feedStories = useStories();

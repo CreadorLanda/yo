@@ -19,6 +19,7 @@ import { clearE2EEState } from './crypto';
 import { wipeLocalHistory } from './db/messages';
 import { forgetEmojis } from './emoji-recents';
 import { resetFilterStore } from './filter-store';
+import { resetIntro } from './intro-store';
 import { resetGroupStore } from './group-store';
 import { clearMediaCache } from './media-cache';
 import { resetStickerStore } from './sticker-store';
@@ -61,6 +62,7 @@ export async function resetAllStores(): Promise<void> {
     ['call', endCall],
     ['live location', stopAllLiveShares],
     ['dialogs', resetDialogs],
+    ['intro cards', resetIntro],
     ['incoming call', resetIncomingCall],
     ['lives', resetLives],
     ['game table media', leaveMedia],

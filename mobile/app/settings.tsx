@@ -10,6 +10,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { Text } from '@/components/ui/text';
 import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import { appAlert, appPrompt, type DialogButton } from '@/data/dialog-store';
+import { openIntro } from '@/data/intro-store';
 import { leaveToOnboarding } from '@/data/navigation';
 import {
   authEmailRemove,
@@ -1137,6 +1138,8 @@ export default function SettingsScreen() {
         </Group>
 
         <Group title={t('settings.section_help')}>
+          <Row icon="sparkles-outline" label={t('settings.help_welcome')} onPress={() => openIntro('welcome')} />
+          <Row icon="gift-outline" label={t('settings.help_news')} onPress={() => openIntro('news')} />
           <Row
             icon="help-circle-outline"
             label={t('settings.help_faq')}
