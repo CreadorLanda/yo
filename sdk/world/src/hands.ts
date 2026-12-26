@@ -318,6 +318,7 @@ export class Hands {
     if (yes === (this.fan.getAttribute('aria-expanded') === 'true')) return;
     this.fan.setAttribute('aria-expanded', String(yes));
     this.fan.classList.toggle('open', yes);
+    this.root.classList.toggle('fan', yes);
     this.fan.innerHTML = glyph(yes ? 'close' : 'smile');
     this.leaves.splice(0).forEach((l) => l.remove());
     if (!yes) return;

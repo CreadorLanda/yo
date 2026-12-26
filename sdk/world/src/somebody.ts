@@ -118,7 +118,7 @@ export class Somebody implements Person {
     this.keep({ v: { ...this.kept.v, [name]: (typeof was === 'number' ? was : 0) + much } });
   }
   put(at: Where, turn?: number) {
-    const to = this.game.where(at);
+    const to = this.game.above(this.game.where(at));
     if (!this.game.does(this, 'put', to, turn ?? null)) return;
     this.game.stand(this);
     this.walker!.put({ x: to[0], y: to[1], z: to[2] }, turn ?? this.walker!.turn);
