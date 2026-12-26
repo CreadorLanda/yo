@@ -491,7 +491,7 @@ export function CameraCapture({
             ) : null}
             {filterOffered && !busy ? (
               <RoundBtn
-                onPress={() => (engine === 'none' ? appAlert(t('lens.title'), t('lens.not_here')) : setFilterOpen((open) => (open ? null : 'row')))}
+                onPress={() => (engine === 'none' && Platform.OS !== 'web' ? appAlert(t('lens.title'), t('lens.not_here')) : setFilterOpen((open) => (open ? null : 'row')))}
                 icon="color-filter-outline"
                 active={!!filterOpen || !isBare(wear)}
                 label={t('lens.title')}
@@ -686,6 +686,8 @@ const Viewfinder = memo(
               front={frontCamera}
               engine={engine}
               lens={lens}
+              wear={wear}
+              onWornOff={() => onWear(BARE)}
               micGranted={micGranted}
               /* `flash` was once state nothing read: the button toggled its own
                  icon and no light came on. */

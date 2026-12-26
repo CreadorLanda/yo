@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { router, type Href } from 'expo-router';
-import { memo, useEffect, useRef } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/components/ui/text';
@@ -54,6 +54,7 @@ export function LensStrip({
   const lang = getLocale();
   const gallery = useGalleryDoor();
   const list = useRef<FlatList<Cell>>(null);
+  const [wide, setWide] = useState(0);
   const cells: Cell[] = [{ kind: 'none' }, ...looks.map((look): Cell => ({ kind: 'look', look })), ...(doors ? [{ kind: 'make' } as const] : []), ...(doors && gallery ? [{ kind: 'more' } as const] : [])];
   const at = wear.id === NO_FILTER ? 0 : 1 + looks.findIndex((l) => l.id === wear.id);
   const ink = ground === 'stage' ? CameraColors.onStage : colors.text;
@@ -61,8 +62,8 @@ export function LensStrip({
 
   // A swipe on the viewfinder changes it too, and the row goes along.
   useEffect(() => {
-    if (at >= 0) list.current?.scrollToIndex({ index: at, viewPosition: 0.5, animated: true });
-  }, [at]);
+    if (at >= 0 && wide) list.current?.scrollToOffset({ offset: Math.max(0, Spacing.lg + (CELL + GAP) * at + CELL / 2 - wide / 2), animated: true });
+  }, [at, wide]);
 
   const touch = useStableCallback((cell: Cell, held: boolean) => {
     void Haptics.selectionAsync().catch(() => {});
@@ -86,7 +87,7 @@ export function LensStrip({
       keyExtractor={(c) => (c.kind === 'look' ? c.look.id : c.kind)}
       contentContainerStyle={styles.row}
       getItemLayout={(_, index) => ({ length: CELL + GAP, offset: Spacing.lg + (CELL + GAP) * index, index })}
-      onScrollToIndexFailed={() => {}}
+      onLayout={(e) => setWide(e.nativeEvent.layout.width)}
       initialNumToRender={8}
       windowSize={5}
       extraData={[wear.id, tiles, lang, colors]}

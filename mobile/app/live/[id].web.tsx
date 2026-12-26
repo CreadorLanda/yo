@@ -637,7 +637,7 @@ export default function LiveScreen() {
           ))}
         </div>
 
-        <div className="zwo-rail">
+        <div className="zwo-rail" style={filters.open && camOn && !inGame ? { display: 'none' } : undefined}>
           {moderator ? (
             <button className="zwo-icon" aria-label={t('live.tools')} title={t('live.tools')} onClick={() => setTools(true)}>
               <Ionicons name="people" size={22} color={ink} />
