@@ -106,6 +106,7 @@ Para anunciar algo, ver `mobile/data/intro-cards.ts` e [design-system.md, 5.8](.
 - Conta
 - Privacidade
 - Notificações
+  - Notificações específicas: em cada categoria, todas, apenas das pessoas, grupos, canais ou jogos escolhidos, ou nenhuma
 - Tema
 - Armazenamento
 - Ajuda

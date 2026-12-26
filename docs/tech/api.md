@@ -1211,6 +1211,27 @@ X-RateLimit-Remaining: 99
 X-RateLimit-Reset: 1620000000
 ```
 
+## Choosing what notifies
+
+`GET /notifications/prefs` answers with a switch for each category (`messages`, `groups`, `calls`, `stories`, `lives`, `channels`, `games`) and, in `only`, the ones that were narrowed to some people, groups, channels or games. A category that is not in `only` notifies of everybody. `PATCH` takes any of the switches and leaves the lists as they are, so an older app that turns one off and on again loses nothing.
+
+`PUT /notifications/only/:category` `{chosen: [{kind, id}]}` replaces one list and answers with the preferences. A list with something in it turns the category on; an empty one goes back to everybody and leaves the switch alone.
+
+| Category | `kind` it takes |
+|---|---|
+| `messages`, `stories` | `person` |
+| `groups` | `group` |
+| `calls` | `person`, `group` |
+| `lives` | `person` (a host, or whoever invites), `group`, `channel` |
+| `channels` | `channel` |
+| `games` | `game`, by the ids of `/play/games` |
+
+At most 200 in a list. Errors are `400 invalid_category`, `invalid_source` and `too_many_chosen`. In the answer each one also has `name`, `username` and `avatar`, under the same photo rule as everywhere else; they are missing for something that is gone, or for a group the person has left. It stays in the list all the same: if it went away with the group, the category would start notifying of everybody.
+
+What a push comes from goes with it from the module that sends it to the notifications module (`internal/platform/pushfrom`), which takes it out before the push is queued, so neither Google nor Apple sees it. A push with nothing to say who it comes from, such as an anonymous message, does not go out in a narrowed category: it is from nobody that was chosen, and telling would say who it was. Security notices (`security`) and a no-contact period always go out.
+
+Only the notification is held back. The message, the call on an open app and the entry in the activity tab arrive as before. The app applies the same choices to what it announces by itself: the message banner, and invitations to a table or to a live. `live.invite` carries `by_id` for that.
+
 ## Push delivery on iPhones (#477, #478, #479)
 
 Every iPhone token goes through Expo's push service. What the server does with it:

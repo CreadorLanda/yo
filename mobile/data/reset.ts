@@ -16,6 +16,7 @@ import { resetLives } from './live-store';
 import { leaveMedia } from './play-media';
 import { resetPlay } from './play-store';
 import { resetMentionStore } from './mention-store';
+import { resetNotifChoices } from './notif-only';
 import { resetOutbox } from './outbox';
 import { resetNoContact } from './no-contact';
 import { unregisterPushWithServer } from './push';
@@ -83,6 +84,7 @@ export async function resetAllStores(): Promise<void> {
     ['chats', resetChatStore],
     ['mentions', resetMentionStore],
     ['activity', resetActivity],
+    ['notification choices', resetNotifChoices],
     ['activity filters', resetActivityFilters],
     ['activity choices', resetActivityRules],
     ['connected apps', resetConnections],

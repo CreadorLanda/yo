@@ -144,6 +144,9 @@ func (s *Service) recordShared(ctx context.Context, it activityfeed.Item) {
 // pushInTurn pushes an entry now, or together with what else comes while it is
 // quiet.
 func (s *Service) pushInTurn(ctx context.Context, key groupKey, it activityfeed.Item, full Item) {
+	if !s.heard(ctx, it) {
+		return
+	}
 	send, wait := s.groups.turn(key, s.now())
 	if send {
 		s.pushItem(ctx, it, full)

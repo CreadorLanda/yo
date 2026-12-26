@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 
 import {
   addPostComment as apiAddComment,
@@ -292,6 +292,13 @@ export function useIsFollowing(id: string): boolean {
 
 export function useFollowedCount(): number {
   return useSyncExternalStore(subscribe, () => followed.size);
+}
+
+/** The channels this account hears from: those it follows, and its own. */
+export function useMyChannels(): ManagedChannel[] {
+  const all = useSyncExternalStore(subscribe, () => channels);
+  const mine = useSyncExternalStore(subscribe, () => followed);
+  return useMemo(() => all.filter((c) => mine.has(c.id) || c.isOwned), [all, mine]);
 }
 
 // ── Channels ────────────────────────────────────────────────────────────────

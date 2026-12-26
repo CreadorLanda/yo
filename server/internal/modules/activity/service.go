@@ -3,6 +3,7 @@ package activity
 import (
 	"context"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/pushfrom"
 )
 
 // Broadcaster reaches someone's open apps.
@@ -21,6 +23,9 @@ type Broadcaster interface {
 type Notifier interface {
 	NotifyUser(ctx context.Context, userID uuid.UUID, category, title, body string, data map[string]string) error
 	NotifyUserNative(ctx context.Context, userID uuid.UUID, category, title, body string, data map[string]string) error
+	// Wants says whether a push with this data would reach them, given who and
+	// what they chose to hear from.
+	Wants(ctx context.Context, userID uuid.UUID, category string, data map[string]string) bool
 }
 
 // Locales says which language someone's app is in ("pt", "en"), so a push
@@ -182,6 +187,7 @@ func (s *Service) pushOwn(ctx context.Context, it activityfeed.Item, id int64) {
 	if id > 0 {
 		data["activity_id"] = itoa(id)
 	}
+	data = pushfrom.Mark(data, comesFrom(it)...)
 	send := s.push.NotifyUser
 	if it.Push.NativeOnly {
 		send = s.push.NotifyUserNative
@@ -201,12 +207,39 @@ func (s *Service) pushItem(ctx context.Context, it activityfeed.Item, full Item)
 		title, body = it.Topic.Text(full.People, full.Preview, locale)
 	}
 	if it.Kind == activityfeed.StoryCollabContribution && it.CollabID != nil {
+		if !s.heard(ctx, it) {
+			return
+		}
 		var ok bool
 		if title, body, ok = s.groupedContribution(ctx, it, full, locale); !ok {
 			return
 		}
 	}
-	_ = s.push.NotifyUser(ctx, it.UserID, pushCategory(it.Kind), title, body, pushData(full))
+	_ = s.push.NotifyUser(ctx, it.UserID, pushCategory(it.Kind), title, body, pushfrom.Mark(pushData(full), comesFrom(it)...))
+}
+
+// heard says whether the person is notified of whoever caused this. Asked before
+// an entry takes its turn among many: someone who was not chosen would keep
+// quiet the ones who were.
+func (s *Service) heard(ctx context.Context, it activityfeed.Item) bool {
+	return s.push.Wants(ctx, it.UserID, pushCategory(it.Kind), pushfrom.Mark(nil, comesFrom(it)...))
+}
+
+// comesFrom is who or what an entry can be chosen by, for someone who is only
+// notified of some. An anonymous one has no person to say.
+func comesFrom(it activityfeed.Item) []string {
+	if it.Kind == activityfeed.ChatNoContact {
+		return []string{pushfrom.Everyone}
+	}
+	from := []string{
+		pushfrom.ID(pushfrom.Person, it.ActorID),
+		pushfrom.ID(pushfrom.Group, it.ChatID),
+		pushfrom.ID(pushfrom.Channel, it.ChannelID),
+	}
+	if strings.HasPrefix(string(it.Kind), "game_") && it.Detail != "" {
+		from = append(from, pushfrom.Of(pushfrom.Game, it.Detail))
+	}
+	return from
 }
 
 // groupedContribution decides whether a new part of a collab is pushed, and

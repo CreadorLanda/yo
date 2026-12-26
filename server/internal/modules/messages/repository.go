@@ -614,6 +614,13 @@ func (r *Repository) GetChat(ctx context.Context, chatID uuid.UUID) (*Chat, erro
 	return &c, nil
 }
 
+// IsGroup is whether the chat is a group, however few are left in it.
+func (r *Repository) IsGroup(ctx context.Context, chatID uuid.UUID) (bool, error) {
+	var group bool
+	err := r.db.QueryRow(ctx, `SELECT type = 'group' FROM chats WHERE id = $1`, chatID).Scan(&group)
+	return group, err
+}
+
 func (r *Repository) IsParticipant(ctx context.Context, chatID, userID uuid.UUID) (bool, error) {
 	var exists bool
 	err := r.db.QueryRow(ctx, `

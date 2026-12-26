@@ -177,12 +177,12 @@ func (r *Repository) ListIOSTokens(ctx context.Context, userID uuid.UUID) (map[s
 
 func (r *Repository) GetPrefs(ctx context.Context, userID uuid.UUID) (Prefs, error) {
 	const q = `
-		SELECT user_id, messages, groups, calls, stories, lives
+		SELECT user_id, messages, groups, calls, stories, lives, channels, games
 		FROM notification_prefs WHERE user_id = $1
 	`
 	var p Prefs
 	err := r.db.QueryRow(ctx, q, userID).Scan(
-		&p.UserID, &p.Messages, &p.Groups, &p.Calls, &p.Stories, &p.Lives,
+		&p.UserID, &p.Messages, &p.Groups, &p.Calls, &p.Stories, &p.Lives, &p.Channels, &p.Games,
 	)
 	if err != nil {
 		return Prefs{}, err
@@ -192,20 +192,22 @@ func (r *Repository) GetPrefs(ctx context.Context, userID uuid.UUID) (Prefs, err
 
 func (r *Repository) UpsertPrefs(ctx context.Context, p Prefs) (Prefs, error) {
 	const q = `
-		INSERT INTO notification_prefs (user_id, messages, groups, calls, stories, lives, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, NOW())
+		INSERT INTO notification_prefs (user_id, messages, groups, calls, stories, lives, channels, games, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())
 		ON CONFLICT (user_id) DO UPDATE
 		SET messages = EXCLUDED.messages,
 		    groups = EXCLUDED.groups,
 		    calls = EXCLUDED.calls,
 		    stories = EXCLUDED.stories,
 		    lives = EXCLUDED.lives,
+		    channels = EXCLUDED.channels,
+		    games = EXCLUDED.games,
 		    updated_at = NOW()
-		RETURNING user_id, messages, groups, calls, stories, lives
+		RETURNING user_id, messages, groups, calls, stories, lives, channels, games
 	`
 	var out Prefs
-	err := r.db.QueryRow(ctx, q, p.UserID, p.Messages, p.Groups, p.Calls, p.Stories, p.Lives).Scan(
-		&out.UserID, &out.Messages, &out.Groups, &out.Calls, &out.Stories, &out.Lives,
+	err := r.db.QueryRow(ctx, q, p.UserID, p.Messages, p.Groups, p.Calls, p.Stories, p.Lives, p.Channels, p.Games).Scan(
+		&out.UserID, &out.Messages, &out.Groups, &out.Calls, &out.Stories, &out.Lives, &out.Channels, &out.Games,
 	)
 	return out, err
 }
@@ -226,6 +228,8 @@ func (r *Repository) EnsurePrefs(ctx context.Context, userID uuid.UUID) (Prefs, 
 		Calls:    true,
 		Stories:  true,
 		Lives:    true,
+		Channels: true,
+		Games:    true,
 	})
 }
 

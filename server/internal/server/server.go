@@ -55,6 +55,7 @@ import (
 	lkplatform "github.com/CreadorLanda/zwosocial/server/internal/platform/livekit"
 	pgplatform "github.com/CreadorLanda/zwosocial/server/internal/platform/postgres"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/proxypay"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/pushfrom"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/realtime"
 	rdplatform "github.com/CreadorLanda/zwosocial/server/internal/platform/redis"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/videoprep"
@@ -561,7 +562,7 @@ func (c callRinger) Ring(ctx context.Context, chatID, caller uuid.UUID, callerNa
 	}
 
 	for _, uid := range ids {
-		c.ringOne(ctx, uid, callerName, mode, chatID, data)
+		c.ringOne(ctx, uid, caller, callerName, mode, chatID, data)
 	}
 }
 
@@ -591,26 +592,32 @@ func (c callRinger) ringTargets(ctx context.Context, chatID, caller uuid.UUID) (
 // an online person also gets the push, for Android devices only (the app on
 // the phone ignores it when it is already in front). Offline, every device
 // gets it.
-func (c callRinger) ringOne(ctx context.Context, uid uuid.UUID, callerName, mode string, chatID uuid.UUID, data map[string]string) {
+func (c callRinger) ringOne(ctx context.Context, uid, caller uuid.UUID, callerName, mode string, chatID uuid.UUID, data map[string]string) {
+	// Only the push says who it comes from: what goes over the websocket is the
+	// call itself.
+	push := pushfrom.Mark(data, pushfrom.ID(pushfrom.Person, &caller), pushfrom.ID(pushfrom.Group, &chatID))
 	// An iPhone with a PushKit token rings through CallKit, so the app on it
-	// must not also ring itself when the websocket event arrives (#402).
-	if c.push != nil && c.push.HasVoipDevice(ctx, uid) {
+	// must not also ring itself when the websocket event arrives (#402). Unless
+	// that push is one the person does not get: then an open app is what rings.
+	if c.push != nil && c.push.HasVoipDevice(ctx, uid) && c.push.Wants(ctx, uid, "calls", push) {
 		own := make(map[string]string, len(data)+1)
 		for k, v := range data {
 			own[k] = v
 		}
 		own["voip"] = "1"
 		data = own
+		push = pushfrom.Mark(push)
+		push["voip"] = "1"
 	}
 	if c.hub != nil && c.hub.Online(uid) {
 		c.hub.PublishJSON([]uuid.UUID{uid}, "call.incoming", chatID.String(), data)
 		if c.push != nil {
-			_ = c.push.NotifyUserNative(ctx, uid, "calls", callerName, callBody(mode), data)
+			_ = c.push.NotifyUserNative(ctx, uid, "calls", callerName, callBody(mode), push)
 		}
 		return
 	}
 	if c.push != nil {
-		_ = c.push.NotifyUser(ctx, uid, "calls", callerName, callBody(mode), data)
+		_ = c.push.NotifyUser(ctx, uid, "calls", callerName, callBody(mode), push)
 	}
 }
 
@@ -619,7 +626,7 @@ func (c callRinger) ringOne(ctx context.Context, uid uuid.UUID, callerName, mode
 // Used when people are pulled into a call already running: they may not be in
 // the conversation at all, so "everyone in the chat" would both miss them and
 // ring people who are already talking.
-func (c callRinger) RingUsers(ctx context.Context, chatID uuid.UUID, users []uuid.UUID, callerName, mode string) {
+func (c callRinger) RingUsers(ctx context.Context, chatID, caller uuid.UUID, users []uuid.UUID, callerName, mode string) {
 	data := map[string]string{
 		"type":        "call.incoming",
 		"chat_id":     chatID.String(),
@@ -631,7 +638,7 @@ func (c callRinger) RingUsers(ctx context.Context, chatID uuid.UUID, users []uui
 		return
 	}
 	for _, uid := range visible {
-		c.ringOne(ctx, uid, callerName, mode, chatID, data)
+		c.ringOne(ctx, uid, caller, callerName, mode, chatID, data)
 	}
 }
 

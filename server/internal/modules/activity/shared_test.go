@@ -3,6 +3,7 @@ package activity
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/pushfrom"
 )
 
 func reaction(to, from, story uuid.UUID, emojis string) activityfeed.Item {
@@ -251,6 +253,49 @@ func TestSharedEntryBuzzesOnce(t *testing.T) {
 	waits[1]()
 	if len(out.got) != 2 {
 		t.Fatalf("told what was already seen: %+v", out.got[2:])
+	}
+}
+
+// Someone who was not chosen takes no turn: the ones who were are told when they
+// would have been anyway.
+func TestNotChosenTakesNoTurn(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	me, ana, bia := createUser(t, pool, "nt_me_"+uuid.NewString()[:8]), createUser(t, pool, "nt_ana_"+uuid.NewString()[:8]), createUser(t, pool, "nt_bia_"+uuid.NewString()[:8])
+	out := &buzzes{only: []string{pushfrom.ID(pushfrom.Person, &ana)}}
+	svc := NewService(NewRepository(pool)).WithNotifier(out)
+	clock := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
+	svc.now = func() time.Time { return clock }
+	var waits []func()
+	svc.groups.after = func(d time.Duration, f func()) {
+		waits = append(waits, func() { clock = clock.Add(d); f() })
+	}
+	story := uuid.New()
+	comment := func(from uuid.UUID, text string) {
+		clock = clock.Add(time.Second)
+		svc.Record(ctx, activityfeed.Item{UserID: me, ActorID: &from, Kind: activityfeed.StoryComment, StoryID: &story, Preview: text,
+			Member: &activityfeed.Member{Key: uuid.New()}})
+	}
+	comment(bia, "1")
+	if len(out.got) != 0 || len(waits) != 0 {
+		t.Fatalf("not chosen: %+v, %d waiting", out.got, len(waits))
+	}
+	comment(ana, "2")
+	if len(out.got) != 1 {
+		t.Fatal("the chosen one waited for somebody who is not heard")
+	}
+	comment(bia, "3")
+	comment(ana, "4")
+	if len(out.got) != 1 || len(waits) != 1 {
+		t.Fatalf("while quiet: %d pushes, %d waiting", len(out.got), len(waits))
+	}
+	waits[0]()
+	if from, _ := pushfrom.Take(out.got[len(out.got)-1].data); len(out.got) != 2 || !slices.Contains(from, out.only[0]) {
+		t.Fatalf("told later as from %v, %d pushes", from, len(out.got))
+	}
+	page, err := svc.List(ctx, me, 0, 10)
+	if err != nil || len(page.Items) != 1 {
+		t.Fatalf("both are still in the tab: %v %+v", err, page.Items)
 	}
 }
 

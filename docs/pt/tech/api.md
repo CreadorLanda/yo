@@ -358,6 +358,27 @@ Uma mesa aberta numa conversa com `access` `friends` é dessa conversa. Os membr
 
 Erros: `404 no_table`, `not_at_table`; `400 invalid_request`, `unknown_game`; `403 forbidden`, `friends_only`, `declined`, `consent_required`; `409 table_full`, `not_enough_players`, `game_running`, `no_game_running`, `not_your_turn`, `game_over`, `stale_move` (para uma vez que já passou); `422 illegal_move`; `503 media_disabled`.
 
+## Escolher o que notifica
+
+`GET /notifications/prefs` responde com um interruptor por categoria (`messages`, `groups`, `calls`, `stories`, `lives`, `channels`, `games`) e, em `only`, as que foram limitadas a algumas pessoas, grupos, canais ou jogos. Uma categoria que não está em `only` notifica de toda a gente. O `PATCH` aceita qualquer dos interruptores e deixa as listas como estão, por isso uma app mais antiga que desligue e volte a ligar não perde nada.
+
+`PUT /notifications/only/:category` `{chosen: [{kind, id}]}` substitui uma lista e responde com as preferências. Uma lista com alguma coisa liga a categoria; uma lista vazia volta a toda a gente e não mexe no interruptor.
+
+| Categoria | `kind` que aceita |
+|---|---|
+| `messages`, `stories` | `person` |
+| `groups` | `group` |
+| `calls` | `person`, `group` |
+| `lives` | `person` (um anfitrião, ou quem convida), `group`, `channel` |
+| `channels` | `channel` |
+| `games` | `game`, pelos ids de `/play/games` |
+
+No máximo 200 por lista. Os erros são `400 invalid_category`, `invalid_source` e `too_many_chosen`. Na resposta, cada um traz também `name`, `username` e `avatar`, com a mesma regra da foto que vale em todo o lado; faltam quando já não existe, ou quando é um grupo de que a pessoa saiu. Continua na lista na mesma: se desaparecesse com o grupo, a categoria passava a notificar de toda a gente.
+
+De onde vem um push segue com ele desde o módulo que o envia até ao das notificações (`internal/platform/pushfrom`), que o retira antes de o push entrar na fila, por isso nem a Google nem a Apple o veem. Um push que não diz de quem vem, como uma mensagem anónima, não sai numa categoria limitada: não é de ninguém que tenha sido escolhido, e dizê-lo revelaria quem foi. Os avisos de segurança (`security`) e um período sem contacto saem sempre.
+
+Só a notificação fica retida. A mensagem, a chamada com a app aberta e a entrada na Atividade chegam como antes. A app aplica as mesmas escolhas ao que anuncia por si: o aviso de mensagem, e os convites para uma mesa ou para uma live. O `live.invite` traz `by_id` para isso.
+
 ## Entrega de push nos iPhones (#477, #478, #479)
 
 Todos os tokens de iPhone passam pelo serviço de push do Expo. O que o servidor faz:

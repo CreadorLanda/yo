@@ -177,6 +177,7 @@ To announce something, see `mobile/data/intro-cards.ts` and [design-system.md, 5
   - Message notifications
   - Group notifications
   - Call ringtones
+  - Specific notifications: for each category, all, only from the people, groups, channels or games selected, or none
 - Theme
   - Dark mode
   - Theme selection

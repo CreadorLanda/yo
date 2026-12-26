@@ -51,7 +51,8 @@ import {
 import { presentInboxInApp, presentMessageInApp } from '@/data/push';
 import { bannerPayloadFromEvent } from '@/data/realtime-banner';
 import { getNotifPrefs } from '@/data/api/notifications';
-import { hasNotifPrefs, messageNoticesOn, noteNotifPrefs } from '@/data/notif-prefs';
+import { noteNotifChoices, noticeWanted } from '@/data/notif-only';
+import { hasNotifPrefs, messageNoticesOn } from '@/data/notif-prefs';
 import { bootstrapChatPrefs, getChatPrefs, useLockedChatIds } from '@/data/chat-prefs';
 import { bootstrapMentions, reconcileMentions, recordMention, useMentionChatIds } from '@/data/mention-store';
 import { mentionsMe } from '@/data/mentions';
@@ -180,7 +181,7 @@ export default function ChatsScreen() {
     const me = getCurrentUser()?.id;
     if (me && !hasNotifPrefs(me)) {
       getNotifPrefs()
-        .then((p) => noteNotifPrefs(me, p))
+        .then((p) => noteNotifChoices(me, p))
         .catch(() => {
           /* offline: announce, as before, until they are known */
         });
@@ -226,10 +227,16 @@ export default function ChatsScreen() {
           const chatId = (evt as { chat_id?: string }).chat_id
             ?? (evt?.payload as { chat_id?: string } | undefined)?.chat_id;
           const cached = chatId ? getCachedChat(chatId) : undefined;
+          const inGroup = cached?.type === 'group';
+          const sender = (evt.payload as { sender_id?: string } | undefined)?.sender_id;
           const banner = bannerPayloadFromEvent(evt, me, {
             appState: AppState.currentState,
             mutedUntil: cached?.muted_until,
-            noticesOn: messageNoticesOn(me, cached?.type === 'group'),
+            noticesOn:
+              messageNoticesOn(me, inGroup) &&
+              (inGroup
+                ? noticeWanted(me, 'groups', { kind: 'group', id: chatId })
+                : noticeWanted(me, 'messages', { kind: 'person', id: sender })),
           });
           if (banner) void presentMessageInApp(banner);
         }
