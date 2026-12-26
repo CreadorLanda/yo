@@ -13,8 +13,8 @@ No Studio, carrega em **Mundo**, ao cimo. Tira uma peça da prateleira e larga-a
 
 **Os ficheiros**
 
-- `src/ilha.world.json`: a ilha. É o Studio que a escreve, uma coisa em cada linha, e também se muda à mão
-- `src/main.ts`: o que é só deste jogo: a corrida, e o que se diz ao apanhar uma moeda
+- `src/ilha.world.json`: a ilha e as regras. É o Studio que a escreve, uma coisa em cada linha, e também se muda à mão
+- `src/main.ts`: o que é só deste jogo: o que se diz ao apanhar uma moeda, e os confetes de quem chega
 - `tests/ilha.test.ts`: duas pessoas na ilha, sem ecrã. `npx zwo test` corre-o num instante
 - `public/`: a página, o ícone, a capa e o `zwo-game.json`, que diz ao Zwo o que o jogo é
 
@@ -37,8 +37,8 @@ In the Studio, press **World**, at the top. Take a piece off the shelf and drop 
 
 **The files**
 
-- `src/ilha.world.json`: the island. The Studio writes it, one thing on each line, and it can be changed by hand too
-- `src/main.ts`: what is only of this game: the race, and what is said when a coin is taken
+- `src/ilha.world.json`: the island and its rules. The Studio writes it, one thing on each line, and it can be changed by hand too
+- `src/main.ts`: what is only of this game: what is said when a coin is taken, and the confetti for whoever arrives
 - `tests/ilha.test.ts`: two people on the island, with no screen. `npx zwo test` runs it in a moment
 - `public/`: the page, the icon, the cover and `zwo-game.json`, which tells Zwo what the game is
 
