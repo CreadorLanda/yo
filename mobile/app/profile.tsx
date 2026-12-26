@@ -276,7 +276,7 @@ const styles = StyleSheet.create({
     borderRadius: Radii.pill,
   },
   identityText: { flex: 1, gap: 3 },
-  name: { ...Typography.h2 },
+  name: { ...Typography.h1, fontWeight: '800' },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   nameText: { flexShrink: 1 },
   username: { ...Typography.callout },

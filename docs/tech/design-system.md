@@ -165,7 +165,7 @@ the defaults moved, the knobs did not.
 
 Chat bubbles default to a radius of 18, 12×8 padding, a 16/21 text size and a
 faint shadow on the incoming side only (`bubbleShadowStrength: 0.2`). How a
-thread is put together is in [2.2.1](#221-messages). The conversation list reads `listAvatarSize` (default 52), which it used to
+thread is put together is in [2.2.1](#221-messages). The conversation list reads `listAvatarSize` (default 56), which it used to
 ignore.
 
 #### 2.2.1 Messages
@@ -360,11 +360,13 @@ at display sizes.
 
 | Style | Size / Line | Weight | Tracking | Usage |
 |---|---|---|---|---|
+| `title` | 34 / 41 | 800 | -0.9 | The name of a tab, at the top of it |
 | `display` | 30 / 36 | 700 | -0.6 | Onboarding hero |
 | `h1` | 26 / 32 | 700 | -0.5 | Step titles, large screen titles |
 | `h2` | 21 / 26 | 700 | -0.3 | Wordmark, profile name |
 | `h3` | 17 / 22 | 600 | -0.2 | Screen header titles, sheet titles |
 | `body` | 16 / 22 | 400 | 0 | Default body, row labels |
+| `name` | 17 / 22 | 700 | -0.2 | Who a row is about |
 | `bodyStrong` | 16 / 22 | 600 | 0 | Conversation name, buttons |
 | `callout` | 15 / 20 | 400 | 0 | Message preview, row values |
 | `caption` | 13 / 18 | 400 | 0 | Helper text, hints |
@@ -388,8 +390,8 @@ bolding the name and preview further.
 | `hitTarget` | 44 | Minimum touch target, header icon buttons on the home screen |
 | `iconButton` | 40 | Back buttons and header actions elsewhere |
 | `control` | 52 | Primary buttons, single-line fields, settings rows |
-| `listAvatar` | 52 | Conversation and contact rows (fallback for `listAvatarSize`) |
-| `headerAvatar` | 36 | Avatar in a header |
+| `listAvatar` | 56 | Conversation and contact rows (fallback for `listAvatarSize`) |
+| `headerAvatar` | 44 | Avatar in a header |
 | `tabBar` | 64 | Bottom bar, excluding the home-indicator inset |
 
 `Shadows` has two steps, both neutral black: `sm` for small floating

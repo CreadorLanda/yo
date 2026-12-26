@@ -101,6 +101,7 @@ export function ChatRow({ chat, now, onManage }: { chat: ChatPreview; now: numbe
             {chat.timestamp}
           </Text>
         </View>
+        {chat.lastMessage || left || waiting > 0 || chat.pinned || chat.muted || chat.hasMention ? (
         <View style={styles.rowBottom}>
           <PreviewLine
             icon={chat.lastMessageIcon}
@@ -110,7 +111,7 @@ export function ChatRow({ chat, now, onManage }: { chat: ChatPreview; now: numbe
               { color: colors.textSecondary },
               unread && [styles.previewUnread, { color: colors.text }],
             ]}
-            numberOfLines={1}
+            numberOfLines={2}
           />
           <View style={styles.badges}>
             {left ? (
@@ -148,6 +149,7 @@ export function ChatRow({ chat, now, onManage }: { chat: ChatPreview; now: numbe
             ) : null}
           </View>
         </View>
+        ) : null}
       </View>
     </Pressable>
   );
@@ -159,8 +161,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.md,
     paddingHorizontal: Spacing.lg,
-    minHeight: 76,
-    paddingVertical: Spacing.md,
+    minHeight: 80,
+    paddingVertical: 10,
   },
   rowPressed: {},
   onlineDot: {
@@ -193,21 +195,21 @@ const styles = StyleSheet.create({
   },
   nameLine: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.xxs },
   name: {
-    ...Typography.bodyStrong,
+    ...Typography.name,
     flexShrink: 1,
   },
   nameUnread: {},
-  time: { ...Typography.micro, fontVariant: ['tabular-nums'] },
+  time: { ...Typography.caption, fontVariant: ['tabular-nums'] },
   timeUnread: { fontWeight: '600' },
   rowBottom: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: Spacing.sm,
   },
   preview: { ...Typography.callout, flex: 1 },
   previewUnread: {},
-  badges: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
+  badges: { minHeight: 22, flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
   soon: { fontWeight: '600' },
   left: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   unreadBadge: {

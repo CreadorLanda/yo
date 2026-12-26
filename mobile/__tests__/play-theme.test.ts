@@ -100,8 +100,8 @@ describe("the app's twenty themes, light, dark and true black", () => {
       for (const k of ['text', 'pane', 'card', 'sheet', ...(softRead ? (['soft'] as const) : [])] as const)
         expect(same(c[k], over(was[k], c.ground)) || same(c[k], was[k]), `${name} ${k}: ${c[k]}, was ${was[k]}`).toBe(true);
     }
-    // Pale glass over a mid tone: 0.84 of the text fell short there.
-    expect(moved).toEqual(['official-liquid dark']);
+    // Under the veil of the screens none of them has to move.
+    expect(moved).toEqual([]);
   });
 });
 
