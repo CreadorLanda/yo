@@ -5,8 +5,9 @@ import { KEEP_KEYBOARD, Modal } from '@/components/ui/keyboard-away';
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
 import { AnonInbox } from '@/components/story/anon-inbox';
 import { MentionText } from '@/components/mentions/mention-text';
-import { storyText, storyTextBoxStyle, storyTextInk, storyTextStyle } from '@/components/story/story-text';
+import { STORY_TEXT_WIDTH, storyText, storyTextBoxStyle, storyTextInk, storyTextStyle } from '@/components/story/story-text';
 import { PollCard } from '@/components/story/poll-card';
+import { QuestionCard } from '@/components/story/question-card';
 import { openMentionedUser } from '@/components/story/story-mention-suggest';
 import { ReactionBar } from '@/components/story/reaction-bar';
 import { ReactionTray } from '@/components/ui/reaction-tray';
@@ -91,7 +92,9 @@ import type { Story, StoryComment } from '@/data/mock';
 import { MAX_REACTIONS_PER_ITEM } from '@/data/reactions';
 import { StoryDrawing } from '@/components/story/story-drawing';
 import { parseStoryCaption, storyPositionTranslation } from '@/data/story-composition';
-import { toggleReaction } from '@/data/story-reactions';
+import { markStoryActivityRead } from '@/data/activity-store';
+import { showToast } from '@/data/toast-store';
+import { busiestReactions, shownReaction, toggleReaction } from '@/data/story-reactions';
 import {
   bootstrapStories,
   ensureStory,
@@ -118,12 +121,14 @@ export default function StoryViewerScreen() {
   // `moments` is set when opened from a profile's moments: the viewer then
   // plays that author's moments, of any age, instead of the stories feed.
   // `comments` opens the comments straight away: a reply or a mention in
-  // them, opened from the activity tab or its push (#547).
+  // them, opened from the activity tab or its push (#547). `viewers` likewise
+  // opens who saw it and what they reacted with.
   // `zoom` names what it was opened from, to grow out of it and go back.
-  const { id, moments: momentsOf, comments: openComments, zoom } = useLocalSearchParams<{
+  const { id, moments: momentsOf, comments: openComments, viewers: openViewers, zoom } = useLocalSearchParams<{
     id: string;
     moments?: string;
     comments?: string;
+    viewers?: string;
     zoom?: string;
   }>();
   const insets = useSafeAreaInsets();
@@ -210,9 +215,15 @@ export default function StoryViewerScreen() {
     };
   }, [id, momentsOf]);
 
+  // The story asked for never came: it is over. Whatever is first in the feed
+  // is not it, and showing that marked it as seen.
+  const cameFor = useRef<string | null>(null);
+  if (found >= 0) cameFor.current = atId;
+  const missing =
+    !hydrating && found < 0 && !!id && atId === id && cameFor.current !== id && /^[0-9a-f-]{36}$/i.test(id);
   // Until the list has come, the one asked for may be missing from it: wait
   // rather than show somebody else's.
-  const story = found < 0 && hydrating ? undefined : visibleStories[index];
+  const story = found < 0 && (hydrating || missing) ? undefined : visibleStories[index];
   // Volume up turns the sound on, as on other apps (#535). Only on a story that
   // has a sound to turn on.
   const unmute = useCallback(() => setStoryMusicMuted(false), []);
@@ -224,6 +235,12 @@ export default function StoryViewerScreen() {
     commentsShownFor.current = id;
     setCommentsOpen(true);
   }, [openComments, story, id]);
+  const viewersShownFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (openViewers !== '1' || !story?.isOwn || story.id !== id || viewersShownFor.current === id) return;
+    viewersShownFor.current = id;
+    setViewersOpen(true);
+  }, [openViewers, story, id]);
   // Anchor on whatever is showing once the story it followed is gone, so the
   // next change to the list is followed from here.
   const storyIdNow = story?.id;
@@ -247,8 +264,9 @@ export default function StoryViewerScreen() {
     closeRef.current = close;
   });
   useEffect(() => {
-    if (!hydrating && visibleStories.length === 0) closeRef.current();
-  }, [hydrating, visibleStories.length]);
+    if (missing) showToast(t('chat.story_reply_gone'), 'info');
+    if (missing || (!hydrating && visibleStories.length === 0)) closeRef.current();
+  }, [hydrating, missing, visibleStories.length]);
   useFocusEffect(
     useCallback(() => {
       const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -259,6 +277,7 @@ export default function StoryViewerScreen() {
     }, []),
   );
   const isOwnStory = !!story?.isOwn;
+  const myReaction = shownReaction(story?.myReactions);
   const [replyTo, setReplyTo] = useState<{ id: number; author: string } | null>(null);
   const [viewersOpen, setViewersOpen] = useState(false);
   const [anonOpen, setAnonOpen] = useState(false);
@@ -314,6 +333,14 @@ export default function StoryViewerScreen() {
   useEffect(() => {
     if (viewersOpen) setPaused(true);
   }, [viewersOpen]);
+  // Seen here is seen in the activity tab.
+  const ownStoryId = story?.isOwn ? story.id : undefined;
+  useEffect(() => {
+    if (ownStoryId && viewersOpen) markStoryActivityRead('story_reaction', ownStoryId);
+  }, [ownStoryId, viewersOpen]);
+  useEffect(() => {
+    if (ownStoryId && commentsOpen) markStoryActivityRead('story_comment', ownStoryId);
+  }, [ownStoryId, commentsOpen]);
 
   // Swiping from someone else's story onto your own leaves the mode on
   // 'private', and the tab that would change it back is no longer rendered
@@ -942,7 +969,6 @@ export default function StoryViewerScreen() {
 
   const isAudio = story.kind === 'audio';
   const interactive = story.composition ?? parseStoryCaption(story.kind, story.caption);
-  const safeAreaCanvasOffset = insets.top + Spacing.sm;
   const captionTranslation = storyPositionTranslation(
     interactive.textPosition ?? { x: 0.5, y: 0.5 },
     STORY_WIDTH,
@@ -990,7 +1016,7 @@ export default function StoryViewerScreen() {
         avatar and the reply row turned away with the photo. Only the picture
         is changing; the frame around it is not.
       */}
-      <Animated.View style={[styles.safe, StyleSheet.absoluteFill, { paddingTop: safeAreaCanvasOffset }, around]}>
+      <Animated.View style={[styles.safe, StyleSheet.absoluteFill, { paddingTop: insets.top + Spacing.sm }, around]}>
           <View style={styles.progressRow}>
             {/* The stories of the person on screen, or every moment of a profile. */}
             {visibleStories.map((item, i) => (run && !momentsOf && (i < run.first || i > run.last) ? null : (
@@ -1173,10 +1199,10 @@ export default function StoryViewerScreen() {
           <Animated.View
             key={story.id}
             entering={FadeIn.duration(CROSS_FADE_MS)}
-            // Text positions are normalized against the full window, like in
-            // the composer. Counter the top padding above so both
-            // screens share the same origin.
-            style={[styles.storyBody, { top: -safeAreaCanvasOffset }]}
+            // Positions are fractions of the window from its top, like in the
+            // composer. The padding above does not move a layer that says
+            // where it sits, so there is nothing to take back.
+            style={styles.storyBody}
             pointerEvents="box-none"
           >
             {interactive.drawing ? <StoryDrawing strokes={interactive.drawing} /> : null}
@@ -1197,6 +1223,7 @@ export default function StoryViewerScreen() {
               <View
                 pointerEvents={captionMentions.length ? 'auto' : 'none'}
                 style={[storyTextBoxStyle(interactive.textColor, interactive.textBg), {
+                  maxWidth: STORY_TEXT_WIDTH,
                   transform: [
                     { translateX: captionTranslation.x },
                     { translateY: captionTranslation.y },
@@ -1235,7 +1262,7 @@ export default function StoryViewerScreen() {
           <Animated.View
             key={`stickers-${story.id}`}
             entering={FadeIn.duration(CROSS_FADE_MS)}
-            style={[StyleSheet.absoluteFill, { top: -safeAreaCanvasOffset }]}
+            style={StyleSheet.absoluteFill}
             pointerEvents="box-none"
           >
             {interactive.stickers.map((sticker, index) => (
@@ -1270,24 +1297,17 @@ export default function StoryViewerScreen() {
                       onVote={(option) => voteStoryPollLocal(story.id, option, index)}
                     />
                   ) : sticker.type === 'question' ? (
-                    <View style={styles.pollPreview}>
-                      <Text style={styles.pollEyebrow}>{t('stories.question_mode')}</Text>
-                      <Text style={styles.pollQuestion}>{sticker.question}</Text>
-                      <Pressable
-                        onPress={() => {
-                          setPaused(true);
-                          // On your own story the answers are yours to read.
-                          if (story.isOwn) setAnswersOpen(true);
-                          else setAnswering({ question: sticker.question || story.caption || '', sticker: index });
-                        }}
-                        accessibilityRole="button"
-                        style={[styles.pollOpt, { backgroundColor: '#EEF2FF' }]}
-                      >
-                        <Text style={[styles.pollOptText, { color: story.accent }]}>
-                          {story.isOwn ? t('stories.answers_see') : t('stories.answer_placeholder')}
-                        </Text>
-                      </Pressable>
-                    </View>
+                    <QuestionCard
+                      question={sticker.question}
+                      accent={story.accent}
+                      label={story.isOwn ? t('stories.answers_see') : t('stories.answer_placeholder')}
+                      onPress={() => {
+                        setPaused(true);
+                        // On your own story the answers are yours to read.
+                        if (story.isOwn) setAnswersOpen(true);
+                        else setAnswering({ question: sticker.question || story.caption || '', sticker: index });
+                      }}
+                    />
                   ) : sticker.type === 'answer' ? (
                     <AnswerCard question={sticker.question ?? ''} answer={sticker.answer ?? ''} />
                   ) : sticker.type === 'play' ? (
@@ -1436,6 +1456,20 @@ export default function StoryViewerScreen() {
                 <Ionicons name="eye-outline" size={18} color="#FFF" />
                 <Text style={styles.ownStatText}>{t('stories.views', { count: story.viewers })}</Text>
               </Pressable>
+              {story.reactions?.length ? (
+                // What people left, as they left it. The list says who.
+                <Pressable
+                  onPress={() => setViewersOpen(true)}
+                  hitSlop={8}
+                  style={styles.ownStat}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${t('stories.reactions')}: ${story.reactions.map((r) => `${r.emoji} ${r.count}`).join(', ')}`}
+                >
+                  <Text style={styles.ownStatText}>
+                    {`${busiestReactions(story.reactions, 3).join('')} ${story.reactions.reduce((n, r) => n + r.count, 0)}`}
+                  </Text>
+                </Pressable>
+              ) : null}
               {commentsEnabled ? (
                 <Pressable onPress={() => setCommentsOpen(true)} hitSlop={8} style={styles.ownStat}>
                   <Ionicons name="chatbubble-outline" size={18} color="#FFF" />
@@ -1553,9 +1587,10 @@ export default function StoryViewerScreen() {
                   </Pressable>
                 ) : (
                   <>
-                    {/* Tap likes; hold for any other emoji. */}
+                    {/* Tap likes; hold for any other emoji. Once you reacted, it
+                        is the emoji you left, and a tap takes it back. */}
                     <Pressable
-                      onPress={() => onToggleReaction('❤️')}
+                      onPress={() => onToggleReaction(myReaction ?? '❤️')}
                       onLongPress={() => {
                         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
                         setPaused(true);
@@ -1564,14 +1599,20 @@ export default function StoryViewerScreen() {
                       delayLongPress={280}
                       hitSlop={8}
                       style={styles.rowIcon}
-                      accessibilityLabel={t('stories.like')}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: !!myReaction }}
+                      accessibilityLabel={myReaction ? t('stories.reacted_with', { emoji: myReaction }) : t('stories.like')}
                       accessibilityHint={t('stories.like_hold_hint')}
                     >
-                      <Ionicons
-                        name={(story.myReactions ?? []).includes('❤️') ? 'heart' : 'heart-outline'}
-                        size={27}
-                        color={(story.myReactions ?? []).includes('❤️') ? '#FF3B5C' : '#FFFFFF'}
-                      />
+                      {myReaction && myReaction !== '❤️' ? (
+                        <Text style={styles.rowEmoji}>{myReaction}</Text>
+                      ) : (
+                        <Ionicons
+                          name={myReaction ? 'heart' : 'heart-outline'}
+                          size={27}
+                          color={myReaction ? '#FF3B5C' : '#FFFFFF'}
+                        />
+                      )}
                     </Pressable>
                     {commentsEnabled ? (
                       <Pressable
@@ -1626,7 +1667,7 @@ export default function StoryViewerScreen() {
 
       <ReactionTray
         visible={heartTrayOpen}
-        activeEmoji={story.myReactions?.[0]}
+        activeEmoji={myReaction}
         onSelect={(emoji) => {
           setHeartTrayOpen(false);
           setPaused(false);
@@ -1743,10 +1784,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   safe: { flex: 1, paddingHorizontal: Spacing.md },
+  // In its layer like any other sticker, so its middle is where it was put.
   mentionTag: {
-    position: 'absolute',
-    top: '42%',
-    alignSelf: 'center',
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.sm,
     borderRadius: Radii.pill,
@@ -1886,14 +1925,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: Spacing.lg,
   },
-  pollPreview: {
-    width: '100%',
-    maxWidth: 320,
-    backgroundColor: '#FFF',
-    borderRadius: 22,
-    padding: Spacing.lg,
-    gap: Spacing.sm,
-  },
   pollEyebrow: {
     ...Typography.micro,
     color: '#6B7280',
@@ -1901,14 +1932,6 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
   },
   pollQuestion: { ...Typography.h3, color: '#111827' },
-  pollOpt: {
-    minHeight: 46,
-    borderRadius: Radii.lg,
-    backgroundColor: '#F3F4F6',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pollOptText: { ...Typography.bodyStrong, color: '#111827' },
   burst: { position: 'absolute', alignSelf: 'center', top: '42%' },
   burstEmoji: { fontSize: 72 },
   toast: {
@@ -1965,6 +1988,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg,
   },
   rowIcon: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
+  rowEmoji: { fontSize: 24, lineHeight: 30 },
   badge: {
     position: 'absolute',
     top: -2,

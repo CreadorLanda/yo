@@ -52,7 +52,9 @@ type sent struct {
 	body  string
 }
 
-func (s *sent) PublishJSON(_ []uuid.UUID, typ, _ string, _ any) { s.live = append(s.live, typ) }
+func (s *sent) PublishJSON(_ []uuid.UUID, typ, _ string, _ any)                  { s.live = append(s.live, typ) }
+func (s *sent) Wants(context.Context, uuid.UUID, string, map[string]string) bool { return true }
+
 func (s *sent) NotifyUser(_ context.Context, _ uuid.UUID, category, title, body string, data map[string]string) error {
 	s.push = append(s.push, category+":"+data["kind"])
 	s.title, s.body = title, body
@@ -199,7 +201,16 @@ type buzz struct {
 	native                bool
 }
 
-type buzzes struct{ got []buzz }
+type buzzes struct {
+	got []buzz
+	// only is who or what is heard. Empty: everyone.
+	only []string
+}
+
+func (b *buzzes) Wants(_ context.Context, _ uuid.UUID, _ string, data map[string]string) bool {
+	from, _ := pushfrom.Take(data)
+	return len(b.only) == 0 || slices.ContainsFunc(from, func(f string) bool { return slices.Contains(b.only, f) })
+}
 
 func (b *buzzes) NotifyUser(_ context.Context, to uuid.UUID, category, title, body string, data map[string]string) error {
 	b.got = append(b.got, buzz{to, category, title, body, data, false})

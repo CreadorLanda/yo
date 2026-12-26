@@ -90,6 +90,9 @@ func TestOnlyTheChosenAreHeard(t *testing.T) {
 
 	// A call that will not ring through CallKit has to be known as such.
 	fromRuiData := pushfrom.Mark(nil, fromRui)
+	if _, err := svc.PatchPrefs(ctx, me, PatchPrefsRequest{Calls: &off}); err != nil {
+		t.Fatal(err)
+	}
 	if !svc.Wants(ctx, me, "messages", fromRuiData) || svc.Wants(ctx, me, "messages", nil) || svc.Wants(ctx, me, "calls", fromRuiData) {
 		t.Error("Wants must agree with the list and with the switch, which is off for calls")
 	}

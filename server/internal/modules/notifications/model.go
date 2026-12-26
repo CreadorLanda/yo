@@ -104,4 +104,9 @@ type PushJob struct {
 	// VoipOnly sends nothing but the VoIP push that tells a ringing iPhone the
 	// call is over (#402). Everything else is skipped.
 	VoipOnly bool `json:"voip_only,omitempty"`
+	// Tokens limits a retry to the devices that missed the push, so the ones
+	// that got it do not get it twice. Empty means every device.
+	Tokens []string `json:"tokens,omitempty"`
+	// Attempt counts the retries so far.
+	Attempt int `json:"attempt,omitempty"`
 }

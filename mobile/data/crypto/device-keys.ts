@@ -11,6 +11,7 @@ import { deleteSecret, getSecret, setSecret } from '@/data/db/secrets';
 
 import { b64urlToBytes, bytesToB64url } from './encoding';
 import {
+  dhPublicOf,
   encodePublishedIdentity,
   newSigningKeyPair,
   signSpkEd25519,
@@ -111,10 +112,15 @@ export function publishedIdentityOf(m: DeviceKeyMaterial): string {
  */
 async function ensureSigningKeys(m: DeviceKeyMaterial): Promise<DeviceKeyMaterial> {
   if (m.signingPublic && m.signingSecret && m.signedPreKeySignature) {
+    // Asked before every direct send, and signing is slow on a phone.
+    if (m.signedPreKeySignature === checkedSignature) return m;
     try {
       // Re-sign if the stored signature is the old MAC or is otherwise stale.
       const expected = signSpkEd25519(m.signingSecret, m.signedPreKeyPublic);
-      if (expected === m.signedPreKeySignature) return m;
+      if (expected === m.signedPreKeySignature) {
+        checkedSignature = expected;
+        return m;
+      }
     } catch {
       /* regenerate below */
     }
@@ -192,22 +198,46 @@ async function persist(m: DeviceKeyMaterial): Promise<void> {
   cachedFor = getCurrentUser()?.id ?? 'anon';
 }
 
+/** The signature last found to be right, so it is not made again to compare. */
+let checkedSignature: string | null = null;
+
+/**
+ * Shared by concurrent callers. Material from before the signing key gets one
+ * on its way in, and two callers at once would each make their own: peers
+ * then saw this phone's identity change from one to the other.
+ */
+let loading: { self: string; run: Promise<DeviceKeyMaterial | null> } | null = null;
+
 export async function loadDeviceKeys(): Promise<DeviceKeyMaterial | null> {
   // The cache is process-wide but the material is per-account, so a switch
   // without a restart would otherwise hand the new account the old one's keys.
   const self = getCurrentUser()?.id ?? 'anon';
   if (cached && cachedFor === self) return cached;
+  if (loading?.self === self) return loading.run;
   cached = null;
 
+  const run = readDeviceKeys(self).finally(() => {
+    if (loading?.run === run) loading = null;
+  });
+  loading = { self, run };
+  return run;
+}
+
+async function readDeviceKeys(self: string): Promise<DeviceKeyMaterial | null> {
   const raw = await getSecret(keysStoreFor());
   if (raw) {
+    let stored: DeviceKeyMaterial;
     try {
-      cached = JSON.parse(raw) as DeviceKeyMaterial;
-      cachedFor = self;
-      return ensureSigningKeys(cached);
+      stored = JSON.parse(raw) as DeviceKeyMaterial;
     } catch {
       return null;
     }
+    const ready = await ensureSigningKeys(stored);
+    // Written by someone else in the meantime (a restored backup): that one.
+    if (cached && cachedFor === self) return cached;
+    cached = ready;
+    cachedFor = self;
+    return ready;
   }
 
   // One-time carry-over for installs that predate the move. Small pools did
@@ -393,13 +423,22 @@ async function refillOneTimeKeys(material: DeviceKeyMaterial): Promise<void> {
   }
 }
 
-/** Safety number digits from our identity public key (and optional peer). */
+/**
+ * Safety number digits from our identity public key (and optional peer).
+ *
+ * Two people read it to each other, so both phones have to arrive at the same
+ * one: the X25519 half of each identity, which is all that either side of a
+ * session is sure to have, in an order that does not depend on whose phone
+ * this is.
+ */
 export function safetyNumber(
   localIdentityPublic: string,
   peerIdentityPublic?: string,
 ): string {
-  const a = b64urlToBytes(localIdentityPublic);
-  const b = peerIdentityPublic ? b64urlToBytes(peerIdentityPublic) : new Uint8Array(0);
+  const half = (key: string) => dhPublicOf(key) ?? b64urlToBytes(key);
+  const [a, b = new Uint8Array(0)] = [localIdentityPublic, ...(peerIdentityPublic ? [peerIdentityPublic] : [])]
+    .map(half)
+    .sort((x, y) => (bytesToB64url(x) < bytesToB64url(y) ? -1 : 1));
   const joined = new Uint8Array(a.length + b.length);
   joined.set(a, 0);
   joined.set(b, a.length);
