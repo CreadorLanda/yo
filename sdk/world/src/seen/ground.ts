@@ -189,6 +189,13 @@ void main(){
   }
   // Earth shows where it is steep, and stone where it is steeper.
   float steep=1.-n.y+(n3.r-.5)*.12;
+  // Grass does not hang down a wall: what is far below the ground a step up from it is rock.
+  // What is drawn is asked too: on a needle or in a crack both sides are as high, and the slope of the map says that it is flat.
+  float drawn=1.-abs(normalize(cross(dFdx(vAt),dFdy(vAt))).y);
+  if(steep<.4&&max(steep,drawn)>.12){
+    float over=max(max(highAt(p+vec2(.8,0.)),highAt(p-vec2(.8,0.))),max(highAt(p+vec2(0.,.8)),highAt(p-vec2(0.,.8))))-vAt.y;
+    steep=max(steep,.4*smoothstep(.45,1.05,over+(n3.g-.5)*.7));
+  }
   float rocky=smoothstep(.17,.27,steep);
   vec3 bare=vec3(0.);
   if(rocky>0.){

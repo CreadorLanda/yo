@@ -56,6 +56,8 @@ export class Eyes implements Camera {
   private now = 5.6;
   private touched = 99;
   private jolt = 0;
+  /** Where a game asked it to look, and for how long it goes on turning. */
+  private aim: { to: Where; for: number } | null = null;
   private t = 0;
   private born = false;
   private falls = 0;
@@ -106,6 +108,9 @@ export class Eyes implements Camera {
       this.mode = 'path';
     });
   }
+  look(to: Where, seconds = 1.6) {
+    this.aim = { to, for: seconds };
+  }
   /** How wet the glass is, for whoever draws it. */
   glass = 0;
   wet(much: number) {
@@ -119,6 +124,7 @@ export class Eyes implements Camera {
 
   /** The thumb went this many degrees across and down. */
   turn(across: number, down: number) {
+    this.aim = null;
     this.touched = 0;
     this.yaw += across;
     this.pitch = clamp(this.pitch + down, this.mode === 'first' ? -70 : -22, this.mode === 'first' ? 70 : 72);
@@ -200,7 +206,13 @@ export class Eyes implements Camera {
   private after(dt: number, s: Subject, speed: number) {
     const { at, to, middle, lead } = this;
     const free = this.touched > (s.rides ? 0.7 : 1.1);
-    if (free && speed > 1 && this.faces === null) {
+    if (this.aim) {
+      const [x, , z] = this.where(this.aim.to);
+      const goes = short(this.yaw, atan2(x - at.x, z - at.z) * DEG);
+      this.yaw += clamp(goes * 3.2, -150, 150) * dt;
+      this.aim.for -= dt;
+      if (this.aim.for < 0) this.aim = null;
+    } else if (free && speed > 1 && this.faces === null) {
       // Little by little behind where they go, but not when they come towards it: then they want to see their own face.
       const goes = short(this.yaw, atan2(s.vx, s.vz) * DEG);
       const much = s.rides ? clamp(goes, -70, 70) * 2.1 : sin(goes / DEG) * min(1, speed / 6) * (abs(goes) > 155 ? 0.2 : 1) * (this.calm ? 26 : 44);

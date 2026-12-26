@@ -1923,7 +1923,7 @@ const SEATS = ['seat', 'left', 'right', 'middle'];
 const DOWN = { x: 0, y: -1, z: 0 };
 const STRAIGHT = { x: 0, y: 0, z: 0, w: 1 };
 const STILL: Wish = { x: 0, z: 0, jump: false };
-const STILL_CAMERA: Camera = { follow() {}, side() {}, above() {}, first() {}, still() {}, path: () => Promise.resolve(), shake() {}, wet() {} };
+const STILL_CAMERA: Camera = { follow() {}, side() {}, above() {}, first() {}, still() {}, path: () => Promise.resolve(), shake() {}, wet() {}, look() {} };
 const ACTS: Record<string, Both> = {
   ride: { pt: 'Entrar', en: 'Get in' },
   leave: { pt: 'Sair', en: 'Get out' },

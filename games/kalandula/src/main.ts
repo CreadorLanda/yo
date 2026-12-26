@@ -75,8 +75,7 @@ function arrives(who: Person) {
   const best = zwo.storage.get<Best | null>('best', null);
   if (text && (best?.way !== way || ms < best.ms)) zwo.storage.set('best', { way, ms, run: text } satisfies Best);
 }
-world.on('touch', 'sino', arrives);
-world.on('press', 'sino', arrives);
+world.on('press', 'sino', () => world.add('rung'));
 world.on('value', 'rung', () => {
   ring();
   bell.shake();
@@ -85,21 +84,19 @@ world.on('help', (who) => who.say({ pt: 'Dá cá a mão', en: 'Give me your hand
 
 const clock = (ms: number) => `${Math.floor(ms / 60000)}:${((ms % 60000) / 1000).toFixed(1).padStart(4, '0')}`;
 race.on('end', (places) => {
-  const all = places.length === world.people.filter((p) => !p.isOut).length;
-  if (all && !alone()) world.add('together');
-  const [first] = places;
-  world.title(all && !alone() ? { pt: 'Subimos todos', en: 'We all got up' } : first ? { pt: `${first.name} chegou lá acima`, en: `${first.name} got up there` } : { pt: 'O rio levou-nos', en: 'The river took us' }, {
-    small: places.map((p) => `${p.name} ${clock(p.get('ms'))}`).join('  ·  '),
-    seconds: 5,
-  });
+  if (!alone() && places.length === world.people.filter((p) => !p.isOut).length) world.add('together');
   world.set('over', race.number);
   world.after(5, () => world.set('way', newWay()));
 });
 // At the end the river takes everybody else up there too, and they are together by the rainbow.
 world.on('value', 'over', () => {
+  const [first] = race.places;
+  const [up, all] = [race.places.includes(me), world.people.every((p) => p.isOut || race.places.includes(p))];
+  const words = up && all && !alone() ? { pt: 'Subimos todos', en: 'We all got up' } : up ? { pt: 'Chegaste lá acima', en: 'You got up there' } : first ? { pt: `${first.name} chegou lá acima`, en: `${first.name} got up there` } : { pt: 'O rio ganhou desta vez', en: 'The river won this time' };
+  world.title(words, { small: race.places.map((p) => `${alone() ? '' : `${p.name} `}${clock(p.get('ms'))}`).join('  ·  '), seconds: 5, to: me });
   if (me.isOut) return;
-  if (!race.places.includes(me)) me.carry([bx * 0.99 + (Math.random() - 0.5) * 2, by, bz * 0.99 + (Math.random() - 0.5) * 2], 2, 3);
-  world.after(2.2, () => me.play(race.places.includes(me) ? 'cheer' : 'dance'));
+  if (!up) me.carry([bx * 0.99 + (Math.random() - 0.5) * 2, by, bz * 0.99 + (Math.random() - 0.5) * 2], 2, 3);
+  world.after(2.2, () => me.play(up ? 'cheer' : 'dance'));
 });
 world.on('value', 'together', () => {
   if (me.isOut) return;
@@ -115,6 +112,8 @@ world.each(0.5, () => {
   else if ((world.water() ?? -1) > -0.99) world.water(-1, 3);
 });
 let wet = 0;
+/** The eye turns to where the way goes on, or to the bell. */
+const ahead = (k: number) => k >= 0 && world.camera.look(k < STRETCHES ? ledge(k + 1) : 'sino');
 world.on('frame', (dt) => {
   const water = world.water() ?? -1;
   line?.draw(water, race.places);
@@ -125,23 +124,27 @@ world.on('frame', (dt) => {
   if (me.isOut) return;
 
   const on = ledgeAt(me.at);
+  // To be beside the bell is enough: there may be friends all around it.
+  if (on === STRETCHES && !me.get('ms') && Math.hypot(x - bell.at[0], z - bell.at[2]) < 2.4) arrives(me);
   if (on > me.get('ledge')) {
     me.set('ledge', on);
     world.sound('check');
     world.puff('ring', me.at, { color: 'main' });
+    ahead(on);
     if (on % 2) world.puff('birds', [x * 0.8, y + 1, z * 0.8]);
   }
   // Nobody is out: the river throws them back to the last torch that still burns, soaked and laughing.
   wet = me.state === 'swim' ? wet + dt : 0;
-  if (wet < 0.3 || me.get('ms')) return;
+  if (wet < 0.3) return;
   wet = 0;
-  const burns = Math.max(me.get('ledge'), Math.ceil((water + 1.2 - FIRST) / RISE));
+  const burns = me.get('ms') ? STRETCHES : Math.max(me.get('ledge'), Math.ceil((water + 1.2 - FIRST) / RISE));
   const [lx, ly, lz] = ledge(Math.min(STRETCHES, Math.max(0, burns)));
   world.puff('splash', me.at, { much: 3 });
   world.sound('splash', { at: me.at });
   me.mood('wow');
   me.carry([lx + (Math.random() - 0.5) * LEDGE, ly, lz + (Math.random() - 0.5) * LEDGE], 1.5, 4);
   world.after(1.6, () => {
+    ahead(ledgeAt(me.at));
     me.play('laugh');
     world.puff('splash', me.at, { much: 0.7 });
   });

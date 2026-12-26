@@ -221,7 +221,7 @@ export const PLAY: Piece[] = [
       // Each blade is a shelf that one can stand on while it goes by.
       const a = (k / 6) * 360;
       const s = slab(1.35, 0.17, 2.1, 0.07, [1, 1, 2]).at(3.05, 0, 0).lean(a);
-      c.add(s, { color: BONE });
+      c.add(s, wood(k % 2 ? 0.02 : -0.03));
       c.solid.push({ kind: 'box', half: [0.67, 0.085, 1.05], at: [cos((k / 6) * TAU) * 3.05, sin((k / 6) * TAU) * 3.05, 0], tilt: [0, a], round: 0.05 });
     }
     c.solid.push({ kind: 'post', r: 0.32, high: 2.3, at: [0, 0, -1.15], tilt: [90, 0] });
