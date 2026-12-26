@@ -363,3 +363,28 @@ func TestWithoutAKeyOursGoOn(t *testing.T) {
 	zuri.call("PUT", "/api/creations/trumuno/save", map[string]any{"data": map[string]int{"a": 1}, "turn": 1}).is(204)
 	w.get("/z").is(200)
 }
+
+func TestAModShowsItselfWithItsFirstPicture(t *testing.T) {
+	w := whole(t)
+	ana, admin, zuri := w.maker("Ana"), w.member("admin"), w.person("Zuri", "ios")
+	id, plain := newID("contas"), newID("abanar")
+	p := aMod(id, "1.0.0", map[string]any{"screens": []string{"um.png", "dois.png"}})
+	p["um.png"], p["dois.png"] = pictureOf(540, 1170, 40), pictureOf(540, 1170, 90)
+	s := ana.published(admin, p)
+	ana.published(admin, aMod(plain, "1.0.0", nil))
+	want := "/m/" + id + "/" + s.Version.Hash + "/um.png"
+	if c := zuri.creation(id); c.Cover != want {
+		t.Fatalf("its page shows %q, want %q", c.Cover, want)
+	}
+	if c := zuri.creation(plain); c.Cover != "" {
+		t.Fatalf("one with no pictures shows %q", c.Cover)
+	}
+	// Under test it is the same.
+	test := aMod(id, "1.1.0", map[string]any{"screens": []string{"dois.png"}})
+	test["dois.png"] = p["dois.png"]
+	b := ana.send("beta", test)
+	ana.cli("POST", "/api/creators/creations/"+id+"/testers", map[string]string{"username": zuri.name}).is(204)
+	if raw := string(zuri.call("GET", "/api/testing", nil).is(200).Raw); !strings.Contains(raw, "/m/"+id+"/"+b.Version.Hash+"/dois.png") {
+		t.Fatalf("the test shows nothing of it: %s", raw)
+	}
+}

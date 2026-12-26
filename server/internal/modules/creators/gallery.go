@@ -36,7 +36,16 @@ type card struct {
 }
 
 func cardOf(m *creations.Manifest, hash string, size int64) card {
-	return card{Size: size, About: m.About, Release: m.Release, AgeRating: m.AgeRating, Icon: m.Icon, Cover: m.Cover, Design: m.Theme, Line: m.Line, Hash: hash, Network: m.Network, Category: m.Category}
+	return card{Size: size, About: m.About, Release: m.Release, AgeRating: m.AgeRating, Icon: m.Icon, Cover: coverOf(m), Design: m.Theme, Line: m.Line, Hash: hash, Network: m.Network, Category: m.Category}
+}
+
+// coverOf is the picture that something shows itself with. A game says which. Of
+// anything else it is the first of its pictures, if it has any.
+func coverOf(m *creations.Manifest) string {
+	if m.Cover == "" && len(m.Screens) > 0 {
+		return m.Screens[0]
+	}
+	return m.Cover
 }
 
 // searchOf is what a search looks in.
@@ -389,8 +398,8 @@ func (s *Service) versionItem(v version, by Creator, probe bool) Item {
 	at := s.base(v.Kind, v.Creation, v.Hash, v.Network, probe)
 	it := Item{ID: m.ID, Kind: m.Kind, Name: m.Name, About: m.About, Category: m.Category, Release: m.Release, AgeRating: m.AgeRating,
 		Icon: at + m.Icon, Line: m.Line, Creator: by.maker(), Size: v.Size, UpdatedAt: v.CreatedAt}
-	if m.Cover != "" {
-		it.Cover = at + m.Cover
+	if cover := coverOf(m); cover != "" {
+		it.Cover = at + cover
 	}
 	if m.Theme != "" {
 		it.Design = at + m.Theme
