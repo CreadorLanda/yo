@@ -52,11 +52,11 @@ function Game({ into }: { into: Chat }) {
           const ground = height - 70;
 
           // One more, sooner and faster as it goes on.
-          if (time > g.next) {
+          if (!over && time > g.next) {
             g.mangoes.push({ x: 30 + Math.random() * (width - 60), y: -20, speed: 150 + time * 5 });
             g.next = time + Math.max(0.35, 1.1 - time / 50);
           }
-          g.mangoes = g.mangoes.filter((m) => {
+          if (!over) g.mangoes = g.mangoes.filter((m) => {
             m.y += m.speed * dt;
             if (m.y > ground && Math.abs(m.x - g.basket) < 48) {
               g.caught++;
@@ -88,7 +88,7 @@ function Game({ into }: { into: Chat }) {
         }}
       />
       {over ? (
-        <View style={{ padding: 20, gap: 12 }}>
+        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 20, gap: 12, background: 'background' }}>
           <Text kind="title" align="center">{t({ pt: `${caught} mangas`, en: `${caught} mangoes` })}</Text>
           <Button kind="main" icon="send" label={t({ pt: 'Enviar para a conversa', en: 'Send to the chat' })} onPress={send} />
           <Button label={t({ pt: 'Outra vez', en: 'Again' })} onPress={again} />
@@ -148,7 +148,7 @@ They go in `public/resources/`, with `"resources": "resources/"` in `zwo-mod.jso
 
 ## To keep it smooth
 
-- **Stand still when nothing moves.** `paused` stops the drawing and spares the battery. A board needs it: set it to false when a piece moves, and back when it is there. While it is paused, it is drawn once more each time that the component is.
+- **Stand still when nothing moves.** `paused` stops the drawing and spares the battery. A board needs it: set it to false when a piece moves, and back when it is there. While it is paused, it is drawn once more each time that the component is: that is why the game above looks at `over` before it moves anything.
 - **Draw pictures, not many small pieces.** A drawing has up to 131,072 numbers and 20,000 letters. The console says when the end of one was left out.
 - **You have 120 ms for a frame, and should use less than 8.** The Studio shows how long each one takes, and on a cheap phone it is five times as much as on your computer.
 - **Do not count on every frame.** A phone that is busy skips some, and `dt` says how much time went by.

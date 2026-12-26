@@ -9,6 +9,7 @@
  *                                                  the same. Only the fields that are there
  *                                                  change, so a page shows one line of it
  *                                                  `called="…"` is the name that people see
+ *                                                  `of="creations/…"` goes on with the one of another page
  *   ```ts                                          a piece, that has to build by itself
  *   ```ts none="why"                               not looked at, and why
  *
@@ -40,6 +41,8 @@ export type Block = {
   title?: string;
   project?: string;
   none?: string;
+  /** The page that the project is of, when it is another one. */
+  of?: string;
   /** The name of the project, as people see it. */
   called?: string;
   /** Declared over the block. */
@@ -74,7 +77,7 @@ export function blocksOf(file: string, lang: Lang): Block[] {
     if (end === lines.length) throw new Error(`${relative(REPO, file)}:${i + 1}: this block is never closed`);
     const said = Object.fromEntries([...meta.matchAll(/(\w+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
     found.push({
-      lang, page, language, title: said.title, project: said.project, none: said.none, called: said.called,
+      lang, page, language, title: said.title, project: said.project, none: said.none, called: said.called, of: said.of,
       file: relative(REPO, file),
       line: i + 2,
       before: [everywhere, WITH.exec(lines.slice(Math.max(0, i - 40), i).join('\n').trimEnd())?.[1]].filter(Boolean).join('\n'),

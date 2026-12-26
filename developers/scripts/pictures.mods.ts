@@ -68,4 +68,14 @@ export const MODS: readonly Shot[] = [
       await p.shared(['Kiala', 'Nzinga', 'Yara'].map((by) => ({ n: said(p, { en: 'coming', pt: 'vem' }), a: answer, x: ['invite', true], by })));
     },
   },
+  {
+    name: 'mangoes',
+    page: 'creations/mods/canvas',
+    project: 'mangoes',
+    size: [360, 560],
+    async does(p) {
+      await p.button();
+      await p.wait(1900);
+    },
+  },
 ];

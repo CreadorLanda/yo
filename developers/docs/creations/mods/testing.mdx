@@ -75,12 +75,12 @@ import { test } from 'node:test';
 import { phone } from '@zwosocial/mod/testing';
 
 test('it says that it rains, and does not break without a network', async () => {
-  const wet = await phone('src/main.ts', { net: () => ({ json: { daily: { precipitation_sum: [0, 12] } } }) });
+  const wet = await phone('src/main.tsx', { net: () => ({ json: { daily: { precipitation_sum: [0, 12] } } }) });
   wet.command('rain');
   await wet.settle();
   assert.equal(wet.sent[0].text, 'It rains tomorrow.');
 
-  const away = await phone('src/main.ts', { net: () => ({ status: 503, text: '' }) });
+  const away = await phone('src/main.tsx', { net: () => ({ status: 503, text: '' }) });
   away.command('rain');
   await away.settle();
   assert.equal(away.sent.length, 0);

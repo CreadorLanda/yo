@@ -1,0 +1,64 @@
+---
+description: 'Todos os limites de um mod com o seu número, o que a consola diz quando se passa um, e o que fazer.'
+title: Limites, e o que corre mal
+---
+
+# Limites, e o que corre mal
+
+Um mod corre num motor só dele, fechado, dentro do telemóvel de alguém que não te conhece. Não tem página, nem ficheiros, nem `eval`, nem código vindo de outro lado. Nunca vê as chaves, a lista de conversas nem o que as pessoas escrevem. Quando passa um limite é parado, a consola diz porquê, e a app continua.
+
+## Os números
+
+| | |
+|---|---|
+| O código, o pacote inteiro | 1 MB, 12 MB em 200 ficheiros |
+| Memória | 28 MB |
+| Para carregar, para um acontecimento, para uma imagem | 1,5 s, 400 ms e 120 ms do processador |
+| O tempo todo | três quartos de um processador |
+| Peças num ecrã | 2000, 24 umas dentro das outras |
+| Os dados de uma mensagem | 16 KB |
+| Mensagens | 5 de seguida, depois uma a cada 5 segundos, nos 15 segundos a seguir a um toque |
+| O que uma conversa partilha | 16 KB cada ação, 30 de seguida e depois 2 por segundo, 44 KB ao todo |
+| Guardado no telemóvel | 1 MB |
+| Rede | 10 chamadas de seguida, 30 por minuto, 1 MB e 15 s cada |
+| Efeitos | um a cada dois segundos |
+| Comandos, botões, ações, ecrãs seus, tipos de mensagem | 20, 3, 3, 3, 12 |
+
+Começa quando alguém usa alguma coisa dele, e é parado 30 segundos depois de não haver nada seu no ecrã. Por isso um temporizador não serve para amanhã: o que tem de durar vai em `storage` ou em `chat.shared`.
+
+## O que a consola diz
+
+A consola fala inglês, para qualquer pessoa te poder ajudar com o que lá está.
+
+{/* said in: mobile/data/mods sdk/mod/src */}
+
+| | |
+|---|---|
+| `Effects need "chat.effects" in the permissions of zwo-mod.json.` | Junta-a a `permissions`. As outras permissões dizem o mesmo |
+| `This is left out: "…" is not in the permissions of zwo-mod.json.` | Ofereces alguma coisa, como uma ação numa mensagem, sem a permissão dela |
+| `Nothing is shared: "message.send" is not in the permissions of zwo-mod.json.` | `chat.shared` vai como vão as mensagens, e pede a mesma permissão |
+| `A mod sends only right after the person touched something of it.` | Enviaste de um temporizador, de `onReceive` ou ao abrir. Envia de um comando, de um botão ou de um toque |
+| `A mod opens something only right after the person touched something of it.` | O mesmo, para um ecrã. Se esperas por alguma coisa, abre primeiro e mostra um `Spinner` |
+| `One touch opens one page or one sheet.` | Abriste dois. Fecha o primeiro, ou desenha os dois num só |
+| `The person does not let this mod send here.` | Disse que não nesta conversa. Apanha o erro, e diz numa palavra o que não se pode fazer |
+| `An action did not reach the others: there is no network. It was taken back.` | Nada a corrigir. A pessoa vê desfazer-se, e tenta outra vez |
+| `Too many actions: 30 at once, and then 2 a second. The last ones were left out.` | Envia uma ação no fim de um traço, e não uma por cada ponto dele |
+| `was called while … was being drawn, so it would be called again and again.` | Uma ação no meio de um componente. Põe-na em `onPress`, ou em `useEffect` |
+| `Hooks cannot be inside an "if" or a loop.` | Passa `useState` e os outros para o princípio do componente |
+| `A component changes its state every time it is drawn, so it would never be done.` | Chama `setState` num acontecimento, ou dá a lista a `useEffect` |
+| `This cannot be drawn:` | Há um objeto onde deviam estar palavras. Desenha um dos campos dele |
+| `There is no picture "…" in resources/.` | Vê o nome, também nas maiúsculas, e o `"resources"` do `zwo-mod.json` |
+| `Stopped: it took more than … ms.` | Um ciclo comprido demais. Faz uma parte de cada vez, com `setTimeout` entre elas |
+| `Stopped: it never rested.` | Trabalha o tempo todo. Põe `paused` no `Canvas`, e procura um `setInterval` que ninguém pára |
+| `This frame has too much in it, and the end of it was left out.` | Desenha menos, ou desenha imagens em vez de muitos pedacinhos |
+
+Um erro traz o ficheiro e a linha onde o escreveste, no Studio e no telemóvel.
+
+## O que não existe
+
+- **`window`, `document`, `localStorage`, o `fetch` do browser.** Não há página. As bibliotecas que só fazem contas funcionam. As que desenham numa página não.
+- **`Function`, `eval`, `import()`.** Todo o código está no pacote. `zwo check` encontra os que uma biblioteca trouxe.
+- **Ler uma conversa.** De maneira nenhuma, por agora. [Uma ação numa mensagem](command.mdx#uma-ação-numa-mensagem) recebe a que a pessoa escolher.
+- **Fazer alguma coisa quando não está lá ninguém.** Faz [um bot](/bots).
+
+**A seguir:** [o que pedir às pessoas, e quando](../permissions.mdx).

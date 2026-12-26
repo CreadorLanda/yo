@@ -49,9 +49,11 @@ export function projectsOf(lang: Lang): Project[] {
   const all = new Map<string, Project>();
   for (const b of creationBlocks(lang)) {
     if (!b.project) continue;
-    const key = `${slug(b.page)}-${b.project}`;
+    // A page may go on with the project of another one.
+    const page = b.of ?? b.page;
+    const key = `${slug(page)}-${b.project}`;
     let it = all.get(key);
-    if (!it) all.set(key, (it = { lang, page: b.page, name: b.project, kind: kindOf(b), folder: join(WORK, lang, key), blocks: [] }));
+    if (!it) all.set(key, (it = { lang, page, name: b.project, kind: kindOf(b), folder: join(WORK, lang, key), blocks: [] }));
     if (!b.title) throw new Error(`${b.file}:${b.line}: a block of a project needs a title, which is the path of its file`);
     it.blocks.push(b);
   }

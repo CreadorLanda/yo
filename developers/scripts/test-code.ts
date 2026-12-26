@@ -10,13 +10,13 @@
  * It needs the command line built: "node build.mjs" in sdk/cli.
  */
 import { spawn } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { join, relative } from 'node:path';
 
 import { readArgs } from '../../sdk/cli/src/args';
 import { en as WORDS } from '../../sdk/cli/src/words/en';
-import { creationBlocks, LANGS, type Block } from './blocks';
+import { creationBlocks, LANGS, PAGES, pagesIn, REPO, type Block } from './blocks';
 import { bringPackages, CLI, kindOf, projectsOf, readPart, WORK, writeProject, ZWO, type Kind, type Project } from './projects';
 
 const args = process.argv.slice(2);
@@ -135,6 +135,28 @@ function testCommands(b: Block): void {
   });
 }
 
+/**
+ * What the console says is quoted in tables: `{/* said in: folder folder *\/}` over one means that the first cell of
+ * each row is in the code of those folders, word for word. `…` stands for what changes.
+ */
+function testQuotes(file: string): void {
+  const lines = readFileSync(file, 'utf8').split('\n');
+  lines.forEach((line, i) => {
+    const folders = /^\{\/\* said in: (.+) \*\/\}$/.exec(line)?.[1].split(' ');
+    if (!folders) return;
+    const read = (at: string): string => (statSync(at).isDirectory() ? readdirSync(at).filter((n) => !/^(gen|node_modules|tests?)$/.test(n)).map((n) => read(join(at, n))).join('\n') : /\.tsx?$/.test(at) ? readFileSync(at, 'utf8') : '');
+    const code = folders.map((f) => read(join(REPO, f))).join('\n');
+    let rows = 0;
+    for (let n = i + 1; n < lines.length && (lines[n] === '' || lines[n].startsWith('|')); n++) {
+      const quote = /^\| `([^`]+)` \|/.exec(lines[n])?.[1];
+      if (!quote) continue;
+      rows++;
+      for (const part of quote.split('…')) if (part.trim().length > 3 && !code.includes(part.trim())) say(`${relative(REPO, file)}:${n + 1}`, `Nothing says "${part.trim()}"`);
+    }
+    if (!rows) say(`${relative(REPO, file)}:${i + 1}`, 'There is no table under this');
+  });
+}
+
 if (!existsSync(ZWO)) {
   console.error('The command line is not built. Run "bun install" in sdk/mod, sdk/games and sdk/cli, and then "node build.mjs" in sdk/cli.');
   process.exit(1);
@@ -154,6 +176,7 @@ for (const b of blocks) {
     }
   }
 }
+for (const lang of LANGS) for (const file of pagesIn(join(PAGES[lang], 'creations'))) if (wanted(relative(PAGES[lang], file))) testQuotes(file);
 const pieces = blocks.filter((b) => ['ts', 'tsx', 'js'].includes(b.language) && !b.project && !b.none);
 projects.forEach(writeProject);
 await Promise.all((['mod', 'game'] as const).map((kind) => {
