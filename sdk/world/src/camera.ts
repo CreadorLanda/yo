@@ -59,6 +59,8 @@ export class Eyes implements Camera {
   private t = 0;
   private born = false;
   private falls = 0;
+  /** It looks at somebody's face, wherever they are put. */
+  private faces: number | null = null;
 
   constructor(
     private readonly physics: Physics,
@@ -73,6 +75,7 @@ export class Eyes implements Camera {
     this.far = clamp(how.far ?? 5.6, 1.5, 40);
     this.high = clamp(how.high ?? 1.25, 0, 20);
     this.who = how.who ?? null;
+    this.faces = null;
   }
   side(how: { far?: number; high?: number; from?: number } = {}) {
     this.mode = 'side';
@@ -121,14 +124,20 @@ export class Eyes implements Camera {
   }
   /** In front of somebody, to see their face. */
   front(turn: number) {
-    this.yaw = turn + 172;
-    this.pitch = 8;
-    this.touched = 0;
+    this.faces = this.yaw = turn + 172;
+    this.pitch = 9;
+  }
+  /** What a game had asked for, to be asked for again. */
+  keeps(): () => void {
+    const { mode, far, high, who } = this;
+    return () => {
+      Object.assign(this, { mode: mode === 'path' ? 'follow' : mode, far, high, who, faces: null });
+    };
   }
   /** Behind somebody at once: they were put somewhere else. */
   behind(s: Subject) {
-    this.yaw = s.turn;
-    this.pitch = 14;
+    this.yaw = this.faces ?? s.turn;
+    this.pitch = this.faces === null ? 14 : 9;
     Object.assign(this.middle, { x: s.x, y: s.y, z: s.z });
     this.lead.x = this.lead.z = 0;
     this.now = this.far;
@@ -186,7 +195,7 @@ export class Eyes implements Camera {
   private after(dt: number, s: Subject, speed: number) {
     const { at, to, middle, lead } = this;
     const free = this.touched > (s.rides ? 0.7 : 1.1);
-    if (free && speed > 1) {
+    if (free && speed > 1 && this.faces === null) {
       // Little by little behind where they go, but not when they come towards it: then they want to see their own face.
       const goes = short(this.yaw, atan2(s.vx, s.vz) * DEG);
       const much = s.rides ? clamp(goes, -70, 70) * 2.1 : sin(goes / DEG) * min(1, speed / 6) * (abs(goes) > 155 ? 0.2 : 1) * (this.calm ? 26 : 44);

@@ -88,6 +88,8 @@ class Numbers {
 /** How a body is, beyond its shape. */
 export type Stuff = { hold?: number; bounce?: number; heavy?: number };
 const NOWHERE = 0xffffffff;
+/** Less than a tenth of a millimetre. */
+const ASIDE = 9e-5;
 
 export class Physics {
   private f: Float32Array;
@@ -323,9 +325,11 @@ export class Physics {
   /** The first thing on a line, up to `most` metres along `way` (which is one metre long). */
   ray(at: Three, way: Three, most: number, kinds: number, but = NOWHERE): Met | null {
     const f = this.F;
-    f[0] = at.x;
+    // Between two cells of the ground there is a line that belongs to none of them, and round numbers are often on it.
+    const aside = kinds & LAND ? ASIDE : 0;
+    f[0] = at.x + aside;
     f[1] = at.y;
-    f[2] = at.z;
+    f[2] = at.z + aside * 0.61;
     f[3] = way.x;
     f[4] = way.y;
     f[5] = way.z;

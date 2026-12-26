@@ -87,6 +87,10 @@ export type Mood = 'calm' | 'happy' | 'shout' | 'sad' | 'wow';
 
 /** How somebody is in this picture. The body goes from one way of being to the next by itself. */
 export type Now = {
+  /**
+   * Where their feet are. For who sits or rides it is the middle of the seat, for who hangs or climbs it is still the feet,
+   * and for who swims it is 1.12 m under the water: there the chin is out of it, and the back just below.
+   */
   at: Vector3;
   /** Degrees, around `y`. 0 looks to +z, and 90 to +x. */
   turn: number;

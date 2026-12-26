@@ -20,6 +20,7 @@ const PACE = 50;
 /** What is lost is asked for again, and everything after it waits. */
 const AGAIN = 260;
 
+/** @internal */
 export class Seat {
   room: Room | null = null;
   hear: (events: unknown[][]) => void = () => {};
@@ -42,6 +43,7 @@ export class Seat {
   ) {}
 }
 
+/** @internal */
 export class Table {
   readonly seats: Seat[] = [];
   private mail: Mail[] = [];

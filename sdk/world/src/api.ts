@@ -282,7 +282,7 @@ export interface World {
   after(seconds: number, does: () => void): Stop;
   wait(seconds: number): Promise<void>;
   rounds(how?: RoundsHow): Rounds;
-  /** The first three on a podium, with confetti. */
+  /** The first three on a podium where the game begins, with confetti, and everybody else behind them. */
   podium(places: readonly Person[], seconds?: number): void;
   bot(how: { name?: string; at: Where; turn?: number; look?: Partial<PersonLook> | string; says?: Words }): Bot;
 
@@ -309,7 +309,7 @@ export interface World {
 
   /** One more button for the thumb, up to three. */
   button(how: { words: Words; icon?: string; key?: string; wait?: number }, press: (who: Person) => void): Button;
-  /** Phrases that people can say here, beside the ones of the kit. */
+  /** Phrases that people can say here. Six fit: the ones of the kit take the places that are left. */
   phrases(all: readonly Words[]): void;
 
   /** A model of the game, `casa.glb`, as a piece: from then on it is `my.casa`. What is not said is seen in the file. */

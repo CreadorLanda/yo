@@ -118,15 +118,13 @@ export class Written {
       this.list = el('ol', 'zw-list zw-pill');
       this.top.after(this.list);
     }
-    this.list.replaceChildren(
-      ...rows.slice(0, 8).map((r) => {
-        const li = el('li', r.me ? 'me' : '');
-        el('i', '', li).style.background = r.color;
-        el('span', '', li, r.name);
-        el('b', '', li, r.value);
-        return li;
-      }),
-    );
+    this.list.textContent = '';
+    for (const r of rows.slice(0, 8)) {
+      const li = el('li', r.me ? 'me' : '', this.list);
+      el('i', '', li).style.background = r.color;
+      el('span', '', li, r.name);
+      el('b', '', li, r.value);
+    }
   }
   arrow(id: string, to: { at: [number, number, number]; words: string } | null) {
     const was = this.arrows.get(id);

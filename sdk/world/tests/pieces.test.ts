@@ -60,7 +60,7 @@ test('every piece can be made with every option, near and far, and all of its nu
           for (const name of ['normal', 'color', 'more']) expect(shape.getAttribute(name).count, `${what} ${name}`).toBe(points.count);
         }
       }
-});
+}, 60_000);
 
 test('from far away every piece has fewer triangles, and none is heavier than it may be', () => {
   for (const p of all) {

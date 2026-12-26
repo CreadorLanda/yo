@@ -48,7 +48,8 @@ export interface Face {
   act(what: { words: string; icon: string } | null): void;
   button(id: string, how: { words: string; icon?: string; key?: string; ready: boolean } | null): void;
   phrases(all: readonly string[]): void;
-  podium(who: readonly Somebody[] | null): void;
+  /** Whoever won, in their order, looking that way. Null when it is over. */
+  podium(who: readonly Somebody[] | null, turn: number): void;
   sky(sky: Sky & { look: SkyLook }): void;
   /** While a world is being made, its ground is another one: `shaped` where it is, or a new one. */
   land(shaped: boolean): void;

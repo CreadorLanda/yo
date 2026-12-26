@@ -160,3 +160,19 @@ test('turning is as in the file: tilt first, and then around y', () => {
   near(spin(turned(90, [90, 0]), { x: 0, y: 1, z: 0 }), { x: 1, y: 0, z: 0 });
   near(times(turned(30), turned(60)), turned(90));
 });
+
+test('what falls on a line between two cells of the ground finds it too', async () => {
+  for (const [side, cells] of [[120, 96], [160, 128], [60, 16], [100, 33]]) {
+    const p = await Physics.open();
+    p.land(side, cells, new Float32Array((cells + 1) ** 2).map((_, i) => Math.sin(i * 0.7)));
+    p.step();
+    const long = side / cells;
+    for (let i = 1; i < cells; i++)
+      for (let j = 1; j < cells; j++)
+        for (const [a, b] of [[0, 0], [0.4, 0], [0, 0.4], [0.5, 0.5], [0.3, 0.8]]) {
+          const at = { x: (i + a) * long - side / 2, y: 5, z: (j + b) * long - side / 2 };
+          if (!p.ray(at, { x: 0, y: -1, z: 0 }, 10, LAND)) throw new Error(`No ground at ${at.x}, ${at.z} of ${side} m in ${cells}.`);
+          if (!p.cast(at, { x: 0, y: -10, z: 0 }, 0.12, 0, LAND)) throw new Error(`A foot finds no ground at ${at.x}, ${at.z} of ${side} m in ${cells}.`);
+        }
+  }
+});

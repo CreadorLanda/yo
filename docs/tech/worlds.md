@@ -86,7 +86,31 @@ exists once for the graphics card however many there are of it. A game brings it
 
 The interface is in `sdk/world/src/piece.ts`. Groups: `nature`, `land` (rocks, islands, bridges),
 `houses`, `street`, `play` (what games are made of: pads, bars, springs, gates), `things` (what is
-carried, taken or kicked), `light`, `water`, `rides`.
+carried, taken or kicked), `light`, `water`, `rides`. The kit has 113 of them (`sdk/world/src/pieces/`).
+
+A piece is written with `clay.ts`, which knows only round shapes (`ball`, `lathe`, `tube`, `slab`, `sheet`, `rock`…) and
+paints each one with a colour, how much of the colour of the thing goes over it, how much the wind moves it, how much it
+shines and the light it gives. What the light needs is worked out there: hollows are darker, and edges are worn.
+
+- It is drawn with `make(chosen, 1)` when it is near and `make(chosen, 0)` when it is not. Two more shapes, for further
+  away, come out of the second one by themselves (`seen/fewer.ts`).
+- Its origin is where it stands on the ground, except in what turns or hangs from there: `hammer`, `roller`, `wheel.big`,
+  `ring`, `bunting`, `string.lights`, `lantern.paper`. An island has it in the middle of its grass.
+- `size` is how large it is as it comes, `solid` what can be touched, `lamps` what lights it gives, and `spots` where
+  things happen in it: `seat`, `left` and `right` to sit, `driver`, `seat1`… and `hold` to ride, `door`, `out`, `top`, `climb`,
+  `shop`, `smoke`, `foam`.
+- A `Part` with `turns` goes round by itself: the light of the lighthouse, the blades of a fan.
+
+To see them, from `sdk/world` (the pictures go to `LOOK_OUT`, or to a folder of the system):
+
+```bash
+bun run look sheet play               # a group, or ids with commas; --dark, --look sunset, --main FF7A59
+bun run look one car.candongueiro     # one of them from its four sides
+bun run look looks hair               # every hair, top, bottom, shoes, wear, face or skin
+bun run look strip run                # a movement, picture by picture
+bun run look fx                       # every effect, from its first moment to its last
+bun run look place largo --look night --people 8 --cost 1   # a whole world, and what each part of it costs
+```
 
 ---
 
@@ -159,7 +183,10 @@ The whole of it is in the types (`sdk/world/src/index.ts`), with a line about ea
 Moves: `wave`, `cheer`, `dance`, `clap`, `point`, `laugh`, `cry`, `bow`, `sleep`, `throw`, `kick`, `push`.
 
 What a person looks like is a short text, `look` (`sdk/world/src/look.ts`): skin, hair and its colour, face, top, bottom,
-shoes, something on the head. The app gives the one that the person made. Without one it comes out of their
+shoes, something on the head, two colours and a number for the back of a shirt. `1.s2h3k1f0t2b1o0w0n10.5B3DF5.FFB90F` is
+version 1, a letter for each part (`s` skin, `h` hair, `k` its colour, `f` face, `t` top, `b` bottom, `o` shoes, `w` what is
+worn, `n` the number, which may be missing) and the colours. What cannot be read becomes what a person has when nothing is
+said, and never an error. The app gives the one that the person made. Without one it comes out of their
 id, so that nobody is the same as somebody else.
 
 People do not write to each other in a game. They have moves and a few phrases, and the chat is where they came from.
@@ -176,6 +203,10 @@ more (`world.button({ … })`). With a keyboard: WASD or arrows, space, the mous
 
 - One light for everything (the sun or the moon), with soft shadows near the person and painted ones far away; air that has
   the colour of the sky; a bright edge on whoever stands against the light; wind in leaves, grass, cloth and water.
+- Everything that stands still is drawn in two calls (one for what is hard and one for leaves and cloth), and so is everything that
+  moves; what is seen through has its own. All the people are one call. Each thing goes through four shapes as it gets further
+  away, and only the two people who are nearest have theirs whole.
+- Lamps are painted into one field of light around the person, so there may be any number of them.
 - 60 pictures a second on a phone of the middle range from four years ago, and 30 on the cheapest one that runs the app: at most 120
   calls and 150,000 triangles for each picture. It measures itself while it runs, and gives up, in this order: points of the
   screen, grass, how far shadows go, shadows.

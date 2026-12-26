@@ -17,8 +17,8 @@ const wayOf = (s: Surface): Way => (s === 'leaf' || s === 'glass' ? s : 'body');
 const NEAR = [
   [2.4, 6, 14],
   [2.6, 6.4, 16],
-  [3, 7.2, 18],
-  [3.4, 8, 20],
+  [2.9, 7, 18],
+  [3.2, 7.4, 19],
 ];
 /** How large the cells are for the last two, for a thing whose size is 1: about two points of a picture, there. */
 const CELLS = [0.1, 0.21];
@@ -212,7 +212,7 @@ export class WorldThings implements Things {
     const far = form.shapes[1]!;
     // What has few already stays as it is. And what is small, a star or a key, is all outline: it keeps more of it.
     const light = far.getIndex()!.count < 240 * 3;
-    return (form.shapes[level] = light && level === 2 ? far : fewer(far, model.r * CELLS[level - 2] * (model.r < 1.2 ? 0.55 : 1)));
+    return (form.shapes[level] = light && level === 2 ? far : fewer(far, model.r * CELLS[level - 2] * (model.r < 1.2 ? (level === 2 ? 0.55 : 0.78) : 1)));
   }
 
   add(piece: Piece, how: Parameters<Things['add']>[1]): Placed {

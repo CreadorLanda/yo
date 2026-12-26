@@ -10,6 +10,8 @@ type How = { at?: V3; near?: number; loud?: number; pitch?: number; loop?: boole
 type Air = 'lowpass' | 'highpass' | 'bandpass';
 const SCALE = [0, 2, 4, 7, 9];
 const note = (i: number) => 392 * 2 ** (Math.floor(i / 5) + SCALE[((i % 5) + 5) % 5] / 12);
+/** What was waited for ends with the page of the sound, and that is no fault. */
+const nothing = () => {};
 const quiet: Playing = { stop() {}, loud() {} };
 /** What a foot sounds like on each kind of ground: how high, how long, how loud, and how much of it is a knock. */
 const STEPS: Record<Ground | 'wood' | 'water', [air: Air, hz: number, q: number, long: number, loud: number, knock: number]> = {
@@ -40,14 +42,14 @@ export class Sound {
   private song: { file: string; el: HTMLAudioElement; g: GainNode } | null = null;
   private wants: { file: string; loud: number } | null = null;
   private air: { wind: GainNode; tone: BiquadFilterNode; sea: GainNode } | null = null;
-  private motor: { a: OscillatorNode; b: OscillatorNode; g: GainNode; f: BiquadFilterNode; hiss: GainNode } | null = null;
+  private motor: { a: OscillatorNode; b: OscillatorNode; g: GainNode; f: BiquadFilterNode; hiss: GainNode; blows: AudioBufferSourceNode } | null = null;
   private last = new Map<string, number>();
   private hushed = false;
 
   /** A browser only lets a page sound from a touch on. */
   wake() {
     if (this.c) {
-      if (this.c.state === 'suspended' && !this.hushed) void this.c.resume();
+      if (this.c.state === 'suspended' && !this.hushed) this.c.resume().catch(nothing);
       return;
     }
     type Old = Window & { webkitAudioContext?: typeof AudioContext };
@@ -85,7 +87,7 @@ export class Sound {
   }
   hush(yes: boolean) {
     this.hushed = yes;
-    if (this.c) void (yes ? this.c.suspend() : this.c.resume());
+    if (this.c) (yes ? this.c.suspend() : this.c.resume()).catch(nothing);
     if (this.song) void (yes ? this.song.el.pause() : this.song.el.play().catch(() => {}));
   }
   /** Where the ears are, each picture. */
@@ -311,10 +313,10 @@ export class Sound {
     if (!c) return;
     if (!kind) {
       if (this.motor) {
-        const { a, b, g, hiss } = this.motor;
+        const { a, b, g, hiss, blows } = this.motor;
         g.gain.setTargetAtTime(0, c.currentTime, 0.1);
         hiss.gain.setTargetAtTime(0, c.currentTime, 0.1);
-        for (const o of [a, b]) o.stop(c.currentTime + 0.5);
+        for (const o of [a, b, blows]) o.stop(c.currentTime + 0.5);
         this.motor = null;
       }
       return;
@@ -332,10 +334,11 @@ export class Sound {
       air.type = 'bandpass';
       air.frequency.value = 900;
       hiss.gain.value = 0;
-      this.noise(c.currentTime, 1e6).connect(air).connect(hiss).connect(this.out);
+      const blows = this.noise(c.currentTime, 1e6);
+      blows.connect(air).connect(hiss).connect(this.out);
       a.start();
       b.start();
-      this.motor = { a, b, g, f, hiss };
+      this.motor = { a, b, g, f, hiss, blows };
     }
     const m = this.motor;
     const t = c.currentTime;
@@ -423,7 +426,7 @@ export class Sound {
   }
   drop() {
     this.song?.el.pause();
-    void this.c?.close();
+    this.c?.close().catch(nothing);
     this.c = null;
   }
 }
