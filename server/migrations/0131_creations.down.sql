@@ -1,0 +1,14 @@
+DROP TABLE IF EXISTS creation_reports;
+DROP TABLE IF EXISTS creation_blocks;
+DROP TABLE IF EXISTS creation_favorites;
+DROP TABLE IF EXISTS creation_off_seq;
+DROP TABLE IF EXISTS creation_off;
+DROP TABLE IF EXISTS creation_upload_files;
+DROP TABLE IF EXISTS creation_uploads;
+DROP TABLE IF EXISTS creation_sessions;
+DROP TABLE IF EXISTS creation_files;
+DROP TABLE IF EXISTS creation_versions;
+DROP TABLE IF EXISTS creations;
+DROP TRIGGER IF EXISTS trg_keep_creator_name ON creators;
+DROP FUNCTION IF EXISTS keep_creator_name();
+DROP FUNCTION IF EXISTS keep_creation_name();

@@ -1,7 +1,9 @@
 import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video';
 import { useEffect, useState } from 'react';
 import { AppState, StyleSheet } from 'react-native';
-import { cancelAnimation, Easing, ReduceMotion, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
+import type { SharedValue } from 'react-native-reanimated';
+
+import { CLIP_TELLS, useClipClock } from '@/hooks/use-clip-clock';
 
 /**
  * A clip of what is being made, looping behind the tools so the person sees
@@ -59,40 +61,19 @@ export function LoopingVideo({
   );
 }
 
-/** How often the player says where it is, in seconds. */
-const TELLS = 0.2;
-/** Further off than this, the clip has started over or been moved. */
-const JUMP_MS = 150;
-
-/**
- * The player's time, frame by frame. It is told a few times a second and runs
- * on its own in between, each time towards where the clip will be at its end,
- * so a small difference is made up without a step.
- */
+/** What the player says of its time goes to the clock of what is drawn over it. */
 function useClock(player: VideoPlayer, clock?: SharedValue<number>) {
-  // Hooks cannot be left out, so without a clock this one ticks for nobody.
-  const idle = useSharedValue(0);
-  const time = clock ?? idle;
+  const tell = useClipClock(clock);
   const wanted = !!clock;
   useEffect(() => {
     if (!wanted) return;
-    player.timeUpdateEventInterval = TELLS;
-    const run = (seconds: number) => {
-      const now = seconds * 1000;
-      const end = player.duration * 1000;
-      if (Math.abs(time.value - now) > JUMP_MS) time.value = now;
-      if (!player.playing || !(end > now)) return;
-      time.value = withTiming(end, { duration: end - now, easing: Easing.linear, reduceMotion: ReduceMotion.Never });
-    };
-    const told = player.addListener('timeUpdate', ({ currentTime }) => run(currentTime));
-    const turned = player.addListener('playingChange', ({ isPlaying }) => {
-      if (isPlaying) run(player.currentTime);
-      else cancelAnimation(time);
-    });
+    player.timeUpdateEventInterval = CLIP_TELLS;
+    const say = (seconds: number, playing: boolean) => tell({ at: seconds * 1000, end: player.duration * 1000, playing });
+    const told = player.addListener('timeUpdate', ({ currentTime }) => say(currentTime, player.playing));
+    const turned = player.addListener('playingChange', ({ isPlaying }) => say(player.currentTime, isPlaying));
     return () => {
       told.remove();
       turned.remove();
-      cancelAnimation(time);
     };
-  }, [player, time, wanted]);
+  }, [player, tell, wanted]);
 }

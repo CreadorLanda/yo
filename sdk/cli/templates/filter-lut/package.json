@@ -1,0 +1,13 @@
+{
+  "name": "{{id}}",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "zwo dev",
+    "check": "zwo check",
+    "test": "zwo test"
+  },
+  "devDependencies": {
+    "zwo": "^1.0.0"
+  }
+}

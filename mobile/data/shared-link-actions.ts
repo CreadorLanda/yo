@@ -5,7 +5,7 @@
  */
 export type BotLinkAction = 'manage' | 'unavailable' | 'chat';
 
-export function botLinkAction(bot: { owner_id: string; suspended?: boolean }, me: string | null): BotLinkAction {
+export function botLinkAction(bot: { owner_id?: string; suspended?: boolean }, me: string | null): BotLinkAction {
   // The owner's own bot opens its management screen; no one else may see it.
   if (me && bot.owner_id === me) return 'manage';
   if (bot.suspended) return 'unavailable';

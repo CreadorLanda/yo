@@ -18,7 +18,10 @@ const drawnBy = () => {
   return [`--use-angle=${process.env.ANGLE ?? (process.platform === 'linux' ? 'vulkan' : 'default')}`];
 };
 
-export async function openChrome(flags = []) {
+/** A busy machine takes its time, and now and then it does not open at all the first time. */
+export const openChrome = (flags = []) => open(flags).catch(() => open(flags));
+
+async function open(flags) {
   const bin = PLACES.find((p) => p && existsSync(p));
   if (!bin) throw new Error('No Chrome here. Say where it is with CHROME=/path/to/chrome');
   const dir = mkdtempSync(path.join(tmpdir(), 'zwo-games-'));
@@ -49,7 +52,7 @@ export async function openChrome(flags = []) {
   };
 
   let at;
-  for (let i = 0; i < 200 && !at; i++) {
+  for (let i = 0; i < 600 && !at && child.exitCode === null; i++) {
     await wait(50);
     if (existsSync(path.join(dir, 'DevToolsActivePort'))) at = readFileSync(path.join(dir, 'DevToolsActivePort'), 'utf8').split('\n');
   }
@@ -87,10 +90,22 @@ export async function openChrome(flags = []) {
     const errors = [];
     const heard = new Map();
     let inner = null;
+    /** Every closed frame that is on the page, and the name of each one that was looked for. */
+    const frames = new Map();
     ears.add((m) => {
-      if (m.method === 'Target.detachedFromTarget' && m.params.sessionId === inner) inner = null;
+      if (m.method === 'Target.detachedFromTarget') {
+        if (m.params.sessionId === inner) inner = null;
+        frames.delete(m.params.sessionId);
+      }
+      if (frames.has(m.sessionId) && m.method === 'Runtime.exceptionThrown')
+        errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
       if (m.sessionId !== sessionId) return;
-      if (m.method === 'Target.attachedToTarget' && m.params.targetInfo.type === 'iframe') inner = m.params.sessionId;
+      if (m.method === 'Target.attachedToTarget' && m.params.targetInfo.type === 'iframe') {
+        inner = m.params.sessionId;
+        frames.set(inner, null);
+        // It may be gone before it answers.
+        send('Runtime.enable', {}, inner).catch(() => {});
+      }
       if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
       if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') errors.push(m.params.entry.text);
       heard.get(m.method)?.forEach((f) => f(m.params));
@@ -99,9 +114,27 @@ export async function openChrome(flags = []) {
     await cmd('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
     await cmd('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: touch });
     await cmd('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
+    /** Runs a function in a page, with what is given to it, and brings back what it answers. */
+    const runIn = async (session, f, given) => {
+      const { result, exceptionDetails } = await send(
+        'Runtime.evaluate',
+        { expression: `(${f})(...${JSON.stringify(given)})`, awaitPromise: true, returnByValue: true },
+        session,
+      );
+      if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
+      return result.value;
+    };
     return {
       cmd,
       errors,
+      /** The same as `run`, in the closed frame whose address ends in `#name`. */
+      async within(name, f, ...given) {
+        for (const [session, known] of frames) {
+          if (known === null) frames.set(session, await runIn(session, () => location.hash.slice(1), []).catch(() => null));
+          if (frames.get(session) === String(name)) return runIn(session, f, given);
+        }
+        throw new Error(`there is no frame #${name} on the page`);
+      },
       /** The same as `cmd`, in the closed frame that is on the page. */
       inside: (method, params) => (inner ? send(method, params, inner) : Promise.reject(new Error('there is no frame on the page'))),
       on: (method, f) => heard.set(method, [...(heard.get(method) ?? []), f]),
@@ -111,15 +144,7 @@ export async function openChrome(flags = []) {
         await loaded;
       },
       /** Runs a function in the page, with what is given to it, and brings back what it answers. */
-      async run(f, ...given) {
-        const { result, exceptionDetails } = await cmd('Runtime.evaluate', {
-          expression: `(${f})(...${JSON.stringify(given)})`,
-          awaitPromise: true,
-          returnByValue: true,
-        });
-        if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
-        return result.value;
-      },
+      run: (f, ...given) => runIn(sessionId, f, given),
       async shot(format = 'png') {
         const { data } = await cmd('Page.captureScreenshot', { format });
         return Buffer.from(data, 'base64');

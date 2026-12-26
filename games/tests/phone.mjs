@@ -160,6 +160,8 @@ const ours = createServer((req, res) => {
 await new Promise((r) => ours.listen(0, '127.0.0.1', r));
 const page = (id) => `http://${HOST}:${ours.address().port}/g/${id}/0123456789abcdef/index.html`;
 
+/** An emulator draws with the processor, and a whole 3D world there takes many times what any phone with a card does. */
+const PAINTS = 120_000;
 try {
   remove();
   adb('install', '-t', build(dir));
@@ -176,25 +178,35 @@ try {
 
   // ---- our own games, and what the app is told of who spoke
   // Twice: the first one finds the graphics of the phone still asleep.
+  // The rules of a closed page let WebAssembly run from 97 on. Before it a 3D world says what to update, and nothing else is wrong.
+  const old = Number(/(\d+)\.\d+\.\d+/.exec(web ?? '')?.[1] ?? 999) < 97;
   for (const id of [...GAMES, ...GAMES]) {
     const from = phone.lines.length;
+    const words = old && id === 'kalandula';
     tell('open', { url: page(id), hello });
     const here = await phone.until(/^said .*"here"/, 30000, from);
     must(here?.includes('origin=null top=true'), `${id} speaks, and has no origin (${here?.slice(0, 40) ?? 'nothing was heard'})`);
-    must(await phone.until(/^said .*"painted"/, 30000, from), `${id} shows its first picture`);
+    const begun = Date.now();
+    const painted = await phone.until(/^said .*"painted"/, PAINTS, from);
+    must(painted, `${id} shows its first picture (${((Date.now() - begun) / 1000).toFixed(1)} s)`);
     must(await phone.until(/^said .*"alive"/, 10000, from), `${id} says that it is alive`);
     // An old web view says of one rule that it does not know it: there, a game has no WebAssembly.
     await wait(3000 * SLOW);
     shot(id);
     const seen = look();
-    must(seen.colours > 60, `${id} is on the screen, in ${seen.colours} colours`);
+    if (words) {
+      const at = phone.lines.length;
+      tell('js', { code: 'document.querySelector("[role=alert]")?.textContent' });
+      const said = await phone.until(/^js /, 10000, at);
+      must(/Atualiza o Android System WebView/.test(said ?? ''), `${id} says what to update on an old web view (${said?.slice(0, 160)})`);
+    } else must(seen.colours > 60, `${id} is on the screen, in ${seen.colours} colours`);
     // Three letters a point, to be put together again by whoever wants to see what was there.
-    if (seen.colours <= 60) {
+    if (seen.colours <= 60 && !words) {
       const about = `(()=>{const c=document.querySelector('canvas'),g=c.getContext('webgl2')||c.getContext('webgl');const p=new Uint8Array(4);g.readPixels(c.width>>1,c.height>>1,1,1,g.RGBA,g.UNSIGNED_BYTE,p);const i=g.getExtension('WEBGL_debug_renderer_info');return [c.width,c.height,innerWidth,innerHeight,devicePixelRatio,'lost='+g.isContextLost(),'error='+g.getError(),[...p].join(),i&&g.getParameter(i.UNMASKED_RENDERER_WEBGL),g.getParameter(g.VERSION),g.getContextAttributes()&&JSON.stringify(g.getContextAttributes()),document.documentElement.dataset.at].join(' ')})()`;
       tell('js', { code: about });
       console.log(await phone.until(/^js /, 10000, from));
     }
-    if (seen.colours <= 60) console.log(`seen ${id} ${seen.wide} ${seen.points.map((p) => p.toString(16).padStart(3, '0')).join('')}`);
+    if (seen.colours <= 60 && !words) console.log(`seen ${id} ${seen.wide} ${seen.points.map((p) => p.toString(16).padStart(3, '0')).join('')}`);
     const errors = phone.lines.slice(from).filter((l) => l.startsWith('console ') && !/wasm-unsafe-eval|favicon/.test(l));
     must(!errors.length, `${id} has no errors${errors.map((e) => `\n        ${e.slice(0, 600)}`).join('')}`);
   }
@@ -203,7 +215,7 @@ try {
   for (let i = 0, opened = 0; i < 12; i++) {
     const from = phone.lines.length;
     tell('open', { url: page(GAMES[i % GAMES.length]), hello });
-    if (await phone.until(/^said .*"painted"/, 30000, from)) opened++;
+    if (await phone.until(/^said .*"painted"/, PAINTS, from)) opened++;
     // Now and then it is closed as soon as it shows, and now and then in the middle of a game.
     await wait((i % 3) * 700 * SLOW);
     if (i === 11) must(opened === 12, `twelve games opened, one over the other (${opened})`);
@@ -235,12 +247,19 @@ try {
     if (leave === 'outside') must(await phone.until(/^refused http.*going/, 5000, from), 'the app is asked about an address outside, and refuses it');
     at.close();
   }
-  const free = await outside({ open: true, at: HOST });
-  tell('open', { url: free.game, hello });
-  await Promise.race([free.said, wait(30000 * SLOW)]);
-  await wait(3000 * SLOW);
-  must(free.got.size > 10 && free.rtc.size > 4, `without rules it gets out, in ${free.got.size} ways and by WebRTC in ${free.rtc.size}`);
-  free.close();
+  // An old page on a slow phone may not get through all of its ways in one go.
+  const ways = new Set();
+  const calls = new Set();
+  for (let i = 0; i < 3 && !(ways.size > 10 && calls.size > 4); i++) {
+    const free = await outside({ open: true, at: HOST });
+    tell('open', { url: free.game, hello });
+    await Promise.race([free.said, wait(30000 * SLOW)]);
+    await wait(3000 * SLOW);
+    for (const way of free.got) ways.add(way);
+    for (const call of free.rtc) calls.add(call);
+    free.close();
+  }
+  must(ways.size > 10 && calls.size > 4, `without rules it gets out, in ${ways.size} ways and by WebRTC in ${calls.size}`);
   const born = phone.lines.filter((l) => l.startsWith('webview '));
   // Made anew by Android it has the same number. With another one, it went down and came back.
   const lives = [...new Set(born.map((l) => l.split(' ')[1]))];

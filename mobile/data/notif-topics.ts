@@ -84,7 +84,18 @@ export const NOTIF_SECTIONS: readonly NotifSection[] = [
     key: 'apps',
     topics: [
       { key: 'apps', icon: 'apps-outline', kinds: ['app_event'] },
-      { key: 'security', icon: 'shield-checkmark-outline', kinds: ['new_login', 'credential_changed', 'app_expired', 'chat_no_contact'], fixed: 'always' },
+      { key: 'tests', icon: 'flask-outline', kinds: ['creation_test_invite'] },
+      {
+        key: 'creations',
+        icon: 'construct-outline',
+        kinds: ['creation_approved', 'creation_refused', 'creation_off', 'creation_feedback', 'creation_error', 'creator_answered'],
+      },
+      {
+        key: 'security',
+        icon: 'shield-checkmark-outline',
+        kinds: ['new_login', 'credential_changed', 'app_expired', 'chat_no_contact', 'creator_strike', 'creator_closed', 'creator_opened'],
+        fixed: 'always',
+      },
     ],
   },
 ];

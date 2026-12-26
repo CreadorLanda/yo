@@ -32,6 +32,7 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/bots"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/calls"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/channels"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/creators"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/gifs"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/groups"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/health"
@@ -44,9 +45,11 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/messages"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/notifications"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/play"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/play/engine"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/posts"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/retention"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/rooms"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/shared"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/stickers"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/stories"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/terms"
@@ -83,6 +86,7 @@ type Server struct {
 	billing      *admin.BillingSweeper
 	collabRemind *stories.CollabReminders
 	botWebhooks  *bots.WebhookWorker
+	creations    *creators.Sweeper
 	composio     *connectors.Composio
 	stopComposio context.CancelFunc
 	integrations *integrations.Worker
@@ -123,7 +127,10 @@ func New(cfg config.Config) (*Server, error) {
 		pg.Close()
 		return nil, fmt.Errorf("trusted proxies: %w", err)
 	}
-	r.Use(middleware.RequestID(), middleware.Recovery(), gin.Logger(), middleware.SecureHeaders(),
+	r.Use(middleware.RequestID(), middleware.Recovery(),
+		// What somebody opens, tests or looks for of what others made is not in the log.
+		middleware.Logger("/g", "/m", "/z", "/api/creations", "/api/creators", "/api/testing"),
+		middleware.SecureHeaders(),
 		middleware.CORS(cfg.HTTP.CORSOrigins),
 		// The sealed key backup is bigger than any chat body and caps itself
 		// (keybackup.MaxBlobBytes); under 1 MiB a backup with many groups
@@ -301,6 +308,9 @@ func New(cfg config.Config) (*Server, error) {
 	messages.Register(authed, msgCtl)
 	// WS lives on the public /api group — token is validated inside the handler.
 	messages.RegisterWS(api, msgCtl)
+	// What the mods of a chat share in it (#753). Straight to the hub: a bot has no
+	// key for any of it.
+	shared.Register(authed, shared.NewController(shared.NewService(shared.NewRepository(pg), sharedChats{msgSvc, msgRepo}, hub, redisMemory{rdb})))
 
 	// Media uploads (auth) + public file streaming by UUID.
 	mediaCtl := media.NewController(mediaSvc)
@@ -499,9 +509,6 @@ func New(cfg config.Config) (*Server, error) {
 
 	// Games that run in a closed page (#753). Their files are at the root of
 	// the host and for anyone: the page of a game has nothing to sign in with.
-	// A phone fetches each file once, so the limit only stops somebody who
-	// fetches them for the sake of it, and leaves room for the many people that
-	// one address of a mobile network can be.
 	webGames, err := webgames.Own()
 	if err != nil {
 		pg.Close()
@@ -513,7 +520,21 @@ func New(cfg config.Config) (*Server, error) {
 		return nil, err
 	}
 	webgames.Register(authed, webGamesCtl)
-	webgames.RegisterFiles(r, middleware.IPRateLimit(1200, time.Minute), webGamesCtl)
+	// What people from outside the team make: games beside ours, mods, themes and
+	// filters, with their gallery, their review and their public pages.
+	creatorsSvc, err := mountCreators(ctx, r, api, authed, cfg, creatorsDeps{
+		pg: pg, rdb: rdb, hub: hub, users: usersSvc, admin: adminCtl, activity: activitySvc, locales: notifSvc, games: webGamesCtl,
+		session: authSvc.DeviceSessionActive,
+	})
+	if err != nil {
+		pg.Close()
+		return nil, err
+	}
+	webgames.RegisterFiles(r, middleware.IPRateLimit(filesPerMinute, time.Minute), webGamesCtl)
+	// Those games at a table, with friends (#770). A build that somebody is playing
+	// keeps its files.
+	playSvc.WithWebGames(playPages{house: webGamesCtl, made: creatorsSvc})
+	creatorsSvc.WithTables(playSvc)
 
 	return &Server{
 		cfg: cfg, router: r, pg: pg, rdb: rdb,
@@ -530,6 +551,7 @@ func New(cfg config.Config) (*Server, error) {
 		composio:     composio,
 		integrations: integrations.NewWorker(integrationsSvc),
 		botWebhooks:  botWebhooks,
+		creations:    creators.NewSweeper(creatorsSvc),
 		errCh:        make(chan error, 2),
 	}, nil
 }
@@ -963,6 +985,48 @@ func (p playPlaces) Present(ctx context.Context, kind play.Origin, id uuid.UUID)
 	return ids, err
 }
 
+// playPages is what a table asks of a game that runs in a page: one of ours, or
+// one that a creator made.
+type playPages struct {
+	house *webgames.Controller
+	made  *creators.Service
+}
+
+func (p playPages) WebGame(ctx context.Context, user uuid.UUID, id, build string) (play.Web, error) {
+	for _, g := range p.house.Games() {
+		if g.ID != id {
+			continue
+		}
+		if !slices.Contains(g.Permissions, "rooms") {
+			return play.Web{}, engine.ErrUnknownGame
+		}
+		// The server carries one build of each of ours.
+		if build != "" && build != g.Hash {
+			return play.Web{}, play.ErrOldBuild
+		}
+		return play.Web{Build: g.Hash, Name: g.Name, Seats: g.Players.Max}, nil
+	}
+	var at *uuid.UUID
+	if build != "" {
+		b, err := uuid.Parse(build)
+		if err != nil {
+			return play.Web{}, engine.ErrUnknownGame
+		}
+		at = &b
+	}
+	g, err := p.made.Game(ctx, user, id, at)
+	if errors.Is(err, creators.ErrNotTesting) {
+		return play.Web{}, play.ErrTestOnly
+	}
+	if errors.Is(err, creators.ErrNotFound) || err == nil && !g.Rooms {
+		return play.Web{}, engine.ErrUnknownGame
+	}
+	if err != nil {
+		return play.Web{}, err
+	}
+	return play.Web{Build: g.Build.String(), Name: g.Name, Seats: g.Players.Max, Channel: string(g.Channel), By: g.By}, nil
+}
+
 // playSFU keeps a nil *Room a nil interface, as roomSFU does.
 func playSFU(r *lkplatform.Room) play.SFU {
 	if r == nil {
@@ -1212,6 +1276,9 @@ func (s *Server) ListenAndServe() {
 	if s.collabRemind != nil {
 		s.collabRemind.Start()
 	}
+	if s.creations != nil {
+		s.creations.Start()
+	}
 	if s.composio != nil {
 		ctx, cancel := context.WithCancel(context.Background())
 		s.stopComposio = cancel
@@ -1269,6 +1336,9 @@ func (s *Server) Close() {
 	}
 	if s.collabRemind != nil {
 		s.collabRemind.Stop()
+	}
+	if s.creations != nil {
+		s.creations.Stop()
 	}
 	if s.stopComposio != nil {
 		s.stopComposio()

@@ -295,11 +295,19 @@ test('o pedido ao servidor leva o vídeo, as duas folhas e o que foi cortado', a
   expect(wide.items[0].crop.x).toBeCloseTo((1 - wide.items[0].crop.w) / 2, 6);
 });
 
-test('com um efeito, o toque grava o tempo do efeito e os filtros de cor saem', () => {
+test('o filtro que o vídeo ainda não tem vai nele, e nunca nas folhas do efeito', async () => {
+  const wear = { id: 'zwo/filme', controls: [0.5], seed: 0.25 };
+  const made = await effectRender({ uri: 'file:///v.mp4', durationMs: 20_000 }, life(), { wear });
+  expect(made.sources.map((s) => s.wear)).toEqual([wear, undefined, undefined]);
+  // Um vídeo que acabou a meio leva o efeito até onde foi.
+  const cut = await effectRender({ uri: 'file:///v.mp4', durationMs: 7300 }, life(), { wear });
+  expect([cut.duration_ms, cut.effect?.layers.length]).toEqual([7300, made.effect!.layers.length]);
+});
+
+test('com um efeito, o toque grava o tempo do efeito e o filtro continua a poder escolher-se', () => {
   expect(shutterPlan('story', 'camera', 23.5)).toEqual({ tap: 'record', hold: false, maxSeconds: 23.5, usesLens: true });
   expect(shutterPlan('reel', 'camera', 23.5).maxSeconds).toBe(23.5);
-  expect(offersFilter('story', 'camera')).toBe(true);
-  expect(offersFilter('story', 'camera', 23.5)).toBe(false);
+  for (const mode of ['story', 'reel'] as const) expect([offersEffect(mode), offersFilter(mode)]).toEqual([true, true]);
   // Onde não se grava um vídeo destes, não há efeitos, e nada muda.
   for (const [mode, tool] of [['post', 'camera'], ['live', 'camera'], ['story', 'voice'], ['story', 'boomerang'], ['story', 'text']] as const) {
     expect(offersEffect(mode, tool)).toBe(false);

@@ -14,6 +14,7 @@ import type { NotifSource } from '@/data/api/notifications';
 import { bootstrapChannels, useMyChannels } from '@/data/channel-store';
 import { useChats } from '@/data/chat-store';
 import { useOffered } from '@/data/play-offered';
+import { useWebGames } from '@/data/web-games/store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
@@ -71,18 +72,23 @@ function useOwn(kind: 'group' | 'channel' | 'game'): NotifSource[] {
   const { chats } = useChats();
   const channels = useMyChannels();
   const games = useOffered();
+  const pages = useWebGames();
   useEffect(() => {
     if (kind === 'channel') void bootstrapChannels().catch(() => {});
   }, [kind]);
   return useMemo(() => {
-    if (kind === 'game') return games.map((id) => ({ kind, id }));
+    if (kind === 'game') {
+      // Of the ones in a page, those that somebody can be called to.
+      const together = (pages ?? []).filter((g) => g.seats > 1 && !g.channel).map((g) => `web:${g.id}`);
+      return [...games, ...together].map((id) => ({ kind, id }));
+    }
     if (kind === 'channel') {
       return channels.map((c) => ({ kind, id: c.id, name: c.name, username: c.handle, avatar: c.avatarUri }));
     }
     return chats
       .filter((c) => c.type === 'group')
       .map((c) => ({ kind, id: c.id, name: c.title ?? '', avatar: c.avatar_url }));
-  }, [kind, chats, channels, games]);
+  }, [kind, chats, channels, games, pages]);
 }
 
 function OwnPicker({

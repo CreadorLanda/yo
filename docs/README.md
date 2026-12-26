@@ -28,6 +28,9 @@
 - [Go Backend](./tech/backend-go.md)
 - [React Native](./tech/mobile-rn.md)
 - [Infrastructure](./tech/infrastructure.md)
+- [Creations: mods, web games, themes, filters](./tech/creators.md)
+- [3D worlds](./tech/worlds.md)
+- [Bots](./tech/bots-sdk.md)
 
 ### Security
 - [E2E Encryption](./security/encryption.md)

@@ -27,7 +27,7 @@ export function forwardBody(m: Message): Forwarded | null {
   if (m.viewOnce || m.deletedAt || m.sealed || m.system || m.call) return null;
   const { media, attachment } = m;
   // With the card it has: the new chat's people do not get it any other way.
-  const words: Forwarded = { type: 'text', body: encodeTextBody(m.text, media || attachment ? null : m.linkPreview), mediaIds: [] };
+  const words: Forwarded = { type: 'text', body: encodeTextBody(m.text, media || attachment ? null : m.linkPreview, null, undefined, undefined, undefined, m.mod), mediaIds: [] };
   if (media) {
     if (media.gif && isGifLink(media.uri)) {
       return { ...words, body: encodeTextBody('', null, null, undefined, { url: media.uri, w: media.width, h: media.height }) };

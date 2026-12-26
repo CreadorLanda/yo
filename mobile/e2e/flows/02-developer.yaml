@@ -1,0 +1,18 @@
+# Somebody turns on developer mode, reads what is agreed on, and becomes a creator.
+appId: app.yo.messenger
+---
+- runFlow: { file: open.yaml, env: { WHERE: developer } }
+- extendedWaitUntil: { visible: 'It is off', timeout: 30000 }
+- tapOn: 'Turn on developer mode'
+- extendedWaitUntil: { visible: 'Turn on developer mode\?', timeout: 15000 }
+- takeScreenshot: 02-turn-on
+- tapOn: 'Turn on'
+- extendedWaitUntil: { visible: 'Put your name on it', timeout: 20000 }
+- tapOn: 'Become a creator'
+- extendedWaitUntil: { visible: 'Your address', timeout: 20000 }
+- scrollUntilVisible: { element: 'I have read it, and I agree', direction: DOWN, timeout: 40000 }
+- tapOn: 'I have read it, and I agree'
+- takeScreenshot: 02-agree
+- tapOn: { id: 'join' }
+- extendedWaitUntil: { visible: 'Computers.*', timeout: 30000 }
+- takeScreenshot: 02-maker

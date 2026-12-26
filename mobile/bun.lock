@@ -24,6 +24,7 @@
         "@react-navigation/native": "^7.1.8",
         "@shopify/react-native-skia": "2.2.12",
         "babel-preset-expo": "~54.0.10",
+        "canvaskit-wasm": "0.40.0",
         "expo": "~54.0.36",
         "expo-alternate-app-icons": "^8.0.0",
         "expo-asset": "~12.0.13",
@@ -97,6 +98,7 @@
     },
   },
   "patchedDependencies": {
+    "@shopify/react-native-skia@2.2.12": "patches/@shopify%2Freact-native-skia@2.2.12.patch",
     "react-native-webview@13.15.0": "patches/react-native-webview@13.15.0.patch",
     "expo-video@3.0.16": "patches/expo-video@3.0.16.patch",
     "@livekit/react-native-webrtc@144.1.2": "patches/@livekit%2Freact-native-webrtc@144.1.2.patch",

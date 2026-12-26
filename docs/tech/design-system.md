@@ -558,6 +558,26 @@ In a game, nobody waits for the network to see their own move. `foresee` (`data/
 
 `__tests__/sheets-everywhere.test.ts` keeps every sheet to these rules.
 
+## 5.8 The gallery, tests, developer mode and the review
+
+These pages take their colours from `useTable()` ([`table-theme.ts`](../../mobile/components/play/table-theme.ts)) and not from `useTheme()`: the same theme, with each pair already far enough apart to be read, whatever theme somebody made.
+
+**The thread is the one sign of the platform.** It is the gold line of the web games, and it always means the same: a light runs along it while something is on its way, a knot is tied where something is done, it is slack where there is nothing yet, and it breaks where something failed. There is no other spinner, tick or illustration on these pages.
+
+| To say | Use |
+|---|---|
+| A place with nothing in it, that failed, or that is coming | `ThreadNote` with `empty`, `broken` or `waiting`, and `AskedNote` for an answer of the server |
+| How much of something came | `ProgressThread` |
+| How far a version has got | `VersionWay`: a knot for each step, and a break where it was refused |
+| Who invites whom | `HeldOut`: held out until there is a yes, and tied with it |
+
+- **A creation shows itself.** `Scene` draws a game by its cover, a theme as a chat that wears it (`Wear`), a filter on a picture and a mod by what it puts in a chat, always in the shape of `scene-shape.ts`, so that no list moves when a picture arrives. A page grows out of its tile (`partFrame`) and goes back into the tile of whichever is on the glass.
+- **`Wear`** dresses what is inside in a theme that is not in force: `useTheme()` answers with that one.
+- **One edge.** `useEdge()` is where the content of the gallery begins, on any width. Pages of words and rows are a `PlainScreen`: one column of 640, with what there is to do pinned under it.
+- **What nobody of the team looked at says so**, wherever it is seen, with `TestMark`.
+- **`Movable`** is for something small over any page that goes where the finger puts it, as the tools of whoever makes something and the way back from a theme on trial.
+- Lines of code, codes and addresses are in `Code`.
+
 ---
 
 ## 5.8 Introduction cards

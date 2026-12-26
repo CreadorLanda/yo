@@ -20,6 +20,8 @@ import { resetMentionStore } from './mention-store';
 import { resetNotifChoices } from './notif-only';
 import { resetOutbox } from './outbox';
 import { resetNoContact } from './no-contact';
+import { forgetAsked } from '@/hooks/use-asked';
+import { forgetGalleryLists } from '@/hooks/use-gallery-list';
 import { unregisterPushWithServer } from './push';
 import { resetDialogs } from './dialog-store';
 import { resetAppLock } from './app-lock';
@@ -48,6 +50,13 @@ import { resetBowling } from './bowling/store';
 import { resetGifConsent } from './gif/consent';
 import { resetMyGifs } from './gif/my-gifs';
 import { resetGifProvider } from './gif/provider';
+import { resetFaces } from './character/faces';
+import { resetCharacter } from './character/store';
+import { resetCreations } from './creations/life';
+import { dropShot } from './creations/shot';
+import { resetMadeHere } from './lens/made-here';
+import { resetMods } from './mods/crew';
+import { resetWebTable } from './web-games/at-table';
 import { resetWebGames } from './web-games/store';
 import { resetWinkPlayed } from './wink-prefs';
 
@@ -83,7 +92,16 @@ export async function resetAllStores(): Promise<void> {
     ['lives', resetLives],
     ['game table media', leaveMedia],
     ['game tables', resetPlay],
+    ['web game table', resetWebTable],
     ['web games', resetWebGames],
+    ['character', resetCharacter],
+    ['faces', resetFaces],
+    ['mods', resetMods],
+    ['creations', resetCreations],
+    ['filters made here', resetMadeHere],
+    ['what was asked', forgetAsked],
+    ['gallery lists', forgetGalleryLists],
+    ['picture of the screen', dropShot],
     ['no-contact', resetNoContact],
     ['blocks', resetBlocks],
     ['close friends', resetCloseFriends],

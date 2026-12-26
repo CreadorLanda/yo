@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/google/uuid"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/contacts"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/creations"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/pushfrom"
 )
 
@@ -85,7 +87,11 @@ func readChosen(category string, chosen []Source) ([]string, error) {
 
 // gameID is a game's name as the play module writes it. Not checked against the
 // games there are: a list may name one this server has turned off for now.
+// A game that runs in a page is "web:" and the id that its creator gave it.
 func gameID(id string) bool {
+	if page, ok := strings.CutPrefix(id, "web:"); ok {
+		return creations.ValidID(page) || creations.HouseID(page)
+	}
 	if id == "" || len(id) > 40 {
 		return false
 	}

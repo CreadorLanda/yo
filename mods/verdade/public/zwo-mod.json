@@ -1,0 +1,25 @@
+{
+  "format": "zwo.mod",
+  "version": 1,
+  "id": "zwo.verdade",
+  "kind": "mod",
+  "release": "1.0.0",
+  "name": "Verdade ou Consequência",
+  "about": {
+    "pt": "Rode a garrafa e veja a quem calha.",
+    "en": "Spin the bottle and see who it picks."
+  },
+  "description": {
+    "pt": "Abra a roda no grupo, cada pessoa senta-se, e a garrafa escolhe. A quem calhar escolhe verdade ou consequência. Há 60 cartas no baralho, e quem rodou pode escrever a sua.\n\nToda a gente vê a mesma roda ao mesmo tempo. O sorteio é igual em todos os telemóveis e ninguém o sabe antes, nem quem roda.",
+    "en": "Open the circle in the group, everybody sits down, and the bottle picks. Whoever it points at chooses truth or dare. There are 60 cards in the deck, and whoever spun can write their own.\n\nEverybody sees the same circle at the same time. The draw is the same on every phone and nobody knows it before, not even whoever spins."
+  },
+  "category": "games",
+  "tags": ["verdade", "consequência", "grupo", "truth or dare"],
+  "icon": "icon.png",
+  "script": { "entry": "main.js" },
+  "permissions": ["profile.basic", "chat.context", "message.send"],
+  "network": [],
+  "age_rating": "9+",
+  "locales": ["pt", "en"],
+  "bot": null
+}

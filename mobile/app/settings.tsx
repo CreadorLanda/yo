@@ -1,11 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import type { ReactNode } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { askDevMode } from '@/components/creations/dev-switch';
 import { Avatar } from '@/components/ui/avatar';
 import { Text } from '@/components/ui/text';
 import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
@@ -17,6 +18,10 @@ import {
   authEmailVerify,
   authPinStatus,
 } from '@/data/api/auth';
+import { useDevMode } from '@/data/creations/dev-mode';
+import { useGalleryDoor } from '@/data/creations/gallery';
+import { useAllInstalled } from '@/data/creations/installed';
+import { moreOf } from '@/data/creations/updates';
 import { formatPinSetAt } from '@/data/pin-pad-policy';
 import { ApiError } from '@/data/api/client';
 import {
@@ -74,6 +79,9 @@ const FAQ_URL = 'https://github.com/CreadorLanda/yo/blob/main/docs/central/faq.m
 
 export default function SettingsScreen() {
   const { colors, isDark, schemePreference, card } = useTheme();
+  const gallery = useGalleryDoor();
+  const mine = useAllInstalled();
+  const dev = useDevMode();
   const profile = useProfile();
   // Subscribe so the marketplace row refreshes when a pack is applied.
   useActiveThemeId();
@@ -976,7 +984,10 @@ export default function SettingsScreen() {
             value={t('settings.theme_customize_hint')}
             onPress={() => {
               const id = activePack?.id;
-              if (id && activePack?.isOwned) {
+              if (activePack?.gallery) {
+                // It is somebody else's work: it is used as it is, and one of your own starts from nothing.
+                router.push('/themes/create');
+              } else if (id && activePack?.isOwned) {
                 router.push({ pathname: '/themes/create', params: { edit: id } });
               } else if (id) {
                 router.push({ pathname: '/themes/create', params: { fork: id } });
@@ -987,6 +998,19 @@ export default function SettingsScreen() {
             last
           />
         </Group>
+
+        {gallery || mine.length ? (
+          <Group title={t('gallery.title')}>
+            {gallery ? <Row icon="storefront-outline" label={t('gallery.visit')} onPress={() => router.push('/gallery' as Href)} /> : null}
+            <Row
+              icon="albums-outline"
+              label={t('gallery.mine')}
+              value={mine.some((it) => moreOf(it)) ? t('gallery.mine_waits') : mine.length ? String(mine.length) : undefined}
+              onPress={() => router.push('/gallery/mine' as Href)}
+              last
+            />
+          </Group>
+        ) : null}
 
         <Group title={t('connections.section')}>
           <Row
@@ -1004,8 +1028,24 @@ export default function SettingsScreen() {
             label={t('bots.my_bots')}
             value={t('settings.developer_bots_hint')}
             onPress={() => router.push('/bots')}
-            last={!__DEV__}
           />
+          <Row
+            icon="code-slash-outline"
+            label={t('developer.mode')}
+            control={
+              <Switch
+                value={dev.mode}
+                onValueChange={(on) => void askDevMode(on)}
+                trackColor={{ false: colors.border, true: colors.primary }}
+                thumbColor="#FFFFFF"
+                accessibilityLabel={t('developer.mode')}
+              />
+            }
+            below={<Text style={[styles.rowHint, { color: colors.textSecondary }]}>{t('developer.mode_hint')}</Text>}
+            last={!dev.mode && !dev.tests && !__DEV__}
+          />
+          {dev.mode ? <Row icon="construct-outline" label={t('developer.title')} value={t('developer.title_hint')} onPress={() => router.push('/developer' as Href)} /> : null}
+          {dev.mode || dev.tests ? <Row icon="flask-outline" label={t('testing.title')} onPress={() => router.push('/testing' as Href)} last={!__DEV__} /> : null}
           {__DEV__ ? (
             <>
               <Row icon="grid-outline" label={t('bots.dev_gallery')} onPress={() => router.push('/dev/bot-components')} />

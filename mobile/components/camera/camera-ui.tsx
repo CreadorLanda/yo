@@ -37,7 +37,7 @@ export function RoundBtn({
   icon: keyof typeof Ionicons.glyphMap;
   onPress: () => void;
   active?: boolean;
-  /** What it does, for a screen reader. */
+  /** What it does, for whoever cannot see the icon. */
   label?: string;
 }) {
   return (
@@ -45,7 +45,7 @@ export function RoundBtn({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ selected: !!active }}
+      accessibilityState={active === undefined ? undefined : { selected: active }}
       style={[styles.roundBtn, active && { backgroundColor: 'rgba(255,255,255,0.28)' }]}
       hitSlop={6}
     >

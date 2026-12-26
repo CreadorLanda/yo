@@ -39,7 +39,11 @@ import { EffectChips } from '@/components/camera/effect-chips';
 import { EffectStage } from '@/components/camera/effect-stage';
 import { LiveGround } from '@/components/live/live-parts';
 import { LiveSetupForm } from '@/components/live/live-setup-form';
-import { FilteredCamera, type FilteredCameraHandle } from '@/components/media/filtered-camera';
+import { LensCamera, type CameraHandle } from '@/components/lens/lens-camera';
+import { LensName } from '@/components/lens/lens-name';
+import { LensSliders } from '@/components/lens/lens-sliders';
+import { LensStill } from '@/components/lens/lens-still';
+import { LensStrip } from '@/components/lens/lens-strip';
 import { SlideThumb } from '@/components/post/slide-thumb';
 import { Text } from '@/components/ui/text';
 import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
@@ -61,11 +65,17 @@ import { useHoldCapture } from '@/data/capture-hold';
 import { appAlert } from '@/data/dialog-store';
 import { rollEffect, type EffectId, type EffectTake } from '@/data/effect-decks';
 import { effectDurationMs } from '@/data/effect-motion';
+import { engineCannotFilm, isWeak, useEngine } from '@/data/lens/engine';
+import { BARE, isBare, type Wear } from '@/data/lens/look';
+import { useLooks } from '@/data/lens/wardrobe';
+import { WAIT_MS, whoDraws, type Eyes } from '@/data/lens/who-draws';
 import { portablePhoto } from '@/data/photo-file';
-import { FILTERS, type FilterId } from '@/data/photo-filters';
 import { canDrawEffects } from '@/data/story-render';
 import { showToast } from '@/data/toast-store';
+import { useLens, useMade } from '@/hooks/use-lens';
+import { useLensSwipe } from '@/hooks/use-lens-swipe';
 import { getLocale, t } from '@/i18n';
+import { CANNOT_FILM, NO_ROOM, type Engine, type Lens } from '@/modules/zwo-lens';
 
 /**
  * The camera: one viewfinder and one shutter for everything the app can make.
@@ -82,6 +92,7 @@ import { getLocale, t } from '@/i18n';
 
 /** A hold shorter than this still records this long, so the file is playable. */
 const MIN_CLIP_MS = 600;
+const STILL_EVERY_MS = 6000;
 
 export function CameraCapture({
   active,
@@ -94,6 +105,7 @@ export function CameraCapture({
   onTrayRemove,
   onTrayNext,
   liveTitle,
+  initialFilter,
   onClose,
 }: {
   /** False while a composer covers the camera: the lens is released. */
@@ -103,13 +115,15 @@ export function CameraCapture({
   /** What a post has collected so far. Only shown in post mode. */
   tray: CapturedItem[];
   /** Something came out of the lens or the microphone. */
-  onCapture: (item: CapturedItem, filter: FilterId) => void;
+  onCapture: (item: CapturedItem) => void;
   onLibrary: (items: CapturedItem[]) => void;
   /** A story made of text only: there is nothing to capture. */
   onStoryText: () => void;
   onTrayRemove: (index: number) => void;
   onTrayNext: () => void;
   liveTitle?: string;
+  /** The filter it opens with: one that was just brought from the gallery, or made. */
+  initialFilter?: string;
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
@@ -119,8 +133,9 @@ export function CameraCapture({
   const [tool, setTool] = useState<StoryTool>('camera');
   const [flash, setFlash] = useState(false);
   const [frontCamera, setFrontCamera] = useState(false);
-  const [filter, setFilter] = useState<FilterId>('none');
-  const [filterOpen, setFilterOpen] = useState(false);
+  const [wear, setWear] = useState<Wear>(() => (initialFilter ? { id: initialFilter, controls: [], seed: Math.random() } : BARE));
+  /** The row of filters, or the sliders of the one that is on, in the same place. */
+  const [filterOpen, setFilterOpen] = useState<'row' | 'controls' | null>(null);
   // The effect on, with what is going to come out already in it. A new one
   // each go, so that nobody films knowing.
   const [take, setTake] = useState<EffectTake | null>(null);
@@ -142,7 +157,7 @@ export function CameraCapture({
   const [noCamera, setNoCamera] = useState(false);
   const noCameraRef = useRef(false);
 
-  const cameraRef = useRef<FilteredCameraHandle>(null);
+  const cameraRef = useRef<CameraHandle>(null);
   const stopTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const recordStart = useRef(0);
   /** The recorder is running, as opposed to still being asked to start. */
@@ -155,16 +170,26 @@ export function CameraCapture({
 
   const effectMs = take ? effectDurationMs(take.rows.length) : 0;
   const plan = shutterPlan(mode, tool, effectMs / 1000);
-  const filterOffered = offersFilter(mode, tool, effectMs / 1000);
+  const filterOffered = offersFilter(mode, tool);
   const effectOffered = drawsEffects && offersEffect(mode, tool);
   const busy = recording || audioRecording;
+  const engine = useEngine();
+  const able = typeof engine === 'object' ? engine : null;
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    if (engine !== 'asking') return;
+    const timer = setTimeout(() => setWaited(true), WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [engine]);
+  const [eyes, setEyes] = useState<Eyes>('nobody');
+  const should = whoDraws(eyes, { engine: able ? 'able' : engine === 'asking' ? 'asking' : 'none', weak: isWeak(), wanted: !isBare(wear) || filterOpen !== null, busy, waited });
+  if (should !== eyes) setEyes(should);
+  const lens = useLens(able, wear, () => setWear(BARE));
+  const made = useMade(wear);
   // A live of mine still on the air gives up the lens, and does not hear this.
   useHoldCapture('camera', true);
   useHoldCapture('microphone', busy);
-  // A hold records the native stream, which the live filter is not part of.
-  // Rather than record something that looks different from the viewfinder,
-  // holding is off while a filter is on.
-  const canHold = plan.hold && filter === 'none';
+  const canHold = plan.hold;
 
   useEffect(() => {
     setAppAudioMode({ playsInSilentMode: true, allowsRecording: true }).catch(() => {});
@@ -173,16 +198,31 @@ export function CameraCapture({
     };
   }, []);
 
-  // A filter must not survive into a mode whose shutter records video: the
-  // published bytes would be unfiltered.
+  // Where nothing is made with the lens there is nothing for a filter to be on.
   useEffect(() => {
     if (!filterOffered) {
-      setFilter('none');
-      setFilterOpen(false);
+      setWear(BARE);
+      setFilterOpen(null);
     }
   }, [filterOffered]);
 
+  /** What the lens sees, for the pictures of the row. Taken again now and then, since a phone in a hand never stays still. */
+  const [still, setStill] = useState<string | null>(null);
+  const looking = filterOpen === 'row' && active && !busy && camReady;
   useEffect(() => {
+    if (!looking) return;
+    let on = true;
+    const look = () => void cameraRef.current?.still().then((uri) => on && uri && setStill(uri));
+    look();
+    const timer = setInterval(look, STILL_EVERY_MS);
+    return () => {
+      on = false;
+      clearInterval(timer);
+    };
+  }, [looking, frontCamera, lens]);
+  useEffect(() => {
+    // Its pictures are drawn by Skia, which the app does not have in a browser.
+    if (Platform.OS === 'web') return;
     let alive = true;
     void canDrawEffects().then((yes) => alive && setDrawsEffects(yes));
     return () => {
@@ -248,12 +288,15 @@ export function CameraCapture({
       orderedSelection: true,
     });
     if (result.canceled || result.assets.length === 0) return;
-    onLibrary(await Promise.all(result.assets.slice(0, request.limit).map((a) => portablePhoto(fromLibrary(a)))));
+    const picked = await Promise.all(result.assets.slice(0, request.limit).map((a) => portablePhoto(fromLibrary(a))));
+    // The filter that is on goes with them, as it does with a photo that is taken.
+    const wears = (item: CapturedItem) => filterOffered && !isBare(wear) && (item.kind === 'image' || able !== null);
+    onLibrary(picked.map((item) => (wears(item) ? { ...item, wear: { ...wear, seed: Math.random() } } : item)));
   };
 
   const waitForCameraHandle = async (
-    previousHandle?: FilteredCameraHandle | null,
-  ): Promise<FilteredCameraHandle | null> => {
+    previousHandle?: CameraHandle | null,
+  ): Promise<CameraHandle | null> => {
     // Granting permission schedules the native camera tree for the next
     // render. Give that render a bounded chance to publish its ref instead of
     // treating the first shutter tap as a capture failure.
@@ -272,7 +315,7 @@ export function CameraCapture({
    * Permission is asked here rather than on mount: someone who opens the
    * camera to type a text story should not be met with a camera prompt.
    */
-  const readyLens = async (wantsVideo: boolean): Promise<FilteredCameraHandle | null> => {
+  const readyLens = async (wantsVideo: boolean): Promise<CameraHandle | null> => {
     let cameraGranted = hasCam;
     const handleBeforeMicRequest = cameraRef.current;
     if (!cameraGranted) {
@@ -315,9 +358,12 @@ export function CameraCapture({
     const cam = await readyLens(false);
     if (!cam) return;
     try {
-      const path = await cam.takePhoto();
-      if (path) onCapture({ uri: path, kind: 'image' }, filter);
-      else if (noCameraRef.current) await pickFromLibrary();
+      const uri = await cam.takePhoto();
+      if (uri) {
+        onCapture({ uri, kind: 'image', ...(isBare(wear) ? {} : { wear }) });
+        // The next one has its light and its grain somewhere else.
+        setWear((w) => (isBare(w) ? w : { ...w, seed: Math.random() }));
+      } else if (noCameraRef.current) await pickFromLibrary();
       else appAlert(t('stories.capture_failed_title'), t('stories.camera_not_ready'));
     } catch {
       appAlert(t('stories.capture_failed_title'), t('stories.capture_failed_body'));
@@ -336,7 +382,7 @@ export function CameraCapture({
     try {
       await cameraRef.current?.stopRecording();
     } catch {
-      setRecording(false);
+      // It ended a moment ago, by itself, and whoever filmed it says how.
     }
   };
 
@@ -347,18 +393,41 @@ export function CameraCapture({
     const boomerang = mode === 'story' && tool === 'boomerang';
     setRecording(true);
     recordStart.current = Date.now();
+    let ended = false;
+    const over = () => {
+      ended = true;
+      clearStopTimer();
+      recorderLive.current = false;
+      setRecording(false);
+      restEffect();
+      // What came out of this one was seen: the next go has another.
+      if (take) chooseEffect(take.id);
+    };
+    // On a phone that puts filters on photos only, it is said before it is filmed and not when it is too late.
+    if (!able && !isBare(wear) && Platform.OS !== 'web') showToast(t('lens.no_video'), 'info', 3600);
     try {
-      await cam.startRecording((path: string) => {
-        clearStopTimer();
-        recorderLive.current = false;
-        setRecording(false);
-        restEffect();
-        onCapture(
-          { uri: path, kind: 'video', durationMs: Date.now() - recordStart.current, boomerang, effect: take ?? undefined },
-          'none',
-        );
-        if (take) chooseEffect(take.id);
+      await cam.startRecording({
+        done: ({ uri, durationMs, width, height, worn, full }) => {
+          over();
+          if (full) showToast(t('camera.room_over'), 'info', 4000);
+          onCapture({
+            uri,
+            kind: 'video',
+            durationMs: durationMs ?? Date.now() - recordStart.current,
+            width,
+            height,
+            boomerang,
+            // Cut before its end, it has as much of the effect as there is of the video.
+            effect: take ?? undefined,
+            ...(worn || isBare(wear) || !able ? {} : { wear }),
+          });
+        },
+        lost: (why) => {
+          over();
+          appAlert(t('stories.capture_failed_title'), t(why === 'full' ? 'camera.no_room' : 'stories.capture_failed_body'));
+        },
       });
+      if (ended) return;
       recorderLive.current = true;
       recordStart.current = Date.now();
       // It starts with the file, and is drawn into it from the same moment.
@@ -372,12 +441,12 @@ export function CameraCapture({
       }, plan.maxSeconds * 1000);
       // The finger left while permission or the recorder was still starting.
       if (canHold && !holding.current && plan.tap === 'photo') void stopVideo();
-    } catch {
-      clearStopTimer();
-      recorderLive.current = false;
-      setRecording(false);
-      restEffect();
-      appAlert(t('stories.capture_failed_title'), t('stories.capture_failed_body'));
+    } catch (e) {
+      over();
+      const { code } = e as { code?: string };
+      // The plain camera takes over, and the next touch films.
+      if (code === CANNOT_FILM) engineCannotFilm();
+      appAlert(t('stories.capture_failed_title'), t(code === NO_ROOM ? 'camera.no_room' : 'stories.capture_failed_body'));
     }
   };
 
@@ -388,7 +457,7 @@ export function CameraCapture({
       await audioRecorder.stop();
       const uri = audioRecorder.uri;
       const durationMs = Math.max(1000, Date.now() - audioStart.current);
-      if (uri) onCapture({ uri, kind: 'audio', durationMs }, 'none');
+      if (uri) onCapture({ uri, kind: 'audio', durationMs });
     } catch {
       // A cancelled recording has nothing to hand over.
     }
@@ -478,9 +547,12 @@ export function CameraCapture({
           <Viewfinder
             ref={cameraRef}
             frontCamera={frontCamera}
-            /* The same matrix as the thumbnail strip and the bake. The
-               preview is the picture, not an approximation of it. */
-            filter={filter}
+            asking={eyes === 'nobody'}
+            engine={eyes === 'ours' ? able : null}
+            lens={eyes === 'ours' ? lens : null}
+            wear={wear}
+            onWear={setWear}
+            canWear={filterOffered}
             take={take}
             clock={effectClock}
             // Until it records, it ends above the buttons.
@@ -544,7 +616,7 @@ export function CameraCapture({
               <RoundBtn
                 onPress={() => {
                   setEffectOpen((open) => !open);
-                  setFilterOpen(false);
+                  setFilterOpen(null);
                 }}
                 icon="sparkles-outline"
                 active={effectOpen || !!take}
@@ -554,11 +626,13 @@ export function CameraCapture({
             {filterOffered && !busy ? (
               <RoundBtn
                 onPress={() => {
-                  setFilterOpen((open) => !open);
+                  if (engine === 'none' && Platform.OS !== 'web') return appAlert(t('lens.title'), t('lens.not_here'));
+                  setFilterOpen((open) => (open ? null : 'row'));
                   setEffectOpen(false);
                 }}
                 icon="color-filter-outline"
-                active={filterOpen || filter !== 'none'}
+                active={!!filterOpen || !isBare(wear)}
+                label={t('lens.title')}
               />
             ) : null}
             {mode === 'live' ? <RoundBtn onPress={() => setFrontCamera((v) => !v)} icon="camera-reverse-outline" /> : null}
@@ -600,7 +674,11 @@ export function CameraCapture({
           style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, Spacing.md) }]}
           onLayout={(e) => setControls(Math.round(e.nativeEvent.layout.height))}
         >
-          {filterOpen && filterOffered && !busy ? <FilterChips value={filter} onChange={setFilter} /> : null}
+          {!filterOpen || !filterOffered || busy ? null : filterOpen === 'controls' && made ? (
+            <LensSliders made={made} wear={wear} onChange={setWear} onClose={() => setFilterOpen('row')} />
+          ) : (
+            <LensStrip still={still} wear={wear} onChange={setWear} onControls={() => setFilterOpen('controls')} />
+          )}
           {effectOpen && effectOffered && !busy ? <EffectChips value={take?.id ?? null} onChange={chooseEffect} /> : null}
 
           {mode === 'live' ? (
@@ -685,7 +763,8 @@ function shutterHint(mode: CameraMode, tool: StoryTool, canHold: boolean): strin
 }
 
 /**
- * The lens and its pinch.
+ * The lens and what a finger does on it: a pinch goes closer, and sideways it
+ * turns to the next filter.
  *
  * Its own component, holding the zoom itself, so a pinch re-renders this and
  * nothing else. The zoom used to be state on the whole screen: every step of
@@ -694,10 +773,16 @@ function shutterHint(mode: CameraMode, tool: StoryTool, canHold: boolean): strin
  */
 const Viewfinder = memo(
   forwardRef<
-    FilteredCameraHandle,
+    CameraHandle,
     {
       frontCamera: boolean;
-      filter: FilterId;
+      /** Whether filters move on this phone is not known yet, and the camera waits to know how it will be seen. */
+      asking: boolean;
+      engine: Engine | null;
+      lens: Lens | null;
+      wear: Wear;
+      onWear: (wear: Wear) => void;
+      canWear: boolean;
       take: EffectTake | null;
       clock: SharedValue<number>;
       effectEnd: number;
@@ -709,12 +794,14 @@ const Viewfinder = memo(
       onDeviceAvailability: (available: boolean) => void;
     }
   >(function Viewfinder(
-    { frontCamera, filter, take, clock, effectEnd, onEffectFail, micGranted, flash, active, onReady, onDeviceAvailability },
+    { frontCamera, asking, engine, lens, wear, onWear, canWear, take, clock, effectEnd, onEffectFail, micGranted, flash, active, onReady, onDeviceAvailability },
     ref,
   ) {
     const [zoom, setZoom] = useState(0);
     const zoomNow = useSharedValue(0);
     const zoomStart = useSharedValue(0);
+    const looks = useLooks();
+    const swipe = useLensSwipe({ lens, looks, wear, onChange: onWear, enabled: canWear && active });
 
     // A different lens has a different range; start it at 1×.
     useEffect(() => {
@@ -723,7 +810,7 @@ const Viewfinder = memo(
     }, [frontCamera, zoomNow]);
 
     /**
-     * `FilteredCamera` takes zoom as 0–1 and maps it onto the lens, so the
+     * `LensCamera` takes zoom as 0–1 and maps it onto the lens, so the
      * gesture's scale is folded in as a delta from where the pinch started.
      * Clamped, or a fast pinch drives it past the end and the next one starts
      * from nowhere. Steps smaller than one percent are dropped: the lens
@@ -741,25 +828,38 @@ const Viewfinder = memo(
       });
 
     return (
-      <GestureDetector gesture={pinch}>
-        <View style={StyleSheet.absoluteFill}>
+      <GestureDetector gesture={Gesture.Race(pinch, swipe.pan)}>
+        <View style={StyleSheet.absoluteFill} onLayout={(e) => swipe.onRoom(e.nativeEvent.layout.width)}>
+          {/* The filter is in the picture and the effect goes over it, here as in the video that is published. */}
           <EffectStage take={take} clock={clock} end={effectEnd} onFail={onEffectFail}>
-            <FilteredCamera
-              ref={ref}
-              front={frontCamera}
-              filter={filter}
-              video
-              micGranted={micGranted}
-              /* `flash` was once state nothing read: the button toggled its own
-                 icon and no light came on. */
-              torch={flash}
-              zoom={zoom}
-              isActive={active}
-              moves={!!take}
-              onReady={onReady}
-              onDeviceAvailability={onDeviceAvailability}
-            />
+            <View
+              style={StyleSheet.absoluteFill}
+              pointerEvents="box-only"
+              {...swipe.hand}
+              onLayout={(e) => swipe.onPicture(e.nativeEvent.layout.width, e.nativeEvent.layout.height)}
+            >
+              {asking ? null : (
+                <LensCamera
+                  ref={ref}
+                  front={frontCamera}
+                  engine={engine}
+                  lens={lens}
+                  wear={wear}
+                  onWornOff={() => onWear(BARE)}
+                  micGranted={micGranted}
+                  /* `flash` was once state nothing read: the button toggled its own
+                     icon and no light came on. */
+                  torch={flash}
+                  zoom={zoom}
+                  isActive={active}
+                  moves={!!take}
+                  onReady={onReady}
+                  onDeviceAvailability={onDeviceAvailability}
+                />
+              )}
+            </View>
           </EffectStage>
+          <LensName wear={wear} />
         </View>
       </GestureDetector>
     );
@@ -934,7 +1034,7 @@ function Tray({
             accessibilityRole="button"
             accessibilityLabel={t('camera.remove_item', { n: index + 1 })}
           >
-            <SlideThumb uri={item.uri} kind={item.kind === 'video' ? 'video' : 'image'} style={styles.trayThumb} />
+            {item.wear ? <LensStill uri={item.uri} kind={item.kind === 'video' ? 'video' : 'image'} wear={item.wear} style={[styles.trayThumb, { overflow: 'hidden' }]} /> : <SlideThumb uri={item.uri} kind={item.kind === 'video' ? 'video' : 'image'} style={styles.trayThumb} />}
             <View style={styles.trayRemove}>
               <Ionicons name="close" size={12} color={CameraColors.onStage} />
             </View>
@@ -952,27 +1052,6 @@ function Tray({
         <Ionicons name="chevron-forward" size={16} color={CameraColors.stage} />
       </Pressable>
     </View>
-  );
-}
-
-function FilterChips({ value, onChange }: { value: FilterId; onChange: (id: FilterId) => void }) {
-  return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
-      {FILTERS.map((item) => {
-        const on = item.id === value;
-        return (
-          <Pressable
-            key={item.id}
-            onPress={() => onChange(item.id)}
-            accessibilityRole="button"
-            accessibilityState={{ selected: on }}
-            style={[styles.filterChip, on && styles.filterChipOn]}
-          >
-            <Text style={[styles.filterText, on && styles.filterTextOn]}>{t(`filters.${item.nameKey}`)}</Text>
-          </Pressable>
-        );
-      })}
-    </ScrollView>
   );
 }
 
@@ -1109,18 +1188,4 @@ const styles = StyleSheet.create({
   },
   nextPressed: { opacity: 0.85 },
   nextText: { ...Typography.label, color: CameraColors.stage, fontVariant: ['tabular-nums'] },
-
-  filters: { gap: Spacing.sm, paddingHorizontal: Spacing.lg },
-  filterChip: {
-    height: 34,
-    justifyContent: 'center',
-    borderRadius: Radii.pill,
-    borderWidth: 1,
-    borderColor: CameraColors.hairline,
-    backgroundColor: CameraColors.control,
-    paddingHorizontal: Spacing.md,
-  },
-  filterChipOn: { borderColor: CameraColors.onStage, backgroundColor: CameraColors.controlActive },
-  filterText: { ...Typography.micro, color: CameraColors.onStageMuted },
-  filterTextOn: { color: CameraColors.onStage, fontWeight: '700' },
 });

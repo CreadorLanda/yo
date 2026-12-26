@@ -193,6 +193,9 @@ func (r *Repository) CanRead(ctx context.Context, id, userID uuid.UUID) (bool, e
 			          )
 			        )
 			    )
+			    -- The picture that a creator goes by, which is on everything they
+			    -- made (#753). It is chosen for that, and is not the one of the account.
+			    OR EXISTS (SELECT 1 FROM creators cr WHERE cr.avatar_id = m.id AND cr.closed_at IS NULL)
 			    OR EXISTS (
 			      SELECT 1
 			      FROM chat_media_access a

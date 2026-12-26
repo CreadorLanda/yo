@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, mock, test } from 'bun:test';
 import type { ChannelPost } from '@/data/mock';
 
 /** A channel's posts, drawn and sent as any message. */
+mock.module('@/data/video-upload', () => ({ prepareVideo: async (uri: string) => ({ uri }) }));
 mock.module('@/data/message-map', () => ({ formatMsgTime: (at: string) => at.slice(11, 16) }));
 mock.module('react', () => ({ useSyncExternalStore: (_: unknown, get: () => unknown) => get() }));
 type Answer = () => Promise<unknown>;

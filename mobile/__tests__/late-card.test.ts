@@ -11,6 +11,12 @@ const link = 'https://example.com/a';
 const card = { url: link, title: 'Exemplo', site: 'Example' };
 const waits = (text: string) => encodeTextBody(text, null, null, undefined, undefined, true);
 
+test('a card that comes late does not take the mod from the message', () => {
+  const mod = { id: 'ao.neto.dado', v: '1.2.0', n: 'Dado' };
+  const held = encodeTextBody(link, null, null, undefined, undefined, true, mod);
+  expect(decodeTextBody(withLateCard(held, encodeTextBody(link, card)))).toMatchObject({ mod, preview: { url: card.url } });
+});
+
 test('diz que o cartão vem a caminho, e só quando há um link', () => {
   const body = waits(`veja ${link}`);
   expect(decodeTextBody(body)).toEqual({ text: `veja ${link}`, waits: true });

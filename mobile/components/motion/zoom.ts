@@ -99,6 +99,47 @@ export function coverFrame(p: number, dx: number, dy: number, from: Spot | null,
   };
 }
 
+/** A part of a page, in the page's own points. */
+export type Part = { x: number; y: number; w: number; h: number };
+
+/**
+ * A page on its way out of a tile that shows only a part of it: its picture.
+ * The page is seen through a hole that is no more than that part when it lies
+ * on the tile, and all of it when it is open, so the picture on the tile and the
+ * one on the page are always the same one. `left` and `top` are where the hole
+ * is on the page, which moves the other way inside it.
+ */
+export function partFrame(p: number, dx: number, dy: number, from: Spot | null, part: Part, W: number, H: number) {
+  'worklet';
+  const down = Math.max(0, dy);
+  const across = down > 0 ? dx : 0;
+  const mix = (a: number, b: number) => a + (b - a) * p;
+  const held = 1 - 0.32 * clamp(down / H, 0, 1);
+  const shade = clamp(p, 0, 1) * (1 - 0.8 * clamp(down / (H * 0.5), 0, 1));
+  if (!from) {
+    // Nowhere to go back to: it leaves downwards, whole, as a page does.
+    return { left: 0, top: 0, w: W, h: H, x: across, y: mix(down + 72, down), scale: mix(0.9, held), radius: Math.max(0, mix(28, clamp(down / 5, 0, 28))), opacity: clamp(p / 0.35, 0, 1), shade };
+  }
+  const small = Math.max(from.w / part.w, from.h / part.h);
+  // The hole keeps the shape of the tile, from the top of the part and the middle of its width.
+  const [w0, h0] = [from.w / small, from.h / small];
+  const [x0, y0] = [part.x + (part.w - w0) / 2, part.y];
+  const [w, h, left, top] = [mix(w0, W), mix(h0, H), mix(x0, 0), mix(y0, 0)];
+  return {
+    left,
+    top,
+    w,
+    h,
+    // From the middle of the hole as it lies on the page to the middle of the tile, or of the glass.
+    x: mix(from.x + from.w / 2, W / 2 + across) - (left + w / 2),
+    y: mix(from.y + from.h / 2, H / 2 + down) - (top + h / 2),
+    scale: mix(small, held),
+    radius: Math.max(0, mix(from.r / small, clamp(down / 5, 0, 28))),
+    opacity: 1,
+    shade,
+  };
+}
+
 /** Whether a drag that ends `dy` down, going at `vy`, closes the page. */
 export function letGo(dy: number, vy: number): boolean {
   'worklet';

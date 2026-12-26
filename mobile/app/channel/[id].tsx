@@ -32,7 +32,7 @@ import { Frost } from '@/components/chat/frost';
 import { MediaEditor, type EditorAsset, type EditorResult } from '@/components/chat/media-editor';
 import { ThreadBubble, ThreadMenu } from '@/components/chat/thread-bubble';
 import { ThreadComposer } from '@/components/chat/thread-composer';
-import { HeaderAction, ThreadHeader } from '@/components/chat/thread-header';
+import { HeaderAction, ThreadHeader, useBar } from '@/components/chat/thread-header';
 import { threadStyles } from '@/components/chat/thread-styles';
 import { ThreadView } from '@/components/chat/thread-view';
 import { AlsoToChips, useAlsoTo } from '@/components/connections/also-to';
@@ -172,6 +172,7 @@ export default function ChannelScreen() {
   }>();
   const channel = useChannel(id);
   const { colors, chat, isDark, layout } = useTheme();
+  const bar = useBar();
   const insets = useSafeAreaInsets();
   const { height: screenHeight } = Dimensions.get('window');
   const followId = channel?.id ?? id ?? '';
@@ -861,6 +862,7 @@ export default function ChannelScreen() {
           mime: result.edited || result.type === 'video' ? result.mime : was.mime ?? result.mime,
           ...(result.edited ? {} : { width: was.width, height: was.height }),
           durationMs: was.durationMs,
+          wear: result.type === 'video' ? result.wear : undefined,
         },
       },
       apps,
@@ -1059,7 +1061,7 @@ export default function ChannelScreen() {
               badge={
                 <>
                   <VerificationBadge kind={badgeKind(channel)} size={15} interactive={false} />
-                  {isFollowing && !notifEnabled ? <Ionicons name="volume-mute" size={14} color={colors.textMuted} /> : null}
+                  {isFollowing && !notifEnabled ? <Ionicons name="volume-mute" size={14} color={bar.soft} /> : null}
                 </>
               }
               status={t('channel.members', { count: formatCount(channel.members) })}

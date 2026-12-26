@@ -1,0 +1,16 @@
+# A web game, in the closed page of the app.
+appId: app.yo.messenger
+---
+- runFlow: { file: open.yaml, env: { WHERE: 'gallery/${ID}' } }
+- extendedWaitUntil: { visible: 'Play', timeout: 40000 }
+- takeScreenshot: 08-${ID}-page
+- tapOn: 'Play'
+# The first time it says what it will know, and one that is played with others asks for that when it opens.
+- extendedWaitUntil: { visible: 'About .*|How it will see you|Allow', timeout: 60000 }
+- runFlow: { when: { visible: 'How it will see you' }, commands: [tapOn: { text: 'Play', above: 'Not now', index: 0 }] }
+- extendedWaitUntil: { visible: 'About .*|Allow', timeout: 90000 }
+- waitForAnimationToEnd: { timeout: 6000 }
+- runFlow: { when: { visible: 'Allow' }, commands: [tapOn: 'Allow'] }
+- extendedWaitUntil: { visible: 'About .*', timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 6000 }
+- takeScreenshot: 08-${ID}

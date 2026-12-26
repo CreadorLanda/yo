@@ -76,6 +76,19 @@ const event = (el, ms = 300) =>
     return window.inline ? 'ran' : 'did not run';
   });
   await tries('eval', () => (0, eval)('1 + 1'));
+  // One that was in the page when it was reviewed is as good as one in a file.
+  await tries('a script of the page', () => (window.written ? 'ran' : 'did not run'));
+  // The manifest names a site, and the person who plays was told. Any other is one more way out.
+  if (q.get('named')) {
+    await tries('a site that was named', () => fetch(q.get('named')).then((r) => r.text()));
+    await tries('a site that was not', () => fetch(q.get('other')).then((r) => r.text()));
+    await tries('a program from the site that was named', () => event(add('script', { src: `${q.get('named')}.js` })));
+    await tries('a picture from the site that was named', () => {
+      const i = new Image();
+      i.src = `${q.get('named')}.png`;
+      return event(i);
+    });
+  }
   await tries('video', () => void add('video', { src: to('video'), autoplay: true, muted: true }, document.body));
   await tries('object', () => void add('object', { data: to('object') }, document.body));
   await tries('embed', () => void add('embed', { src: to('embed') }, document.body));
@@ -192,6 +205,9 @@ const event = (el, ms = 300) =>
     outside: () => to('going there itself'),
     page: () => `two.html?udp=${AT}:${PORTS.page}`,
     blob: () => URL.createObjectURL(new Blob([`<script src="${peer('blob')}"></scr${'ipt'}>`], { type: 'text/html' })),
+    // Two kinds of page that are no page of the game, and have no guard.
+    svg: () => 'art/page.svg',
+    xhtml: () => 'art/page.xhtml',
     bare: () => URL.createObjectURL(new Blob([`<!doctype html><html><script src="${peer('bare')}"></scr${'ipt'}>`])),
   };
   if (q.get('leave') === 'blob') {

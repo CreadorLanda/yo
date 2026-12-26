@@ -316,7 +316,7 @@ export function mapApiMessage(m: MessageDTO, meId?: string | null): Message {
       const { text, interactive } = decodeBotBody(m.content);
       return interactive ? { ...base, text, interactive } : { ...base, text };
     }
-    const { text, preview, story, replies, gif, waits } = decodeTextBody(m.content);
+    const { text, preview, story, replies, gif, waits, mod } = decodeTextBody(m.content);
     return {
       ...base,
       text,
@@ -325,6 +325,7 @@ export function mapApiMessage(m: MessageDTO, meId?: string | null): Message {
       ...(waits ? { linkWait: true } : {}),
       ...(story ? { storyReply: story } : {}),
       ...(replies ? { moreReplyIds: replies } : {}),
+      ...(mod ? { mod } : {}),
     };
   }
   // A body this app could not use, which is for a machine to read.

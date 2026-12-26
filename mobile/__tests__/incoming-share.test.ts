@@ -4,6 +4,7 @@ import { beforeEach, expect, mock, test } from 'bun:test';
 type Shared = { files: { name: string; uri: string; mimeType: string | null; size: number }[]; text: string | null };
 let shared: Shared | null = null;
 let ring: (() => void) | null = null;
+mock.module('react-native', () => ({ Keyboard: { dismiss() {} }, Platform: { OS: 'ios' } }));
 mock.module('@/modules/shared-files', () => ({
   takeShared: async () => {
     const s = shared;

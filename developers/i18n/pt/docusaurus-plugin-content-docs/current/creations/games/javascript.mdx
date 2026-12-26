@@ -1,0 +1,111 @@
+---
+description: 'JavaScript sem motor, Phaser, PixiJS, three.js, Babylon, PlayCanvas, Construct, GDevelop: o que cada um precisa para correr dentro do Zwo.'
+title: JavaScript, Phaser, three.js e outros
+---
+
+# JavaScript, Phaser, three.js e outros
+
+Serve tudo o que faça uma pasta com um `index.html`. Escolhe por onde começas:
+
+<Tabs groupId="engine">
+<TabItem value="canvas" label="Sem motor">
+
+```sh
+npx zwo new canvas
+```
+
+Uma criança voa de papagaio em papagaio, com um dedo. Abre `src/world.ts`, põe `GRAVITY` em metade do que é, e guarda.
+
+</TabItem>
+<TabItem value="phaser" label="Phaser 4">
+
+```sh
+npx zwo new phaser
+```
+
+Cortar fios de missangas, com física. Três coisas que o Phaser precisa aqui, e que o modelo já tem: um canvas teu em `canvas`, `type: Phaser.WEBGL` ou `Phaser.CANVAS` em vez de `AUTO`, e `zoom: 1 / devicePixelRatio`, para se ver nítido num telemóvel.
+
+</TabItem>
+<TabItem value="three" label="three.js">
+
+```sh
+npx zwo new three
+```
+
+Uma canoa a descer um rio ao fim da tarde. Para os telemóveis com web views de antes de 2021, `src/old-phones.ts` traz as duas funções que o three.js usa e elas não têm. Para fazer um sítio onde amigos correm e saltam, começa por [um mundo 3D](../worlds/first.mdx), que também é three.js.
+
+</TabItem>
+</Tabs>
+
+## Um jogo que já tens
+
+1. Junta-lhe o SDK.
+
+   ```sh
+   npm install @zwosocial/games
+   ```
+
+2. Espera por ele, e só então começa:
+
+   {/* with: declare function startMyGame(): void; */}
+
+   ```ts
+   import { zwo } from '@zwosocial/games';
+
+   await zwo.ready();
+   startMyGame();
+   ```
+
+3. Põe um [`zwo-game.json`](../reference/manifest.md) ao lado do teu `index.html`, com um ícone e uma capa.
+
+4. Abre o Studio na pasta que o teu bundler escreve:
+
+   ```sh
+   npx zwo dev ./dist
+   ```
+
+5. Tira o que precisa da internet: letras do Google, scripts de um CDN, estatísticas. Copia os ficheiros para a tua pasta. [O que uma página fechada não deixa passar](closed-page.mdx).
+
+## Sem bundler
+
+Dois ficheiros e nada para instalar: copia `zwo.js` e `zwo-alone.js` da pasta `dist` de `@zwosocial/games` para ao lado da tua página.
+
+```html
+<script src="zwo.js"></script>
+<script src="game.js"></script>
+```
+
+A partir daí há um `zwo` para todos os scripts. Um jogo inteiro feito assim está em [`sdk/games/examples/pirilampos`](https://github.com/CreadorLanda/yo/tree/dev/sdk/games/examples/pirilampos).
+
+## O que cada motor precisa
+
+| | |
+|---|---|
+| **PixiJS** | `import 'pixi.js/unsafe-eval'` antes de tudo o resto. É o que faz o Pixi funcionar sem código feito de texto |
+| **Babylon.js, PlayCanvas** | os descodificadores (Draco, Basis, Ammo) na tua pasta |
+| **Construct, GDevelop, Cocos** | exporta para HTML5, põe o `zwo.js` na pasta, e usa-o de um script da página |
+| **Godot, Unity** | têm o seu: [Godot](godot.mdx), [Unity](unity.mdx) |
+
+## Com um bundler teu
+
+O `zwo dev` e o `zwo build` já escrevem para os telemóveis mais velhos que correm o Zwo. Com Vite, webpack ou outro, põe o alvo em `['chrome83', 'safari15.1']`, e caminhos relativos (no Vite, `base: './'`).
+
+O que o Studio corre pode ser um comando teu:
+
+```json
+{ "run": "vite build", "out": "dist", "public": "public" }
+```
+
+Isto vai em `zwo.config.json`. Guarda, e o Studio mostra o que sair em `out`. **B** volta a corrê-lo.
+
+## Sem a app
+
+A tua página também abre sozinha, em qualquer browser: uma pessoa chamada "Player", o progresso desse browser, e uma sala para os separadores que têm o mesmo `?room=` no endereço. Por isso o mesmo jogo pode estar no teu site.
+
+| No endereço | |
+|---|---|
+| `?room=1&name=Yara` | joga com os outros separadores |
+| `?theme=dark&color=FF7A59` | o tema da pessoa |
+| `?lang=en&letters=1.6&calm` | como ela lê |
+
+**A seguir:** [o que a página pode fazer](closed-page.mdx).

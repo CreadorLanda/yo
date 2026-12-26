@@ -11,5 +11,5 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 // page without an origin has nothing to sign in with. They take the caller's
 // per-IP limit.
 func RegisterFiles(r gin.IRoutes, limit gin.HandlerFunc, c *Controller) {
-	r.GET("/g/:id/:hash/:file", limit, c.File)
+	r.GET("/g/:id/:hash/*file", limit, c.File)
 }

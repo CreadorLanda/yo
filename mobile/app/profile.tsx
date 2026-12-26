@@ -6,6 +6,9 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { MyCharacter } from '@/components/character/my-character';
+import { LensPicker } from '@/components/lens/lens-picker';
+import { LensStill } from '@/components/lens/lens-still';
 import { Avatar } from '@/components/ui/avatar';
 import { MomentGrid } from '@/components/profile/moment-grid';
 import { PostGrid } from '@/components/profile/post-grid';
@@ -19,6 +22,8 @@ import { Text } from '@/components/ui/text';
 import { TextField } from '@/components/ui/text-field';
 import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import { appAlert } from '@/data/dialog-store';
+import { bakeWear } from '@/data/lens/bake';
+import { BARE, isBare, type Wear } from '@/data/lens/look';
 import { updateProfile, useProfile } from '@/data/profile-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
@@ -33,6 +38,8 @@ export default function ProfileScreen() {
   const [draftBio, setDraftBio] = useState(profile.bio);
   const [draftUsername, setDraftUsername] = useState(profile.username.replace(/^@/, ''));
   const [draftAvatarUri, setDraftAvatarUri] = useState(profile.avatarUri);
+  const [wear, setWear] = useState<Wear>(BARE);
+  const newPhoto = !!draftAvatarUri && draftAvatarUri !== profile.avatarUri;
   const [shareVisible, setShareVisible] = useState(false);
 
   const enterEdit = () => {
@@ -40,6 +47,7 @@ export default function ProfileScreen() {
     setDraftBio(profile.bio);
     setDraftUsername(profile.username.replace(/^@/, ''));
     setDraftAvatarUri(profile.avatarUri);
+    setWear(BARE);
     setEditing(true);
   };
 
@@ -49,7 +57,7 @@ export default function ProfileScreen() {
         name: draftName.trim() || profile.name,
         bio: draftBio.trim(),
         username: draftUsername,
-        avatarUri: draftAvatarUri !== profile.avatarUri ? draftAvatarUri : undefined,
+        avatarUri: newPhoto ? ((await bakeWear(draftAvatarUri, wear))?.uri ?? draftAvatarUri) : undefined,
       });
       setEditing(false);
     } catch {
@@ -63,6 +71,7 @@ export default function ProfileScreen() {
     const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8 });
     if (!result.canceled && result.assets[0]) {
       setDraftAvatarUri(result.assets[0].uri);
+      setWear(BARE);
     }
   };
 
@@ -107,7 +116,11 @@ export default function ProfileScreen() {
           <View style={styles.editBody}>
             <View style={styles.editAvatarRow}>
               <Pressable onPress={pickAvatar} accessibilityLabel={t('profile.change_photo')}>
-                <Avatar uri={draftAvatarUri} username={profile.username} size={76} style={styles.editAvatar} />
+                {newPhoto && !isBare(wear) ? (
+                  <LensStill uri={draftAvatarUri} wear={wear} style={[styles.editAvatar, styles.worn]} />
+                ) : (
+                  <Avatar uri={draftAvatarUri} username={profile.username} size={76} style={styles.editAvatar} />
+                )}
                 <View style={[styles.cameraBadge, { backgroundColor: colors.primary, borderColor: colors.background }]}>
                   <Ionicons name="camera" size={15} color={colors.onPrimary} />
                 </View>
@@ -118,6 +131,11 @@ export default function ProfileScreen() {
                 </Text>
               </Pressable>
             </View>
+            {newPhoto ? (
+              <View style={styles.filters}>
+                <LensPicker ground="page" uri={draftAvatarUri} wear={wear} onChange={setWear} doors={false} />
+              </View>
+            ) : null}
 
             <TextField
               label={t('profile.name_label')}
@@ -160,6 +178,8 @@ export default function ProfileScreen() {
             {profile.bio ? (
               <Text style={[styles.bio, { color: colors.text }]}>{profile.bio}</Text>
             ) : null}
+
+            <MyCharacter where="profile" />
 
             <View style={[styles.stats, { borderColor: colors.divider }]}>
               <Stat value={0} label={t('profile.stat_chats')} />
@@ -345,6 +365,8 @@ const styles = StyleSheet.create({
     gap: Spacing.lg,
     paddingBottom: Spacing.xs,
   },
+  worn: { overflow: 'hidden' },
+  filters: { marginHorizontal: -Spacing.lg },
   editAvatar: {
     width: 76,
     height: 76,

@@ -190,9 +190,13 @@ Authorization: Bearer <token>
   "avatar_url": "https://cdn.yo.alexandrelanda.com/avatars/abc.jpg",
   "bio": "Hello! 👋",
   "status": "online",
-  "last_seen_at": "2026-05-14T12:00:00Z"
+  "last_seen_at": "2026-05-14T12:00:00Z",
+  "look": "1.s2h7k0f3t8b0o4w5n10.D9553F.F1E7D2",
+  "look_turn": 3
 }
 ```
+
+`look` is the character of the person in 3D games ([worlds.md](worlds.md), 5.1), and is not there while they have made none. It is only in the answers about oneself: another person's profile never has it. `PATCH /users/me` with `{"look": "…"}` changes it, `""` takes it away, and what is not a look is `422 invalid_look`. `look_turn` goes up by one with each change, and `PATCH` takes it too: one more than the last that the phone knows of. A turn that is taken is `409 { "error": "older", "look", "look_turn" }` with the one that stays, so a phone that was away does not undo what another one made since. Without `look_turn`, as apps from before send it, the change takes the next turn.
 
 ---
 
@@ -586,6 +590,9 @@ const ws = new WebSocket('wss://yo.alexandrelanda.com/ws?token=YOUR_TOKEN');
 | `typing.stop` | `{chat_id, user_id}` |
 | `chat.read` | `{chat_id, user_id}` |
 | `import.answered` | `{message_id, user_id, is_ours, ours, not_ours}` |
+| `chat.shared` | `{seq, sender_id, body, created_at}`: something that the mods of a chat share ([below](#what-the-mods-of-a-chat-share)) |
+| `creations.revoked` | `{list, signature, key}`: the signed list of what no phone runs any more changed ([creators.md](creators.md), section 3) |
+| `creators.dev` | `{session, turn, kind, name}` or `{session, closed: true}`: what this person tries from their computer has a new turn, or is over |
 
 **Outgoing:**
 
@@ -801,7 +808,7 @@ How bots fit end-to-end encryption is decided in [ADR 0002](../decisions/0002-bo
 |---|---|---|
 | `POST` | `/bots` | `{username, display_name, description?}`. `username` is 4–32 of `a-z0-9_` and must end in `bot`. Returns `201 {bot, token}` — `token.token` is the secret, shown this once. Max 20 bots per owner. |
 | `GET` | `/bots` | Your bots. |
-| `GET` | `/bots/:idOrUsername` | A bot's public profile. |
+| `GET` | `/bots/:idOrUsername` | A bot's public profile. `owner_id` is there for its owner alone, here and wherever a bot is shown. |
 | `PATCH` | `/bots/:id` | Owner only: `display_name`, `description`, `avatar_url`, `privacy_mode`. Someone else's bot is `404`. |
 | `DELETE` | `/bots/:id` | Owner only. Removes the bot's account, memberships and keys. |
 | `GET` | `/bots/:id/tokens` | Live tokens (prefix and last use, never the secret). |
@@ -928,15 +935,16 @@ Served at the root of the link host, not under `/api`, so the reverse proxy must
 | Path | What |
 |---|---|
 | `/.well-known/assetlinks.json` | Android App Links. Present only when `ANDROID_CERT_SHA256` (the signing key's SHA-256, comma separated) is set; `ANDROID_PACKAGE` defaults to `app.yo.messenger`. |
-| `/.well-known/apple-app-site-association` | iOS Universal Links for `/a/*`, `/i/*`, `/c/*`, `/u/*`, `/b/*`, `/l/*`, `/p/*`, `/s/*`. Present only when `IOS_APP_ID` (`<team id>.<bundle id>`) is set. |
+| `/.well-known/apple-app-site-association` | iOS Universal Links for `/a/*`, `/i/*`, `/c/*`, `/u/*`, `/b/*`, `/l/*`, `/p/*`, `/s/*`, `/z/*`. Present only when `IOS_APP_ID` (`<team id>.<bundle id>`) is set. |
 | `/_zwo/og.png`, `/_zwo/icon.png` | The link preview image (1200×630) that WhatsApp and others show beside a shared link, and the icon. |
 | `/a/:token`, `/i/:code`, `/c/:id`, `/b/:id`, `/l/:id`, `/p/:id`, `/s/:id` | A small page for when the app is not installed: an *Open in the app* button (`zwosocial://…`) and the store links (`PLAY_STORE_URL`, `APP_STORE_URL`, https only). It looks nothing up, so the same page answers any well-formed code and reveals nothing about what is behind it. Codes outside `[A-Za-z0-9_-]{2,64}` are `404`. Profiles (`/u/:username`) have their own page. |
+| `/z`, `/z/index.json`, `/z/:id`, `/z/@:handle` | What creators made, for anybody and for search engines: see [Creators](#creators-753-754). |
 
 The pages (`internal/platform/linkpage`) use the app's Liquid look: the dark background with its slow coloured light (still under reduced motion), a glass card, the logo, and on a profile the first letter of the name with the person's badge, never their photo. They speak Portuguese or English from `Accept-Language`, carry Open Graph tags (not on a not-found page), and have no script: their CSP allows only inline style and images from the page itself.
 
 The app side is switched on by building with `EXPO_PUBLIC_LINK_HOST` set: the `with-link-host` config plugin adds the Android intent filter (`autoVerify`) and the iOS associated domains, for the host and its `www.` form and for every link path, anonymous invites (`/a/`) included. Both hosts must serve the two `.well-known` files. Without it the app keeps only its `zwosocial://` scheme. The release profiles in `eas.json` set it (#703); `eas-update.yml` supplies the same host only to a profile without it. `eas.json` is part of the native fingerprint, so a change to it reaches phones only with a new store build (#705). Release builds and their updates use `zwosocial.com`, so shared links read `https://zwosocial.com/u/ana` and `https://zwosocial.com/i/<code>`. The app still reads links on `www.zwosocial.com` and on the API's host, so links shared before keep working.
 
-**The link domain.** `zwosocial.com` must send `/.well-known/assetlinks.json`, `/.well-known/apple-app-site-association`, `/_zwo/*` and `/a/*`, `/i/*`, `/c/*`, `/u/*`, `/b/*`, `/l/*`, `/p/*`, `/s/*` to the API server, unchanged and without a redirect (Android and iOS refuse a redirected `.well-known` file). The rest of the site stays where it is. On Vercel (the site's `vercel.json`) that is a rewrite per path to `https://api.zwosocial.com/<same path>`, with `zwosocial.com` set to serve the site rather than redirect to www and a `vercel.json` redirect sending every other path on it to `www.zwosocial.com`; the API then sees Vercel's address, not the visitor's, so the pages' per-IP limit is shared by everyone coming through the same Vercel edge; with Caddy on the VPS, a `zwosocial.com` site whose `handle` for those paths does `reverse_proxy 127.0.0.1:8080`. Until this is in place, a shared link opens the site rather than the page; the app itself still recognises the link. An installed app opens `zwosocial.com` links directly only from a build made with `EXPO_PUBLIC_LINK_HOST`; an older build gets the page, whose button opens the app.
+**The link domain.** `zwosocial.com` must send `/.well-known/assetlinks.json`, `/.well-known/apple-app-site-association`, `/_zwo/*`, `/z` and `/a/*`, `/i/*`, `/c/*`, `/u/*`, `/b/*`, `/l/*`, `/p/*`, `/s/*`, `/z/*` to the API server, unchanged and without a redirect (Android and iOS refuse a redirected `.well-known` file). The rest of the site stays where it is. On Vercel (the site's `vercel.json`) that is a rewrite per path to `https://api.zwosocial.com/<same path>`, with `zwosocial.com` set to serve the site rather than redirect to www and a `vercel.json` redirect sending every other path on it to `www.zwosocial.com`; the API then sees Vercel's address, not the visitor's, so the pages' per-IP limit is shared by everyone coming through the same Vercel edge; with Caddy on the VPS, a `zwosocial.com` site whose `handle` for those paths does `reverse_proxy 127.0.0.1:8080`. Until this is in place, a shared link opens the site rather than the page; the app itself still recognises the link. An installed app opens `zwosocial.com` links directly only from a build made with `EXPO_PUBLIC_LINK_HOST`; an older build gets the page, whose button opens the app.
 
 #### Safety
 
@@ -1154,6 +1162,8 @@ Up to 6 people at a table with voice and video, playing `uno` (Maka, 2 to 4; the
 | POST | `/play/tables/:id/join` | `{table}` when seated, `{requested: true}` when the host has to answer |
 | POST | `/play/tables/:id/requests/:uid` `{accept}` | The host's answer |
 | POST | `/play/tables/:id/invite` `{user_ids}` | Up to 30 friends. Invitations are to people: a `chat_id` answers `400 invalid_request` |
+| GET | `/play/tables/:id/wire` | Of a game that runs in a page: where its moves go, LiveKit `{url, token, room, seat}`, or `{place, seat}` in a call or a live |
+| PUT | `/play/tables/:id/seat` `{play, to?}` | Of the same: play, only watch, or give the seat to somebody |
 | POST | `/play/tables/:id/start`, `/move`, `/react`, `/leave` | Leaving a running game loses it, except in Sueca, where the table plays the hand out for whoever left |
 | POST | `/play/tables/:id/heartbeat` | Every 15 s, answers `{version}`; 45 s of silence loses the seat |
 | GET | `/play/tables/:id/media` | LiveKit `{url, token, publish}` |
@@ -1173,6 +1183,8 @@ Up to 6 people at a table with voice and video, playing `uno` (Maka, 2 to 4; the
 **In a chat.** A game sent from the attachments is a `game` message, encrypted like any other: `{"kind": "game", "game", "name", "tagline", "color", "icon"}`. It is an invitation and not a table, so it works again next week.
 
 A table opened in a chat with `access` `friends` belongs to that chat. Its members sit down without asking; anyone else has to be invited, the host's friends included, who get `friends_only` and do not see it on their home. The members who are online get `play.home` when it opens and closes, with no `play.invite` and no push: the notice is the message. When the host changes `access` to `ask` or `open` it becomes a table like any other. Tables and cards carry `from_chat`, for everyone, and `chat_id`, only for that chat's members.
+
+**Games that run in a page (#770).** Their `game` is `web:<id>` and their tables carry `web` `{id, build, name, seats}`: up to 8 play and 16 are at the table, it never leaves the `lobby`, and nothing of what happens in the game comes here. With `?web=1` on `home`, `chats/:id`, `places/:kind/:id`, `tables/:id` and `card` an app says that it can draw them; without it they are left out, or `404`. `join` takes `{watch}`. People outside the table get `play.web.invite`, `play.web.answer` and `play.web.place` in the place of the names below. `409 old_build` is a table that began with a version that is gone. `build` on `POST` is a version under test: `web` then has `channel` and `by`, `can` is `testing` for whoever is not in the test, and they get `403 test_only`. [How the moves go](creators.md#6-rooms).
 
 **Strangers.** `POST /play/match` answers `403 consent_required` until `strangers_ok` is on, which the app only sends after the person says they are 18 and accepts the rules. Two strangers start with camera and microphone off, and neither is published until both agree. The same two are not put together again for 30 minutes, and never when one blocked the other. Table media is not end-to-end encrypted, and the app says so.
 
@@ -1449,10 +1461,40 @@ A GIF from the search travels as an ordinary text message, inside the encrypted 
 
 ## Web games (#753)
 
-`GET /webgames` → `{games: [{id, release, name, about: {pt, en}, url, entry, cover, line, orientation, players: {min, max}, permissions, age_rating, size}]}`. Signed in only. `url` is the folder of the game, `/g/<id>/<hash>/`; `entry` and `cover` are files in it, and in `cover` the app puts each person's theme in the place of `{hue}` and `{scheme}`. `line` is the line the app draws over the cover.
+`GET /webgames` → `{games: [{id, release, name, about: {pt, en}, url, entry, cover, line, orientation, players: {min, max}, permissions, age_rating, size}], pages: […]}`. `pages` are pages of the house that are no games, like the mirror where one's character is made (`"unlisted": true` in the manifest): the same fields without a cover, and never shown in a list. Signed in only. `url` is the folder of the game, `/g/<id>/<hash>/`; `entry` and `cover` are files in it, and in `cover` the app puts each person's theme in the place of `{hue}` and `{scheme}`. `line` is the line the app draws over the cover.
 
-`GET /g/:id/:hash/:file`, at the root of the server and for anyone: the page of a game has nothing to sign in with. The hash is that of the content and of the rules it goes out with, so each file is kept for a year. They go out with the rules in `internal/modules/webgames/closed/`: no origin, no storage, no camera or location, and nothing within reach but their own folder. 1200 requests a minute for each address.
+`GET /g/:id/:hash/:file`, at the root of the server and for anyone: the page of a game has nothing to sign in with. The hash is that of the content and of the rules it goes out with, so each file is kept for a year. They go out with the rules in `internal/modules/webgames/closed/`: no origin, no storage, no camera or location, and nothing within reach but their own folder. 6000 requests a minute for each address. The games of creators go out from the same place, with folders (`/g/:id/:hash/*file`), and only open inside the app (see below).
 
 `GAMES_ORIGIN` (`https://games.example`) puts the games on another domain that points at this same server. Empty, they come from this one. If it is not an address like that, with no slash at the end, the server does not start.
 
 A play that is sent travels as a normal `game` message, inside the encrypted body, with `game: "web"`. The server does not know which game it is, nor what was done in it.
+
+## Creators (#753, #754)
+
+What people from outside the team make: games, mods, themes and filters. The formats, the seal, every route and every shape are in the reference, [creators.md](creators.md); this is where each group is and who may call it. Code: `server/internal/modules/creators`, the checks in `internal/platform/creations`, the files in `internal/platform/packstore`. Without `CREATIONS_SIGNING_KEY` in prod all of it answers `503 creations_off`, and the games of the team go on.
+
+| Routes | Who | What |
+|---|---|---|
+| `POST /creators/login`, `/creators/login/poll` | anybody, by address (20 in 10 minutes to ask, 240 a minute to poll) | a command line asks to be let in, and gets its token once somebody says yes |
+| `GET /creations/revoked`, `/creations/keys` | anybody | the signed list of what no phone runs any more, and the public keys |
+| `/creators/me`, `/creators/by/:handle`, `/creators/login/:code`, `/creators/computers` | signed in | the account of a creator, and letting a computer in or out |
+| `GET`, `POST /creators/answers` | a creator, signed in in the app, also with a closed account | what they say back to the team, and what it answered. 3 waiting at a time and 5 a day |
+| `/creators/uploads`, `/creators/creations`, `/creators/versions`, `/creators/dev`, `/creators/computers/this` | a creator, signed in or with `Authorization: Creator zwc_…` | sending and following what is theirs. This is all that the token of a computer opens (`RegisterCreators` in `routes.go`), and a test asks every other route with one |
+| `/creations`, `/creations/:id/…` | signed in | the gallery, favourites, blocks, reports, progress and boards |
+| `/creators/dev/:session`, `/creators/dev/:session/log` | the account that opened the session | a phone tries what is still on a computer |
+| `/testing` | signed in | what somebody was invited to test |
+| `/admin/creations`, `/admin/creators` | the team | the review: see [admin panel](admin-panel.md) |
+
+At the root of the server, for anybody: `/g/:id/:hash/*file` (games), `/m/:id/:hash/*path` (the rest), and the pages under `/z`. A file has the hash of its whole package in its address, so it is kept for a year. Those of `/m` are data: opened in a browser, none of them is a page or runs anything. A page of a creator's game opens inside the app and in no browser.
+
+**Uploads** go file by file, by hash, in blocks of 8 MB as `application/octet-stream`. They do not count in the 300 writes a minute of an account, and have 6000 of their own.
+
+**The pages.** `/z` lists everything in the gallery with a link to each, which Apple asks for (4.7.4), and `/z/index.json` is the same for machines. `/z/:id` is the page of one: picture, who made it, age, and what it may do in words. `/z/@:handle` is the one of a creator. `/z/login/:code`, `/z/dev/:session` and `/z/test/:code` only open the app and look nothing up. While the gallery is not open they show the games of the team alone.
+
+**What is counted.** One number for each creation: how many people said yes to it. A person counts once in 30 days, by a keyed hash in Redis that nothing else remembers. No table says who has what, and a creator sees no other number of the gallery.
+
+### What the mods of a chat share
+
+`POST /chats/:id/shared` `{body}` → `201 {seq, created_at}` and `GET /chats/:id/shared?after=&limit=` → `{entries: [{seq, sender_id, body, created_at}], first}`, oldest first, up to 200. `body` is a `soc1.` or `soc1g.` envelope as messages demand it, up to 64 KB. `seq` goes up by one for each entry of that chat, so a gap is something missed; `first` is the lowest one there still is for whoever asks, the number after the last one when there is none for them, and 0 only where nothing was ever shared. The socket event `chat.shared` takes the entry to everybody in the chat, with `chat_id` in the frame. It makes no notification, no unread mark and no line in the list of chats.
+
+Who may write is decided by the rules of a message: `404 not_found` outside the chat, `403 cannot_write` (muted, blocked, only admins write, not accepted yet), `400 not_sealed`, `413 too_big`, `429 rate_limited` over 160 a minute for each person and chat. A chat keeps the last 2,000, up to 4 MB of them, for 180 days. Whoever came to a group that hides its past sees what came after them.

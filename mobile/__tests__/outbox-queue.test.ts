@@ -37,6 +37,7 @@ mock.module('@/data/api/media', () => ({ encodeMediaContent: () => '', uploadEnc
 mock.module('@/data/api/groups', () => ({ getGroup: async () => ({ members: [] }) }));
 mock.module('@/data/api/client', () => ({ ApiError }));
 mock.module('@/data/bot-delivery', () => ({ deliverToBots: async () => {} }));
+mock.module('@/data/lens/bake', () => ({ exportWear: async () => ({}) }));
 mock.module('@/data/link-preview', () => ({ textOfBody: (s: string) => s }));
 mock.module('@/data/link-card', () => ({ addLinkCard: async () => {}, withReadyCard: (s: string) => s }));
 mock.module('@/data/outbox-files', () => ({ forgetOutboxFile: () => {}, keepForOutbox: (u: string) => u }));
@@ -57,6 +58,7 @@ mock.module('@/data/crypto', () => ({
 }));
 const find = (id: string) => disk.find((r) => r.id === id)!;
 mock.module('@/data/db/messages', () => ({
+  changeJob: async () => {},
   insertPendingMessage: (r: Row) => put(disk.push({ ...r, messageType: r.messageType ?? 'text', attempts: 0, status: 'sending' })),
   listPendingSends: (chat: string) => put(disk.filter((r) => r.chatId === chat).map((r) => ({ ...r }))),
   listChatsWithPendingSends: () => put([...new Set(disk.map((r) => r.chatId))]),

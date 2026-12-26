@@ -1,0 +1,223 @@
+# The whole app on a phone of each kind, with a real server behind it: built from what is here, installed,
+# and used from the outside, as a person would (mobile/e2e). It takes most of an hour, so a pull request
+# runs it for what changes the binary or this proof.
+name: App on phones
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'mobile/modules/**'
+      - 'mobile/plugins/**'
+      - 'mobile/patches/**'
+      - 'mobile/app.json'
+      - 'mobile/bun.lock'
+      - 'mobile/e2e/**'
+      - '.github/workflows/app-proof.yml'
+  push:
+    branches: [backend/web-games]
+    paths:
+      - 'mobile/**'
+      - '!mobile/__tests__/**'
+      - '!mobile/**/*.md'
+      - '.github/workflows/app-proof.yml'
+
+concurrency:
+  group: app-proof-${{ github.ref }}
+  # A proof takes most of an hour: the next one waits for it, and only the last that waits is run.
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  # Both are this computer: `adb reverse` brings it to the Android, and a simulator is on it already.
+  EXPO_PUBLIC_API_URL: http://localhost:8080
+  EXPO_PUBLIC_WS_URL: ws://localhost:8080
+  EXCLUDE_DEV_CLIENT: '1'
+  EXPO_NO_TELEMETRY: '1'
+  MAESTRO_CLI_NO_ANALYTICS: '1'
+  # The first one on a Mac builds what drives the simulator.
+  MAESTRO_DRIVER_STARTUP_TIMEOUT: '900000'
+
+jobs:
+  android-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults: { run: { working-directory: mobile } }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost "$AGENT_TOOLSDIRECTORY" || true
+          df -h / | tail -1
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: latest }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: proof-gradle-${{ hashFiles('mobile/bun.lock', 'mobile/app.json') }}
+          restore-keys: proof-gradle-
+      - run: node e2e/keys.mjs >> "$GITHUB_ENV"
+      - run: node scripts/exclude-dev-client.js
+      - run: bun install
+      - run: bunx expo prebuild --platform android --no-install
+      - name: Let this build speak to a server with no certificate
+        run: |
+          sed -i 's/<application /<application android:usesCleartextTraffic="true" /' android/app/src/main/AndroidManifest.xml
+      - name: Build
+        working-directory: mobile/android
+        run: |
+          ./gradlew :app:assembleRelease -x lintVitalAnalyzeRelease -x lintVitalRelease -PreactNativeArchitectures=x86_64 \
+            --no-daemon --console=plain > "$RUNNER_TEMP/gradle.log" 2>&1 || {
+            grep -nE 'error:|FAILED|What went wrong|Caused by|e: ' "$RUNNER_TEMP/gradle.log" | head -80
+            tail -80 "$RUNNER_TEMP/gradle.log"
+            exit 1
+          }
+          tail -3 "$RUNNER_TEMP/gradle.log"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-android
+          path: mobile/android/app/build/outputs/apk/release/*.apk
+          retention-days: 3
+          if-no-files-found: error
+
+  android:
+    needs: android-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: zwo, POSTGRES_PASSWORD: zwo, POSTGRES_DB: zwo }
+        ports: ['5432:5432']
+        options: --health-cmd="pg_isready -U zwo -d zwo" --health-interval=5s --health-timeout=5s --health-retries=20
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+    env:
+      POSTGRES_URL: postgres://zwo:zwo@127.0.0.1:5432/zwo?sslmode=disable
+      REDIS_URL: redis://127.0.0.1:6379/0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.26.x', cache-dependency-path: server/go.sum }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: latest }
+      - uses: actions/download-artifact@v4
+        with: { name: app-android, path: apk }
+      - run: node mobile/e2e/keys.mjs >> "$GITHUB_ENV"
+      - run: mobile/e2e/computer.sh
+      - run: mobile/e2e/server.sh
+      - name: Maestro
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      # For the pictures in the log.
+      - run: command -v convert || (sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick)
+      - name: Let the emulator use the processor
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 6144M
+          disk-size: 8G
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back virtualscene
+          script: node mobile/e2e/run.mjs android apk/*.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: proof-android, path: e2e-out, retention-days: 7 }
+
+  iphone:
+    runs-on: macos-15
+    timeout-minutes: 330
+    env:
+      POSTGRES_URL: postgres://127.0.0.1:5432/zwo?sslmode=disable
+      REDIS_URL: redis://127.0.0.1:6379/0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: latest }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.26.x', cache-dependency-path: server/go.sum }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: Xcode
+        run: |
+          ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 | xargs -I{} sudo xcode-select -s {}
+          xcodebuild -version
+      - uses: actions/cache/restore@v4
+        id: kept
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            mobile/ios/build
+          key: proof-ios-${{ hashFiles('mobile/bun.lock', 'mobile/app.json', 'mobile/modules/**') }}
+          restore-keys: proof-ios-${{ hashFiles('mobile/bun.lock', 'mobile/app.json') }}
+      - run: node mobile/e2e/keys.mjs >> "$GITHUB_ENV"
+      - working-directory: mobile
+        run: |
+          node scripts/exclude-dev-client.js
+          bun install
+          bunx expo prebuild --platform ios --no-install
+      - working-directory: mobile/ios
+        run: pod install
+      # Signed by nobody in particular: without the entitlements that a signature carries, the keychain of a
+      # simulator refuses the app, and nobody can sign in.
+      - name: Build
+        working-directory: mobile/ios
+        run: |
+          set -o pipefail
+          name=$(basename *.xcworkspace .xcworkspace)
+          xcodebuild -workspace "$name.xcworkspace" -scheme "$name" -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- AD_HOC_CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO \
+            DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= AppIdentifierPrefix=YVNU4SKRUT. COMPILER_INDEX_STORE_ENABLE=NO build 2>&1 | tee "$RUNNER_TEMP/xcodebuild.log" | grep -E '^(▸|\*\*)|error[: ]|fatal' | tail -n 300
+      - if: failure()
+        run: |
+          grep -nE 'error[: ]|fatal|FAILED' "$RUNNER_TEMP/xcodebuild.log" | head -80
+          tail -60 "$RUNNER_TEMP/xcodebuild.log"
+      # Kept right away: what comes after may fail, and this is the long part.
+      - uses: actions/cache/save@v4
+        if: steps.kept.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            mobile/ios/build
+          key: ${{ steps.kept.outputs.cache-primary-key }}
+      - name: Postgres and Redis
+        run: |
+          brew install postgresql@16 redis >/dev/null
+          echo "$(brew --prefix postgresql@16)/bin" >> "$GITHUB_PATH"
+          brew services start postgresql@16 && brew services start redis
+          for _ in $(seq 30); do "$(brew --prefix postgresql@16)/bin/createdb" zwo && break; sleep 1; done
+      - run: mobile/e2e/computer.sh
+      - run: mobile/e2e/server.sh
+      - name: Maestro
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - run: node mobile/e2e/run.mjs iphone mobile/ios/build/Build/Products/Release-iphonesimulator/*.app
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: proof-iphone, path: e2e-out, retention-days: 7 }

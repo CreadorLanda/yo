@@ -39,21 +39,21 @@ export function onLinkCard(chatId: string, listener: Listener): () => void {
 
 /** The same body with its card, when the card got ready while the message waited to go. */
 export function withReadyCard(body: string): string {
-  const { text, waits, story, replies } = decodeTextBody(body);
+  const { text, waits, story, replies, mod } = decodeTextBody(body);
   const card = waits ? readyPreview(firstLink(text)!) : undefined;
-  return card ? encodeTextBody(text, card, story, replies) : body;
+  return card ? encodeTextBody(text, card, story, replies, undefined, undefined, mod) : body;
 }
 
 /** Make the card of a message that is on the server, and add it. Does nothing for one that waits for none. */
 export async function addLinkCard(chatId: string, messageId: number, body: string, seal: Seal): Promise<void> {
-  const { text, waits, story, replies } = decodeTextBody(body);
+  const { text, waits, story, replies, mod } = decodeTextBody(body);
   const key = `${chatId}/${messageId}`;
   if (!waits || asked.has(key)) return;
   asked.add(key);
   const card = await fetchLinkPreview(firstLink(text)!);
   listeners.get(chatId)?.forEach((l) => l(String(messageId), card));
   // Sent without a card too: whoever got the message stops waiting for one.
-  const whole = encodeTextBody(text, card, story, replies);
+  const whole = encodeTextBody(text, card, story, replies, undefined, undefined, mod);
   if (await put(chatId, messageId, whole, seal)) await saveLateCard(messageId, whole).catch(() => {});
   // Not there for lack of a connection: the next visit to the chat tries again.
   else asked.delete(key);

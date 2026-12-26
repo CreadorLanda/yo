@@ -15,7 +15,7 @@ import { useSpot } from '@/hooks/use-zoom-from';
 import { t } from '@/i18n';
 
 /** The line of bubble around a photo. */
-const PICTURE_FRAME = 3;
+export const PICTURE_FRAME = 3;
 /** The thread's margins and, in a group, the column of avatars. */
 const BESIDE_BUBBLE = Spacing.md * 2 + 40;
 /** The margins of a thread whose bubbles go from side to side, and as wide as they get. */
@@ -30,6 +30,8 @@ export type BubbleKind = {
   game: boolean;
   /** Nothing drawn behind it: a sticker, or only emoji. */
   bare: boolean;
+  /** Its ground is the one of a message that came, whoever wrote it. */
+  theirs?: boolean;
   /** From side to side of the screen: a channel's post. */
   wide?: boolean;
 };
@@ -69,7 +71,7 @@ export function useBubbleStyle(kind: BubbleKind, msg: ThreadMessage, reacted: bo
     ...(kind.wide ? { width: '100%' } : kind.picture ? { width: picture.width + PICTURE_FRAME * 2 } : {}),
     backgroundColor: kind.bare
       ? 'transparent'
-      : mine && !kind.gone
+      : mine && !kind.gone && !kind.theirs
         ? chat.bubbleMine || colors.primary
         : chat.bubbleTheirs || colors.surface,
     ...bubbleRadii(layout, mine, kind.wide || msg.isLastInGroup, layout.myBubbleSide, kind.wide || msg.isFirstInGroup),

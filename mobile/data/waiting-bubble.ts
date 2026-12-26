@@ -41,6 +41,7 @@ export function waitingBubble(p: Pick<PendingSend, 'text' | 'job'>): Partial<Mes
     ...(body.waits ? { linkWait: true } : {}),
     ...(body.story ? { storyReply: body.story } : {}),
     ...(body.replies ? { moreReplyIds: body.replies } : {}),
+    ...(body.mod ? { mod: body.mod } : {}),
     ...(p.job ? jobBubble(p.job) : {}),
   };
 }
@@ -57,12 +58,13 @@ export function landed(
   uploaded?: Pick<NonNullable<MediaJob['uploaded']>, 'url' | 'key' | 'sizeBytes'>,
 ): Message {
   if (!waiting) return mapped;
-  const { replyTo, moreReplies, moreReplyIds, attachment, media, linkPreview, linkWait, storyReply, mentions } = waiting;
+  const { replyTo, moreReplies, moreReplyIds, attachment, media, linkPreview, linkWait, storyReply, mentions, mod } = waiting;
   return {
     ...mapped,
     text: waiting.text,
     ...(replyTo ? { replyTo } : {}),
     ...(moreReplies ? { moreReplies, moreReplyIds } : {}),
+    ...(mod ? { mod } : {}),
     // The card, too: it was left out here, and went from the screen as the
     // message arrived.
     ...(linkPreview ? { linkPreview } : {}),

@@ -1,0 +1,111 @@
+---
+description: 'Five minutes from nothing to something of yours on a phone: a 3D world, a mod, a web game or a theme.'
+title: Quick start
+---
+
+# Quick start
+
+In five minutes something of yours runs on two phones on your screen, and then on your own. You need [Node](https://nodejs.org) 20 or newer, and Chrome or Edge.
+
+## 1. Begin with something that already works
+
+<Tabs groupId="kind">
+<TabItem value="world" label="A 3D world">
+
+```sh
+npx zwo new my-island
+```
+
+An island where people run, jump and take coins, together. You change it with the mouse, and there is nothing to program. **If this is your first time, choose this one.** [The whole way, step by step](worlds/first.mdx).
+
+</TabItem>
+<TabItem value="mod" label="A mod">
+
+```sh
+npx zwo new mod-command --name "Dice"
+```
+
+Somebody writes `/dado 2d6` in a chat, and everybody sees the dice fall. A mod is TypeScript, and is drawn by the app.
+
+</TabItem>
+<TabItem value="game" label="A web game">
+
+```sh
+npx zwo new canvas --name "Kites"
+```
+
+A game with one finger, with no engine. With one: `phaser`, `three`, `godot`, `unity`.
+
+</TabItem>
+<TabItem value="theme" label="A theme">
+
+```sh
+npx zwo new theme --name "Forest"
+```
+
+The colours, the shapes and what is behind the chats. It is painted with the mouse.
+
+</TabItem>
+</Tabs>
+
+It makes a folder and opens **the Studio** with your thing on two phones. They are two people in the same chat: what one does, the other sees.
+
+<Shot name="studio-game" alt="The Studio with the island on two phones side by side, one of Yara and one of Kiluanji. Below are the theme, the size of the phone, the language and the network. On the right, the console." />
+
+If you closed it, go into the folder and open it again:
+
+```sh
+npx zwo dev
+```
+
+## 2. Change one thing
+
+Open the folder in an editor of code ([VS Code](https://code.visualstudio.com) is free), change this, and save. The phones have it before you look up.
+
+<Tabs groupId="kind">
+<TabItem value="world" label="A 3D world">
+
+At the top of the Studio press **World**, take a **Spring** off the shelf, and drop it on the grass. Press **Play**, and step on it.
+
+</TabItem>
+<TabItem value="mod" label="A mod">
+
+In `src/main.tsx`, look for `background: 'primary'`, and write `background: 'success'`. In the Studio, write `/dado 2d6` on one of the phones: the dice are green.
+
+</TabItem>
+<TabItem value="game" label="A web game">
+
+In `src/world.ts`, look for `GRAVITY = 1500`, and write `700`. The child flies as if on the moon.
+
+</TabItem>
+<TabItem value="theme" label="A theme">
+
+Press **I**, and touch on the phone what you want to change. Choose another colour at the side.
+
+</TabItem>
+</Tabs>
+
+If something breaks, the Studio says what, and on which line. Undo in the editor, save, and it is back.
+
+## 3. On your phone
+
+1. In Zwo, open **Settings**, and then **Make for Zwo**. The first time you choose your name as a creator.
+2. In the Studio press **On my phone**, point the camera at the code, and say yes.
+
+It changes there each time you save, while the Studio is open.
+
+## 4. Show it to somebody
+
+```sh
+npx zwo beta
+npx zwo testers link
+```
+
+The first sends it, and the second makes a link for up to 100 people to try it. When it is good, `npx zwo submit` sends it [to the gallery](publishing.mdx).
+
+## Next
+
+- A mod: [your first message](mods/message.mdx)
+- A game: [the SDK in ten minutes](games/sdk.mdx)
+- A theme: [colours and shapes](themes.mdx)
+- You do not know yet: [which one do I make?](which-one.mdx)

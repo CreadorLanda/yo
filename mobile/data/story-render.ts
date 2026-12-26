@@ -42,7 +42,7 @@ export async function renderStory(render: StoryRender): Promise<MediaObject> {
   try {
     for (const src of sources) {
       const video = src.kind === 'video';
-      const uri = video ? (await prepareVideo(src.uri, { spanMs: src.durationMs ?? rest.duration_ms })).uri : src.uri;
+      const uri = video ? (await prepareVideo(src.uri, { spanMs: src.durationMs ?? rest.duration_ms, wear: src.wear })).uri : src.uri;
       const up = await uploadMedia({
         uri,
         name: video ? undefined : src.kind === 'sheet' ? 'sheet.png' : 'part.jpg',

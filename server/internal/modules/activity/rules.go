@@ -28,10 +28,11 @@ const (
 var ErrInvalidRule = errors.New("invalid_rule")
 
 // always are the kinds nobody can turn off: someone in the account, an app that
-// stopped answering, and a no-contact period.
+// stopped answering, a no-contact period, and what happens to a creator account.
 var always = map[activityfeed.Kind]bool{
 	activityfeed.NewLogin: true, activityfeed.CredentialChanged: true,
 	activityfeed.AppExpired: true, activityfeed.ChatNoContact: true,
+	activityfeed.CreatorStrike: true, activityfeed.CreatorClosed: true, activityfeed.CreatorOpened: true,
 }
 
 // choices are the kinds each person decides about.

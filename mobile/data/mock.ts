@@ -7,6 +7,7 @@ import type { PreviewIcon } from '@/data/message-preview';
 import type { CustomWinkRef } from '@/data/custom-wink';
 import type { WinkId } from '@/data/msn-fun';
 import type { LinkPreview, StoryReplyRef } from '@/data/link-preview';
+import type { ModRef } from '@/data/mods/message';
 import type { StoryReactionCount } from '@/data/story-reactions';
 
 const dicebear = (style: string, seed: string, bg: string) =>
@@ -298,6 +299,8 @@ export type Message = {
   ephemeral?: boolean;
   /** A card for the first link, built by the sender and sealed with the text (#353). */
   linkPreview?: LinkPreview;
+  /** The mod that it was made with, which may draw it in place of the words. */
+  mod?: ModRef;
   /** The card is still being made and comes after the message: its place is kept for a moment. */
   linkWait?: boolean;
   /** A private reply to a story: the story it answers, shown above the text (#522). */

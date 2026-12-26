@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
+import { bakeWear } from '@/data/lens/bake';
+import { isBare } from '@/data/lens/look';
 import { t } from '@/i18n';
 
 import { ApiError } from './api/client';
@@ -368,21 +370,37 @@ export function discardPendingPost(localId: string): void {
   forget(localId);
 }
 
+/** The same one with its filter in the file, or as it is when it has none. */
+async function dressed(item: CapturedItem): Promise<CapturedItem> {
+  const { wear, ...rest } = item;
+  if (!wear || isBare(wear)) return item;
+  if (item.kind === 'video') return { ...rest, uri: (await prepareVideo(item.uri, { spanMs: item.durationMs ?? 60_000, wear })).uri, mimeType: 'video/mp4' };
+  return { ...rest, ...(await bakeWear(item.uri, wear, item.mimeType)), mimeType: 'image/jpeg' };
+}
+
 async function runPublish(localId: string, input: PostPublishInput): Promise<void> {
   try {
     // One at a time, in order. Slides are large, and a failure halfway is
     // cheaper to retry than ten uploads racing each other on a phone link.
     const mediaIds: string[] = [];
     const drawnInto = new Set<number>();
-    for (const [i, item] of input.items.entries()) {
-      const video = item.kind === 'video';
-      if (video && item.effect) {
-        // Filmed with an effect: the server draws it into the clip.
-        const done = await renderStory(await effectRender(item, item.effect));
+    for (let i = 0; i < input.items.length; i++) {
+      const asked = input.items[i];
+      if (asked.kind === 'video' && asked.effect) {
+        // Filmed with an effect: the server draws it into the clip, over the
+        // filter that goes on it on the way there.
+        const done = await renderStory(await effectRender(asked, asked.effect, { wear: asked.wear }));
         mediaIds.push(done.id);
         drawnInto.add(i);
         continue;
       }
+      const item = await dressed(asked);
+      if (item !== asked) {
+        // Its filter is on it from here on: on the tile, and should it have to be sent again.
+        input = { ...input, items: input.items.map((was, at) => (at === i ? item : was)) };
+        edit(localId, (p) => ({ ...p, slides: p.slides.map((s, at) => (at === i ? { ...s, uri: item.uri } : s)) }));
+      }
+      const video = item.kind === 'video';
       const up = await uploadMedia({
         uri: video ? (await prepareVideo(item.uri, { spanMs: item.durationMs ?? 60_000 })).uri : item.uri,
         mimeType: item.mimeType ?? (video ? 'video/mp4' : 'image/jpeg'),

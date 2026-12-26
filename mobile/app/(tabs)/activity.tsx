@@ -27,6 +27,7 @@ import {
 } from '@/data/activity-store';
 import { topicOf } from '@/data/notif-topics';
 import { gameNameKey } from '@/data/play-model';
+import { webGameName } from '@/data/web-games/names';
 import { useCurrentUser } from '@/data/auth-store';
 import { openElsewhere } from '@/data/browser';
 import { acknowledgeKnownMissedCalls } from '@/data/call-missed-store';
@@ -193,7 +194,7 @@ function Row({ entry, onPress, onLongPress }: { entry: ActivityEntry; onPress: (
     where: entry.where,
     count: times,
     emoji: emojis.map((e) => e.emoji).join(''),
-    game: kind.startsWith('game_') && detail ? t(gameNameKey(detail)) : '',
+    game: kind.startsWith('game_') && detail ? (webGameName(detail.replace(/^web:/, '')) ?? t(gameNameKey(detail))) : '',
   });
   const icon = activityIcon(kind);
   // Many reactions: which emoji, and how many of each. One is in the line.

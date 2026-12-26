@@ -1,0 +1,19 @@
+{
+  "kind": "game",
+  "engine": "three",
+  "title": {
+    "pt": "Moedas 3D",
+    "en": "3D coins"
+  },
+  "about": {
+    "pt": "Uma ilha cheia de moedas e noventa segundos. Ganha quem apanha mais.",
+    "en": "An island full of coins and ninety seconds. Who takes more wins."
+  },
+  "order": 0.2,
+  "base": "world",
+  "without": [
+    "src/ilha.world.json",
+    "tests/ilha.test.ts"
+  ],
+  "world": "src/moedas.world.json"
+}

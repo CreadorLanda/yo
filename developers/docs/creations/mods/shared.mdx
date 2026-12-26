@@ -1,0 +1,154 @@
+---
+description: 'State that is the same on every phone of a chat, sealed and with no server of yours: votes, lists, turns and draws that nobody can fake.'
+title: Something the whole chat shares
+---
+
+# Something the whole chat shares
+
+Who is coming, what each one voted, the pieces on a board: with `chat.shared` it is the same on every phone of the chat. You have no server, and ours cannot read it.
+
+This is the invitation of [the first page](message.mdx), now with an answer:
+
+```tsx title="src/main.tsx" project="coming" called="Invites"
+import { chat, messages, useChat } from '@zwosocial/mod/chat';
+import { Avatar, Button, Row, t, Text, View } from '@zwosocial/mod/ui';
+
+/** Who said yes to each invitation. */
+type Coming = Record<string, string[]>;
+
+const coming = chat.shared('coming', {
+  start: {} as Coming,
+  do: {
+    answer(state, by, invite: string, yes: boolean) {
+      const others = (state[invite] ?? []).filter((id) => id !== by.id);
+      state[invite] = yes ? [...others, by.id] : others;
+    },
+  },
+});
+
+function Invite({ id, what }: { id: string; what: string }) {
+  const { me, members } = useChat();
+  const yes = coming.use()[id] ?? [];
+  const mine = yes.includes(me?.id ?? '');
+  return (
+    <View style={{ gap: 12 }}>
+      <Text kind="heading">{what}</Text>
+      <Row style={{ gap: 6 }}>
+        {members.filter((m) => yes.includes(m.id)).map((m) => <Avatar key={m.id} of={m} size={30} />)}
+        <Text kind="caption">{yes.length ? t({ pt: `${yes.length} ${yes.length === 1 ? 'vem' : 'vêm'}`, en: `${yes.length} coming` }) : t({ pt: 'Ainda ninguém respondeu', en: 'Nobody has answered yet' })}</Text>
+      </Row>
+      <Button kind={mine ? 'plain' : 'main'} label={mine ? t({ pt: 'Afinal não posso', en: 'I cannot, after all' }) : t({ pt: 'Eu vou', en: 'I am coming' })} onPress={() => coming.answer(id, !mine)} />
+    </View>
+  );
+}
+
+messages.defineType<{ what: string }>('invite', {
+  render: ({ id, data }) => <Invite id={id} what={data.what} />,
+  words: ({ what }) => ({ pt: `Convite: ${what}`, en: `You are invited: ${what}` }),
+});
+
+chat.commands.register('invite', { about: { pt: 'Convida a conversa', en: 'Invites the chat' } }, ({ chat: here, text }) =>
+  here.send({ type: 'invite', data: { what: text.trim() || 'Funge' } }),
+);
+```
+
+```json title="public/zwo-mod.json" project="coming"
+"permissions": ["chat.context", "message.send"]
+```
+
+<Phone name="coming" alt="A message with the words “Funge on Saturday”, three round pictures with initials, “3 coming”, and a grey button that says “I cannot, after all”.">Somebody answers, and it changes on every phone</Phone>
+
+## How it works
+
+You give a name, how it starts (`start`), and what can be done to it (`do`). Each one of those becomes a function: `coming.answer(id, true)`.
+
+What you call does not change the state by itself. It is sealed and sent to everybody, the server puts it in order without being able to read it, and **every phone does the same actions in the same order**. So they all end with the same thing. Yours is shown at once, before the others have it. If it does not leave, because there is no network, it is taken back and the console says so.
+
+- `coming.use()`, in a component, gives what it is now, and draws it again when it changes.
+- `coming.state` gives it anywhere else.
+
+It takes the permission `message.send`, the same one as messages. **The person is asked at their first action in each chat**, with the sheet "Send messages for you". So let the first one come from a button that says what it does, and never from the end of a game, where the sheet would cover the result.
+
+## Three rules for an action
+
+**1. Only use what you are given.** `Math.random()`, `Date.now()`, the language or anything else of this phone is different on the others, and then so is the state. In their place there is:
+
+| | |
+|---|---|
+| `by.id` | who did it. Not their name, because not every phone knows it |
+| `by.at` | when, in milliseconds, the same on every phone |
+| `by.random()` | a number from 0 to 1, the same on every phone, that nobody knows before |
+
+**2. Look at who is asking, and at what they give you.** An action comes from another phone, and that phone may have been tampered with. Whoever is not allowed changes nothing, and what does not make sense is left out:
+
+```ts
+import { chat } from '@zwosocial/mod/chat';
+
+type List = { next: number; items: { id: number; by: string; what: string }[] };
+
+export const list = chat.shared('list', {
+  start: { next: 1, items: [] } as List,
+  do: {
+    add(state, by, what: string) {
+      const words = String(what).trim().slice(0, 60);
+      if (words && state.items.length < 100) state.items.push({ id: state.next++, by: by.id, what: words });
+    },
+    /** Only whoever added it takes it out. */
+    remove(state, by, id: number) {
+      state.items = state.items.filter((it) => it.id !== id || it.by !== by.id);
+    },
+  },
+});
+```
+
+**3. Call it from a touch**, and never while you draw. In the middle of a component it would run again each time that the component is drawn, so it fails there and says why.
+
+What this phone knows and the others do not goes in as an argument: `list.add(words, chat.me?.name)`.
+
+## A draw that nobody can fake
+
+```ts
+import { chat } from '@zwosocial/mod/chat';
+
+export const raffle = chat.shared('raffle', {
+  start: { in: [] as string[], won: null as string | null },
+  do: {
+    join(state, by) {
+      if (!state.in.includes(by.id)) state.in.push(by.id);
+    },
+    draw(state, by) {
+      if (state.in.length > 1) state.won = state.in[Math.floor(by.random() * state.in.length)];
+    },
+  },
+});
+```
+
+`by.random()` comes from the place that the server gave to the action, which nobody knows when they touch the button. Whoever draws has no say in who wins, and every phone gets the same name. An action that uses it is not shown before that place is known, so it takes as long as the network does.
+
+With it you can also shuffle a deck, throw a die or pick who begins. [Truth or dare](https://github.com/CreadorLanda/yo/tree/dev/mods/verdade) and [Pairs](https://github.com/CreadorLanda/yo/tree/dev/mods/pares) are made like this.
+
+## Who comes later
+
+Somebody who opens the chat tomorrow gets how things are, and not everything that happened. Somebody who joins the group later cannot open what is from before them: their phone asks, and one of the others answers. So for a while they may see the start.
+
+The state goes through JSON after each action, so keep in it only what JSON can say: no `Map`, no dates, no `Infinity`.
+
+## When you change it later
+
+Phones update on different days, and for a while the old release and the new one are in the same chat. If an action does something else in the new one, **give the action another name**. With the same name each phone would do its own version of it, and they would no longer agree. The same goes for `start`: a new thing to share has a new name.
+
+## When it is not the right thing
+
+- **What moves all the time.** Each action goes through the server, so it is for turns, votes and strokes, and not for where a finger is. For that make [a web game](../games/together.mdx).
+- **What is only of this person.** Keep it on the phone, with [`storage`](phone.mdx#keeping-things).
+- **What has to be kept for years.** The server keeps the actions of a chat for 180 days, and the last 2,000.
+
+## Numbers
+
+| | |
+|---|---|
+| An action | up to 16 KB with what it carries, 30 at once and then 2 a second |
+| After two minutes without a touch on your mod | nothing more is shared |
+| All that your mod shares in one chat | up to 44 KB, or whoever comes later cannot be told how things are. The console says so |
+
+**Next:** [a game with Canvas](canvas.mdx), or [how to test all of this](testing.mdx).

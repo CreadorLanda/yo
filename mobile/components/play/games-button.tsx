@@ -18,6 +18,8 @@ import { foldsFor } from '@/data/play-list';
 import { useOffered } from '@/data/play-offered';
 import type { GameKind } from '@/data/play-theme';
 import { withAlpha } from '@/data/theme-model';
+import type { WebGame } from '@/data/web-games/model';
+import { useWebGames } from '@/data/web-games/store';
 import { t } from '@/i18n';
 
 const SHAPE = 58 / 62;
@@ -53,6 +55,8 @@ type FromBelowProps = {
   truths: boolean;
   place: 'call' | 'live';
   onPick: (id: GameKind) => void;
+  /** A game that runs in a page. */
+  onPage: (game: WebGame) => void;
   onClose: () => void;
 };
 
@@ -83,10 +87,13 @@ export function GamesFromBelow(props: FromBelowProps) {
   );
 }
 
-function Risen({ visible, button, people, truths, place, onPick, onClose, w, h, x, onGone }: FromBelowProps & { w: number; h: number; x: number; onGone: () => void }) {
+function Risen({ visible, button, people, truths, place, onPick, onPage, onClose, w, h, x, onGone }: FromBelowProps & { w: number; h: number; x: number; onGone: () => void }) {
   const c = useTable();
   const insets = useSafeAreaInsets();
   const offered = useOffered();
+  const pages = useWebGames();
+  // Everybody there is to play or to watch, so one that is played alone is not for here.
+  const web = useMemo(() => (pages ?? []).filter((g) => g.seats > 1), [pages]);
   const folds = useMemo(() => foldsFor({ people, truths, tables: [], me: undefined, offered }), [people, truths, offered]);
   const cloth = useCloth({ w, h, rest: { ax: x, ...BELOW }, up: true, onOpen: () => {}, onClose });
   const { progress, fade, shown, show, hide } = cloth;
@@ -128,6 +135,14 @@ function Risen({ visible, button, people, truths, place, onPick, onClose, w, h, 
           safeTop={insets.top}
           safeBottom={insets.bottom}
           busy={null}
+          web={{
+            games: web,
+            chatId: '',
+            onPick: (game) => {
+              chosen.current = true;
+              onPage(game);
+            },
+          }}
           onPick={(id) => {
             chosen.current = true;
             onPick(id);

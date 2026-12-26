@@ -66,6 +66,8 @@ server/bin/
 server/data/
 server/*.out
 server/coverage.txt
+# Made by server/cmd/creations-wasm/build.sh
+sdk/cli/vendor/
 
 # Editors / IDEs
 .idea/
@@ -89,3 +91,4 @@ Thumbs.db
 *credentials*.json
 # Scratch folder of reference images and exports (WhatsApp screenshots, zips).
 /refs/
+e2e-out/

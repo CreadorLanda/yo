@@ -347,7 +347,7 @@ func (s *Service) Get(ctx context.Context, id, userID uuid.UUID) (Object, error)
 		}
 		return Object{}, err
 	}
-	return s.toObject(row), nil
+	return s.toObject(row).seenBy(userID), nil
 }
 
 // ErrPurged means the bytes were swept after delivery; the row survives so
@@ -381,7 +381,7 @@ func (s *Service) Open(ctx context.Context, id, userID uuid.UUID) (Object, *os.F
 		}
 		return Object{}, nil, err
 	}
-	return s.toObject(row), f, nil
+	return s.toObject(row).seenBy(userID), f, nil
 }
 
 func (s *Service) Delete(ctx context.Context, id, ownerID uuid.UUID) error {

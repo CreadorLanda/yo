@@ -6,7 +6,7 @@ import { Match, type Cue, type Level } from './match';
 import { makePath, N, type Path } from './path';
 import { clamp } from './shape';
 
-type Line = { t: number; k: Path['kind']; to: number; b: [number, number, number]; s: number; l: string };
+export type Line = { t: number; k: Path['kind']; to: number; b: [number, number, number]; s: number; l: string };
 export type Sent = { v: 1; play: number; caps: number; lines: Line[] };
 export type Brought = { level: Level; caps: number; lines: Line[] };
 
@@ -40,6 +40,25 @@ function read(l: Line, from: Vector3): Path {
     2 * k + 1 < raw.length ? (((raw.charCodeAt(2 * k) << 8) | raw.charCodeAt(2 * k + 1)) / 65535 - 0.5) * 2 * WIDE : 0,
   );
   return makePath(from, new Vector3(l.b[0] / 1000, l.b[1] / 1000, l.b[2] / 1000), lat, l.s / 100, l.k, Number(l.to) || 0);
+}
+
+/** Lines from another phone, that are still being drawn there. Null when they make no sense. */
+export const readLines = (raw: unknown): Line[] | null =>
+  Array.isArray(raw) && raw.length <= PASSES + 1 && raw.every(isLine) ? (raw as Line[]) : null;
+
+const KINDS: Path['kind'][] = ['shot', 'pass', 'ground'];
+/** A line under the finger, in few numbers, so that it can go from one to the next on another phone. */
+export const live = (p: Path): number[] =>
+  [p.b.x, p.b.y, p.b.z, p.speed, KINDS.indexOf(p.kind), ...Array.from({ length: 9 }, (_, i) => p.lat[i * 4])].map((v) => Math.round(v * 1000) / 1000);
+export function readLive(raw: unknown, from: Vector3): Path | null {
+  if (!Array.isArray(raw) || raw.length !== 14 || !raw.every((v) => Number.isFinite(v) && Math.abs(v as number) < 100)) return null;
+  const [x, y, z, speed, kind, ...few] = raw as number[],
+    lat = Array.from({ length: N + 1 }, (_, i) => {
+      const k = Math.min(7, i >> 2),
+        u = i / 4 - k;
+      return few[k] + (few[k + 1] - few[k]) * u;
+    });
+  return makePath(from, new Vector3(x, y, z), lat, clamp(speed, 5, 40), KINDS[Math.round(kind)] ?? 'shot');
 }
 
 /** The line as it would arrive in a message. It is what is played, so that whoever gets it sees the same goal to the millimetre. */

@@ -13,6 +13,9 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/webgames/closed"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/creations"
 )
 
 //go:embed content
@@ -34,38 +37,18 @@ var (
 	fileShape = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
 	release   = regexp.MustCompile(`^\d{1,4}\.\d{1,4}\.\d{1,4}$`)
 
-	// The kinds of file a game may have, and what the browser is told they are.
-	kinds = map[string]string{
-		".html":  "text/html; charset=utf-8",
-		".js":    "text/javascript; charset=utf-8",
-		".css":   "text/css; charset=utf-8",
-		".json":  "application/json; charset=utf-8",
-		".wasm":  "application/wasm",
-		".webp":  "image/webp",
-		".png":   "image/png",
-		".jpg":   "image/jpeg",
-		".woff2": "font/woff2",
-		".mp3":   "audio/mpeg",
-		".ogg":   "audio/ogg",
-		".bin":   "application/octet-stream",
-	}
-	permissions = []string{"storage", "share"}
-	ages        = []string{"4+", "9+", "12+"}
+	permissions = []string{"storage", "share", "profile.basic", "rooms", "leaderboard"}
+	ages        = []string{"4+", "9+", "12+", "13+", "16+"}
+	// What a game is made with, for whoever reads its manifest: the page is the same.
+	engines      = []string{"web", "three"}
+	orientations = []string{"portrait", "landscape", "any"}
 
-	// Twelve hues, thirty degrees apart from the violet of the house, and one for
-	// a theme without colour. games/covers.mjs makes the pictures.
-	hues    = []string{"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "n"}
-	schemes = []string{"light", "dark"}
+	hues, schemes = creations.Hues, creations.Schemes
 )
-
-type file struct {
-	kind string
-	data []byte
-}
 
 type pack struct {
 	game  Game
-	files map[string]file
+	files map[string][]byte
 	// sum is of the files as they came.
 	sum []byte
 }
@@ -107,22 +90,30 @@ func Load(root fs.FS) (*Library, error) {
 	return lib, nil
 }
 
-func (l *Library) Games() []Game {
-	games := make([]Game, len(l.packs))
-	for i, p := range l.packs {
-		games[i] = p.game
+// Games are the ones to play.
+func (l *Library) Games() []Game { return l.those(false) }
+
+// Pages are the ones of the house that are no games.
+func (l *Library) Pages() []Game { return l.those(true) }
+
+func (l *Library) those(unlisted bool) []Game {
+	some := make([]Game, 0, len(l.packs))
+	for _, p := range l.packs {
+		if p.game.Unlisted == unlisted {
+			some = append(some, p.game)
+		}
 	}
-	return games
+	return some
 }
 
 // find answers only to the address of the content that is here now.
-func (l *Library) find(id, hash, name string) (*pack, file, bool) {
+func (l *Library) find(id, hash, name string) ([]byte, bool) {
 	p := l.byID[id]
 	if p == nil || p.game.Hash != hash {
-		return nil, file{}, false
+		return nil, false
 	}
-	f, ok := p.files[name]
-	return p, f, ok
+	data, ok := p.files[name]
+	return data, ok
 }
 
 func read(root fs.FS, dir string) (*pack, error) {
@@ -133,14 +124,13 @@ func read(root fs.FS, dir string) (*pack, error) {
 	if len(entries) > maxFiles {
 		return nil, fmt.Errorf("%d files, and %d is the most", len(entries), maxFiles)
 	}
-	p := &pack{files: make(map[string]file, len(entries))}
+	p := &pack{files: make(map[string][]byte, len(entries))}
 	sum := sha256.New()
 	all, covers := 0, 0
 	// ReadDir goes by name, so the same files always give the same hash.
 	for _, e := range entries {
 		name := e.Name()
-		kind := kinds[path.Ext(name)]
-		if e.IsDir() || !fileShape.MatchString(name) || kind == "" {
+		if e.IsDir() || !fileShape.MatchString(name) || !creations.Allows(creations.Game, name) {
 			return nil, fmt.Errorf("%q is not a file a game may have", name)
 		}
 		data, err := fs.ReadFile(root, path.Join(dir, name))
@@ -152,43 +142,47 @@ func read(root fs.FS, dir string) (*pack, error) {
 		}
 		fmt.Fprintf(sum, "%s\x00%d\x00", name, len(data))
 		sum.Write(data)
-		p.files[name] = file{kind: kind, data: data}
+		p.files[name] = data
 	}
 	var m Manifest
-	if err := json.Unmarshal(p.files["zwo-game.json"].data, &m); err != nil {
+	if err := json.Unmarshal(p.files[creations.GameManifest], &m); err != nil {
 		return nil, fmt.Errorf("zwo-game.json: %w", err)
 	}
 	if err := m.check(dir); err != nil {
 		return nil, err
 	}
-	if _, ok := p.files[m.Entry]; !ok || path.Ext(m.Entry) != ".html" {
+	if _, ok := p.files[m.Entry]; !ok || !closed.IsPage(m.Entry) {
 		return nil, fmt.Errorf("its entry %q is not a page in it", m.Entry)
 	}
 	// Every page, and not only the first: a game can go from one to another by itself.
-	for name, f := range p.files {
-		if path.Ext(name) != ".html" {
+	for name, data := range p.files {
+		if !closed.IsPage(name) {
 			continue
 		}
-		if at := inner.Find(f.data); at != nil {
+		if at := creations.FrameIn(data); at != nil {
 			return nil, fmt.Errorf("%s has %q in it: a window inside the page would have no guard", name, at)
 		}
-		f.data = guarded(f.data)
-		p.files[name] = f
 	}
 	for _, hue := range hues {
+		if m.Unlisted {
+			break
+		}
 		for _, scheme := range schemes {
-			name := strings.NewReplacer("{hue}", hue, "{scheme}", scheme).Replace(m.Cover)
-			f, ok := p.files[name]
+			name := creations.CoverIn(m.Cover, hue, scheme)
+			data, ok := p.files[name]
 			if !ok {
 				return nil, fmt.Errorf("the cover %q is missing", name)
 			}
-			covers += len(f.data)
+			covers += len(data)
 		}
 	}
 	p.game = Game{
 		ID: m.ID, Release: m.Release, Name: m.Name, About: m.About, Entry: m.Entry, Cover: m.Cover, Line: m.Line,
 		Orientation: m.Orientation, Players: m.Players, Permissions: m.Permissions, AgeRating: m.AgeRating,
-		Size: all - covers,
+		Size: all - covers, Category: m.Category, Leaderboards: m.Leaderboards, Unlisted: m.Unlisted,
+	}
+	if p.game.Category == "" {
+		p.game.Category = "other"
 	}
 	p.sum = sum.Sum(nil)
 	p.address(nil)
@@ -201,7 +195,7 @@ func read(root fs.FS, dir string) (*pack, error) {
 func (p *pack) address(apps []string) {
 	sum := sha256.New()
 	sum.Write(p.sum)
-	fmt.Fprintf(sum, "%s\x00%s", policy("", apps), features)
+	sum.Write([]byte(closed.Rules{Apps: apps}.ID()))
 	p.game.Hash = hex.EncodeToString(sum.Sum(nil))[:16]
 	p.game.Path = "/g/" + p.game.ID + "/" + p.game.Hash + "/"
 }
@@ -233,9 +227,9 @@ func (m Manifest) check(dir string) error {
 		return fmt.Errorf("the name %q", m.Name)
 	case !short(m.About["pt"], maxAbout) || !short(m.About["en"], maxAbout):
 		return errors.New("about has to be there in pt and en, and short")
-	case m.Engine != "web":
+	case !slices.Contains(engines, m.Engine):
 		return fmt.Errorf("the engine %q", m.Engine)
-	case m.Orientation != "portrait" && m.Orientation != "landscape":
+	case !slices.Contains(orientations, m.Orientation):
 		return fmt.Errorf("the orientation %q", m.Orientation)
 	case m.Players.Min < 1 || m.Players.Max < m.Players.Min:
 		return fmt.Errorf("%d to %d players", m.Players.Min, m.Players.Max)
@@ -243,7 +237,13 @@ func (m Manifest) check(dir string) error {
 		return errors.New("it asks for the network, and nobody reviews that yet")
 	case !slices.Contains(ages, m.AgeRating):
 		return fmt.Errorf("the age rating %q", m.AgeRating)
-	case len(m.Line) < 2 || len(m.Line) > maxLine:
+	case m.Category != "" && !slices.Contains(creations.CategoriesOf(creations.Game), m.Category):
+		return fmt.Errorf("the category %q", m.Category)
+	case slices.ContainsFunc(m.Leaderboards, func(b creations.Board) bool {
+		return b.ID == "" || b.Min >= b.Max || b.Order != "asc" && b.Order != "desc"
+	}):
+		return errors.New("a board that nothing can be on")
+	case len(m.Line) == 1 || len(m.Line) > maxLine:
 		return fmt.Errorf("a line of %d points", len(m.Line))
 	}
 	for _, at := range m.Line {

@@ -45,14 +45,14 @@ import { eraseAt, insertAt } from '@/data/composer-emoji';
 import { loadEmojiRecents } from '@/data/emoji-recents';
 import { wrapSelection } from '@/data/formatting';
 import { AttachmentBubble } from '@/components/chat/attachment-bubbles';
-import { MediaContent, pictureCorners, useBubbleStyle } from '@/components/chat/bubble-box';
+import { MediaContent, PICTURE_FRAME, pictureCorners, useBubbleStyle } from '@/components/chat/bubble-box';
 import { BubbleRow, type MenuTarget, type ReactionEntry } from '@/components/chat/bubble-row';
 import { ChatWallpaper } from '@/components/chat/chat-wallpaper';
 import { DayPill } from '@/components/chat/day-pill';
 import { FocusMenu, type MenuItem } from '@/components/chat/focus-menu';
 import { COMPOSER_ROWS, COMPOSER_WEB, Frost } from '@/components/chat/frost';
 import { MessageMeta } from '@/components/chat/message-meta';
-import { BubbleWords } from '@/components/chat/message-text';
+import { BubbleWords, HighlightedText, bubbleWords } from '@/components/chat/message-text';
 import { ReplyQuote } from '@/components/chat/reply-quote';
 import { VoiceMessage } from '@/components/chat/voice-message';
 import { MediaEditor, type EditorAsset, type EditorResult } from '@/components/chat/media-editor';
@@ -61,6 +61,7 @@ import { GlassSurface } from '@/components/ui/glass-surface';
 import { KEEP_KEYBOARD } from '@/components/ui/keyboard-away';
 import { openKeyboard } from '@/components/ui/open-keyboard';
 import { Text, TextInput, type TextInputHandle } from '@/components/ui/text';
+import { answeringOf, barOf, sendOf } from '@/data/chat-wears';
 import { withAlpha } from '@/data/theme-model';
 import { appAlert } from '@/data/dialog-store';
 import { recordingStart } from '@/data/voice-record-start';
@@ -154,11 +155,17 @@ import {
 } from '@/data/link-preview';
 import { fetchLinkPreview, readyPreview } from '@/data/link-preview-fetch';
 import { DraftLinkPreview, LinkPreviewCard, LinkPreviewWait } from '@/components/chat/link-preview-card';
+import { CreationLinkCard } from '@/components/chat/creation-link-card';
 import { GroupInviteCard } from '@/components/chat/group-invite-card';
 import { findOfficialLink } from '@/data/link-policy';
 import { BotBadge } from '@/components/bots/bot-badge';
 import { CommandPopover } from '@/components/bots/command-popover';
 import { CommandSheet } from '@/components/bots/command-sheet';
+import { ModEffects } from '@/components/mods/effects';
+import { glyph } from '@/components/mods/glyph';
+import { ModsInChat, useDrawnByMod } from '@/components/mods/in-chat';
+import { ModMessage } from '@/components/mods/mod-message';
+import { useChatMods } from '@/components/mods/use-chat-mods';
 import { InteractiveMessage, type InteractMember, type InteractValues } from '@/components/bots/interactive-message';
 import { sendInteraction } from '@/data/bot-interactions';
 import { buildInvocation, isAmbiguous, matchCommands, typedCommand, type ChatCommand } from '@/data/bot-commands';
@@ -259,6 +266,7 @@ import { useOpenedOnce, useStableCallback } from '@/hooks/use-stable-callback';
 import { LiveLocationError, startLiveShare, stopLiveShare } from '@/data/live-location';
 import { landSent, rowKey } from '@/data/land-sent';
 import { jobBubble, landed, waitingBubble } from '@/data/waiting-bubble';
+import type { Wear } from '@/data/lens/look';
 import {
   discardSend,
   queueAttachment,
@@ -333,8 +341,13 @@ import { IdentityChangedBanner } from '@/components/IdentityChangedBanner';
 import { acceptLiveEnvelope } from '@/data/crypto/replay';
 import { VerificationBadge, badgeKind } from '@/components/ui/verification-badge';
 import { handleNoContactEvent, useNoContact } from '@/data/no-contact';
-import { t } from '@/i18n';
+import { hearShared, syncShared } from '@/data/mods/crew';
+import { setInSight } from '@/data/mods/in-sight';
+import type { ModRef } from '@/data/mods/message';
+import { getLocale, t } from '@/i18n';
 
+/** What mods add to the menu of a message: it has to stay a menu that fits. */
+const MOD_ACTIONS_MOST = 3;
 const LOCK_THRESHOLD = 78;
 const CANCEL_THRESHOLD = 96;
 
@@ -602,9 +615,11 @@ function ChatLockUnavailable({ onBack }: { onBack: () => void }) {
 function ChatScreenContent() {
   // `message` scrolls to that message once it is loaded: a mention opened
   // from the activity tab (#547).
-  const { id, game: openGame, message: focusMessage } = useLocalSearchParams<{
+  const { id, game: openGame, table: gameTable, message: focusMessage } = useLocalSearchParams<{
     id: string;
     game?: string;
+    /** The table of that game, when it runs in a page. */
+    table?: string;
     message?: string;
   }>();
   const chatPrefs = useChatPrefs(id);
@@ -836,6 +851,9 @@ useEffect(() => {
     wink: (wink, from) => playAnyWink(wink, from ? `${from}, ${t('chat.wink_label')}` : t('chat.wink_label')),
   };
 
+  /** What has just come, for the mods (use-chat-mods.ts). */
+  const hearInMods = useRef<ReturnType<typeof useChatMods>['heard']>(() => {});
+
   // A wink someone sent plays when it is read, not when it arrives: once its
   // row is on screen with the app in front. Until then it waits here, by
   // message id. Turned off in Settings, it never waits and never plays by
@@ -914,6 +932,9 @@ useEffect(() => {
     };
   }, [chatPrefs.wallpaper, themeLayout]);
 
+  const bar = useMemo(() => barOf(chrome, colors, layout), [chrome, colors, layout]);
+  const sends = useMemo(() => sendOf(chrome, colors, layout), [chrome, colors, layout]);
+  const answered = useMemo(() => answeringOf(chrome, colors), [chrome, colors]);
   const topInset = useSafeAreaInsets().top;
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const [recordPhase, setRecordPhase] = useState<'idle' | 'recording' | 'locked'>('idle');
@@ -1058,6 +1079,12 @@ useEffect(() => {
     if (!id) return;
     return subscribeOutbox(id, (event) => {
       if (event.outcome === 'discarded') return;
+      if (event.outcome === 'worn') {
+        // The video with its filter takes the place of the one that waited for it.
+        const { uri, width, height } = event.job;
+        setMessages((prev) => prev.map((m) => (m.id === event.messageId && m.media ? { ...m, media: { ...m.media, uri, width, height } } : m)));
+        return;
+      }
       if (event.outcome !== 'sent') {
         const nextStatus = event.outcome === 'gave_up' ? 'failed' : 'sending';
         setMessages((prev) =>
@@ -1363,6 +1390,7 @@ useEffect(() => {
           // offline is history, and history does not shake (#126).
           if (!mapped.fromMe && !mapped.deletedAt && isFreshEffect(dto.created_at)) {
             if (mapped.attachment?.kind === 'nudge') funRef.current.nudge(mapped.id, mapped.senderName || '');
+            else if (!mapped.media && !mapped.attachment) hearInMods.current({ text: mapped.text, senderId: mapped.senderId ?? '', senderName: mapped.senderName ?? '', at: Date.parse(dto.created_at) || 0, mine: false, mod: mapped.mod });
           }
           // A wink waits until its row is on screen, then plays (#126). A
           // moment later as well as on the next scroll: the row is drawn after
@@ -1378,6 +1406,11 @@ useEffect(() => {
             }
           }
         })();
+        return;
+      }
+
+      if (ev.type === 'chat.shared') {
+        hearShared(id, payload);
         return;
       }
 
@@ -1650,7 +1683,10 @@ useEffect(() => {
     let stopped = false;
     const stop = keepRealtime(
       (ev) => realtimeHandlerRef.current(ev),
-      () => setResyncTick((n) => n + 1),
+      () => {
+        setResyncTick((n) => n + 1);
+        if (id) syncShared(id);
+      },
       // A message sent after the history was read and before this socket was
       // up is in neither. One small question tells whether there is any.
       () => {
@@ -1867,14 +1903,34 @@ useEffect(() => {
       live = false;
     };
   }, [id, hasBots, botCount]);
+  const chatPeople = useMemo(() => {
+    const me = currentUser ? [{ id: currentUser.id, name: currentUser.display_name || currentUser.username, username: currentUser.username, avatar: currentUser.avatar_uri }] : [];
+    if (isGroup) return (group?.members ?? []).filter((m) => !m.isBot).map((m) => ({ id: m.id, name: m.name, username: m.username.replace(/^@/, ''), avatar: m.avatarUri }));
+    const peer = apiChatInfo?.peer_user_id;
+    if (!peer || peer === currentUser?.id || apiChatInfo.peer_is_bot) return me;
+    return [...me, { id: peer, name: chat?.name ?? apiChatInfo.peer_username ?? '', username: apiChatInfo.peer_username, avatar: apiChatInfo.avatar_url }];
+  }, [currentUser, isGroup, group?.members, apiChatInfo?.peer_user_id, apiChatInfo?.peer_username, apiChatInfo?.peer_is_bot, apiChatInfo?.avatar_url, chat?.name]);
+  // Not in a locked chat: a mod would know who is in it.
+  const modsMay = !!id && !!meId && !isPending && !isBlocked && !chatPrefs.locked;
+  const mods = useChatMods({
+    on: modsMay,
+    chat: id ? { id, kind: isGroup ? 'group' : 'direct', name: chat?.name ?? '', canSend: canCompose && isMessageTypeAllowed('text') } : null,
+    people: chatPeople,
+    send: (text, mod) => sendBody(text, { mod }),
+    insert: (words) => write(draft && !/\s$/.test(draft) ? `${draft} ${words}` : draft + words),
+    shake: shakeScreen,
+  });
+  hearInMods.current = mods.heard;
   const typedSlash = editingMsgId ? null : typedCommand(draft);
-  const commandMatches = typedSlash !== null && commands.length > 0 ? matchCommands(commands, typedSlash) : [];
+  const allCommands = useMemo(() => [...commands, ...mods.commands], [commands, mods.commands]);
+  const commandMatches = typedSlash !== null && allCommands.length > 0 ? matchCommands(allCommands, typedSlash) : [];
   const commandMembers = (group?.members ?? [])
     .filter((m) => !m.isBot && m.username)
     .map((m) => ({ id: m.id, name: m.name, username: m.username.replace(/^@/, ''), avatarUri: m.avatarUri }));
 
   const sendCommand = (command: ChatCommand, values: Record<string, string | number | undefined>) => {
-    submitText(buildInvocation(command, values, isAmbiguous(commands, command)));
+    if (command.mod) mods.run(command, values);
+    else submitText(buildInvocation(command, values, isAmbiguous(commands, command)));
     write('');
     setActiveCommand(null);
   };
@@ -2081,6 +2137,7 @@ useEffect(() => {
     const ids = viewableItems.map((v) => (v.item as GroupedMessage).id);
     seeVisibleMentions.current(ids);
     visibleIds.current = ids;
+    setInSight(viewableItems.map((v) => rowKey(v.item as GroupedMessage)));
     playReadWinks.current();
   }).current;
   // Winks that were unread when the chat opened wait to be read too (#126).
@@ -2891,7 +2948,7 @@ useEffect(() => {
   };
 
   /** Words, or a GIF from the search (#751), which goes as a link where the words go. */
-  const sendBody = (text: string, { linkPreview, linkWait, gif }: { linkPreview?: LinkPreview; linkWait?: boolean; gif?: GifLink }) => {
+  const sendBody = (text: string, { linkPreview, linkWait, gif, mod }: { linkPreview?: LinkPreview; linkWait?: boolean; gif?: GifLink; mod?: ModRef }) => {
     const tempId = `tmp_${Date.now()}`;
     const [reply, ...moreReplies] = replyTargets.map(quoteOf);
     const moreReplyIds = moreReplies.flatMap((r) => serverMessageId(r.id) ?? []);
@@ -2904,6 +2961,7 @@ useEffect(() => {
       ...(linkPreview ? { linkPreview } : {}),
       ...(linkWait ? { linkWait } : {}),
       ...(gif ? { media: gifMedia(gif) } : {}),
+      ...(mod ? { mod } : {}),
       mentions: mentionsIn(text),
       replyTo: reply,
       ...(moreReplies.length ? { moreReplies, moreReplyIds } : {}),
@@ -2923,10 +2981,11 @@ useEffect(() => {
         chatId: id,
         senderId: meId ?? '',
         // The card is sealed with the words, inside the same envelope.
-        text: encodeTextBody(text, linkPreview, null, moreReplyIds, gif, linkWait),
+        text: encodeTextBody(text, linkPreview, null, moreReplyIds, gif, linkWait, mod),
         replyToId: replyTo,
       });
     }
+    mods.heard({ text, senderId: meId ?? '', senderName: currentUser?.display_name || currentUser?.username || '', at: Date.now(), mine: true, mod });
   };
 
   const sendFoundGif = ({ send }: GifHit) => {
@@ -2937,7 +2996,14 @@ useEffect(() => {
   const handleSend = () => {
     const text = draft.trim();
     if (!text || !canCompose) return;
-    submitText(text);
+    const own = editingMsgId ? null : mods.written(text, commands);
+    if (own) {
+      write('');
+      mods.run(own.command, own.values, own.words);
+      return;
+    }
+    if (mods.compose && !editingMsgId) void mods.compose(text).then(submitText);
+    else submitText(text);
     write('');
     setDismissedPreviewUrl(null);
     typingSentRef.current = false;
@@ -2980,7 +3046,7 @@ useEffect(() => {
   };
 
   const addAsset = async (
-    asset: Pick<PickedAsset, 'uri' | 'type' | 'width' | 'height' | 'duration' | 'mimeType' | 'gif'>,
+    asset: Pick<PickedAsset, 'uri' | 'type' | 'width' | 'height' | 'duration' | 'mimeType' | 'gif'> & { wear?: Wear },
     captionOverride?: string,
     viewLimit?: number | null,
     /** What is being written has nothing to do with it, and stays. */
@@ -3031,6 +3097,7 @@ useEffect(() => {
         caption,
         viewLimit,
         gif: asset.gif ? true : undefined,
+        wear: asset.wear,
       },
     });
   };
@@ -3162,7 +3229,7 @@ useEffect(() => {
     // Reuse the existing upload+send path, with the edited file swapped in.
     if (original) {
       addAsset(
-        { ...original, uri: res.uri, type: res.type === 'video' ? 'video' : 'image' },
+        { ...original, uri: res.uri, type: res.type === 'video' ? 'video' : 'image', ...(res.edited ? { mimeType: res.mime } : {}), wear: res.wear },
         res.caption,
         res.viewLimit,
       );
@@ -3713,7 +3780,7 @@ useEffect(() => {
     if (openGame?.startsWith('web:') && !gameRouteHandled.current) {
       if (!apiChatInfo) return;
       gameRouteHandled.current = true;
-      router.push({ pathname: '/games/web/[id]', params: { id: openGame.slice(4), chat: id } });
+      router.push({ pathname: '/games/web/[id]', params: { id: openGame.slice(4), chat: id, ...(gameTable ? { table: gameTable } : {}) } });
       return;
     }
     if ((openGame !== '1' && openGame !== BOWLING_ID) || gameRouteHandled.current) return;
@@ -3727,7 +3794,7 @@ useEffect(() => {
     if (isGroup && !group) return; // members still arriving
     gameRouteHandled.current = true;
     appAlert(t(openGame === BOWLING_ID ? 'bowling.title' : 'game.title'), t('game.need_two'));
-  }, [id, openGame, gamePlayers.length, apiChatInfo, isGroup, group]);
+  }, [id, openGame, gameTable, gamePlayers.length, apiChatInfo, isGroup, group]);
 
   const sendGame = (payload: GameMessagePayload) => {
     // The invite bubble and the engine share the same message shape; the
@@ -3792,9 +3859,11 @@ useEffect(() => {
       bowling: bowlingEvents,
       sendBowling,
       title: chat?.name ?? '',
+      avatar: chat?.avatarUri,
+      group: isGroup,
       sendWeb: canSendWeb ? sendWeb : undefined,
     }, bridgeOwner);
-  }, [bridgeOwner, id, gamePlayers, gamePayloads, gameChat, meId, bridgeSend, bridgeSendText, bowlingEvents, sendBowling, chat?.name, canSendWeb, sendWeb]);
+  }, [bridgeOwner, id, gamePlayers, gamePayloads, gameChat, meId, bridgeSend, bridgeSendText, bowlingEvents, sendBowling, chat?.name, chat?.avatarUri, isGroup, canSendWeb, sendWeb]);
   useEffect(() => {
     if (!id) return;
     return () => clearGameBridge(id, bridgeOwner);
@@ -4153,12 +4222,13 @@ useEffect(() => {
   const composeOpened = useOpenedOnce(composeKind != null);
 
   return (
+    <ModsInChat.Provider value={modsMay ? id : null}>
     <SafeAreaView
       style={[styles.safe, { backgroundColor: colors.background }]}
       // The composer makes its own room at the bottom, over the wallpaper.
       edges={searchMode ? ['bottom'] : []}
     >
-      <StatusBar style={isDark ? 'light' : 'dark'} />
+      <StatusBar style={bar.light ? 'light' : 'dark'} />
       {/* Everything in it moves together when a nudge arrives (#126). */}
       <Animated.View style={[styles.flex, shakeStyle]}>
 
@@ -4185,22 +4255,23 @@ useEffect(() => {
         onLayout={(e) => setHeaderH(e.nativeEvent.layout.height)}
       >
         <GlassSurface
-          color={colors.surface}
+          color={bar.ground}
+          least={bar.least}
           style={StyleSheet.absoluteFill}
           pointerEvents="none"
           overText
         />
         {selectionMode ? (
-          <View style={[styles.header, { borderBottomColor: colors.divider }]}>
+          <View style={[styles.header, { borderBottomColor: bar.line }]}>
             <Pressable
               onPress={clearSelection}
               hitSlop={12}
-              style={({ pressed }) => [styles.backBtn, pressed && { backgroundColor: colors.surfaceMuted }]}
+              style={({ pressed }) => [styles.backBtn, pressed && { backgroundColor: bar.pressed }]}
               accessibilityLabel={t('chat.cancel')}
             >
-              <Ionicons name="close" size={22} color={colors.text} />
+              <Ionicons name="close" size={22} color={bar.ink} />
             </Pressable>
-            <Text style={[styles.peerName, { color: colors.text, flex: 1 }]} numberOfLines={1}>
+            <Text style={[styles.peerName, { color: bar.ink, flex: 1 }]} numberOfLines={1}>
               {t('chat.selected_count', { count: selectedIds.size })}
             </Text>
             <View style={styles.headerActions}>
@@ -4212,7 +4283,7 @@ useEffect(() => {
                   accessibilityRole="button"
                   accessibilityLabel={t('chat.reply')}
                 >
-                  <Ionicons name="arrow-undo-outline" size={20} color={colors.text} />
+                  <Ionicons name="arrow-undo-outline" size={20} color={bar.ink} />
                 </Pressable>
               ) : null}
               <Pressable
@@ -4221,7 +4292,7 @@ useEffect(() => {
                 onPress={bulkCopy}
                 accessibilityLabel={t('chat.copy')}
               >
-                <Ionicons name="copy-outline" size={20} color={colors.text} />
+                <Ionicons name="copy-outline" size={20} color={bar.ink} />
               </Pressable>
               <Pressable
                 hitSlop={8}
@@ -4229,7 +4300,7 @@ useEffect(() => {
                 onPress={bulkForward}
                 accessibilityLabel={t('chat.forward')}
               >
-                <Ionicons name="arrow-redo-outline" size={20} color={colors.text} />
+                <Ionicons name="arrow-redo-outline" size={20} color={bar.ink} />
               </Pressable>
               <Pressable
                 hitSlop={8}
@@ -4237,14 +4308,14 @@ useEffect(() => {
                 onPress={bulkDelete}
                 accessibilityLabel={t('chat.delete')}
               >
-                <Ionicons name="trash-outline" size={20} color={colors.danger} />
+                <Ionicons name="trash-outline" size={20} color={bar.danger} />
               </Pressable>
             </View>
           </View>
         ) : (
         <StateTransition transitionKey={searchMode}>
         {searchMode ? (
-          <View style={[styles.searchHeader, { borderBottomColor: colors.divider }]}>
+          <View style={[styles.searchHeader, { borderBottomColor: bar.line }]}>
             <View style={styles.searchHeaderRow}>
               <Pressable
                 onPress={closeSearch}
@@ -4252,7 +4323,7 @@ useEffect(() => {
                 style={styles.backBtn}
                 accessibilityLabel={t('chat.close_search')}
               >
-                <Ionicons name="chevron-back" size={24} color={colors.text} />
+                <Ionicons name="chevron-back" size={24} color={bar.ink} />
               </Pressable>
               <View style={[styles.searchField, { backgroundColor: colors.surfaceMuted }]}>
                 <Ionicons name="search" size={16} color={colors.textMuted} />
@@ -4304,16 +4375,16 @@ useEffect(() => {
             </ScrollView>
           </View>
         ) : (
-          <View style={[styles.header, { borderBottomColor: colors.divider }]}>
+          <View style={[styles.header, { borderBottomColor: bar.line }]}>
             <Pressable
               onPress={() => router.back()}
               hitSlop={12}
               style={({ pressed }) => [
                 styles.backBtn,
-                pressed && [styles.iconBtnPressed, { backgroundColor: colors.surfaceMuted }],
+                pressed && [styles.iconBtnPressed, { backgroundColor: bar.pressed }],
               ]}
             >
-              <Ionicons name="chevron-back" size={24} color={colors.text} />
+              <Ionicons name="chevron-back" size={24} color={bar.ink} />
             </Pressable>
 
             <Pressable
@@ -4330,18 +4401,18 @@ useEffect(() => {
                   username={chat?.name || apiChatInfo?.title}
                   size={40}
                 />
-                {(chat?.online) && !isGroup ? (
+                {chat?.online && layout.showOnlineDot && !isGroup ? (
                   <View
                     style={[
                       styles.peerOnlineDot,
-                      { backgroundColor: colors.success, borderColor: colors.surface },
+                      { backgroundColor: bar.online, borderColor: bar.ground },
                     ]}
                   />
                 ) : null}
               </View>
               <View style={styles.peerInfo}>
                 <View style={styles.peerNameRow}>
-                  <Text style={[styles.peerName, { color: colors.text, flexShrink: 1 }]} numberOfLines={1}>
+                  <Text style={[styles.peerName, { color: bar.ink, flexShrink: 1 }]} numberOfLines={1}>
                     {chat?.name || apiChatInfo?.title || 'Chat'}
                   </Text>
                   {apiChatInfo?.peer_is_bot ? <BotBadge /> : null}
@@ -4353,7 +4424,7 @@ useEffect(() => {
                 </View>
                 {presenceLine != null ? (
                   <View style={styles.peerStatusRow}>
-                    <Text style={[styles.peerStatus, { color: colors.textSecondary }]} numberOfLines={1}>
+                    <Text style={[styles.peerStatus, { color: bar.soft }]} numberOfLines={1}>
                       {presenceLine}
                     </Text>
                   </View>
@@ -4372,7 +4443,7 @@ useEffect(() => {
                 }}
                 accessibilityLabel={t('chat.search')}
               >
-                <Ionicons name="search" size={20} color={colors.text} />
+                <Ionicons name="search" size={20} color={bar.ink} />
               </Pressable>
               {canCallByPolicy
                 ? CALL_ACTIONS.map((action) => (
@@ -4383,7 +4454,7 @@ useEffect(() => {
                       onPress={() => router.push(`/call/${id!}?mode=${action.mode}`)}
                       accessibilityLabel={t(action.labelKey)}
                     >
-                      <Ionicons name={action.icon} size={action.mode === 'video' ? 22 : 20} color={colors.text} />
+                      <Ionicons name={action.icon} size={action.mode === 'video' ? 22 : 20} color={bar.ink} />
                     </Pressable>
                   ))
                 : null}
@@ -4399,7 +4470,7 @@ useEffect(() => {
                   aria-expanded={gamesOut}
                   accessibilityLabel={t('play.open_games')}
                 >
-                  <Ionicons name="game-controller-outline" size={21} color={colors.text} />
+                  <Ionicons name="game-controller-outline" size={21} color={bar.ink} />
                 </Pressable>
               ) : null}
               {isGroup ? (
@@ -4409,7 +4480,7 @@ useEffect(() => {
                   onPress={() => router.push(`/chat-info/${id!}`)}
                   accessibilityLabel={t('chat_info.group_title')}
                 >
-                  <Ionicons name="ellipsis-vertical" size={20} color={colors.text} />
+                  <Ionicons name="ellipsis-vertical" size={20} color={bar.ink} />
                 </Pressable>
               ) : null}
             </View>
@@ -4452,6 +4523,7 @@ useEffect(() => {
                     below={dock.tall - dock.rest + bottomInset}
                     onPick={stableAttachPick}
                     onGame={door ? stableGameCard : undefined}
+                    mods={mods.mods}
                   />
                 ) : (
                   <TrayPages
@@ -4750,30 +4822,30 @@ useEffect(() => {
                   </Pressable>
                 </View>
               ) : null}
-              <View style={styles.composer}>
-                <Frost color={chrome.inputBg || colors.surface} dark={isDark} />
+              <View style={[styles.composer, { borderRadius: layout.inputRadius }]}>
+                <Frost color={chrome.inputBg || colors.surface} dark={isDark} radius={layout.inputRadius} />
                 {/* What is being edited or answered sits inside the field. */}
             {/* Editing bar — mutually exclusive with reply */}
             {editingMsgId && recordPhase === 'idle' ? (
-              <View style={[styles.replyBar, { backgroundColor: withAlpha(colors.primary, 0.12) }]}>
-                <Ionicons name="create-outline" size={18} color={colors.primary} />
+              <View style={[styles.replyBar, { backgroundColor: answered.ground }]}>
+                <Ionicons name="create-outline" size={18} color={answered.accent} />
                 <View style={styles.replyBarContent}>
-                  <Text style={[styles.replyBarName, { color: colors.primary }]} numberOfLines={1}>
+                  <Text style={[styles.replyBarName, { color: answered.accent }]} numberOfLines={1}>
                     {t('chat.editing')}
                   </Text>
                 </View>
                 <Pressable onPress={cancelEdit} hitSlop={10}>
-                  <Ionicons name="close" size={18} color={colors.textMuted} />
+                  <Ionicons name="close" size={18} color={answered.soft} />
                 </Pressable>
               </View>
             ) : null}
 
             {/* Reply preview bar — hidden while recording or editing */}
             {!editingMsgId && replyTargets.length > 0 && recordPhase === 'idle' ? (
-              <View style={[styles.replyBars, { backgroundColor: withAlpha(colors.primary, 0.12) }]}>
+              <View style={[styles.replyBars, { backgroundColor: answered.ground }]}>
                 {replyTargets.length > 1 ? (
                   <View style={styles.replyBarsHead}>
-                    <Text style={[styles.replyBarName, styles.replyBarsCount, { color: colors.text }]} numberOfLines={1}>
+                    <Text style={[styles.replyBarName, styles.replyBarsCount, { color: answered.ink }]} numberOfLines={1}>
                       {t('chat.replying_to_count', { count: replyTargets.length })}
                     </Text>
                     <Pressable
@@ -4782,7 +4854,7 @@ useEffect(() => {
                       accessibilityRole="button"
                       accessibilityLabel={t('chat.reply_cancel')}
                     >
-                      <Text style={[styles.replyBarName, { color: colors.primary }]}>{t('chat.cancel')}</Text>
+                      <Text style={[styles.replyBarName, { color: answered.accent }]}>{t('chat.cancel')}</Text>
                     </Pressable>
                   </View>
                 ) : null}
@@ -4793,16 +4865,16 @@ useEffect(() => {
                   <View {...KEEP_KEYBOARD}>
                     {replyTargets.map((target) => (
                       <View key={target.id} style={styles.replyBar}>
-                        <View style={[styles.replyBarStripe, { backgroundColor: colors.primary }]} />
+                        <View style={[styles.replyBarStripe, { backgroundColor: answered.accent }]} />
                         <View style={styles.replyBarContent}>
-                          <Text style={[styles.replyBarName, { color: colors.primary }]} numberOfLines={1}>
+                          <Text style={[styles.replyBarName, { color: answered.accent }]} numberOfLines={1}>
                             {target.fromMe ? t('chat.you') : target.senderName ?? chat?.name ?? apiChatInfo?.title ?? 'Chat'}
                           </Text>
                           <View style={styles.replyBarLine}>
                             {replyIcon(target) ? (
-                              <Ionicons name={replyIcon(target) as keyof typeof Ionicons.glyphMap} size={13} color={colors.textSecondary} />
+                              <Ionicons name={replyIcon(target) as keyof typeof Ionicons.glyphMap} size={13} color={answered.soft} />
                             ) : null}
-                            <Text style={[styles.replyBarText, { color: colors.textSecondary }]} numberOfLines={1}>
+                            <Text style={[styles.replyBarText, { color: answered.soft }]} numberOfLines={1}>
                               {replySnippet(target)}
                             </Text>
                           </View>
@@ -4813,7 +4885,7 @@ useEffect(() => {
                           accessibilityRole="button"
                           accessibilityLabel={t('chat.reply_remove_quote')}
                         >
-                          <Ionicons name="close" size={18} color={colors.textMuted} />
+                          <Ionicons name="close" size={18} color={answered.soft} />
                         </Pressable>
                       </View>
                     ))}
@@ -4910,9 +4982,9 @@ useEffect(() => {
               </View>
 
               {canCompose ? (
-                <View style={styles.micWrap}>
+                <View style={[styles.micWrap, { width: sends.width }]}>
                   {/* The mic never leaves: the finger recording on it would be cut. */}
-                  <Pop show={!sendShown} style={styles.endSlot}>
+                  <Pop show={!sendShown} style={[styles.endSlot, { width: sends.width }]}>
                     {recordPhase === 'recording' ? <MicHalo halo={micHalo} /> : null}
                     {recordPhase === 'recording' ? <LockIndicator dragY={dragY} /> : null}
                     <GestureDetector gesture={recordGesture}>
@@ -4920,7 +4992,7 @@ useEffect(() => {
                         accessibilityLabel={t('chat.record_voice')}
                         style={[
                           styles.sendBtn,
-                          { backgroundColor: withAlpha(chrome.inputBg || colors.surface, 0.9) },
+                          { width: sends.width, backgroundColor: withAlpha(chrome.inputBg || colors.surface, 0.9) },
                           recordPhase === 'recording' && { backgroundColor: colors.primary },
                           micStyle,
                         ]}
@@ -4933,17 +5005,18 @@ useEffect(() => {
                       </Animated.View>
                     </GestureDetector>
                   </Pop>
-                  <Pop show={sendShown} style={styles.endSlot}>
+                  <Pop show={sendShown} style={[styles.endSlot, { width: sends.width }]}>
                     <Pressable
                       onPress={recordPhase === 'locked' ? finishRecording : handleSend}
                       style={({ pressed }) => [
                         styles.sendBtn,
-                        { backgroundColor: colors.primary },
+                        { width: sends.width, backgroundColor: sends.ground ?? withAlpha(chrome.inputBg || colors.surface, 0.9) },
                         pressed && styles.sendBtnPressed,
                       ]}
+                      accessibilityRole="button"
                       accessibilityLabel={t('chat.send')}
                     >
-                      <AppIcon slot="send" size={recordPhase === 'locked' ? 18 : 20} color={colors.onPrimary} />
+                      <AppIcon slot="send" size={recordPhase === 'locked' ? 18 : sends.ground ? 20 : 24} color={sends.ink} />
                     </Pressable>
                   </Pop>
                 </View>
@@ -4953,6 +5026,8 @@ useEffect(() => {
             {/* Full-screen editor for any picked photo or video */}
             {editorOpened ? (
               <MediaEditor
+                // Another picture begins with nothing drawn, written or worn from the last one.
+                key={editorAsset?.uri ?? 'none'}
                 asset={editorAsset}
                 mode={editorMode}
                 onCancel={() => {
@@ -5015,6 +5090,18 @@ useEffect(() => {
             const mid = serverMessageId(menuTarget.msg.id);
             closeMenu();
             if (mid) setInfoMessageId(mid);
+          }}
+          modActions={mods.actions}
+          onMod={(mod, action) => {
+            const { msg } = menuTarget;
+            void mods.act(mod, action, {
+              id: msg.id,
+              text: msg.text,
+              senderId: msg.fromMe ? (meId ?? '') : (msg.senderId ?? apiChatInfo?.peer_user_id ?? ''),
+              senderName: msg.fromMe ? (currentUser?.display_name ?? '') : (msg.senderName ?? chat?.name ?? ''),
+              at: Date.parse(msg.sentAt ?? '') || 0,
+              mine: msg.fromMe,
+            });
           }}
           onReportWink={() => {
             // A wink someone made is a file they chose (#680): it can be
@@ -5122,7 +5209,9 @@ useEffect(() => {
         announce={activeCustomWink?.announce}
         onDone={endCustomWink}
       />
+      <ModEffects effect={mods.effect?.it ?? null} playKey={mods.effect?.key ?? 0} by={mods.effect?.by} onDone={mods.endEffect} />
     </SafeAreaView>
+    </ModsInChat.Provider>
   );
 }
 
@@ -5450,7 +5539,7 @@ function RecordingStrip({
 
 // Animated dot for the peer typing indicator.
 function TypingDot({ index }: { index: number }) {
-  const { colors } = useTheme();
+  const { colors, chat } = useTheme();
   const v = useSharedValue(0);
   useEffect(() => {
     v.value = withDelay(index * 160, withRepeat(withTiming(1, { duration: 480 }), -1, true));
@@ -5459,7 +5548,7 @@ function TypingDot({ index }: { index: number }) {
     opacity: 0.35 + v.value * 0.65,
     transform: [{ translateY: -3 * v.value }],
   }));
-  return <Animated.View style={[styles.typingDot, { backgroundColor: colors.textMuted }, style]} />;
+  return <Animated.View style={[styles.typingDot, { backgroundColor: chat.typingDot || colors.textMuted }, style]} />;
 }
 
 /**
@@ -5521,15 +5610,17 @@ function bubbleKind(msg: Message, query: string) {
   const picture = !gone && !sealed && !!msg.media && msg.media.type !== 'audio';
   // Only emoji, said on its own: drawn big, with nothing behind it.
   const plain =
-    !gone && !sealed && !msg.media && !msg.attachment && !msg.replyTo && !msg.moreReplies && !msg.storyReply && !msg.interactive &&
+    !gone && !sealed && !msg.media && !msg.attachment && !msg.replyTo && !msg.moreReplies && !msg.storyReply && !msg.interactive && !msg.mod &&
     !msg.forwardCount && !msg.forwarded && !msg.sourceChannelId && !msg.ephemeral && !query;
   const solo = plain ? soloEmoji(msg.text) : 0;
   return { gone, sticker, game, picture, solo, bare: sticker || solo > 0 };
 }
 
 function useBubbleBox(msg: GroupedMessage, query: string, reacted: boolean) {
+  // A mod draws in the colours of the theme, and the ones of your own bubble would swallow them.
+  const drawn = useDrawnByMod(msg.mod);
   const kind = bubbleKind(msg, query);
-  return { kind, style: useBubbleStyle(kind, msg, reacted) };
+  return { kind, style: useBubbleStyle({ ...kind, theirs: drawn }, msg, reacted) };
 }
 
 // Inner content of a chat bubble — shared by the live bubble and the menu clone.
@@ -5580,12 +5671,17 @@ function BubbleBody({
   interactMembers?: InteractMember[];
 }) {
   const { colors, chat, metrics, layout, isDark } = useTheme();
-  const ink = bubbleInk(colors, chat, mine);
+  const drawn = useDrawnByMod(msg.mod);
+  /** It has the colours of your own bubbles. */
+  const own = mine && !drawn;
+  const ink = bubbleInk(colors, chat, own);
   const kind = bubbleKind(msg, query);
   const isAudio = msg.media?.type === 'audio';
   const hasText = msg.text.trim().length > 0;
   // A group invite link becomes the group's card (#581), in place of the web preview.
   const invite = useMemo(() => (hasText ? findOfficialLink(msg.text, 'invite') : null), [hasText, msg.text]);
+  // A link to something of the gallery becomes a card of it.
+  const made = useMemo(() => (hasText && !invite ? findOfficialLink(msg.text, 'creation') : null), [hasText, invite, msg.text]);
   const retry = () => onRetry?.(msg.id);
 
   // Deleted: a quiet line in a neutral bubble, whoever wrote it.
@@ -5713,12 +5809,12 @@ function BubbleBody({
         </View>
       ) : null}
 
-      {msg.storyReply ? <StoryReplyQuote story={msg.storyReply} mine={mine} onPress={onStoryPress} /> : null}
+      {msg.storyReply ? <StoryReplyQuote story={msg.storyReply} mine={own} onPress={onStoryPress} /> : null}
       {quotes.map((quote) => (
         <ReplyQuote
           key={quote.id}
           reply={quote}
-          mine={mine}
+          mine={own}
           group={isGroup}
           onPress={onQuotePress ? () => onQuotePress(quote.id) : undefined}
         />
@@ -5808,7 +5904,33 @@ function BubbleBody({
         />
       ) : null}
 
-      {hasText ? (
+      {msg.mod ? (
+        <ModMessage
+          row={rowKey(msg)}
+          mod={msg.mod}
+          mine={mine}
+          senderId={msg.senderId ?? ''}
+          senderName={msg.senderName ?? ''}
+          at={Date.parse(msg.sentAt ?? '') || 0}
+          ink={ink}
+          // As near to the edge of the bubble as a photo is.
+          edge={{ side: metrics.bubblePaddingH - PICTURE_FRAME, top: hasHead ? 0 : metrics.bubblePaddingV - PICTURE_FRAME }}
+          words={
+            <HighlightedText
+              text={msg.text}
+              query={query}
+              highlight={colors.warning}
+              mentionColor={ink.accent}
+              linkColor={ink.link}
+              underline={layout.linkUnderline}
+              style={[bubbleWords, { color: ink.text, fontSize: metrics.fontSize, lineHeight: metrics.lineHeight, letterSpacing: metrics.letterSpacing }]}
+              onLinkPress={onLinkPress}
+            />
+          }
+          meta={<MessageMeta msg={msg} plain={drawn} onRetry={retry} />}
+          onHold={onLongPressMedia}
+        />
+      ) : hasText ? (
         <View style={[kind.picture && styles.captionWrap, msg.sealed && styles.sealedRow]}>
           {msg.sealed ? <Ionicons name="lock-closed-outline" size={metrics.fontSize} color={ink.text} /> : null}
           <View style={msg.sealed && styles.sealedText}>
@@ -5823,6 +5945,8 @@ function BubbleBody({
           </View>
           {invite ? (
             <GroupInviteCard code={invite.id} url={invite.url} mine={mine} onOpen={(url) => onLinkPress?.(url)} />
+          ) : made ? (
+            <CreationLinkCard id={made.id} url={made.url} mine={mine} onOpen={(url) => onLinkPress?.(url)} />
           ) : msg.linkPreview ? (
             <LinkPreviewCard preview={msg.linkPreview} mine={mine} onOpen={(url) => onLinkPress?.(url)} />
           ) : msg.linkWait ? (
@@ -5999,6 +6123,8 @@ function ReactionMenu({
   onKeepGif,
   stickerSaved,
   onInfo,
+  modActions,
+  onMod,
   onReportWink,
   onClose,
 }: {
@@ -6020,6 +6146,9 @@ function ReactionMenu({
   onKeepGif: () => void;
   stickerSaved: boolean;
   onInfo: () => void;
+  /** What the mods here do with a message (docs/tech/creators.md, `message.selected`). */
+  modActions: { id: string; icon?: string; label: { pt: string; en: string }; mod: string; by: string }[];
+  onMod: (mod: string, action: string) => void;
   onReportWink: () => void;
   onClose: () => void;
 }) {
@@ -6035,7 +6164,7 @@ function ReactionMenu({
     { show: !!copyText(msg).trim(), label: t('chat.copy'), icon: 'copy-outline', onPress: onCopy },
     // Forwarded messages cannot be edited — even if they're mine, the canonical
     // content lives on the original sender's side.
-    { show: mine && hasText && !msg.forwarded, label: t('chat.edit'), icon: 'create-outline', onPress: onEdit, after: true },
+    { show: mine && hasText && !msg.forwarded && !msg.mod, label: t('chat.edit'), icon: 'create-outline', onPress: onEdit, after: true },
     { label: t('chat.select'), icon: 'checkmark-circle-outline', onPress: onSelect },
     {
       show: !msg.deletedAt && saved,
@@ -6074,6 +6203,14 @@ function ReactionMenu({
       after: true,
       destructive: true,
     },
+    // Words are all that a mod is given of a message.
+    ...(hasText && !msg.deletedAt && !msg.viewOnce && !msg.sealed ? modActions.slice(0, MOD_ACTIONS_MOST) : []).map((a) => ({
+      label: a.label[getLocale() === 'pt' ? 'pt' : 'en'],
+      by: a.by,
+      icon: glyph(a.icon) ?? ('extension-puzzle-outline' as const),
+      onPress: () => onMod(a.mod, a.id),
+      after: true,
+    })),
     { label: t('chat.delete'), icon: 'trash-outline', onPress: onDelete, after: true, destructive: true },
   ];
   return (

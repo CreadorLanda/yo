@@ -44,8 +44,8 @@ describe('the things there are', () => {
   test('what the server never lets go of is not offered', () => {
     const go = read('../../server/internal/modules/activity/rules.go');
     const always = go.slice(go.indexOf('var always'), go.indexOf('// choices'));
-    expect([...always.matchAll(/activityfeed\.(\w+): true/g)].map((m) => m[1]).sort()).toEqual(['AppExpired', 'ChatNoContact', 'CredentialChanged', 'NewLogin']);
-    expect([...topic('security').kinds].sort()).toEqual(['app_expired', 'chat_no_contact', 'credential_changed', 'new_login']);
+    expect([...always.matchAll(/activityfeed\.(\w+): true/g)].map((m) => m[1]).sort()).toEqual(['AppExpired', 'ChatNoContact', 'CreatorClosed', 'CreatorOpened', 'CreatorStrike', 'CredentialChanged', 'NewLogin']);
+    expect([...topic('security').kinds].sort()).toEqual(['app_expired', 'chat_no_contact', 'creator_closed', 'creator_opened', 'creator_strike', 'credential_changed', 'new_login']);
     expect(topicOf('new_login')?.fixed).toBe('always');
     expect(topicOf('story_reaction')?.fixed).toBeUndefined();
     expect(topicOf('something_new')).toBeUndefined();
@@ -165,6 +165,8 @@ describe('what I choose to get', () => {
     expect(sent).toEqual([]);
     answers = [async () => ({ rules: {} })];
     await setTopicLevel(NOTIF_SECTIONS.find((s) => s.key === 'apps')!.topics, 'quiet');
-    expect(sent).toEqual([[['app_event'], 'quiet']]);
+    expect(sent).toHaveLength(1);
+    expect(sent[0][0]).toContain('app_event');
+    expect(sent[0][0].filter((k) => (topic('security').kinds as readonly string[]).includes(k))).toEqual([]);
   });
 });

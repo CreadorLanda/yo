@@ -27,6 +27,8 @@ func TestReadChosen(t *testing.T) {
 		{"a game by its name", "games", []Source{{Kind: "game", ID: "chess"}}, nil},
 		{"a game that would be two sources", "games", []Source{{Kind: "game", ID: "chess game:checkers"}}, ErrInvalidSource},
 		{"no name", "games", []Source{{Kind: "game", ID: ""}}, ErrInvalidSource},
+		{"a game of a page", "games", []Source{{Kind: "game", ID: "web:trumuno"}, {Kind: "game", ID: "web:ana.saltos"}}, nil},
+		{"a page that would be two sources", "games", []Source{{Kind: "game", ID: "web:ana.saltos game:chess"}}, ErrInvalidSource},
 		{"not an id", "groups", []Source{{Kind: "group", ID: "x"}}, ErrInvalidSource},
 		{"security is never narrowed", "security", nil, ErrInvalidCategory},
 		{"nobody", "messages", nil, nil},

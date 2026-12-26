@@ -57,6 +57,16 @@ const GROUPS: Record<ActivityKind, readonly Group[]> = {
   credential_changed: ['security'],
   app_event: ['apps'],
   app_expired: ['apps'],
+  creation_approved: ['apps'],
+  creation_refused: ['apps'],
+  creation_off: ['apps'],
+  creation_test_invite: ['apps', 'games'],
+  creation_feedback: ['apps'],
+  creation_error: ['apps'],
+  creator_answered: ['apps'],
+  creator_strike: ['security'],
+  creator_closed: ['security'],
+  creator_opened: ['security'],
 };
 
 /** Whether an entry belongs in the list. */

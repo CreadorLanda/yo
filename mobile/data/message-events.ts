@@ -25,6 +25,8 @@ export function withEdit(shown: Message, edited: Message): Message {
     // The words changed, and the card belongs to the words.
     linkPreview: edited.linkPreview,
     linkWait: edited.linkWait,
+    // And so does what a mod draws in their place.
+    mod: edited.mod,
   };
 }
 

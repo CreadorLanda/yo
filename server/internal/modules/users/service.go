@@ -14,6 +14,7 @@ import (
 var (
 	ErrNotFound           = errors.New("user_not_found")
 	ErrInvalidVisibility  = errors.New("invalid_visibility")
+	ErrInvalidLook        = errors.New("invalid_look")
 	ErrUsernameInvalid    = errors.New("username_invalid")
 	ErrUsernameTaken      = errors.New("username_taken")
 	ErrGhostAlreadyActive = errors.New("ghost_mode_already_active")
@@ -54,6 +55,24 @@ func resolveAvatar(v string) (stored string, media uuid.UUID, err error) {
 // letters, digits, underscores). Validating server-side too keeps the
 // invariant: every username row in the DB is well-formed.
 var usernameRe = regexp.MustCompile(`^[a-z0-9_]{3,20}$`)
+
+// lookRe is the shape of a character: version 1, a letter and a number for each
+// choice, and two colours. Which numbers there are is known to who draws it, so
+// that a new hat takes no new server. Migration 0140 holds the same.
+var lookRe = regexp.MustCompile(`^1\.([a-z][0-9]{1,3}){0,16}\.[0-9A-F]{6}\.[0-9A-F]{6}$`)
+
+// maxLookTurn is the largest number that a phone writes without losing any of it.
+const maxLookTurn = 1<<53 - 1
+
+// OlderLook refuses a character whose turn is taken already, and is the one that stays.
+type OlderLook struct {
+	Look string
+	Turn int64
+}
+
+func (*OlderLook) Error() string { return "older" }
+
+func validLook(look string) bool { return len(look) <= 96 && lookRe.MatchString(look) }
 
 type Service struct {
 	repo *Repository
@@ -218,6 +237,10 @@ func (s *Service) Patch(ctx context.Context, userID uuid.UUID, p PatchRequest) (
 		}
 	}
 
+	if p.Look != nil && *p.Look != "" && !validLook(*p.Look) || p.LookTurn != nil && (p.Look == nil || *p.LookTurn < 1 || *p.LookTurn > maxLookTurn) {
+		return nil, ErrInvalidLook
+	}
+
 	if p.AvatarURI != nil {
 		stored, media, err := resolveAvatar(*p.AvatarURI)
 		if err != nil {
@@ -272,7 +295,7 @@ func (s *Service) DeactivateGhostMode(ctx context.Context, userID uuid.UUID) (*U
 func hasPatchFields(p PatchRequest) bool {
 	return p.Username != nil || p.DisplayName != nil || p.Bio != nil || p.AvatarURI != nil ||
 		p.UsernamePublic != nil || p.LastSeenVisibility != nil || p.PhotoVisibility != nil ||
-		p.ReadReceipts != nil || p.StoryMentionReshare != nil
+		p.ReadReceipts != nil || p.StoryMentionReshare != nil || p.Look != nil
 }
 
 // Delete removes the account for good.

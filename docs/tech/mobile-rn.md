@@ -10,6 +10,49 @@
 
 ---
 
+## What creators make
+
+`data/creations/` holds what is installed, what each thing may do and whether it runs at all
+([creators.md](creators.md)). Nothing of a creator is opened anywhere without going through
+`examine` or `install` (`install.ts`), and nothing is asked of the person but through
+`grants.ts`, which answers "may this do that, here, now".
+
+- A build that goes to people needs `EXPO_PUBLIC_CREATION_KEYS`: the public keys of the
+  server, in base64, separated by commas. Without it only our own games run. A development
+  build without it asks the server that it is talking to.
+- `modules/qr-scanner` reads a code with the camera, on the phone and with no service: Apple's
+  own reader on an iPhone, and CameraX with ZXing core (Apache-2.0) on Android. In a browser,
+  and always as a way out, the code is typed.
+- What is opened from a computer, or by the team to be reviewed, lies over what is installed
+  only in memory (`Installed.over`), keeps apart what it writes, and goes with its page.
+
+## Filters
+
+What a filter is, and what draws it, is in [creators.md](creators.md), section 9. In the app:
+
+- `data/lens/wardrobe.ts` knows every filter of this phone: those made on it, ours
+  (`data/lens/house.ts`) and those of the gallery. `ready(id)` makes one ready to be drawn.
+- What somebody chose is a `Wear` (`data/lens/look.ts`): the filter, where its controls are, and a
+  seed. It goes along with the photo or the video, and is written into the file once, as it is sent
+  (`data/lens/bake.ts`). What the camera filmed has it already. When it cannot be written nothing is
+  sent: a photo without the filter that was seen on it would be another photo.
+- `components/lens/lens-strip.tsx` is the row of filters wherever there is one, `LensPhoto`, `LensStill`
+  and `LensVideo` show what they do, and `LensCamera` is the only camera of the app.
+- In a call or in a live the filter is in `data/lens/on-air.ts`, and `TrackLens` puts it on the camera
+  beside the room, since both go on when their page is left.
+- The first time in each version of the app, the module draws a small picture, on a screen and in a video,
+  and looks at it before the camera is handed to it. Where that fails, the camera is the plain one, and
+  filters go on photos only. Where it works but the card is slow, the plain camera is there until a filter
+  is wanted (`data/lens/who-draws.ts`). With nothing worn, ours draws nothing on the way to the screen.
+- What is being filmed has one owner, `Film.kt` and `ZwoLensFilm.mm`, which ends it once, whoever asks. It
+  also ends it by itself, when the camera closes, the app leaves, the phone is nearly full or the file
+  cannot be written. The camera is told either way, with the file if there is one, and never by silence.
+- `data/lens/ledger.ts` is the book of who closed the app. Whatever gives the card a filter of somebody
+  else writes it there first. New code that does goes through `tryOn` too.
+- `app/filter/[id].tsx` makes one with a finger. `data/lens/develop.ts` has its sums twice, for the
+  card and for the table that is kept, and a test holds the two together.
+- In a browser there are filters on the camera, on photos and in lives, and none on videos.
+
 ## Calls
 
 A call outlives its screen. `data/active-call.ts` is the call, `components/call/call-runner.tsx` runs it from the root layout (room, audio session, keep-alive, and the rules for no answer and everyone leaving), and the call screen and the green bar are two views of it. The screen reaches the room through `RoomContext.Provider`.

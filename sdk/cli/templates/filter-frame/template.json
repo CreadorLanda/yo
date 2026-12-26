@@ -1,0 +1,12 @@
+{
+  "kind": "filter",
+  "title": {
+    "pt": "Um filtro com moldura",
+    "en": "A filter with a frame"
+  },
+  "about": {
+    "pt": "Uma faixa tecida em cima e em baixo, do tamanho certo em qualquer foto ou vídeo.",
+    "en": "A woven band above and below, the right size on any photo or video."
+  },
+  "order": 3
+}

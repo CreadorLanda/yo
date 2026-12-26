@@ -2,14 +2,17 @@
 // which there are and hands out their files.
 //
 // A game is somebody else's program, even when it is ours, and is treated as
-// one. The rules it is held to travel with every file (see policy), so that
-// they are the same in the app, in a browser and in whatever opens the address
-// by itself: it can read its own folder and nothing else, reach nobody, and
-// keep nothing. What it needs from the app it asks for over a line that the app
-// holds (mobile/data/web-games/bridge.ts).
+// one. The rules it is held to travel with every file (closed/), so that they
+// are the same in the app, in a browser and in whatever opens the address by
+// itself: it can read its own folder and nothing else, reach nobody, and keep
+// nothing. What it needs from the app it asks for over a line that the app holds
+// (mobile/data/web-games/bridge.ts).
 //
-// The games are written in /games, which puts them in content/ when it builds.
+// Ours are written in /games, which puts them in content/ when it builds. The
+// ones that creators make are on a Shelf (shelf.go), and are held to the same.
 package webgames
+
+import "github.com/CreadorLanda/zwosocial/server/internal/platform/creations"
 
 // Manifest is a game's zwo-game.json, format "zwo.game" version 1.
 type Manifest struct {
@@ -26,17 +29,23 @@ type Manifest struct {
 	// the theme they are for.
 	Cover string `json:"cover"`
 	// Line is drawn over the cover of an invitation: from start to end, in
-	// thousandths across and down.
+	// thousandths across and down. A game without one gets the thread that the
+	// app makes from its id.
 	Line        [][2]int `json:"line"`
 	Engine      string   `json:"engine"`
 	Orientation string   `json:"orientation"`
 	Players     Players  `json:"players"`
 	Permissions []string `json:"permissions"`
-	// Network is where the game asks to connect to. Nobody reviews that yet, so
-	// a game that asks for it is not let in.
+	// Network is where the game asks to connect to. Ours talk to nobody.
 	Network   []string `json:"network"`
 	AgeRating string   `json:"age_rating"`
 	Locales   []string `json:"locales"`
+	// Category is where it is in the gallery, and Leaderboards what is counted in it.
+	Category     string            `json:"category"`
+	Leaderboards []creations.Board `json:"leaderboards"`
+	// Unlisted is a page of the house that is no game: the app opens it from a
+	// place of its own, so it has no cover and is on no list of games.
+	Unlisted bool `json:"unlisted"`
 }
 
 type Players struct {
@@ -58,9 +67,14 @@ type Game struct {
 	Players     Players           `json:"players"`
 	Permissions []string          `json:"permissions"`
 	AgeRating   string            `json:"age_rating"`
+	Category    string            `json:"category"`
+	// Leaderboards are what is counted in it.
+	Leaderboards []creations.Board `json:"leaderboards,omitempty"`
 	// Size is what the program weighs, without the covers: what is downloaded to play.
 	Size int `json:"size"`
 
+	// Unlisted is a page of the house that is no game.
+	Unlisted bool `json:"-"`
 	// Hash is taken from every byte of the package.
 	Hash string `json:"-"`
 	// Path is where its files are, on whatever host hands them out.

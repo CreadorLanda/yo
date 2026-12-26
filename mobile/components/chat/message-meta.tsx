@@ -47,10 +47,13 @@ export function metaParts(msg: Message): MetaParts {
 export function MessageMeta({
   msg,
   place = 'row',
+  plain = false,
   onRetry,
 }: {
   msg: Message;
   place?: 'row' | 'media' | 'float';
+  /** In a bubble with the colours of the others' ones, whoever sent it. */
+  plain?: boolean;
   onRetry?: () => void;
 }) {
   const { colors, chat, metrics } = useTheme();
@@ -61,7 +64,7 @@ export function MessageMeta({
       ? BubbleColors.onMedia
       : place === 'float'
         ? chat.datePillText || colors.textSecondary
-        : bubbleInk(colors, chat, msg.fromMe).meta;
+        : bubbleInk(colors, chat, msg.fromMe && !plain).meta;
   const word = [styles.time, { color, fontSize: size, lineHeight: size + 3 }];
   return (
     <View
@@ -94,7 +97,7 @@ export function MessageMeta({
         </View>
       ) : null}
       <Text style={word}>{parts.time}</Text>
-      {parts.tick ? <Tick msg={msg} color={color} size={size + 4} inBubble={place === 'row'} onRetry={onRetry} /> : null}
+      {parts.tick ? <Tick msg={msg} color={color} size={size + 4} read={place !== 'row' ? color : plain ? colors.primary : bubbleInk(colors, chat, true).text} onRetry={onRetry} /> : null}
     </View>
   );
 }
@@ -109,16 +112,17 @@ function Tick({
   msg,
   color,
   size,
-  inBubble,
+  read: readColor,
   onRetry,
 }: {
   msg: Message;
   color: string;
   size: number;
-  inBubble: boolean;
+  /** Read is the brighter of the two, in whatever colour the theme writes. */
+  read: string;
   onRetry?: () => void;
 }) {
-  const { colors, chat } = useTheme();
+  const { colors } = useTheme();
   if (msg.status === 'failed') {
     // White under it: red alone is lost on a violet bubble.
     return (
@@ -139,8 +143,7 @@ function Tick({
     <Ionicons
       name={read ? 'checkmark-done' : 'checkmark'}
       size={size}
-      // Read is the brighter of the two, in whatever colour the theme writes.
-      color={read && inBubble ? bubbleInk(colors, chat, true).text : color}
+      color={read ? readColor : color}
     />
   );
 }

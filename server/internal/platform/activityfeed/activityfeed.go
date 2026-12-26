@@ -78,6 +78,19 @@ const (
 	// AnonInvite: into an anonymous group. Never says by whom.
 	AnonInvite Kind = "anon_invite"
 
+	// What creators make (#753, #754). Detail is the creation, and the preview its
+	// name or the reason that was given. None of them names anybody.
+	CreationApproved   Kind = "creation_approved"
+	CreationRefused    Kind = "creation_refused"
+	CreationOff        Kind = "creation_off"
+	CreationTestInvite Kind = "creation_test_invite"
+	CreationFeedback   Kind = "creation_feedback"
+	CreationError      Kind = "creation_error"
+	CreatorStrike      Kind = "creator_strike"
+	CreatorClosed      Kind = "creator_closed"
+	CreatorOpened      Kind = "creator_opened"
+	CreatorAnswered    Kind = "creator_answered"
+
 	// The account's security. Detail is what changed; for a new sign-in, the
 	// preview is the device.
 	NewLogin          Kind = "new_login"
@@ -100,8 +113,11 @@ var Kinds = []Kind{
 	LiveInvite, LiveCohostInvite, GameInvite, GameRequest,
 	GameAccepted, GameWanted, GameWantedAnyone, CallMissed,
 	ChatAccepted, ChatNoContact, AnonInvite, NewLogin,
-	CredentialChanged, AppEvent, AppExpired, PostReaction,
-	PostComment, PostCommentReply, PostCommentMention,
+	CredentialChanged, AppEvent, AppExpired,
+	CreationApproved, CreationRefused, CreationOff, CreationTestInvite,
+	CreationFeedback, CreationError, CreatorStrike, CreatorClosed,
+	CreatorOpened, CreatorAnswered,
+	PostReaction, PostComment, PostCommentReply, PostCommentMention,
 }
 
 // AppDetail is the detail of an entry about a connected app.

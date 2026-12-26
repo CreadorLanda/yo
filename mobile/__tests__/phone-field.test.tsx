@@ -102,6 +102,7 @@ test('no other place asks for a phone number, or its code, in a field of its own
   const root = join(import.meta.dir, '..');
   const files = [...new Glob('{app,components}/**/*.tsx').scanSync(root)];
   const own: string[] = [];
-  for (const f of files) if (/phone-pad/.test(await Bun.file(join(root, f)).text())) own.push(f);
+  for (const f of files) if (!f.startsWith('components/mods/') && /phone-pad/.test(await Bun.file(join(root, f)).text())) own.push(f);
+  // What a mod asks for is the mod's: it may be any number, and has no country of ours.
   expect(own).toEqual(['components/ui/phone-field.tsx']);
 });

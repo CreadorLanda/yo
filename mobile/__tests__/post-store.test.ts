@@ -28,10 +28,25 @@ const give = <T>(r: T | Error): T => {
 
 mock.module('react', () => ({ useSyncExternalStore: (_: unknown, get: () => unknown) => get() }));
 mock.module('@/data/api/client', () => ({ ApiError }));
-mock.module('@/data/api/media', () => ({ uploadMedia: async () => ({ id: 'm1' }) }));
-mock.module('@/data/video-upload', () => ({ prepareVideo: async (x: unknown) => x }));
-mock.module('@/data/effect-render', () => ({ effectRender: () => null }));
-mock.module('@/data/story-render', () => ({ renderStory: async () => null }));
+let went: string[] = [];
+const named = (wear?: { id: string }) => (wear ? `+${wear.id}` : '');
+mock.module('@/data/api/media', () => ({
+  uploadMedia: async ({ uri }: { uri: string }) => {
+    went.push(uri);
+    return { id: `m${went.length}` };
+  },
+}));
+mock.module('@/data/video-upload', () => ({ prepareVideo: async (uri: string, { wear }: { wear?: { id: string } }) => ({ uri: uri + named(wear) }) }));
+mock.module('@/data/lens/bake', () => ({ bakeWear: async (uri: string, wear: { id: string }) => ({ uri: uri + named(wear) }) }));
+mock.module('@/data/effect-render', () => ({
+  effectRender: async (clip: { uri: string }, effect: { id: string }, { wear }: { wear?: { id: string } }) => `${clip.uri}${named(wear)}+${effect.id}`,
+}));
+mock.module('@/data/story-render', () => ({
+  renderStory: async (made: string) => {
+    went.push(made);
+    return { id: `m${went.length}` };
+  },
+}));
 mock.module('@/data/share-out', () => ({ shareOut: async () => {} }));
 mock.module('@/data/toast-store', () => ({ showToast: (text: string) => void toasts.push(text) }));
 mock.module('@/i18n', () => ({ t: (k: string) => k }));
@@ -86,6 +101,7 @@ beforeEach(() => {
   store.resetPostStore();
   page = {};
   created = [];
+  went = [];
   reacted = [];
   settings = [];
   asked = [];
@@ -154,6 +170,24 @@ describe('publishing', () => {
   test('a post for chosen people names them', async () => {
     expect(await sent({ visibility: 'custom', onlyShareWith: ['eva', 'rui'] })).toMatchObject({ visibility: 'custom', only_share_with: ['eva', 'rui'] });
     expect(created[0].hide_from).toBeUndefined();
+  });
+
+  test('goes out wearing its filter, and an effect is drawn over it', async () => {
+    const wear = { id: 'zwo/filme', controls: [], seed: 0 };
+    const effect = { id: 'my_year', title: '', rows: [] };
+    const video = { kind: 'video' as const, durationMs: 9000 };
+    const body = await sent({
+      items: [
+        { kind: 'image', uri: 'a.jpg', wear },
+        { ...video, uri: 'b.mp4', wear },
+        { ...video, uri: 'c.mp4', wear, effect },
+        // Filmed through its filter, which is in the file.
+        { ...video, uri: 'd.mp4', effect },
+        { ...video, uri: 'e.mp4' },
+      ],
+    });
+    expect(went).toEqual(['a.jpg+zwo/filme', 'b.mp4+zwo/filme', 'c.mp4+zwo/filme+my_year', 'd.mp4+my_year', 'e.mp4']);
+    expect(body.media_ids).toEqual(['m1', 'm2', 'm3', 'm4', 'm5']);
   });
 
   test('the tile on its way says it too', () => {

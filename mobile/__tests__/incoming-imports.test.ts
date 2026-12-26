@@ -5,6 +5,7 @@ let holds = false;
 let opened: string[] = [];
 let shared: { files: { name: string; uri: string }[]; text: string | null } | null = null;
 let ring: (() => void) | null = null;
+mock.module('react-native', () => ({ Keyboard: { dismiss() {} }, Platform: { OS: 'ios' } }));
 mock.module('@/data/whatsapp/files', () => ({ holdsChatAt: (uri: string) => (opened.push(uri), holds) }));
 mock.module('@/modules/shared-files', () => ({
   takeShared: async () => {

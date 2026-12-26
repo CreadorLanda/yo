@@ -14,11 +14,13 @@ import {
   type CommentRules,
   type SharedWith,
 } from '@/components/camera/audience-picker';
+import { LensStill } from '@/components/lens/lens-still';
 import { SlideThumb } from '@/components/post/slide-thumb';
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
 import { PanelGround, usePanel, usePanelStyles, type PanelColors } from '@/components/story/story-panel';
 import { Text } from '@/components/ui/text';
 import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
+import { isBare, type Wear } from '@/data/lens/look';
 import type { MomentVisibility } from '@/data/api/stories';
 import { momentAudiences, momentReach, momentRequest, type MomentAudience } from '@/data/moment-audience';
 import { inkOn } from '@/data/ink-on';
@@ -77,6 +79,7 @@ export function StoryShareStep({
   alsoTo,
   previewUri,
   previewKind = 'image',
+  previewWear,
   previewAccent,
   previewWords,
 }: {
@@ -99,6 +102,8 @@ export function StoryShareStep({
   previewUri?: string | null;
   /** A video's thumbnail is its first frame, taken on the device. */
   previewKind?: 'image' | 'video';
+  /** The filter that is still to be written into it. */
+  previewWear?: Wear;
   previewAccent: string;
   /** The words of a story that is only text: its colour alone said nothing. */
   previewWords?: string;
@@ -128,7 +133,11 @@ export function StoryShareStep({
           <View style={styles.preview}>
             <View style={[styles.thumb, { backgroundColor: previewAccent }]}>
               {previewUri ? (
-                <SlideThumb uri={previewUri} kind={previewKind} style={StyleSheet.absoluteFill} />
+                previewWear && !isBare(previewWear) ? (
+                  <LensStill uri={previewUri} kind={previewKind} wear={previewWear} style={StyleSheet.absoluteFill} />
+                ) : (
+                  <SlideThumb uri={previewUri} kind={previewKind} style={StyleSheet.absoluteFill} />
+                )
               ) : previewWords ? (
                 <Text style={[styles.thumbWords, { color: inkOn(previewAccent) }]} numberOfLines={5} maxFontSizeMultiplier={1}>
                   {previewWords}

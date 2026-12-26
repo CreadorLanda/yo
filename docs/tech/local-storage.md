@@ -153,6 +153,23 @@ CREATE TABLE theme_packs (
 -- does not reliably store values over 2048 bytes.
 CREATE TABLE theme_prefs (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 
+-- What was installed from the gallery, for each account. The server counts how
+-- many people said yes and never who, so this is the only list there is.
+CREATE TABLE creations (
+  account TEXT NOT NULL,
+  id      TEXT NOT NULL,
+  json    TEXT NOT NULL,                       -- seal, manifest, what was allowed and when
+  PRIMARY KEY (account, id)
+);
+-- What one of them may do in one chat.
+CREATE TABLE creation_chats (
+  account TEXT NOT NULL, id TEXT NOT NULL, chat_id TEXT NOT NULL, permission TEXT NOT NULL,
+  yes INTEGER NOT NULL, at INTEGER NOT NULL,
+  PRIMARY KEY (account, id, chat_id, permission)
+);
+-- The signed list of what is off, the year of birth that was said, developer mode,
+-- and how a test ran while there was no network to tell it.
+CREATE TABLE creation_notes (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 -- Conversations imported from WhatsApp (#771), apart from `messages`: they have
 -- no server id, and only this account sees them.
 CREATE TABLE chat_imports (
@@ -175,6 +192,12 @@ Photo wallpapers and custom icons are files, not rows: the picker hands back a
 URI in the OS cache, so the bytes are copied into the app's document directory
 by [`mobile/data/theme-assets.ts`](../../mobile/data/theme-assets.ts) before the
 path is stored, and orphans are swept at launch.
+
+The files of a mod, a theme or a filter are in a folder of their own for each
+version ([`mobile/data/creations/shelf.ts`](../../mobile/data/creations/shelf.ts)),
+each checked against the seal when it arrives and again when it is read. A game
+brings its own as it opens. The year of birth and what is installed are never sent.
+Signing out takes all of it but the list of what is off, which only goes forward.
 
 The launcher icon is stored here too (`app_icon`), but the OS is the authority
 on it: a rebuild, or a restore onto a new device, can leave the stored value

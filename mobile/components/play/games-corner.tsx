@@ -44,7 +44,7 @@ type Props = {
   busy: GameKind | null;
   onPick: (id: GameKind) => void;
   /** The games with a page of their own, and the chat they are opened from. */
-  web?: { games: readonly WebGame[]; chatId: string };
+  web?: { games: readonly WebGame[]; chatId: string; door?: boolean };
   onOpenChange?: (open: boolean) => void;
   /** From the first touch until it is back at rest. */
   onShownChange?: (shown: boolean) => void;

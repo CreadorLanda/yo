@@ -13,7 +13,7 @@ class ApiError extends Error {
 }
 mock.module('@/data/api/client', () => ({ ApiError }));
 mock.module('@/i18n', () => ({ t: (key: string) => key }));
-mock.module('@/data/video-upload', () => ({ prepareVideo: async (uri: string) => ({ uri: `${uri}#light` }) }));
+mock.module('@/data/video-upload', () => ({ prepareVideo: async (uri: string, { wear }: { wear?: { id: string } }) => ({ uri: `${uri}#light${wear ? `+${wear.id}` : ''}` }) }));
 mock.module('@/data/api/media', () => ({
   uploadMedia: async (opts: Record<string, unknown>) => {
     uploads.push(opts);
@@ -94,4 +94,12 @@ test('os efeitos só se oferecem quando o servidor diz que os desenha', async ()
   expect(await ask(() => Promise.reject(new Error('offline')))).toEqual([false, false]);
   answer = async () => ({ available: true, effects: true });
   expect(await canDrawEffects()).toBe(true);
+});
+
+test('com um filtro por pôr, o vídeo segue já com ele e o servidor só desenha o efeito', async () => {
+  const wear = { id: 'zwo/filme', controls: [], seed: 0 };
+  const [clip, ...sheets] = render.sources;
+  await renderStory({ ...render, sources: [{ ...clip, wear }, ...sheets] });
+  expect(uploads.map((u) => u.uri)).toEqual(['file:///clip.mp4#light+zwo/filme', 'file:///line.png', 'file:///parts.png']);
+  expect(JSON.stringify(asked)).not.toContain('zwo/filme');
 });

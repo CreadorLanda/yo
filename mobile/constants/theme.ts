@@ -168,6 +168,8 @@ export const PlayColors = {
   goldInk: '#1B1026',
   /** The shadow a pulled cloth throws on what it covers. */
   clothShade: '#0E0A18',
+  /** Of each seat, the same that a game gets for it (sdk/games/src/colors.ts): the face on the strip and the piece in the game are of one person. */
+  seats: ['#7856E5', '#FE9E0E', '#599EFE', '#F85102', '#139987', '#E864C5', '#41CE84', '#A3503A'],
   /** What cards are printed on, and pale letters on cloth. */
   cardPaper: '#FFFCF6',
   /** The dark that Maka's knot, the black pieces and the outlines share. */

@@ -44,6 +44,7 @@ var kinds = map[string]string{
 	"l": "live",
 	"p": "post",
 	"s": "story",
+	"z": "game, mod, filter or theme",
 }
 
 var idShape = regexp.MustCompile(`^[A-Za-z0-9_-]{2,64}$`)
@@ -88,8 +89,8 @@ func Register(r gin.IRoutes, limit gin.HandlerFunc, cfg Config) {
 
 	linkpage.RegisterAssets(r)
 	for prefix := range kinds {
-		// /u/:username is served by the users module, which can say more.
-		if prefix == "u" {
+		// /u/:username and /z/… are served by the modules that can say more.
+		if prefix == "u" || prefix == "z" {
 			continue
 		}
 		prefix := prefix

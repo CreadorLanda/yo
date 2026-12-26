@@ -93,6 +93,7 @@ import { useIntroCards } from '@/hooks/use-intro-cards';
 import { useTheme } from '@/hooks/use-theme';
 import { handleCallEvent } from '@/data/incoming-call';
 import { handleLiveEvent } from '@/data/live-store';
+import { handleCreationsEvent } from '@/data/creations/events';
 import { catchUpPlay, handlePlayEvent } from '@/data/play-store';
 import { handleActivityEvent, recordMentionActivity, refreshActivity } from '@/data/activity-store';
 import { handleCollabEvent } from '@/data/collab-store';
@@ -203,6 +204,8 @@ export default function ChatsScreen() {
         // A game table: moves, invitations, someone wanting to play (#260).
         // The browser hears these at the root instead: see PlayNoticeHost.
         if (Platform.OS !== 'web' && handlePlayEvent(evt?.type, evt?.payload)) return;
+        // Something of the gallery was switched off, on every phone (#753).
+        if (handleCreationsEvent(evt?.type, evt?.payload)) return;
         // A no-contact period starts for both people wherever they are.
         if (handleNoContactEvent(evt?.type, evt?.payload)) return;
         // Anonymous conversations keep their own list and badge (#514).

@@ -19,6 +19,7 @@ export function HighlightedText({
   style,
   highlight,
   mentionColor,
+  linkColor,
   onLinkPress,
   onMentionPress,
   tail,
@@ -33,6 +34,7 @@ export function HighlightedText({
   style: StyleProp<TextStyle>;
   highlight: string;
   mentionColor?: string;
+  linkColor?: string;
   onLinkPress?: (url: string) => void;
   /** A tapped @mention, without the @ (#374). */
   onMentionPress?: (username: string) => void;
@@ -103,7 +105,7 @@ export function HighlightedText({
                 <Text
                   onPressIn={() => prepareLink(matches[index])}
                   onPress={() => onLinkPress(matches[index])}
-                  style={underline ? styles.link : undefined}
+                  style={[underline && styles.link, linkColor ? { color: linkColor } : null]}
                 >
                   {matches[index]}
                 </Text>
@@ -172,6 +174,7 @@ export function BubbleWords({
         mentions={msg.mentions}
         highlight={colors.warning}
         mentionColor={ink.accent}
+        linkColor={ink.link}
         underline={layout.linkUnderline}
         tail={inline ? { text: timeSpacer(metaWidth(metaParts(msg), metrics.metaSize), metrics.metaSize), size: metrics.metaSize } : undefined}
         style={[
@@ -209,3 +212,6 @@ const styles = StyleSheet.create({
     lineHeight: 21,
   },
 });
+
+/** How the words of a bubble are set, for the ones of a mod. */
+export const bubbleWords = styles.bubbleText;

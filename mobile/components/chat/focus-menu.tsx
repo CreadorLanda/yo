@@ -26,6 +26,8 @@ const MENU_GAP = 10;
 
 export type MenuItem = {
   label: string;
+  /** The mod that adds it. */
+  by?: string;
   icon: keyof typeof Ionicons.glyphMap;
   onPress: () => void;
   /** Absent means yes. */
@@ -224,7 +226,7 @@ export function FocusMenu({
       >
         <SheetGlass color={colors.surface} />
         {shown.map((it, i) => (
-          <View key={it.label}>
+          <View key={it.by ? `${it.by} ${it.label}` : it.label}>
             <Pressable
               onPress={() => {
                 if (it.after) return closeThen(it.onPress);
@@ -234,7 +236,10 @@ export function FocusMenu({
               style={({ pressed }) => [styles.menuItem, pressed && { backgroundColor: colors.surfaceMuted }]}
               accessibilityRole="button"
             >
-              <Text style={[styles.menuItemText, { color: it.destructive ? colors.danger : colors.text }]}>{it.label}</Text>
+              <Text style={[styles.menuItemText, { color: it.destructive ? colors.danger : colors.text }]} numberOfLines={1}>
+                {it.label}
+                {it.by ? <Text style={[styles.menuItemBy, { color: colors.textSecondary }]}>{`  ${it.by}`}</Text> : null}
+              </Text>
               <Ionicons name={it.icon} size={18} color={it.destructive ? colors.danger : colors.text} />
             </Pressable>
             {i < shown.length - 1 ? <View style={[styles.menuSep, { backgroundColor: colors.divider }]} /> : null}
@@ -293,6 +298,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     height: MENU_ITEM_HEIGHT,
   },
-  menuItemText: { ...Typography.body },
+  menuItemText: { ...Typography.body, flexShrink: 1 },
+  menuItemBy: { ...Typography.caption },
   menuSep: { height: StyleSheet.hairlineWidth },
 });

@@ -436,10 +436,10 @@ export async function senderOfServerMessage(serverId: number): Promise<string | 
 }
 
 /** Remember the encrypted upload of a queued media send, so a retry skips it. */
-export async function saveUploadedMedia(
-  tempId: string,
-  uploaded: NonNullable<MediaJob['uploaded']>,
-): Promise<void> {
+export const saveUploadedMedia = (tempId: string, uploaded: NonNullable<MediaJob['uploaded']>): Promise<void> => changeJob(tempId, { uploaded });
+
+/** Remember what was done for a queued media send, so a retry does not do it again. */
+export async function changeJob(tempId: string, done: Partial<MediaJob>): Promise<void> {
   const db = await getDB();
   const res = await db.execute(
     `SELECT payload FROM outbox WHERE kind = 'send_message' AND message_id = ?`,
@@ -448,7 +448,7 @@ export async function saveUploadedMedia(
   const raw = ((res.rows ?? []) as unknown as { payload: string }[])[0]?.payload;
   const payload = parsePayload(raw);
   if (!payload.job) return;
-  payload.job.uploaded = uploaded;
+  payload.job = { ...payload.job, ...done };
   await db.execute(
     `UPDATE outbox SET payload = ? WHERE kind = 'send_message' AND message_id = ?`,
     [JSON.stringify(payload), tempId],

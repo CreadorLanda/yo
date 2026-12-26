@@ -23,7 +23,9 @@ import { BadgeSheetHost } from '@/components/ui/badge-sheet-host';
 import { DialogHost } from '@/components/ui/dialog-host';
 import { IncomingCallHost } from '@/components/ui/incoming-call';
 import { LiveInviteHost } from '@/components/ui/live-invite';
+import { ModsHost } from '@/components/mods/mods-host';
 import { PlayNoticeHost } from '@/components/play/play-notice';
+import { CreationsHost } from '@/components/creations/creations-host';
 import { AppLockGate } from '@/components/ui/app-lock-gate';
 import { TermsGate } from '@/components/terms/terms-gate';
 import { ScreenPrivacy } from '@/components/ui/screen-privacy';
@@ -402,6 +404,47 @@ function App() {
               name="games/web/[id]"
               options={({ route }) => ({ ...storyRoute(Platform.OS, (route.params as { zoom?: string } | undefined)?.zoom), gestureEnabled: false })}
             />
+            {/* It turns with a finger from side to side, so there is no back swipe. */}
+            <Stack.Screen name="character" options={{ headerShown: false, gestureEnabled: false, presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="gallery/index" options={{ headerShown: false }} />
+            {/* It grows out of its picture, over the list it was in. */}
+            <Stack.Screen
+              name="gallery/[id]"
+              options={({ route }) => ({ ...storyRoute(Platform.OS, (route.params as { zoom?: string } | undefined)?.zoom), gestureEnabled: false })}
+            />
+            <Stack.Screen name="gallery/by/[handle]" options={{ headerShown: false }} />
+            <Stack.Screen name="gallery/report/[id]" options={{ headerShown: false, presentation: 'modal', animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="gallery/mine/index" options={{ headerShown: false }} />
+            <Stack.Screen name="gallery/mine/[id]" options={{ headerShown: false }} />
+            <Stack.Screen name="developer/index" options={{ headerShown: false }} />
+            <Stack.Screen name="developer/join" options={{ headerShown: false }} />
+            <Stack.Screen name="developer/login/[code]" options={{ headerShown: false }} />
+            <Stack.Screen name="developer/computers" options={{ headerShown: false }} />
+            <Stack.Screen name="developer/me" options={{ headerShown: false }} />
+            <Stack.Screen name="developer/scan" options={{ headerShown: false, presentation: 'modal', animation: 'slide_from_bottom' }} />
+            {/* A game has the whole screen, and its own way out. */}
+            <Stack.Screen name="developer/preview/[session]" options={{ headerShown: false, gestureEnabled: false }} />
+            <Stack.Screen name="developer/made/[id]/index" options={{ headerShown: false }} />
+            <Stack.Screen name="developer/made/[id]/version" options={{ headerShown: false }} />
+            <Stack.Screen name="developer/made/[id]/testers" options={{ headerShown: false }} />
+            <Stack.Screen name="developer/made/[id]/errors" options={{ headerShown: false }} />
+            <Stack.Screen name="developer/made/[id]/comments" options={{ headerShown: false }} />
+            <Stack.Screen name="developer/review/index" options={{ headerShown: false }} />
+            <Stack.Screen name="developer/review/[build]" options={{ headerShown: false }} />
+            <Stack.Screen name="developer/review/run/[build]" options={{ headerShown: false, gestureEnabled: false }} />
+            <Stack.Screen name="developer/review/reports" options={{ headerShown: false }} />
+            <Stack.Screen name="developer/review/creators" options={{ headerShown: false }} />
+            <Stack.Screen name="developer/review/guests" options={{ headerShown: false }} />
+            <Stack.Screen name="developer/review/answers" options={{ headerShown: false }} />
+            <Stack.Screen name="developer/answer" options={{ headerShown: false }} />
+            <Stack.Screen name="testing/index" options={{ headerShown: false }} />
+            <Stack.Screen name="testing/[id]" options={{ headerShown: false }} />
+            <Stack.Screen name="testing/invite/[code]" options={{ headerShown: false }} />
+            <Stack.Screen name="testing/comment/[id]" options={{ headerShown: false }} />
+            <Stack.Screen name="mods/page" options={{ headerShown: false }} />
+            <Stack.Screen name="themes/publish" options={{ headerShown: false }} />
+            <Stack.Screen name="filter/publish" options={{ headerShown: false }} />
+            <Stack.Screen name="filter/[id]" options={{ headerShown: false, gestureEnabled: false }} />
             <Stack.Screen name="themes/index" options={{ headerShown: false }} />
             <Stack.Screen name="bots/index" options={{ headerShown: false }} />
             <Stack.Screen name="bots/create" options={{ headerShown: false }} />
@@ -473,6 +516,9 @@ function App() {
             <>
               <LiveInviteHost />
               <PlayNoticeHost />
+              {/* What creations ask of the person, and a theme that is being tried on. */}
+              <CreationsHost />
+              <ModsHost />
             </>
           )}
         </View>

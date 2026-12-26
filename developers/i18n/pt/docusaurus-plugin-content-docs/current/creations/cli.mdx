@@ -1,0 +1,359 @@
+---
+description: 'Todos os comandos e opções do zwo, no terminal: new, dev, check, test, build, login, beta, submit, publish, testers, mcp.'
+title: O comando zwo
+---
+
+# O comando `zwo`
+
+Precisa do [Node](https://nodejs.org) 20 ou mais novo, ou do [Bun](https://bun.sh). Não há nada para instalar à mão: o `npx zwo` trá-lo.
+
+```sh
+npx zwo new
+npx zwo dev
+npx zwo help submit
+```
+
+Num projeto feito com `zwo new` ele é um dos pacotes, por isso o `npx zwo` corre sempre a versão com que o projeto foi feito.
+
+## O teu dia
+
+| | |
+|---|---|
+| Começar | `zwo new` |
+| Mudar e ver | `zwo dev` |
+| Antes de o mostrar | `zwo test`, `zwo check` |
+| A algumas pessoas | `zwo beta`, `zwo testers link` |
+| A toda a gente | `zwo submit` |
+| Quando alguma coisa parte | `zwo errors`, `zwo publish 1.2.0` |
+
+## Todos os comandos
+
+{/* made: commands. Change it in the code, and run "bun run gen:made". */}
+
+### zwo new {#new}
+
+Cria uma pasta com um projeto que já corre, e abre-o no Studio. Sem modelo, pergunta.
+
+```text
+zwo new [modelo]
+```
+
+| Opção | |
+|---|---|
+| `--name "…"` | O nome, até 40 letras |
+| `--id "…"` | O id, como ao.exemplo.corrida |
+| `--in "…"` | A pasta do próprio projeto |
+| `--list` | Os modelos que há |
+| `--yes` | Não pergunta nada |
+| `--no-open` | Não abre o Studio |
+| `--no-install` | Não instala nada |
+
+```sh
+zwo new minha-ilha                            # uma ilha em 3D, que se faz com as mãos
+zwo new together --name "Corrida de Luanda"   # um jogo para várias pessoas
+zwo new --list                                # os modelos que há
+```
+
+### zwo dev {#dev}
+
+Abre o Studio no projeto desta pasta, ou na pasta que um motor exportou. Cada vez que gravas, os telemóveis recebem a versão nova e continuam na sala.
+
+```text
+zwo dev [pasta]
+```
+
+| Opção | |
+|---|---|
+| `--port <n>` | A porta do Studio |
+| `--phones <n>` | Quantos telemóveis, de 1 a 8 |
+| `--no-open` | Não abre nenhuma janela |
+| `--browser` | Abre no teu browser, e não numa janela própria |
+
+```sh
+zwo dev           # o projeto desta pasta
+zwo dev ./build   # o que o Godot ou o Unity exportou
+```
+
+### zwo check {#check}
+
+Vê o pacote com o mesmo código do servidor: o que o faria recusar, o que quem revê vai olhar, e o que ficava melhor.
+
+```text
+zwo check [pasta]
+```
+
+| Opção | |
+|---|---|
+| `--fix` | Corrige o que se pode corrigir sozinho |
+| `--no-run` | Usa o que está em "out", sem correr o "run" do zwo.config.json |
+
+```sh
+zwo check --fix   # ver e corrigir
+```
+
+### zwo test {#test}
+
+Corre tests/*.test.ts num browser sem janela. Cada teste pede os telemóveis que quiser, toca, arrasta, espera e olha.
+
+```text
+zwo test [ficheiros]
+```
+
+| Opção | |
+|---|---|
+| `--update` | Guarda de novo as imagens com que se compara |
+| `--show` | Mostra a janela enquanto joga |
+| `--only "…"` | Só os testes com estas palavras no nome |
+| `--in "…"` | Em que pasta |
+
+```sh
+zwo test --show   # ver os testes a jogar
+```
+
+### zwo build {#build}
+
+Escreve o pacote tal como vai para o servidor.
+
+```text
+zwo build [pasta]
+```
+
+| Opção | |
+|---|---|
+| `--out "…"` | Em que pasta |
+| `--no-run` | Usa o que está em "out", sem correr o "run" do zwo.config.json |
+
+### zwo login {#login}
+
+Mostra um código, e dizes que sim no telemóvel. Não se escreve nada de secreto.
+
+```text
+zwo login
+```
+
+| Opção | |
+|---|---|
+| `--name "…"` | O nome deste computador |
+
+### zwo logout {#logout}
+
+Desliga este computador.
+
+```text
+zwo logout
+```
+
+### zwo whoami {#whoami}
+
+Diz quem és aqui.
+
+```text
+zwo whoami
+```
+
+### zwo beta {#beta}
+
+A versão chega aos testadores na hora, sem passar pela revisão, e dura 90 dias.
+
+```text
+zwo beta [pasta]
+```
+
+| Opção | |
+|---|---|
+| `--notes "…"` | O que é para experimentar |
+| `--yes` | Não pergunta nada |
+| `--no-run` | Usa o que está em "out", sem correr o "run" do zwo.config.json |
+
+### zwo submit {#submit}
+
+Mostra o que as pessoas vão ver, pergunta uma vez, e envia só o que mudou.
+
+```text
+zwo submit [pasta]
+```
+
+| Opção | |
+|---|---|
+| `--notes "…"` | Uma nota para quem revê |
+| `--yes` | Não pergunta nada |
+| `--no-run` | Usa o que está em "out", sem correr o "run" do zwo.config.json |
+
+### zwo status {#status}
+
+Onde vai cada versão.
+
+```text
+zwo status [id]
+```
+
+| Opção | |
+|---|---|
+| `--watch` | Fica a ver até mudar |
+
+### zwo publish {#publish}
+
+Uma versão que já foi aprovada volta à galeria na hora. Serve para voltar atrás.
+
+```text
+zwo publish <versão>
+```
+
+| Opção | |
+|---|---|
+| `--id "…"` | De qual criação |
+| `--yes` | Não pergunta nada |
+
+```sh
+zwo publish 1.2.0   # voltar à 1.2.0
+```
+
+### zwo withdraw {#withdraw}
+
+Tira uma versão da revisão.
+
+```text
+zwo withdraw [versão]
+```
+
+| Opção | |
+|---|---|
+| `--id "…"` | De qual criação |
+| `--yes` | Não pergunta nada |
+
+### zwo testers {#testers}
+
+Sem mais nada, mostra quem são. Cada criação tem até 100.
+
+```text
+zwo testers [add <nome> | remove <nome ou id> | link]
+```
+
+| Opção | |
+|---|---|
+| `--id "…"` | De qual criação |
+| `--uses <n>` | Quantas pessoas o link deixa entrar |
+| `--days <n>` | Quantos dias dura o link |
+| `--yes` | Não pergunta nada |
+
+```sh
+zwo testers add yara   # convidar pelo nome no Zwo
+zwo testers link       # um link para enviar
+```
+
+### zwo errors {#errors}
+
+O que partiu nos telemóveis dos testadores.
+
+```text
+zwo errors [id]
+```
+
+### zwo feedback {#feedback}
+
+O que os testadores disseram.
+
+```text
+zwo feedback [id]
+```
+
+| Opção | |
+|---|---|
+| `--open` | Abre as imagens no browser |
+
+### zwo stats {#stats}
+
+Quantas pessoas a usam.
+
+```text
+zwo stats [id]
+```
+
+| Opção | |
+|---|---|
+| `--days <n>` | De quantos dias |
+
+### zwo mcp {#mcp}
+
+Um servidor MCP, por stdio. O agente cria, corre, toca, olha e testa. Só tu envias para a revisão.
+
+```text
+zwo mcp [pasta]
+```
+
+| Opção | |
+|---|---|
+| `--yes` | Deixa o agente enviar aos testadores |
+| `--show` | Mostra a janela enquanto ele trabalha |
+
+### zwo help {#help}
+
+Ajuda.
+
+```text
+zwo help [comando]
+```
+
+{/* made ends */}
+
+## Em qualquer comando
+
+| | |
+|---|---|
+| `--json` | responde para outros programas, sem mais nada no ecrã |
+| `--lang pt`, `--lang en` | a língua em que fala. Sem isto, a do teu computador |
+| `--no-color` | sem cores. `NO_COLOR` faz o mesmo |
+| `--help`, `-h` | a ajuda desse comando |
+| `--version`, `-v` | a versão dele |
+
+## Testes de temas e filtros {#theme-tests}
+
+Um tema ou um filtro também tem testes, sem telemóvel e num instante. Um filtro é desenhado como num telemóvel, e cada ponto tem uma cor:
+
+```ts
+import { expect, test } from 'zwo/test';
+
+test('quanto mais força, mais muda a imagem', async ({ filter }) => {
+  const plain = await filter.plain();
+  const [half, all] = [await filter.draw({ strength: 0.5 }), await filter.draw({ strength: 1 })];
+  expect(all.differs(plain)).toBeGreaterThan(half.differs(plain));
+});
+```
+
+Um tema dá `theme.light` e `theme.dark`, cada um com `.colors`, `.chat` e `.contrast(ink, on)`. Os testes nunca vão no pacote.
+
+## `zwo.config.json`
+
+O que se constrói antes de enviar. Uma pasta com HTML simples e um manifesto não precisa de nenhum.
+
+```json
+{ "build": { "entry": "src/main.ts", "public": "public", "out": "dist" } }
+```
+
+`entry` fica num só ficheiro, `public` é copiado, e `out` recebe o pacote. Um motor que exporta sozinho tem um comando em vez disso:
+
+```json
+{ "run": "godot --headless --export-release Zwo build/index.html", "out": "build", "public": "zwo" }
+```
+
+O `run` corre sozinho antes de `check`, `build`, `beta` e `submit`. `--no-run` salta-o.
+
+## Num servidor que constrói
+
+Ali ninguém pergunta nada. Acaba com um número:
+
+| | |
+|---|---|
+| 0 | está tudo certo |
+| 1 | alguma coisa está mal no projeto |
+| 2 | alguma coisa está mal no que foi escrito |
+| 3 | falta um `zwo login` |
+| 4 | o servidor disse que não, ou não respondeu |
+
+```sh
+npx zwo check --json
+npx zwo test
+npx zwo beta --yes
+```
+
+`ZWO_TOKEN` faz de `zwo login`. Guarda-o com os segredos desse servidor, e nunca no projeto.

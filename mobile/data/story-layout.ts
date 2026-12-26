@@ -8,6 +8,7 @@
  */
 
 import type { ComposeEffect, ComposeRequest } from '@/data/api/compose';
+import type { Wear } from '@/data/lens/look';
 
 export type Size = { width: number; height: number };
 
@@ -360,7 +361,7 @@ export type StoryRender = Omit<ComposeRequest, 'items' | 'effect'> & {
   items: Omit<ComposeRequest['items'][number], 'media_id'>[];
   effect?: Omit<ComposeEffect, 'sheets'>;
   /** One file per item, in the same order, and then the sheets of the effect. */
-  sources: { uri: string; kind: 'image' | 'video' | 'sheet'; durationMs?: number }[];
+  sources: { uri: string; kind: 'image' | 'video' | 'sheet'; durationMs?: number; /** The filter that goes on a video as it is sent. A photo has it already. */ wear?: Wear }[];
 };
 
 /** What the editor shows, as numbers for the server. `silent` when a song plays over it. */

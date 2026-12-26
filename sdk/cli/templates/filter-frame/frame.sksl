@@ -1,0 +1,23 @@
+uniform shader image;    // everything that was drawn before this step
+uniform shader band;     // band.png, by the name that filter.json gives it. It repeats
+uniform float2 bandSize; // how many points it has: the name of a picture, and "Size"
+uniform float2 size;     // of the photo or of the video, in points
+uniform float high;      // how much of the narrow side the band takes
+
+half4 main(float2 at) {
+  half4 photo = image.eval(at);
+  float tall = high * min(size.x, size.y);
+
+  // How far inside the picture this point is, from the edge that is nearest: the one above or the one below.
+  float deep = min(at.y, size.y - at.y);
+  float point = min(size.x, size.y) / 1080.0;
+  float cloth = 1.0 - smoothstep(tall - point, tall + point, deep);
+
+  // The band is laid from the middle, so that both ends are cut alike.
+  float2 on = float2(at.x - size.x * 0.5 + tall * bandSize.x / bandSize.y * 0.5, deep) * (bandSize.y / tall);
+  half3 woven = band.eval(on).rgb;
+
+  // It lies on the photo, and throws a little shadow on it.
+  float shadow = 0.45 * exp(-max(deep - tall, 0.0) / (14.0 * point));
+  return half4(mix(photo.rgb * half(1.0 - shadow), woven, half(cloth)), 1.0);
+}

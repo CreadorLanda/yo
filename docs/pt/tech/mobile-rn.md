@@ -10,6 +10,28 @@
 
 ---
 
+## O que os criadores fazem
+
+`data/creations/` guarda o que está instalado, o que cada coisa pode e se corre ou não ([creators.md](../../tech/creators.md)). Nada de um criador se abre sem passar por `examine` ou `install` (`install.ts`), e nada se pergunta à pessoa sem ser por `grants.ts`, que responde a "isto pode fazer aquilo, aqui, agora".
+
+- Uma versão para as pessoas precisa de `EXPO_PUBLIC_CREATION_KEYS`: as chaves públicas do servidor, em base64, separadas por vírgulas. Sem ela só correm os nossos jogos. Uma versão de desenvolvimento sem ela pergunta ao servidor com que fala.
+- `modules/qr-scanner` lê um código com a câmara, no telemóvel e sem nenhum serviço: o leitor da Apple no iPhone, e CameraX com ZXing core (Apache-2.0) no Android. No browser, e sempre como saída, escreve-se o código.
+- O que se abre a partir de um computador, ou pela equipa para rever, fica por cima do que está instalado só em memória (`Installed.over`), guarda à parte o que escreve e vai-se com a página.
+
+## Filtros
+
+O que é um filtro, e o que o desenha, está em [creators.md](../../tech/creators.md), secção 9. Na app:
+
+- `data/lens/wardrobe.ts` conhece todos os filtros deste telemóvel: os que se fizeram nele, os nossos (`data/lens/house.ts`) e os da galeria. `ready(id)` deixa um pronto a desenhar.
+- O que alguém escolheu é um `Wear` (`data/lens/look.ts`): o filtro, onde estão os controlos, e uma semente. Vai com a foto ou com o vídeo, e escreve-se no ficheiro uma só vez, ao enviar (`data/lens/bake.ts`). O que a câmara filmou já o tem. Quando não se consegue escrever, não se envia nada: uma foto sem o filtro com que foi vista seria outra foto.
+- `components/lens/lens-strip.tsx` é a fila de filtros em todo o lado, `LensPhoto`, `LensStill` e `LensVideo` mostram o que fazem, e `LensCamera` é a única câmara da app.
+- Numa chamada ou num direto o filtro está em `data/lens/on-air.ts`, e `TrackLens` põe-no na câmara ao lado da sala, porque ambos continuam quando se sai da página.
+- Da primeira vez em cada versão da app, o módulo desenha uma imagem pequena, num ecrã e num vídeo, e olha para ela antes de lhe ser entregue a câmara. Onde isso falha, a câmara é a simples, e os filtros são só para fotos. Onde funciona mas a placa é lenta, está lá a câmara simples até se querer um filtro (`data/lens/who-draws.ts`). Sem filtro nenhum, a nossa não desenha nada a caminho do ecrã.
+- O que se está a filmar tem um só dono, `Film.kt` e `ZwoLensFilm.mm`, que o acaba uma vez, peça quem pedir. Também o acaba sozinho, quando a câmara se fecha, a app sai do ecrã, o telemóvel está quase cheio ou o ficheiro não se consegue escrever. A câmara é avisada sempre, com o ficheiro se o houver, e nunca com silêncio.
+- `data/lens/ledger.ts` é o livro de quem fechou a app. Tudo o que entrega à placa um filtro de outra pessoa escreve-o lá primeiro. Código novo que o faça passa também por `tryOn`.
+- `app/filter/[id].tsx` faz um com o dedo. `data/lens/develop.ts` tem as contas duas vezes, para a placa e para a tabela que se guarda, e um teste garante que dizem o mesmo.
+- No browser há filtros na câmara, nas fotos e nos diretos, e não nos vídeos.
+
 ## Chamadas
 
 Uma chamada sobrevive ao seu ecrã. `data/active-call.ts` é a chamada, `components/call/call-runner.tsx` corre-a a partir do layout raiz (sala, sessão de áudio, keep-alive e as regras de ninguém atender e de todos saírem), e o ecrã da chamada e a barra verde são duas vistas dela. O ecrã chega à sala através do `RoomContext.Provider`.

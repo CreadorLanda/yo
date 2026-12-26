@@ -1,0 +1,448 @@
+---
+description: 'Every rule of the check, by its name: what it says, whether it refuses or not, and what to do.'
+title: The checks, one by one
+---
+
+# The checks, one by one
+
+`npx zwo check` and the server look at your package with the same code, and say the same. Copy the name of the rule that you got, like `code.eval`, and look for it on this page.
+
+- **Refused**: the server does not take it. Change it and send again.
+- **A person looks**: it goes through, and whoever reviews it looks at that spot. If there is a good reason, write it in the note: `npx zwo submit --notes "…"`.
+- **Would be better**: nothing waits for it.
+
+In italics is what to do. `…` stands for something of yours: a name, a number, a file.
+
+```sh
+npx zwo check
+npx zwo check --fix
+npx zwo check --json
+```
+
+{/* made: checks. Change it in the code, and run "bun run gen:made". */}
+
+## The manifest
+
+### `manifest.` and the name of the field {#manifest}
+
+- **Refused.** The field “…” is missing.
+- **Refused.** “…” has to be a text.
+- **Refused.** “…” is empty.
+- **Refused.** “…” has … characters, and … fit.
+- **Refused.** “…” has to be in the two languages: \{ "pt": …, "en": … \}.
+- **Refused.** “…” has to be a list.
+- **Refused.** “…” has … entries, and … fit.
+- **Refused.** “…” is not the path of a file of the package.
+- **Refused.** It has “…”, and "kind" says it is something else.
+
+### `manifest.bot` {#manifest-bot}
+
+- **Refused.** “…” is not the name of a bot. *Write the name of a bot of yours, like "race_bot", or null.*
+
+### `manifest.cover` {#manifest-cover}
+
+- **Refused.** A cover for each theme has \{hue\} and \{scheme\} in its name, once each. *Put a tall picture in the package, 9 by 19.5 (for example 1080 by 2340), and write its path here: "cover.webp".*
+
+### `manifest.dependencies` {#manifest-dependencies}
+
+- **Refused.** Each module is \{ "module": …, "version": … \}. *You do not have to write it by hand: "zwo build" writes it for you.*
+- **Refused.** “…” at version “…” is not a module of the SDK. *You do not have to write it by hand: "zwo build" writes it for you.*
+
+### `manifest.entry` {#manifest-entry}
+
+- **Refused.** “…” is not in the package. *Write the page that opens the game: "index.html".*
+- **Refused.** “…” is not a page. *Write the page that opens the game: "index.html".*
+
+### `manifest.filter` {#manifest-filter}
+
+- **Refused.** “…” is not in the package. *In a filter, "filter" is the path of the recipe: "filter.json".*
+
+### `manifest.format` {#manifest-format}
+
+- **Refused.** This file has to say "format": “…” and "version": 1. *The manifest of a game is zwo-game.json with "format": "zwo.game". The one of a mod, theme or filter is zwo-mod.json with "format": "zwo.mod".*
+
+### `manifest.id` {#manifest-id}
+
+- **Refused.** “…” does not work as an id. *Use a name of yours backwards, with dots, like "ao.exemplo.corrida": 2 to 5 parts of small letters, numbers and -, with 5 to 64 characters. It does not change after you publish.*
+- **Refused.** “…” begins like the ones of the Zwo team. *Use a name of yours backwards, with dots, like "ao.exemplo.corrida": 2 to 5 parts of small letters, numbers and -, with 5 to 64 characters. It does not change after you publish.*
+
+### `manifest.json` {#manifest-json}
+
+- **Refused.** The manifest weighs …, and 256 KB is the most. *Leave in it only the fields of the format.*
+- **Refused.** The manifest has to begin with \{. *The manifest of a game is zwo-game.json with "format": "zwo.game". The one of a mod, theme or filter is zwo-mod.json with "format": "zwo.mod".*
+- **Refused.** From here on, this file is not valid JSON. *Look for a comma too many or too few, or quotes left open, on this line or the one above.*
+- **Refused.** The field “…” is there twice. *Leave only one.*
+- **Refused.** There are too many lists inside lists. *Make the file simpler.*
+
+### `manifest.kind` {#manifest-kind}
+
+- **Refused.** The manifest is of …, and this was sent as …. *Use "mod", "theme" or "filter".*
+
+### `manifest.leaderboards` {#manifest-leaderboards}
+
+- **Refused.** Each board is an object with "id", "name", "order", "min" and "max". *A board is written like this: \{ "id": "best", "name": \{ "pt": "Melhor tempo", "en": "Best time" \}, "order": "asc", "unit": "ms", "min": 10000, "max": 600000 \}.*
+- **Refused.** “…” does not work as a unit. *A board is written like this: \{ "id": "best", "name": \{ "pt": "Melhor tempo", "en": "Best time" \}, "order": "asc", "unit": "ms", "min": 10000, "max": 600000 \}.*
+- **Refused.** The id “…” may only have small letters, numbers and -. *A board is written like this: \{ "id": "best", "name": \{ "pt": "Melhor tempo", "en": "Best time" \}, "order": "asc", "unit": "ms", "min": 10000, "max": 600000 \}.*
+- **Refused.** There are two boards with the id “…”. *A board is written like this: \{ "id": "best", "name": \{ "pt": "Melhor tempo", "en": "Best time" \}, "order": "asc", "unit": "ms", "min": 10000, "max": 600000 \}.*
+- **Refused.** "min" and "max" say which results are possible, and "max" has to be greater. *A board is written like this: \{ "id": "best", "name": \{ "pt": "Melhor tempo", "en": "Best time" \}, "order": "asc", "unit": "ms", "min": 10000, "max": 600000 \}.*
+- **Refused.** It asks for the permission "leaderboard" and has no board. *A board is written like this: \{ "id": "best", "name": \{ "pt": "Melhor tempo", "en": "Best time" \}, "order": "asc", "unit": "ms", "min": 10000, "max": 600000 \}.*
+- **Refused.** It has boards, and does not ask for the permission "leaderboard". *Add "leaderboard" to "permissions".*
+
+### `manifest.letters` {#manifest-letters}
+
+- **Refused.** “…” has characters that do not show, or that turn around the text next to them. *Delete the text and type it again, without pasting it from somewhere else.*
+
+### `manifest.line` {#manifest-line}
+
+- **Refused.** The line has to have between 2 and 64 points. *Points in thousandths of the width and height of the cover, like [[500, 800], [480, 500]]. Without it the app draws one of its own.*
+- **Refused.** Each point of the line is two numbers: [x, y]. *Points in thousandths of the width and height of the cover, like [[500, 800], [480, 500]]. Without it the app draws one of its own.*
+- **Refused.** A point of the line leaves the picture. *Points in thousandths of the width and height of the cover, like [[500, 800], [480, 500]]. Without it the app draws one of its own.*
+
+### `manifest.locales` {#manifest-locales}
+
+- **Refused.** “…” is not the code of a language. *It is a list of languages, like ["pt", "en"].*
+- **Would be better.** It does not say which languages it speaks. It counts as Portuguese and English. *It is a list of languages, like ["pt", "en"].*
+
+### `manifest.min_app_version` {#manifest-min_app_version}
+
+- **Refused.** “…” is not a version number. *Write three numbers with dots, like "1.4.0", or delete the field.*
+
+### `manifest.missing` {#manifest-missing}
+
+- **Refused.** There is no manifest at the root of the package. *The manifest of a game is zwo-game.json with "format": "zwo.game". The one of a mod, theme or filter is zwo-mod.json with "format": "zwo.mod".*
+
+### `manifest.players` {#manifest-players}
+
+- **Refused.** "players" has to be \{ "min": …, "max": … \}. *Write how many people play: \{ "min": 1, "max": 8 \}. The most is 8.*
+- **Refused.** "min" and "max" have to be numbers from 1 up, and "max" never less than "min". *Write how many people play: \{ "min": 1, "max": 8 \}. The most is 8.*
+- **Refused.** A table has 8 seats, and the game asks for …. Whoever comes later watches. *Write how many people play: \{ "min": 1, "max": 8 \}. The most is 8.*
+
+### `manifest.release` {#manifest-release}
+
+- **Refused.** “…” is not a version number. *Write three numbers with dots, like "1.0.0". Each version you send has to be higher than the published one.*
+
+### `manifest.resources` {#manifest-resources}
+
+- **Refused.** “…” is not a folder of the package. *It is the folder of the pictures and sounds, like "resources/".*
+
+### `manifest.script` {#manifest-script}
+
+- **Refused.** “…” is not in the package. *Write "script": \{ "entry": "main.js" \}. If it is only colours and pictures, it is a theme: "kind": "theme".*
+- **Refused.** "script" has to be \{ "entry": "main.js" \}. *Write "script": \{ "entry": "main.js" \}. If it is only colours and pictures, it is a theme: "kind": "theme".*
+- **Refused.** There is no code in …. *Write "script": \{ "entry": "main.js" \}. If it is only colours and pictures, it is a theme: "kind": "theme".*
+- **Refused.** “…” is not a .js file. *Write "script": \{ "entry": "main.js" \}. If it is only colours and pictures, it is a theme: "kind": "theme".*
+- **Refused.** This mod has no code, so there is nothing to open. *Write "script": \{ "entry": "main.js" \}. If it is only colours and pictures, it is a theme: "kind": "theme".*
+
+### `manifest.theme` {#manifest-theme}
+
+- **Refused.** “…” is not in the package. *In a theme, "theme" is the path of the yo.design file: "resources/theme.yo.json".*
+
+### `manifest.two` {#manifest-two}
+
+- **Refused.** There are two manifests, and a package is one thing. *Keep zwo-game.json for a game, and zwo-mod.json for everything else.*
+
+### `manifest.unknown` {#manifest-unknown}
+
+- **Would be better.** Nobody reads the field “…”. *You can delete it.*
+
+### `module.experimental` {#module-experimental}
+
+- **A person looks.** The module … (…) is experimental: it may change from one version of the app to the next, so it can go to testers and not to the gallery. *Use it to try things, and send it to the gallery when the module is at version 1.*
+
+## Permissions and network
+
+### `network.code` {#network-code}
+
+- **A person looks.** “…” is there to give out programs, and only what is in the package runs. *Put in the package what you fetch from there.*
+
+### `network.empty` {#network-empty}
+
+- **Refused.** It asks for the permission "network" and does not say which sites it talks to. *Write the sites in "network", or take the permission out. The less you ask for, the more people say yes.*
+
+### `network.host` {#network-host}
+
+- **Refused.** “…” belongs to Zwo. What you need from Zwo comes through the SDK. *Names of sites without https:// or paths, like "api.example.com". Up to 10.*
+
+### `network.permission` {#network-permission}
+
+- **Refused.** There are sites in "network", and the permission "network" is not in "permissions". *Add "network" to "permissions", or empty the list of sites.*
+- **Refused.** There is no network for …. *Delete what is in "network".*
+
+### `permission.chat_read` {#permission-chat_read}
+
+- **Refused.** In this version nothing that is published reads chats. *Take "chat.read" out. To act on a message, use "message.selected": the person touches it, and the mod gets only that one.*
+
+### `permission.kind` {#permission-kind}
+
+- **Refused.** “…” does not exist for …. *Take it out of the list.*
+
+### `permission.unknown` {#permission-unknown}
+
+- **Refused.** There is no permission called “…”. *Take it out of the list. These exist: ….*
+
+## The code
+
+### `code.browser` {#code-browser}
+
+- **Would be better.** A mod does not run in a browser: … does not exist. *Use the modules of @zwosocial/mod to draw, to keep things and to talk to sites.*
+
+### `code.eval` {#code-eval}
+
+- **Refused.** … makes code out of text, and the engine of mods does not have it. *Write the code in the file itself. If it comes from a library, use another one; "return this" becomes globalThis.*
+- **A person looks.** … makes code out of text, and the page of a game does not let it run. *If your engine brings it and the game works in the Studio, it does no harm. If it is yours, write the code in the file itself.*
+
+### `code.frame` {#code-frame}
+
+- **A person looks.** A window inside the page of a game is taken out as soon as it appears. *Draw what you need in the page itself.*
+- **Refused.** “…” opens a window inside the page, and nobody can close that one. *Take it out, and draw what you need in the page itself.*
+
+### `code.hidden` {#code-hidden}
+
+- **A person looks.** This code was hidden, and whoever reviews it has to be able to read it. *Send what your bundler makes, without passing it through an obfuscator. What is data, put in a file of its own.*
+
+### `code.host` {#code-host}
+
+- **A person looks.** It talks to …, which is not in "network": it will not get there. *Add “…” to "network" and the permission "network", or take the call out.*
+- **Would be better.** This file knows …, which is not in "network". *If the game has to talk to that site, add it to "network". If it is only text of a library, it does no harm.*
+
+### `code.import` {#code-import}
+
+- **Refused.** A mod is a single file: import() does not exist. *Import at the top of the file. "zwo build" puts it all in one.*
+
+### `code.inline` {#code-inline}
+
+- **Refused.** This page has more than 40 scripts written inside it, and the ones that come after do not run. *Put them together in a .js file.*
+- **Would be better.** What is in …="…" does not run in a closed page. *Use addEventListener in a .js file.*
+
+### `code.leave` {#code-leave}
+
+- **Refused.** This page goes to another one by itself. *Open the page of the game right away: write it in "entry".*
+
+### `code.remote` {#code-remote}
+
+- **Refused.** It brings a program from …. Only what is in the package runs, because that is what was reviewed. *Download that file into your folder and use its path.*
+- **A person looks.** It fetches a file from …, and the page of a game does not let it out. *Put that file in the package and use its path.*
+- **Refused.** It tells … that somebody opened the game. *Delete this line: nothing of the game comes from there.*
+
+### `code.storage` {#code-storage}
+
+- **Would be better.** … does not exist in a closed page, and using it is an error. *Use zwo.storage: it keeps the progress on the phone, and brings it back on another one.*
+
+### `code.tracker` {#code-tracker}
+
+- **Refused.** Here is …, which measures people or shows ads. *Take it out of your project. In Zwo nobody is measured by who creates, not even without a name.*
+
+### `code.webrtc` {#code-webrtc}
+
+- **Would be better.** Direct connections between phones (WebRTC) do not exist in Zwo. *To play with others, use zwo.rooms. If this comes with your engine, it does no harm.*
+
+### `engine.eval` {#engine-eval}
+
+- **Would be better.** Your engine brings …, which the page of a game does not let run. *There is nothing to change: the game does not need it, unless you use JavaScriptBridge.eval in Godot, or scenes that come as text in Phaser.*
+
+### `engine.pixi` {#engine-pixi}
+
+- **Would be better.** PixiJS makes code out of text, and a closed page does not let it: without one more line, it draws nothing. *Write import 'pixi.js/unsafe-eval' before anything else. If it is there already, it does no harm.*
+
+### `engine.threads` {#engine-threads}
+
+- **Refused.** This Godot game was exported with threads, and a closed page does not have them: it does not open. *In the web export, turn "Thread Support" off and export again.*
+
+### `secret.key` {#secret-key}
+
+- **Refused.** Here is …, and everything in a package is public. *Delete it from here, and change it where you made it: it is no longer a secret if the package left your computer.*
+
+## The files
+
+### `file.kind` {#file-kind}
+
+- **Refused.** … files do not go into …. *Take it out of the package. If it is a data file of your engine, give it a name that ends in .bin.*
+- **Refused.** This file does not say what kind it is. *Take it out of the package. If it is a data file of your engine, give it a name that ends in .bin.*
+- **Refused.** A mod has no pages: the app draws its screens. *Make the screens with the components of @zwosocial/mod/ui. If you want a page, make a web game.*
+- **Refused.** This is the code you write, and not the one that runs. *Send what "zwo build" makes.*
+- **Refused.** A mod has a single file of code, and this is not the one the manifest names. *"zwo build" puts it all in one.*
+
+### `file.text` {#file-text}
+
+- **Refused.** This file is in UTF-16, and what it does cannot be looked at. *Save it as UTF-8.*
+
+### `path.case` {#path-case}
+
+- **Refused.** There is another file with the same name: …. *Rename one of them. Some systems do not tell capitals apart.*
+
+### `path.shape` {#path-shape}
+
+- **Refused.** This name does not work in a package. *Use letters without accents, numbers, ., _ and -, without spaces, up to 8 folders deep and 200 characters.*
+
+### `size.all` {#size-all}
+
+- **Refused.** It weighs …, and … is the most. *Compress pictures to WebP and sounds to M4A or MP3, and take out what you do not use.*
+
+### `size.files` {#size-files}
+
+- **Refused.** It has … files, and … fit. … alone has …. *Send the folder that your engine exports, and not the one of the project.*
+
+### `size.heavy` {#size-heavy}
+
+- **Would be better.** It weighs …. On mobile data many people give up before it opens. *Compress pictures to WebP and sounds to M4A or MP3.*
+
+### `size.one` {#size-one}
+
+- **Refused.** This file weighs …, and … is the most. *Split it or compress it.*
+
+### `size.script` {#size-script}
+
+- **Refused.** The code weighs …, and … is the most. *Take out libraries that you do not need, and put pictures and data in files of their own.*
+
+## Pictures
+
+### `picture.cover` {#picture-cover}
+
+- **Refused.** The cover is not a picture that can be read. *Put a tall picture in the package, 9 by 19.5 (for example 1080 by 2340), and write its path here: "cover.webp".*
+- **Refused.** The cover is … by …. It has to be tall, 9 by 19.5, and at least 540 wide. *Put a tall picture in the package, 9 by 19.5 (for example 1080 by 2340), and write its path here: "cover.webp".*
+
+### `picture.heavy` {#picture-heavy}
+
+- **Would be better.** It weighs …, and whoever only passes by in the gallery downloads it. *Export it as WebP: it looks the same and weighs far less.*
+
+### `picture.icon` {#picture-icon}
+
+- **Refused.** The icon is not a picture that can be read. *Put a square PNG or WebP, 256 to 1024 pixels, in the package, and write its path here: "icon.png".*
+- **Refused.** The icon is a JPEG, which has no transparency and blurs the edges. *Put a square PNG or WebP, 256 to 1024 pixels, in the package, and write its path here: "icon.png".*
+- **Refused.** The icon is … by …, and it has to be square. *Put a square PNG or WebP, 256 to 1024 pixels, in the package, and write its path here: "icon.png".*
+- **Refused.** The icon is … pixels on a side. *Put a square PNG or WebP, 256 to 1024 pixels, in the package, and write its path here: "icon.png".*
+
+### `picture.kind` {#picture-kind}
+
+- **Refused.** This file is not a PNG, JPEG or WebP picture, whatever its name says. *Open it in a picture editor and export it again.*
+- **Would be better.** This file is called a picture and is none. *If your engine makes it this way, it does no harm.*
+- **A person looks.** The name says …, and inside there is a …. *Change the end of the name to .….*
+
+### `picture.screens` {#picture-screens}
+
+- **Refused.** This file is not a picture that can be read. *Up to 6 paths of pictures of the package.*
+
+### `picture.size` {#picture-size}
+
+- **Refused.** It is … by … pixels: on a cheap phone it closes the app. *Shrink it to 4096 on a side, at most.*
+
+## What people read
+
+### `words.adult` {#words-adult}
+
+- **A person looks.** “…”, in “…”, is about something that the gallery does not take. Whoever reviews it will look at this. *The gallery has nothing above 16 years.*
+
+### `words.brand` {#words-brand}
+
+- **A person looks.** “…”, in “…”, is the name of a brand. Whoever reviews it will look at this. *If it is not yours, give it a name of your own.*
+
+### `words.hate` {#words-hate}
+
+- **A person looks.** “…”, in “…”, is about something that can hurt. Whoever reviews it will look at this. *Whoever reviews it will want to understand what it is.*
+
+### `words.letters` {#words-letters}
+
+- **A person looks.** The name mixes letters of different alphabets that look alike. *Write it in a single alphabet.*
+
+### `words.money` {#words-money}
+
+- **A person looks.** “…”, in “…”, speaks of money or betting, which do not exist in Zwo. Whoever reviews it will look at this. *If it is only play, say so in the description.*
+
+### `words.official` {#words-official}
+
+- **A person looks.** “…”, in “…”, seems to say that it comes from Zwo, or from somebody with authority. Whoever reviews it will look at this. *Take the word out, unless it really describes what it is.*
+
+### `words.secret` {#words-secret}
+
+- **A person looks.** “…”, in “…”, asks for something secret, or promises it. Whoever reviews it will look at this. *Nothing in Zwo asks for passwords, codes or cards.*
+
+## Themes
+
+### `theme.contrast` {#theme-contrast}
+
+- **A person looks.** In …, “…” can hardly be read over “…” (… to 1). *Move the two colours apart, to 4.5 to 1 or more.*
+
+### `theme.gone` {#theme-gone}
+
+- **Would be better.** “…” changes nothing in the app. *Delete it.*
+
+### `theme.shape` {#theme-shape}
+
+- **Refused.** This file has to begin with \{. *Look at the template that "zwo new" makes.*
+- **Refused.** “…” has to be the path of a picture of the package. *Put the picture in the package and write its path, like "resources/back.webp".*
+- **Refused.** “…” is not in the package. *See whether the path is right, capitals too.*
+- **Refused.** “…” is not a picture that can be read. *Use PNG, JPEG or WebP.*
+- **Refused.** A theme is a file with "format": "yo.design", "version": 1. *Export it from the theme editor of the app, or begin with "zwo new theme".*
+- **Refused.** "theme" is missing, with the colours and the shapes. *Export the theme again.*
+- **Refused.** “…” has to be \{ "light": …, "dark": … \}. *You may leave one of the two out.*
+- **Refused.** "icons" has to be an object. *Delete it, or give each icon a picture.*
+- **Refused.** A theme has no “…”.
+- **Refused.** The text “…” is missing. *Export the theme from the editor: it writes it.*
+- **Refused.** The category of the theme has to be one of these: …. *The one of the gallery is another, and is in the manifest.*
+- **Refused.** “…” has to be a number. *Write 0.*
+- **Refused.** "swatches" has to be a list of colours. *Use colours like "#5B3DF5".*
+- **Refused.** “…” has to be an object with colours. *Use colours like "#5B3DF5".*
+- **Refused.** “…” is not a colour. *Use "#5B3DF5" or "rgba(91, 61, 245, 0.5)".*
+- **Refused.** "layout" has to be an object. *Delete it to keep the shapes of the app.*
+- **Refused.** “…” has to be one of these: …. *Or delete it.*
+- **Refused.** “…” has to be between … and …. *Or delete it.*
+- **Refused.** “…” has to be true or false. *Or delete it.*
+- **Refused.** customCss: … *Delete "customCss", and write the colours in "tokens" and "chat".*
+
+## Filters
+
+### `filter.picture` {#filter-picture}
+
+- **Refused.** The pictures of the filter have … million points, and the most is 16. *Make them smaller, or use the same one in more than one step.*
+- **Refused.** "…" does not open. *Export it again, as PNG or WebP.*
+- **Refused.** "…" is … by …, and the most is … on a side. *Make it smaller. Nobody can tell on a phone.*
+- **Refused.** This colour table is … by …. *Use 512 by 512, or a strip like 1024 by 32.*
+- **Refused.** A colour table in JPEG loses colours. *Export it as PNG.*
+- **Refused.** The pictures of the filter have … million points, and the most is 16. *Make them smaller, or use the same one in more than one step.*
+
+### `filter.shader` {#filter-shader}
+
+- **Refused.** This shader weighs …, and 16 KB is the most. *Split it in two steps.*
+- **Refused.** The function that gives the colour of each pixel is missing. *Write half4 main(float2 at) \{ … \}.*
+- **Refused.** This is GLSL, and SkSL is written here. *Take #version out, and use half4, float2 and image.eval(at).*
+- **Refused.** This shader is over 16 KB. *Split it in two steps.*
+
+### `filter.shape` {#filter-shape}
+
+- **Refused.** A filter is a file with "format": "zwo.filter", "version": 1. *Begin with "zwo new filter-lut".*
+- **Refused.** A filter has between 1 and 8 steps. *Write them in "steps", in the order they run.*
+- **Refused.** "controls" is a list of up to 8. *Keep the ones that really change the picture.*
+- **Refused.** This control is not complete. *Write \{ "id": "strength", "name": \{ "pt": "Força", "en": "Strength" \}, "min": 0, "max": 1, "start": 0.8 \}, with "start" between the two.*
+- **Refused.** A step is one of these: matrix, lut, shader or picture. *Make one step for each.*
+- **Refused.** A colour matrix is 20 numbers: 4 rows of 5. *The one that changes nothing is 1,0,0,0,0, 0,1,0,0,0, 0,0,1,0,0, 0,0,0,1,0.*
+- **Refused.** This colour table is … by …. *Use 512 by 512, or a strip like 1024 by 32.*
+- **Refused.** A colour table in JPEG loses colours. *Export it as PNG.*
+- **Refused.** "linear" is true or false. *Use true only for a shader that adds light, like a glow.*
+- **Refused.** “…” has to be one of these: …. *Or delete it.*
+- **Refused.** "with" has to be an object with up to 16 values. *For example \{ "amount": "$strength" \}.*
+- **Refused.** The value of “…” does not work. *Use a number, up to 4 numbers, or "$" and the id of a control. Outside shaders there is only "amount".*
+- **Refused.** "shader" is the path of a .sksl file of the package. *For example "grain.sksl".*
+- **Refused.** “…” is not in the package. *See whether the path is right, capitals too.*
+- **Refused.** "images" has up to 4 pictures, each with its name in the shader. *For example \{ "paper": "paper.webp" \}.*
+- **Refused.** “…” does not work as the name of a picture. *Use letters, numbers and _, and a name that is not taken.*
+- **Refused.** "…" is not in the package. *It is the file that "filter" says in the manifest.*
+
+### `filter.slow` {#filter-slow}
+
+- **Refused.** The filter reads the picture … times for each point, and the most is …. *Read fewer neighbours, further apart.*
+- **Refused.** The filter works too much on each point for a phone. *Shorten the loops, and keep in a picture what does not change.*
+- **A person looks.** It is heavy for a simple phone, which will show it with less detail, or switch it off. *Read fewer neighbours, or keep in a picture what does not change.*
+
+### `filter.unknown` {#filter-unknown}
+
+- **Would be better.** Nobody reads the field “…”. *You can delete it.*
+
+### `filter.unused` {#filter-unused}
+
+- **Would be better.** The control "…" changes nothing. *Use it in a step, like "with": \{ "amount": "$…" \}.*
+
+{/* made ends */}
+
+## It passed here, and was refused by a person
+
+The check sees files. It does not see whether the game is fun, whether the name lies, or whether a picture is somebody else's. For that there are [the rules](rules.mdx), and the words that whoever looked at it wrote to you.

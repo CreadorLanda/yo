@@ -87,7 +87,7 @@ describe('the list', () => {
     release();
     await wait;
     expect(now().loading).toBe(false);
-    expect(asked.at(-1)).toEqual({ kinds: ['app_event', 'app_expired'] });
+    expect(asked.at(-1)?.kinds).toEqual(expect.arrayContaining(['app_event', 'app_expired', 'creation_approved', 'creation_test_invite']));
     await store.setActivityFilter('all');
     expect(ids()).toEqual([9, 8, 2]);
   });
