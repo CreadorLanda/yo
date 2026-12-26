@@ -14,11 +14,10 @@ import { isYear, WAITS } from '@/data/creations/age';
 import { sayYear, useDeclaredAge } from '@/data/creations/age-store';
 import { answered, nextQuestion, useQuestion, type Consent } from '@/data/creations/asking';
 import { shownTo } from '@/data/creations/grants';
-import { installed, type Shown } from '@/data/creations/installed';
+import { installed, type Installed, type Shown } from '@/data/creations/installed';
 import { said, type Creation } from '@/data/creations/model';
-import { PERMISSIONS, sorted, type Permission } from '@/data/creations/permissions';
+import { newlyAsked, PERMISSIONS, sorted, type Permission } from '@/data/creations/permissions';
 import { hourOf } from '@/data/creations/say';
-import { moreOf } from '@/data/creations/updates';
 import { useProfile } from '@/data/profile-store';
 import { withAlpha } from '@/data/theme-model';
 import { getLocale, t } from '@/i18n';
@@ -47,7 +46,7 @@ export function AskingHost() {
     case 'first':
       return <FirstTime key={key} creation={question.creation} test={question.test} sheet={sheet} />;
     case 'more':
-      return <WantsMore key={key} id={question.id} sheet={sheet} />;
+      return <WantsMore key={key} it={question.it} sheet={sheet} />;
     case 'permission':
       return <OneThing key={key} {...question} sheet={sheet} />;
     case 'age':
@@ -174,13 +173,11 @@ function Risky({ all, hosts, on, onChange, title }: { all: readonly Permission[]
 }
 
 /** A new version that wants more than was allowed. Until it is answered the old one goes on. */
-function WantsMore({ id, sheet }: { id: string; sheet: Sheet }) {
+function WantsMore({ it, sheet }: { /** As it was when it was asked: a yes is for what is shown here. */ it: Installed; sheet: Sheet }) {
   const c = useTable();
-  // Kept as it was: once it is answered, the new version is the one that is installed.
-  const [it] = useState(() => installed(id));
   const [risks, setRisks] = useState<readonly Permission[]>([]);
-  const more = it ? moreOf(it) : null;
-  if (!it?.next || !more) return null;
+  const [more] = useState(() => (it.next ? newlyAsked(it, it.next) : null));
+  if (!it.next || !more) return null;
   // A new host is the network asked for again.
   const asks = [...new Set<Permission>([...more.permissions, ...(more.hosts.length ? (['network'] as const) : [])])];
   const plain = asks.filter((p) => !PERMISSIONS[p].risky);

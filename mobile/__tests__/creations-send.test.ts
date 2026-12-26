@@ -10,6 +10,8 @@ class ApiError extends Error {
   }
 }
 mock.module('react-native', () => ({ Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios ?? o.default } }));
+let me = 'ana';
+mock.module('@/data/auth-store', () => ({ getCurrentUser: () => ({ id: me }) }));
 mock.module('@/data/api/client', () => ({ ApiError, api: {}, getBaseUrl: () => 'https://zwo.example' }));
 
 const { readDesign } = await import('@/data/creations/design');
@@ -79,6 +81,21 @@ describe('sending a package', () => {
     const s = server({ fail: () => new TypeError('Network request failed') });
     expect(await sendPackage(files, {}, { api: s.api, wait })).toEqual({ ok: false, why: 'away' });
     expect(s.puts()).toBe(4);
+  });
+
+  test('stops when whoever sent it signs out, and nothing goes as somebody else', async () => {
+    const s = server();
+    let puts = 0;
+    const put = (s.api as { putBlock: (...args: unknown[]) => Promise<unknown> }).putBlock;
+    (s.api as { putBlock: unknown }).putBlock = (...args: unknown[]) => {
+      if (++puts === 2) me = 'bento';
+      return put(...args);
+    };
+    let completed = false;
+    (s.api as { completeUpload: unknown }).completeUpload = async () => ((completed = true), { version });
+    expect(await sendPackage(files, {}, { api: s.api, wait })).toEqual({ ok: false, why: 'away' });
+    me = 'ana';
+    expect([puts, completed]).toEqual([2, false]);
   });
 
   test('sends what turned out to be missing, once', async () => {

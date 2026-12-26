@@ -8,9 +8,9 @@ import { bringCreation, haveCreation, sayCannot } from '@/data/creations/flow';
 import { examine, versionOf } from '@/data/creations/install';
 import { installed } from '@/data/creations/installed';
 import { isHouse, readCreation, type Creation } from '@/data/creations/model';
-import { newlyAsked } from '@/data/creations/permissions';
 import { readTest } from '@/data/creations/testing-model';
-import { acceptMore, lookForUpdate } from '@/data/creations/updates';
+import { holdAccount } from '@/data/creations/sitting';
+import { acceptMore, lookForUpdate, waitsFor } from '@/data/creations/updates';
 import { appAlert } from '@/data/dialog-store';
 import { showToast } from '@/data/toast-store';
 import { gameOf } from '@/data/web-games/creators';
@@ -63,25 +63,27 @@ export async function gameOfTable(web: WebOfTable): Promise<WebGame | null> {
     if (!here()) showToast(t('webgames.old_build'), 'error');
     return here();
   }
+  const held = holdAccount();
   const it = installed(id) ?? (channel === 'public' ? await haveCreation(id, name) : null);
   if (it?.build === build) return gameOf(it);
   if (!it && channel === 'public') return null;
   // From a computer there is only what is open on this very phone.
   const c = channel === 'dev' ? null : readCreation(await getCreation(id, build).catch(() => null), getBaseUrl());
+  if (held.aborted) return null;
   if (!c && channel !== 'public') {
     await sayTestOnly(web);
     return null;
   }
   if (c && !it) return bring(c);
   const seen = c && (await examine(c, [channel]));
+  if (held.aborted) return null;
   if (!it || !c || !seen?.ok) {
     sayCannot(name, seen && !seen.ok ? seen.why : 'away', seen && !seen.ok ? seen.reason : undefined);
     return null;
   }
   const version = versionOf(c, seen);
-  const more = newlyAsked(it, version);
-  if (more.permissions.length || more.hosts.length) {
-    // It wants more than it was allowed. The person sees what is new before anything of it opens.
+  if (waitsFor(it, version)) {
+    // It wants more than it was allowed, or is for older people. The person sees what is new before anything of it opens.
     if (channel === 'beta') return bring(c);
     await lookForUpdate(id);
     if (!(await acceptMore(id))) return null;

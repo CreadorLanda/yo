@@ -16,6 +16,7 @@ import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { useChats } from '@/data/chat-store';
+import { sayTooYoung } from '@/data/creations/flow';
 import { setChatGrant, setGrant, setShown, shownTo } from '@/data/creations/grants';
 import { uninstall } from '@/data/creations/install';
 import { useChatGrants, useInstalled, type Installed } from '@/data/creations/installed';
@@ -86,7 +87,7 @@ function Body({ it, onGone }: { it: Installed; onGone: () => void }) {
       {more ? (
         <View style={[styles.more, { backgroundColor: c.tile }]}>
           <Text style={[Typography.callout, styles.grow, { color: c.text }]}>{t('creations.more_waits', { release: it.next!.release })}</Text>
-          <TableButton small tone="main" label={t('creations.more_see')} onPress={() => void acceptMore(it.id)} />
+          <TableButton small tone="main" label={t('creations.more_see')} onPress={() => void acceptMore(it.id).then((done) => done || sayTooYoung(it.id, it.name))} />
         </View>
       ) : null}
 

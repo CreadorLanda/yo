@@ -36,7 +36,9 @@ export function changeOf(it: Asking, now: Asking): Change {
  */
 const older = (it: Pick<Version, 'age'>, next: Pick<Version, 'age'>): boolean => next.age > it.age && ageDoor(next.age, declaredAge(), Date.now()) !== 'open';
 
-const waits = (it: Installed): boolean => !!it.next && it.next.build !== it.build && (changeOf(it, it.next) === 'asks' || older(it, it.next));
+/** Whether this other version of something waits for the person: it wants more, or it is for older people. */
+export const waitsFor = (it: Installed, next: Version): boolean => changeOf(it, next) === 'asks' || (next.build !== it.build && older(it, next));
+const waits = (it: Installed): boolean => !!it.next && waitsFor(it, it.next);
 
 /** What the person is to be told of, for a version that waits for them. */
 export const moreOf = (it: Installed): { permissions: Permission[]; hosts: string[]; age?: Age } | null =>
@@ -87,7 +89,7 @@ function take(id: string, allowed: readonly Permission[]): Installed | undefined
 /** Puts the new one in its place, if it is here, wants nothing more, and nobody is using the old one. */
 function settle(id: string): void {
   const it = installed(id);
-  if (it?.next?.ready && free(id) && it.next.build !== it.build && !waits(it)) take(id, []);
+  if (it?.next?.ready && free(id) && changeOf(it, it.next) === 'quiet' && !waits(it)) take(id, []);
 }
 
 /**

@@ -49,6 +49,12 @@ export function sayCannot(name: string, why: Cannot, reason?: string): void {
   appAlert(t(`creations.cannot_${why}_title`, { name }), [t(`creations.cannot_${why}`, { name }), offWords(reason)].filter(Boolean).join('\n\n'));
 }
 
+/** After a new version did not take its place: when it is for older people than they said, that is why. */
+export function sayTooYoung(id: string, name: string): void {
+  const next = installed(id)?.next;
+  if (next && declaredAge() && ageDoor(next.age, declaredAge(), Date.now()) === 'closed') sayCannot(name, 'age');
+}
+
 /** Whether something for this age may be opened. Somebody who never said theirs is asked now. */
 export async function oldEnough(age: Age): Promise<boolean> {
   const door = () => ageDoor(age, declaredAge(), Date.now());
