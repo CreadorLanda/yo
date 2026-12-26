@@ -1,3 +1,4 @@
+import { boxOf } from '../shell.ts';
 import type { Chosen, Made, Option, Piece, V3 } from '../piece.ts';
 import { Clay, KIT, Shape, TAU, abs, ball, clamp, cos, hypot, lerp, luck, mix, pow, sin, smooth, sqrt, tone, type Lab, type Paint } from '../clay.ts';
 
@@ -13,9 +14,14 @@ type Rest = Omit<Piece, 'id' | 'group' | 'name' | 'make' | 'size' | 'words'> & {
  */
 export function piece(group: Piece['group'], id: string, name: Words, words: string, size: V3, rest: Rest, form: (c: Clay, w: Chosen) => void): Piece {
   const { seed = [...id].reduce((n, l) => (n * 31 + l.charCodeAt(0)) | 0, 7), stands = true, ...more } = rest;
+  let box: [V3, V3] | undefined;
   return {
     id,
     group,
+    // Out of what is seen of it, the first time that somebody asks.
+    get box() {
+      return (box ??= boxOf(this.make({}, 0), size));
+    },
     name: { pt: name[0], en: name[1] },
     words,
     size,

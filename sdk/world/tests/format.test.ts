@@ -235,8 +235,12 @@ test('5: with a sea, who gets wet in a game of who falls is out, if the rules sa
 
 test('rules that make no game are said, in words', () => {
   const rule = (rules: unknown, things?: unknown[]) => played(rules, things).findings.map((f) => f.rule);
-  expect(rule({ wins: { who: 'most', of: 'moeda' } })).toEqual(['rules.gives']);
-  expect(played({ wins: { who: 'most', of: 'moeda' } }).findings[0].fix.pt).toBe('Querias dizer "moedas"?');
+  // Only whoever has the code can know that nothing gives it: a script may.
+  const coded = (code?: string) => readWorld({ format: 'zwo.world', version: 1, rules: { wins: { who: 'most', of: 'moeda' } }, things: [{ piece: 'coin', at: [0, 0, 0] }] }, PIECES, { code }).findings;
+  expect(coded()).toEqual([]);
+  expect(coded("who.add('moeda', 2)")).toEqual([]);
+  expect(coded('const x = 1;').map((f) => f.rule)).toEqual(['rules.gives']);
+  expect(coded('')[0].fix.pt).toBe('Querias dizer "moedas"?');
   expect(rule({ wins: { who: 'first' } }, [])).toEqual(['rules.finish']);
   expect(rule({ wins: { who: 'longest' }, round: { lasts: 0 } })).toEqual(['rules.endless']);
   expect(rule({ wins: { who: 'best' } })).toEqual(['field.choice']);

@@ -4,7 +4,7 @@ import { roomOf } from '../../../games/src/room.ts';
 
 /**
  * A table where phones play, with no server and no time of its own. It does what the app does (sections 6.2 to 6.4 of
- * docs/tech/creators.md): packets twenty times a second, the last one written wins, whoever sits first decides, and a phone
+ * the contract of rooms): packets twenty times a second, the last one written wins, whoever sits first decides, and a phone
  * that falls gets what it missed. On the other side is the very room of `@zwosocial/games`.
  */
 export type Network = {

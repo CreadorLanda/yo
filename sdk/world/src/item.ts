@@ -5,6 +5,7 @@ import type { Game } from './game.ts';
 import { GHOST, LOOSE, MOVING, STILL, spin, turned, type Going, type Pose } from './physics/index.ts';
 import type { Made, Piece, Solid, V3 } from './piece.ts';
 import type { Placed } from './seen.ts';
+import { boxOf, shellOf, within, type Shell } from './shell.ts';
 import type { Feel } from './walk.ts';
 
 /** What was changed in a thing after the file, as it is kept in the room: few letters, because there may be many. */
@@ -234,9 +235,14 @@ export class Item implements Thing {
     for (const s of solid) many += physics.part(this.body, kind, s, this.size, how) ? 1 : 0;
     // What is only gone through is felt in all of its room, and what is taken a little around it.
     const [wide, high, deep] = this.model.size;
+    // Some hang down from the place that they are held by.
+    const { box: [lo, hi] } = this.model.box ? { box: this.model.box } : { box: boxOf(this.made, this.model.size) };
+    const mid: V3 = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2];
     const box = (x: number, z: number, more = 0): Solid => ({ kind: 'box', half: [wide * x, (high + more) / 2, z], at: [0, (high + more) / 2, 0] });
-    if (w.take) physics.part(this.body, GHOST, { kind: 'ball', r: Math.max(0.55, Math.max(wide, high) * 0.55), at: [0, high / 2, 0] }, this.size);
-    else if (ghost && !many) physics.part(this.body, GHOST, box(0.5, deep / 2), this.size);
+    if (w.take) physics.part(this.body, GHOST, { kind: 'ball', r: Math.max(0.55, Math.max(wide, high) * 0.55), at: mid }, this.size);
+    // Wind blows in the room that it says, and not only where its mist is seen.
+    else if (ghost && !many && w.push) physics.part(this.body, GHOST, box(0.5, deep / 2), this.size);
+    else if (ghost && !many) physics.part(this.body, GHOST, { kind: 'box', half: [(hi[0] - lo[0]) / 2, (hi[1] - lo[1]) / 2, (hi[2] - lo[2]) / 2], at: mid }, this.size);
     if (w.check || w.finish) physics.part(this.body, GHOST, box(0.46, Math.max(0.35, deep / 2), 0.3), this.size);
     if (w.send) physics.part(this.body, GHOST, box(0.3, 0.12), this.size);
     if (w.swims) physics.part(this.body, GHOST, box(0.5, deep / 2), this.size);
@@ -364,6 +370,28 @@ export class Item implements Thing {
   /** The top of it, where words go. */
   get top(): V3 {
     return [this.is.x, this.is.y + this.model.size[1] * this.size[1], this.is.z];
+  }
+  private shell_: Shell | null = null;
+  /** What is seen of it, as large as it is here. */
+  get shell(): Shell {
+    return (this.shell_ ??= shellOf(this.made, this.model.size, this.size));
+  }
+  /** One can go through all of it: nothing in it stops anybody. */
+  get through() {
+    return this.kind === 'ghost' || !this.made.solid.length;
+  }
+  /** One shape with no hollows, and nothing in it that is felt from outside: there is no way in. */
+  get full() {
+    const w = this.what;
+    return !this.through && this.made.solid.length === 1 && this.made.solid[0].kind !== 'mesh' && !(w.check || w.finish || w.send || w.swims || w.push);
+  }
+  /** Whether any of an upright line, `more` metres thick, is in what is seen of it. */
+  holds(x: number, y: number, z: number, high: number, more: number): boolean {
+    const { is } = this;
+    const back = { x: -is.q.x, y: -is.q.y, z: -is.q.z, w: is.q.w };
+    const a = spin(back, { x: x - is.x, y: y - is.y, z: z - is.z });
+    const up = spin(back, { x: 0, y: high, z: 0 });
+    return within(this.shell, [a.x, a.y, a.z], [a.x + up.x, a.y + up.y, a.z + up.z], more);
   }
   /** How far a place is from it, along the ground and up: its room counts, and not only its middle. */
   from(p: { x: number; y: number; z: number }): number {

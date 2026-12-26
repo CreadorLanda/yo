@@ -9,7 +9,7 @@ import type { Somebody } from './somebody.ts';
  * begins, and all of it is in the room, so that whoever comes in the middle is in the middle, and if that phone leaves
  * another one goes on from there.
  *
- * With the rules of a game (docs/tech/worlds.md, 4.1) the round does the rest of it too: it puts everybody at the starts, holds
+ * With the rules of a game (`Rules` in format.ts) the round does the rest of it too: it puts everybody at the starts, holds
  * them while it counts, takes lives, knows who won, says so and calls the podium. Without them it only counts, and a script does
  * what is left.
  */
@@ -209,6 +209,11 @@ export class WorldRounds implements Rounds {
     } else if (!places && !all.length) {
       // Nobody arrived. Whoever is still in it won.
       all = [...this.game.everybody].filter((p) => !p.isBot && !p.isOut && this.outs).map((p) => p.id);
+    }
+    // Rules that count what nobody ever had are of no use, and only now is it known.
+    if (rules && !places && (rules.wins.who === 'most' || rules.wins.who === 'fewest') && !this.warned && !this.game.given.has(rules.wins.of!) && this.game.people.every((p) => !countOf(p.get(rules.wins.of!)))) {
+      this.warned = true;
+      this.game.wrong({ pt: `A ronda conta "${rules.wins.of}", e ninguém teve nenhuma. Ponha-a em "take.gives" de alguma coisa, ou dê-a num script: who.add('${rules.wins.of}').`, en: `The round counts "${rules.wins.of}", and nobody had any. Put it in "take.gives" of something, or give it in a script: who.add('${rules.wins.of}').` });
     }
     this.go({ s: 'over', n: this.now.n, at: this.game.time, end: 0, p: all, t: this.now.t, k: this.now.k, ...more });
     const who = this.who(all);
@@ -412,7 +417,8 @@ export class WorldRounds implements Rounds {
   }
   /** What one is there to do, in a few words. */
   private goal(): Both | null {
-    const { who, of } = this.rules!.wins;
+    const { who } = this.rules!.wins;
+    const of = this.rules!.wins.of === undefined ? '' : this.game.called(this.rules!.wins.of);
     const team = !!this.rules!.teams;
     switch (who) {
       case 'first':
@@ -460,9 +466,10 @@ export class WorldRounds implements Rounds {
       const mine = this.list.find((a) => a.id === this.game.me.id);
       return who === 'first' && mine ? clockOf(mine.at - this.startedAt) : '';
     }
-    return who === 'longest' ? `${all.join(' : ')} s` : all.length > 1 ? all.join(' : ') : `${all[0]} ${of}`;
+    return who === 'longest' ? `${all.join(' : ')} s` : all.length > 1 ? all.join(' : ') : this.game.many(all[0], of!);
   }
   private startedAt = 0;
+  private warned = false;
 
   /** The parts of the screen that go with the rules: who has how much, and how many lives. */
   private corner() {
