@@ -196,6 +196,9 @@ export class Somebody implements Person {
   get look(): PersonLook {
     return this.look_;
   }
+  portrait(): Promise<string> {
+    return this.game.face.portrait(writeLook(this.look_));
+  }
   set look(look: PersonLook) {
     const text = writeLook(look);
     if (this.game.does(this, 'look', text)) this.keep({ l: text });

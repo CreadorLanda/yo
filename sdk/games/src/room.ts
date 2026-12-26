@@ -8,7 +8,7 @@ import { track, type Track } from './smooth';
 import { turnsOf } from './turns';
 import type { EndReason, Get, Myself, Player, Room, RoomEvents, Smooth } from './types';
 
-export type Someone = { id: string; name: string; avatar?: string; seat: number | null };
+export type Someone = { id: string; name: string; avatar?: string; look?: string; seat: number | null };
 type Values = Record<string, unknown>;
 export type Here = {
   me: string;
@@ -130,7 +130,7 @@ export function roomOf(here: Here, post: (ops: Op[]) => void, go: () => void) {
     queueMicrotask(() => {
       if (kind === 'set') fire('state', key, all.get(key), me);
       else fire('player', me, key, all.get(key));
-      turns?.look();
+      turns?.peek();
     });
   };
 
@@ -142,11 +142,11 @@ export function roomOf(here: Here, post: (ops: Op[]) => void, go: () => void) {
     host = next;
     if (next) fire('host', next);
   };
-  const arrive = ({ id, name, avatar: avatarUrl, seat }: Someone) => {
+  const arrive = ({ id, name, avatar: avatarUrl, look, seat }: Someone) => {
     const was = people.get(id);
     const it = was ?? person(id);
     const { seat: from, away } = it;
-    Object.assign(it, { name, avatarUrl, seat, away: false });
+    Object.assign(it, { name, avatarUrl, look, seat, away: false });
     sort();
     if (!was) fire('join', it);
     else if (from !== seat) fire('seat', it);
@@ -214,7 +214,7 @@ export function roomOf(here: Here, post: (ops: Op[]) => void, go: () => void) {
     out: depart,
     seat(id: string, seat: number | null) {
       const it = people.get(id);
-      if (it) arrive({ id, name: it.name, avatar: it.avatarUrl, seat });
+      if (it) arrive({ ...it, id, avatar: it.avatarUrl, seat });
     },
     host: lead,
     msg(id: string, data: unknown) {
@@ -289,7 +289,7 @@ export function roomOf(here: Here, post: (ops: Op[]) => void, go: () => void) {
         const act = does[kind as string] as ((...all: unknown[]) => void) | undefined;
         if (act && !over) act(...given);
       }
-      if (!over) turns?.look();
+      if (!over) turns?.peek();
     },
   };
 }

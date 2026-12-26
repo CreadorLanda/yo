@@ -3,6 +3,7 @@ import { zwo } from '@zwosocial/games';
 import type { ModelHow, OpenHow, World } from './api.ts';
 import { readWorld } from './format.ts';
 import type { Game } from './game.ts';
+import { lookFor, readLook, writeLook } from './look.ts';
 import type { Piece } from './piece.ts';
 import { ready } from './ready.ts';
 
@@ -20,20 +21,29 @@ import { ready } from './ready.ts';
 export async function open(file: unknown, how: OpenHow = {}): Promise<World> {
   await zwo.ready();
   zwo.progress(0.1);
-  const [{ Phone }, me] = await Promise.all([import('./phone.ts'), zwo.player()]);
+  const [{ Phone }, me] = await Promise.all([import('./phone.ts'), zwo.player({ look: true })]);
   const phone = new Phone(zwo, how.canvas, !!how.bare);
   const from = performance.now();
   const game = await ready(file, how, {
     clock: () => (performance.now() - from) / 1000,
-    me: { id: me.id, name: me.name, look: (me as { look?: string }).look },
+    me: { id: me.id, name: me.name, look: me.look },
     pt: zwo.pt,
     face: phone,
     modelOf,
   });
   zwo.progress(0.8);
+  // The person made themselves anew while the world was open. What a game dressed them in stays on them.
+  let mine = me.look;
+  const stop = zwo.on('look', async () => {
+    const { look } = await zwo.player({ look: true });
+    if (!look || look === mine) return;
+    if (writeLook(game.me.look) === writeLook(readLook(mine, lookFor(me.id)))) game.me.look = readLook(look);
+    mine = look;
+  });
   const close = game.close.bind(game);
   game.close = () => {
     close();
+    stop();
     phone.close();
   };
   if (how.together && zwo.can('rooms')) {
@@ -44,10 +54,13 @@ export async function open(file: unknown, how: OpenHow = {}): Promise<World> {
     if (zwo.start?.room) await room;
     else await Promise.race([room, new Promise((done) => setTimeout(done, 400))]);
   }
+  // The first picture is the long one, and until it is there the world is still opening.
+  phone.seen = () => {
+    zwo.progress(1);
+    zwo.painted(phone.gl.getContext());
+  };
   phone.begin(game);
   follow(file, game);
-  zwo.progress(1);
-  requestAnimationFrame(() => requestAnimationFrame(() => zwo.painted(phone.gl.getContext())));
   return game;
 }
 
@@ -65,7 +78,7 @@ async function modelOf(file: string, how?: ModelHow): Promise<Piece> {
 }
 
 export { closest, COLORS, GROUNDS, MOST, readWorld, SKIES, writeWorld } from './format.ts';
-export { anyLook, lookFor, readLook, writeLook } from './look.ts';
+export { anyLook, isLook, lookFor, readLook, writeLook } from './look.ts';
 export { PIECES } from './pieces/index.ts';
 /** What the pieces of the kit are made with, for a game that makes one of its own: `clay.piece('things', 'my.sino', …)`. */
 export * as clay from './pieces/tools.ts';

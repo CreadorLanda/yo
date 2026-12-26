@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"net/url"
 	"regexp"
 	"slices"
@@ -167,6 +168,8 @@ func TestHowMuchACreatorSays(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A test that ends in the middle would otherwise hold the pool open for ever.
+	defer tx.Rollback(context.Background()) //nolint:errcheck
 	if _, err := tx.Exec(t.Context(), `LOCK TABLE creator_answers IN SHARE MODE`); err != nil {
 		t.Fatal(err)
 	}

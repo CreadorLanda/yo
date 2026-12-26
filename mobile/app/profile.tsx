@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { MyCharacter } from '@/components/character/my-character';
 import { LensPicker } from '@/components/lens/lens-picker';
 import { LensStill } from '@/components/lens/lens-still';
 import { Avatar } from '@/components/ui/avatar';
@@ -176,6 +177,8 @@ export default function ProfileScreen() {
             {profile.bio ? (
               <Text style={[styles.bio, { color: colors.text }]}>{profile.bio}</Text>
             ) : null}
+
+            <MyCharacter where="profile" />
 
             <View style={[styles.stats, { borderColor: colors.divider }]}>
               <Stat value={0} label={t('profile.stat_chats')} />

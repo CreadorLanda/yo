@@ -1,0 +1,154 @@
+import { beforeEach, expect, mock, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { isLook, lookFor, readLook, writeLook } from '../data/character/look';
+import { readCard } from '../data/web-games/who';
+
+const disk = new Map<string, string>();
+mock.module('../data/web-games/keep', () => ({ readKept: (n: string) => disk.get(n) ?? null, keep: (n: string, t: string) => void disk.set(n, t), wipeKept: () => disk.clear() }));
+let who: string | null = 'ana';
+mock.module('../data/auth-store', () => ({ getCurrentUser: () => (who ? { id: who } : null) }));
+/** The account, and whether there is a network to it. */
+let account: string | undefined;
+let online = true;
+let slow: Promise<void> | null = null;
+const sent: string[] = [];
+mock.module('../data/api/users', () => ({
+  me: async () => { if (!online) throw new Error('offline'); return { id: 'ana', look: account }; },
+  patchMe: async ({ look }: { look: string }) => { await slow; if (!online) throw new Error('offline'); sent.push(look); account = look; },
+}));
+
+// Each store that a test opens listens to it: whoever closed the app does not.
+let hears: (() => void)[] = [];
+mock.module('../data/connection', () => ({ connection: { get online() { return online; }, subscribe: (l: () => void) => void hears.push(l) } }));
+const network = (yes: boolean) => { online = yes; hears.forEach((l) => l()); };
+
+type Store = typeof import('../data/character/store');
+let store: Store;
+let times = 0;
+const opensAgain = async () => void (store = (await import(`../data/character/store?${++times}`)) as Store);
+const settled = () => new Promise((r) => setTimeout(r, 5));
+const A = '1.s2h7k1f3t8b0o4w5n10.D9553F.F1E7D2';
+const B = '1.s1h3k0f1t2b2o1w0n7.0587AC.F6D56B';
+const FACE = 'data:image/webp;base64,AAAA';
+
+beforeEach(async () => {
+  disk.clear();
+  [who, account, online, slow] = ['ana', undefined, true, null];
+  sent.length = 0;
+  hears = [];
+  await opensAgain();
+});
+
+test('the look that the app reads is the one of the kit, letter by letter', () => {
+  const kit = readFileSync(path.join(import.meta.dir, '../../sdk/world/src/look.ts'), 'utf8').replace(/^import type.*\n/, '');
+  const app = readFileSync(path.join(import.meta.dir, '../data/character/look.ts'), 'utf8').replace(/^\/\/.*\ntype Both.*\n/, '');
+  expect(app).toBe(kit);
+});
+
+test('a look is a version, choices and two colours, and nothing else gets by', () => {
+  expect(isLook(A)).toBe(true);
+  expect(writeLook(readLook(A))).toBe(A);
+  for (const v of ['', '2' + A.slice(1), A + '\n', A.toLowerCase(), A + '.x', '1.<b>.D9553F.F1E7D2', `1.${'s222'.repeat(17)}.D9553F.F1E7D2`, null, 7, {}]) expect(isLook(v)).toBe(false);
+  for (const id of ['ana', 'beto', 'x'.repeat(80), '']) expect(isLook(writeLook(lookFor(id)))).toBe(true);
+});
+
+test('who made none is the one that comes out of their id, always the same', async () => {
+  const first = store.myLook();
+  expect(isLook(first)).toBe(true);
+  await opensAgain();
+  expect(store.myLook()).toBe(first);
+  who = 'beto';
+  expect(store.myLook()).not.toBe(first);
+  expect(store.hasMet()).toBe(false);
+});
+
+test('what is made goes to the account, and is there with no network', async () => {
+  store.setMyLook(A, FACE);
+  await settled();
+  expect(sent).toEqual([A]);
+  expect(store.myFace()).toBe(FACE);
+  online = false;
+  await opensAgain();
+  expect([store.myLook(), store.myFace(), store.hasMet()]).toEqual([A, FACE, true]);
+});
+
+test('made without a network it goes by itself when there is one again', async () => {
+  network(false);
+  store.setMyLook(A);
+  await settled();
+  expect(sent).toEqual([]);
+  network(true);
+  await settled();
+  network(true);
+  await settled();
+  expect(sent).toEqual([A]);
+});
+
+test('made without a network it waits, and nothing older takes its place', async () => {
+  account = B;
+  online = false;
+  store.setMyLook(A);
+  await settled();
+  await opensAgain();
+  expect(store.myLook()).toBe(A);
+  online = true;
+  await store.freshenLook();
+  expect([account, store.myLook()]).toEqual([A, A]);
+  await store.freshenLook();
+  expect(sent).toEqual([A]);
+});
+
+test('changed while it was on its way, the last one is the one that stays', async () => {
+  let go!: () => void;
+  slow = new Promise((r) => (go = r));
+  store.setMyLook(A);
+  store.setMyLook(B);
+  go();
+  await settled();
+  expect(account).toBe(B);
+  expect(store.myLook()).toBe(B);
+});
+
+test('another phone made one: it comes here, and the picture of the old one goes', async () => {
+  store.setMyLook(A, FACE);
+  await settled();
+  account = B;
+  await opensAgain();
+  await store.freshenLook();
+  expect([store.myLook(), store.myFace()]).toEqual([B, undefined]);
+  // What is none is not taken from anybody.
+  account = 'nonsense';
+  await opensAgain();
+  await store.freshenLook();
+  expect(isLook(store.myLook())).toBe(true);
+});
+
+test('signing out, or in as somebody else, leaves nothing', async () => {
+  store.setMyLook(A, FACE);
+  await settled();
+  who = 'beto';
+  expect(store.myLook()).not.toBe(A);
+  expect(store.myFace()).toBeUndefined();
+  disk.clear();
+  store.resetCharacter();
+  who = 'ana';
+  expect(store.myLook()).not.toBe(A);
+});
+
+test('only a small picture of this very look is kept', () => {
+  store.setMyLook(A, 'https://x/y.webp');
+  expect(store.myFace()).toBeUndefined();
+  store.setMyFace(B, FACE);
+  expect(store.myFace()).toBeUndefined();
+  store.setMyFace(A, `data:image/webp;base64,${'A'.repeat(50_000)}`);
+  expect(store.myFace()).toBeUndefined();
+  store.setMyFace(A, FACE);
+  expect(store.myFace()).toBe(FACE);
+});
+
+test('what another phone says of its person: a look, or nothing', () => {
+  expect(readCard(JSON.stringify({ name: 'Ana', picture: true, look: A }))).toEqual({ name: 'Ana', picture: true, look: A });
+  for (const look of ['<img>', 'x'.repeat(5000), { s: 1 }, null]) expect(readCard(JSON.stringify({ name: 'Ana', look }))).toEqual({ name: 'Ana', picture: false });
+});

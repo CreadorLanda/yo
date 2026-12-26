@@ -1,3 +1,4 @@
+import type { BufferGeometry } from 'three';
 import { expect, setDefaultTimeout, test } from 'bun:test';
 import type { BufferAttribute } from 'three';
 import { readWorld } from '../src/format';
@@ -5,6 +6,7 @@ import { BOTTOMS, FACES, HAIRS, lookFor, readLook, SHOES, TOPS, WEARS, writeLook
 import type { Chosen, Made, Option, Piece, Solid } from '../src/piece';
 import { PIECES } from '../src/pieces/index';
 import { makeBody } from '../src/seen/body';
+import { bodiesOf, ROOM } from '../src/seen/people';
 import { fewer } from '../src/seen/fewer';
 
 // Every piece is made here with every option that it has, and a busy machine takes its time.
@@ -160,18 +162,38 @@ test('a look is written in a few letters and comes back the same', () => {
   }
 });
 
-test('every body fits in the room that it is given, whatever it wears', () => {
+const sizeOf = (g: BufferGeometry) => [g.getAttribute('position').count, g.getIndex()!.count];
+
+test('every body fits in the room that it is given, whatever it wears, and all at once', () => {
   const lists = { hair: HAIRS, top: TOPS, bottom: BOTTOMS, shoes: SHOES, wear: WEARS, face: FACES };
   const plainLook = readLook('');
-  for (const [part, list] of Object.entries(lists))
-    list.forEach((_, i) => {
-      const look = { ...plainLook, [part]: i };
-      for (const detail of [1, 0] as const) {
-        const g = makeBody(look, detail);
-        const what = `${part} ${i} ${detail}`;
-        expect(g.getAttribute('position').array.every(Number.isFinite), what).toBe(true);
-        expect(g.getAttribute('position').count, what).toBeLessThanOrEqual(detail ? 7200 : 2400);
-        expect(g.getIndex()!.count, what).toBeLessThanOrEqual(detail ? 40500 : 13500);
-      }
+  for (const detail of [1, 0] as const) {
+    const most = detail ? [ROOM.points, ROOM.corners] : [ROOM.farPoints, ROOM.farCorners];
+    const of = (more: object, what: string) => {
+      const g = makeBody({ ...plainLook, ...more }, detail);
+      expect(g.getAttribute('position').array.every(Number.isFinite), what).toBe(true);
+      return sizeOf(g);
+    };
+    for (const [part, list] of Object.entries(lists)) list.forEach((_, i) => of({ [part]: i }, `${part} ${i} ${detail}`));
+    // What is on the head does not change what is under it, so the largest of each, together, is the largest of all.
+    const none = of({}, 'nobody');
+    const largest = (all: object[]) => all.map((l) => of(l, JSON.stringify(l))).reduce((a, b) => [Math.max(a[0], b[0]), Math.max(a[1], b[1])]);
+    const head = largest(HAIRS.flatMap((_, hair) => WEARS.map((_, wear) => ({ hair, wear }))));
+    const rest = largest(TOPS.flatMap((_, top) => BOTTOMS.map((_, bottom) => ({ top, bottom, shoes: 4 }))));
+    const shoes = largest(SHOES.map((_, i) => ({ shoes: i })));
+    const boots = of({ shoes: 4 }, 'boots');
+    for (const k of [0, 1]) expect(head[k] + rest[k] + Math.max(0, shoes[k] - boots[k]) - none[k], `${detail} ${k}`).toBeLessThanOrEqual(most[k]);
+  }
+}, 120_000);
+
+test('the four sizes of whoever wears the most fit too, and nothing that somebody else sends is too much', () => {
+  for (const text of ['1.s1h11k0f0t9b8o4w3n1.0587AC.F6D56B', '1.s1h9k0f0t13b8o4w4n1.0587AC.F6D56B', '1.s1h7k0f0t8b9o6w5n1.0587AC.F6D56B', '1.s1h11k0f0t13b8o6w12n1.0587AC.F6D56B']) {
+    const all = bodiesOf(readLook(text)).map(sizeOf);
+    const room = [[ROOM.points, ROOM.corners], [ROOM.farPoints, ROOM.farCorners], [ROOM.midPoints, ROOM.midCorners], [ROOM.smallPoints, ROOM.smallCorners]];
+    all.forEach(([p, c], i) => {
+      expect(p, `${text} ${i}`).toBeGreaterThan(100);
+      expect(p, `${text} ${i}`).toBeLessThanOrEqual(room[i][0]);
+      expect(c, `${text} ${i}`).toBeLessThanOrEqual(room[i][1]);
     });
-});
+  }
+}, 60_000);

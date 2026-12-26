@@ -37,7 +37,8 @@ export type Hello = {
 
 /** What a game asks for, and is answered with something. */
 export type Asked =
-  | { what: 'player' }
+  /** `look`: it draws people, and asks what this one looks like. */
+  | { what: 'player'; look?: true }
   | { what: 'join' }
   | { what: 'leave' }
   | { what: 'invite' }
@@ -59,6 +60,8 @@ export function capsOf({ asks, seats, boards }: { asks: readonly string[]; seats
 export type ToGame =
   | { zwo: 'hello'; hello: Hello }
   | { say: 'pause' | 'resume' }
+  /** The person changed their character while the game was open. */
+  | { say: 'look'; look: string }
   | { say: 'theme'; hello: Pick<Hello, 'theme' | 'insets'> & Partial<Pick<Hello, 'letters'>> }
   | { id: number; value: unknown }
   /** One word, for whoever makes the game. */
@@ -90,6 +93,7 @@ function readAsked(m: Record<string, unknown>): Asked | { what: null } | { what:
   const board = typeof m.board === 'string' && KEY.test(m.board) ? { board: m.board } : m.board === undefined ? {} : null;
   switch (m.what) {
     case 'player':
+      return { what: 'player', ...(m.look === true ? { look: true as const } : {}) };
     case 'join':
     case 'leave':
     case 'invite':

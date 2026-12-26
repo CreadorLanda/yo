@@ -170,6 +170,11 @@ export function Dock() {
       <button className="tool only" aria-label={w.calm} data-tip={w.calm} {...press('calm', s.calm)}>
         <Icon name="calm" />
       </button>
+      {now.draws ? (
+        <button className="tool only" aria-label={w.character} data-tip={w.character} {...press('character')}>
+          <Icon name="person" />
+        </button>
+      ) : null}
       {can('net') ? (
         <MenuButton label={w.net} keys={keys('net')} items={nets} className={s.net === 'good' ? 'tool' : 'tool on'} name="net" wide={230}>
           <Icon name={s.net === 'none' ? 'offline' : 'network'} />

@@ -133,8 +133,9 @@ async function hold(name) {
 try {
   for (const name of names) {
     if (only && name !== only) continue;
-    // The ones of engines have tests of their own.
-    if (JSON.parse(readFileSync(path.join(TEMPLATES, name, 'zwo.config.json'), 'utf8')).build) await hold(name);
+    const read = (file) => JSON.parse(readFileSync(path.join(TEMPLATES, name, file), 'utf8'));
+    // The ones of engines have tests of their own, and so has the one that stands on our 3D kit (sdk/world and sdk/cli).
+    if (read('zwo.config.json').build && !read('package.json').dependencies['@zwosocial/world']) await hold(name);
   }
 } finally {
   await chrome.close();

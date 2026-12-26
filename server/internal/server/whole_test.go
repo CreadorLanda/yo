@@ -188,7 +188,7 @@ func (w *world) call(auth, method, path string, body any, headers ...string) ans
 	client := &http.Client{Transport: &http.Transport{DisableCompression: true, DisableKeepAlives: true, ExpectContinueTimeout: time.Second}}
 	res, err := client.Do(req)
 	// A server that says no before it read everything closes the line, and now and then the answer is lost with it.
-	for i := 0; i < 5 && errors.Is(err, syscall.ECONNRESET) && req.GetBody != nil; i++ {
+	for i := 0; i < 5 && (errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE)) && req.GetBody != nil; i++ {
 		if req.Body, err = req.GetBody(); err == nil {
 			res, err = client.Do(req)
 		}

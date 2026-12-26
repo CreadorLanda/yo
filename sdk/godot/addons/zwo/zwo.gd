@@ -150,6 +150,7 @@ func player() -> ZwoPlayer:
 		me.id = str(it.get("id", "me"))
 		me.name = str(it.get("name", "Player"))
 		me.avatar = Pictures.from(str(it.get("avatarUrl", "")))
+		me.look = str(it.get("look", ""))
 	return me
 
 
