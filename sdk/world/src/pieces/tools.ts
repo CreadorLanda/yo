@@ -71,7 +71,7 @@ export function crown(
   const m = (r[0] + r[1] + r[2]) / 3;
   if (body)
     c.add(
-      ball([r[0] * body, r[1] * body, r[2] * body], c.n(3, 2))
+      ball([r[0] * body, r[1] * body, r[2] * body], c.n(m < 1.1 ? 2 : 3, 2))
         .rough(m * 0.2, m * 0.62, seed & 255)
         .at(...at),
       { color: ([, y]) => mix(deep, mid, smooth(at[1] - r[1] * 0.9, at[1] + r[1] * 1.1, y) * 0.55), sway: sway * 0.6, open: (_, n) => lerp(0.38, 0.8, smooth(-0.8, 0.8, n[1])), shine: 0.6, tint },

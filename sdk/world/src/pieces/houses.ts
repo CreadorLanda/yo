@@ -88,9 +88,9 @@ function sash(c: Clay, x: number, y: number, z: number, { wide = 0.8, high = 0.9
     return;
   }
   put(slab(wide + 0.2, high + 0.2, 0.14, 0.045), { color: LIME });
-  put(slab(wide, high, 0.13, 0.02).at(0, 0, 0.02), night);
-  put(slab(0.05, high, 0.04, 0.012).at(0, 0, 0.095), { color: LIME });
-  put(slab(wide, 0.05, 0.04, 0.012).at(0, high * 0.12, 0.095), { color: LIME });
+  put(quad(wide, high).at(0, 0, 0.085), night);
+  put(quad(0.055, high).at(0, 0, 0.1), { color: LIME, open: 1 });
+  put(quad(wide, 0.055).at(0, high * 0.12, 0.101), { color: LIME, open: 1 });
   if (sill) put(slab(wide + 0.36, 0.09, 0.26, 0.035).at(0, -high / 2 - 0.1, 0.08), { color: LIME });
   if (open)
     for (const s of [-1, 1]) {
@@ -189,7 +189,7 @@ export const HOUSES: Piece[] = [
   piece('houses', 'house.small', ['Casa pequena', 'Small house'], 'casa pequena bairro telha house home small tiles', [5.8, 4.6, 5.1], { color: '#F2C98A', options: { doors: tints } }, (c, w) => {
     const [W, D, H] = [4.8, 4.0, 2.75];
     const ink = paintOf(w.doors);
-    c.add(block(W, H, D, 0.16, [c.n(6, 2), c.n(6, 3), c.n(4, 2)], 1).rough(0.035, 1.4, 3), wall());
+    c.add(block(W, H, D, 0.16, [c.n(5, 2), c.n(5, 3), c.n(4, 2)], 1).rough(0.035, 1.4, 3), wall());
     c.add(block(W + 0.14, 0.42, D + 0.14, 0.07, [3, 1, 2]), { color: dust(tone(KIT.stone, 0.02), 0.4) });
     for (const x of [-W / 2 + 0.09, W / 2 - 0.09]) gable(c, x, D - 0.1, H, 1.35, wall());
     tiles(c, W, D, H, 1.35);
@@ -213,7 +213,7 @@ export const HOUSES: Piece[] = [
     // As the old ones of the town below: thick walls, tall windows, and a balcony of iron.
     const [W, D, H] = [4.2, 4.2, 5.6];
     const ink = paintOf(w.doors);
-    c.add(block(W, H, D, 0.14, [c.n(5, 2), c.n(9, 4), c.n(4, 2)], 1).rough(0.035, 1.6, 7), wall());
+    c.add(block(W, H, D, 0.14, [c.n(4, 2), c.n(7, 4), c.n(4, 2)], 1).rough(0.035, 1.6, 7), wall());
     c.add(block(W + 0.14, 0.5, D + 0.14, 0.07, [3, 1, 2]), { color: dust(LIME, 0.5) });
     for (const [y, o, h] of [[2.95, 0.16, 0.16], [H - 0.08, 0.3, 0.22]]) c.add(slab(W + o, h, D + o, 0.06, [2, 1, 2]).at(0, y, 0), { color: LIME });
     // Corners of cut stone.
@@ -231,7 +231,7 @@ export const HOUSES: Piece[] = [
     const rail: V3[] = [[-1.78, 3.95, D / 2 + 0.02], [-1.78, 3.95, D / 2 + 0.84], [1.78, 3.95, D / 2 + 0.84], [1.78, 3.95, D / 2 + 0.02]];
     const iron = { color: KIT.ink };
     for (let k = 0; k < 3; k++) c.add(tube([rail[k], rail[k + 1]], 0.035, c.n(6, 4)), iron);
-    for (let k = 0; k <= c.n(15, 6); k++) { const x = lerp(-1.78, 1.78, k / c.n(15, 6)); c.add(tube([[x, 3.1, D / 2 + 0.84], [x, 3.95, D / 2 + 0.84]], 0.016, 4), iron); }
+    for (let k = 0; k <= c.n(12, 6); k++) { const x = lerp(-1.78, 1.78, k / c.n(12, 6)); c.add(tube([[x, 3.1, D / 2 + 0.84], [x, 3.95, D / 2 + 0.84]], 0.016, 4), iron); }
     if (c.detail) for (const s of [-1, 1]) for (let k = 1; k < 4; k++) c.add(tube([[s * 1.78, 3.1, D / 2 + 0.84 * (k / 4)], [s * 1.78, 3.95, D / 2 + 0.84 * (k / 4)]], 0.016, 4), iron);
     crown(c, [-1.2, 3.62, D / 2 + 0.78], [0.4, 0.3, 0.24], [lch(0.45, 0.09, 142), lch(0.6, 0.12, 136), lch(0.72, 0.13, 124)], { cards: 9, size: 0.42, sway: 0.25, bare: -0.6 });
     crown(c, [-1.15, 3.72, D / 2 + 0.88], [0.38, 0.26, 0.2], [lch(0.62, 0.15, 8), lch(0.72, 0.15, 5), lch(0.82, 0.11, 0)], { cards: 7, size: 0.36, of: 'petal', body: 0, sway: 0.25, bare: -0.4 });

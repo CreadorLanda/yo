@@ -62,7 +62,7 @@ const HOWS = [
   { far: 0, tufts: 0, reach: 30 },
   { far: 10, tufts: 20, reach: 36 },
   { far: 17, tufts: 34, reach: 44 },
-  { far: 23, tufts: 38, reach: REACH },
+  { far: 22, tufts: 34, reach: REACH },
 ] as const;
 const TILE = 3;
 const PLOT = 4;
