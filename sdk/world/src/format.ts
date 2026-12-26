@@ -1,7 +1,7 @@
 import { inJson, brokenAt } from './json.ts';
 import type { Both, Chosen, Option, V3 } from './piece.ts';
 
-/** The world file, as docs/tech/worlds.md says it. Nothing here draws: the game, the editor and `zwo check` use the same. */
+/** The world file. Nothing here draws: the game, the editor and `zwo check` use the same. */
 
 export type Ground = 'grass' | 'dry' | 'sand' | 'red' | 'earth' | 'stone' | 'path' | 'snow' | 'mud' | 'moss' | 'flowers' | 'tiles';
 /** In the order of the numbers in `paint`. */
@@ -75,7 +75,7 @@ export type Thing = {
   locked?: boolean;
 };
 
-/** How it is played, with no code (docs/tech/worlds.md, 4.1). `world.rounds` takes the same. */
+/** How it is played, with no code: who wins, rounds, lives, teams. `world.rounds` takes the same. */
 export type Rules = {
   wins?: { who: 'first' | 'most' | 'fewest' | 'last' | 'longest' | 'nobody'; of?: string };
   round?: { lasts?: number; count?: number; least?: number; rest?: number };
@@ -118,6 +118,8 @@ export type WorldFile = {
   sky: Sky;
   starts: readonly { at: V3; turn: number }[];
   rules?: Rules;
+  /** What people read for what is counted here, by its name in `take.gives`: `{ "luzes": { "pt": "luzes", "en": "lanterns" } }`. */
+  words?: Readonly<Record<string, Both>>;
   things: readonly Thing[];
 };
 
@@ -296,8 +298,8 @@ class Reader {
   /** Something without which the rest of it means nothing. */
   missing(way: Way, what: string) {
     this.notes.add('error', 'field.missing', way, [`Falta "${what}" em "${said(way)}".`, `"${what}" is missing in "${said(way)}".`], [
-      'Escreve-o, ou tira esta parte. O que cada uma leva está em docs/tech/worlds.md.',
-      'Write it, or take this part out. What each one takes is in docs/tech/worlds.md.',
+      'Escreve-o, ou tira esta parte. O que cada uma leva está nos tipos de @zwosocial/world, em Does e em Rules.',
+      'Write it, or take this part out. What each one takes is in the types of @zwosocial/world, in Does and in Rules.',
     ]);
   }
 }
@@ -498,7 +500,7 @@ function readTeams(r: Reader, v: unknown, way: Way): [string, string] | undefine
 }
 
 /** `gives`: what things give in this world, and `ends`: whether there is somewhere to arrive. */
-function readRules(r: Reader, v: unknown, gives: ReadonlySet<string>, ends: boolean): Rules | undefined {
+function readRules(r: Reader, v: unknown, gives: ReadonlySet<string>, ends: boolean, code?: string): Rules | undefined {
   const out = readSentences(r, v, ['rules'], RULES, USUAL_RULES);
   if (!out) return undefined;
   // Only a podium is there without being asked for.
@@ -512,7 +514,7 @@ function readRules(r: Reader, v: unknown, gives: ReadonlySet<string>, ends: bool
     if (wins.of === undefined) {
       r.missing(['rules', 'wins'], 'of');
       delete rules.wins;
-    } else if (!gives.has(wins.of)) {
+    } else if (code !== undefined && !gives.has(wins.of) && !code.includes(wins.of)) {
       const near = notes.meant('rules.gives', wins.of, gives);
       notes.add('warning', 'rules.gives', way, [`Nada neste mundo dá "${wins.of}".`, `Nothing in this world gives "${wins.of}".`], near ? [`Querias dizer "${near}"?`, `Did you mean "${near}"?`] : ['Põe-no em "take.gives" de alguma coisa, ou dá-o num script.', 'Put it in "take.gives" of something, or give it in a script.']);
     }
@@ -526,12 +528,21 @@ function readRules(r: Reader, v: unknown, gives: ReadonlySet<string>, ends: bool
 /** The rules that a script gives: read as those of a file are. */
 export function readRulesOf(v: unknown, gives: ReadonlySet<string>, ends: boolean): { rules?: Rules; findings: Finding[] } {
   const notes = new Notes();
-  const rules = readRules(new Reader(notes), v, gives, ends);
+  const rules = readRules(new Reader(notes), v, gives, ends, undefined);
   return { rules, findings: notes.done() };
 }
 
 // ---- the parts of a file
 
+export type ReadHow = {
+  /**
+   * The scripts of the game, one after the other. With them it is said when nothing gives what a rule counts, in the world or in
+   * the code. Without them it is not known, and nothing is said.
+   */
+  code?: string;
+  /** The world is about to be played: what is only of use to whoever makes it is not looked at. */
+  plays?: boolean;
+};
 /** What has to be known of the pieces to look at a file. */
 export type Known = Readonly<Record<string, { options?: Readonly<Record<string, Option>>; does?: unknown }>>;
 
@@ -732,7 +743,7 @@ const EMPTY = (): WorldFile => ({ name: 'Mundo', land: null, sky: { look: 'theme
  *
  * `known` are the pieces there are (`PIECES`). Without them, nothing is said about a piece that does not exist.
  */
-export function readWorld(from: unknown, known?: Known): { world: WorldFile; findings: Finding[] } {
+export function readWorld(from: unknown, known?: Known, how: ReadHow = {}): { world: WorldFile; findings: Finding[] } {
   const notes = new Notes();
   const text = typeof from === 'string' ? from : undefined;
   if (text !== undefined) {
@@ -754,7 +765,7 @@ export function readWorld(from: unknown, known?: Known): { world: WorldFile; fin
     return { world, findings: notes.done(text) };
   }
   const r = new Reader(notes);
-  r.rest(from, [], ['format', 'version', 'name', 'land', 'sky', 'starts', 'rules', 'things']);
+  r.rest(from, [], ['format', 'version', 'name', 'land', 'sky', 'starts', 'rules', 'words', 'things']);
   if (from.format !== 'zwo.world')
     notes.add('error', 'file.format', 'format' in from ? ['format'] : [], ['Falta dizer que isto é um mundo.', 'It does not say that this is a world.'], ['Escreve "format": "zwo.world".', 'Write "format": "zwo.world".']);
   if (typeof from.version === 'number' && from.version > 1)
@@ -844,9 +855,20 @@ export function readWorld(from: unknown, known?: Known): { world: WorldFile; fin
         notes.add('warning', 'name.nobody', ['things', places[i], 'does', ...way], [`Não há nada com o nome "${to}".`, `There is nothing with the name "${to}".`], near ? [`Querias dizer "${near}"?`, `Did you mean "${near}"?`] : ['Dá esse "name" à outra coisa.', 'Give that "name" to the other thing.']);
       }
   });
+  if (from.words !== undefined) {
+    if (!isAny(from.words)) notes.add('error', 'field.kind', ['words'], ['"words" tem de ser um objeto.', '"words" has to be an object.'], LEAVE_OUT);
+    else {
+      const words: Record<string, Both> = {};
+      for (const [k, v] of Object.entries(from.words).slice(0, 32)) {
+        const [name, it] = [k.trim().slice(0, 24), r.both(v, ['words', k], 24)];
+        if (name && name !== '__proto__' && it) words[name] = it;
+      }
+      if (Object.keys(words).length) world.words = words;
+    }
+  }
   const does = things.flatMap((t) => [t.does, known?.[t.piece]?.does as Doings | undefined]).filter((d): d is Doings => !!d);
   const gives = new Set(does.flatMap((d) => (d.take ? Object.keys(d.take.gives ?? {}) : [])));
-  const rules = readRules(r, from.rules, gives, does.some((d) => !!d.finish));
+  const rules = readRules(r, from.rules, gives, does.some((d) => !!d.finish), how.code);
   if (rules) world.rules = rules;
   return { world, findings: notes.done(text) };
 }
@@ -872,7 +894,7 @@ const inOrder = (it: Any, { all }: Sentence): Any => Object.fromEntries(Object.k
  */
 export function writeWorld(world: WorldFile): string {
   const out: string[] = ['  "format": "zwo.world", "version": 1', `  "name": ${JSON.stringify(world.name)}`];
-  const { land, sky, starts, rules, things } = world;
+  const { land, sky, starts, rules, words, things } = world;
   if (land) {
     const heights = new DataView(new ArrayBuffer(land.heights.length * 2));
     land.heights.forEach((h, i) => heights.setInt16(i * 2, Math.max(-32768, Math.min(32767, Math.round(h * 100))), true));
@@ -885,6 +907,7 @@ export function writeWorld(world: WorldFile): string {
   rows('starts', starts.map(({ at, turn }) => tidy({ at, turn })) as unknown[]);
   if (rules && Object.keys(rules).length)
     out.push(`  "rules": {\n${RULE_NAMES.filter((k) => rules[k] !== undefined).map((k) => `    ${JSON.stringify(k)}: ${line(rules[k] === false ? false : inOrder(rules[k] as Any, RULES[k]))}`).join(',\n')}\n  }`);
+  if (words && Object.keys(words).length) out.push(`  "words": {\n${Object.entries(words).map(([k, v]) => `    ${JSON.stringify(k)}: ${line(tidy(v))}`).join(',\n')}\n  }`);
   rows(
     'things',
     things.map((t) => {

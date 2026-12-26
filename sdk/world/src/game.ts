@@ -4,7 +4,8 @@ import type { Bot, Button, Camera, KitSound, ModelHow, NewThing, Laid, Person, P
 import { Robot } from './bot.ts';
 import { NOBODY, type Face } from './face.ts';
 import type { Finding, Ground, Land, Sky, Thing as ThingFile, WorldFile } from './format.ts';
-import { readRulesOf, readWorld, type Rules } from './format.ts';
+import { closest, readRulesOf, readWorld, type Rules } from './format.ts';
+import { countOfWords, countWords } from './counts.ts';
 import { v3, Item, blows, readChanged, type Changed, type Door } from './item.ts';
 import { groundOf, heightOf, resurface, surface, type Surface3 } from './land.ts';
 import { Ghost, readRun, Recorder } from './ghost.ts';
@@ -39,10 +40,12 @@ const REACH = 1.15;
 const LAID = 4096;
 const SLOT = 256;
 
-type Hearing = { event: string; which: Which | null; hear: (...given: never[]) => void };
+type Hearing = { line?: Error; event: string; which: Which | null; hear: (...given: never[]) => void };
 type Timer = { every: number; from: number; last: number; does: () => void; host: boolean };
 /** Something that this person touched, and that the room did not give them yet. */
 type Claim = { at: number; asked: number; gives: Record<string, number> };
+/** What is about a thing, and only heard when somebody gets to it. */
+const ABOUT = new Set(['touch', 'enter', 'exit', 'take', 'press', 'finish', 'check']);
 const PHRASES: readonly Both[] = [
   { pt: 'Olá!', en: 'Hi!' },
   { pt: 'Vamos juntos', en: 'Come with me' },
@@ -64,6 +67,8 @@ export class Game implements World {
   /** Those that something happens beside: doors, benches, what speaks. */
   private readonly beside = new Set<Item>();
   private readonly pools = new Set<Item>();
+  /** Those that somebody listens to: whoever goes into what is seen of them is noticed. */
+  private readonly felt = new Set<Item>();
   readonly loose: Loose;
   readonly riding: Riding;
   private readonly all_ = new Map<string, Somebody>();
@@ -87,7 +92,7 @@ export class Game implements World {
   private decides: string | null = null;
   /** What things give here, by name. */
   readonly given = new Set<string>();
-  private readonly showing = new Map<string, { words?: string; of?: number; icon?: string; show: boolean }>();
+  private readonly showing = new Map<string, { words?: Words; of?: number; icon?: string; show: boolean }>();
   private readonly buttons = new Map<string, { words: string; icon?: string; key?: string; wait: number; until: number; press: (who: Person) => void; ready: boolean; shown: boolean }>();
   private allPhrases: string[];
   private rounds_: WorldRounds[] = [];
@@ -223,12 +228,17 @@ export class Game implements World {
     has(this.live, item.lives);
     has(this.loose.all, item.kind === 'loose');
     has(this.pools, !!w.swims);
+    has(this.felt, this.isListened(item, 'touch', 'enter', 'exit'));
     has(this.beside, !!(w.says || w.sits || w.rides || w.button || (w.opens && w.opens.when !== 'button') || this.isPressed(item)));
     for (const k of Object.keys(w.take?.gives ?? {})) this.given.add(k);
   }
   /** Somebody waits to hear that it was pressed. */
   private isPressed(item: Item) {
     for (const e of this.ears) if (e.event === 'press' && e.which !== null && this.matches(item, e.which)) return true;
+    return false;
+  }
+  private isListened(item: Item, ...events: string[]) {
+    for (const e of this.ears) if (events.includes(e.event) && (e.which === null || this.matches(item, e.which))) return true;
     return false;
   }
   /** Those whose picture is another one each time. */
@@ -287,6 +297,23 @@ export class Game implements World {
     this.wrong({ pt: `${what}(${is}): isso não são números que sirvam, e nada mudou.`, en: `${what}(${is}): those are not numbers that will do, and nothing changed.` });
     return false;
   }
+  /** What something that is counted is called: by the script, by the file, by the kit, or as it is written. */
+  called(name: string): string {
+    const said = this.showing.get(name)?.words ?? this.file.words?.[name] ?? countWords(name);
+    if (said === undefined) this.unsaid(name);
+    return said === undefined ? name : this.words(said);
+  }
+  many(n: number, name: string): string {
+    const said = this.showing.get(name)?.words ?? this.file.words?.[name];
+    return countOfWords(n, name, typeof said === 'string' ? { pt: said, en: said } : said, this.pt);
+  }
+  /** Somebody reads a name that has no words, and in the other language it is only a name. Said once, to whoever makes the game. */
+  private unsaid(name: string) {
+    if (this.nameless.has(name)) return;
+    this.nameless.add(name);
+    this.wrong({ pt: `Quem joga lê "${name}", nas duas línguas. Diga como se chama no ficheiro do mundo: "words": { "${name}": { "pt": "…", "en": "…" } }.`, en: `People read "${name}", in both languages. Say what it is called in the world file: "words": { "${name}": { "pt": "…", "en": "…" } }.` });
+  }
+  private readonly nameless = new Set<string>();
   words(w: Words): string {
     return typeof w === 'string' ? w : this.pt ? w.pt : w.en;
   }
@@ -407,9 +434,9 @@ export class Game implements World {
   }
   private windAt(who: Somebody, at: Three): Three | null {
     let out: Three | null = null;
-    for (const it of who.inside) {
+    for (const [it, reaches] of who.inside) {
       const { push } = it.what;
-      if (!push || !it.solid || (it.kind !== 'ghost' && !blows(push.by))) continue;
+      if (!push || !reaches || !it.solid || (it.kind !== 'ghost' && !blows(push.by))) continue;
       const by = spin(it.is.q, { x: push.by[0], y: push.by[1], z: push.by[2] });
       // Further from where it blows it is weaker, so that whoever goes up stays up there and is not thrown out.
       if (it.kind !== 'ghost') {
@@ -446,6 +473,7 @@ export class Game implements World {
     this.points_();
     this.face.phrases(this.allPhrases);
     this.fire('join', null, this.me);
+    this.after(5, () => this.deaf());
     this.after(12, () => {
       for (const name of new Set(this.waiting.map((w) => w.file.piece))) console.warn(`[world] There are things that are "${name}", and it never came. Its line is: await world.model('${name.slice(3)}.glb');`);
     });
@@ -460,6 +488,21 @@ export class Game implements World {
       const name = key.startsWith('w.') ? key.slice(2) : key.startsWith('a.') ? key.slice(2, key.lastIndexOf(' ')) : null;
       if (name === null || before?.has(name)) continue;
       this.toldOf.set(name, JSON.stringify(this.get(name, null as Value)));
+    }
+  }
+  /** Somebody listens to what can never happen. Said once, with the line where it was written and what to do. */
+  private deaf() {
+    const there = this.items.filter((i) => !i.gone);
+    for (const { event, which, line } of this.ears) {
+      if (!line || typeof which !== 'string' || this.waiting.length) continue;
+      const all = there.filter((i) => this.matches(i, which));
+      const say = (pt: string, en: string) => console.warn(`[world] ${this.words({ pt, en })}`, line);
+      if (!all.length) {
+        // A script may still put it there. A name that is almost another one is a mistake.
+        const near = closest(which, new Set(there.flatMap((i) => [i.name, i.piece, ...i.tags]).filter((n): n is string => !!n)));
+        if (near) say(`Nada aqui se chama "${which}". Quis dizer "${near}"?`, `Nothing here is called "${which}". Did you mean "${near}"?`);
+      } else if (all.every((i) => i.hidden)) say(`"${which}" está escondido, e não se sente. Mostre-o com show().`, `"${which}" is hidden, and is not felt. Show it with show().`);
+      else if ((event === 'enter' || event === 'exit') && all.every((i) => i.full)) say(`"${which}" é maciço, e ninguém entra nele. Use on('touch', …), ou "ghost": true para se passar por ele.`, `"${which}" is solid, and nobody goes into it. Use on('touch', …), or "ghost": true to go through it.`);
     }
   }
   /** Goes on to now, in steps. Answers how far now is between the last step and the next one, 0 to 1. */
@@ -741,40 +784,67 @@ export class Game implements World {
     const { time } = this;
     const { at, size } = w;
     const near = rides ? [] : this.physics.near({ x: at.x, y: at.y + 0.8 * size, z: at.z }, PACE.wide * size, 0.5 * size, 0.03, GHOST);
-    const inside = new Set<Item>();
+    /** `true`: what it does reaches them. `false`: they are in what is seen of it, and somebody wants to know. */
+    const inside = new Map<Item, boolean>();
     for (const m of near) {
       const it = this.bodies.get(m.body);
-      if (it?.solid) inside.add(it);
+      if (it?.solid) inside.set(it, true);
     }
     // Whoever goes in something touches what it goes through, each one who is in it.
-    if (rides) for (const it of this.riding.meets(rides.item)) inside.add(it);
-    for (const it of who.inside)
+    if (rides) for (const it of this.riding.meets(rides.item)) inside.set(it, true);
+    for (const it of this.felt) if (!inside.has(it) && it.solid && !it.held && it !== rides?.item && this.isIn(who, it, rides?.item)) inside.set(it, false);
+    /** Whether this is a new touch, and not the same one that goes on. */
+    const touches = (it: Item) => {
+      const was = who.touched.get(it);
+      who.touched.set(it, time);
+      return was === undefined || time - was > 0.25;
+    };
+    for (const it of [...who.inside.keys()])
       if (!inside.has(it)) {
         who.inside.delete(it);
         this.fire('exit', it, who, it);
       }
-    for (const it of inside)
-      if (!who.inside.has(it)) {
-        who.inside.add(it);
-        this.fire('enter', it, who, it);
-        this.first(who, it);
-      }
-    for (const it of inside) if (it.what.hurt && who.spared < time) this.hurt(who, it);
+    for (const [it, reaches] of inside) {
+      const was = who.inside.get(it);
+      who.inside.set(it, reaches);
+      if (was === undefined) this.fire('enter', it, who, it);
+      if ((reaches || it.through) && touches(it)) this.fire('touch', it, who, it);
+      if (reaches && !was) this.first(who, it);
+      if (reaches && it.what.hurt && who.spared < time) this.hurt(who, it);
+    }
     for (const body of rides ? [] : w.touching) {
       const it = this.bodies.get(body);
       if (!it) continue;
       if (it.what.hurt && who.spared < time) this.hurt(who, it);
-      const was = who.touched.get(it);
-      who.touched.set(it, time);
       const on = w.ground?.body === body;
       if (on && it.what.crumble && it.fell === undefined) this.shared.set(`c.${it.id}`, Math.round(time * 1000) / 1000);
-      if (was === undefined || time - was > 0.25) this.first(who, it);
+      if (!touches(it)) continue;
+      this.fire('touch', it, who, it);
+      this.first(who, it);
     }
     for (const [it, t] of who.touched) if (time - t > 0.25) who.touched.delete(it);
   }
+  /** Whether the body of somebody is in what is seen of a thing, or went through it in this step. */
+  private isIn(who: Somebody, it: Item, rides?: Item): boolean {
+    const { at, size } = who.walker!;
+    const { is } = it;
+    const { box: [lo, hi] } = it.shell;
+    const most = Math.max(Math.hypot(...lo), Math.hypot(...hi)) + 2.4 * size + (rides ? 3 : 0);
+    if ((at.x - is.x) ** 2 + (at.y - is.y) ** 2 + (at.z - is.z) ** 2 > most * most) return false;
+    // Of what stops people only the middle of them can be in it, and that is when there is a way in.
+    const wide = rides ? Math.max(rides.model.size[0] * rides.size[0], rides.model.size[2] * rides.size[2]) * 0.4 : PACE.wide * size;
+    const [from, high, more] = it.through ? [wide, Math.max(0.1, 1.6 * size - wide * 2), wide] : [0.14 * size, 1.3 * size, -0.03];
+    const { was } = who;
+    const went = Math.hypot(at.x - was.x, at.y - was.y, at.z - was.z);
+    const n = went > 4 ? 1 : Math.max(1, Math.ceil(went / 0.2));
+    for (let i = 1; i <= n; i++) {
+      const u = i / n;
+      if (it.holds(was.x + (at.x - was.x) * u, was.y + (at.y - was.y) * u + from, was.z + (at.z - was.z) * u, high, more)) return true;
+    }
+    return false;
+  }
   private first(who: Somebody, it: Item) {
     const w = it.what;
-    if (!w.take) this.fire('touch', it, who, it);
     if (w.take && it.there) this.take(it);
     if (w.check) this.check(who, it);
     if (w.finish) this.finish(who, it);
@@ -1283,7 +1353,7 @@ export class Game implements World {
     if (until === null) this.face.clock(null);
   }
   points(name: string, how: { words?: Words; of?: number; icon?: string; show?: boolean } = {}) {
-    this.showing.set(name, { words: how.words ? this.words(how.words) : undefined, of: how.of, icon: how.icon, show: how.show ?? true });
+    this.showing.set(name, { words: how.words, of: how.of, icon: how.icon, show: how.show ?? true });
     this.points_();
   }
   /** What the person has, in the corner: what things give, and what the game asked for. */
@@ -1296,7 +1366,7 @@ export class Game implements World {
       // What is in the list beside everybody's name is not said twice.
       const listed = !this.listed && this.rulesList?.by === name && this.players.length > 1 && !this.ruled?.teams(name);
       const show = !listed && (how ? how.show : mine !== undefined);
-      this.face.points(name, show ? { value, words: how?.words ?? name, of: how?.of, icon: how?.icon } : null);
+      this.face.points(name, show ? { value, words: this.called(name), of: how?.of, icon: how?.icon } : null);
     }
   }
   arrow(at: Where | null, words: Words = '', { to }: { to?: Person } = {}) {
@@ -1476,6 +1546,7 @@ export class Game implements World {
     it.unbuild();
     this.live.delete(it);
     this.beside.delete(it);
+    this.felt.delete(it);
     this.pools.delete(it);
     this.loose.forget(it);
     this.named.delete(it.id);
@@ -1627,9 +1698,11 @@ export class Game implements World {
 
   on(event: string, a: unknown, b?: unknown): Stop {
     const [which, hear] = typeof a === 'function' ? [null, a] : [a as Which, b];
-    const it = { event, which, hear: hear as Hearing['hear'] };
+    const it: Hearing = { event, which, hear: hear as Hearing['hear'] };
+    // Where it was written, for the console to say it if nothing can ever come of it.
+    if (typeof which === 'string' && ABOUT.has(event)) it.line = new Error(`on('${event}', '${which}')`);
     this.ears.add(it);
-    if (event === 'press') for (const item of this.items) if (!item.gone) this.watch(item);
+    if (['press', 'touch', 'enter', 'exit'].includes(event)) for (const item of this.items) if (!item.gone) this.watch(item);
     return () => {
       this.ears.delete(it);
     };

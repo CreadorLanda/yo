@@ -37,7 +37,7 @@ function latest(file: unknown): unknown {
 export async function ready(file: unknown, how: OpenHow, place: Place): Promise<Game> {
   const own = Object.fromEntries((how.pieces ?? []).map((p) => [p.id, p]));
   const pieces: Record<string, Piece> = { ...PIECES, ...own };
-  const { world, findings } = readWorld(latest(file), pieces);
+  const { world, findings } = readWorld(latest(file), pieces, { plays: true });
   for (const f of findings) console[f.level === 'hint' ? 'info' : 'warn'](`[world] ${f.path}: ${place.pt ? f.message.pt : f.message.en} ${place.pt ? f.fix.pt : f.fix.en}`);
   // What is of the game and was not made with code is a model that is beside its page.
   const models = [...new Set(world.things.map((t) => t.piece))].filter((id) => id.startsWith('my.') && !pieces[id]);

@@ -86,10 +86,12 @@ export type Piece = {
   words?: string;
   /** Wide, high and deep, as it comes. */
   size: V3;
+  /** The lowest and the highest corner of what is seen of it, from the place that it is held by (`at`), as it comes. */
+  readonly box?: readonly [V3, V3];
   /** The colour of the thing when nobody chose one. */
   color?: string;
   options?: Record<string, Option>;
-  /** What it does from the beginning, as in section 4 of docs/tech/worlds.md: a coin is taken, a spring throws. */
+  /** What it does from the beginning, in the words of `Does`: a coin is taken, a spring throws. */
   does?: Record<string, unknown>;
   /** As a body: how heavy it is, in kilos, and how much it bounces and slides, 0 to 1. Only for what can be moved. */
   body?: { kilos: number; bounce?: number; slide?: number };

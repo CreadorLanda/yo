@@ -70,7 +70,8 @@ export class Somebody implements Person {
   puts = 0;
   /** What they are on, near and in, for what they touch only now. */
   readonly touched = new Map<Item, number>();
-  readonly inside = new Set<Item>();
+  /** What they are in, and whether what it does reaches them there, or they are only in what is seen of it. */
+  readonly inside = new Map<Item, boolean>();
   /** Safe after they came back, not sent again and not arrived again, until these moments. And since when they are on their way. */
   spared = 0;
   sent = 0;

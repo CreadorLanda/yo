@@ -236,7 +236,7 @@ test('rules that a script gets wrong are said, and the world goes on', async () 
   } finally {
     console.warn = warn;
   }
-  expect(said.join('\n')).toMatch(/fastest[\s\S]*Querias dizer "moedas"[\s\S]*Este mundo já tem regras/);
+  expect(said.join('\n')).toMatch(/fastest[\s\S]*Este mundo já tem regras/);
 });
 
 test('nobody wins, and a world with no rules has none', async () => {
@@ -465,4 +465,22 @@ test('14: what somebody gave to their team stays there when they leave', async (
   await wait(7);
   const mate = [0, 2, 3].map((i) => phones[i]).find((p) => p.me.team === team)!;
   expect(mate.read.at(-1)).toBe('A sua equipa ganhou 3 : 0');
+});
+
+test('what is counted is read in the language of each one, whoever gave it its name', async () => {
+  const things = [{ piece: 'coin', at: [0, 0, 5] }];
+  const reads = async (of: string, more: { words?: object; script?: (w: World) => void } = {}) => {
+    const { phones: [yara], wait, close } = await play(async ({ open }) => {
+      const world = await open({ ...worldOf({ wins: { who: 'most', of }, round: { lasts: 2, count: 1 } }, things), ...(more.words ? { words: more.words } : {}) }, { together: true });
+      more.script?.(world);
+    }, ['Yara'], { lang: 'en' });
+    await wait(1.5);
+    yara.me.add(of, 7);
+    await wait(3);
+    close();
+    return yara.read.filter((w) => /most|7/.test(w));
+  };
+  expect(await reads('moedas')).toEqual(['Whoever has the most coins wins', 'You did it 7 coins']);
+  expect(await reads('luzes', { words: { luzes: { pt: 'luzes', en: 'lanterns' } } })).toEqual(['Whoever has the most lanterns wins', 'You did it 7 lanterns']);
+  expect(await reads('luzes', { script: (w) => w.points('luzes', { words: { pt: 'luzes', en: 'lights' } }) })).toEqual(['Whoever has the most lights wins', 'You did it 7 lights']);
 });
