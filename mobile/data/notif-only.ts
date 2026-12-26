@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 import type { NotifCategory, NotifPrefs, NotifSource } from '@/data/api/notifications';
-import { noteNotifPrefs } from '@/data/notif-prefs';
+import { noteNotifPrefs, noticesPaused } from '@/data/notif-prefs';
 
 /**
  * Being notified only of some people, groups, channels or games.
@@ -74,6 +74,8 @@ export function noticeWanted(
   ...from: { kind: NotifSource['kind']; id?: string | null }[]
 ): boolean {
   if (!userId || known?.userId !== userId) return true;
+  // Paused (#718): it waits in the activity tab.
+  if (noticesPaused()) return false;
   const reach = reachOf(known.prefs, category);
   if (reach !== 'only') return reach === 'all';
   return chosenIn(known.prefs, category).some((c) => from.some((f) => f.kind === c.kind && f.id === c.id));

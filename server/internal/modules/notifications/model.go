@@ -37,6 +37,9 @@ type Prefs struct {
 	// a table or asked to play.
 	Channels bool `json:"channels"`
 	Games    bool `json:"games"`
+	// PausedUntil is when a pause of every notification ends (#718), nil when
+	// there is none or it is over.
+	PausedUntil *time.Time `json:"paused_until"`
 	// Only narrows a category to some people, groups, channels or games. A
 	// category that is not here notifies of everybody.
 	Only map[string][]Source `json:"only,omitempty"`
@@ -90,6 +93,10 @@ type PatchPrefsRequest struct {
 	Lives    *bool `json:"lives"`
 	Channels *bool `json:"channels"`
 	Games    *bool `json:"games"`
+	// PauseSeconds pauses every notification for that long from now, and 0 ends
+	// the pause. A length and not a moment, so a phone whose clock is wrong
+	// still pauses for the time the person chose.
+	PauseSeconds *int `json:"pause_seconds"`
 }
 
 // PushJob is enqueued on Redis for a future worker (FCM/APNs).

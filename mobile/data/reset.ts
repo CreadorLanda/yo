@@ -51,6 +51,7 @@ import { resetBowling } from './bowling/store';
 import { resetGifConsent } from './gif/consent';
 import { resetMyGifs } from './gif/my-gifs';
 import { resetGifProvider } from './gif/provider';
+import { resetNotifPrefs } from './notif-prefs';
 import { resetFaces } from './character/faces';
 import { resetCharacter } from './character/store';
 import { resetCreations } from './creations/life';
@@ -121,6 +122,7 @@ export async function resetAllStores(): Promise<void> {
     ['threads', resetThreads],
     ['thread sync', resetThreadSync],
     ['chat prefs', resetChatPrefsCache],
+    ['notification prefs', resetNotifPrefs],
     ['locks', relockAll],
     ['app-lock', resetAppLock],
     ['filters', resetFilterStore],

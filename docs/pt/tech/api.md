@@ -665,6 +665,10 @@ Um bot leva as pessoas a ligar uma conta com `https://<domínio dos links>/b/<us
 
 Apagar a conta revoga primeiro todas as contas ligadas.
 
+## Pausar as notificações (#718)
+
+`PATCH /notifications/prefs` com `pause_seconds` (de 1 a 2592000, 30 dias) retém todos os push desde agora até lá, e `0` acaba com a pausa: qualquer outro valor dá `400 invalid_pause`. `GET` e `PATCH` devolvem `paused_until`, ou `null` quando nada está em pausa. Os interruptores mantêm os seus valores. O que foi retido não é enviado depois: as mensagens esperam nas conversas e o resto no separador Atividade. Os avisos de segurança (`new_login`, `credential_changed`) são enviados na mesma. A pausa é da conta, por isso vale em todos os seus dispositivos.
+
 ## Eventos nos grupos (#336)
 
 Um evento é uma mensagem do tipo `event`, cujo corpo cifrado diz de que se trata. `POST /chats/:id/messages` recebe ao lado as horas, só num grupo (`400 invalid_event` fora dele, ou quando não fazem sentido):

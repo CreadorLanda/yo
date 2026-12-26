@@ -128,11 +128,11 @@ func (s *Service) SetOnly(ctx context.Context, userID uuid.UUID, category string
 }
 
 // Wants says whether a push with this data would reach the person: the switch is
-// on, and it comes from somebody they want to hear from. For whoever has to do
+// on, nothing is paused, and it comes from somebody they want to hear from. For whoever has to do
 // something else when it will not.
 func (s *Service) Wants(ctx context.Context, userID uuid.UUID, category string, data map[string]string) bool {
 	prefs, err := s.repo.EnsurePrefs(ctx, userID)
-	if err != nil || !categoryEnabled(prefs, category) {
+	if err != nil || !wants(prefs, category) {
 		return false
 	}
 	from, _ := pushfrom.Take(data)

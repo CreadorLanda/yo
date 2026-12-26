@@ -52,6 +52,7 @@ import {
   patchNotifPrefs,
   type NotifCategory,
 } from '@/data/api/notifications';
+import { PAUSE_CHOICES, pauseEnd, pauseSeconds, readPause } from '@/data/notif-pause';
 import { chosenIn, noteNotifChoices, reachOf, useNotifChoices } from '@/data/notif-only';
 import { registerPushWithServer } from '@/data/push';
 import { useProfile } from '@/data/profile-store';
@@ -342,6 +343,7 @@ export default function SettingsScreen() {
   const [notifCalls, setNotifCalls] = useState(true);
   const [notifStories, setNotifStories] = useState(true);
   const [notifLives, setNotifLives] = useState(true);
+  const [pausedUntil, setPausedUntil] = useState<number | null>(null);
   const [prefsLoaded, setPrefsLoaded] = useState(false);
   const [notifSaving, setNotifSaving] = useState(false);
   const notifPrefsRef = useRef({ messages: true, groups: true, calls: true, stories: true, lives: true });
@@ -391,6 +393,7 @@ export default function SettingsScreen() {
         setNotifCalls(p.calls);
         setNotifStories(p.stories);
         setNotifLives(p.lives !== false);
+        setPausedUntil(readPause(p.paused_until, Date.now()));
         notifPrefsRef.current = {
           messages: p.messages,
           groups: p.groups,
@@ -421,6 +424,51 @@ export default function SettingsScreen() {
       appAlert(t('settings.privacy_failed_title'), t('settings.privacy_failed_body'));
     });
   }, [contactsPrefsLoaded]);
+
+  // The row goes back to normal by itself when the pause ends. Checked by the
+  // minute: a timer does not run while the phone sleeps.
+  useEffect(() => {
+    if (pausedUntil == null) return;
+    const check = () => {
+      if (Date.now() >= pausedUntil) setPausedUntil(null);
+    };
+    const every = setInterval(check, Math.min(60_000, Math.max(1000, pausedUntil - Date.now())));
+    const state = AppState.addEventListener('change', check);
+    return () => {
+      clearInterval(every);
+      state.remove();
+    };
+  }, [pausedUntil]);
+
+  const savePause = (seconds: number) => {
+    if (notifSavingRef.current) return;
+    notifSavingRef.current = true;
+    setNotifSaving(true);
+    patchNotifPrefs({ pause_seconds: seconds })
+      .then((saved) => {
+        const until = readPause(saved.paused_until, Date.now());
+        // A server that does not know pauses answers as if all went well.
+        if (seconds > 0 && until == null) throw new Error('pause not saved');
+        noteNotifChoices(getCurrentUser()?.id, saved);
+        setPausedUntil(until);
+      })
+      .catch(() => appAlert(t('settings.privacy_failed_title'), t('settings.privacy_failed_body')))
+      .finally(() => {
+        notifSavingRef.current = false;
+        setNotifSaving(false);
+      });
+  };
+
+  const pickPause = () => {
+    appAlert(t('settings.notif_pause'), t('settings.notif_pause_body'), [
+      ...(pausedUntil == null ? [] : [{ text: t('settings.notif_pause_end'), onPress: () => savePause(0) }]),
+      ...PAUSE_CHOICES.map((choice) => ({
+        text: t(`settings.notif_pause_${choice}`),
+        onPress: () => savePause(pauseSeconds(choice, new Date())),
+      })),
+      { text: t('common.cancel'), style: 'cancel' as const },
+    ]);
+  };
 
   const saveNotif = useCallback(
     (patch: {
@@ -826,6 +874,16 @@ export default function SettingsScreen() {
         </Group>
 
         <Group title={t('settings.section_notifications')}>
+          <Row
+            icon={pausedUntil == null ? 'notifications-outline' : 'notifications-off-outline'}
+            label={pausedUntil == null ? t('settings.notif_pause') : t('settings.notif_paused')}
+            value={
+              pausedUntil == null
+                ? undefined
+                : t('settings.notif_paused_until', { when: pauseEnd(new Date(pausedUntil), new Date(), getLocale()) })
+            }
+            onPress={prefsLoaded && !notifSaving ? pickPause : undefined}
+          />
           <Row
             icon="chatbubble-outline"
             label={t('settings.notif_messages')}
