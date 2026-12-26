@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import type { ReactNode } from 'react';
+import { Component, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { ModView } from '@/components/mods/mod-view';
@@ -35,24 +35,48 @@ export function ModSurface({ mod, name, what, still = false, inChat, hold, style
   const active = useAppActive();
   if (seen.state === 'coming') return <>{coming}</>;
   if (seen.state !== 'on') return <>{instead ? instead(seen.state, again) : <Broken name={name} why={seen.state} again={again} />}</>;
+  const broken = (tried: () => void) => (instead ? instead('broken', tried) : <Broken name={name} why="broken" again={tried} />);
   return (
-    <ModView
-      view={seen.view}
-      file={seen.file}
-      face={(person) => {
-        const it = faceIn(mod, person);
-        return it ? { id: it.id, uri: it.avatar, username: it.username ?? it.name, name: it.name } : undefined;
-      }}
-      word={seen.mod.word}
-      still={still || !active}
-      inChat={inChat}
-      hold={hold}
-      onFrame={(ms) => modFrame(mod, ms)}
-      style={style}
-      picture={picture}
-      fallback={coming}
-    />
+    <Guard broken={broken} again={again}>
+      <ModView
+        view={seen.view}
+        file={seen.file}
+        face={(person) => {
+          const it = faceIn(mod, person);
+          return it ? { id: it.id, uri: it.avatar, username: it.username ?? it.name, name: it.name } : undefined;
+        }}
+        word={seen.mod.word}
+        still={still || !active}
+        inChat={inChat}
+        hold={hold}
+        onFrame={(ms) => modFrame(mod, ms)}
+        style={style}
+        picture={picture}
+        fallback={coming}
+      />
+    </Guard>
   );
+}
+
+/**
+ * Whatever goes wrong while something of a mod is drawn ends here. Without it, an error of ours or of a library, on one
+ * phone and not on another, would take the whole app off the screen because of a mod.
+ */
+class Guard extends Component<{ broken: (tried: () => void) => ReactNode; again: () => void; children: ReactNode }, { fell: boolean }> {
+  state = { fell: false };
+  static getDerivedStateFromError() {
+    return { fell: true };
+  }
+  componentDidCatch(error: unknown) {
+    console.warn('[mods] what a mod draws could not be shown:', error);
+  }
+  render() {
+    if (!this.state.fell) return this.props.children;
+    return this.props.broken(() => {
+      this.props.again();
+      this.setState({ fell: false });
+    });
+  }
 }
 
 /** One line, and the way out of it. */

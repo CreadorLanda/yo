@@ -14,7 +14,9 @@ import { useStableCallback } from '@/hooks/use-stable-callback';
 export function ModCanvas({ id, props, style }: { id: number; props: Props; style: ViewStyle }) {
   const { file, word, inChat, hold } = usePlace();
   const [size, setSize] = useState({ width: 0, height: 0 });
-  const picture = useSharedValue<SkPicture | null>(null);
+  // Nothing is drawn yet, and that is a picture too: the Skia of a phone takes no null.
+  const [nothing] = useState(() => createPicture(() => {}, Skia.XYWHRect(0, 0, 1, 1)));
+  const picture = useSharedValue<SkPicture>(nothing);
   const images = useRef(new Map<string, SkImage | null>());
   const past = useRef<SkPicture[]>([]);
   /** What was drawn last, to be drawn again when a picture that it wanted is there. */
@@ -75,7 +77,7 @@ export function ModCanvas({ id, props, style }: { id: number; props: Props; styl
         : null)}
     >
       <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
-        <Picture picture={picture as never} />
+        <Picture picture={picture} />
       </Canvas>
     </View>
   );
