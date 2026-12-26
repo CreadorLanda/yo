@@ -14,6 +14,7 @@ import (
 
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/users"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/pushfrom"
 	platformreactions "github.com/CreadorLanda/zwosocial/server/internal/platform/reactions"
 )
 
@@ -247,7 +248,8 @@ func (s *Service) notifyChatAccepted(ctx context.Context, chatID, requester, acc
 	if s.push == nil || online {
 		return
 	}
-	_ = s.push.NotifyUser(ctx, requester, "messages", accepterName, "accepted your request", data)
+	_ = s.push.NotifyUser(ctx, requester, "messages", accepterName, "accepted your request",
+		pushfrom.Mark(data, pushfrom.ID(pushfrom.Person, &accepter)))
 }
 
 // BlockChat marks a chat blocked. Any participant may block.
@@ -1009,9 +1011,14 @@ func (s *Service) notifyOffline(ctx context.Context, chatID, senderID uuid.UUID,
 	if title == "" {
 		title = "ZwoSocial"
 	}
+	// By what the chat is, not by how many are in it: a group of two is still a
+	// group, and the app's own banner goes by the same rule.
+	group, err := s.repo.IsGroup(ctx, chatID)
+	if err != nil {
+		group = len(ids) > 2
+	}
 	category := "messages"
-	// Groups use same chats table; treat multi-party as groups category.
-	if len(ids) > 2 {
+	if group {
 		category = "groups"
 	}
 	data := map[string]string{
@@ -1041,6 +1048,7 @@ func (s *Service) notifyOffline(ctx context.Context, chatID, senderID uuid.UUID,
 		// apart from an older read in the chat list (#385).
 		"created_at": msg.CreatedAt.UTC().Format(time.RFC3339Nano),
 	}
+	data = pushfrom.Mark(data, pushfrom.ID(pushfrom.Person, msg.SenderID), pushfrom.ID(pushfrom.Group, &chatID))
 	for _, uid := range ids {
 		if uid == senderID {
 			continue
@@ -1230,7 +1238,7 @@ func (s *Service) announceNoContact(ctx context.Context, chatID, reporter, repor
 		return
 	}
 	if s.push != nil {
-		_ = s.push.NotifyUser(ctx, reported, "messages", "ZwoSocial", body, data)
+		_ = s.push.NotifyUser(ctx, reported, "messages", "ZwoSocial", body, pushfrom.Mark(data, pushfrom.Everyone))
 	}
 }
 

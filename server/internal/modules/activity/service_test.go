@@ -3,6 +3,7 @@ package activity
 import (
 	"context"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/postgres"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/pushfrom"
 )
 
 func testDB(t *testing.T) *pgxpool.Pool {
@@ -314,4 +316,27 @@ func TestMarkMissedCallsRead(t *testing.T) {
 	}
 	unread(me, 1, "every missed call")
 	unread(bia, 1, "someone else's")
+}
+
+// Someone who is notified only of some people, groups, channels or games is
+// told apart by what each entry comes from.
+func TestComesFrom(t *testing.T) {
+	who, where := uuid.New(), uuid.New()
+	for _, c := range []struct {
+		name string
+		it   activityfeed.Item
+		want []string
+	}{
+		{"a mention in a story", activityfeed.Item{Kind: activityfeed.StoryMention, ActorID: &who}, []string{"person:" + who.String()}},
+		{"an anonymous one names nobody", activityfeed.Item{Kind: activityfeed.StoryMention}, nil},
+		{"a post", activityfeed.Item{Kind: activityfeed.ChannelPost, ActorID: &who, ChannelID: &where}, []string{"person:" + who.String(), "channel:" + where.String()}},
+		{"a live in a group", activityfeed.Item{Kind: activityfeed.LiveStarted, ActorID: &who, ChatID: &where}, []string{"person:" + who.String(), "group:" + where.String()}},
+		{"an invitation to a table", activityfeed.Item{Kind: activityfeed.GameInvite, ActorID: &who, Detail: "chess"}, []string{"person:" + who.String(), "game:chess"}},
+		{"a no-contact period is for the account", activityfeed.Item{Kind: activityfeed.ChatNoContact, ChatID: &where}, []string{pushfrom.Everyone}},
+	} {
+		got, _ := pushfrom.Take(pushfrom.Mark(nil, comesFrom(c.it)...))
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
 }

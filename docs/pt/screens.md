@@ -93,6 +93,7 @@
 - Conta
 - Privacidade
 - Notificações
+  - Notificações específicas: em cada categoria, todas, apenas das pessoas, grupos, canais ou jogos escolhidos, ou nenhuma
 - Tema
 - Armazenamento
 - Ajuda

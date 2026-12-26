@@ -3,6 +3,7 @@ package activity
 import (
 	"context"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/pushfrom"
 )
 
 // Broadcaster reaches someone's open apps.
@@ -156,6 +158,7 @@ func (s *Service) pushOwn(ctx context.Context, it activityfeed.Item, id int64) {
 	if id > 0 {
 		data["activity_id"] = itoa(id)
 	}
+	data = pushfrom.Mark(data, comesFrom(it)...)
 	send := s.push.NotifyUser
 	if it.Push.NativeOnly {
 		send = s.push.NotifyUserNative
@@ -177,7 +180,24 @@ func (s *Service) pushItem(ctx context.Context, it activityfeed.Item, full Item)
 			return
 		}
 	}
-	_ = s.push.NotifyUser(ctx, it.UserID, pushCategory(it.Kind), title, body, pushData(full))
+	_ = s.push.NotifyUser(ctx, it.UserID, pushCategory(it.Kind), title, body, pushfrom.Mark(pushData(full), comesFrom(it)...))
+}
+
+// comesFrom is who or what an entry can be chosen by, for someone who is only
+// notified of some. An anonymous one has no person to say.
+func comesFrom(it activityfeed.Item) []string {
+	if it.Kind == activityfeed.ChatNoContact {
+		return []string{pushfrom.Everyone}
+	}
+	from := []string{
+		pushfrom.ID(pushfrom.Person, it.ActorID),
+		pushfrom.ID(pushfrom.Group, it.ChatID),
+		pushfrom.ID(pushfrom.Channel, it.ChannelID),
+	}
+	if strings.HasPrefix(string(it.Kind), "game_") && it.Detail != "" {
+		from = append(from, pushfrom.Of(pushfrom.Game, it.Detail))
+	}
+	return from
 }
 
 // groupedContribution decides whether a new part of a collab is pushed, and

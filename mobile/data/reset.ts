@@ -10,6 +10,7 @@ import { resetLives } from './live-store';
 import { leaveMedia } from './play-media';
 import { resetPlay } from './play-store';
 import { resetMentionStore } from './mention-store';
+import { resetNotifChoices } from './notif-only';
 import { resetNoContact } from './no-contact';
 import { unregisterPushWithServer } from './push';
 import { resetDialogs } from './dialog-store';
@@ -72,6 +73,7 @@ export async function resetAllStores(): Promise<void> {
     ['chats', resetChatStore],
     ['mentions', resetMentionStore],
     ['activity', resetActivity],
+    ['notification choices', resetNotifChoices],
     ['threads', resetThreads],
     ['chat prefs', resetChatPrefsCache],
     ['locks', relockAll],

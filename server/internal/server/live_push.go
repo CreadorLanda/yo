@@ -10,6 +10,7 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/messages"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/notifications"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/pushfrom"
 )
 
 // liveAlerter wakes the phones of people whose app is closed when someone goes
@@ -50,6 +51,8 @@ func (a liveAlerter) send(ctx context.Context, users []uuid.UUID, kind lives.Ale
 		}
 	}
 	data := map[string]string{"type": string(kind), "live_id": live.ID.String(), "host_name": live.HostName}
+	// A co-host may be the one who invites: choosing the host counts too.
+	data = pushfrom.Mark(data, pushfrom.ID(pushfrom.Person, &live.HostID), pushfrom.ID(pushfrom.Channel, live.ChannelID))
 	for _, id := range users {
 		if a.quiet(ctx, live, id) {
 			continue

@@ -49,8 +49,9 @@ import {
   apiSaveOnboardingChoices,
   getNotifPrefs,
   patchNotifPrefs,
+  type NotifCategory,
 } from '@/data/api/notifications';
-import { noteNotifPrefs } from '@/data/notif-prefs';
+import { chosenIn, noteNotifChoices, reachOf, useNotifChoices } from '@/data/notif-only';
 import { registerPushWithServer } from '@/data/push';
 import { useProfile } from '@/data/profile-store';
 import { noteStoryReshareDefault, setStoryReshareDefault, useStoryReshareDefault } from '@/data/story-reshare';
@@ -423,6 +424,27 @@ export default function SettingsScreen() {
   const [notifSaving, setNotifSaving] = useState(false);
   const notifPrefsRef = useRef({ messages: true, groups: true, calls: false, stories: true, lives: true });
   const notifSavingRef = useRef(false);
+  // The screen that chooses who may notify changes these switches too.
+  const choices = useNotifChoices();
+  useEffect(() => {
+    if (!choices || notifSavingRef.current) return;
+    setNotifMessages(choices.messages);
+    setNotifGroups(choices.groups);
+    setNotifCalls(choices.calls);
+    setNotifStories(choices.stories);
+    setNotifLives(choices.lives !== false);
+    notifPrefsRef.current = {
+      messages: choices.messages,
+      groups: choices.groups,
+      calls: choices.calls,
+      stories: choices.stories,
+      lives: choices.lives !== false,
+    };
+  }, [choices]);
+  const onlySome = (category: NotifCategory) =>
+    choices && reachOf(choices, category) === 'only'
+      ? t('notify_only.only_count', { count: chosenIn(choices, category).length })
+      : undefined;
   const [contactsVisible, setContactsVisible] = useState(true);
   const [contactsPrefsLoaded, setContactsPrefsLoaded] = useState(false);
 
@@ -440,7 +462,7 @@ export default function SettingsScreen() {
       });
     getNotifPrefs()
       .then((p) => {
-        noteNotifPrefs(getCurrentUser()?.id, p);
+        noteNotifChoices(getCurrentUser()?.id, p);
         if (cancelled) return;
         setNotifMessages(p.messages);
         setNotifGroups(p.groups);
@@ -503,7 +525,7 @@ export default function SettingsScreen() {
         });
       }
       patchNotifPrefs(patch)
-        .then((saved) => noteNotifPrefs(getCurrentUser()?.id, saved))
+        .then((saved) => noteNotifChoices(getCurrentUser()?.id, saved))
         .catch(() => {
           notifPrefsRef.current = previous;
           setNotifMessages(previous.messages);
@@ -959,6 +981,7 @@ export default function SettingsScreen() {
           <Row
             icon="chatbubble-outline"
             label={t('settings.notif_messages')}
+            value={onlySome('messages')}
             control={
               <Switch
                 value={notifMessages}
@@ -972,6 +995,7 @@ export default function SettingsScreen() {
           <Row
             icon="people-outline"
             label={t('settings.notif_groups')}
+            value={onlySome('groups')}
             control={
               <Switch
                 value={notifGroups}
@@ -985,6 +1009,7 @@ export default function SettingsScreen() {
           <Row
             icon="call-outline"
             label={t('settings.notif_calls')}
+            value={onlySome('calls')}
             control={
               <Switch
                 value={notifCalls}
@@ -998,6 +1023,7 @@ export default function SettingsScreen() {
           <Row
             icon="images-outline"
             label={t('settings.notif_stories')}
+            value={onlySome('stories')}
             control={
               <Switch
                 value={notifStories}
@@ -1011,6 +1037,7 @@ export default function SettingsScreen() {
           <Row
             icon="radio-outline"
             label={t('settings.notif_lives')}
+            value={onlySome('lives')}
             control={
               <Switch
                 value={notifLives}
@@ -1020,6 +1047,11 @@ export default function SettingsScreen() {
                 thumbColor="#FFFFFF"
               />
             }
+          />
+          <Row
+            icon="options-outline"
+            label={t('notify_only.title')}
+            onPress={() => router.push('/notify-only')}
             last
           />
         </Group>

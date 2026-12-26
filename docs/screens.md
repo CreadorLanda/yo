@@ -164,6 +164,7 @@
   - Message notifications
   - Group notifications
   - Call ringtones
+  - Specific notifications: for each category, all, only from the people, groups, channels or games selected, or none
 - Theme
   - Dark mode
   - Theme selection
