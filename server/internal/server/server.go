@@ -34,6 +34,7 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/gifs"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/groups"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/health"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/imports"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/integrations"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/keybackup"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/keys"
@@ -280,7 +281,9 @@ func New(cfg config.Config) (*Server, error) {
 		WithGroupPolicy(groupsSvc).
 		WithNicknameNoticeRateLimiter(messages.NewNicknameNoticeRateLimiter(redisNicknameNoticeCounter{client: rdb})).
 		WithNudgeRateLimiter(messages.NewNudgeRateLimiter(redisNicknameNoticeCounter{client: rdb})).
-		WithWinkRateLimiter(messages.NewWinkRateLimiter(redisNicknameNoticeCounter{client: rdb}))
+		WithWinkRateLimiter(messages.NewWinkRateLimiter(redisNicknameNoticeCounter{client: rdb})).
+		WithImportRequestRateLimiter(messages.NewImportRequestRateLimiter(redisNicknameNoticeCounter{client: rdb})).
+		WithLocales(notifSvc)
 	botsSvc.WithModerator(moderator{groups: groupsSvc, messages: msgSvc})
 	// Online and last seen for contacts, from the sockets the hub already counts.
 	hub.SetPresenceHook(msgSvc.HandlePresence)
@@ -296,6 +299,12 @@ func New(cfg config.Config) (*Server, error) {
 	// Media uploads (auth) + public file streaming by UUID.
 	mediaCtl := media.NewController(mediaSvc)
 	media.Register(authed, mediaCtl)
+	// The database takes the rows of a deleted account; its files are ours to
+	// remove.
+	usersSvc.WithAfterDelete(mediaSvc.RemoveFilesOf)
+
+	// Conversations brought from another app (#771), sealed by the phone.
+	imports.Register(authed, imports.NewController(imports.NewService(imports.NewRepository(pg), cfg.Media.ImportsMaxBytes)))
 
 	// The server is a relay for media, not a store: bytes are swept once
 	// every recipient has them, or when the deadline passes.

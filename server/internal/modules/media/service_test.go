@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -107,5 +108,36 @@ func TestFileCSPSandboxesAllButPDF(t *testing.T) {
 	}
 	if !strings.Contains(fileCSP("application/pdf"), "default-src 'none'") {
 		t.Fatal("a PDF still gets no script or requests")
+	}
+}
+
+// A deleted account takes its rows with it; the files have to go too.
+func TestRemoveFilesOfADeletedAccount(t *testing.T) {
+	dir := t.TempDir()
+	svc := NewService(nil, dir, 1<<20, time.Hour)
+	gone, stays := uuid.New(), uuid.New()
+	for _, u := range []uuid.UUID{gone, stays} {
+		if err := os.MkdirAll(filepath.Join(dir, u.String()), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, u.String(), "a.bin"), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := svc.RemoveFilesOf(context.Background(), gone); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, gone.String())); !os.IsNotExist(err) {
+		t.Errorf("files of the deleted account are still there: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, stays.String(), "a.bin")); err != nil {
+		t.Errorf("someone else's file went too: %v", err)
+	}
+	// Nothing uploaded, or no account at all: nothing to do, and never the root.
+	if err := svc.RemoveFilesOf(context.Background(), uuid.New()); err != nil {
+		t.Errorf("nothing uploaded: %v", err)
+	}
+	if err := svc.RemoveFilesOf(context.Background(), uuid.Nil); err != nil {
+		t.Errorf("no account: %v", err)
 	}
 }

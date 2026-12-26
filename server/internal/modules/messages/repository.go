@@ -1552,6 +1552,79 @@ func (r *Repository) PollTallies(ctx context.Context, messageIDs []int64, userID
 	return out, rows.Err()
 }
 
+// ImportRequestSender is who asked, nil once their account is gone.
+func (r *Repository) ImportRequestSender(ctx context.Context, chatID uuid.UUID, msgID int64) (*uuid.UUID, error) {
+	var sender *uuid.UUID
+	err := r.db.QueryRow(ctx, `
+		SELECT sender_id FROM messages
+		WHERE id = $1 AND chat_id = $2 AND message_type = 'import_request' AND deleted_at IS NULL
+	`, msgID, chatID).Scan(&sender)
+	return sender, err
+}
+
+// SetImportAnswer tells whether the answer is new or different.
+func (r *Repository) SetImportAnswer(ctx context.Context, msgID int64, userID uuid.UUID, ours bool) (bool, error) {
+	tag, err := r.db.Exec(ctx, `
+		INSERT INTO message_import_answers (message_id, user_id, ours)
+		VALUES ($1, $2, $3)
+		ON CONFLICT (message_id, user_id) DO UPDATE
+		   SET ours = EXCLUDED.ours, created_at = NOW()
+		 WHERE message_import_answers.ours <> EXCLUDED.ours
+	`, msgID, userID, ours)
+	return tag.RowsAffected() > 0, err
+}
+
+func (r *Repository) ImportAnswersFor(ctx context.Context, msgIDs []int64, userID uuid.UUID) (map[int64]*ImportAnswers, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT message_id, count(*) FILTER (WHERE ours), count(*) FILTER (WHERE NOT ours),
+		       bool_or(ours) FILTER (WHERE user_id = $2)
+		FROM message_import_answers
+		WHERE message_id = ANY($1)
+		GROUP BY message_id
+	`, msgIDs, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]*ImportAnswers{}
+	for rows.Next() {
+		var id int64
+		a := &ImportAnswers{}
+		if err := rows.Scan(&id, &a.Ours, &a.NotOurs, &a.Mine); err != nil {
+			return nil, err
+		}
+		out[id] = a
+	}
+	return out, rows.Err()
+}
+
+// ImportRequestsBy lists someone's requests in the chats they are still in.
+// A deleted one is not there: it no longer asks anything.
+func (r *Repository) ImportRequestsBy(ctx context.Context, userID uuid.UUID) ([]ImportRequest, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT m.chat_id, m.id, count(a.*) FILTER (WHERE a.ours), count(a.*) FILTER (WHERE NOT a.ours)
+		FROM messages m
+		JOIN chat_participants cp ON cp.chat_id = m.chat_id AND cp.user_id = $1
+		LEFT JOIN message_import_answers a ON a.message_id = m.id
+		WHERE m.sender_id = $1 AND m.message_type = 'import_request' AND m.deleted_at IS NULL
+		GROUP BY m.chat_id, m.id
+		ORDER BY m.id
+	`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []ImportRequest{}
+	for rows.Next() {
+		var it ImportRequest
+		if err := rows.Scan(&it.ChatID, &it.MessageID, &it.Ours, &it.NotOurs); err != nil {
+			return nil, err
+		}
+		out = append(out, it)
+	}
+	return out, rows.Err()
+}
+
 // InsertReport files or updates the caller's report on a chat.
 //
 // One row per reporter per chat: filing again replaces the reason rather
