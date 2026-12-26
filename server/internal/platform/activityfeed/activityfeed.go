@@ -118,6 +118,7 @@ var Kinds = []Kind{
 	GameAccepted, GameWanted, GameWantedAnyone, CallMissed,
 	ChatAccepted, ChatNoContact, AnonInvite, NewLogin,
 	CredentialChanged, AppEvent, AppExpired,
+	EventReminder, EventStarting,
 	CreationApproved, CreationRefused, CreationOff, CreationTestInvite,
 	CreationFeedback, CreationError, CreatorStrike, CreatorClosed,
 	CreatorOpened, CreatorAnswered,
