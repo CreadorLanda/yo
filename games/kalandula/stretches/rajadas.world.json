@@ -20,7 +20,7 @@
     { "id": "s1", "piece": "gust", "at": [2.92, 1.44, 4.35], "does": { "push": { "by": [5, 0, 0]}, "blink": { "on": 1.4, "off": 1.8, "late": 0}} },
     { "id": "s2", "piece": "gust", "at": [0.21, 3.6, 10.2], "does": { "push": { "by": [5, 0, 0]}, "blink": { "on": 1.4, "off": 1.8, "late": 0.9}} },
     { "id": "s3", "piece": "gust", "at": [4.01, 5.76, 16.05], "does": { "push": { "by": [5, 0, 0]}, "blink": { "on": 1.4, "off": 1.8, "late": 1.8}} },
-    { "id": "a1", "piece": "gust", "at": [-2.8, 0.4, 5.3], "tags": ["atalho"], "size": [0.7, 2.3, 0.7], "does": { "push": { "by": [0, 9, 0]}} },
+    { "id": "a1", "piece": "gust", "at": [-2.8, 0.4, 5.3], "tags": ["atalho"], "size": [0.7, 2.8, 0.7], "does": { "push": { "by": [0, 9, 0]}} },
     { "id": "a2", "piece": "rock.flat", "at": [-2.8, 6.14, 8.6], "turn": 81, "size": 0.8, "tags": ["atalho"] },
     { "id": "a3", "piece": "rock.flat", "at": [-2.57, 6.54, 12.47], "turn": 262, "size": 0.8, "tags": ["atalho"] },
     { "id": "a4", "piece": "rock.flat", "at": [-2.99, 6.84, 16.33], "turn": 20, "size": 0.8, "tags": ["atalho"] },
