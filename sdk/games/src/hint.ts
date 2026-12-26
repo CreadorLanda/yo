@@ -9,7 +9,7 @@ export function hint(text: string): void {
   said.add(text);
 }
 
-type Manifest = { permissions?: string[]; leaderboards?: { id: string; order?: string }[]; players?: { max?: number } };
+type Manifest = { icon?: string; permissions?: string[]; leaderboards?: { id: string; order?: string }[]; players?: { max?: number } };
 /** The `zwo-game.json` beside the page. Null when there is none, as when a game has only begun to be made. */
 export async function manifest(): Promise<Manifest | null> {
   // A file opened straight from a disk may not read the one beside it, and the browser would complain in red.
