@@ -62,7 +62,7 @@ export default function WebGameScreen() {
     return holdOpen(id);
   }, [ours, id]);
   const stop = useStop(id);
-  const why = stop?.why === 'off' ? 'off' : stop?.why === 'age' ? 'age' : stop ? 'expired' : null;
+  const why = !stop ? null : stop.why === 'ended' || stop.why === 'tests' ? 'expired' : stop.why;
   const reason = stop?.why === 'off' ? stop.reason : undefined;
   const name = game?.name ?? id;
   useEffect(() => {

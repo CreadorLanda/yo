@@ -1,6 +1,6 @@
 import { ThreadNote } from '@/components/gallery/thread-note';
 import { TableButton } from '@/components/play/bits';
-import { ageDoor } from '@/data/creations/age';
+import { ageDoor, yearOf } from '@/data/creations/age';
 import { useDeclaredAge } from '@/data/creations/age-store';
 import { askedAge } from '@/data/creations/asking';
 import type { Item } from '@/data/creations/model';
@@ -19,7 +19,7 @@ export function AgeNote({ item }: { item: Item }) {
     <ThreadNote
       how="empty"
       title={t('gallery.held_title', { age: item.age })}
-      body={age ? t('gallery.held_body', { name: item.name, year: age.year }) : t('gallery.held_unsaid', { name: item.name })}
+      body={age ? t('gallery.held_body', { name: item.name, year: yearOf(age, Date.now()) }) : t('gallery.held_unsaid', { name: item.name })}
     >
       <TableButton tone={age ? 'quiet' : 'main'} label={t(age ? 'gallery.held_change' : 'gallery.held_say')} onPress={() => void askedAge()} />
     </ThreadNote>

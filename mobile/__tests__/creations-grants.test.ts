@@ -156,6 +156,17 @@ describe('what may not run at all', () => {
     expect(stopOfId(id)).toBeNull();
     expect(stopOfId('ao.exemplo.nada')).toBeUndefined();
   });
+  test('one that its creator took back is not said to be off by us', () => {
+    allowTests(true);
+    store.putInstalled(it({ channel: 'beta', ends: Date.now() + 86_400_000 }));
+    off = { seq: 1, at: 1, items: [{ id, build: 'build-0001', reason: 'withdrawn' }] };
+    ears.forEach((l) => l());
+    expect(stopOfId(id)).toEqual({ why: 'withdrawn' });
+    off = { seq: 2, at: 2, items: [{ id, build: '*', reason: 'Copia outro mod' }] };
+    ears.forEach((l) => l());
+    expect(stopOfId(id)).toEqual({ why: 'off', reason: 'Copia outro mod' });
+  });
+
   test('above the age somebody says, once they say it', () => {
     store.putInstalled(it({ age: 16 }));
     expect(stopOfId(id)).toBeNull();

@@ -32,6 +32,7 @@ const { leaveTest, outOfTest } = await import('../data/creations/testing');
 const { beginRun, sendRuns, watchRuns } = await import('../data/creations/runs');
 const { loadNotes, wipeNotes, readNote } = await import('../data/creations/notes');
 const gallery = await import('../data/creations/gallery');
+const { blockThis } = await import('../data/creations/block');
 const { readCreation } = await import('../data/creations/model');
 
 updates.onOutOfTest(outOfTest);
@@ -272,5 +273,43 @@ describe('a test that this person is no longer in', () => {
     server.answer = () => new ApiError(404, 'not_found');
     await updates.lookForUpdates();
     expect(store.installed(id)).toBeDefined();
+  });
+});
+
+describe('blocked', () => {
+  test('from anywhere, what is installed of it goes, and what was on its way does not come', async () => {
+    await install(read(publish()), yes);
+    await blockThis({ handle: 'exemplo' });
+    expect(store.installed(id)).toBeUndefined();
+    expect(gallery.isMakerBlocked('exemplo')).toBe(true);
+
+    let go = () => {};
+    way.hold = new Promise((r) => (go = r));
+    disk.clear();
+    const coming = bringCreation(read(publish()));
+    await soon();
+    answer(yes);
+    await soon();
+    await blockThis({ handle: 'exemplo' });
+    go();
+    expect(await coming).toBeNull();
+    expect(store.installed(id)).toBeUndefined();
+  });
+
+  test('when the server does not hear of it, nothing goes', async () => {
+    await install(read(publish()), yes);
+    server.answer = () => new TypeError('Network request failed');
+    expect(await blockThis({ id }).catch(() => 'no')).toBe('no');
+    expect(store.installed(id)).toBeDefined();
+  });
+
+  test('the page of somebody who was blocked before the app was opened says so', async () => {
+    const page = (blocked: boolean) => ({ creator: { handle: 'exemplo', name: 'Exemplo', about: '', site: '', verified: false }, items: [], blocked });
+    server.answer = () => page(true);
+    expect((await gallery.askMaker('exemplo'))?.blocked).toBe(true);
+    // Taken back on another phone, it is taken back here too.
+    server.answer = () => page(false);
+    expect((await gallery.askMaker('exemplo'))?.blocked).toBe(false);
+    expect(gallery.isMakerBlocked('exemplo')).toBe(false);
   });
 });

@@ -22,7 +22,7 @@ import { t } from '@/i18n';
  * has got.
  */
 /** One at a time for each: a second touch hears of the same one. */
-type Going = { coming: Promise<Installed | null>; stop: { aborted: boolean } };
+type Going = { by: string; coming: Promise<Installed | null>; stop: { aborted: boolean } };
 const going = new Map<string, Going>();
 /** How much of its files is here, while they come. */
 const bringing = new Map<string, number>();
@@ -43,10 +43,8 @@ export function stopBringing(id: string): void {
 }
 
 /** Why something is off, as the team wrote it. A test that its creator took back has a word of its own on the list. */
-export const offWords = (reason: string | undefined): string | undefined => (reason === 'withdrawn' ? t('creations.off_withdrawn') : reason || undefined);
-
 export function sayCannot(name: string, why: Cannot, reason?: string): void {
-  appAlert(t(`creations.cannot_${why}_title`, { name }), [t(`creations.cannot_${why}`, { name }), offWords(reason)].filter(Boolean).join('\n\n'));
+  appAlert(t(`creations.cannot_${why}_title`, { name }), [t(`creations.cannot_${why}`, { name }), reason].filter(Boolean).join('\n\n'));
 }
 
 /** After a new version did not take its place: when it is for older people than they said, that is why. */
@@ -116,8 +114,13 @@ export function bringCreation(c: Creation, channels: readonly Channel[] = ['publ
   const coming = begin(c, channels, stop).finally(() => {
     if (going.get(c.id)?.stop === stop) going.delete(c.id);
   });
-  going.set(c.id, { coming, stop });
+  going.set(c.id, { by: c.by.handle, coming, stop });
   return coming;
+}
+
+/** Everything of one creator. */
+export function stopBringingOf(handle: string): void {
+  for (const it of going.values()) if (it.by === handle) it.stop.aborted = true;
 }
 
 /** Sign-out: what was on its way was for whoever is leaving. */

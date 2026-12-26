@@ -165,21 +165,24 @@ async function bring(id: string, version: Version, news: { pt: string; en: strin
   changeInstalled(id, (was) => (was.next?.build === version.build ? { ...was, next: { ...next, ready: true } } : was));
 }
 
-let looking: Promise<void> | null = null;
+let looking: { all: boolean; done: Promise<void> } | null = null;
 
 /** Asks the server about each one, by itself and slowly: it is not what the person opened the app for. `tests`: only what is under test, where somebody can be taken out of it. */
 export function lookForUpdates({ tests = false } = {}): Promise<void> {
-  looking ??= (async () => {
+  // Asked about all of it while only the tests are looked at, the rest is still to do.
+  if (looking) return looking.all || tests ? looking.done : looking.done.then(() => lookForUpdates());
+  const done = (async () => {
     for (const it of allInstalled().filter((x) => !tests || x.channel === 'beta')) {
       // One that is off stays as it is: what could turn it on again is a new version, so that one is looked at too.
       const stop = stopped(it);
-      if (stop && stop.why !== 'off') continue;
+      if (stop && stop.why !== 'off' && stop.why !== 'withdrawn') continue;
       await look(it).catch(() => {});
     }
   })().finally(() => {
     looking = null;
   });
-  return looking;
+  looking = { all: !tests, done };
+  return done;
 }
 
 export async function lookForUpdate(id: string): Promise<void> {

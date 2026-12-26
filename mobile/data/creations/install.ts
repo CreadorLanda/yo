@@ -12,7 +12,7 @@ import { fitsApp, manifestName, readManifest, type Manifest } from '@/data/creat
 import type { Creation } from '@/data/creations/model';
 import { creationKeys, offList } from '@/data/creations/off-list';
 import { PERMISSIONS, type Permission } from '@/data/creations/permissions';
-import { isFolderOf, offReason, openSeal, sealFiles, type Channel, type Refusal, type Seal } from '@/data/creations/seal';
+import { isFolderOf, offReason, openSeal, sealFiles, TAKEN_BACK, type Channel, type Refusal, type Seal } from '@/data/creations/seal';
 import { dropShelves, shelfOf } from '@/data/creations/shelf';
 import { either, holdAccount } from '@/data/creations/sitting';
 import { thisApp } from '@/data/creations/this-app';
@@ -28,7 +28,7 @@ import { thisApp } from '@/data/creations/this-app';
  * this app can open. `app`: it was made for a newer app. `away`: there is no
  * network to ask.
  */
-export type Cannot = Refusal | 'manifest' | 'app' | 'off' | 'age' | 'away';
+export type Cannot = Refusal | 'manifest' | 'app' | 'off' | 'withdrawn' | 'age' | 'away';
 export type Examined = { ok: true; seal: Seal; manifest: Manifest; text: string } | { ok: false; why: Cannot; reason?: string };
 
 /** All that the answer depends on. A cache that forgot one of these would let in what it never looked at. */
@@ -75,7 +75,7 @@ export async function examine(c: Creation, channels: readonly Channel[] = ['publ
   if (!r.ok) return r;
   // These can change from one minute to the next, so they are looked at each time.
   const off = offReason(offList(), r.seal.id, r.seal.build);
-  if (off !== null) return { ok: false, why: 'off', reason: off };
+  if (off !== null) return off === TAKEN_BACK ? { ok: false, why: 'withdrawn' } : { ok: false, why: 'off', reason: off };
   if (r.seal.expiresAt !== null && Date.now() >= r.seal.expiresAt) return { ok: false, why: 'expired' };
   return ageDoor(r.seal.age, declaredAge(), Date.now()) === 'closed' ? { ok: false, why: 'age' } : r;
 }
