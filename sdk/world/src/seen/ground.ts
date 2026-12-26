@@ -442,6 +442,7 @@ export class WorldGround implements Ground {
     this.shape = keep(shapeOf(s));
     const wet = from.water ?? -1e3;
     this.wet_ = this.flooded = wet;
+    light.shared.uFlood.value = wet;
     const deep = keep(new DataTexture(Uint16Array.from(s.heights, (h) => deepAt(h, wet)), n + 1, n + 1, RedFormat, HalfFloatType));
     deep.minFilter = deep.magFilter = LinearFilter;
     deep.unpackAlignment = 2;
@@ -685,6 +686,7 @@ export class WorldGround implements Ground {
     const { own, surface: s } = this;
     (own.uWater.value as Vector2).x = water;
     this.wet_ = water;
+    this.light.shared.uFlood.value = water;
     // How deep it is is known for some metres above and below: a river that rises asks for more of it now and then.
     if (Math.abs(water - this.flooded) < 4) return;
     this.flooded = water;

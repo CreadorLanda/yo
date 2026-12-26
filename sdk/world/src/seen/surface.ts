@@ -196,6 +196,101 @@ void main(){
 ${END}
 }`;
 
+const FALLS_POINTS = /* glsl */ `
+attribute vec4 color,more,cut;
+uniform vec4 uOwn;
+uniform float uTime,uFlood;
+#include <batching_pars_vertex>
+varying vec3 vAt,vN;
+varying vec4 vC,vCut;
+varying float vThere,vHigh;
+void main(){
+  mat4 place=modelMatrix;
+  vec4 mine=uOwn;
+  #ifdef USE_BATCHING
+    float id=getIndirectIndex(gl_DrawID);
+    place=modelMatrix*getBatchingMatrix(id);
+    #ifdef USE_BATCHING_COLOR
+      mine=getBatchingColor(id);
+    #endif
+  #endif
+  mat3 m=mat3(place);
+  float big=length(m[1]);
+  vec4 at=place*vec4(position,1.);
+  vCut=vec4(cut.xy,floor(cut.z*255.+.5),cut.w);
+  vHigh=color.a*255.*big;
+  vC.a=1.;
+  if(cut.w>.75){
+    // It floats over the water, also when that rises, goes up a little, and is there again.
+    vec2 q=cut.xy-.5;
+    float size=vCut.z*.25*big,own=fract(dot(floor(position*3.),vec3(.137,.371,.613)));
+    float t=fract(uTime*(.05+.03*own)+own);
+    at.y=max(at.y,uFlood+size*.2)+t*size*.35;
+    at.x+=sin(uTime*.21+own*9.)*size*.1;
+    size*=.75+.5*t;
+    vC.a=sin(t*3.14159);
+    vec3 v=normalize(cameraPosition-at.xyz),side=normalize(cross(vec3(0.,1.,0.),v)),up=cross(v,side);
+    at.xyz+=(side*q.x+up*q.y)*size;
+  }
+  vAt=at.xyz;
+  vN=normalize(m*normal);
+  vC.rgb=color.rgb*color.rgb;
+  vThere=fract(mine.w)*1.002;
+  gl_Position=projectionMatrix*viewMatrix*at;
+}`;
+const FALLS = /* glsl */ `
+varying vec3 vAt,vN;
+varying vec4 vC,vCut;
+varying float vThere,vHigh;
+uniform float uTime,uFlood;
+${SKY}${OUT}${LIGHT}
+void main(){
+  vec3 v=cameraPosition-vAt;
+  float far=length(v);v/=far;
+  vec3 c;float a;
+  if(vCut.w>.75){
+    vec2 q=vCut.xy*2.-1.;
+    vec4 t=texture(uNoise,vCut.xy*.23+vAt.xz*.002+vec2(uTime*.006,-uTime*.011));
+    a=smoothstep(1.,.1,length(q)+(t.r-.5)*.7)*vC.a*.34;
+    // Nobody has their eyes in it, and it does not end in a line where the water is.
+    a*=smoothstep(2.,9.,far)*smoothstep(-.2,1.6,vAt.y-uFlood);
+    c=mix(ambient(vec3(0.,1.,0.)),uSunCol,.42+.2*q.y)*.98;
+    c=mix(c,uGlow,.3*pow(max(dot(-v,uSun),0.),6.));
+  }else if(vCut.w>.25){
+    // Red outside and violet inside, and each colour runs into the next.
+    float h=vCut.y;
+    c=clamp(1.6-abs(h*vec3(3.6)-vec3(2.75,1.75,.85)),0.,1.);
+    c=c*c*1.05+vec3(.16,0.,.22)*smoothstep(.3,0.,h);
+    a=smoothstep(0.,.22,h)*smoothstep(1.,.78,h)*smoothstep(0.,.2,vCut.x)*smoothstep(1.,.8,vCut.x);
+    a*=.5*clamp(dot(uSunCol,vec3(.4)),0.,1.)*smoothstep(-1.,5.,vAt.y-uFlood);
+  }else{
+    float s=vCut.x*vCut.z,down=vCut.y*vHigh;
+    // The faster it falls the longer its strands are.
+    float f=sqrt(down+.5)*1.35-uTime*1.5;
+    vec4 t=texture(uNoise,vec2(s*.085,f*.16)),q=texture(uNoise,vec2(s*.31+.4,f*.43)),w=texture(uNoise,vec2(s*.026,f*.05+.3));
+    float k=t.r*.45+q.g*.3+w.a*.35;
+    float white=smoothstep(.36,.74,k+.16*smoothstep(0.,.35,vCut.y));
+    a=mix(.55,1.,smoothstep(.3,.55,k+.1));
+    // Torn at its sides, and lost in its own foam below.
+    a*=smoothstep(0.,1.6,min(vCut.x,1.-vCut.x)*vCut.z+(t.g-.5)*2.4);
+    float over=vAt.y-uFlood;
+    float foam=smoothstep(5.,0.,over+(q.r-.5)*3.);
+    white=max(white,foam);
+    vec3 alb=mix(vC.rgb,vec3(.96,.98,1.),white);
+    // Water in the air is drops: it is lit from all around, and a little more on the side of the sun.
+    vec3 n=normalize(vN+vec3(0.,.001,0.));
+    if(dot(n,v)<0.)n=-n;
+    n=normalize(n*.6+vec3(q.r-.5,.75+(t.g-.5)*.5,q.b-.5));
+    c=alb*(ambient(n)*1.05+uSunCol*clamp(dot(n,uSun)*.45+.45,0.,1.)*.8);
+    c+=uSunCol*pow(clamp(dot(-v,uSun),0.,1.),5.)*.3*white*uMood.w;
+    a=mix(a,a*.7,foam)*smoothstep(-.6,.1,over);
+  }
+  if(a*vThere<.004)discard;
+  c=air(c,vAt);
+  gl_FragColor=vec4(soften(c),a*vThere);
+${END}
+}`;
+
 const plain = () => ({ uOwn: { value: new Vector4(1, 1, 1, own(0.5, 1, 0)) } });
 const glows = { GLOWS: 'uMood.x' };
 /** `uMood` is said again for the points, which do not see the rest of the light. */
@@ -249,6 +344,8 @@ export const glassSurface = (shared: Uniforms) =>
     side: DoubleSide,
     forceSinglePass: true,
   });
+export const fallsSurface = (shared: Uniforms) =>
+  new ShaderMaterial({ uniforms: { ...shared, ...plain() }, vertexShader: FALLS_POINTS, fragmentShader: FALLS, transparent: true, depthWrite: false, side: DoubleSide, forceSinglePass: true });
 /** For the shadows: only where it is. */
 export const depthSurface = (shared: Uniforms, sways: boolean) =>
   new ShaderMaterial({

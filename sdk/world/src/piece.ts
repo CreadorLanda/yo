@@ -32,7 +32,9 @@ export type Surface =
   | 'glass'
   | 'metal'
   /** Gives light of its own: a lamp, a window at night, a coin. */
-  | 'glow';
+  | 'glow'
+  /** Water that comes down a cliff, its mist, and light in the air: see `falling`, `mist` and `bow` in `clay.ts`. */
+  | 'falls';
 
 /**
  * A shape has `position`, `normal`, an index and two more attributes of four bytes for each point:
