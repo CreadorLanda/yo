@@ -9,7 +9,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { openChrome } from '../../../games/tools/chrome.mjs';
-import { bench } from './bench/bench.mjs';
+import { bench, folder } from './bench/bench.mjs';
 import { check } from './bench/check.mjs';
 import { make, names, put, TEMPLATES } from './bench/template.mjs';
 import { tooNew } from './phones.mjs';
@@ -19,8 +19,6 @@ const here = path.join(import.meta.dirname, '..');
 const modules = path.join(here, 'node_modules');
 /** What a page can say that a phone of 2020 does not know. `gap` in a row of buttons only came with Chrome 84. */
 const LATE = [/color-mix\(/, /:has\(/, /[;{\s](translate|rotate|scale|inset|aspect-ratio|gap):/, /\d(d|s|l)v[hw]\b/, /&\s*[.:#]/];
-/** What comes with an engine. Of Phaser: one asks for the global object of old browsers, and one is for scenes that come as text. */
-const THEIRS = { phaser: ['code.eval'] };
 const only = process.argv[2];
 const wrong = [];
 const dir = mkdtempSync(path.join(tmpdir(), 'zwo-templates-'));
@@ -69,6 +67,8 @@ async function hold(name) {
     must(false, `types\n${e.stdout}`);
   }
   const code = files['main.js'].toString();
+  // Without it the app waits a second for nothing, and whoever learns from this would never know that it can be said.
+  must(/\bpainted\(/.test(Object.values(folder(path.join(at, 'src'))).join('\n')), 'never says that it has painted');
   must(!tooNew(code).length, `a phone of 2020 cannot read ${tooNew(code).join(', ')}`);
   for (const page of ['index.html', 'style.css'])
     for (const late of LATE)
@@ -79,7 +79,7 @@ async function hold(name) {
 
   // A hint is what every game with this engine has. What a reviewer would have to look at is not for a template to have.
   for (const { level, rule, path: at, line, message } of await check(files))
-    must(level === 'hint' || THEIRS[name]?.includes(rule), `${level} ${rule} ${at}:${line} ${message.en}`);
+    must(level === 'hint', `${level} ${rule} ${at}:${line} ${message.en}`);
 
   const box = await bench({ files, phones: manifest.players.max > 1 ? 2 : 1 });
   const page = await chrome.page({ width: 760, height: 660, scale: 0, touch: false });
