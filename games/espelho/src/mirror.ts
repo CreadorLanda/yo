@@ -4,6 +4,7 @@ import type { Body, Mood, Move, Now } from '../../../sdk/world/src/seen.ts';
 import { makeEffects } from '../../../sdk/world/src/seen/effects.ts';
 import { makeLight, type WorldLight } from '../../../sdk/world/src/seen/light.ts';
 import { makePeople, type Crowd } from '../../../sdk/world/src/seen/people.ts';
+import { tallOf } from './tall';
 import { CUTS, facing, Portraits, type Cut } from '../../../sdk/world/src/seen/portrait.ts';
 
 /** The colours of whoever is at the mirror. */
@@ -154,7 +155,7 @@ export class Mirror {
     const still = this.calm ? 40 : 5.5;
     // From the lowest that is asked for to over their head, whatever is on it, and clear of what the phone has at the top.
     const low = this.near.high - this.near.tall / 2;
-    const over = max(this.near.high + this.near.tall / 2, tallOf(this.body) + OVER);
+    const over = max(this.near.high + this.near.tall / 2, tallOf(this.look) + OVER);
     const tall = (over - low) / (1 - this.top);
     eye.high = ease(eye.high, low + tall / 2, still, dt);
     eye.tall = ease(eye.tall, tall, still, dt);
@@ -199,8 +200,6 @@ export class Mirror {
     return textOf(to);
   }
 }
-/** Until the body says it itself. */
-const tallOf = (body: Body): number => (body as { tall?: number }).tall ?? 1.8;
 const textOf = (canvas: HTMLCanvasElement): string => {
   const webp = canvas.toDataURL('image/webp', 0.86);
   return webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/png');
