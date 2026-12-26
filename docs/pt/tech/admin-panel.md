@@ -56,6 +56,8 @@ A app lê o tipo na API: `verification` num utilizador (`/users/me`, `/users/by-
 | `POST /admin/creations/:id/featured` | `{featured}` | `204` |
 | `GET /admin/creations/reports` | `state` (`open`, `closed`), `limit`, `offset` or `before` | `{items, total, next}` |
 | `POST /admin/creations/reports/:id/close` | `{outcome: "nothing" \| "off" \| "strike", note}` | `204` |
+| `GET /admin/creations/answers` | `state` (`open`, `closed`), `limit`, `offset` or `before` | `{items, total, next}`: o que os criadores respondem |
+| `POST /admin/creations/answers/:id/close` | `{note}`, que o criador lê | `204`; `400 reason_needed`, `409 wrong_state` se alguém chegou primeiro |
 | `GET /admin/creators` | `q`, `limit`, `offset` | `{items, total}`, os que têm faltas primeiro |
 | `POST /admin/creators/:id/strike`, `…/close`, `…/open` | `{reason}` | `204` |
 | `GET`, `POST /admin/creators/guests`, `DELETE …/:user_id` | `{username}` | quem pode tornar-se criador enquanto `CREATORS_OPEN` é false |

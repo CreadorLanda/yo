@@ -70,6 +70,8 @@ const PUSHED = [
   { kind: 'creator_strike', route: '/developer' },
   { kind: 'creator_closed', route: '/developer' },
   { kind: 'creator_opened', route: '/developer' },
+  { kind: 'creator_answered', detail: 'ao.exemplo.corrida', route: '/developer/answer?creation=ao.exemplo.corrida' },
+  { kind: 'creator_answered', route: '/developer/answer' },
   { kind: 'new_login', route: '/sessions' },
   ...['pin_set', 'pin_changed', 'pin_removed', 'pin_reset', 'email_verified', 'email_removed', 'phone_changed',
     'session_revoked', 'sessions_revoked', 'new_login_rejected'].map((detail) => ({

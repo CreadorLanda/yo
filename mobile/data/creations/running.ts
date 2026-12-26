@@ -6,7 +6,7 @@ import { devMode, onDevMode, type DevMode } from '@/data/creations/dev-mode';
 import { installed, onInstalled, type Installed } from '@/data/creations/installed';
 import { isHouse } from '@/data/creations/model';
 import { offList, onOffList } from '@/data/creations/off-list';
-import { offReason, type OffList } from '@/data/creations/seal';
+import { offReason, TAKEN_BACK, type OffList } from '@/data/creations/seal';
 
 /**
  * Whether something that is installed may run at all, before anything it may do
@@ -15,6 +15,8 @@ import { offReason, type OffList } from '@/data/creations/seal';
 export type Stop =
   /** Switched off everywhere, and why. */
   | { why: 'off'; reason: string }
+  /** A test that its creator took back. */
+  | { why: 'withdrawn' }
   /** For testing, and its time is over. */
   | { why: 'ended'; at: number }
   /** For testing, and tests are off on this phone. */
@@ -27,7 +29,7 @@ export type World = { off: OffList | null; age: Declared | null; dev: DevMode; n
 /** Pure: the same, given all there is to know. */
 export function stopOf(it: Pick<Installed, 'id' | 'build' | 'channel' | 'ends' | 'age'>, { off, age, dev, now }: World): Stop | null {
   const reason = offReason(off, it.id, it.build);
-  if (reason !== null) return { why: 'off', reason };
+  if (reason !== null) return reason === TAKEN_BACK ? { why: 'withdrawn' } : { why: 'off', reason };
   if (it.ends !== null && now >= it.ends) return { why: 'ended', at: it.ends };
   if (it.channel !== 'public' && !(it.channel === 'dev' ? dev.mode && dev.tests : dev.tests)) return { why: 'tests' };
   // Somebody who never said an age is asked in the gallery. What is already here does not stop for that.

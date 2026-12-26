@@ -1,15 +1,16 @@
-import { router, type Href } from 'expo-router';
+import { router, useNavigation, type Href } from 'expo-router';
+import { useEffect, useRef } from 'react';
 
 import { openDoorAt } from '@/components/motion/zoom-door';
 import { tileOf } from '@/data/creations/browse';
-import { haveCreation, haveTest, sayCannot, stopBringing, useBringing } from '@/data/creations/flow';
+import { haveCreation, haveTest, sayCannot, sayTooYoung, stopBringing, useBringing } from '@/data/creations/flow';
 import { useInstalled } from '@/data/creations/installed';
 import { mainOf, type Main } from '@/data/creations/main-action';
 import type { Item } from '@/data/creations/model';
 import { openCreation, useCanOpen } from '@/data/creations/openers';
 import { useStop } from '@/data/creations/running';
 import { acceptMore, moreOf } from '@/data/creations/updates';
-import { applyTheme, useActiveThemeId, useThemeTrial } from '@/data/theme-store';
+import { applyTheme, getActivePack, useActiveThemeId, useThemeTrial } from '@/data/theme-store';
 import { openWith } from '@/data/web-games/store';
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import { useScreenKey } from '@/hooks/use-zoom-from';
@@ -39,11 +40,22 @@ export function useMainAction(item: Item, spot: Spotted, test = false): { main: 
     opens,
   });
 
+  // Bringing something can take a while, and by then somebody may be elsewhere: a game or the camera does not come up over that.
+  const navigation = useNavigation();
+  const present = useRef(true);
+  useEffect(() => {
+    present.current = true;
+    return () => void (present.current = false);
+  }, []);
+  const looks = () => present.current && navigation.isFocused();
+
   const play = async () => {
     if (!item.house && !(await have())) return;
+    if (!looks()) return;
     openWith(item.id);
     const at = tileOf(spot.place, spot.id);
     const zoom = await openDoorAt(screen, at, { web: true });
+    if (!looks()) return;
     router.push({ pathname: '/games/web/[id]', params: { id: item.id, at, ...(zoom ? { zoom } : {}) } } as Href);
   };
 
@@ -56,15 +68,18 @@ export function useMainAction(item: Item, spot: Spotted, test = false): { main: 
           await have();
           return;
         case 'use': {
+          const worn = getActivePack()?.id;
           if (!(await have())) return;
-          if (item.kind === 'theme') applyTheme(item.id);
-          else openCreation(item.kind, item.id);
+          // Another theme was put on meanwhile, and the last one they chose is the one they want.
+          if (item.kind === 'theme') {
+            if (getActivePack()?.id === worn) applyTheme(item.id);
+          } else if (looks()) openCreation(item.kind, item.id);
           return;
         }
         case 'open':
           return openCreation(item.kind, item.id);
         case 'update':
-          await acceptMore(item.id);
+          if (!(await acceptMore(item.id))) sayTooYoung(item.id, item.name);
       }
     })().catch(() => sayCannot(item.name, 'away'));
   });

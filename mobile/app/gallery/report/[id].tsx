@@ -15,8 +15,8 @@ import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import { reportCreation, REPORT_REASONS, type ReportReason } from '@/data/api/creations';
-import { blockCreation, itemOf } from '@/data/creations/gallery';
-import { uninstall } from '@/data/creations/install';
+import { blockThis } from '@/data/creations/block';
+import { itemOf } from '@/data/creations/gallery';
 import { installed } from '@/data/creations/installed';
 import { showToast } from '@/data/toast-store';
 import { t } from '@/i18n';
@@ -48,8 +48,7 @@ export default function ReportCreationScreen() {
   };
   const away = async () => {
     try {
-      await blockCreation(id, true);
-      await uninstall(id);
+      await blockThis({ id });
       showToast(t('gallery.blocked', { name }), 'success');
       back();
     } catch {

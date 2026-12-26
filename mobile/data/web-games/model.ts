@@ -1,6 +1,7 @@
 import { toLab, toRgba } from '@/data/color-math';
 import { readBoards, type Board } from '@/data/creations/manifest';
 import { isCreationId } from '@/data/creations/model';
+import { threadOf } from '@/data/creations/thread';
 import type { MessageAttachment } from '@/data/mock';
 
 /**
@@ -95,10 +96,9 @@ export function readWebGames(raw: unknown, api: string): WebGame[] {
   return list.flatMap((it) => {
     const g = it as Record<string, unknown> | null;
     const about = g?.about as { pt?: unknown; en?: unknown } | null | undefined;
-    const line = readLine(g?.line);
     const name = words(g?.name, TITLE_MOST);
     const cover = typeof g?.cover === 'string' ? g.cover : '';
-    if (!g || !line || !name || !isCreationId(g.id) || typeof g.url !== 'string') return [];
+    if (!g || !name || !isCreationId(g.id) || typeof g.url !== 'string') return [];
     if (!isText(about?.pt) || !isText(about?.en) || typeof g.entry !== 'string' || !FILE.test(g.entry)) return [];
     if (!FILE.test(cover.replace('{hue}', 'x').replace('{scheme}', 'x'))) return [];
     const url = g.url.startsWith('/') ? api.replace(/\/+$/, '') + g.url : g.url;
@@ -112,7 +112,8 @@ export function readWebGames(raw: unknown, api: string): WebGame[] {
       url,
       page: url + g.entry,
       cover,
-      line,
+      // One that drew no thread of its own has the one that its name gives.
+      line: readLine(g.line) ?? threadOf(g.id),
       landscape: g.orientation === 'landscape',
       ageRating: isText(g.age_rating) ? g.age_rating : '',
       size: Number(g.size) || 0,

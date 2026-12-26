@@ -1,6 +1,6 @@
 import { useFocusEffect } from '@react-navigation/native';
 import { router, type Href } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { DevGate } from '@/components/developer/dev-gate';
@@ -57,7 +57,7 @@ function Home() {
         <Join open={standing.value.open} />
       ) : (
         <>
-          {me.closed ? <Note title={t('developer.closed_title')} body={[me.closed.reason, t('developer.closed_body')].filter(Boolean).join('\n\n')} /> : null}
+          {me.closed ? <Note title={t('developer.closed_title')} body={[me.closed.reason, t('developer.closed_body')].filter(Boolean).join('\n\n')}><TableButton small label={t('developer.answer')} onPress={() => router.push('/developer/answer' as Href)} /></Note> : null}
           <FromComputer onScan={scan} />
           {sessions.value?.length ? <Card title={t('developer.sessions')}>{sessions.value.map((s) => <SessionRow key={s.session} it={s} />)}</Card> : null}
           <View style={styles.section}>
@@ -78,6 +78,8 @@ function Home() {
         <Card title={t('review.team')}>
           <ListRow icon="eye-outline" title={t('review.title')} onPress={() => router.push('/developer/review' as Href)} />
           <ListRow icon="flag-outline" title={t('review.reports')} onPress={() => router.push('/developer/review/reports' as Href)} />
+          <ListRow icon="chatbubbles-outline" title={t('review.answers')} onPress={() => router.push('/developer/review/answers' as Href)} />
+          <ListRow icon="people-outline" title={t('review.creators')} onPress={() => router.push('/developer/review/creators' as Href)} />
         </Card>
       ) : null}
     </PlainScreen>
@@ -89,12 +91,13 @@ function Heading({ words }: { words: string }) {
   return <Text style={[Typography.h2, { color: c.text }]} accessibilityRole="header">{words}</Text>;
 }
 
-function Note({ title, body }: { title: string; body: string }) {
+function Note({ title, body, children }: { title: string; body: string; children?: ReactNode }) {
   const c = useTable();
   return (
     <View style={[styles.note, { backgroundColor: c.quiet }]}>
       <Text style={[Typography.bodyStrong, { color: c.text }]}>{title}</Text>
       <Text style={[Typography.callout, { color: c.soft }]}>{body}</Text>
+      {children ? <View style={styles.way}>{children}</View> : null}
     </View>
   );
 }
@@ -163,6 +166,7 @@ function Join({ open }: { open: boolean }) {
 const styles = StyleSheet.create({
   section: { gap: Spacing.md },
   note: { borderRadius: Radii.xl, padding: Spacing.lg, gap: 4 },
+  way: { alignSelf: 'flex-start', marginTop: Spacing.sm },
   computer: { borderRadius: Radii.xxl, padding: Spacing.lg, gap: Spacing.lg },
   computerRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.lg },
   words: { flexGrow: 1, flexShrink: 1, flexBasis: 170, gap: 4 },

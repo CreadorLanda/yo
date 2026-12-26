@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 
 import { ApiError } from '@/data/api/client';
 import { getCurrentUser } from '@/data/auth-store';
+import { holdAccount } from '@/data/creations/sitting';
 import { useStableCallback } from '@/hooks/use-stable-callback';
 
 /**
@@ -34,10 +35,14 @@ function put(key: string, asked: Asked<unknown>): void {
 function go<T>(key: string, ask: () => Promise<T>): Promise<void> {
   const already = going.get(key);
   if (already) return already;
+  const held = holdAccount();
   const mine = ask()
     .then(
-      (value) => put(key, { value, state: 'ready' }),
+      (value) => {
+        if (!held.aborted) put(key, { value, state: 'ready' });
+      },
       (e: unknown) => {
+        if (held.aborted) return;
         const gone = e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429 && e.status !== 401;
         const had = known.get(key);
         // What was seen before stays on the glass: something a little old is better than nothing.
@@ -45,7 +50,9 @@ function go<T>(key: string, ask: () => Promise<T>): Promise<void> {
         else if (!had?.value) put(key, { value: null, state: 'away' });
       },
     )
-    .finally(() => going.delete(key));
+    .finally(() => {
+      if (going.get(key) === mine) going.delete(key);
+    });
   going.set(key, mine);
   return mine;
 }
@@ -72,8 +79,12 @@ export function useAsked<T>(name: string, ask: () => Promise<T>, wanted = true):
   return { ...now, again, set };
 }
 
+/** Somebody told this phone that it is no longer theirs to see, before any page asked. */
+export const tellMissing = (name: string, why: string): void => put(whose(name), { value: null, state: 'missing', why });
+
 /** Sign-out. */
 export function forgetAsked(): void {
   known = new Map();
+  going.clear();
   listeners.forEach((l) => l());
 }

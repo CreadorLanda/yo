@@ -56,6 +56,8 @@ The app reads the kind from the API: `verification` on a user (`/users/me`, `/us
 | `POST /admin/creations/:id/featured` | `{featured}` | `204` |
 | `GET /admin/creations/reports` | `state` (`open`, `closed`), `limit`, `offset` or `before` | `{items, total, next}` |
 | `POST /admin/creations/reports/:id/close` | `{outcome: "nothing" \| "off" \| "strike", note}` | `204` |
+| `GET /admin/creations/answers` | `state` (`open`, `closed`), `limit`, `offset` or `before` | `{items, total, next}`: what creators say back |
+| `POST /admin/creations/answers/:id/close` | `{note}`, which the creator reads | `204`; `400 reason_needed`, `409 wrong_state` if somebody was first |
 | `GET /admin/creators` | `q`, `limit`, `offset` | `{items, total}`, the ones with strikes first |
 | `POST /admin/creators/:id/strike`, `…/close`, `…/open` | `{reason}` | `204` |
 | `GET`, `POST /admin/creators/guests`, `DELETE …/:user_id` | `{username}` | who may become a creator while `CREATORS_OPEN` is false |

@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 
 import type { Creation } from '@/data/creations/model';
 import type { Permission } from '@/data/creations/permissions';
-import type { Shown } from '@/data/creations/installed';
+import type { Installed, Shown } from '@/data/creations/installed';
 
 /**
  * Questions about creations, wherever in the app they come from. One is on the
@@ -16,8 +16,8 @@ export type Question =
   | { what: 'first'; creation: Creation; test: boolean }
   /** Something it asks for as it runs. */
   | { what: 'permission'; id: string; permission: Permission; chatId?: string; chatName?: string }
-  /** A version that wants more than the one that is installed. */
-  | { what: 'more'; id: string }
+  /** A version that wants more than the one that is installed: what there is now, with the new one in it. */
+  | { what: 'more'; id: string; it: Installed }
   /** The year they were born in: the first time in the gallery, or before something that is not for everybody. */
   | { what: 'age' };
 
@@ -37,7 +37,7 @@ function put(question: Question): Promise<unknown> {
 
 const same = (a: Question, b: Question) => {
   const id = (q: Question) => (q.what === 'first' ? q.creation.id : q.what === 'age' ? '' : q.id);
-  const where = (q: Question) => (q.what === 'permission' ? `${q.permission} ${q.chatId}` : '');
+  const where = (q: Question) => (q.what === 'permission' ? `${q.permission} ${q.chatId}` : q.what === 'more' ? `${q.it.next?.build}` : '');
   return a.what === b.what && id(a) === id(b) && where(a) === where(b);
 };
 
@@ -59,7 +59,7 @@ export const askedFirst = (creation: Creation, test = false) => once({ what: 'fi
 /** Whether they said it. The year itself goes to its store. */
 export const askedAge = () => once({ what: 'age' }) as Promise<boolean | null>;
 /** Which of the new things were allowed. */
-export const askedMore = (id: string) => once({ what: 'more', id }) as Promise<Permission[] | null>;
+export const askedMore = (it: Installed) => once({ what: 'more', id: it.id, it }) as Promise<Permission[] | null>;
 
 /** The sheet has the answer. It stays until it has left the screen, so that the next one does not open over it. */
 export function answered(key: number, said: unknown): void {
@@ -72,11 +72,13 @@ export function nextQuestion(key: number): void {
 }
 
 const first = () => line[0] ?? null;
-export const useQuestion = (): Waiting | null =>
-  useSyncExternalStore((l) => {
-    listeners.add(l);
-    return () => void listeners.delete(l);
-  }, first, first);
+const listen = (l: () => void) => {
+  listeners.add(l);
+  return () => void listeners.delete(l);
+};
+/** Tells each time another question is on the glass, or none. */
+export const onQuestion = (hear: (now: Waiting | null) => void): (() => void) => listen(() => hear(first()));
+export const useQuestion = (): Waiting | null => useSyncExternalStore(listen, first, first);
 
 /** Sign-out: whoever waits for an answer hears none. */
 export function resetQuestions(): void {

@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
 import { DevGate } from '@/components/developer/dev-gate';
@@ -28,10 +28,10 @@ function Version() {
   const made = useMade(id);
   const v = made.value?.versions.find((x) => x.build === build);
   if (!v || !made.value) return <PlainScreen><AskedNote state={made.value ? 'missing' : made.state} again={() => void made.again()} title={t('developer.version_gone')} /></PlainScreen>;
-  return <Body v={v} name={made.value.name} again={made.again} />;
+  return <Body v={v} id={id} name={made.value.name} again={made.again} />;
 }
 
-function Body({ v, name, again }: { v: MyVersion; name: string; again: () => Promise<void> }) {
+function Body({ v, id, name, again }: { v: MyVersion; id: string; name: string; again: () => Promise<void> }) {
   const c = useTable();
   const lang = getLocale();
   const acts = useVersionActs(v, name, again);
@@ -48,6 +48,7 @@ function Body({ v, name, again }: { v: MyVersion; name: string; again: () => Pro
           <Text style={[Typography.caption, { color: c.soft }]}>{t('developer.reason')}</Text>
           <Text style={[Typography.body, { color: c.text }]} selectable>{v.reason}</Text>
           <Text style={[Typography.callout, { color: c.soft }]}>{t('developer.reason_next')}</Text>
+          <View style={styles.way}><TableButton small label={t('developer.answer')} onPress={() => router.push({ pathname: '/developer/answer', params: { creation: id, build: v.build, name } } as Href)} /></View>
         </View>
       ) : null}
       {v.findings.length ? <Findings all={v.findings} /> : <Text style={[Typography.callout, styles.middle, { color: c.soft }]}>{t('developer.found_none')}</Text>}
@@ -64,5 +65,6 @@ function Body({ v, name, again }: { v: MyVersion; name: string; again: () => Pro
 
 const styles = StyleSheet.create({
   card: { borderRadius: Radii.xxl, padding: Spacing.lg, gap: Spacing.sm },
+  way: { alignSelf: 'flex-start', marginTop: Spacing.xs },
   middle: { textAlign: 'center' },
 });
