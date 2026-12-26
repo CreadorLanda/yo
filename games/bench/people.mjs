@@ -4,8 +4,8 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { openChrome } from '../tools/chrome.mjs';
 
-const API = 'http://localhost:8098';
-const WEB = 'http://localhost:8097';
+const API = `http://localhost:${process.env.BENCH_API ?? 8098}`;
+const WEB = `http://localhost:${process.env.BENCH_WEB ?? 8097}`;
 const SHOTS = path.join(process.env.ZWO_BENCH ?? path.join(homedir(), '.cache/zwo-bench'), 'shots');
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -51,7 +51,7 @@ export async function person(
 ) {
   // The scale is the browser's own too: when it is only emulated, a frame of another process (the
   // game) is given the size of the screen divided by it once more.
-  const chrome = await openChrome([`--accept-lang=${lang}`, `--force-device-scale-factor=${scale}`, ...flags]);
+  const chrome = await openChrome([`--accept-lang=${lang}`, `--force-device-scale-factor=${scale}`, '--allow-loopback-in-peer-connection', ...flags]);
   const page = await chrome.page({ width, height, scale });
   const { cmd } = page;
   // The words and the hours of the app follow the browser, whatever machine this is.
@@ -118,6 +118,8 @@ export async function person(
       const { result, exceptionDetails } = await Promise.race([said, sleep(8000).then(() => ({ result: { value: 'the game does not answer' } }))]);
       return exceptionDetails ? `ERR ${(exceptionDetails.exception?.description ?? '').slice(0, 300)}` : result.value;
     },
+    /** The network goes, also for what a game sends to the others, or comes back. */
+    network: (yes) => cmd('Network.emulateNetworkConditions', { offline: !yes, latency: 0, downloadThroughput: -1, uploadThroughput: -1, packetLoss: yes ? 0 : 100 }),
     /** From now on a game that is opened never starts, or does again. */
     hold: (yes) => cmd('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: yes, flatten: true }),
     text: async () => (await run('document.body.innerText'))?.replace(/\n+/g, ' | '),

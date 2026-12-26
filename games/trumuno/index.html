@@ -57,6 +57,42 @@ button:focus-visible{outline:3px solid var(--paper);outline-offset:3px}
 [data-at=friend] #who{opacity:1;transform:translate(-50%,0)}
 #skip{position:fixed;right:16px;bottom:calc(var(--b) + 18px);min-height:44px;padding:0 18px;border-radius:999px;background:rgb(var(--ink-rgb)/72%);font-size:15px;font-weight:650;display:none}
 [data-at=aim] #skip{display:block}
+/* Two people */
+#with{position:fixed;left:16px;bottom:calc(var(--b) + 18px);min-height:44px;padding:0 18px 0 14px;border-radius:999px;background:rgb(var(--ink-rgb)/72%);font-size:15px;font-weight:650;display:none;align-items:center;gap:8px;transition:transform .16s}
+[data-at=aim] #with{display:flex}
+#with:active{transform:scale(.96)}
+[data-room] #with,[data-duel] #skip,[data-duel] #head,[data-duel] #all{display:none!important}
+#duel{position:fixed;left:0;right:0;top:calc(var(--t) + 10px);padding:0 14px;display:none;justify-content:space-between;gap:12px;pointer-events:none}
+[data-duel] #duel{display:flex}
+.side{display:flex;align-items:center;gap:9px;min-width:0;padding:5px 14px 5px 5px;border-radius:999px;background:rgb(var(--ink-rgb)/72%);transition:background .3s,opacity .3s}
+.side+.side{flex-direction:row-reverse;padding:5px 5px 5px 14px;text-align:right}
+.side.off{opacity:.6}
+.face{flex:none;width:38px;height:38px;border-radius:50%;border:3px solid var(--seat);background:var(--seat) center/cover;display:grid;place-items:center;font-size:16px;font-weight:800;color:#fff;transition:box-shadow .3s}
+.side.on .face{box-shadow:0 0 0 3px var(--accent)}
+.side p{min-width:0}
+.side b{display:block;max-width:22vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;line-height:18px;font-weight:700}
+.side i{display:flex;gap:4px;margin-top:3px}
+.side+.side i{justify-content:flex-end}
+.side u{width:9px;height:9px;transform:rotate(45deg);border-radius:1.5px;background:rgb(var(--paper-rgb)/24%)}
+.side u.miss{background:none;box-shadow:inset 0 0 0 1.5px rgb(var(--paper-rgb)/55%)}
+.side u.goal{background:var(--accent)}
+.side u.new{animation:pip .5s var(--pop) both}
+@keyframes pip{from{transform:rotate(45deg) scale(2.6)}}
+.side strong{font-size:26px;line-height:30px;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums;min-width:1.1ch;text-align:center}
+#turn{position:fixed;left:50%;top:calc(var(--t) + 72px);width:max-content;max-width:88vw;padding:10px 20px;border-radius:999px;background:rgb(var(--ink-rgb)/82%);font-size:17px;line-height:22px;font-weight:700;opacity:0;transform:translate(-50%,-12px);transition:opacity .3s,transform .5s var(--pop);pointer-events:none}
+#turn.on{opacity:1;transform:translate(-50%,0)}
+[data-room]:not([data-duel]) #turn{top:auto;bottom:calc(var(--b) + 18px);font-size:15px}
+[data-at=end] #turn,[data-list] #turn,[data-list] #duel,[data-list] #with{opacity:0!important}
+#over{position:fixed;left:0;right:0;bottom:0;padding:110px 16px calc(var(--b) + 18px);text-align:center;background:linear-gradient(transparent,rgb(var(--ink-rgb)/62%) 34%,rgb(var(--ink-rgb)/92%));opacity:0;transform:translateY(24px);visibility:hidden;transition:opacity .35s,transform .55s cubic-bezier(.2,.9,.3,1),visibility 0s .4s}
+[data-over] #over{opacity:1;transform:none;visibility:visible;transition-delay:0s}
+#won{font-size:40px;line-height:46px;font-weight:800;letter-spacing:-.035em;text-wrap:balance}
+[data-over] #won{animation:said .5s var(--pop) .15s both}
+#place{font-size:16px;line-height:22px;font-weight:600;min-height:22px;margin:6px 0 16px;opacity:.88}
+#paths{display:flex;gap:10px;max-width:460px;margin:0 auto}
+#paths button{flex:1;min-height:54px;padding:0 14px;border-radius:999px;font-size:17px;line-height:22px;font-weight:700;letter-spacing:-.01em;background:rgb(var(--paper-rgb)/17%);transition:transform .16s,opacity .2s}
+#paths button:active{transform:scale(.96)}
+#rematch{flex:1.35!important;background:var(--accent)!important;color:var(--ink)}
+#rematch:disabled{opacity:.7}
 /* The end of a play */
 #end{position:fixed;left:0;right:0;bottom:0;padding:90px 16px calc(var(--b) + 18px);background:linear-gradient(transparent,rgb(var(--ink-rgb)/62%) 34%,rgb(var(--ink-rgb)/92%));opacity:0;transform:translateY(24px);visibility:hidden;transition:opacity .35s,transform .55s cubic-bezier(.2,.9,.3,1),visibility 0s .4s}
 [data-at=end] #end{opacity:1;transform:none;visibility:visible;transition-delay:0s}
@@ -109,6 +145,10 @@ button:focus-visible{outline:3px solid var(--paper);outline-offset:3px}
 <p id="tip"></p><i id="finger" aria-hidden="true"></i>
 <button id="skip" hidden></button>
 <section id="end"><ul id="caps"></ul><p id="versus"></p><div id="ways"><button id="again"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5"/><path d="M4 3.6v4.2h4.2"/></svg><span id="againit"></span></button><button id="send"><span id="sendit"></span></button><button id="next"></button></div></section>
+<button id="with"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="8.5" cy="8" r="3.4"/><path d="M2.5 19.5c.4-3.6 2.7-5.6 6-5.6s5.6 2 6 5.6"/><path d="M15.5 4.9a3.4 3.4 0 0 1 0 6.2M18 14.5c2 .8 3.2 2.5 3.5 5"/></svg><span id="withit"></span></button>
+<div id="duel" role="group"><div class="side"></div><div class="side"></div></div>
+<p id="turn" role="status"></p>
+<section id="over" inert><p id="won"></p><p id="place"></p><div id="paths"><button id="alone"></button><button id="rematch"></button></div></section>
 <section id="list" inert><div id="bar"><p id="plays"></p><button id="close"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m4 4 12 12M16 4 4 16"/></svg></button></div><ul id="grid"></ul></section>
 <div id="stop"><p id="paused"></p><p id="goon"></p></div>
 <script src="game.js" crossorigin></script>

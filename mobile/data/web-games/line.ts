@@ -48,11 +48,14 @@ const TRIES = [300, 700, 1500, 3000, 5000];
 /** Who is there and what they say, in any room. Answers with how to stop. */
 function listen(room: Room, ears: Pick<LineEars, 'came' | 'went' | 'heard'>) {
   const here = new Set<string>();
-  // One who has just connected does not hear yet.
-  const came = (p: Participant) => {
-    if (!p.isActive || p.isLocal) return;
+  const active = (p: Participant) => {
+    if (p.isLocal || here.has(p.identity)) return;
     here.add(p.identity);
     ears.came(p.identity);
+  };
+  // One who has just connected does not hear yet. When they do it is told before `isActive` says so.
+  const came = (p: Participant) => {
+    if (p.isActive) active(p);
   };
   const went = (p: Participant) => {
     if (here.delete(p.identity)) ears.went(p.identity);
@@ -65,11 +68,11 @@ function listen(room: Room, ears: Pick<LineEars, 'came' | 'went' | 'heard'>) {
     }
     ears.heard(from.identity, topic as Topic, bytes);
   };
-  room.on(RoomEvent.ParticipantConnected, came).on(RoomEvent.ParticipantActive, came).on(RoomEvent.ParticipantDisconnected, went).on(RoomEvent.DataReceived, heard);
+  room.on(RoomEvent.ParticipantConnected, came).on(RoomEvent.ParticipantActive, active).on(RoomEvent.ParticipantDisconnected, went).on(RoomEvent.DataReceived, heard);
   let waiting = 0;
   return {
     /** Everybody who is there now. */
-    look: () => room.remoteParticipants.forEach((p) => !here.has(p.identity) && came(p)),
+    look: () => room.remoteParticipants.forEach(came),
     send: ((topic, bytes, { to, fast } = {}) => {
       if (fast && waiting > WAITING_MOST) return;
       if (!fast) waiting += bytes.length;
@@ -82,7 +85,7 @@ function listen(room: Room, ears: Pick<LineEars, 'came' | 'went' | 'heard'>) {
         });
     }) satisfies Line['send'],
     stop: () => {
-      room.off(RoomEvent.ParticipantConnected, came).off(RoomEvent.ParticipantActive, came).off(RoomEvent.ParticipantDisconnected, went).off(RoomEvent.DataReceived, heard);
+      room.off(RoomEvent.ParticipantConnected, came).off(RoomEvent.ParticipantActive, active).off(RoomEvent.ParticipantDisconnected, went).off(RoomEvent.DataReceived, heard);
       for (const who of here) ears.went(who);
       here.clear();
     },

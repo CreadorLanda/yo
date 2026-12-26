@@ -22,7 +22,7 @@ function world(seed: number, { game = 'trumuno', origin = 'table', seats = 2 }: 
   const phones: Phone[] = [];
   /** Every byte that the server passed on. */
   const passed: { from: string; topic: Topic; bytes: Uint8Array; to?: readonly string[] }[] = [];
-  const net = { delay: 60, jitter: 20 };
+  const net = { delay: 60, jitter: 20, /** What is lost on the way. */ loses: (_: { from: string; topic: Topic; to?: readonly string[] }) => false };
   const person = (who: string, seat: number, watching = false): PlayPerson =>
     ({ user_id: who, name: `${who[0].toUpperCase()}${who.slice(1)} Silva`, username: who, avatar: who === 'beto' ? 'https://x/beto.jpg' : '', seat, wins: 0, media_ok: true, ready: false, friend: true, watching });
   let table = {
@@ -38,6 +38,7 @@ function world(seed: number, { game = 'trumuno', origin = 'table', seats = 2 }: 
   const alive = (p: Phone) => p.up && p.online;
   const carry = (from: Phone, topic: Topic, bytes: Uint8Array, how: { to?: readonly string[]; fast?: boolean } = {}) => {
     if (!alive(from)) return;
+    if (net.loses({ from: from.who, topic, to: how.to })) return;
     passed.push({ from: from.who, topic, bytes, to: how.to });
     for (const to of phones) if (to !== from && to.up && (!how.to || how.to.includes(to.who))) after(net.delay + (how.fast ? dice.between(0, net.jitter) : 0), () => alive(to) && to.ears.heard(from.who, topic, bytes));
   };
@@ -104,7 +105,7 @@ function world(seed: number, { game = 'trumuno', origin = 'table', seats = 2 }: 
     for (const op of ops) p.game.did(op);
     p.session.do(ops);
   };
-  return { add, sit, run, did, phones, passed, connect, cut, dice, after, table: () => table };
+  return { add, sit, run, did, net, phones, passed, connect, cut, dice, after, table: () => table };
 }
 const said = (p: Phone) => p.game.heard.map((m) => m.data);
 
@@ -196,6 +197,21 @@ describe('a table on a few phones', () => {
     expect(c.game.state).toEqual({ round: 4 });
     // The lowest seat, so it is the host from here on.
     expect([b.game.host, c.game.host]).toEqual([personIn('trumuno', 'yara'), personIn('trumuno', 'yara')]);
+  });
+
+  test('whoever only watches and never got the key comes in again for it', async () => {
+    const w = world(11);
+    w.sit([['nzinga', 0], ['beto', 1], ['tina', 2]]);
+    const [a, b, c] = [w.add('nzinga', { opened: true }), w.add('beto'), w.add('tina')];
+    let lost = 0;
+    w.net.loses = ({ topic, to }) => topic === 'zwo.key' && !!to?.includes('tina') && lost++ < 1;
+    for (const p of [a, b, c]) p.session.join();
+    await w.run(6000);
+    expect([lost, c.game.joined]).toEqual([1, 0]);
+    await w.run(9000);
+    w.did(a, ['set', 'round', 3]);
+    await w.run(500);
+    expect(c.game.state).toEqual({ round: 3 });
   });
 
   test('a seat that is freed goes to whoever watched, who can then play', async () => {
