@@ -1,4 +1,4 @@
-import { BOTTOMS, FACES, HAIRS, HAIR_COLORS, PAIRS, SHOES, SKINS, TOPS, WEARS, withChoice, type PersonLook } from '../../../sdk/world/src/look.ts';
+import { anyLook, BEARDS, BOTTOMS, BUILDS, EARRINGS, FACES, GLASSES, HAIRS, HAIR_COLORS, MOVED, PAIRS, SHOES, SKINS, TOPS, WEARS, withChoice, writeLook, type PersonLook } from '../../../sdk/world/src/look.ts';
 import type { Cut } from '../../../sdk/world/src/seen/portrait.ts';
 import { CUTS } from '../../../sdk/world/src/seen/portrait.ts';
 import type { Mood, Move } from '../../../sdk/world/src/seen.ts';
@@ -6,9 +6,11 @@ import type { Mood, Move } from '../../../sdk/world/src/seen.ts';
 type Both = { pt: string; en: string };
 /** One list to choose from: what it changes, what each choice is called, and what of the person is seen in its picture. */
 export type List = {
-  id: 'skin' | 'hair' | 'hairColor' | 'face' | 'top' | 'bottom' | 'shoes' | 'wear' | 'colors';
+  id: 'skin' | 'build' | 'beard' | 'glasses' | 'earrings' | 'hair' | 'hairColor' | 'face' | 'top' | 'bottom' | 'shoes' | 'wear' | 'colors';
   name: Both;
   names: readonly Both[];
+  /** Numbers that are not to be chosen here any more. */
+  gone?: { readonly [n: number]: unknown };
   cut: Cut;
   /** Choices that are seen from somewhere else: a tail is behind. */
   others?: { readonly [n: number]: Cut };
@@ -30,7 +32,13 @@ const PAIR_NAMES = [
 ];
 
 export const PARTS: readonly Part[] = [
-  { id: 'skin', name: both('Pele', 'Skin'), lists: [{ id: 'skin', name: both('Pele', 'Skin'), names: tones, cut: CUTS.face }], near: { high: 1.12, tall: 1.05 }, glad: ['wave'], mood: 'happy' },
+  {
+    id: 'body', name: both('Corpo', 'Body'), near: { high: 0.78, tall: 2.05 }, glad: ['wave', 'laugh'], mood: 'happy',
+    lists: [
+      { id: 'skin', name: both('Pele', 'Skin'), names: tones, cut: CUTS.face, row: true },
+      { id: 'build', name: both('Corpo', 'Body'), names: BUILDS, cut: { high: 0.7, tall: 1.5, from: 16, up: 0.08 } },
+    ],
+  },
   {
     id: 'hair', name: both('Cabelo', 'Hair'), near: { high: 1.16, tall: 1.1 }, glad: ['laugh', 'cheer'], mood: 'happy', spins: true,
     lists: [
@@ -39,7 +47,10 @@ export const PARTS: readonly Part[] = [
     ],
   },
   { id: 'face', name: both('Cara', 'Face'), lists: [{ id: 'face', name: both('Cara', 'Face'), names: FACES, cut: CUTS.face }], near: { high: 1.2, tall: 0.95 }, glad: ['laugh'], mood: 'happy' },
-  { id: 'wear', name: both('Na cabeça', 'On the head'), lists: [{ id: 'wear', name: both('Na cabeça', 'On the head'), names: WEARS, cut: CUTS.head }], near: { high: 1.16, tall: 1.1 }, glad: ['wave', 'bow'], mood: 'wow' },
+  { id: 'beard', name: both('Barba', 'Beard'), lists: [{ id: 'beard', name: both('Barba', 'Beard'), names: BEARDS, cut: CUTS.face }], near: { high: 1.2, tall: 0.95 }, glad: ['laugh'], mood: 'happy' },
+  { id: 'glasses', name: both('Óculos', 'Glasses'), lists: [{ id: 'glasses', name: both('Óculos', 'Glasses'), names: GLASSES, cut: CUTS.face }], near: { high: 1.2, tall: 0.95 }, glad: ['laugh', 'wave'], mood: 'wow' },
+  { id: 'earrings', name: both('Brincos', 'Earrings'), lists: [{ id: 'earrings', name: both('Brincos', 'Earrings'), names: EARRINGS, cut: { ...CUTS.face, from: 40 } }], near: { high: 1.2, tall: 0.95 }, glad: ['laugh'], mood: 'happy', spins: true },
+  { id: 'wear', name: both('Na cabeça', 'On the head'), lists: [{ id: 'wear', name: both('Na cabeça', 'On the head'), names: WEARS, gone: MOVED, cut: CUTS.head }], near: { high: 1.16, tall: 1.1 }, glad: ['wave', 'bow'], mood: 'wow' },
   { id: 'top', name: both('De cima', 'Top'), lists: [{ id: 'top', name: both('De cima', 'Top'), names: TOPS, cut: CUTS.top }], near: { high: 0.9, tall: 1.5 }, glad: ['clap', 'cheer'], mood: 'happy', spins: true },
   { id: 'bottom', name: both('De baixo', 'Bottom'), lists: [{ id: 'bottom', name: both('De baixo', 'Bottom'), names: BOTTOMS, cut: CUTS.bottom }], near: { high: 0.72, tall: 1.6 }, glad: ['dance'], mood: 'happy', spins: true },
   { id: 'shoes', name: both('Sapatos', 'Shoes'), lists: [{ id: 'shoes', name: both('Sapatos', 'Shoes'), names: SHOES, cut: CUTS.shoes }], near: { high: 0.62, tall: 1.55 }, glad: ['kick'], mood: 'happy' },
@@ -48,7 +59,12 @@ export const PARTS: readonly Part[] = [
 
 /** Which one of a list they have now, and -1 when it is none of them. */
 export const chosen = (look: PersonLook, list: List): number =>
-  list.id === 'colors' ? PAIRS.findIndex(([a, b]) => a === look.main && b === look.other) : look[list.id];
+  list.id === 'colors' ? PAIRS.findIndex(([a, b]) => a === look.main && b === look.other) : (look[list.id] ?? 0);
+/** The numbers that can be chosen, in the order in which they are seen. */
+export const numbersOf = (list: List): number[] => list.names.map((_, n) => n).filter((n) => !(list.gone && n in list.gone));
+/** What a die gives: clothes and hair. Who they are stays, and that is their skin, their body and their beard. */
+export const thrown = (look: PersonLook): PersonLook =>
+  withChoice(look, { glasses: 0, earrings: 0, ...anyLook(), skin: look.skin, build: look.build ?? 0, beard: look.beard ?? 0, number: look.number ?? 10 });
 /** The same person with that one. */
 export function withOne(look: PersonLook, list: List, n: number): PersonLook {
   if (list.id === 'colors') return withChoice(look, { main: PAIRS[n][0], other: PAIRS[n][1] });
@@ -59,11 +75,15 @@ export function withOne(look: PersonLook, list: List, n: number): PersonLook {
 const DRESSES = [7, 8];
 const UNDER = [0, 1, 3, 4, 8];
 /** What lies over the hair, and hides which one it is. */
-const COVERS = [1, 2, 3, 4, 14];
+const COVERS = [1, 2, 3, 4, 14, 17];
+/** What lies over the face, or over the ears. */
+const MASKS = [10, 12, 14];
 /** As in the picture of a choice: them, with nothing over what is being chosen. */
 export function forPicture(look: PersonLook, list: List, n: number): PersonLook {
   const it = withOne(look, list, n);
   if ((list.id === 'hair' || list.id === 'hairColor') && COVERS.includes(it.wear)) it.wear = 0;
+  if ((list.id === 'beard' || list.id === 'glasses' || list.id === 'face') && MASKS.includes(it.wear)) it.wear = 0;
+  if (list.id === 'earrings' && [...COVERS, ...MASKS].includes(it.wear)) it.wear = 0;
   // Nobody sees the colour of hair on a head without any.
   if (list.id === 'hairColor' && (it.hair === 0 || it.hair === 13)) it.hair = 3;
   return it;
@@ -73,4 +93,4 @@ if (tones.length !== SKINS.length || HAIR_NAMES.length !== HAIR_COLORS.length ||
 /** From where the picture of a choice is taken. */
 export const cutOf = (list: List, n: number): Cut => list.others?.[n] ?? list.cut;
 /** What a picture depends on: when it is the same, it is not drawn again. */
-export const keyOf = (look: PersonLook, list: List, n: number): string => JSON.stringify(Object.values(forPicture(look, list, n)));
+export const keyOf = (look: PersonLook, list: List, n: number): string => writeLook(forPicture(look, list, n));

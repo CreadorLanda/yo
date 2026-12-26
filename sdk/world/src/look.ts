@@ -15,8 +15,13 @@ export type PersonLook = {
   top: number;
   bottom: number;
   shoes: number;
-  /** Something on the head or on the face: 0 is nothing. */
+  /** Something on the head: 0 is nothing. */
   wear: number;
+  /** These came later, and whoever has none of them says nothing of them: 0 is none, and for the build the first one. */
+  glasses?: number;
+  beard?: number;
+  earrings?: number;
+  build?: number;
   /** On the back of a football shirt, 0 to 99. */
   number?: number;
   /** `#RRGGBB` of the top, and of the rest. */
@@ -121,6 +126,36 @@ export const WEARS: readonly Both[] = [
   name('Capacete', 'Helmet'),
   name('Laço', 'Bow'),
   name('Chapéu de festa', 'Party hat'),
+  name('Hijab', 'Hijab'),
+];
+/** Glasses were once among what is worn on the head, and one could not have both. Those two numbers are now these ones. */
+export const MOVED: { readonly [wear: number]: number } = { 5: 1, 6: 2 };
+export const GLASSES: readonly Both[] = [
+  name('Sem óculos', 'No glasses'),
+  name('Óculos', 'Glasses'),
+  name('Óculos de sol', 'Sunglasses'),
+  name('Óculos quadrados', 'Square glasses'),
+];
+export const BEARDS: readonly Both[] = [
+  name('Sem barba', 'No beard'),
+  name('Bigode', 'Moustache'),
+  name('Pera', 'Goatee'),
+  name('Barba rente', 'Stubble'),
+  name('Barba curta', 'Short beard'),
+  name('Barba cheia', 'Full beard'),
+];
+export const EARRINGS: readonly Both[] = [
+  name('Sem brincos', 'No earrings'),
+  name('Argolas', 'Hoops'),
+  name('Bolinhas', 'Studs'),
+  name('Brincos de missangas', 'Beaded earrings'),
+];
+/** Bodies are as different as trees are, and each of them stands well. */
+export const BUILDS: readonly Both[] = [
+  name('Como a acácia', 'Like an acacia'),
+  name('Esguio como a palmeira', 'Slender as a palm'),
+  name('Redondo como o embondeiro', 'Round as a baobab'),
+  name('Largo como a mulemba', 'Broad as a fig tree'),
 ];
 /** Two colours that go together: of the top, and of the rest. */
 export const PAIRS: readonly (readonly [string, string])[] = [
@@ -157,7 +192,14 @@ const LETTERS = [
   ['o', 'shoes', SHOES.length],
   ['w', 'wear', WEARS.length],
   ['n', 'number', 100],
+  ['e', 'glasses', GLASSES.length],
+  ['m', 'beard', BEARDS.length],
+  ['j', 'earrings', EARRINGS.length],
+  ['c', 'build', BUILDS.length],
 ] as const;
+/** Those that are only written when there is something to say. */
+const LATER = ['glasses', 'beard', 'earrings', 'build'] as const;
+const isLater = (k: string) => (LATER as readonly string[]).includes(k);
 /** Letters in one look. */
 const MOST = 16;
 const COLOR = /^#?([0-9a-f]{6})$/i;
@@ -171,7 +213,7 @@ export function writeLook(look: PersonLook): string {
   const { newer = {} } = look;
   const said = LETTERS.map(([l, k]) => {
     const n = newer[l] && newer[l].as === look[k] ? newer[l].is : look[k];
-    return n === undefined ? '' : `${l}${Math.max(0, Math.round(n))}`;
+    return n === undefined || (n === 0 && isLater(k)) ? '' : `${l}${Math.max(0, Math.round(n))}`;
   });
   const more = Object.keys(newer).filter((l) => !LETTERS.some(([known]) => known === l)).slice(0, MOST - LETTERS.length);
   const choices = [...said, ...more.map((l) => l + newer[l].is)].join('');
@@ -187,6 +229,8 @@ export function readLook(text: unknown, or: PersonLook = PLAIN): PersonLook {
   const [version, choices = '', main, other] = text.split('.');
   if (version !== '1') return { ...or };
   const it: PersonLook = { ...or, main: color(main, or.main), other: color(other, or.other) };
+  // Who says nothing of a beard has none, whoever the rest is taken from.
+  for (const k of LATER) delete it[k];
   const newer: { [letter: string]: { is: number; as?: number } } = {};
   for (const [, letter, digits] of choices.matchAll(/([a-z])(\d{1,3})/g)) {
     const known = LETTERS.find(([l]) => l === letter);
@@ -196,6 +240,8 @@ export function readLook(text: unknown, or: PersonLook = PLAIN): PersonLook {
     else if (is < known[2]) it[known[1]] = is;
     else newer[letter] = { is, as: it[known[1]] };
   }
+  if (it.wear in MOVED) Object.assign(it, { glasses: it.glasses || MOVED[it.wear], wear: 0 });
+  for (const k of LATER) if (!it[k]) delete it[k];
   if (Object.keys(newer).length) it.newer = newer;
   else delete it.newer;
   return it;
@@ -210,12 +256,20 @@ export function withChoice(look: PersonLook, choice: Partial<Omit<PersonLook, 'n
 
 /** One at random. With the same luck it is the same one. */
 export function anyLook(next: () => number = Math.random): PersonLook {
+  const look = someone(next);
+  const maybe = (often: number, all: readonly unknown[]) => (next() < often ? 1 + Math.min(all.length - 2, Math.floor(next() * (all.length - 1))) : 0);
+  const more = { glasses: look.glasses || maybe(0.14, GLASSES), beard: maybe(0.2, BEARDS), earrings: maybe(0.25, EARRINGS), build: maybe(0.55, BUILDS) };
+  for (const k of LATER) if (more[k]) look[k] = more[k];
+  return look;
+}
+/** What everybody has, as it was before there was more to choose: who never chose must not wake up with a beard. */
+function someone(next: () => number): PersonLook {
   const one = (n: number) => Math.min(n - 1, Math.floor(next() * n));
   const [main, other] = PAIRS[one(PAIRS.length)];
   // Most people here have dark skin and dark hair, and more than half have nothing on their head.
   const skin = Math.min(7, Math.floor(next() ** 1.7 * 8));
   const hairColor = next() < 0.72 ? one(3) : one(HAIR_COLORS.length);
-  return {
+  const look: PersonLook = {
     skin,
     hair: one(HAIRS.length),
     hairColor,
@@ -223,18 +277,21 @@ export function anyLook(next: () => number = Math.random): PersonLook {
     top: one(TOPS.length),
     bottom: one(BOTTOMS.length),
     shoes: one(SHOES.length),
-    wear: next() < 0.6 ? 0 : 1 + one(WEARS.length - 1),
+    // Sixteen are the ones that there were when these were drawn: one more in this list, and everybody would be another person.
+    wear: next() < 0.6 ? 0 : 1 + one(16),
     number: 1 + one(23),
     main,
     other,
   };
+  if (look.wear in MOVED) Object.assign(look, { glasses: MOVED[look.wear], wear: 0 });
+  return look;
 }
 
 /** The look of somebody who has not chosen one: out of their id, so that it is always the same and nobody is the same as somebody else. */
 export function lookFor(id: string): PersonLook {
   let h = 2166136261;
   for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
-  return anyLook(() => {
+  return someone(() => {
     h = (h + 0x6d2b79f5) | 0;
     let t = Math.imul(h ^ (h >>> 15), 1 | h);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
