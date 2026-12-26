@@ -8,6 +8,7 @@
 
 | Tela | Status | Prioridade |
 |------|--------|----------|
+| Termos de Utilização | ✅ Feito | - |
 | Login | ✅ Feito | - |
 | Cadastro | ✅ Feito | - |
 | Chats (Início) | ✅ Feito | - |
@@ -18,6 +19,25 @@
 | Configurações | 🔄 Para Fazer | Alta |
 | Ligações | 🔄 Para Fazer | Média |
 | Notificações | 🔄 Para Fazer | Baixa |
+
+---
+
+## Termos de Utilização ✅
+
+Antes do registo e de qualquer outra coisa na app (`components/terms/terms-gate.tsx`).
+
+### Elementos
+- Logo, título e quatro pontos em resumo: privacidade, regras, dados e idade mínima
+- Termos de Utilização, completos dentro da app; Política de Privacidade, no navegador da app
+- Uma caixa para marcar e só depois "Aceitar e continuar"
+- "Não aceito": explica que não é possível continuar; com conta, propõe terminar a sessão ou eliminá-la
+
+### Comportamento
+- Fica por cima do navegador de ecrãs, como o bloqueio da app, por isso nenhum link ou notificação o contorna. O que ia abrir está lá depois de aceitar
+- O bloqueio da app abre primeiro. Uma chamada a entrar toca por cima, e os termos voltam quando se sai do ecrã da chamada
+- O pedido aparece também a quem já tem conta. Uma nova versão volta a pedi-lo a todas as pessoas
+- Terminar a sessão esquece a resposta, para que a próxima pessoa a registar-se no telemóvel responda por si. Uma sessão que acabou por si não a esquece
+- Os termos continuam disponíveis em Definições → Sobre
 
 ---
 

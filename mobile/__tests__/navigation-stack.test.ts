@@ -42,9 +42,13 @@ test('every sign-in and sign-out path goes through the helpers', async () => {
     expect(src).toContain('enterApp()');
     expect(src).not.toContain("router.replace('/(tabs)')");
   }
-  const settings = await Bun.file('app/settings.tsx').text();
-  expect(settings).toContain('leaveToOnboarding()');
-  expect(settings).not.toContain("router.replace('/onboarding')");
+  // Signing out and deleting the account, and changing the number.
+  for (const file of ['data/leave-account.ts', 'app/change-phone.tsx']) {
+    expect(await Bun.file(file).text()).toContain('leaveToOnboarding()');
+  }
+  for (const file of ['app/settings.tsx', 'data/leave-account.ts', 'app/change-phone.tsx']) {
+    expect(await Bun.file(file).text()).not.toContain("router.replace('/onboarding')");
+  }
 });
 
 test('the boot path uses the helpers too, so a cold start from a link ends with one screen (#300)', async () => {
