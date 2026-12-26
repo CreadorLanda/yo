@@ -31,6 +31,9 @@ export type WebGame = {
   ageRating: string;
   /** What is downloaded to play. */
   size: number;
+  /** Of a creator's: which version it is, and where it is from when it is not the one of the gallery. */
+  build?: string;
+  channel?: 'beta' | 'dev';
   /** The permissions that it has in its manifest. What it did not ask for there, it cannot have. */
   asks: readonly string[];
   /** How many can play at once, on their own phones. One, when it does not ask for rooms. */

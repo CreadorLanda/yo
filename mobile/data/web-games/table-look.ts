@@ -59,7 +59,7 @@ export function facesOf(people: readonly Someone[]): { faces: Someone[]; more: n
 }
 
 /** What a tap on the card of an open table does. */
-export type CardDoor = 'in' | 'join' | 'watch' | 'ask' | 'asked' | 'no';
+export type CardDoor = 'in' | 'join' | 'watch' | 'ask' | 'asked' | 'testing' | 'no';
 
 export function cardDoor(card: WebTableCard): CardDoor {
   switch (card.can) {
@@ -69,6 +69,8 @@ export function cardDoor(card: WebTableCard): CardDoor {
       return 'ask';
     case 'pending':
       return 'asked';
+    case 'testing':
+      return 'testing';
     case 'join':
       return seated(card) < card.web.seats ? 'join' : 'watch';
     default:
@@ -78,8 +80,12 @@ export function cardDoor(card: WebTableCard): CardDoor {
 
 export const seated = (card: Pick<WebTableCard, 'people' | 'web'>): number => card.people.filter((p) => seatOf(card, p) !== null).length;
 
-/** The open table of a game in a chat, for whoever opens the game there: one that waits for somebody before one that is full. */
-export function openTableOf(cards: readonly WebTableCard[] | null, game: string): WebTableCard | undefined {
-  const of = (cards ?? []).filter((t) => t.web.id === game && cardDoor(t) !== 'no');
+/**
+ * The open table of a game in a chat, for whoever opens the game there: one that waits
+ * for somebody before one that is full. `build`: of the version on the screen, when it is
+ * one under test. Two versions do not play together.
+ */
+export function openTableOf(cards: readonly WebTableCard[] | null, game: string, build?: string): WebTableCard | undefined {
+  const of = (cards ?? []).filter((t) => t.web.id === game && (build ? t.web.build === build : !t.web.channel) && !['no', 'testing'].includes(cardDoor(t)));
   return of.find((t) => t.can === 'in') ?? of.find((t) => cardDoor(t) === 'join') ?? of[0];
 }
