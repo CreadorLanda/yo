@@ -8,6 +8,7 @@
   "category": "action",
   "entry": "index.html",
   "cover": "cover-{hue}-{scheme}.webp",
+  "icon": "icon.webp",
   "engine": "three",
   "orientation": "any",
   "players": { "min": 1, "max": 8 },
