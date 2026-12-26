@@ -1048,7 +1048,8 @@ when they were used. It is sent as section 4.3 says, as `filtro.<handle>.<name>`
   phone has left when the module cannot start there: filters on photos, and none on what moves.
 - All three draw the same program, that `mobile/data/lens/program.ts` makes of a recipe.
   `mobile/modules/zwo-lens/tests/same.ts` draws every one of ours in the three and compares them,
-  point by point: no colour may be further than 2 in 255.
+  point by point: no colour may be further than 2 in 255, but for 3 points in 10,000, on hard
+  edges, which may be 4 away.
 
 ---
 
