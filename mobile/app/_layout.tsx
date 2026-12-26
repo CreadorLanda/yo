@@ -302,6 +302,7 @@ function App() {
                 two back arrows (#653). */}
             <Stack.Screen name="story-collabs" options={{ headerShown: false }} />
             <Stack.Screen name="account-pin" options={{ headerShown: false }} />
+            <Stack.Screen name="change-phone" options={{ headerShown: false }} />
             <Stack.Screen name="key-backup" options={{ headerShown: false }} />
             <Stack.Screen name="sessions" options={{ headerShown: false }} />
             <Stack.Screen name="blocked" options={{ headerShown: false }} />
@@ -376,7 +377,11 @@ function App() {
             <Stack.Screen name="bots/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="bots/add" options={{ headerShown: false }} />
             <Stack.Screen name="bots/audit" options={{ headerShown: false }} />
+            <Stack.Screen name="inbox/index" options={{ headerShown: false }} />
+            <Stack.Screen name="inbox/[id]" options={{ headerShown: false }} />
+            <Stack.Screen name="notification-choices" options={{ headerShown: false }} />
             <Stack.Screen name="connections/index" options={{ headerShown: false }} />
+            <Stack.Screen name="connections/[app]" options={{ headerShown: false }} />
             <Stack.Screen name="connections/callback" options={{ headerShown: false }} />
             <Stack.Screen name="dev/bot-components" options={{ headerShown: false }} />
             <Stack.Screen name="dev/games" options={{ headerShown: false }} />

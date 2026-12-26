@@ -118,6 +118,7 @@ export function StoryShareStep({
   onSaveDraft,
   reshareOf,
   namesAuthor,
+  alsoTo,
   previewUri,
   previewKind = 'image',
   previewAccent,
@@ -136,6 +137,8 @@ export function StoryShareStep({
   reshareOf?: string;
   /** Something on the story says whose it is, so it cannot be anonymous. */
   namesAuthor?: boolean;
+  /** Where else it goes. An anonymous story goes nowhere: it would say whose it is. */
+  alsoTo?: React.ReactNode;
   /** The photo or video frame being shared; absent for a plain text story. */
   previewUri?: string | null;
   /** A video's thumbnail is its first frame, taken on the device. */
@@ -267,6 +270,8 @@ export function StoryShareStep({
               </Text>
             </View>
           ) : null}
+
+          {options.anonymous ? null : alsoTo}
 
           {reshareOf != null ? null : (
           <Section title={t('stories.moments_section')}>

@@ -223,7 +223,7 @@ func (r *Repository) EnsurePrefs(ctx context.Context, userID uuid.UUID) (Prefs, 
 		UserID:   userID,
 		Messages: true,
 		Groups:   true,
-		Calls:    false,
+		Calls:    true,
 		Stories:  true,
 		Lives:    true,
 	})

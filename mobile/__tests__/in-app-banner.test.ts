@@ -36,6 +36,8 @@ test('mini chat pages merge oldest first, once each', () => {
 
 test('reading marks the newest message from someone else', () => {
   expect(newestIncoming([line(1, false), line(2, false), line(3, true)])).toBe(2);
+  // As the server sends a page: newest first.
+  expect(newestIncoming([line(3, true), line(2, false), line(1, false)])).toBe(2);
   expect(newestIncoming([line(4, true)])).toBeNull();
 });
 

@@ -1,17 +1,21 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar } from '@/components/ui/avatar';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/ui/text';
 import { PanelGlass, usePanel, usePanelStyles, type PanelColors } from '@/components/story/story-panel';
-import { FlatList, SheetModal } from '@/components/ui/sheet';
+import { FlatList, ScrollView, SheetModal } from '@/components/ui/sheet';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { storyViewers, type StoryViewer } from '@/data/api/stories';
+import { emojisLeft, viewersToShow } from '@/data/story-viewers';
 import { t } from '@/i18n';
 
-/** Who has seen a story. */
+/**
+ * Who has seen a story. Whoever reacted comes first, and the emoji at the top
+ * leave only the people who used that one.
+ */
 export function ViewersSheet({
   visible,
   storyId,
@@ -32,11 +36,15 @@ export function ViewersSheet({
   const styles = usePanelStyles(make);
   const [viewers, setViewers] = useState<StoryViewer[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [only, setOnly] = useState<string | null>(null);
+  const emojis = useMemo(() => emojisLeft(viewers ?? []), [viewers]);
+  const shown = useMemo(() => viewersToShow(viewers ?? [], only), [viewers, only]);
 
   useEffect(() => {
     if (!visible) return;
     let cancelled = false;
     setViewers(null);
+    setOnly(null);
     setFailed(false);
     storyViewers(storyId)
       .then((list) => {
@@ -64,6 +72,28 @@ export function ViewersSheet({
             </Text>
           </View>
 
+          {emojis.length > 0 ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.filters}
+              contentContainerStyle={styles.filterRow}
+            >
+              {[null, ...emojis].map((e) => (
+                <Pressable
+                  key={e?.emoji ?? 'all'}
+                  onPress={() => setOnly(e?.emoji ?? null)}
+                  style={[styles.filter, only === (e?.emoji ?? null) && styles.filterOn]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: only === (e?.emoji ?? null) }}
+                  accessibilityLabel={e ? t('stories.viewers_with', { emoji: e.emoji }) : t('stories.viewers_all')}
+                >
+                  <Text style={styles.filterText}>{e ? `${e.emoji} ${e.count}` : t('stories.viewers_all')}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          ) : null}
+
           {viewers === null && !failed ? (
             <View style={styles.center}>
               <ActivityIndicator color={c.text} />
@@ -79,7 +109,7 @@ export function ViewersSheet({
             </View>
           ) : (
             <FlatList
-              data={viewers}
+              data={shown}
               keyExtractor={(v) => v.user_id}
               contentContainerStyle={styles.list}
               renderItem={({ item }) => {
@@ -156,6 +186,18 @@ const make = (c: PanelColors) => StyleSheet.create({
     paddingVertical: Spacing.md,
   },
   title: { ...Typography.bodyStrong, color: c.text },
+  filters: { flexGrow: 0, flexShrink: 0 },
+  filterRow: { gap: Spacing.sm, paddingHorizontal: Spacing.lg, paddingBottom: Spacing.sm },
+  filter: {
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs,
+    borderRadius: Radii.pill,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
+    backgroundColor: c.quiet,
+  },
+  filterOn: { borderColor: c.focus },
+  filterText: { ...Typography.label, color: c.text },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Spacing.sm, padding: Spacing.xl },
   muted: { ...Typography.body, color: c.soft, textAlign: 'center' },
   list: { paddingHorizontal: Spacing.lg, paddingBottom: Spacing.md },
