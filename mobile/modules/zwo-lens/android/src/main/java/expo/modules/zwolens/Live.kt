@@ -98,6 +98,8 @@ internal class Live private constructor(override val lens: String) : VideoFrameP
       } catch (e: Exception) {
         Log.e(TAG, "a frame of a live", e)
       } finally {
+        // An encoder that works with the processor has WebRTC draw here next.
+        if (drawer != null) Drawer.rest()
         frame.release()
         busy.set(false)
         answer.give(done)
@@ -138,9 +140,10 @@ internal class Live private constructor(override val lens: String) : VideoFrameP
     val place = Place.of(RendererCommon.convertMatrixFromAndroidGraphicsMatrix(buffer.transformMatrix), frame.rotation, null)
     if (from == 0L) from = frame.timestampNs
     val time = maxOf(0f, (frame.timestampNs - from) / 1e9f)
-    if (!Watch.over(this) { drawer.paint(buffer.textureId, buffer.type == VideoFrame.TextureBuffer.Type.OES, at, size, place, Light.SCREEN, time) }) return null
+    // First of all, since it may have to be made, and nothing of what draws is bound yet.
     val room = room(at) ?: return null
-    if (!drawer.put(at, framebuffer = room.framebuffer, fromBelow = true) || !finished()) {
+    val done = Watch.over(this) { drawer.paint(buffer.textureId, buffer.type == VideoFrame.TextureBuffer.Type.OES, at, size, place, Light.SCREEN, time) }
+    if (!done || !drawer.put(at, framebuffer = room.framebuffer, fromBelow = true) || !finished()) {
       free.add(room)
       return null
     }

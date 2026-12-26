@@ -91,6 +91,7 @@ class LiveTest {
     return intArrayOf((l + 1.596 * v).toInt(), (l - 0.392 * u - 0.813 * v).toInt(), (l + 2.017 * u).toInt()).map { it.coerceIn(0, 255) }.toIntArray()
   }
 
+  /** It is read as an encoder does that works with the processor: WebRTC draws it once more, in our own context. What we left bound there took the whole emulator down. */
   @Test
   fun aFrameGoesOutWithTheFilterAndStandingUp() {
     wearUntilSeen(Known.SWAP)
