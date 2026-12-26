@@ -146,6 +146,10 @@ async function making() {
   desk.zwo(['submit', '--yes'], path.join(desk.desk, 'wave'));
   desk.zwo(['submit', '--yes'], kites);
   desk.zwo(['submit', '--yes'], path.join(here, '../../mods/pares'));
+  desk.zwo(['new', 'theme', '--in', 'tint', '--name', 'Tint', '--id', 'ao.exemplo.tint', '--yes', '--no-open']);
+  desk.zwo(['submit', '--yes'], path.join(desk.desk, 'tint'));
+  desk.zwo(['new', 'world', '--in', 'isle', '--name', 'Isle', '--id', 'ao.exemplo.isle', '--yes', '--no-open']);
+  desk.zwo(['submit', '--yes'], path.join(desk.desk, 'isle'));
   console.log(`     approved: ${(await team.approve()).join(', ')}`);
 
   flow('05-install', { ID: 'ao.exemplo.wave' });
@@ -154,6 +158,8 @@ async function making() {
   flow('07-canvas', { CHAT: chat });
   flow('08-game', { ID: 'ao.exemplo.kites' });
   flow('08-game', { ID: 'trumuno' });
+  flow('08-game', { ID: 'ao.exemplo.isle' });
+  flow('10-theme', { ID: 'ao.exemplo.tint', CHAT: chat });
 
   await team.stop('ao.exemplo.wave', 'For the proof.');
   flow('09-off');
