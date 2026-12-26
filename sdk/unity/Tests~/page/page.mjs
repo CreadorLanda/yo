@@ -92,6 +92,12 @@ try {
   const noted = (i, what) =>
     page.within(i, (what) => (window.noted ?? []).filter(([kind]) => kind === what).map(([, text]) => text), what);
   must(await until(async () => (await noted(0, 'heard')).some((t) => t.includes('"room"'))), 'C hears of no room');
+  const broken = async () => [
+    ...page.errors,
+    ...(await page.run(() => app.phones.flatMap((p) => p.errors.map((e) => e.message)))),
+  ];
+  if (wrong.length)
+    throw new Error(`it does not begin: ${(await broken()).join('\n')} ${await page.within(0, () => document.body.innerText)}`);
   const [look] = await noted(0, 'look');
   must(
     JSON.parse(look).inApp === true && JSON.parse(look).insets.top === 48 && /^#/.test(JSON.parse(look).theme.ground),
@@ -110,7 +116,10 @@ try {
     (await noted(1, 'heard')).some((t) => t.includes('"ção"') && t.includes('✓')),
     'letters with accents do not travel',
   );
-  must(await until(() => page.run(() => app.phones[0].box.level?.n === 4 && !('gone' in app.phones[0].box))), 'nothing is kept');
+  must(
+    await until(() => page.run(() => app.phones[0].box.level?.n === 4 && (app.phones[0].box.gone ?? null) === null)),
+    'nothing is kept',
+  );
   const said = await page.run(() => app.phones[0].said.map((m) => m.type));
   must(
     said.includes('haptic') && said.includes('progress') && said.indexOf('progress') < said.indexOf('painted'),
@@ -122,7 +131,7 @@ try {
   );
   await page.run(() => app.say(0, { say: 'pause' }));
   must(await until(async () => (await noted(0, 'heard')).some((t) => JSON.parse(t).say === 'pause')), 'a pause is not heard');
-  const broke = [...page.errors, ...(await page.run(() => app.phones.flatMap((p) => p.errors.map((e) => e.message))))];
+  const broke = await broken();
   must(!broke.length, `errors: ${broke.join('\n')}`);
   await page.close();
   at.close();

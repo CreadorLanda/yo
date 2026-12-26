@@ -20,6 +20,7 @@ extern void ZwoPainted(void);
 extern void ZwoExit(void);
 extern float ZwoPixels(void);
 
+EM_JS_DEPS(calls, "$UTF8ToString");
 EM_JS(void, note, (const char *what, const char *text), { (window.noted = window.noted || []).push([UTF8ToString(what), UTF8ToString(text)]); });
 
 static int frames = 0;
