@@ -17,6 +17,8 @@ export const VALUES_MOST = 16;
 export const SHADER_MOST = 16 * 1024;
 /** Of a side of a picture. */
 export const PICTURE_MOST = 2048;
+/** Of all its pictures together, each counted once. A phone keeps every one of them open. */
+export const POINTS_MOST = 16_000_000;
 const TEXT_MOST = 64 * 1024;
 const NAME_MOST = 40;
 const NUMBER_MOST = 1e6;

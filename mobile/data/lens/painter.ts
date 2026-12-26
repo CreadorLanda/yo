@@ -4,7 +4,8 @@ import { File, Paths } from 'expo-file-system';
 import { makeLens, type Lens, type Size } from '@/data/lens/draw';
 import { skiaTools } from '@/data/lens/kit-skia';
 import { placed } from '@/data/lens/look';
-import type { Made } from '@/data/lens/wardrobe';
+import { isFine, tryOn } from '@/data/lens/trying';
+import { nameOf, type Made } from '@/data/lens/wardrobe';
 import { asJpeg } from '@/data/photo-file';
 
 /**
@@ -71,7 +72,18 @@ function cutTo(photo: OpenPhoto, { width, height }: Size): SkImage {
   return image;
 }
 
+/** One of somebody else is written down first, until it has shown that it goes well here (data/lens/ledger.ts). */
 async function draw(frame: SkImage, made: Made | null, how: How, size: Size): Promise<SkImage> {
+  const name = made?.look.by ? nameOf(made.look) : null;
+  const trial = name && !isFine(name) ? tryOn(name) : null;
+  try {
+    return await drawOn(frame, made, how, size);
+  } finally {
+    trial?.over();
+  }
+}
+
+async function drawOn(frame: SkImage, made: Made | null, how: How, size: Size): Promise<SkImage> {
   if (!made) return kit.flat(kit.look(frame, { tile: 'clamp', small: false }), size);
   const lens = await lensOf(made);
   let out: SkImage | null = null;

@@ -4,7 +4,8 @@ import { canvasKit } from '@/data/lens/canvas-kit';
 import { makeLens, type Lens, type Size } from '@/data/lens/draw';
 import { canvasTools, type CanvasTools } from '@/data/lens/kit-canvas';
 import { placed } from '@/data/lens/look';
-import type { Made } from '@/data/lens/wardrobe';
+import { isFine, tryOn } from '@/data/lens/trying';
+import { nameOf, type Made } from '@/data/lens/wardrobe';
 
 /** The same as `painter.ts`, with the Skia of the browser. */
 export type OpenPhoto = Size & { image: Image; cut: Map<string, Image>; drop: () => void };
@@ -84,7 +85,18 @@ function cutTo(kit: CanvasTools, photo: OpenPhoto, { width, height }: Size): Ima
   return image;
 }
 
+/** One of somebody else is written down first, until it has shown that it goes well here (data/lens/ledger.ts). */
 async function draw(frame: Image, made: Made | null, how: How, size: Size): Promise<Image> {
+  const name = made?.look.by ? nameOf(made.look) : null;
+  const trial = name && !isFine(name) ? tryOn(name) : null;
+  try {
+    return await drawOn(frame, made, how, size);
+  } finally {
+    trial?.over();
+  }
+}
+
+async function drawOn(frame: Image, made: Made | null, how: How, size: Size): Promise<Image> {
   const kit = await kitNow();
   if (!made) {
     const shader = kit.look(frame, { tile: 'clamp', small: false });
