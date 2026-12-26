@@ -244,7 +244,7 @@ less movement gets a camera that does not shake, lean or run ahead.
 - 60 pictures a second on a phone of the middle range from four years ago, and 30 on the cheapest one that runs the app: at most 120
   calls and 150,000 triangles for each picture. It measures itself while it runs, and gives up, in this order: points of the
   screen, grass, how far shadows go, shadows.
-- The kit is at most 1 MB to download, with physics, and everything after that is what the game brings. Now it is 668 KB, three.js included
+- The kit is at most 1 MB to download, with physics, and everything after that is what the game brings. Now it is 681 KB, three.js included
   (`bun run check` in `sdk/world` says what each part weighs). Physics is Rapier 0.34, built by us with only what the kit uses
   (`sdk/world/physics`): 287 KB instead of the 586 KB of the package that is on npm.
 - It stops when the app says `pause`, and gives everything back when it is closed.

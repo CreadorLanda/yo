@@ -140,7 +140,7 @@ way. It needs `esbuild` to put your script together.
 
 ## What it weighs
 
-A game with nothing in it but the kit is 668 KB to download, three.js included. `node build.mjs --check` says how much of it is what.
+A game with nothing in it but the kit is 681 KB to download, three.js included. `node build.mjs --check` says how much of it is what.
 The kit runs in web views from Chrome 83 and Safari 15.1 on, measures itself while it runs, and draws less where a phone cannot keep up.
 
 ## In this folder
