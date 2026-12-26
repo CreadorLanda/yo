@@ -1968,7 +1968,7 @@ export default {
     tap_join: 'Tap to join the room',
   },
   game: {
-    row_hint: 'Two truths and a lie',
+    row_hint: 'Open the games area',
     row: 'Game',
     channels_unsupported: 'This game has no persisted session.',
     chat_empty: 'There are no messages in this room yet.',
@@ -2092,7 +2092,6 @@ export default {
     share_text: '🎳 Bowling: {{n}} points, {{strikes}} strikes. Can you do better?',
     unavailable: '3D bowling only works in the phone app.',
     invite: '2 to 6 players, taking turns',
-    row_hint: '2 to 6 players, taking turns on a 3D lane',
     create: 'Create a match',
     create_hint: 'Players take turns, ten frames each. 2 to 6 people from this chat can join.',
     practice: 'Practise alone',
