@@ -552,7 +552,13 @@ base32(SHA-256(`"zwo.player\n" + creation id + "\n" + user id`)): the same perso
 has the same one each time and for everybody in the room, another one in each
 game, and nobody gets from it to the account. The picture is a small JPEG in the
 message itself, never an address. Without `profile.basic` the name is "Player" and
-there is no picture.
+there is no picture. base32 is in small letters, `a` to `z` and `2` to `7`.
+
+In a room each phone says, sealed like the moves, its own person's name for this game and
+whether the picture may be shown, and nothing of anybody else's. The picture is made by the
+phone that shows it, from the one that the server lets its person see: whoever shows theirs to
+contacts alone shows it to nobody else through a game. Until a phone has said it, the person
+is "Player" to a creator's game, and has their first name in one of ours.
 
 ### 5.4 Progress
 
@@ -594,14 +600,20 @@ Through LiveKit, on our own server, and never through the API:
 
 - for a table of its own, a data room named `game:<table id>`:
   `GET /api/play/tables/:id/wire` → `{ url, token, room, seat }`. Whoever has a seat
-  may send; whoever watches only receives;
-- in a call or a live, the room that is already open, under the topic `zwo.game`.
+  may send; whoever watches only receives, which LiveKit enforces, and the right follows
+  the seat (`PUT /api/play/tables/:id/seat`);
+- in a call or a live, the room that is already open, under the topic `zwo.game`, and then
+  `/wire` answers `{ place, seat }`.
 
 Each packet is sealed with the key of the table (`nacl.secretbox`), which the
-server never has. The phone that opens the table makes the key. Whoever holds it
-with the lowest seat sends it to each one who arrives, sealed to them with the same
-sessions as messages (`encryptForPeerOrFail`), under the topic `zwo.key`. In a live
-the moves are as public as the live, and the table says so.
+server never has. Each sender seals with a key made from it for them alone, under a number
+that only goes up, so that nothing can be sent again or passed off as somebody else's. The
+phone that opens the table makes the key. Whoever holds it with the lowest seat sends it to
+each one who arrives, sealed to them with the same sessions as messages
+(`encryptForPeerOrFail`), under the topic `zwo.key`: `{ t: "key", box }` to one, and
+`{ t: "gave", to, kid }` to all. A phone with a seat that has none after a moment asks with
+`{ t: "none" }`. When two were made at once, the one with the lower `kid` stays. In a live the
+moves are as public as the live, everybody has the key, and the table says so.
 
 ### 6.2 What a game gets
 
@@ -624,7 +636,7 @@ frame. From the app, `{ room: [ … ] }`:
 | | |
 |---|---|
 | `["here", { seat, me, people, host, state, mine, seed, clock }]` | all of it, on joining and after falling. `people`: `[{ id, name, avatar?, seat }]`, where `seat` is `null` for whoever watches; `state`: `{ key: value }`; `mine`: `{ player: { key: value } }`; `clock`: the time of the room now, in ms |
-| `["in", person]`, `["out", id, fell?]`, `["seat", id, seat]`, `["host", id]` | who is there. `fell` is `true` when it is only their network and their seat is kept (6.4): `in` when they are back, or `out` without it when they are gone |
+| `["in", person]`, `["out", id, fell?]`, `["seat", id, seat]`, `["host", id]` | who is there. `in` comes again when only the name or the picture changed, and `host` is `null` while nobody who plays is there. `fell` is `true` when it is only their network and their seat is kept (6.4): `in` when they are back, or `out` without it when they are gone |
 | `["msg", id, data]` | somebody sent this |
 | `["set", key, value, id]`, `["mine", id, key, value]` | without a value, it was taken out |
 | `["clock", time]` | the time of the room now: when the clock of this phone went off it, and a few times in the first ten seconds after `here`, for a game that was busy opening when it came |
@@ -644,6 +656,10 @@ somebody else set under the same name, the app says which of the two stands: a `
 with this phone's own id if it is its own. `avatar` is always a `data:` address.
 `room.turns()` keeps whose turn it is in the state of the room, under the key `turn`.
 
+`here` may come more than once: each time the game asks to `join`, after a fall, and when
+something that the game did was lost on the way to the app. It is always all of it. Whoever fell is
+in its `people` too, and `["out", id, true]` follows for each.
+
 ### 6.3 Who decides
 
 The **host** is whoever sits in the lowest seat that is present. It is not a role
@@ -661,6 +677,10 @@ lost it gets the state alone, with `back({ missed: true })`. Meanwhile the games
 others keep that player, marked `away`: a phone put down for ten seconds costs its owner
 no turn.
 
+Whoever comes back, or only watches, has from the host what they missed. So a host that is not
+our app can leave out or change what somebody who is away said last, and what a watcher is told.
+It cannot do it to anybody who was there to hear it.
+
 ### 6.5 Limits
 
 Eight seats and 16 people in all. A message to a room is up to 16 KB; the state of
@@ -669,6 +689,27 @@ in at most 20 packets. What goes over is dropped and the game is told once; a ph
 that shouts is not heard by the others, and does not slow their apps. Only `msg` is
 counted: of what is `set`, and of what is `mine`, a packet takes the last value of
 each key, so a game may say where it is in every frame.
+
+What a player sets of their own is up to 8 KB, and a phone sends up to 64 KB a second in all.
+`fast` is for up to a thousand letters: more than that goes in the line, as if it were not. From the
+game to the app, messages of a room are up to 120 at once and 70 a second; past that they are not
+heard, and the game is told `here` again.
+
+### 6.6 The table
+
+The same routes as the house games, with these for a game in a page. An app says that it knows
+them with `?web=1`; without it, these tables are not in any list and answer 404, so that an older
+app never meets a game it cannot draw.
+
+- `game` is `web:<id>`, and `web` is `{ id, build, name, seats }`. `POST /api/play/tables` and
+  `/chats/:id` take the version there is now; a build that is gone is `409 old_build`.
+- The table is always in the `lobby`: it never starts, has no turn and no points. Whoever has `seat`
+  below `web.seats` plays, and the others watch, up to 16 in all. Whoever frees a seat leaves it to
+  the first who watches and did not say that they only want to (`watching`).
+- `POST …/join { watch? }`; `PUT …/seat { play, to? }`: to play, to only watch, or to give the seat.
+- To people outside the table the events are `play.web.invite`, `play.web.answer` and
+  `play.web.place`; at the table they are the same as always.
+- A play in a message (`web`) may carry `table`: its card is the way in while the table is open.
 
 ---
 
