@@ -22,7 +22,12 @@ export async function open(file: unknown, how: OpenHow = {}): Promise<World> {
   await zwo.ready();
   zwo.progress(0.1);
   const [{ Phone }, me] = await Promise.all([import('./phone.ts'), zwo.player({ look: true })]);
-  const phone = new Phone(zwo, how.canvas, !!how.bare);
+  let phone: InstanceType<typeof Phone>;
+  try {
+    phone = new Phone(zwo, how.canvas, !!how.bare);
+  } catch {
+    return cannot();
+  }
   const from = performance.now();
   const game = await ready(file, how, {
     clock: () => (performance.now() - from) / 1000,
@@ -62,6 +67,17 @@ export async function open(file: unknown, how: OpenHow = {}): Promise<World> {
   phone.begin(game);
   follow(file, game);
   return game;
+}
+
+/** A phone that draws no 3D at all is told so, the app takes its cover away, and the script goes no further. */
+function cannot(): Promise<never> {
+  const p = document.createElement('p');
+  p.textContent = zwo.pt ? 'Este telemóvel não consegue abrir este mundo.' : 'This phone cannot open this world.';
+  p.style.cssText = 'position:fixed;inset:0;margin:0;display:grid;place-items:center;padding:32px;text-align:center;font:600 calc(17px*var(--zwo-letters,1))/1.4 system-ui,sans-serif;color:var(--zwo-ink);background:var(--zwo-ground)';
+  p.setAttribute('role', 'alert');
+  document.body.append(p);
+  zwo.painted();
+  return new Promise(() => {});
 }
 
 /** On the table of the Studio, somebody may still be making this world: what they change in its file comes here (sdk/cli/studio/within.ts). */

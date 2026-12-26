@@ -140,7 +140,7 @@ world.on('frame', (dt) => {
   line?.draw(water, race.places);
   const [x, y, z] = me.at;
   const falls = Math.max(0, 1 - Math.hypot(x, z + 46) / 60);
-  hear(race.state === 'playing' && !me.isOut ? Math.max(0, 1 - (y - water) / 16) : 0, falls, zwo.paused);
+  hear(world.audio, race.state === 'playing' && !me.isOut ? Math.max(0, 1 - (y - water) / 16) : 0, falls);
   world.camera.wet((falls - 0.45) * 1.4);
   if (me.isOut) return;
 

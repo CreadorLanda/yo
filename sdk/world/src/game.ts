@@ -1235,6 +1235,9 @@ export class Game implements World {
     }
     return play();
   }
+  get audio() {
+    return this.face.audio;
+  }
   music(file: string | null, how: { loud?: number } = {}) {
     if (this.begun) this.shared.set('music', file === null ? null : [file, how.loud ?? 0.5]);
     this.face.music(file, how.loud ?? 0.5);

@@ -333,6 +333,9 @@ export class Phone implements Face {
   puff(...given: Parameters<Face['puff']>) {
     this.view?.puff(...given);
   }
+  get audio() {
+    return this.sound_.own;
+  }
   sound(name: string, { on, ...how }: Parameters<Face['sound']>[1] = {}): Playing {
     return this.sound_.play(name, on ? { ...how, at: on.top } : how);
   }

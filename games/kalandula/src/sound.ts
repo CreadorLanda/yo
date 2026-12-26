@@ -1,9 +1,12 @@
+import type { World } from '@zwosocial/world';
+
 /**
  * What is heard of the falls: their roar, the drums that come in as the water gets nearer, and the bell. All of it is made of
- * numbers, and begins with the first touch, as browsers want.
+ * numbers.
  */
+type Audio = NonNullable<World['audio']>;
 let c: AudioContext | null = null;
-let out: GainNode;
+let out: AudioNode;
 let roar: GainNode;
 let tone: BiquadFilterNode;
 let hiss: AudioBuffer;
@@ -19,11 +22,9 @@ const DRUMS = [
   { line: '5353535353535387', from: 0.7, hz: 0, long: 0.05, hit: 0.5 },
 ];
 
-function wake() {
-  if (c) return void c.resume().catch(() => {});
-  c = new AudioContext();
-  out = c.createGain();
-  out.connect(c.destination);
+/** The first time that there may be sound: the water begins, and nobody hears it yet. */
+function begin(audio: Audio) {
+  ({ context: c, out } = audio);
   hiss = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
   const data = hiss.getChannelData(0);
   for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
@@ -38,7 +39,6 @@ function wake() {
   water.connect(tone).connect(roar).connect(out);
   water.start();
 }
-if (typeof document !== 'undefined') for (const event of ['pointerdown', 'keydown']) addEventListener(event, wake);
 
 /** One stroke: a skin that falls in tone, and the hand on it. */
 function strike(at: number, { hz, long, hit }: (typeof DRUMS)[number], loud: number) {
@@ -65,9 +65,10 @@ function strike(at: number, { hz, long, hit }: (typeof DRUMS)[number], loud: num
 }
 
 /** Each picture. `danger`: how near the water is behind them, 0 to 1. `falls`: how near the falls are. */
-export function hear(danger: number, falls: number, quiet: boolean) {
-  if (!c || c.state !== 'running') return;
-  out.gain.setTargetAtTime(quiet ? 0 : 0.8, c.currentTime, 0.2);
+export function hear(audio: World['audio'], danger: number, falls: number) {
+  if (!audio) return;
+  if (!c) begin(audio);
+  if (c?.state !== 'running') return;
   roar.gain.setTargetAtTime(0.02 + falls * 0.16, c.currentTime, 0.4);
   tone.frequency.setTargetAtTime(300 + falls * 1500, c.currentTime, 0.4);
   near += (danger - near) * 0.02;

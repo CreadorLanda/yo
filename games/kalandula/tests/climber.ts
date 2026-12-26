@@ -84,6 +84,8 @@ export async function climbs({ phone, wait, start, steps, end, hammers = [], tim
       const aim = it === 'rope.climb' || (it === 'gust' && to) ? goal : then;
       const rope = it === 'rope.climb' || (from?.piece === 'rope.climb' && me.state === 'climb');
       if (me.state === 'climb' && !rope) phone.go(goal, 'run', 0.15);
+      // On the rim of it already: one step, and no waiting for what swings behind them.
+      else if (to && stands() && abs(dy) < 0.3 && flat < target.r + 0.8 && !/swing|wheel|lily|leaf/.test(it)) phone.go(goal, 'walk', 0.1);
       else if (rope) {
         // A rope is held on to by going at it, and one goes up by going on.
         if (me.state !== 'climb') heading = (Math.atan2(goal[0] - at[0], goal[2] - at[2]) * 180) / Math.PI;

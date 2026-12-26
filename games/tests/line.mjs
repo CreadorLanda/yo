@@ -22,9 +22,11 @@ import { guarded, headers } from '../tools/closed.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const TYPES = { js: 'text/javascript', html: 'text/html; charset=utf-8', json: 'application/json', webp: 'image/webp' };
-/** What a finger does first in each game: it pulls the line of the kite, and it draws a shot. */
+/** What a finger does first in each game: it pulls the line of the kite, it draws a shot, and it goes ahead. */
 const line = (from, to) => Array.from({ length: 9 }, (_, i) => ({ x: 180, y: from + ((to - from) * i) / 8 }));
-const STROKE = { papagaio: line(400, 530), trumuno: line(500, 270) };
+const STROKE = { papagaio: line(400, 530), trumuno: line(500, 270), kalandula: line(560, 500).map((p) => ({ ...p, x: 90 })) };
+/** These two wait for a touch after a pause. A world with friends in it does not wait: its river rises for them all. */
+const WAITS = new Set(['papagaio', 'trumuno']);
 const HELLO = { theme: { dark: false, main: '#5B3DF5' }, insets: [48, 0, 0, 0], name: 'Nzinga', lang: 'pt', calm: false, store: {} };
 const APPS = {
   'before rooms': { ...HELLO, share: true },
@@ -48,6 +50,8 @@ const standIn = (hello, blind) => {
         const m = JSON.parse(raw);
         says.push({ ...m, seen });
         if (m.zwo === 'here') window.zwoHear({ zwo: 'hello', hello });
+        // The app says at once who is playing. With whom is a question to the person, and here they are still thinking.
+        if (m.what === 'player') setTimeout(() => window.zwoHear({ id: m.id, value: { id: 'nzinga', name: hello.name } }));
       },
     },
   });
@@ -182,8 +186,8 @@ async function look(id, app) {
     await page.say({ say: 'pause' });
     must(await page.until(() => window.audio?.state === 'suspended', 4000), 'goes on sounding in a pause');
     await page.say({ say: 'resume' });
-    must(await page.until(() => 'paused' in document.documentElement.dataset, 1000), 'did not wait for a touch after a pause');
-    must((await page.heard('alive', 3200)) >= 2, 'is not heard while it waits for a touch, and the app would say that it stopped');
+    if (WAITS.has(id)) must(await page.until(() => 'paused' in document.documentElement.dataset, 1000), 'did not wait for a touch after a pause');
+    must((await page.heard('alive', 3200)) >= 2, 'is not heard after a pause, and the app would say that it stopped');
 
     // The phone takes the graphics away while nobody looks, which is when it does.
     const paused = await colours(page);
