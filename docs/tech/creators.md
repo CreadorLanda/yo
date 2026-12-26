@@ -384,7 +384,7 @@ who have it said yes to.
 
 `Item` is `{ id, kind, name, about, category, release, age_rating, icon, cover?, design?, line?, creator: { handle, name, verified, avatar? }, users, size, updated_at, house? }`.
 Addresses may begin with `/`: they are then on the host that was asked. `design` is the file of a
-theme, for it to show itself. `url` is the folder of the files, and `url_closed` the same game
+theme, for it to show itself. `cover` of anything but a game is the first of its `screens`. `url` is the folder of the files, and `url_closed` the same game
 with no way to the sites in `network`, for whoever does not let it talk to them. A list goes on
 from `next`, which goes back as `before`.
 
