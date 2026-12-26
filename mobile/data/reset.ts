@@ -37,6 +37,7 @@ import { resetMyGifs } from './gif/my-gifs';
 import { resetGifProvider } from './gif/provider';
 import { resetCreations } from './creations/life';
 import { dropShot } from './creations/shot';
+import { resetMadeHere } from './lens/made-here';
 import { resetMods } from './mods/crew';
 import { resetWebTable } from './web-games/at-table';
 import { resetWebGames } from './web-games/store';
@@ -75,6 +76,7 @@ export async function resetAllStores(): Promise<void> {
     ['web games', resetWebGames],
     ['mods', resetMods],
     ['creations', resetCreations],
+    ['filters made here', resetMadeHere],
     ['what was asked', forgetAsked],
     ['gallery lists', forgetGalleryLists],
     ['picture of the screen', dropShot],

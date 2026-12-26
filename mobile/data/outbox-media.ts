@@ -1,4 +1,5 @@
 import type { MediaKey } from '@/data/crypto/media-crypto';
+import type { Wear } from '@/data/lens/look';
 
 /**
  * A photo, video, voice note or document waiting in the outbox.
@@ -24,6 +25,8 @@ export type MediaJob = {
   viewLimit?: number | null;
   /** Only for documents: what the bubble shows. */
   doc?: { ext: string; sizeLabel: string };
+  /** The filter that a video still has to be given. Gone once it is in the file. */
+  wear?: Wear;
   uploaded?: { id: string; url: string; sizeBytes: number; key: MediaKey };
 };
 

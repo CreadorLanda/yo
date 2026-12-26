@@ -14,7 +14,7 @@ import { expect, test } from 'bun:test';
 const screen = await Bun.file('components/camera/camera-capture.tsx').text();
 const storyComposer = await Bun.file('components/camera/story-composer.tsx').text();
 const modes = await Bun.file('data/camera-modes.ts').text();
-const camera = await Bun.file('components/media/filtered-camera.tsx').text();
+const camera = await Bun.file('components/lens/lens-camera.tsx').text();
 const chat = await Bun.file('app/chat/[id].tsx').text();
 const outbox = await Bun.file('data/outbox.ts').text();
 const storyStore = await Bun.file('data/story-store.ts').text();
@@ -24,7 +24,7 @@ test('o visor mostra a camara, nao um retangulo', () => {
   // Asserted as a property rather than as a library: the camera moved from
   // expo-camera to VisionCamera to get the live filter, and the thing that
   // must stay true is that a lens feeds the preview.
-  expect(screen).toContain('<FilteredCamera');
+  expect(screen).toContain('<LensCamera');
   expect(screen).toContain('front={frontCamera}');
 });
 
@@ -93,45 +93,28 @@ test('da para passar de story com o dedo', async () => {
 });
 
 /**
- * The live filtered viewfinder.
- *
- * expo-camera owns its preview surface and hands frames to nothing, so the
- * filter could only ever be baked after the fact. VisionCamera exposes the
- * frame's native buffer, which Skia can import with no copy.
+ * The filter in the viewfinder. Our module takes the frames, draws them on the
+ * card and films what it drew (docs/tech/creators.md, section 9), and nothing of
+ * a frame ever passes through JavaScript.
  */
-test('os fotogramas passam pela mesma matriz que o assar', () => {
-  expect(camera).toContain('MakeImageFromNativeBuffer');
-  expect(camera).toContain('ColorMatrix');
-  expect(camera).toContain("from '@/data/photo-filters'");
+test('nenhum fotograma passa pelo JavaScript', () => {
+  expect(camera).not.toContain('useFrameOutput(');
+  expect(camera).toContain('engine.cameraOutput(lens)');
+  expect(camera).toContain('<engine.View lens={lens.key}');
 });
 
-test('cada fotograma e devolvido ao lote', () => {
-  // Frames come from a fixed pool and buffers are reference-counted. One not
-  // returned is one fewer for the next capture, and the pipeline stalls after
-  // a few seconds — a leak that looks like the camera freezing.
-  expect(camera).toContain('frame.dispose()');
-  expect(camera).toContain('buffer.release()');
-  expect(camera).toContain('previous?.dispose()');
+test('um telemovel onde o motor nao arranca fica com a camara de sempre', () => {
+  expect(camera).toContain('{seen ? <DrawnCamera');
+  const plain = camera.slice(camera.indexOf('function PlainCamera'), camera.indexOf('class CameraGuard'));
+  expect(plain).toContain('[photoOutput, videoOutput]');
+  expect(plain).toContain('<Camera ');
 });
 
-test('sem filtro, o caminho dos fotogramas nem e criado', () => {
-  // Not attaching the frame output was not enough: `useFrameOutput` builds a
-  // worklet runtime on mount whether or not the output is used, and it sat in
-  // the component that always renders — so the camera died on open with no
-  // filter picked. It now lives only in the component rendered for a filter.
-  const plain = camera.slice(
-    camera.indexOf('function PlainCamera'),
-    camera.indexOf('function FilteredPreview'),
-  );
-  expect(plain).toContain('outputs={[photoOutput, videoOutput]}');
-  expect(plain).not.toContain('useFrameOutput(');
-  const main = camera.slice(
-    camera.indexOf('export const FilteredCamera'),
-    camera.indexOf('function PlainCamera'),
-  );
-  expect(main).not.toContain('useFrameOutput(');
-  expect(main).toMatch(/matrix \? \(\s*<FilteredPreview/);
-  expect(camera).toContain('outputs={[photoOutput, videoOutput, frameOutput]}');
+test('a foto sai em JPEG e com um endereco que se abre', () => {
+  // An iPhone gives HEIC, which no browser opens, and a path with nothing in front of it.
+  expect(camera).toContain("containerFormat: 'jpeg'");
+  expect(camera).toContain('fileUri(await photo.saveToTemporaryFileAsync())');
+  expect(camera).toContain('uri: fileUri(path)');
 });
 
 test('uma falha da camara nao leva o ecra consigo', () => {
@@ -150,19 +133,10 @@ test('o zoom e um fator da lente, nao 0-1', () => {
 test('o limite de gravacao consegue parar a gravacao', () => {
   // The recorder was state, so the cap timer held a handle from before the
   // recording started and its stopRecording saw nothing to stop.
-  expect(camera).toContain('recorderRef.current = rec');
-  expect(camera).not.toContain('setRecorder(');
-  expect(screen).toContain('clearStopTimer()');
+  expect(camera).toContain('const filming = useRef<{ end: () => Promise<void> } | null>(null);');
+  expect(camera).toContain('filming.current = { end: () => rec.stopRecording() };');
 });
 
-test('a pre-visualizacao nativa fica por baixo, para falhar em segurança', () => {
-  // If the frame pipeline yields nothing, the unfiltered native preview shows
-  // through — the failure is "not tinted", not a black rectangle.
-  const cameraTag = camera.indexOf('<Camera');
-  const overlay = camera.indexOf('<FilteredOverlay');
-  expect(cameraTag).toBeGreaterThan(-1);
-  expect(overlay).toBeGreaterThan(cameraTag);
-});
 
 test('as permissoes estao declaradas a mao, porque o pacote nao traz plugin', async () => {
   const app = JSON.parse(await Bun.file('app.json').text());
@@ -292,16 +266,15 @@ test('a captura do chat preserva o caminho de media cifrada', () => {
   expect(outbox).toContain('mediaIds: [uploaded.id]');
 });
 
-test('o filtro do visor e selecionavel e nao e oferecido para video', () => {
-  expect(screen).toContain("import { FILTERS, type FilterId } from '@/data/photo-filters'");
-  expect(screen).toContain('<FilterChips value={filter} onChange={setFilter} />');
-  // Offered only where a tap takes a still: the recorder writes the native
-  // stream, which the live filter is not part of.
+test('o filtro do visor escolhe-se com o dedo e vai tambem no video', () => {
+  expect(screen).toContain('<LensStrip still={still} wear={wear} onChange={setWear}');
+  expect(screen).toContain('useLensSwipe({ lens, looks, wear');
   expect(screen).toContain('const filterOffered = offersFilter(mode, tool)');
-  expect(screen).toContain('{filterOpen && filterOffered && !busy ?');
-  // And holding to record is off while a filter is on, for the same reason.
-  expect(screen).toContain("const canHold = plan.hold && filter === 'none'");
-  expect(screen).not.toContain('filters_soon');
+  // What is filmed is what is seen, so holding the shutter goes on with a filter on.
+  expect(screen).toContain('const canHold = plan.hold;');
+  // A photo is given its filter on the way out, and a clip that has it already is not given it twice.
+  expect(screen).toContain("onCapture({ uri, kind: 'image', ...(isBare(wear) ? {} : { wear }) })");
+  expect(screen).toContain('...(worn || isBare(wear) ? {} : { wear })');
 });
 
 test('a story envia a audiencia escolhida ate ao pedido de publicacao', () => {
@@ -324,8 +297,8 @@ test('o handle nao tenta capturar sem dispositivo nativo', () => {
   expect(camera).toContain("throw new Error('camera_unavailable')");
 });
 
-test('a troca entre filtros reinicia a arvore nativa de forma independente', () => {
-  expect(camera).toContain('const treeKey = `${front}:${filter}`;');
+test('trocar de filtro nao reinicia a camara, trocar de lente sim', () => {
+  expect(camera).toContain("const treeKey = `${front}:${seen ? seen.lens.key : 'plain'}`;");
 });
 
 test('a primeira gravacao aguarda o output apos conceder microfone', () => {
