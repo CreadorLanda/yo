@@ -26,6 +26,48 @@ test('somebody who runs is seen running by the other one', async () => {
   expect(kiala.sees('Yara').state).toBe('stand');
 });
 
+test('a coin that two touch together is one person\'s, however slow the network is', async () => {
+  for (const delay of [50, 250, 400, 700]) {
+    const heard: string[] = [];
+    const { phones: [yara, kiala], wait, close } = await play(async ({ open }) => {
+      const world = await open({ ...worldOf([{ id: 'm1', piece: 'coin', at: [4, 0, 0], tags: ['moeda'], does: { take: { back: 30 } } }]), starts: [{ at: [0, 0, 0] }, { at: [8, 0, 0] }] }, { together: true });
+      world.on('take', 'moeda', (who) => {
+        heard.push(who.name);
+        world.add('total', 1);
+        who.add('pontos', 5);
+      });
+    }, ['Yara', 'Kiala'], { network: { delay } });
+    await wait(1);
+    yara.go([4, 0]);
+    kiala.go([4, 0]);
+    let gone = 0;
+    for (let i = 0; i < 60 && !gone; i++) {
+      await wait(1 / 30);
+      if (Math.abs(kiala.at[0] - 4) < 0.6) gone = kiala.world.find('m1')!.there ? -1 : 1;
+    }
+    // Whoever touched it does not wait to see it go.
+    expect(gone, `${delay} ms`).toBe(1);
+    await wait(4);
+    expect(heard, `${delay} ms`).toHaveLength(1);
+    expect([yara.get('moedas') + kiala.get('moedas'), yara.get('pontos') + kiala.get('pontos')], `${delay} ms`).toEqual([1, 5]);
+    expect([yara.world.get('total'), kiala.world.get('total')]).toEqual([1, 1]);
+    close();
+  }
+});
+
+test('if the phone that decides leaves with the question, the next one answers', async () => {
+  const { phones: [yara, kiala, zuri], wait } = await play(async ({ open }) => void (await open(worldOf([{ id: 'm1', piece: 'gem', at: [3, 0, 4] }]), { together: true })), ['Yara', 'Kiala', 'Zuri'], { network: { delay: 300 } });
+  await wait(1);
+  kiala.go([3, 4]);
+  for (let i = 0; i < 60 && kiala.world.find('m1')!.there; i++) await wait(1 / 30);
+  yara.leaves();
+  expect(kiala.get('joias')).toBe(0);
+  await wait(2);
+  expect(kiala.get('joias')).toBe(1);
+  expect(zuri.sees('Kiala').get('joias')).toBe(1);
+  expect(zuri.world.find('m1')!.there).toBe(false);
+});
+
 test('a coin is taken by whoever gets there, once, and is gone for all', async () => {
   const { phones: [yara, kiala], wait } = await two([{ id: 'm1', piece: 'coin', at: [0, 0, 4], tags: ['moeda'], does: { take: { back: 3 } } }], (world) => {
     world.on('take', 'moeda', (who) => who.say('+1'));

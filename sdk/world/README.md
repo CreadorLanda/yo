@@ -53,7 +53,7 @@ A world is a file, `something.world.json`. The editor of the Studio writes it, a
 Metres, `y` up, seconds, and degrees. A person is 1.6 m tall, runs at 6.2 m/s, jumps 1.6 m up and 4.5 m far. What is wrong in the
 file never stops the game: it is put right, and said in the console with its line and what to write instead.
 
-The kit has 113 pieces, all of them round. `sky.look` is `theme` (the light of whoever plays), `morning`, `noon`, `sunset`, `night`,
+The kit has 118 pieces, all of them round. `sky.look` is `theme` (the light of whoever plays), `morning`, `noon`, `sunset`, `night`,
 `storm` or `dream`.
 
 ## What things do

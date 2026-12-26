@@ -328,8 +328,8 @@ export interface World {
   clock(seconds: number | null): void;
   /** Shows a value of the person, or of the world, in the corner. What things give is shown by itself. */
   points(name: string, how?: { words?: Words; of?: number; icon?: string; show?: boolean }): void;
-  /** An arrow at the edge of the screen to what is far away. `null` takes it away. */
-  arrow(to: Where | null, words?: Words): void;
+  /** An arrow at the edge of the screen to what is far away, for everybody or for one. `null` takes it away. */
+  arrow(at: Where | null, words?: Words, how?: { to?: Person }): void;
   /** The list of everybody by a value. `null` takes it away. */
   places(by: string | null, order?: 'more' | 'less'): void;
 
