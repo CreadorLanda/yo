@@ -1,8 +1,10 @@
 import path from 'node:path';
 import { Checker } from '../check.ts';
-import { EXIT } from '../fail.ts';
+import { EXIT, Fail } from '../fail.ts';
 import { libraryOf, Maps } from '../maps.ts';
 import { builderOf } from '../build.ts';
+import { NoChrome } from '../chrome/browser.ts';
+import { mend } from '../mend.ts';
 import type { Run } from '../run.ts';
 import type { Finding } from '../types.ts';
 import { buildFor } from './build.ts';
@@ -39,9 +41,27 @@ export async function findingsOf(run: Run, how: { maps?: boolean } = {}): Promis
   }
 }
 
+/** Repairs what can be, says what was done, and looks again at what is left. */
+async function repair(run: Run, was: Awaited<ReturnType<typeof findingsOf>>): Promise<typeof was> {
+  const { out, w, lang } = run;
+  const { project, built, findings } = was;
+  const done = await mend({ project, kind: built.kind, manifest: built.manifest, findings, lang, w }).catch((e: unknown) => {
+    throw e instanceof NoChrome ? new Fail('chrome', w.test.noChrome, { why: w.test.noChromeWhy }) : e;
+  });
+  if (!done.length) {
+    if (findings.length) out.say(`\n  ${out.ink.soft(w.check.mended.nothing)}`);
+    return was;
+  }
+  out.say();
+  for (const { file, how } of done) out.say(`  ${out.ink.gold('◆')} ${out.ink.bold(file)} ${how}`);
+  return findingsOf(run);
+}
+
 export async function check(run: Run): Promise<number> {
   const { out, w, me } = run;
-  const { findings, report, project } = await findingsOf(run);
+  let looked = await findingsOf(run);
+  if (run.flags.fix) looked = await repair(run, looked);
+  const { findings, report, project } = looked;
   const errors = findings.filter((f) => f.level === 'error').length;
   out.answer({ ok: !errors, hash: report.hash, size: report.size, findings });
   if (findings.length) sayFindings(findings, run, { project });

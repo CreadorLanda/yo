@@ -136,6 +136,11 @@ export const pt = {
       hint: (n: number) => (n === 1 ? '1 sugestão' : `${n} sugestões`),
     },
     clean: 'O servidor aceita isto.',
+    mended: {
+      icon: (side: number) => `ficou quadrado, com ${side} pontos de lado`,
+      cover: 'é uma fotografia do jogo. Troca-a quando tiveres uma melhor',
+      nothing: 'Aqui não há nada que se corrija sozinho.',
+    },
     next: (command: string) => `Para enviar: ${command}`,
   },
   api: {

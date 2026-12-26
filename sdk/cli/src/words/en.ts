@@ -129,6 +129,11 @@ export const en: Words = {
       hint: (n) => (n === 1 ? '1 suggestion' : `${n} suggestions`),
     },
     clean: 'The server takes this.',
+    mended: {
+      icon: (side: number) => `is now square, ${side} pixels on a side`,
+      cover: 'is a photograph of the game. Change it when you have a better one',
+      nothing: 'Nothing here can be repaired by itself.',
+    },
     next: (command) => `To send it: ${command}`,
   },
   api: {
