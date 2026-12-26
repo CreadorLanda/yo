@@ -72,6 +72,9 @@ export function tidy(t: Thing): Thing {
     if (typeof v === 'object' && !Object.keys(v).length) continue;
     out[k] = v;
   }
+  // What moves by itself cannot also fall and roll, and the file does not say that it does.
+  const { move, spin, swing } = t.does ?? {};
+  if (move || spin || swing) delete out.still;
   return out as unknown as Thing;
 }
 

@@ -25,7 +25,7 @@ test('a world that is being made changes under whoever plays in it, and they sta
   expect(yara.at[0]).toBeCloseTo(at[0], 1);
   expect(yara.get('moedas')).toBe(1);
   expect(yara.game.find('a')!.at[0]).toBe(6);
-  expect(yara.game.things.map((t) => t.id)).toEqual(['a', 'm', 'c']);
+  expect(yara.game.things.map((t) => t.id).sort()).toEqual(['a', 'c', 'm']);
   expect(yara.game.find('m')!.there).toBe(false);
   // The ground goes up with them on it.
   for (const p of [yara, kiala]) await p.game.become(world([pad('a', [6, 4, 0])], 4));

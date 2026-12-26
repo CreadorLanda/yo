@@ -1708,7 +1708,6 @@ export class Game implements World {
     else if (what === 'look' && typeof a === 'string') who.look = readLook(a, who.look);
   }
 
-  /** Friends came, or are gone. */
   /**
    * The file of the world is another one, because somebody is making it now. What is the same goes on as it was, what is not
    * takes its new place, and everybody stays where they are. The Studio says it to the phones on its table; a game that is
@@ -1725,27 +1724,28 @@ export class Game implements World {
     this.file = next;
     this.landIs(was.land, next.land);
 
-    const known = new Map(this.items.filter((it) => it.number >= 0 && !it.gone).map((it) => [it.id, it]));
-    const numbers = new Map([...known].map(([id, it]) => [id, it.number]));
-    const taken = new Set(numbers.values());
-    const things = next.things.filter((t) => this.pieces[t.piece]);
-    const wanted = new Set(things.map((t) => t.id));
-    for (const it of known.values()) if (!wanted.has(it.id)) this.lose(it);
-    const list = things.map((t) => {
-      const it = known.get(t.id);
-      if (it) {
-        if (alike(it.file, t)) return it;
+    // Those of the file, and those that the code of the game put beside them: these keep their place after the others.
+    const ours = this.numbered.slice(0, was.things.length).filter((it): it is Item => !!it && !it.gone);
+    const added = this.numbered.slice(was.things.length);
+    const before = this.numbered.map((it) => it?.id);
+    this.waiting = this.waiting.filter((w) => w.number >= was.things.length).map((w) => ({ ...w, number: w.number - was.things.length + next.things.length }));
+    this.numbered.length = 0;
+    const known = new Map(ours.map((it) => [it.id, it]));
+    const wanted = new Map(next.things.map((t) => [t.id, t]));
+    for (const it of ours)
+      if (!alike(it.file, wanted.get(it.id))) {
+        known.delete(it.id);
         this.lose(it);
         this.items.splice(this.items.indexOf(it), 1);
       }
-      return this.place(t, true)!;
+    next.things.forEach((t, i) => {
+      const it = known.get(t.id);
+      if (it) this.numbered[(it.number = i)] = it;
+      else this.place(t, i);
     });
-    // Every phone counts them in the order of the file. What was taken is counted that way too, and is there again when the count is another.
-    const later = this.items.filter((it) => it.number < 0);
-    const moved = list.some((it, i) => (numbers.has(it.id) ? numbers.get(it.id) !== i : taken.has(i)));
-    this.items.splice(0, this.items.length, ...list, ...later);
-    list.forEach((it, i) => (it.number = i));
-    if (moved) this.renew();
+    added.forEach((it, i) => it && (this.numbered[(it.number = next.things.length + i)] = it));
+    // What was taken for good is known by its number: when the numbers are others, all of it is there again.
+    if (this.numbered.some((it, i) => before[i] !== undefined && before[i] !== it?.id)) this.renew();
     if (!alike(was.sky, next.sky)) this.skyIs({ ...next.sky });
     this.points_();
   }
