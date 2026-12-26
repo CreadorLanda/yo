@@ -19,6 +19,11 @@ mock.module('../data/api/users', () => ({
   patchMe: async ({ look }: { look: string }) => { await slow; if (!online) throw new Error('offline'); sent.push(look); account = look; },
 }));
 
+// Each store that a test opens listens to it: whoever closed the app does not.
+let hears: (() => void)[] = [];
+mock.module('../data/connection', () => ({ connection: { get online() { return online; }, subscribe: (l: () => void) => void hears.push(l) } }));
+const network = (yes: boolean) => { online = yes; hears.forEach((l) => l()); };
+
 type Store = typeof import('../data/character/store');
 let store: Store;
 let times = 0;
@@ -32,6 +37,7 @@ beforeEach(async () => {
   disk.clear();
   [who, account, online, slow] = ['ana', undefined, true, null];
   sent.length = 0;
+  hears = [];
   await opensAgain();
 });
 
@@ -66,6 +72,18 @@ test('what is made goes to the account, and is there with no network', async () 
   online = false;
   await opensAgain();
   expect([store.myLook(), store.myFace(), store.hasMet()]).toEqual([A, FACE, true]);
+});
+
+test('made without a network it goes by itself when there is one again', async () => {
+  network(false);
+  store.setMyLook(A);
+  await settled();
+  expect(sent).toEqual([]);
+  network(true);
+  await settled();
+  network(true);
+  await settled();
+  expect(sent).toEqual([A]);
 });
 
 test('made without a network it waits, and nothing older takes its place', async () => {

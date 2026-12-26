@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { me, patchMe } from '@/data/api/users';
 import { getCurrentUser } from '@/data/auth-store';
 import { isLook, lookFor, writeLook } from '@/data/character/look';
+import { connection } from '@/data/connection';
 import { keep, readKept } from '@/data/web-games/keep';
 
 /**
@@ -108,12 +109,16 @@ function send(): Promise<void> {
     }
   })()
     .catch(() => {
-      // No network, or a server from before this. It stays here, and goes the next time.
+      // No network, or a server from before this. It stays here, and goes when there is one again, or the next time that it is asked for.
     })
     .finally(() => {
       sending = null;
     }));
 }
+
+connection.subscribe(() => {
+  if (connection.online && mine()?.waits) void send();
+});
 
 /** What another phone of theirs may have made. Asked when it matters, and not more than now and then. */
 export async function freshenLook(): Promise<void> {
