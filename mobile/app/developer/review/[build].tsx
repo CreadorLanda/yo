@@ -1,14 +1,17 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
+import { Image } from 'expo-image';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { PermissionRow, permissionWords, Toggle } from '@/components/creations/permission-row';
+import { TestMark } from '@/components/creations/test-mark';
 import { Findings } from '@/components/developer/findings';
 import { CreationIcon } from '@/components/gallery/creation-icon';
 import { Card, ListRow } from '@/components/gallery/list-row';
 import { AskedNote, goBack, PlainScreen } from '@/components/gallery/plain-screen';
+import { Scene } from '@/components/gallery/scene';
 import { TableButton } from '@/components/play/bits';
 import { useTable } from '@/components/play/table-theme';
 import { StaffGate } from '@/components/review/staff-gate';
@@ -85,7 +88,7 @@ function Looks({ it, decides, onChanged }: { it: Review; decides: boolean; onCha
       <Head it={it} />
       {creation ? (
         <View style={styles.run}>
-          <TableButton tone={answers ? 'call' : 'main'} icon="play" label={t('review.open')} onPress={() => router.push({ pathname: '/developer/review/run/[build]', params: { build: version.build } } as Href)} />
+          <TableButton tone="main" icon="play" label={t('review.open')} onPress={() => router.push({ pathname: '/developer/review/run/[build]', params: { build: version.build } } as Href)} />
           <Soft>{t('review.open_hint')}</Soft>
         </View>
       ) : <Note icon="alert-circle">{t('review.no_files')}</Note>}
@@ -119,15 +122,25 @@ function Head({ it: { item, version, by, creation } }: { it: Review }) {
   const c = useTable();
   const lang = getLocale();
   const warned = by.strikes === 1 ? t('review.strike') : by.strikes ? t('review.strikes', { count: by.strikes }) : '';
+  const { width, height } = useWindowDimensions();
+  const w = Math.min(width, 640) - Spacing.lg * 2;
   return (
-    <View style={styles.head}>
-      <CreationIcon uri={creation?.icon} name={item.name} size={76} />
-      <View style={styles.names}>
-        <Text style={[Typography.h1, { color: c.text }]} accessibilityRole="header">{item.name}</Text>
-        <Text style={[Typography.callout, { color: c.soft }]}>{t('review.of', { kind: t(`gallery.kind_${item.kind}`), name: by.name })}</Text>
-        <Text style={[Typography.caption, { color: c.soft }]}>{[version.release, weight(version.size, lang), creation ? `${creation.age}+` : '', version.sent ? sinceOf(version.sent, lang) : ''].filter(Boolean).join(' · ')}</Text>
-        {warned ? <Text style={[Typography.caption, styles.strong, { color: c.text }]}>{warned}</Text> : null}
+    <View style={styles.top}>
+      {creation ? <View style={styles.scene}><Scene item={creation} w={w} h={Math.round(Math.min(w * 0.78, height * 0.34))} /><View style={styles.mark}><TestMark over /></View></View> : null}
+      <View style={styles.head}>
+        <CreationIcon uri={creation?.icon} name={item.name} size={76} />
+        <View style={styles.names}>
+          <Text style={[Typography.h1, { color: c.text }]} accessibilityRole="header">{item.name}</Text>
+          <Text style={[Typography.callout, { color: c.soft }]}>{t('review.of', { kind: t(`gallery.kind_${item.kind}`), name: by.name })}</Text>
+          <Text style={[Typography.caption, { color: c.soft }]}>{[version.release, weight(version.size, lang), creation ? `${creation.age}+` : '', version.sent ? sinceOf(version.sent, lang) : ''].filter(Boolean).join(' · ')}</Text>
+          {warned ? <Text style={[Typography.caption, styles.strong, { color: c.text }]}>{warned}</Text> : null}
+        </View>
       </View>
+      {creation?.screens.length ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.screens}>
+          {creation.screens.map((uri) => <Image key={uri} source={uri} style={[styles.screen, { backgroundColor: c.quiet }]} contentFit="cover" transition={160} accessible={false} />)}
+        </ScrollView>
+      ) : null}
     </View>
   );
 }
@@ -136,7 +149,7 @@ function Head({ it: { item, version, by, creation } }: { it: Review }) {
 function Changed({ it: { changes }, since }: { it: Review; since: string }) {
   const { files, permissions, hosts, fields } = changes;
   const same = !permissions.added.length && !permissions.removed.length && !hosts.added.length && !hosts.removed.length && !fields.length;
-  const counts = { added: files.added.length, changed: files.changed.length, removed: files.removed.length };
+  const parts = ([['added', files.added], ['changed', files.changed], ['removed', files.removed]] as const).flatMap(([how, all]) => (all.length ? [t(`review.files_${how}${all.length === 1 ? '_one' : ''}`, { count: all.length })] : []));
   const [open, setOpen] = useState(false);
   const c = useTable();
   return (
@@ -147,9 +160,9 @@ function Changed({ it: { changes }, since }: { it: Review; since: string }) {
         {permissions.removed.length ? <Row icon="remove-circle-outline" label={t('review.asks_less')} words={permissions.removed.map(permissionWords).join(', ')} /> : null}
         {hosts.removed.length ? <Row icon="remove-circle-outline" label={t('review.hosts_less')} words={hosts.removed.join(', ')} /> : null}
         {same ? <Soft>{t('review.changed_none')}</Soft> : null}
-        <Pressable onPress={() => setOpen(!open)} disabled={!counts.added && !counts.changed && !counts.removed} style={styles.files} accessibilityRole="button" aria-expanded={open}>
-          <Text style={[Typography.callout, styles.grow, { color: c.text }]}>{counts.added || counts.changed || counts.removed ? t('review.files', counts) : t('review.files_same')}</Text>
-          {counts.added || counts.changed || counts.removed ? <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={c.soft} /> : null}
+        <Pressable onPress={() => setOpen(!open)} disabled={!parts.length} style={styles.files} accessibilityRole="button" aria-expanded={open}>
+          <Text style={[Typography.callout, styles.grow, { color: c.text }]}>{parts.length ? t('review.files_which', { which: parts.join(', ') }) : t('review.files_same')}</Text>
+          {parts.length ? <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={c.soft} /> : null}
         </Pressable>
         {open ? (
           <Code style={[Typography.caption, { color: c.soft }]} selectable>
@@ -185,7 +198,7 @@ function Fields({ all }: { all: readonly FieldChange[] }) {
   );
 }
 
-function Checks({ value, onChange }: { value: Checklist; onChange: (next: Checklist) => void }) {
+function Checks({ value, onChange }: { value: Checklist; onChange: (change: (was: Checklist) => Checklist) => void }) {
   const c = useTable();
   return (
     <Panel title={t('review.look')}>
@@ -194,7 +207,7 @@ function Checks({ value, onChange }: { value: Checklist; onChange: (next: Checkl
           key={check}
           onPress={() => {
             void Haptics.selectionAsync().catch(() => {});
-            onChange({ ...value, [check]: !value[check] });
+            onChange((was) => ({ ...was, [check]: !was[check] }));
           }}
           style={({ pressed }) => [styles.check, pressed && styles.pressed]}
           accessibilityRole="checkbox"
@@ -323,6 +336,11 @@ function Soft({ children }: { children: string }) {
 }
 
 const styles = StyleSheet.create({
+  top: { gap: Spacing.lg },
+  scene: { borderRadius: Radii.xxl, overflow: 'hidden' },
+  mark: { position: 'absolute', left: Spacing.md, top: Spacing.md },
+  screens: { gap: Spacing.sm },
+  screen: { width: 118, height: 210, borderRadius: Radii.lg },
   head: { flexDirection: 'row', alignItems: 'center', gap: Spacing.lg },
   names: { flex: 1, gap: 2 },
   grow: { flex: 1 },

@@ -1,4 +1,4 @@
-import { creationOf, isCreationId, isPath, isRaw, readCount, readItem, readKind, readMaker, readTime, type Creation, type Item, type Kind, type Maker } from '@/data/creations/model';
+import { creationOf, isCreationId, isPath, isRaw, readCount, readItem, readKind, readMaker, readTime, type Creation, type Item, type Kind, type Maker, type Raw } from '@/data/creations/model';
 import { isPermission, readHosts, type Permission } from '@/data/creations/permissions';
 import { readFinding, readVersion, type Finding, type MyVersion, type Part } from '@/data/creations/studio-model';
 import { oneLine, paragraphs } from '@/data/plain-words';
@@ -79,6 +79,15 @@ const field = (raw: unknown): FieldChange | null => {
   return name ? { field: name, before: paragraphs(raw.before, 2000) ?? '', after: paragraphs(raw.after, 2000) ?? '' } : null;
 };
 
+/** What its manifest says of how it is shown, with each picture where its files are. */
+function withPictures(raw: Raw): Raw {
+  const { manifest: m, url } = raw;
+  if (!isRaw(m) || typeof url !== 'string') return raw;
+  const at = (file: unknown) => (typeof file === 'string' && file ? url + file : undefined);
+  const screens = Array.isArray(m.screens) ? m.screens.map(at) : [];
+  return { ...raw, about: m.about, description: m.description, category: m.category, line: m.line, icon: at(m.icon), cover: at(m.cover) ?? screens[0], design: at(m.theme), screens };
+}
+
 export function readReview(raw: unknown, api: string): Review | null {
   if (!isRaw(raw) || !isRaw(raw.version)) return null;
   const version = readVersion(raw.version);
@@ -90,7 +99,7 @@ export function readReview(raw: unknown, api: string): Review | null {
   const { files, permissions, network, fields } = isRaw(raw.changes) ? raw.changes : ({} as Record<string, unknown>);
   const part = (of: unknown): Record<string, unknown> => (isRaw(of) ? of : {});
   const granted = (of: unknown) => each(of, (p) => (isPermission(p) ? p : null));
-  const creation = creationOf(raw, name, api);
+  const creation = creationOf(withPictures(raw), name, api);
   return {
     version,
     item: { id, kind, name },
