@@ -552,6 +552,27 @@ describe('what the reviews of the mods found', () => {
     expect(sent).toEqual([]);
   });
 
+  test('somebody who takes a minute to read a question gets what they asked for', async () => {
+    // What is thirty seconds in the app is forty thousandths of one here.
+    const real = globalThis.setTimeout;
+    globalThis.setTimeout = ((f: () => void, ms?: number, ...rest: []) => real(f, ms === 30_000 ? 40 : ms, ...rest)) as typeof setTimeout;
+    try {
+      putMod('ao.neto.dice', `import { chat } from '@zwosocial/mod/chat'; chat.commands.register('dice', async ({ chat }) => { await chat.send('olá ' + chat.name); });`, ['chat.context', 'message.send']);
+      enter();
+      thinks = 150;
+      await crew.runCommand('ao.neto.dice', 'dice', '', {});
+      await wait(250);
+      expect(questions).toEqual(['chat.context Kiala', 'message.send Kiala']);
+      expect(sent.map((m) => m.text)).toEqual(['olá Kiala']);
+      // And once there is nothing more to wait for, it rests.
+      await wait(100);
+      expect(crew.awake()).toEqual([]);
+    } finally {
+      thinks = 0;
+      globalThis.setTimeout = real;
+    }
+  });
+
   test('a mod keeps up to 1 MB, whatever its own side says', async () => {
     putMod('ao.neto.fat', `const real = JSON.stringify; let n = 0; const all = '['+ Array.from({ length: 12 }, () => real({ t: 'do', name: 'keep', args: ['k' + n++, 'x'.repeat(120000)] })).join('],[').replaceAll('],[', ',') + ']'; JSON.stringify = (v) => (v && v.t === 'log' ? all.slice(1, -1) : real(v)); setTimeout(() => console.log(1), 5); setTimeout(() => console.log(1), 60);`, ['storage.local']);
     enter();

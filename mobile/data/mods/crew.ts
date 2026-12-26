@@ -340,7 +340,7 @@ async function start(id: string): Promise<Job | null> {
       may: (what, chatRef) => {
         const now = here;
         if (chatRef && (!now || chatIn(id, now.id) !== chatRef)) return Promise.resolve(false);
-        return askGrant(id, what, now ? { chatId: now.id, chatName: now.name } : {});
+        return patient(id, () => askGrant(id, what, now ? { chatId: now.id, chatName: now.name } : {}));
       },
       send: async (chatRef, m) => {
         // The person said yes to one chat, and may be in another by now.
@@ -350,7 +350,7 @@ async function start(id: string): Promise<Job | null> {
       open: (kind, page, title) => openSurface({ mod: id, name: it.name, kind, what: { page }, title }),
       close: () => closeSurface(id),
       toast: (words, kind) => phone.toast(it.name, words, kind),
-      confirm: (q) => phone.confirm(it.name, q),
+      confirm: (q) => patient(id, () => phone.confirm(it.name, q)),
       effect(effect) {
         if (effect.name === 'sound') phone.sound(id, 'play', loaded.address(effect.file), { volume: effect.volume, rate: 1, loop: false });
         else here?.effect(effect, id);
@@ -368,9 +368,9 @@ async function start(id: string): Promise<Job | null> {
         inOrder(id, () => saveKept(account(), id, key, json));
       },
       net: (request) => phone.net(request, it.network),
-      photo: () => phone.photo(given),
-      record: (seconds) => phone.record(it.name, seconds, given),
-      place: phone.place,
+      photo: () => patient(id, () => phone.photo(given)),
+      record: (seconds) => patient(id, () => phone.record(it.name, seconds, given)),
+      place: () => patient(id, phone.place),
       sharedAdd: (chatRef, entry) => {
         const now = here;
         const lost = () => mod.sharedLost(chatRef, entry.k);
@@ -381,7 +381,7 @@ async function start(id: string): Promise<Job | null> {
           return lost();
         }
         void (async () => {
-          if (!(await askGrant(id, 'message.send', { chatId: now.id, chatName: now.name }))) return lost();
+          if (!(await patient(id, () => askGrant(id, 'message.send', { chatId: now.id, chatName: now.name })))) return lost();
           const job = jobs.get(id);
           if (job) askHow(job, now);
           await logOf(now).add(id, entry);
@@ -425,11 +425,28 @@ const overText = ({ why, detail }: { why: string; detail: string }): string =>
   : detail === 'full' ? 'Stopped: it did not listen for so long that there was no more room for what it had to be told.'
   : 'Stopped: the engine broke.';
 
+/** How many questions of each mod are in front of the person. */
+const waits = new Map<string, number>();
+/** Something that the person takes their time over. The mod does not rest meanwhile, or their answer would reach nobody. */
+async function patient<T>(id: string, f: () => Promise<T>): Promise<T> {
+  waits.set(id, (waits.get(id) ?? 0) + 1);
+  try {
+    return await f();
+  } finally {
+    const left = waits.get(id)! - 1;
+    if (left) waits.set(id, left);
+    else waits.delete(id);
+    // It has all of its time from here.
+    const job = jobs.get(id);
+    if (job) soon(job);
+  }
+}
+
 /** It rests when nothing of it is on the screen. */
 function soon(job: Job): void {
   clearTimeout(job.rest);
   job.rest = setTimeout(() => {
-    if (job.mod.views()) return soon(job);
+    if (job.mod.views() || waits.has(job.it.id)) return soon(job);
     end(job.it.id);
   }, RESTS_AFTER);
 }
@@ -488,6 +505,8 @@ export const leaveHere = (id: string): void => {
   if (here?.id === id) setHere(null);
 };
 export const modHere = (): Here | null => here;
+/** The mods whose engine is running. */
+export const awake = (): string[] => [...jobs.keys()];
 
 export function setLook(next: Look): void {
   look = next;
@@ -501,7 +520,7 @@ async function ready(id: string): Promise<Job | null> {
   if (!job) return null;
   const chat = here;
   if (chat && job.it.permissions.includes('chat.context') && may(id, 'chat.context', { chatId: chat.id }) === 'ask') {
-    await askGrant(id, 'chat.context', { chatId: chat.id, chatName: chat.name });
+    await patient(id, () => askGrant(id, 'chat.context', { chatId: chat.id, chatName: chat.name }));
     job.mod.chat(chatFor(id, here));
   }
   // What the chat shares is on the disk: with it, a command does not find everything as it was in the beginning.
