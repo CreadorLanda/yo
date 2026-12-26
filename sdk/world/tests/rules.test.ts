@@ -443,7 +443,7 @@ test('12: alone what one did is said, and with a friend who did not arrive one w
   first.phones[0].go([0, 18]);
   await first.until('over');
   await first.wait(0.3);
-  expect(first.phones[0].read.some((w) => w.startsWith('Ganhaste'))).toBe(true);
+  expect(first.phones[0].read.some((w) => w.startsWith('Vitória'))).toBe(true);
 });
 
 test('13: who leaves is out, and the one who is left won', async () => {
@@ -452,7 +452,7 @@ test('13: who leaves is out, and the one who is left won', async () => {
   await wait(1.5);
   yara.leaves();
   await wait(1);
-  expect([kiala.world.rounds().state, kiala.read.at(-1)]).toEqual(['over', 'Ganhaste']);
+  expect([kiala.world.rounds().state, kiala.read.at(-1)]).toEqual(['over', 'Vitória']);
 });
 
 test('14: what somebody gave to their team stays there when they leave', async () => {

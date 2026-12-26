@@ -72,7 +72,7 @@ test('who comes when somebody is on their way sees it from above, reads when the
   const late = await joins('Kiala');
   await wait(2);
   expect(late.me.isOut).toBe(true);
-  expect(late.read).toContain('Entras na próxima ronda');
+  expect(late.read).toContain('Entra na próxima ronda');
   same([phones[0], late]);
   await until(() => !late.me.isOut, 150, 'The next round');
   await wait(1);
