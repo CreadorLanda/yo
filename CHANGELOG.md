@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+- Stories com mais presença: uma fila de caras grandes, uma por pessoa, com um anel nas cores do tema enquanto há algo novo, e por baixo os stories de ponta a ponta do ecrã. Saem o cartão tracejado, o *Pulso de hoje* e a lista *Já vistos*: o que já foi visto passa para o fim
+- iOS 26: a barra de baixo e os botões de cima passam a ser do Liquid Glass do próprio sistema, no tema Liquid. Nos outros telemóveis ficam como estavam. Só numa build nova, porque traz código nativo
 - Servidor: `AUTH_TEST_CODES_UNTIL` mantém os códigos de entrada na resposta até uma data, no máximo 14 dias à frente, para um servidor de testes que ainda não envia SMS. Acaba sozinho nessa data
 - Diretório de bots (#327): em Descobrir há agora *Bots*, com os bots verificados por categoria e por pesquisa. A página de cada bot diz quem o faz, o que lê nos grupos, o que pede, os comandos e em quantos grupos está. Quem tem um bot pede a verificação em *Os teus bots*, e a resposta chega à Atividade, com o motivo se for recusada. Um bot sem selo só se adiciona pela ligação, com um aviso antes. A equipa aprova ou recusa em `/admin/bot-requests`, e cada decisão fica no registo.
 - Pausar as notificações (#718): em *Definições → Notificações* pausa-se tudo durante 30 minutos, 1 hora, 8 horas, até às 8 da manhã ou 1 semana. A linha mostra até quando, e pode terminar-se a pausa antes. As notificações voltam sozinhas no fim, sem mandar de uma vez o que ficou para trás: isso está nas conversas e no separador Atividade. Com a app aberta, as chamadas continuam a tocar. Os avisos de segurança chegam sempre

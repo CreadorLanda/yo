@@ -399,6 +399,8 @@ export const Sizes = {
   control: 52,
   /** Avatar in a conversation or contact list row. */
   listAvatar: 56,
+  /** A face in the row of stories, inside its ring. */
+  storyFace: 80,
   /** Avatar in a screen header. */
   headerAvatar: 44,
   /** Bottom navigation bar, excluding the home-indicator inset. */

@@ -260,7 +260,7 @@ With `wallpaperAnimation: 'liquid'` **and** `glassChrome: true`
 (`isLiquidLayout`), liquid reaches past the chat:
 
 - The tab shell draws the liquid behind everything; the header turns
-  transparent and groups its actions in a glass capsule.
+  transparent and each of its buttons is a round of its own.
 - Screens inside the shell paint their ground with `useTheme().canvas`, which
   is `transparent` under liquid and `background` otherwise. Pushed screens
   keep an opaque `background` (a transparent one would show the screen under
@@ -286,6 +286,21 @@ With `wallpaperAnimation: 'liquid'` **and** `glassChrome: true`
 - The bottom bar floats as a glass capsule with a lit top rim. Its selection
   is one shape driven by the pager's `position`, so it tracks a swipe under
   the finger and stretches (`scaleX` 1.32) halfway between tabs.
+- On iOS 26 the bar and the round buttons of the header are the system's own
+  Liquid Glass, through [`AppleGlass`](../../mobile/components/ui/apple-glass.tsx)
+  (`expo-glass-effect`): it bends what goes by behind it and lights its own
+  edge, so there they carry no tint, border, rim or shadow of ours. Ask
+  `appleGlass` before drawing it. It is false on Android, on the web, before
+  iOS 26 and in a build made without the module, and there `GlassSurface`
+  stays. Never fade it, or a parent of it, to an opacity of 0: the system stops
+  drawing it. Glass does not go on glass.
+
+**The Stories tab** has two parts. `StoryFaces` is one face for each person
+(`Sizes.storyFace`), with a wide ring in the colours of the theme while there
+is something new and a thin line once it was seen; a close-friends story keeps
+the colour of its list. Under it, `StoryTile` shows the stories themselves from
+edge to edge, two in a row, with no margin, corner or card. When their number is
+odd the first has a row to itself, so that no row ends in a hole.
 
 The official **ZwoSocial Liquid** pack (`official-liquid`) turns it on. Its
 opaque surfaces stay opaque (sheets and dialogs use them); translucency lives
