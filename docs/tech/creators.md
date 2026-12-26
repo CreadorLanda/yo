@@ -846,7 +846,9 @@ that may differ from one phone to another.
 `onFrame` draws on a context whose calls are written as numbers in one buffer
 (`mobile/data/mods/canvas.ts` reads them). The app turns it into a Skia picture, and a
 browser into its own canvas. The script never touches the graphics card. One picture is
-asked for after another, never two at a time.
+asked for after another, never two at a time. It has up to 131,072 numbers and 20,000 letters, and 60 ms
+of the app: what is left of it is not drawn. After one that took long the app rests as long, so drawing
+never has more than half of its time.
 
 ### 7.6 Storage, network and the phone
 
