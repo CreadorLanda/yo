@@ -132,6 +132,7 @@ export class Game implements World {
     // The others are told what they look like, and nobody has to guess it: here they are known by another name.
     this.me.look_ = how.me.look ? readLook(how.me.look) : lookFor(how.me.id);
     this.me.kept.l = writeLook(this.me.look_);
+    shared.mine('p', this.me.kept);
     this.stand(this.me);
     file.things.forEach((t) => this.place(t, true));
     physics.step();
