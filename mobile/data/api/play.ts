@@ -442,8 +442,6 @@ export const joinWebTable = (id: string, watch = false) => api.post<{ requested:
 export const changeSeat = (id: string, change: { play: boolean; to?: string }) => api.put<void>(`${table(id)}/seat`, change);
 /** Where the moves go: a room of its own or, in a call or a live, the one that is open. */
 export const tableWire = (id: string) => api.get<{ url?: string; token?: string; room?: string; place?: PlaceKind; seat: number | null }>(`${table(id)}/wire`);
-/** The open tables of the people I know, and mine. */
-export const webTablesAround = () => api.get<{ tables: (PlayCard | WebTableCard)[]; current?: string }>('/api/play/home?web=1');
 
 /** Look for someone, or keep looking. Sent again every few seconds. */
 export const findMatch = (game: GameId) =>
