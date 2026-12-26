@@ -59,6 +59,7 @@ export default function World() {
       over.current = new Over(svg.current!, hand.current);
       prepare();
     } catch (e) {
+      console.error(e);
       setTrouble((e as Error).message);
     }
   }, []);
@@ -254,7 +255,6 @@ export default function World() {
             </p>
           ) : null}
           <Problem />
-          {begins ? <Begin onOpen={(f) => void open(f)} onClose={() => setBegins(false)} /> : null}
         </>
       ) : null}
       {playing ? (
@@ -262,10 +262,27 @@ export default function World() {
           {w.playing}
         </button>
       ) : null}
-      {ready ? null : (
+      {begins && !playing ? <Begin onOpen={(f) => void open(f)} onClose={() => setBegins(false)} /> : null}
+      {ready ? null : trouble === null ? (
         <p className="w-opens" role="status">
-          {trouble === null ? w.opens : w.notOpen}
+          {w.opens}
         </p>
+      ) : (
+        // Whatever went wrong with one world, the others are still a touch away.
+        <div className="w-broken" role="alert">
+          <strong>{w.notOpen}</strong>
+          <p>{trouble}</p>
+          <div className="w-row">
+            {worlds.map((it) => (
+              <button key={it.file} type="button" className="tool" onClick={() => void open(it.file)}>
+                {it.file.split('/').pop()!.replace('.world.json', '')}
+              </button>
+            ))}
+            <button type="button" className="primary" onClick={() => setBegins(true)}>
+              {w.begin.title}
+            </button>
+          </div>
+        </div>
       )}
       {dropping ? <p className="w-dropping">{w.dropModel}</p> : null}
       <p className="w-aloud" role="status">
