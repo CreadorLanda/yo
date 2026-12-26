@@ -552,7 +552,7 @@ base32(SHA-256(`"zwo.player\n" + creation id + "\n" + user id`)): the same perso
 has the same one each time and for everybody in the room, another one in each
 game, and nobody gets from it to the account. The picture is a small JPEG in the
 message itself, never an address. Without `profile.basic` the name is "Player" and
-there is no picture. base32 is in small letters, `a` to `z` and `2` to `7`.
+there is no picture. base32 is in capitals, `A` to `Z` and `2` to `7`.
 
 In a room each phone says, sealed like the moves, its own person's name for this game and
 whether the picture may be shown, and nothing of anybody else's. The picture is made by the

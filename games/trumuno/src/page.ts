@@ -756,9 +756,10 @@ async function open() {
     }
     if (mine < 0 || told === duel!.k) return;
     told = duel!.k;
-    if (!zwo.can('leaderboard')) return;
-    const { k } = duel!;
-    void zwo.leaderboard.submit({ board: 'duel', score: capsOf(duel!, mine as 0 | 1) }).then((it) => {
+    const { k } = duel!,
+      score = capsOf(duel!, mine as 0 | 1);
+    if (!score || !zwo.can('leaderboard')) return;
+    void zwo.leaderboard.submit({ board: 'duel', score }).then((it) => {
       if (it?.rank && showing === -2 && duel?.k === k) text('place', say.place(it.rank));
     });
   };
