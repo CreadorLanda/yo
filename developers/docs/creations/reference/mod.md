@@ -109,7 +109,11 @@ const messages: {
 
 ### By {#by}
 
-Who did something with what a chat shares, and when. Each action is given it.
+Something that a whole chat shares: votes, a list, the pieces on a board. It
+begins the same for everybody, and changes only through actions. Each action goes
+sealed to everybody, the server says in which order, and every phone does the same
+ones in the same order. So they all have the same thing, and nobody keeps it for
+them.
 
 ```ts
 type By = {
@@ -126,12 +130,6 @@ type By = {
 ```
 
 ### Shared {#shared}
-
-Something that a whole chat shares: votes, a list, the pieces on a board. It
-begins the same for everybody, and changes only through actions. Each action goes
-sealed to everybody, the server says in which order, and every phone does the same
-ones in the same order. So they all have the same thing, and nobody keeps it for
-them.
 
 ```ts
 type Shared<S, D> = {

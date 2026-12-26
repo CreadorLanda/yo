@@ -848,7 +848,7 @@ reconciliador dentro do motor envia só o que mudou, e a app desenha-o com os se
 próprios componentes e o tema em vigor. O que uma árvore pode ter é uma lista fechada
 (`sdk/mod/src/ui.ts` de um lado, `mobile/data/mods/nodes.ts` do outro); o que não está
 nela deita-se fora, e os números ficam dentro do que cabe. Até 2000 nós em cada
-vista, 20 de fundo, cada um dentro de uma só coisa. A barra por cima de um ecrã e o título de uma folha são
+vista, 24 de fundo, cada um dentro de uma só coisa. A barra por cima de um ecrã e o título de uma folha são
 da app, e dizem sempre o nome do mod. Nada de um mod se desenha fora do seu lugar.
 
 Um mod conhece as pessoas por um id, e pelo nome só com `chat.context` (a sua própria pessoa, com

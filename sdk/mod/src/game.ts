@@ -49,7 +49,7 @@ export const Canvas = 'Canvas' as unknown as Component<{
 
 export type Gradient = { addColorStop(at: number, color: string): void };
 
-/** What each number at the head of a command means. mobile/data/mods/canvas.ts reads them. */
+/** What each number at the head of a command means. mobile/data/mods/canvas.ts reads them. @internal */
 export const DO = {
   save: 1, restore: 2, translate: 3, rotate: 4, scale: 5, alpha: 6, fillColor: 7, strokeColor: 8, lineWidth: 9, lineCap: 10, lineJoin: 11,
   fillRect: 12, strokeRect: 13, clearRect: 14, begin: 20, move: 21, line: 22, quad: 23, cubic: 24, arc: 25, close: 26, rect: 27, roundRect: 28, ellipse: 29,
@@ -87,7 +87,7 @@ function rgba(color: string): [number, number, number, number] {
   colors.set(key, c);
   return c;
 }
-/** The theme changed: the names mean other colours now. */
+/** The theme changed: the names mean other colours now. @internal */
 export const forgetColors = (): void => colors.clear();
 
 const NAMES: Record<string, string> = { black: '#000000', white: '#ffffff', red: '#ff0000', green: '#008000', blue: '#0000ff', yellow: '#ffff00', orange: '#ffa500', purple: '#800080', pink: '#ffc0cb', gray: '#808080', grey: '#808080', transparent: '#00000000' };
@@ -253,7 +253,7 @@ export class Context2D {
 type Board = { ctx: Context2D; first: number; last: number; size: { width: number; height: number } };
 const boards = new Map<number, Board>();
 
-/** The app says how much room a canvas has. */
+/** The app says how much room a canvas has. @internal */
 export function sized(node: number, width: number, height: number): void {
   const b = boards.get(node);
   if (b) Object.assign(b.size, { width, height });
@@ -262,9 +262,10 @@ export function sized(node: number, width: number, height: number): void {
     boards.set(node, { ctx: new Context2D(size), first: -1, last: -1, size });
   }
 }
+/** @internal */
 export const dropped = (node: number): void => void boards.delete(node);
 
-/** One picture. The engine asks, and takes the numbers. */
+/** One picture. The engine asks, and takes the numbers. @internal */
 export function draw(node: number, time: number): Float32Array | null {
   const b = boards.get(node);
   const f = handlerOf(node, 'onFrame');

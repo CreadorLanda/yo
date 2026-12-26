@@ -226,11 +226,11 @@ func (c *checker) weigh(files []File, all int64) {
 	if all > most.All {
 		c.add(Error, "size.all", "", 0,
 			Text{fmt.Sprintf("Pesa %s, e o máximo são %s.", weight(all), weight(most.All)), fmt.Sprintf("It weighs %s, and %s is the most.", weight(all), weight(most.All))},
-			Text{"Comprime imagens em WebP e sons em OGG ou M4A, e tira o que não usas.", "Compress pictures to WebP and sounds to OGG or M4A, and take out what you do not use."})
+			Text{"Comprime imagens em WebP e sons em M4A ou MP3, e tira o que não usas.", "Compress pictures to WebP and sounds to M4A or MP3, and take out what you do not use."})
 	} else if c.kind == Game && all > 40*mb {
 		c.add(Hint, "size.heavy", "", 0,
 			Text{fmt.Sprintf("Pesa %s. Em dados móveis, muita gente desiste antes de abrir.", weight(all)), fmt.Sprintf("It weighs %s. On mobile data many people give up before it opens.", weight(all))},
-			Text{"Comprime imagens em WebP e sons em OGG ou M4A.", "Compress pictures to WebP and sounds to OGG or M4A."})
+			Text{"Comprime imagens em WebP e sons em M4A ou MP3.", "Compress pictures to WebP and sounds to M4A or MP3."})
 	}
 	for _, f := range files {
 		c.sizes[f.Path] = f.Size

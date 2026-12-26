@@ -848,7 +848,7 @@ reconciler inside the engine sends only what changed, and the app draws it with 
 own components and the theme in force. What a tree may have is a closed list
 (`sdk/mod/src/ui.ts` on one side, `mobile/data/mods/nodes.ts` on the other); what is
 not on it is dropped, and numbers are held to what fits. Up to 2,000 nodes for each
-view, 20 deep, each inside one thing only. The bar above a page and the title of a sheet are
+view, 24 deep, each inside one thing only. The bar above a page and the title of a sheet are
 the app's, and always say the name of the mod. Nothing of a mod is drawn outside its own place.
 
 A mod knows people by an id, and by their name only with `chat.context` (its own person, with
