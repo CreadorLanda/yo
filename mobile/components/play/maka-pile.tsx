@@ -53,7 +53,7 @@ export function Pile({ view, size, from, lands, spins, still, over }: {
       {last.seq && !still ? <Burst key={last.seq} at={lands} size={ring} color={color} strong={strong} /> : null}
       {stack.map(({ card, seq }) => (
         <View key={`${card.id} ${seq}`} style={styles.at}>
-          <Landed at={card.id === view.top.id ? lands : undefined} from={seq && !still ? from : undefined} spin={spins}>
+          <Landed at={card.id === view.top.id ? lands : undefined} from={seq && !still ? from : undefined} spin={spins} high={/^\d$/.test(card.value) ? 0.16 : 0.6}>
             <View style={{ transform: [{ rotate: `${tiltOf(card.id)}deg` }] }}>
               <MakaCardView card={card} width={size} />
             </View>
@@ -65,9 +65,9 @@ export function Pile({ view, size, from, lands, spins, still, over }: {
 }
 
 /** Brought by my hand, or on its way from someone else. It stays what it was when it came. */
-function Landed({ at, from, spin, children }: { at?: number; from?: From; spin: number; children: ReactNode }) {
+function Landed({ at, from, spin, high, children }: { at?: number; from?: From; spin: number; high: number; children: ReactNode }) {
   const [first] = useState(at);
-  return first ? <Lands at={first}>{children}</Lands> : <Arrive from={from} spin={spin} high={0.16}>{children}</Arrive>;
+  return first ? <Lands at={first}>{children}</Lands> : <Arrive from={from} spin={spin} high={high}>{children}</Arrive>;
 }
 
 /** Until a card lands: what is left of its way when my hand brings it, and all of it otherwise. */
@@ -119,9 +119,9 @@ function Direction({ at, size, color, dir, runs, lands }: { at?: number; size: n
 }
 
 /** Two arcs with a gap each, and an arrow in each gap, clockwise. */
-function Arrows({ size, color }: { size: number; color: string }) {
+export function Arrows({ size, color, thick = 5 }: { size: number; color: string; thick?: number }) {
   const c = size / 2;
-  const r = c - 7;
+  const r = c - 7 * (thick / 5);
   const at = (deg: number) => {
     const a = (deg * Math.PI) / 180;
     return [c + r * Math.cos(a), c + r * Math.sin(a)] as const;
@@ -133,13 +133,13 @@ function Arrows({ size, color }: { size: number; color: string }) {
   };
   return (
     <Svg width={size} height={size}>
-      <G stroke={color} strokeWidth={5} fill="none" strokeLinecap="round">
+      <G stroke={color} strokeWidth={thick} fill="none" strokeLinecap="round">
         <Path d={arc(14, 166)} />
         <Path d={arc(194, 346)} />
       </G>
       {[0, 180].map((deg) => {
         const [x, y] = at(deg);
-        return <Path key={deg} d="M-7 -5 L0 6 L7 -5 Z" transform={`translate(${x} ${y}) rotate(${deg})`} fill={color} stroke={color} strokeWidth={2} strokeLinejoin="round" />;
+        return <Path key={deg} d="M-7 -5 L0 6 L7 -5 Z" transform={`translate(${x} ${y}) rotate(${deg}) scale(${thick / 5})`} fill={color} stroke={color} strokeWidth={2} strokeLinejoin="round" />;
       })}
     </Svg>
   );

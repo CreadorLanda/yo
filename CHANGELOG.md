@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- Bowling no iPhone: a pista aparecia ampliada, com metade fora do ecrã. Volta a ocupar o ecrã inteiro
 - Os posts e os reels publicados voltam a aparecer: a grelha tinha saído do perfil quando chegaram os Momentos, e só se chegava a eles por um link. Estão no perfil de quem publica e, para quem os pode ver, nos dados da conversa com essa pessoa
 - A fotografia de quem publicou um post segue a escolha de privacidade dessa pessoa, como no resto da app
 - Conversas: a pré-visualização de um link deixa de desaparecer do ecrã de quem envia assim que a mensagem chega ao servidor. O mesmo acontecia à citação de um story e às menções
@@ -22,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+- Maka com efeitos na mesa inteira: um +2 ou um +4 cai com força, abala a mesa e voa até quem o leva; quem perde a vez vê o sinal chegar; uma cor nova enche a mesa, com as quatro forças a rodar à volta da carta; mudar o sentido mostra-se em grande; e *Maka!* aparece a toda a largura. Com *Reduzir movimento* fica só o carimbo
 - Stories com mais presença: uma fila de caras grandes, uma por pessoa, com um anel nas cores do tema enquanto há algo novo, e por baixo os stories de ponta a ponta do ecrã. Saem o cartão tracejado, o *Pulso de hoje* e a lista *Já vistos*: o que já foi visto passa para o fim
 - iOS 26: a barra de baixo e os botões de cima passam a ser do Liquid Glass do próprio sistema, no tema Liquid. Nos outros telemóveis ficam como estavam. Só numa build nova, porque traz código nativo
 - Servidor: `AUTH_TEST_CODES_UNTIL` mantém os códigos de entrada na resposta até uma data, no máximo 14 dias à frente, para um servidor de testes que ainda não envia SMS. Acaba sozinho nessa data

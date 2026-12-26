@@ -1,0 +1,7 @@
+# The lane fills the screen: on an iPhone it once went off the right side of it. There is nothing to read in it, so the picture says it.
+appId: app.yo.messenger
+---
+- runFlow: { file: open.yaml, env: { WHERE: 'games/bowling' } }
+- extendedWaitUntil: { visible: 'Bowling', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 6000 }
+- takeScreenshot: 13-bowling

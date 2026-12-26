@@ -7,6 +7,7 @@ import { TableButton } from '@/components/play/bits';
 import { Arrive, Flights, TRICK, type Flight } from '@/components/play/card-motion';
 import { HandCard, LIFT, useFlying, useScrolls, type Let, type Lies } from '@/components/play/hand-card';
 import { cardHeight, ForceMark, MAKA_FORCES, MakaCardView } from '@/components/play/maka-card';
+import { MakaMoment, momentOf, THROWN, thrown, type Moment } from '@/components/play/maka-moment';
 import { Deck, Pile, ringOf, Stamp, tiltOf, type Mark } from '@/components/play/maka-pile';
 import { useTable, useTableStyles } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
@@ -131,6 +132,8 @@ export function MakaTable({
   const [opened] = useState(e.seq);
   const [flights, setFlights] = useState<Flight[]>([]);
   const [mark, setMark] = useState<Mark | null>(null);
+  const [seen, setSeen] = useState<{ key: number; moment: Moment; to?: { x: number; y: number }; after: number } | null>(null);
+  const jolt = useSharedValue(0);
   const shake = useSharedValue(0);
   useEffect(() => {
     if (e.seq === opened && e.kind !== 'deal') return;
@@ -146,40 +149,58 @@ export function MakaTable({
     const force = PlayColors.force[view.color];
     const falls = still ? 0 : lands ? Math.max(0, lands - 40 - Date.now()) : TRICK.flies - 40;
     const played = e.kind === 'play' && !!e.target;
+    const moment = still ? null : momentOf(view);
+    // What it does to somebody goes from the pile to them.
+    const hits = falls + (played && thrown(moment) ? THROWN : 0);
     const gives = e.count ?? 0;
     const at = on(e.kind === MAKA ? e.by : e.target);
     const says = e.kind === MAKA ? t('play.call_maka') : gives ? `+${gives}` : undefined;
     setMark(
       !at || (!played && e.kind !== MAKA && e.kind !== 'catch')
         ? null
-        : { key: e.seq, says, icon: says ? undefined : 'ban', ...at, after: played ? falls : 0, fill: e.kind === MAKA ? c.gold : force.face, ink: e.kind === MAKA ? c.goldInk : force.ink },
+        : { key: e.seq, says, icon: says ? undefined : 'ban', ...at, after: played ? hits : 0, fill: e.kind === MAKA ? c.gold : force.face, ink: e.kind === MAKA ? c.goldInk : force.ink },
     );
     setFlights(
       e.kind === 'deal'
         ? view.seats.flatMap((s, i) => given(s.user_id, SEEN, i * 55, 150))
         : e.kind === 'draw' ? given(e.by, e.count ?? 1, 0, GIVES)
-        : given(e.target, gives, played ? falls + 60 : 0, GIVES),
+        : given(e.target, gives, played ? hits + 60 : 0, GIVES),
     );
+    setSeen(moment && { key: e.seq, moment, to: at, after: moment.does === 'maka' || moment.does === 'caught' ? 0 : falls });
+    // The table feels a strong card land.
+    let felt: ReturnType<typeof setTimeout> | undefined;
+    if (moment && e.kind === 'play' && moment.power >= 0.6) {
+      const by = 11 * moment.power;
+      jolt.value = withDelay(falls, withSequence(withTiming(by, { duration: 40 }), withTiming(-by * 0.6, { duration: 70 }), withTiming(by * 0.3, { duration: 60 }), withSpring(0, Springs.pop)));
+      if (e.target !== me) felt = setTimeout(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {}), falls);
+    } else if (moment?.does === 'maka') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     if (e.target === me && (played || e.kind === 'catch')) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
-      if (!still) shake.value = withDelay(played ? falls : 0, withSequence(withTiming(7, { duration: 45 }), withTiming(-7, { duration: 70 }), withTiming(4, { duration: 60 }), withSpring(0, Springs.pop)));
+      if (!still) shake.value = withDelay(played ? hits : 0, withSequence(withTiming(7, { duration: 45 }), withTiming(-7, { duration: 70 }), withTiming(4, { duration: 60 }), withSpring(0, Springs.pop)));
     }
-    const id = setTimeout(() => setFlights([]), 1500);
-    return () => clearTimeout(id);
+    const id = setTimeout(() => {
+      setFlights([]);
+      setSeen(null);
+    }, 1900);
+    return () => {
+      clearTimeout(id);
+      clearTimeout(felt);
+    };
     // Once for each thing that happens, wherever people sit by then.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [e.seq, e.kind]);
+  const jolted = useAnimatedStyle(() => ({ transform: [{ translateY: jolt.value }, { rotate: `${jolt.value * 0.08}deg` }] }));
   const shaken = useAnimatedStyle(() => ({ transform: [{ translateX: shake.value }] }));
 
   const can = mine && view.can_draw;
   // While a colour is chosen the pile is still there, for the card to land on, and out of the way.
   const hidden = picked ? ({ pointerEvents: 'none', accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' } as const) : null;
   // Cards given to me set off once the one that gives them has landed.
-  const late = e.kind === 'play' && e.target === me ? TRICK.flies + 20 : 0;
+  const late = e.kind === 'play' && e.target === me ? TRICK.flies + 20 + (still ? 0 : THROWN) : 0;
 
   return (
     <View style={{ width, height }}>
-      <View style={{ height: room }}>
+      <Animated.View style={[{ height: room }, jolted]}>
         <View
           style={[styles.at, { left: center.x - ring / 2, top: center.y - ring / 2 }, !!picked && styles.away]}
           {...hidden}
@@ -199,7 +220,7 @@ export function MakaTable({
           <Text style={styles.sideText} numberOfLines={1}>{t(`play.force_${view.color}`)}</Text>
         </View>
         {picked ? <Picker width={width} height={room} still={still} onPick={(color) => void play(picked, color)} /> : <EventLine view={view} me={me} nameOf={nameOf} />}
-      </View>
+      </Animated.View>
 
       {over ? null : (
       <View style={styles.actions}>
@@ -232,6 +253,7 @@ export function MakaTable({
       ) : null}
 
       <Flights list={flights} from={deck} width={small} />
+      {seen ? <MakaMoment key={seen.key} moment={seen.moment} gives={e.count ? `+${e.count}` : undefined} color={view.color} from={center} to={seen.to} after={seen.after} dir={view.dir} width={width} height={height} pile={pile} /> : null}
       {mark ? <Stamp key={mark.key} mark={mark} /> : null}
     </View>
   );
