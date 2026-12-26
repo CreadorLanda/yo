@@ -158,7 +158,7 @@ func TestWhatIsLookedAtAgain(t *testing.T) {
 		"a site":            {map[string]any{"permissions": []string{"storage", "leaderboard", "rooms", "network"}, "network": []string{"api.exemplo.ao"}}, "", "review"},
 		"another name":      {map[string]any{"name": "Outra coisa"}, "", "review"},
 		"for younger ones":  {map[string]any{"age_rating": "4+"}, "", "review"},
-		"for older ones":    {map[string]any{"age_rating": "13+"}, "", "public"},
+		"for older ones":    {map[string]any{"age_rating": "13+"}, "", "review"},
 		"something to look": {nil, `eval("2+2");`, "review"},
 	} {
 		ana := w.maker("Ana")
@@ -205,6 +205,77 @@ func TestPermissionsDoNotCreep(t *testing.T) {
 	}
 	if s := ana.send("public", aGame(id, "1.2.0", map[string]any{"permissions": []string{"storage", "leaderboard"}})); s.Version.State != "review" {
 		t.Fatalf("back to what it was, which the people who have 1.1.0 did not say yes to = %s", s.Version.State)
+	}
+}
+
+// When the last word of the team about a creation was no, what comes after it does
+// not go out by itself, whichever way the no was said.
+func TestAfterANoSomebodyLooks(t *testing.T) {
+	w := whole(t)
+	admin, zuri := w.member("admin"), w.person("Zuri", "ios")
+	no := map[string]any{"approve": false, "reason": "Engana as pessoas."}
+	off := func(id string, build uuid.UUID) {
+		admin.call("POST", "/api/admin/creations/"+id+"/off", map[string]any{"reason": "Faz mal.", "build": build}).is(204)
+	}
+	for name, say := range map[string]func(maker, string) (last uuid.UUID){
+		"a sample is refused": func(ana maker, id string) uuid.UUID {
+			bad := ana.send("public", aMod(id, "1.2.0", nil)).Version.Build
+			admin.call("POST", decision(bad), no).is(204)
+			return bad
+		},
+		"what waited is refused": func(ana maker, id string) uuid.UUID {
+			bad := ana.send("public", aMod(id, "1.2.0", map[string]any{"name": "Outro nome"})).Version.Build
+			admin.call("POST", decision(bad), no).is(204)
+			return bad
+		},
+		"one is switched off": func(ana maker, id string) uuid.UUID {
+			bad := ana.send("public", aMod(id, "1.2.0", nil)).Version.Build
+			off(id, bad)
+			return bad
+		},
+		"a test is switched off": func(ana maker, id string) uuid.UUID {
+			bad := ana.send("beta", aMod(id, "1.2.0", nil)).Version.Build
+			ana.cli("POST", "/api/creators/versions/"+bad.String()+"/withdraw", nil).is(204)
+			off(id, bad)
+			return bad
+		},
+	} {
+		ana := w.maker("Ana")
+		id := newID("abanar")
+		first := ana.published(admin, aMod(id, "1.0.0", nil)).Version.Build
+		alone := ana.send("public", aMod(id, "1.1.0", nil))
+		if alone.Version.State != "public" {
+			t.Fatalf("%s: 1.1.0 is %s", name, alone.Version.State)
+		}
+		say(ana, id)
+		// Going back to what a person saw is hers to do. To what nobody looked at, it is not.
+		unseen := ana.cli("POST", "/api/creators/versions/"+alone.Version.Build.String()+"/publish", nil)
+		if w.state(alone.Version.Build) != "public" {
+			unseen.says(409, "wrong_state")
+		}
+		ana.cli("POST", "/api/creators/versions/"+first.String()+"/publish", nil).is(204)
+		next := ana.send("public", aMod(id, "1.3.0", nil))
+		if next.Version.State != "review" {
+			t.Errorf("%s, and the next one is %s", name, next.Version.State)
+			continue
+		}
+		// Once somebody looked and said yes, it is as before.
+		admin.call("POST", decision(next.Version.Build), map[string]any{"approve": true}).is(204)
+		if s := ana.send("public", aMod(id, "1.4.0", nil)); s.Version.State != "public" {
+			t.Errorf("%s, then a yes, and the next one is %s", name, s.Version.State)
+		}
+		if zuri.creation(id).Release != "1.4.0" {
+			t.Errorf("%s: the gallery has another one", name)
+		}
+	}
+	// Switched off by mistake and put back is not a no.
+	ana := w.maker("Ana")
+	id := newID("abanar")
+	first := ana.published(admin, aMod(id, "1.0.0", nil)).Version.Build
+	off(id, first)
+	admin.call("POST", "/api/admin/creations/"+id+"/on", map[string]any{"build": first}).is(204)
+	if s := ana.send("public", aMod(id, "1.1.0", nil)); s.Version.State != "public" {
+		t.Errorf("after a mistake that was put right it is %s", s.Version.State)
 	}
 }
 

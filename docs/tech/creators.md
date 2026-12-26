@@ -356,11 +356,13 @@ gallery: its creator publishes it if they want to. Whatever is approved while it
 latest is published at once.
 
 A first version, and every version that asks for more permissions or hosts, is
-looked at by a person. So is one with another name or bot, for younger people than
-before, or with something to look at that was not there (a new `warning`). A version
-that asks for nothing new, of a creator with no strikes and an approved version, is
-published after the automatic checks and put in the list for a sample to be reviewed
-afterwards. More is always more than what a person saw, and more than what the people
+looked at by a person. So is one with another name or bot, for another age than
+before, or with something to look at that was not there (a new `warning`); and every one
+that comes after the team said no to this creation, refusing a version or switching one
+off, until it says yes again. In that time its creator goes back only to a version that a
+person saw (`409 wrong_state` for another). A version that asks for nothing new, of a
+creator with no strikes and an approved version, is published after the automatic checks
+and put in the list for a sample to be reviewed afterwards. More is always more than what a person saw, and more than what the people
 who have it said yes to.
 
 ### 4.5 The gallery
