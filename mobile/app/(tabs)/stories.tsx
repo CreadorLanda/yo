@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { PostTile } from '@/components/post/post-tile';
@@ -13,9 +13,8 @@ import { Radii, Shadows, Sizes, Spacing, Typography } from '@/constants/theme';
 import { useCurrentUser } from '@/data/auth-store';
 import { refreshCollabs, usePendingCollabInvites } from '@/data/collab-store';
 import { refreshRunningLives, useRunningLives } from '@/data/live-store';
-import type { Story } from '@/data/mock';
-import { FEED, loadMorePosts, refreshPosts, usePosts, type Post } from '@/data/post-store';
-import { inRows } from '@/data/story-pages';
+import { FEED, isInStories, loadMorePosts, refreshPosts, usePosts } from '@/data/post-store';
+import { inRows, onThePage } from '@/data/story-pages';
 import { bootstrapStories, refreshStories, useStories, useStoriesLoading } from '@/data/story-store';
 import { tabScrolled } from '@/data/tab-scroll';
 import { useTheme } from '@/hooks/use-theme';
@@ -23,8 +22,6 @@ import { t } from '@/i18n';
 
 /** The line of the page that shows between two pictures. */
 const LINE = 2;
-/** The page: the stories in rows of pictures, and after them the posts and reels, in the same rows. */
-type Row = { key: string; stories: Story[] } | { key: string; posts: Post[] };
 
 export default function StoriesScreen() {
   const { colors, canvas } = useTheme();
@@ -48,13 +45,13 @@ export default function StoriesScreen() {
   const mine = useMemo(() => stories.filter((s) => s.isOwn), [stories]);
   const others = useMemo(() => stories.filter((s) => !s.isOwn), [stories]);
   const { posts, more, loading: loadingPosts } = usePosts(FEED);
-  const rows = useMemo<Row[]>(
-    () => [
-      ...inRows([...others.filter((s) => !s.isViewed), ...others.filter((s) => s.isViewed)]).map((row) => ({ key: row[0].id, stories: row })),
-      ...inRows(posts, 'last').map((row) => ({ key: `post:${row[0].id}`, posts: row })),
-    ],
-    [others, posts],
-  );
+  // A post leaves this page when its time is over, also while the page is open.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  const rows = useMemo(() => inRows(onThePage(others, posts.filter((p) => isInStories(p, now)))), [others, posts, now]);
 
   const room = useTabRoom();
   const { width } = useWindowDimensions();
@@ -65,7 +62,7 @@ export default function StoriesScreen() {
       <View style={[styles.safe, { backgroundColor: canvas }]}>
         <FlatList
           data={rows}
-          keyExtractor={(row) => row.key}
+          keyExtractor={([first]) => ('post' in first ? `post:${first.post.id}` : first.story.id)}
           onEndReached={() => void loadMorePosts(FEED)}
           onEndReachedThreshold={1}
           showsVerticalScrollIndicator={false}
@@ -107,9 +104,13 @@ export default function StoriesScreen() {
           }
           renderItem={({ item }) => (
             <View style={styles.row}>
-              {'posts' in item
-                ? item.posts.map((post) => <PostTile key={post.id} post={post} {...boxOf(item.posts.length)} />)
-                : item.stories.map((story) => <StoryTile key={story.id} story={story} {...boxOf(item.stories.length)} />)}
+              {item.map((one) =>
+                'post' in one ? (
+                  <PostTile key={one.post.id} post={one.post} {...boxOf(item.length)} />
+                ) : (
+                  <StoryTile key={one.story.id} story={one.story} {...boxOf(item.length)} />
+                ),
+              )}
             </View>
           )}
           ListFooterComponent={more && loadingPosts ? <ActivityIndicator color={colors.textMuted} style={styles.more} /> : null}

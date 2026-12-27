@@ -44,6 +44,8 @@ export interface PostDTO extends Partial<PostPolicyDTO> {
   media: PostMediaDTO[];
   is_own: boolean;
   created_at: string;
+  /** Until when it is also among the stories. An older server does not say. */
+  stories_until?: string;
   /** The ones I may read. */
   comment_count?: number;
   /** Busiest first; empty while reactions are off. */
@@ -60,6 +62,8 @@ export type CreatePostBody = Partial<PostPolicyDTO> & {
   /** With visibility custom, and only then: the people it is for. */
   only_share_with?: string[];
   hide_from?: string[];
+  /** How long it is also among the stories: 1 to 72, and 24 when left out. */
+  stories_hours?: number;
 };
 
 export function createPost(body: CreatePostBody) {
@@ -82,7 +86,7 @@ export function listPosts(opts: { author?: string; kind?: PostKind; before?: str
   return api.get<PostDTO[]>(qs ? `/api/posts?${qs}` : '/api/posts');
 }
 
-/** One page of the posts of mine and of the people I know, newest first. A server from before it answers 400. */
+/** One page of the posts of mine and of the people I know that are still among the stories, newest first. A server from before it answers 400. */
 export function listFeed(opts: { before?: string; limit?: number } = {}) {
   const q = new URLSearchParams();
   if (opts.before) q.set('before', opts.before);

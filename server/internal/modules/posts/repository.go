@@ -25,7 +25,7 @@ func NewRepository(db *pgxpool.Pool) *Repository {
 
 // postColumns ends with the two lists' sizes, which only the author, $2, gets.
 var postColumns = `
-	p.id, p.author_id, p.kind, p.caption, p.visibility, p.created_at,
+	p.id, p.author_id, p.kind, p.caption, p.visibility, p.created_at, p.stories_until,
 	COALESCE(u.display_name,''), COALESCE(u.username,''), ` + contacts.Avatar("u", "$2") + `,
 	p.allow_comments, p.allow_anonymous_replies, p.comments_private, p.allow_reactions,
 	(SELECT COUNT(*) FROM post_audience a WHERE a.post_id = p.id AND a.rule = 'allow' AND p.author_id = $2),
@@ -38,6 +38,7 @@ type row struct {
 	Caption      string
 	Visibility   string
 	CreatedAt    time.Time
+	StoriesUntil time.Time
 	AuthorName   string
 	AuthorUser   string
 	AuthorAvatar string
@@ -48,7 +49,7 @@ type row struct {
 
 func scanRow(s pgx.Row) (row, error) {
 	var x row
-	err := s.Scan(&x.ID, &x.AuthorID, &x.Kind, &x.Caption, &x.Visibility, &x.CreatedAt,
+	err := s.Scan(&x.ID, &x.AuthorID, &x.Kind, &x.Caption, &x.Visibility, &x.CreatedAt, &x.StoriesUntil,
 		&x.AuthorName, &x.AuthorUser, &x.AuthorAvatar,
 		&x.Policy.AllowComments, &x.Policy.AllowAnonymousReplies, &x.Policy.CommentsPrivate, &x.Policy.AllowReactions,
 		&x.OnlyCount, &x.HideCount)
@@ -93,10 +94,10 @@ func (r *Repository) Insert(ctx context.Context, author uuid.UUID, p newPost) (u
 	var id uuid.UUID
 	if err := tx.QueryRow(ctx, `
 		INSERT INTO posts (author_id, kind, caption, visibility,
-		                   allow_comments, allow_anonymous_replies, comments_private, allow_reactions)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id
+		                   allow_comments, allow_anonymous_replies, comments_private, allow_reactions, stories_until)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW() + make_interval(hours => $9)) RETURNING id
 	`, author, string(p.Kind), p.Caption, string(p.Visibility),
-		p.Policy.AllowComments, p.Policy.AllowAnonymousReplies, p.Policy.CommentsPrivate, p.Policy.AllowReactions,
+		p.Policy.AllowComments, p.Policy.AllowAnonymousReplies, p.Policy.CommentsPrivate, p.Policy.AllowReactions, p.StoriesHours,
 	).Scan(&id); err != nil {
 		return uuid.Nil, fmt.Errorf("insert post: %w", err)
 	}
@@ -156,13 +157,13 @@ func (r *Repository) ListByAuthor(ctx context.Context, viewer uuid.UUID, q ListQ
 	return r.list(ctx, `p.author_id = $1`, q.Author, viewer, q)
 }
 
-// Feed is one page of what the viewer and the people they know have published,
-// newest first. A public post of somebody they never spoke to is on that
-// person's profile, not here: unlike a story it does not go away, and the feed
-// would be everybody's. One for close friends or for chosen people is here
+// Feed is one page of what the viewer and the people they know have published
+// and is still among the stories, newest first. After that a post is on its
+// author's profile alone. A public post of somebody they never spoke to is only
+// there from the start, or the feed would be everybody's. One for close friends or for chosen people is here
 // with no conversation, since its author picked the viewer.
 func (r *Repository) Feed(ctx context.Context, viewer uuid.UUID, q ListQuery) ([]row, error) {
-	return r.list(ctx, `(
+	return r.list(ctx, `p.stories_until > NOW() AND (
 		p.author_id = $1
 		OR p.visibility IN ('close', 'custom')
 		OR p.author_id IN (

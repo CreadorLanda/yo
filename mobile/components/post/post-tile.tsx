@@ -7,10 +7,10 @@ import { PictureTile } from '@/components/story/story-tile';
 import { Text } from '@/components/ui/text';
 import { CameraColors, Spacing, Typography } from '@/constants/theme';
 import { relativeTime } from '@/data/api/stories';
-import { FEED, retryPostPublish, type Post } from '@/data/post-store';
+import { retryPostPublish, type Post } from '@/data/post-store';
 import { t } from '@/i18n';
 
-/** A post or a reel on the page of the stories, as one more of them. */
+/** A post or a reel on the page of the stories, while it is one of them. */
 export function PostTile({ post, ...box }: { post: Post; width: number; height: number; lead?: boolean }) {
   const cover = post.slides[0];
   const failed = post.uploadStatus === 'failed';
@@ -42,7 +42,7 @@ export function PostTile({ post, ...box }: { post: Post; width: number; height: 
       onPress={() => {
         // One that did not go is sent again, and one on its way has no page yet.
         if (failed) retryPostPublish(post.id);
-        else if (!post.uploadStatus) router.push({ pathname: '/post/[id]', params: { id: post.id, list: FEED } });
+        else if (!post.uploadStatus) router.push(`/post/${post.id}`);
       }}
     />
   );

@@ -2,104 +2,51 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Image } from 'expo-image';
-import { useIsFocused } from '@react-navigation/native';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
-import Animated, { cancelAnimation, Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useVideoPlayer, VideoView } from 'expo-video';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { publishedTo } from '@/components/camera/audience-picker';
 import { SlideThumb, useLocalMedia } from '@/components/post/slide-thumb';
-import { StoryVideo } from '@/components/story/story-video';
-import { StoryVignette } from '@/components/story/story-vignette';
-import { Avatar } from '@/components/ui/avatar';
 import { CommentsSheet } from '@/components/story/comments-sheet';
 import { ReactorsSheet } from '@/components/story/viewers-sheet';
 import { CachedImage } from '@/components/ui/cached-image';
 import { ReactionTray } from '@/components/ui/reaction-tray';
 import { Text } from '@/components/ui/text';
-import { CameraColors, Radii, Sizes, Spacing, Typography } from '@/constants/theme';
+import { CameraColors, Sizes, Spacing, Typography } from '@/constants/theme';
 import { markPostActivityRead } from '@/data/activity-store';
-import { relativeTime } from '@/data/api/stories';
-import { appAlert, useDialog } from '@/data/dialog-store';
-import { changePostPolicy, loadPost, reactToPost, removeMyPost, usePost, usePosts, type Post, type PostSlide } from '@/data/post-store';
+import { appAlert } from '@/data/dialog-store';
+import { changePostPolicy, loadPost, reactToPost, removeMyPost, usePost, type Post, type PostSlide } from '@/data/post-store';
 import { busiestReactions, shownReaction } from '@/data/story-reactions';
 import { showToast } from '@/data/toast-store';
 import { usePostComments } from '@/hooks/use-post-comments';
 import { t } from '@/i18n';
 
-/** How long a photo stays, as in a story. A video stays for as long as it is. */
-const PHOTO_MS = 6000;
-
-/**
- * Posts and reels, seen as stories are: one picture at a time from edge to edge,
- * a bar for each, a tap on either side to go on or back.
- *
- * `list` is where it was opened from (`FEED`, `me` or someone's id): at the end
- * of one comes the next of that list. Opened from a link or a notification it is
- * on its own, and stays. `comments=1` and `reactions=1` open what a
- * notification was about.
- */
-export default function PostScreen() {
-  const params = useLocalSearchParams<{ id: string; list?: string; comments?: string; reactions?: string }>();
-  const [id, setId] = useState(params.id);
-  const [fromEnd, setFromEnd] = useState(false);
-  const [muted, setMuted] = useState(false);
-  const inList = usePosts(params.list ?? '').posts.filter((p) => !p.uploadStatus);
-  const at = inList.findIndex((p) => p.id === id);
-  const go = (to: Post | undefined, end: boolean) => {
-    if (!to) return false;
-    setFromEnd(end);
-    setId(to.id);
-    return true;
-  };
-  return (
-    <PostView
-      key={id}
-      id={id}
-      fromEnd={fromEnd}
-      show={id === params.id ? (params.comments === '1' ? 'comments' : params.reactions === '1' ? 'reactors' : null) : null}
-      muted={muted}
-      onMute={() => setMuted((m) => !m)}
-      onNext={() => {
-        if (at >= 0 && !go(inList[at + 1], false)) leave();
-      }}
-      onPrevious={() => at > 0 && go(inList[at - 1], true)}
-    />
-  );
-}
-
 const leave = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)/stories'));
 
-function PostView({
-  id,
-  fromEnd,
-  show,
-  muted,
-  onMute,
-  onNext,
-  onPrevious,
-}: {
-  id: string;
-  /** Come to from the one after it: at its last picture. */
-  fromEnd: boolean;
-  show: 'comments' | 'reactors' | null;
-  muted: boolean;
-  onMute: () => void;
-  onNext: () => void;
-  onPrevious: () => void;
-}) {
+/**
+ * One post or reel, full screen: the carousel, what people left on it, then who
+ * and what.
+ *
+ * It is the same from a profile and from the Stories tab.
+ *
+ * Opens from the grid with what the grid already holds, so the pictures are on
+ * screen at once, and asks the server for the rest. `comments=1` and
+ * `reactions=1` open what a notification was about.
+ */
+export default function PostScreen() {
+  const params = useLocalSearchParams<{ id: string; comments?: string; reactions?: string }>();
+  const { id } = params;
+  const { width: W, height: H } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const post = usePost(id);
   const [problem, setProblem] = useState<'gone' | 'failed' | null>(null);
-  const [page, setPage] = useState(() => (fromEnd ? Math.max(0, (post?.slides.length ?? 1) - 1) : 0));
-  const [pressed, setPressed] = useState(false);
-  const [trayOpen, setTrayOpen] = useState(false);
-  /** The slide whose video is there to be seen. */
-  const [ready, setReady] = useState<string | null>(null);
+  const [page, setPage] = useState(0);
   const [deleting, setDeleting] = useState(false);
-  const [open, setOpen] = useState(show);
+  const [open, setOpen] = useState<'comments' | 'reactors' | null>(
+    params.comments === '1' ? 'comments' : params.reactions === '1' ? 'reactors' : null,
+  );
   const [replyTo, setReplyTo] = useState<{ id: number; author: string } | null>(null);
   const own = post?.isOwn === true;
   // Whoever closed the comments still reads what is there, to remove it.
@@ -165,98 +112,104 @@ function PostView({
     );
   };
 
-  const slides = post?.slides ?? [];
-  const slide = slides[Math.min(page, slides.length - 1)];
-  const isVideo = slide?.kind === 'video';
-  const next = () => (page < slides.length - 1 ? setPage(page + 1) : onNext());
-  const previous = () => (page > 0 ? setPage(page - 1) : onPrevious());
-
-  // Time stops while something is over it, and until a video can be seen.
-  const focused = useIsFocused();
-  const dialog = useDialog();
-  const held = pressed || trayOpen || commentsOpen || reactorsOpen || deleting || !!dialog || !focused;
-  const progress = useProgress(slide?.id, isVideo ? (slide.durationMs ?? PHOTO_MS) : PHOTO_MS, held || (isVideo && ready !== slide.id), next);
+  // A reel fills the height it can; a post keeps the 4:5 it was framed in.
+  const reel = post?.kind === 'reel';
+  const slideH = reel ? Math.min(Math.round((W * 16) / 9), Math.round(H * 0.72)) : Math.round((W * 5) / 4);
 
   return (
     <View style={styles.root}>
       <StatusBar style="light" />
-      {slide ? <Slide key={slide.id} slide={slide} reel={post?.kind === 'reel'} paused={held} muted={muted} onReady={() => setReady(slide.id)} /> : null}
-      <StoryVignette />
-
-      {post ? (
-        <View style={styles.sides}>
-          {([['stories.previous', previous, 1], ['stories.next', next, 2]] as const).map(([label, act, flex]) => (
-            <Pressable
-              key={label}
-              style={{ flex }}
-              onPress={act}
-              onLongPress={() => setPressed(true)}
-              onPressOut={() => setPressed(false)}
-              delayLongPress={160}
-              accessibilityRole="button"
-              accessibilityLabel={t(label)}
-            />
-          ))}
-        </View>
-      ) : null}
-
-      <View style={[styles.top, { paddingTop: insets.top + Spacing.sm }]} pointerEvents="box-none">
-        <View style={styles.bars} pointerEvents="none">
-          {slides.map((one, i) => (
-            <View key={one.id} style={styles.track}>
-              {i < page ? <View style={styles.fill} /> : i === page ? <Running progress={progress} /> : null}
-            </View>
-          ))}
-        </View>
-        <View style={styles.header} pointerEvents="box-none">
-          {post ? (
-            <View style={styles.author} pointerEvents="none">
-              <Avatar uri={post.authorAvatar} id={post.authorId} username={post.authorUsername} size={34} style={styles.avatar} />
-              <View style={styles.names}>
-                <Text style={styles.authorName} numberOfLines={1}>{post.authorName || post.authorUsername}</Text>
-                <Audience post={post} />
-              </View>
-            </View>
-          ) : (
-            <View style={styles.author} />
-          )}
-          {isVideo ? (
-            <HeaderButton icon={muted ? 'volume-mute' : 'volume-high'} label={t(muted ? 'posts.unmute' : 'posts.mute')} onPress={onMute} />
-          ) : null}
+      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+        <View style={styles.header}>
+          <Pressable
+            onPress={() => leave()}
+            hitSlop={10}
+            style={styles.headerBtn}
+            accessibilityRole="button"
+            accessibilityLabel={t('common.back')}
+          >
+            <Ionicons name="chevron-back" size={26} color={CameraColors.onStage} />
+          </Pressable>
+          <View style={styles.author}>
+            {post?.authorAvatar ? (
+              <CachedImage url={post.authorAvatar} style={styles.avatar} contentFit="cover" />
+            ) : null}
+            <Text style={styles.authorName} numberOfLines={1}>
+              {post?.authorName || post?.authorUsername || ''}
+            </Text>
+          </View>
           {post && own ? (
-            <HeaderButton icon="ellipsis-horizontal" label={t('posts.options')} onPress={() => openMenu(post)} busy={deleting} />
-          ) : null}
-          <HeaderButton icon="close" label={t('common.close')} onPress={leave} />
-        </View>
-      </View>
-
-      {post ? (
-        <View style={[styles.low, { paddingBottom: insets.bottom + Spacing.sm }]} pointerEvents="box-none">
-          {post.caption ? <Text style={styles.caption} numberOfLines={6}>{post.caption}</Text> : null}
-          <Actions
-            post={post}
-            trayOpen={trayOpen}
-            onTray={setTrayOpen}
-            onComments={readable ? () => setOpen('comments') : undefined}
-            onReactors={own ? () => setOpen('reactors') : undefined}
-          />
-        </View>
-      ) : (
-        <View style={styles.center} pointerEvents="box-none">
-          {problem ? (
-            <>
-              <Text style={styles.missing}>{t(problem === 'gone' ? 'posts.not_available' : 'posts.open_failed')}</Text>
-              {problem === 'failed' ? (
-                <Pressable onPress={() => void load()} style={styles.retry} accessibilityRole="button">
-                  <Text style={styles.retryText}>{t('posts.retry')}</Text>
-                </Pressable>
-              ) : null}
-            </>
+            <Pressable
+              onPress={() => openMenu(post)}
+              disabled={deleting}
+              hitSlop={10}
+              style={styles.headerBtn}
+              accessibilityRole="button"
+              accessibilityLabel={t('posts.options')}
+            >
+              {deleting ? (
+                <ActivityIndicator color={CameraColors.onStage} />
+              ) : (
+                <Ionicons name="ellipsis-horizontal" size={24} color={CameraColors.onStage} />
+              )}
+            </Pressable>
           ) : (
-            <ActivityIndicator color={CameraColors.onStageMuted} />
+            <View style={styles.headerBtn} />
           )}
         </View>
-      )}
+
+        {!post ? (
+          <View style={styles.center}>
+            {problem ? (
+              <>
+                <Text style={styles.missing}>{t(problem === 'gone' ? 'posts.not_available' : 'posts.open_failed')}</Text>
+                {problem === 'failed' ? (
+                  <Pressable onPress={() => void load()} style={styles.retry} accessibilityRole="button">
+                    <Text style={styles.retryText}>{t('posts.retry')}</Text>
+                  </Pressable>
+                ) : null}
+              </>
+            ) : (
+              <ActivityIndicator color={CameraColors.onStageMuted} />
+            )}
+          </View>
+        ) : (
+          <ScrollView contentContainerStyle={styles.body}>
+            <ScrollView
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              style={{ width: W, height: slideH }}
+              onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / W))}
+            >
+              {post.slides.map((slide, index) => (
+                <View key={slide.id} style={{ width: W, height: slideH }}>
+                  <Slide slide={slide} active={index === page} contain={reel} />
+                </View>
+              ))}
+            </ScrollView>
+
+            {post.slides.length > 1 ? (
+              <View style={styles.dots}>
+                {post.slides.map((slide, index) => (
+                  <View key={slide.id} style={[styles.dot, index === page && styles.dotOn]} />
+                ))}
+              </View>
+            ) : null}
+
+            <Actions
+              post={post}
+              onComments={readable ? () => setOpen('comments') : undefined}
+              onReactors={own ? () => setOpen('reactors') : undefined}
+            />
+
+            <View style={styles.meta}>
+              {post.caption ? <Text style={styles.caption}>{post.caption}</Text> : null}
+              <Audience post={post} />
+            </View>
+          </ScrollView>
+        )}
+      </SafeAreaView>
 
       {post ? (
         <CommentsSheet
@@ -294,60 +247,9 @@ function PostView({
   );
 }
 
-/** The bar of the picture on screen. It goes on from where it stopped, and starts again for another picture. */
-function useProgress(id: string | undefined, ms: number, held: boolean, onEnd: () => void): SharedValue<number> {
-  const progress = useSharedValue(0);
-  const timed = useRef<string | undefined>(undefined);
-  const now = useRef({ id, onEnd });
-  now.current = { id, onEnd };
-  // One that ends as somebody is already on the next must not skip that one too.
-  const end = useCallback((ended: string) => {
-    if (ended === now.current.id) now.current.onEnd();
-  }, []);
-  useEffect(() => {
-    const fresh = timed.current !== id;
-    timed.current = id;
-    if (fresh) progress.value = 0;
-    if (!id || held) {
-      cancelAnimation(progress);
-      return;
-    }
-    const left = fresh ? 1 : Math.min(1, Math.max(0.05, 1 - progress.value));
-    progress.value = withTiming(1, { duration: Math.max(2000, ms) * left, easing: Easing.linear }, (done) => {
-      if (done) runOnJS(end)(id);
-    });
-    return () => cancelAnimation(progress);
-  }, [id, ms, held, progress, end]);
-  return progress;
-}
-
-function Running({ progress }: { progress: SharedValue<number> }) {
-  const style = useAnimatedStyle(() => ({ transform: [{ scaleX: Math.min(1, Math.max(0, progress.value)) }] }));
-  return <Animated.View style={[styles.fill, styles.running, style]} />;
-}
-
-function HeaderButton({ icon, label, onPress, busy }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; busy?: boolean }) {
-  return (
-    <Pressable onPress={onPress} disabled={busy} style={styles.headerBtn} accessibilityRole="button" accessibilityLabel={label}>
-      {busy ? <ActivityIndicator color={CameraColors.onStage} /> : <Ionicons name={icon} size={24} color={CameraColors.onStage} />}
-    </Pressable>
-  );
-}
-
 /** Reacting, what others left, and the comments. */
-function Actions({
-  post,
-  trayOpen,
-  onTray: setTrayOpen,
-  onComments,
-  onReactors,
-}: {
-  post: Post;
-  trayOpen: boolean;
-  onTray: (open: boolean) => void;
-  onComments?: () => void;
-  onReactors?: () => void;
-}) {
+function Actions({ post, onComments, onReactors }: { post: Post; onComments?: () => void; onReactors?: () => void }) {
+  const [trayOpen, setTrayOpen] = useState(false);
   const mine = shownReaction(post.myReactions);
   const total = post.reactions.reduce((n, r) => n + r.count, 0);
 
@@ -424,57 +326,117 @@ function Audience({ post }: { post: Post }) {
   const { icon, label } = publishedTo(post.visibility, post.onlyCount, post.hideCount);
   return (
     <View style={styles.audience}>
-      <Ionicons name={icon} size={12} color={CameraColors.onStage} />
-      <Text style={styles.audienceText} numberOfLines={1}>
+      <Ionicons name={icon} size={14} color={CameraColors.onStageMuted} />
+      <Text style={styles.audienceText}>
         {label}
         {'  ·  '}
-        {relativeTime(post.createdAt)}
+        {new Date(post.createdAt).toLocaleDateString()}
       </Text>
     </View>
   );
 }
 
-/** A reel fills the screen. A photo is seen whole, over itself out of focus. */
-function Slide({ slide, reel, paused, muted, onReady }: { slide: PostSlide; reel: boolean; paused: boolean; muted: boolean; onReady: () => void }) {
-  const behind = useLocalMedia(slide.kind === 'image' ? slide.uri : '', 'image/jpeg');
+function Slide({ slide, active, contain }: { slide: PostSlide; active: boolean; contain: boolean }) {
   if (slide.kind === 'image') {
-    return (
-      <View style={StyleSheet.absoluteFill}>
-        {behind ? <Image source={{ uri: behind }} style={[StyleSheet.absoluteFill, styles.behind]} contentFit="cover" blurRadius={40} /> : null}
-        <CachedImage url={slide.uri} style={StyleSheet.absoluteFill} contentFit="contain" />
-      </View>
-    );
+    return <CachedImage url={slide.uri} style={styles.fill} contentFit="cover" />;
   }
+  return <VideoSlide slide={slide} active={active} contain={contain} />;
+}
+
+/**
+ * A video slide. Plays while it is the slide on screen, muted until tapped:
+ * sound that starts without being asked for is the fastest way to make
+ * someone close an app.
+ */
+function VideoSlide({ slide, active, contain }: { slide: PostSlide; active: boolean; contain: boolean }) {
+  // Server bytes are authenticated, so the player cannot be handed a URL: the
+  // file has to be on the device first.
+  const local = useLocalMedia(slide.uri, 'video/mp4');
+  const [muted, setMuted] = useState(true);
+  const player = useVideoPlayer(local, (p) => {
+    p.loop = true;
+    p.muted = true;
+  });
+
+  useEffect(() => {
+    if (!local) return;
+    if (active) player.play();
+    else {
+      player.pause();
+      player.currentTime = 0;
+    }
+  }, [local, active, player]);
+
+  useEffect(() => {
+    player.muted = muted;
+  }, [muted, player]);
+
   return (
-    <View style={StyleSheet.absoluteFill}>
-      {/* Its first frame is under it, so that it is never blank while the file comes. */}
-      <SlideThumb uri={slide.uri} kind="video" style={styles.whole} contentFit={reel ? 'cover' : 'contain'} />
-      <StoryVideo url={slide.uri} active paused={paused} muted={muted} contentFit={reel ? 'cover' : 'contain'} onReady={onReady} />
-    </View>
+    <Pressable
+      style={styles.fill}
+      onPress={() => setMuted((m) => !m)}
+      accessibilityRole="button"
+      accessibilityLabel={t(muted ? 'posts.unmute' : 'posts.mute')}
+    >
+      {/* The first frame sits underneath, so the slide is never blank while
+          the file downloads. */}
+      <SlideThumb uri={slide.uri} kind="video" style={styles.fill} contentFit={contain ? 'contain' : 'cover'} />
+      {local ? (
+        <VideoView
+          player={player}
+          style={StyleSheet.absoluteFill}
+          contentFit={contain ? 'contain' : 'cover'}
+          nativeControls={false}
+          allowsFullscreen={false}
+          allowsPictureInPicture={false}
+        />
+      ) : (
+        <View style={styles.loading}>
+          <ActivityIndicator color={CameraColors.onStage} />
+        </View>
+      )}
+      <View style={styles.sound}>
+        <Ionicons name={muted ? 'volume-mute' : 'volume-high'} size={16} color={CameraColors.onStage} />
+      </View>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: CameraColors.stage },
-  whole: { width: '100%', height: '100%' },
-  behind: { opacity: 0.55 },
-  sides: { ...StyleSheet.absoluteFillObject, flexDirection: 'row' },
-  top: { position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: Spacing.md },
-  bars: { flexDirection: 'row', gap: 4, paddingTop: Spacing.sm },
-  track: { flex: 1, height: 2.5, borderRadius: Radii.pill, overflow: 'hidden', backgroundColor: CameraColors.onStageFaint },
-  fill: { width: '100%', height: '100%', borderRadius: Radii.pill, backgroundColor: CameraColors.onStage },
-  running: { transformOrigin: 'left' },
-  header: { flexDirection: 'row', alignItems: 'center', paddingTop: Spacing.sm },
-  headerBtn: { width: Sizes.hitTarget, height: Sizes.hitTarget, alignItems: 'center', justifyContent: 'center' },
+  safe: { flex: 1 },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.sm,
+    height: 52,
+    gap: Spacing.xs,
+  },
+  headerBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   author: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  avatar: { borderRadius: Radii.pill },
-  names: { flex: 1 },
-  authorName: { ...Typography.bodyStrong, color: CameraColors.onStage },
-  low: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: Spacing.sm },
-  center: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', paddingHorizontal: Spacing.xl },
+  avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: CameraColors.surface },
+  authorName: { ...Typography.name, color: CameraColors.onStage, flexShrink: 1 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: Spacing.xl },
   missing: { ...Typography.callout, color: CameraColors.onStageMuted, textAlign: 'center' },
   retry: { minHeight: Sizes.iconButton, paddingHorizontal: Spacing.lg, justifyContent: 'center' },
   retryText: { ...Typography.bodyStrong, color: CameraColors.onStage },
+  body: { paddingBottom: Spacing.xxl },
+  fill: { width: '100%', height: '100%', backgroundColor: CameraColors.stage },
+  loading: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
+  sound: {
+    position: 'absolute',
+    right: Spacing.md,
+    bottom: Spacing.md,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: CameraColors.scrim,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, paddingTop: Spacing.md },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: CameraColors.onStageFaint },
+  dotOn: { backgroundColor: CameraColors.onStage },
   actions: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: Spacing.sm, paddingTop: Spacing.sm },
   action: {
     flexDirection: 'row',
@@ -489,7 +451,8 @@ const styles = StyleSheet.create({
   left: { marginLeft: 'auto' },
   leftEmoji: { fontSize: 16, lineHeight: 21 },
   count: { ...Typography.label, fontSize: 15, fontWeight: '700', color: CameraColors.onStage, fontVariant: ['tabular-nums'] },
-  caption: { ...Typography.body, color: CameraColors.onStage, paddingHorizontal: Spacing.sm },
-  audience: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  audienceText: { ...Typography.micro, color: CameraColors.onStage, flexShrink: 1 },
+  meta: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.sm, gap: Spacing.sm },
+  caption: { ...Typography.body, color: CameraColors.onStage },
+  audience: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  audienceText: { ...Typography.caption, color: CameraColors.onStageMuted },
 });

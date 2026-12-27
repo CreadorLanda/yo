@@ -41,6 +41,24 @@ export function placesFor(runs: readonly { key: string }[], at: { key: string; p
   return here < 0 ? null : runs.map((_, i) => at.place + i - here);
 }
 
+type Shown = Pick<Story, 'createdAt' | 'isViewed'>;
+export type StoryItem<S, P> = { story: S } | { post: P };
+
+/**
+ * The page of the stories: what was not seen, with the posts that are still
+ * among them, the last one first, and then the stories that were seen.
+ */
+export function onThePage<S extends Shown, P extends { createdAt: string }>(stories: readonly S[], posts: readonly P[]): StoryItem<S, P>[] {
+  const at = (when?: string) => Date.parse(when ?? '') || 0;
+  const fresh: { at: number; item: StoryItem<S, P> }[] = [
+    ...stories.filter((s) => !s.isViewed).map((story) => ({ at: at(story.createdAt), item: { story } })),
+    ...posts.map((post) => ({ at: at(post.createdAt), item: { post } })),
+  ];
+  // With no post among them they stay in the order that they came in.
+  if (posts.length) fresh.sort((a, b) => b.at - a.at);
+  return [...fresh.map((f) => f.item), ...stories.filter((s) => s.isViewed).map((story) => ({ story }))];
+}
+
 /** One person of the row of faces: the story to open, the first that was not seen, and whether all were. */
 export type StoryTeller<S> = { key: string; next: S; seen: boolean };
 
@@ -57,15 +75,11 @@ export function byAuthor<S extends Told>(stories: readonly S[]): StoryTeller<S>[
   return [...list.filter((p) => !p.seen), ...list.filter((p) => p.seen)];
 }
 
-/**
- * Two in a row. When one is over, the first has a whole row, so that no row ends
- * in a hole; or the last, for a list that grows at its end, so that what is
- * already on the screen does not move.
- */
-export function inRows<S>(stories: readonly S[], alone: 'first' | 'last' = 'first'): S[][] {
+/** Two in a row. When one is over, the first has a whole row, so that no row ends in a hole. */
+export function inRows<S>(stories: readonly S[]): S[][] {
   const rows: S[][] = [];
   let i = 0;
-  if (alone === 'first' && stories.length % 2) rows.push([stories[i++]]);
-  for (; i < stories.length; i += 2) rows.push(stories.slice(i, i + 2));
+  if (stories.length % 2) rows.push([stories[i++]]);
+  for (; i < stories.length; i += 2) rows.push([stories[i], stories[i + 1]]);
   return rows;
 }
