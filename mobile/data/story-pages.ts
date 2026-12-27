@@ -41,20 +41,40 @@ export function placesFor(runs: readonly { key: string }[], at: { key: string; p
   return here < 0 ? null : runs.map((_, i) => at.place + i - here);
 }
 
-/** One person of the row of faces: the story to open, the first that was not seen, and whether all were. */
-export type StoryTeller<S> = { key: string; next: S; seen: boolean };
+/** One person: their stories, the one to open, which is the first that was not seen, and whether all were. */
+export type StoryTeller<S> = { key: string; stories: S[]; next: S; seen: boolean };
 
-/** One face for each person, those with something new first, each in the order that their first story came. */
+/** One for each person, those with something new first, each in the order that their first story came. */
 export function byAuthor<S extends Told>(stories: readonly S[]): StoryTeller<S>[] {
   const all = new Map<string, StoryTeller<S>>();
   for (const s of stories) {
     const key = s.authorId ?? s.user;
     const had = all.get(key);
-    if (!had) all.set(key, { key, next: s, seen: !!s.isViewed });
-    else if (had.seen && !s.isViewed) all.set(key, { key, next: s, seen: false });
+    if (!had) {
+      all.set(key, { key, stories: [s], next: s, seen: !!s.isViewed });
+      continue;
+    }
+    had.stories.push(s);
+    if (had.seen && !s.isViewed) Object.assign(had, { next: s, seen: false });
   }
   const list = [...all.values()];
   return [...list.filter((p) => !p.seen), ...list.filter((p) => p.seen)];
+}
+
+/**
+ * The same stories with those of each person one after the other, people in the
+ * order that their first one came. The server sends them by the hour, so without
+ * this somebody's second story comes after everybody else's.
+ */
+export function together<S extends Told>(stories: readonly S[]): S[] {
+  const all = new Map<string, S[]>();
+  for (const s of stories) {
+    const key = s.authorId ?? s.user;
+    const own = all.get(key);
+    if (own) own.push(s);
+    else all.set(key, [s]);
+  }
+  return [...all.values()].flat();
 }
 
 /**

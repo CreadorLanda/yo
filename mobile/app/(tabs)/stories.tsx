@@ -15,7 +15,7 @@ import { refreshCollabs, usePendingCollabInvites } from '@/data/collab-store';
 import { refreshRunningLives, useRunningLives } from '@/data/live-store';
 import type { Story } from '@/data/mock';
 import { FEED, loadMorePosts, refreshPosts, usePosts, type Post } from '@/data/post-store';
-import { inRows } from '@/data/story-pages';
+import { byAuthor, inRows, type StoryTeller } from '@/data/story-pages';
 import { bootstrapStories, refreshStories, useStories, useStoriesLoading } from '@/data/story-store';
 import { tabScrolled } from '@/data/tab-scroll';
 import { useTheme } from '@/hooks/use-theme';
@@ -23,8 +23,8 @@ import { t } from '@/i18n';
 
 /** The line of the page that shows between two pictures. */
 const LINE = 2;
-/** The page: the stories in rows of pictures, and after them the posts and reels, in the same rows. */
-type Row = { key: string; stories: Story[] } | { key: string; posts: Post[] };
+/** The page: whoever has stories, one picture each, and after them the posts and reels, in the same rows. */
+type Row = { key: string; tellers: StoryTeller<Story>[] } | { key: string; posts: Post[] };
 
 export default function StoriesScreen() {
   const { colors, canvas } = useTheme();
@@ -50,7 +50,7 @@ export default function StoriesScreen() {
   const { posts, more, loading: loadingPosts } = usePosts(FEED);
   const rows = useMemo<Row[]>(
     () => [
-      ...inRows([...others.filter((s) => !s.isViewed), ...others.filter((s) => s.isViewed)]).map((row) => ({ key: row[0].id, stories: row })),
+      ...inRows(byAuthor(others)).map((row) => ({ key: row[0].key, tellers: row })),
       ...inRows(posts, 'last').map((row) => ({ key: `post:${row[0].id}`, posts: row })),
     ],
     [others, posts],
@@ -109,7 +109,7 @@ export default function StoriesScreen() {
             <View style={styles.row}>
               {'posts' in item
                 ? item.posts.map((post) => <PostTile key={post.id} post={post} {...boxOf(item.posts.length)} />)
-                : item.stories.map((story) => <StoryTile key={story.id} story={story} {...boxOf(item.stories.length)} />)}
+                : item.tellers.map((teller) => <StoryTile key={teller.key} teller={teller} {...boxOf(item.tellers.length)} />)}
             </View>
           )}
           ListFooterComponent={more && loadingPosts ? <ActivityIndicator color={colors.textMuted} style={styles.more} /> : null}

@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- Stories: cada pessoa ocupa um só quadrado, por mais stories que publique, com um traço por cada um. Ao abrir, passam todos os dessa pessoa antes de seguir para a próxima
 - Figurinhas: *Adicionar às favoritas* guarda a figurinha nas Favoritas, onde aparece logo, em vez de marcar só a mensagem. A mesma figurinha, enviada por outra pessoa, já não se repete lá
 - Quem recebeu um selo depois de entrar na conta passa a vê-lo no seu próprio perfil e nas Definições
 - iPhone: a fotografia escolhida para o fundo de uma conversa ou de um tema deixa de se perder quando se instala uma versão nova da app
