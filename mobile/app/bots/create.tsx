@@ -11,7 +11,7 @@ import { StepHeader } from '@/components/ui/step-header';
 import { Text } from '@/components/ui/text';
 import { TextField } from '@/components/ui/text-field';
 import { Radii, Spacing, Typography } from '@/constants/theme';
-import { ApiError, getBaseUrl } from '@/data/api/client';
+import { ApiError, getShownBaseUrl } from '@/data/api/client';
 import {
   createBot,
   openBotDirect,
@@ -253,7 +253,7 @@ export default function CreateBotScreen() {
               />
               {mode === 'gateway' ? (
                 <Text selectable style={[styles.code, { color: colors.text, backgroundColor: colors.surfaceMuted }]}>
-                  {gatewayUrl(getBaseUrl())}
+                  {gatewayUrl(getShownBaseUrl())}
                 </Text>
               ) : null}
             </View>

@@ -27,6 +27,18 @@ export function getBaseUrl(): string {
   return process.env.EXPO_PUBLIC_API_URL ?? DEFAULT_BASE_URL;
 }
 
+/** Our server's address in the installed builds, and the name it goes by. */
+const NAMED: Record<string, string> = { 'https://77-216-195-14.sslip.io': 'https://api.zwosocial.com' };
+
+/**
+ * The server's address for people to read or paste elsewhere. The builds call
+ * it by its number: `eas.json` cannot change without a new store build (#705).
+ */
+export function getShownBaseUrl(): string {
+  const base = getBaseUrl().replace(/\/+$/, '');
+  return NAMED[base] ?? base;
+}
+
 export const ACCESS_KEY = 'auth.access';
 
 /** The current access token, for a player or image loader that makes its own requests. */
