@@ -50,6 +50,7 @@ const SAY = {
       short: 'Faltou força',
       goat: 'No cabrito',
       stolen: 'Roubaram a bola',
+      spring: 'Voou do poste!',
       late: 'Passou o tempo',
     },
     aim: { goal: 'Golo', bend: 'Em arco', corner: 'No canto', first: 'À primeira', post: 'No poste', tyre: 'No pneu' },
@@ -99,6 +100,7 @@ const SAY = {
       short: 'Too soft',
       goat: 'Hit the goat',
       stolen: 'They took it',
+      spring: 'Off the post!',
       late: 'Time is up',
     },
     aim: { goal: 'Goal', bend: 'Bent it', corner: 'Top corner', first: 'First try', post: 'Off the post', tyre: 'Through it' },
@@ -307,7 +309,10 @@ async function open() {
         sound.slap();
         zwo.haptic('light');
       } else if (e.kind === 'land') sound.fall();
-      else if (e.kind === 'goat') {
+      else if (e.kind === 'spring') {
+        sound.post();
+        zwo.haptic('firm');
+      } else if (e.kind === 'goat') {
         sound.bleat();
         zwo.haptic('firm');
       } else if (e.kind === 'tyre') {

@@ -117,6 +117,17 @@ export class Acting {
         rig.dive(p, e, d.side, d.t);
         a.quick = 26;
         a.roll = -d.side * up * e * (b.at.y < 0 ? 1.04 : 1);
+        if (d.post) {
+          // Lying on the air with both feet on the post, folded, and then all of it lets go.
+          const fold = smooth(-d.post.plant - d.post.hop, -d.post.plant, d.t) * (1 - smooth(-0.02, 0.13, d.t));
+          a.roll = -d.side * 1.42 * smooth(-d.post.plant - d.post.hop, -d.post.plant * 0.8, d.t);
+          p[J.llp] = lerp(p[J.llp], 1.5, fold);
+          p[J.rlp] = lerp(p[J.rlp], 1.5, fold);
+          p[J.llk] = lerp(p[J.llk], 1.75, fold);
+          p[J.rlk] = lerp(p[J.rlk], 1.75, fold);
+          p[J.llr] = p[J.rlr] = 0.1;
+          if (d.t > 0.05 && d.t < d.T) p[J.llp] = p[J.rlp] = p[J.llk] = p[J.rlk] = 0.06;
+        }
         a.mood = 'shout';
         if (b.state === 'hold') {
           p[J.lae] = p[J.rae] = 0.7;

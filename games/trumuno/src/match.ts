@@ -13,6 +13,13 @@ const WALL = { z: -4.45, h: 1.3 };
 export type Spot = [x: number, z: number];
 /** Those who go after the ball: how fast, for how long at each touch, and from how near they take it. As long for a slow pass as for a quick one: whoever draws with care does not lose by it. */
 const HUNT = { pace: 3.7, run: 0.95, takes: 0.9 };
+/**
+ * A ball that goes far out to one side and comes in at the other fools the eye of any keeper, every time. So the keeper goes
+ * along with it to the post, puts both feet on it and flies across the goal. A gentler bend, from `bend` metres down, is
+ * read as ever. The jump goes high, so a ball along the ground gets under it, and it has to have somewhere to go: one that
+ * comes in by the post it went out by, less than `across` from it, is not for this.
+ */
+const SPRING = { bend: 2.25, across: 1.5, run: 0.1, hop: 0.17, plant: 0.14, fly: 0.34, lift: 0.55, low: 1.05, z: 0.22 };
 /** From the middle of a keeper to the hands, stretched out. */
 const ARMS = 0.92;
 
@@ -41,7 +48,7 @@ export type Level = {
   aims: [Aim, Aim, Aim];
 };
 
-export type Dive = { from: Vector3; dir: Vector3; far: number; t: number; T: number; side: number; hands: Vector3 };
+export type Dive = { from: Vector3; dir: Vector3; far: number; t: number; T: number; side: number; hands: Vector3; /** From the feet on a post: from where on the ground, how long the hop up to it and the wait there. */ post?: { x: number; hop: number; plant: number; lift: number } };
 export type Body = {
   kind: 'me' | 'mate' | 'foe' | 'keeper';
   n: number;
@@ -73,10 +80,12 @@ export type Said =
   | { kind: 'save'; hold: boolean }
   | { kind: 'dive' }
   | { kind: 'land' }
+  /** Both feet on the post. */
+  | { kind: 'spring' }
   | { kind: 'goat' }
   | { kind: 'tyre' }
   | { kind: 'goal'; caps: boolean[] }
-  | { kind: 'miss'; why: 'saved' | 'blocked' | 'wide' | 'over' | 'post' | 'lost' | 'short' | 'goat' | 'stolen' };
+  | { kind: 'miss'; why: 'saved' | 'blocked' | 'wide' | 'over' | 'post' | 'lost' | 'short' | 'goat' | 'stolen' | 'spring' };
 
 /** A line to draw at a step, or how to make it from where the ball is by then. */
 export type Cue = { at: number; path: Path | ((from: Vector3) => Path) };
@@ -118,6 +127,8 @@ export class Match {
   private left = 0;
   private rnd = random(1);
   private read = { at: 9, done: false };
+  /** The jump off the post that is coming: to which side the ball pretends to go, and where and when it is met. */
+  spring: { side: number; x: number; y: number; when: number } | null = null;
 
   constructor(
     public level: Level,
@@ -134,7 +145,7 @@ export class Match {
     this.drawn.length = 0;
     this.passes = 0;
     this.scored = this.hitPost = false;
-    this.path = this.shot = null;
+    this.path = this.shot = this.spring = null;
     this.rnd = random(level.id * 977 + this.seed);
     const b = (kind: Body['kind'], n: number, [x, z]: Spot, to?: Spot): Body => ({
       kind,
@@ -330,6 +341,7 @@ export class Match {
         }
       }
     }
+    this.spring = this.keeper ? turns(p) : null;
     this.read = { at: this.keeper ? lerp(0.3, 0.13, this.level.keeper!) : 9, done: false };
   }
 
@@ -681,6 +693,10 @@ export class Match {
       this.dive(k, dt);
       return;
     }
+    if (this.spring && this.phase === 'fly' && b.mode === 'path') {
+      this.vault(k, dt);
+      return;
+    }
     if (this.phase === 'aim' || this.phase === 'strike') {
       const x = clamp(b.p.x * 0.13, -0.8, 0.8);
       k.at.x = lerp(k.at.x, x, 1 - Math.exp(-dt * 3));
@@ -727,19 +743,68 @@ export class Match {
     this.set(k, 'dive');
     this.tell({ kind: 'dive' });
   }
+  /** Whether the keeper is on the way to the post, on it, or off it and across: for whoever watches. */
+  get springs() {
+    return !!this.spring && (this.phase === 'after' || (this.phase === 'fly' && this.t > this.spring.when - 0.78));
+  }
+
+  /** Along with the ball to the post, and up on it. */
+  private vault(k: Body, dt: number) {
+    const s = this.spring!,
+      all = SPRING.hop + SPRING.plant + SPRING.fly,
+      // With less time than it takes, all of it is quicker.
+      f = Math.min(1, (s.when - SPRING.run) / (all + 0.24)),
+      up = s.when - all * f,
+      x = s.side * (GOAL.w / 2 - 0.75);
+    if (this.t < up) {
+      if (this.t < SPRING.run) return;
+      const left = Math.max(dt, up - this.t);
+      k.at.x += ((x - k.at.x) * dt) / left;
+      k.at.z += ((SPRING.z - k.at.z) * dt) / left;
+      this.face(k, this.ball.p, 1 - Math.exp(-dt * 6));
+      this.set(k, 'ready');
+      return;
+    }
+    const from = new Vector3(s.side * (GOAL.w / 2 - 0.5 * k.size), 0.72 * k.size + SPRING.lift, SPRING.z),
+      to = new Vector3(clamp(s.x, -GOAL.w / 2 + 0.1, GOAL.w / 2 - 0.1), Math.max(s.y, SPRING.low), SPRING.z),
+      dir = to.sub(from),
+      far = dir.length();
+    dir.normalize();
+    k.dive = {
+      from,
+      dir,
+      far: Math.max(0, far - ARMS * k.size),
+      t: -(SPRING.hop + SPRING.plant) * f,
+      T: SPRING.fly * f,
+      side: -s.side,
+      hands: from.clone(),
+      post: { x: k.at.x, hop: SPRING.hop * f, plant: SPRING.plant * f, lift: SPRING.lift },
+    };
+    this.set(k, 'dive');
+    this.tell({ kind: 'dive' });
+  }
+
   private dive(k: Body, dt: number) {
     const d = k.dive!,
-      was = d.t;
+      was = d.t,
+      lift = d.post?.lift ?? 0;
     d.t += dt;
+    if (d.post && d.t < 0) {
+      const u = clamp((d.t + d.post.plant + d.post.hop) / d.post.hop);
+      k.at.set(lerp(d.post.x, d.from.x, u), lift * (u + 0.35 * 4 * u * (1 - u)), d.from.z);
+      d.hands.copy(d.from).addScaledVector(d.dir, ARMS * k.size * 0.45);
+      if (was < -d.post.plant && d.t >= -d.post.plant) this.tell({ kind: 'spring' });
+      return;
+    }
     const u = clamp(d.t / d.T),
       e = smooth(0, 0.85, u),
       out = ARMS * k.size * (0.45 + 0.55 * e),
       go = d.far * (1 - (1 - u) ** 1.7);
     d.hands.copy(d.from).addScaledVector(d.dir, out + go);
-    k.at.set(d.from.x + d.dir.x * go, Math.max(0, d.dir.y * go), d.from.z);
+    k.at.set(d.from.x + d.dir.x * go, Math.max(0, lift + d.dir.y * go), d.from.z);
     if (d.t > d.T) {
       const f = d.t - d.T,
-        y = Math.max(d.dir.y * d.far, 0) + 0.02;
+        y = Math.max(lift + d.dir.y * d.far, 0) + 0.02;
       k.at.y = y - 4.9 * f * f;
       const floor = -0.52 * k.size * Math.abs(d.dir.x) ** 2;
       if (k.at.y < floor) {
@@ -772,8 +837,18 @@ export class Match {
       b.v.set(side * (2.4 + this.rnd() * 2.6), Math.max(1.2, b.p.y * 1.4 + 1.2 * this.rnd()), Math.abs(b.v.z) * (0.16 + 0.1 * this.rnd()));
     }
     this.tell({ kind: 'save', hold });
-    this.lose('saved');
+    this.lose(d?.post ? 'spring' : 'saved');
   }
+}
+/** Where and when the keeper meets a shot that goes in at the other side. Null for any other. */
+function turns(p: Path) {
+  if (p.kind !== 'shot' || Math.abs(p.bend) < SPRING.bend || Math.abs(p.b.x) > GOAL.w / 2 || p.b.y > GOAL.h) return null;
+  // The side that it pretends to go to.
+  const side = Math.sign(at(p, 0.55, V).x - lerp(p.a.x, p.b.x, 0.55)) || 1;
+  let s = 1;
+  while (s > 0.5 && at(p, s, W).z < SPRING.z) s -= 0.004;
+  const { x, y } = at(p, s, W);
+  return Math.abs(side * GOAL.w * 0.5 - x) < SPRING.across ? null : { side, x, y, when: s * p.T };
 }
 const turnTo = (a: number, b: number) => {
   const d = b - a;

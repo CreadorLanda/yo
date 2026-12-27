@@ -119,6 +119,24 @@ test('a slow pass gets to whoever is free as well as a quick one, among those wh
   }
 });
 
+test('a wide bend into the other side is met off the post, and there are three ways past it', () => {
+  // The keeper of the second play, the worst there is, with nobody in the way.
+  const l: Level = { ...LEVELS[1], id: 2 };
+  const all = (x: number, y: number, bend: number) => [19, 23, 28].map((speed) => shoot(l, [x, y, bend, speed]).end);
+  for (const s of [1, -1]) {
+    // `arc` goes out to the right with more than nothing: a ball for the left.
+    expect(all(-2 * s, 1.1, 2.7 * s)).toEqual(['spring', 'spring', 'spring']);
+    // Along the ground, under the jump.
+    expect(all(-2 * s, 0.3, 2.7 * s)).toEqual(['goal', 'goal', 'goal']);
+    // In by the same post that it went out by.
+    expect(all(2 * s, 1.1, 2.7 * s)).not.toContain('spring');
+    // With less of a bend.
+    expect(all(-2.1 * s, 1.1, 1.6 * s)).not.toContain('spring');
+  }
+  const { m } = shoot(l, [-2, 1.1, 2.7, 19]);
+  expect(m.keeper!.dive!.post).toBeDefined();
+});
+
 test('every play has a goal in it, and none of the later ones gives it away', () => {
   for (const l of LEVELS) {
     const shots = [...SHOTS, ...extra(l)];
