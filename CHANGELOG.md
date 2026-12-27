@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- iPhone: o botão de fechar do ecrã do boneco volta a funcionar depois de se mudar alguma coisa. A pergunta que faz antes de sair aparecia por baixo do ecrã, sem se ver, e prendia todas as perguntas seguintes da app. O mesmo está corrigido na câmara, nas chamadas, na pesquisa, nas denúncias e ao criar um grupo, um canal ou um tema
 - Conversas importadas do WhatsApp: já é possível responder às mensagens e guardar as figurinhas. A citação segue cifrada com a resposta, para que a outra pessoa também a veja, e indica que veio do WhatsApp
 - Conversas importadas do WhatsApp: ao andar para trás, as mensagens deixam de se repetir ou de desaparecer enquanto as fotografias ainda estão a ser enviadas
 - Eventos: o link do calendário mostra o endereço `api.zwosocial.com`. Os links criados antes continuam a funcionar
