@@ -4699,7 +4699,6 @@ export default {
     create_title: 'Create story',
     for_you: 'For you',
     your_frame: 'Your story',
-    posts_title: 'Posts and reels',
     none_title: 'No stories yet',
     none_body: 'When somebody you know posts one, it appears here. Yours can be the first.',
     create_hint: 'Drop a photo, video, or text',

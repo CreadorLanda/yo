@@ -4699,7 +4699,6 @@ export default {
     create_title: 'Criar story',
     for_you: 'Para si',
     your_frame: 'O seu story',
-    posts_title: 'Posts e reels',
     none_title: 'Ainda sem stories',
     none_body: 'Quando alguém que conhece publicar, aparece aqui. Pode ser a primeira pessoa.',
     create_hint: 'Foto, vídeo ou texto',
