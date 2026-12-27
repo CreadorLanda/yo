@@ -28,12 +28,13 @@ export const ImportedBubble = memo(function ImportedBubble({
   msg,
   group,
   onOpen,
-  onCopy,
+  onHold,
 }: {
   msg: ThreadMessage;
   group: boolean;
   onOpen: (msg: Message) => void;
-  onCopy: (msg: Message) => void;
+  /** Held: its words are copied, or its sticker offered to be kept. */
+  onHold: (msg: Message) => void;
 }) {
   const { colors, chat, layout, metrics, isDark } = useTheme();
   const { width } = useWindowDimensions();
@@ -61,7 +62,7 @@ export const ImportedBubble = memo(function ImportedBubble({
   return (
     <View style={[styles.row, { justifyContent: end ? 'flex-end' : 'flex-start', marginBottom: msg.isLastInGroup ? metrics.rowGap : metrics.groupedGap }]}>
       <Pressable
-        onLongPress={() => onCopy(msg)}
+        onLongPress={() => onHold(msg)}
         delayLongPress={260}
         style={[
           { maxWidth: `${metrics.maxWidthPct}%` },
@@ -97,7 +98,7 @@ export const ImportedBubble = memo(function ImportedBubble({
             <Text style={[styles.quiet, { color: ink.soft }]}>{msg.importNote}</Text>
           </View>
         ) : null}
-        {picture ? <Picture msg={msg} room={room} onOpen={onOpen} onLongPress={() => onCopy(msg)} /> : null}
+        {picture ? <Picture msg={msg} room={room} onOpen={onOpen} onLongPress={() => onHold(msg)} /> : null}
         {msg.media?.type === 'audio' ? (
           <VoiceMessage
             uri={msg.media.uri}
@@ -108,7 +109,7 @@ export const ImportedBubble = memo(function ImportedBubble({
             meta={words ? null : meta}
           />
         ) : null}
-        {msg.attachment ? <AttachmentBubble attachment={msg.attachment} mine={mine} messageId={msg.id} row={msg.id} /> : null}
+        {msg.attachment ? <AttachmentBubble attachment={msg.attachment} mine={mine} messageId={msg.id} row={msg.id} onLongPress={() => onHold(msg)} /> : null}
         {words ? (
           <Text style={[{ color: ink.text, fontSize: metrics.fontSize, lineHeight: metrics.lineHeight }, picture && styles.inPicture]}>
             {msg.text}

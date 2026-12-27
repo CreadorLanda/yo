@@ -76,6 +76,9 @@ import { Still } from '@/components/ui/cached-image';
 import { ForwardPicker } from '@/components/chat/forward-picker';
 import { forwardAll } from '@/data/forward';
 import { copyText, forwardBody } from '@/data/forward-body';
+import { keepImportedSticker, keptStickerURL } from '@/data/imported-sticker';
+import { quotedOf, withQuoted } from '@/data/quoted';
+import { nameQuotes } from '@/data/quoted-reply';
 import { FORWARD_MAX_TARGETS } from '@/data/forward-targets';
 import type { GifHit } from '@/data/gif/klipy';
 import { gifMedia, isGifLink, type GifLink } from '@/data/gif/link';
@@ -508,15 +511,15 @@ function queuedBubble(p: PendingSend): Partial<Message> & { text: string } {
   if (p.job || p.messageType === 'text') return waitingBubble(p);
   // A sticker, place, contact, poll or event: drawn from its body, as the
   // message itself will be.
-  const { text, attachment } = mapApiMessage({
+  const { text, attachment, quoted, replyTo } = mapApiMessage({
     id: 0,
     chat_id: p.chatId,
     sender_id: p.senderId ?? '',
     content: p.text,
     message_type: p.messageType,
     created_at: p.createdAt,
-  });
-  return { text, attachment };
+  }, p.senderId);
+  return { text, attachment, quoted, replyTo };
 }
 
 export default function ChatScreen() {
@@ -989,15 +992,16 @@ useEffect(() => {
           const replyToMsg = p.replyToId
             ? cachedMapped.find((m) => serverMessageId(m.id) === Number(p.replyToId))
             : undefined;
+          const bubble = queuedBubble(p);
           return {
-            ...queuedBubble(p),
+            ...bubble,
             id: p.id,
             fromMe: true,
             timestamp: formatMsgTime(p.createdAt),
             status: p.status === 'failed' ? 'failed' : 'sending',
             replyTo: replyToMsg
               ? quoteOf(replyToMsg)
-              : undefined,
+              : bubble.replyTo,
           };
         });
         setMessages((prev) => {
@@ -2044,9 +2048,12 @@ useEffect(() => {
   // Apply the group's history settings: hide pre-join messages when history is
   // off, and cap how many of them a new member can see.
   const visible = useMemo<Message[]>(() => {
+    // Someone quoted from WhatsApp is named as they are called here.
+    const nameOf = (userId: string) =>
+      userId === apiChatInfo?.peer_user_id ? chat?.name : group?.members.find((m) => m.id === userId)?.name;
     // Game moves (votes, statements…) are state, not conversation: only the
     // invite shows up in the thread.
-    const shown = messages.filter((m) => !isHiddenGameEvent(m.attachment));
+    const shown = nameQuotes(messages.filter((m) => !isHiddenGameEvent(m.attachment)), nameOf);
     if (!isGroup || !group) return mergeByTime(shown, imported);
     const historical = shown.filter((m) => m.historical);
     const rest = shown.filter((m) => !m.historical);
@@ -2054,7 +2061,7 @@ useEffect(() => {
     const shownHistory =
       group.historyLimit === Infinity ? historical : historical.slice(-group.historyLimit);
     return mergeByTime([...shownHistory, ...rest], imported);
-  }, [messages, isGroup, group, imported]);
+  }, [messages, isGroup, group, imported, apiChatInfo?.peer_user_id, chat?.name]);
 
   const trimmedQuery = query.trim();
   const searching = searchMode && trimmedQuery.length > 0;
@@ -2154,7 +2161,9 @@ useEffect(() => {
     const rows = searchMode ? grouped : newestFirst;
     const index = rows.findIndex((item) => item.id === targetId);
     if (index === -1) {
-      showToast(t('chat.reply_original_gone'));
+      // An imported one comes from the phone as the thread is scrolled back.
+      const further = importIds.some((i) => targetId.startsWith(`wa:${i}:`));
+      showToast(t(further ? 'chat.reply_original_further' : 'chat.reply_original_gone'));
       return;
     }
     listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
@@ -2317,8 +2326,10 @@ useEffect(() => {
             id: tempId,
             chatId: id,
             senderId: meId,
+            replyToId: replyTarget ? serverMessageId(replyTarget.id) ?? undefined : undefined,
             job: {
               kind: 'audio',
+              quoted: quotedFrom(replyTarget),
               uri,
               mimeType: 'audio/mp4',
               name: `voice-${Date.now()}.m4a`,
@@ -2405,14 +2416,6 @@ useEffect(() => {
 
   const openMenu = (target: MenuTarget) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-    // Nobody else has this one: there is nothing to answer, react to or delete.
-    if (target.msg.imported) {
-      const words = target.msg.text.trim();
-      if (!words) return;
-      Clipboard.setStringAsync(words).catch(() => {});
-      showToast(t('wa_import.copied'), 'success');
-      return;
-    }
     setMenuTarget(target);
   };
 
@@ -2484,6 +2487,9 @@ useEffect(() => {
     });
   };
 
+  /** What a reply carries of an imported message, which no one else has (#771). */
+  const quotedFrom = (m: Message | null | undefined) => quotedOf(m, meId, apiChatInfo?.peer_user_id);
+
   const replyFromMenu = () => {
     if (menuTarget) setReplyTargets([menuTarget.msg]);
   };
@@ -2536,8 +2542,8 @@ useEffect(() => {
    * ones I received.
    */
   const savedStickerFor = (msg: Message) => {
-    const uri = msg.attachment?.kind === 'sticker' ? msg.attachment.uri : null;
-    if (!uri) return null;
+    if (msg.attachment?.kind !== 'sticker') return null;
+    const uri = keptStickerURL(msg.attachment.uri);
     for (const pack of stickerPacks) {
       const hit = pack.stickers?.find((s) => mediaFileURL(s.url) === uri);
       if (hit) return hit;
@@ -2556,6 +2562,9 @@ useEffect(() => {
       if (existing) {
         await removeSticker(existing.id);
         showToast(t('stickers.removed'));
+      } else if (msg.imported) {
+        await keepImportedSticker(msg.attachment);
+        return;
       } else {
         // The message carries a media URL; recover the id from it.
         const mediaId = msg.attachment.uri.match(/media\/([0-9a-f-]{36})\/file/i)?.[1];
@@ -2879,18 +2888,21 @@ useEffect(() => {
         const target = messages.find((m) => m.id === editId);
         const isMedia = !!target?.media;
         const body = isMedia
-          ? encodeMediaContent(
-              stripApiBase(target!.media!.uri),
-              text,
-              target!.media!.key ?? null,
-              {
-                w: target!.media!.width,
-                h: target!.media!.height,
-                ms: target!.media!.durationSec ? target!.media!.durationSec * 1000 : undefined,
-                gif: target!.media!.gif,
-              },
+          ? withQuoted(
+              encodeMediaContent(
+                stripApiBase(target!.media!.uri),
+                text,
+                target!.media!.key ?? null,
+                {
+                  w: target!.media!.width,
+                  h: target!.media!.height,
+                  ms: target!.media!.durationSec ? target!.media!.durationSec * 1000 : undefined,
+                  gif: target!.media!.gif,
+                },
+              ),
+              target!.quoted,
             )
-          : encodeTextBody(text, keptPreview, target?.storyReply, target?.moreReplyIds);
+          : encodeTextBody(text, keptPreview, target?.storyReply, target?.moreReplyIds, undefined, undefined, undefined, target?.quoted);
 
         // Sealed like a new message: the server takes only an E2EE envelope,
         // and plaintext came back as a 400 that left the edit on this screen
@@ -2934,6 +2946,7 @@ useEffect(() => {
     const tempId = `tmp_${Date.now()}`;
     const [reply, ...moreReplies] = replyTargets.map(quoteOf);
     const moreReplyIds = moreReplies.flatMap((r) => serverMessageId(r.id) ?? []);
+    const quoted = quotedFrom(replyTargets[0]);
     // Queued (not 'sent') for anything that goes through the outbox: the
     // bubble is on screen but the network has not confirmed it yet, and
     // WhatsApp's clock icon — not a checkmark — is what that means.
@@ -2944,6 +2957,7 @@ useEffect(() => {
       ...(linkWait ? { linkWait } : {}),
       ...(gif ? { media: gifMedia(gif) } : {}),
       ...(mod ? { mod } : {}),
+      ...(quoted ? { quoted } : {}),
       mentions: mentionsIn(text),
       replyTo: reply,
       ...(moreReplies.length ? { moreReplies, moreReplyIds } : {}),
@@ -2963,7 +2977,7 @@ useEffect(() => {
         chatId: id,
         senderId: meId ?? '',
         // The card is sealed with the words, inside the same envelope.
-        text: encodeTextBody(text, linkPreview, null, moreReplyIds, gif, linkWait, mod),
+        text: encodeTextBody(text, linkPreview, null, moreReplyIds, gif, linkWait, mod, quoted),
         replyToId: replyTo,
       });
     }
@@ -3080,6 +3094,7 @@ useEffect(() => {
         viewLimit,
         gif: asset.gif ? true : undefined,
         wear: asset.wear,
+        quoted: quotedFrom(replyTarget),
       },
     });
   };
@@ -3254,7 +3269,7 @@ useEffect(() => {
         chatId,
         senderId: meId ?? '',
         messageType: wireType,
-        body: JSON.stringify(attachment),
+        body: withQuoted(JSON.stringify(attachment), quotedFrom(reply)),
         replyToId: reply ? serverMessageId(reply.id) ?? undefined : undefined,
       });
       return;
@@ -3263,7 +3278,7 @@ useEffect(() => {
       try {
         const dto = await apiSendMessage(
           chatId,
-          await encryptBody(JSON.stringify(attachment)),
+          await encryptBody(withQuoted(JSON.stringify(attachment), quotedFrom(reply))),
           wireType,
           reply ? serverMessageId(reply.id) ?? undefined : undefined,
           undefined,
@@ -3362,7 +3377,7 @@ useEffect(() => {
         const ref: CustomWinkRef = { ...placeholder, url: object.url, key: key.key, nonce: key.nonce };
         const dto = await apiSendMessage(
           chatId,
-          await encryptBody(customWinkBody(ref)),
+          await encryptBody(withQuoted(customWinkBody(ref), quotedFrom(reply))),
           'wink',
           reply ? serverMessageId(reply.id) ?? undefined : undefined,
           undefined,
@@ -3499,6 +3514,7 @@ useEffect(() => {
       name: asset.name,
       caption: '',
       doc: { ext, sizeLabel },
+      quoted: quotedFrom(reply),
     };
     appendMessage({
       id: tempId,
@@ -5799,7 +5815,7 @@ function BubbleBody({
           reply={quote}
           mine={own}
           group={isGroup}
-          onPress={onQuotePress ? () => onQuotePress(quote.id) : undefined}
+          onPress={onQuotePress && quote.id !== 'quoted' ? () => onQuotePress(quote.id) : undefined}
         />
       ))}
     </View>
@@ -6048,13 +6064,13 @@ function BubbleView({
       avatar={isGroup}
       reactions={reactions}
       onReact={onReact}
-      onReply={selectionMode || msg.imported ? undefined : onReply}
+      onReply={selectionMode || (msg.imported && msg.deletedAt) ? undefined : onReply}
       onOpenMenu={onOpenMenu}
       onSenderPress={onSenderPress}
       flash={flash}
       // A sticker has no text to select, so a plain tap opens its
       // actions (save / remove) rather than doing nothing.
-      tapOpensMenu={kind.sticker && !msg.imported}
+      tapOpensMenu={kind.sticker}
       selection={selectionMode ? { selected, onToggle: msg.imported ? undefined : onToggleSelect } : undefined}
       onBubble={onRight ? onBubble : undefined}
     >
@@ -6140,15 +6156,17 @@ function ReactionMenu({
   const hasText = msg.text.trim().length > 0;
   const { kind, style: box } = useBubbleBox(msg, '', reactions.length > 0);
   const saved = /^\d+$/.test(msg.id);
+  // Nobody else has an imported one: it is answered, copied or its sticker kept.
+  const here = !msg.imported;
   // Visibility rules — match WhatsApp's conventions.
   const items: MenuItem[] = [
     { label: t('chat.reply'), icon: 'arrow-undo-outline', onPress: onReply },
-    { show: !!forwardBody(msg), label: t('chat.forward'), icon: 'arrow-redo-outline', onPress: onForward, after: true },
+    { show: here && !!forwardBody(msg), label: t('chat.forward'), icon: 'arrow-redo-outline', onPress: onForward, after: true },
     { show: !!copyText(msg).trim(), label: t('chat.copy'), icon: 'copy-outline', onPress: onCopy },
     // Forwarded messages cannot be edited — even if they're mine, the canonical
     // content lives on the original sender's side.
-    { show: mine && hasText && !msg.forwarded && !msg.mod, label: t('chat.edit'), icon: 'create-outline', onPress: onEdit, after: true },
-    { label: t('chat.select'), icon: 'checkmark-circle-outline', onPress: onSelect },
+    { show: here && mine && hasText && !msg.forwarded && !msg.mod, label: t('chat.edit'), icon: 'create-outline', onPress: onEdit, after: true },
+    { show: here, label: t('chat.select'), icon: 'checkmark-circle-outline', onPress: onSelect },
     {
       show: !msg.deletedAt && saved,
       label: starred ? t('chat.unstar_message') : t('chat.star_message'),
@@ -6164,7 +6182,7 @@ function ReactionMenu({
     },
     {
       // One from the search has no file of ours to keep.
-      show: canKeepGif && !!msg.media?.gif && !mine && !msg.viewOnce && !msg.deletedAt && !isGifLink(msg.media.uri),
+      show: here && canKeepGif && !!msg.media?.gif && !mine && !msg.viewOnce && !msg.deletedAt && !isGifLink(msg.media.uri),
       label: t('gifs.keep'),
       icon: 'heart-outline',
       onPress: onKeepGif,
@@ -6187,17 +6205,17 @@ function ReactionMenu({
       destructive: true,
     },
     // Words are all that a mod is given of a message.
-    ...(hasText && !msg.deletedAt && !msg.viewOnce && !msg.sealed ? modActions.slice(0, MOD_ACTIONS_MOST) : []).map((a) => ({
+    ...(here && hasText && !msg.deletedAt && !msg.viewOnce && !msg.sealed ? modActions.slice(0, MOD_ACTIONS_MOST) : []).map((a) => ({
       label: a.label[getLocale() === 'pt' ? 'pt' : 'en'],
       by: a.by,
       icon: glyph(a.icon) ?? ('extension-puzzle-outline' as const),
       onPress: () => onMod(a.mod, a.id),
       after: true,
     })),
-    { label: t('chat.delete'), icon: 'trash-outline', onPress: onDelete, after: true, destructive: true },
+    { show: here, label: t('chat.delete'), icon: 'trash-outline', onPress: onDelete, after: true, destructive: true },
   ];
   return (
-    <FocusMenu rect={rect} mine={mine} box={box} items={items} reactions={reactions} onReact={onReact} onClose={onClose}>
+    <FocusMenu rect={rect} mine={mine} box={box} items={items} reactions={reactions} onReact={here ? onReact : undefined} onClose={onClose}>
       {/* Lifted off the dimmed screen, where a dark bubble gets lost. Laid
           under the words, since a border of the bubble's own would take room
           and wrap them again. */}

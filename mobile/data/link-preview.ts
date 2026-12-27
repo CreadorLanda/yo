@@ -14,6 +14,7 @@ import { decodeBotBody, isInteractiveBody } from '@/data/bot-message';
 import { sanitizeGif, type GifLink } from '@/data/gif/link';
 import { normalizeUrl } from '@/data/link-policy';
 import { readModRef, type ModRef } from '@/data/mods/message';
+import { sanitizeQuoted, type Quoted } from '@/data/quoted';
 
 export type LinkPreview = {
   /** The page the card opens, already normalised. */
@@ -95,14 +96,17 @@ export function encodeTextBody(
   waits?: boolean,
   /** The mod that these words came from, and what it draws in their place. */
   mod?: ModRef | null,
+  /** The imported message that it answers (#771). */
+  quoted?: Quoted,
 ): string {
   const clean = preview ? sanitizePreview(preview) : null;
   const ref = story ? sanitizeStoryRef(story) : null;
   const others = sanitizeReplyIds(replies);
   const gif = link ? sanitizeGif(link) : null;
   const by = mod ? readModRef(mod) : null;
+  const answers = quoted ? sanitizeQuoted(quoted) : null;
   const wait = !!waits && !clean && !gif && !!firstLink(text);
-  if (!clean && !ref && !gif && !by && !wait && others.length === 0) return text;
+  if (!clean && !ref && !gif && !by && !wait && !answers && others.length === 0) return text;
   return JSON.stringify({
     [BODY_TAG]: {
       // An app from before there were GIFs shows the link.
@@ -113,6 +117,7 @@ export function encodeTextBody(
       ...(gif ? { gif } : {}),
       ...(by ? { mod: by } : {}),
       ...(wait ? { wait: 1 } : {}),
+      ...(answers ? { quoted: answers } : {}),
     },
   });
 }
@@ -127,11 +132,12 @@ export function decodeTextBody(body: string): {
   /** The card was not ready when this went. */
   waits?: true;
   mod?: ModRef;
+  quoted?: Quoted;
 } {
   if (!body.startsWith(`{"${BODY_TAG}"`)) return { text: body };
   try {
     const o = (JSON.parse(body) as Record<string, unknown>)[BODY_TAG] as
-      | { text?: unknown; preview?: unknown; story?: unknown; replies?: unknown; gif?: unknown; wait?: unknown; mod?: unknown }
+      | { text?: unknown; preview?: unknown; story?: unknown; replies?: unknown; gif?: unknown; wait?: unknown; mod?: unknown; quoted?: unknown }
       | undefined;
     if (!o || typeof o.text !== 'string') return { text: body };
     const preview = sanitizePreview(o.preview);
@@ -140,6 +146,7 @@ export function decodeTextBody(body: string): {
     const link = sanitizeGif(o.gif);
     const gif = link?.url === o.text ? link : null;
     const mod = readModRef(o.mod);
+    const quoted = sanitizeQuoted(o.quoted);
     return {
       text: gif ? '' : o.text,
       ...(preview ? { preview } : {}),
@@ -147,6 +154,7 @@ export function decodeTextBody(body: string): {
       ...(replies.length ? { replies } : {}),
       ...(gif ? { gif } : {}),
       ...(mod ? { mod } : {}),
+      ...(quoted ? { quoted } : {}),
       ...(o.wait === 1 && !preview && !gif && firstLink(o.text) ? { waits: true as const } : {}),
     };
   } catch {
@@ -163,9 +171,9 @@ export function decodeTextBody(body: string): {
  * edited.
  */
 export function withLateCard(held: string, late: string): string {
-  const { text, story, replies, waits, mod } = decodeTextBody(held);
+  const { text, story, replies, waits, mod, quoted } = decodeTextBody(held);
   const came = waits ? lateCard(text, late) : null;
-  return came ? encodeTextBody(text, came.card, story, replies, undefined, undefined, mod) : held;
+  return came ? encodeTextBody(text, came.card, story, replies, undefined, undefined, mod, quoted) : held;
 }
 
 /** What came for a message of these words: its card, or the news that there is none. Null when it is for other words. */

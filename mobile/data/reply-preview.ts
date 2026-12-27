@@ -70,10 +70,11 @@ export function quoteOf(m: Message): ReplyRef {
   const photo = m.media?.type === 'image' && !m.viewOnce && !m.deletedAt && !isGifLink(m.media.uri) ? m.media : null;
   return {
     id: m.id,
-    text: replySnippet(m),
+    text: replySnippet(m) || (m.importNote ?? ''),
     fromMe: m.fromMe,
     senderName: m.senderName,
     ...(m.senderId ? { senderId: m.senderId } : {}),
+    ...(m.imported ? { via: m.imported } : {}),
     ...(icon ? { icon } : {}),
     ...(photo ? { photo: { uri: photo.uri, key: photo.key, mime: photo.mime } } : {}),
   };

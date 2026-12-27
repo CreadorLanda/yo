@@ -49,7 +49,7 @@ export function useLateCards(chatId: string | undefined, messages: Message[], se
         // On its way: the outbox adds the card once it lands. Here it only shows.
         void fetchLinkPreview(firstLink(m.text)!).then((card) => card && ready());
       } else if (!m.edited && Date.now() - Date.parse(m.sentAt ?? '') < CARD_TAKEN_MS) {
-        void addLinkCard(chatId, id, encodeTextBody(m.text, null, m.storyReply, m.moreReplyIds, undefined, true), encryptForChat);
+        void addLinkCard(chatId, id, encodeTextBody(m.text, null, m.storyReply, m.moreReplyIds, undefined, true, m.mod, m.quoted), encryptForChat);
       }
     }
   }, [chatId, messages, setMessages]);

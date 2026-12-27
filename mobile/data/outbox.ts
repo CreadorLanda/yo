@@ -2,6 +2,7 @@ import { AppState, Platform } from 'react-native';
 
 import { deleteMessage, sendMessage as apiSendMessage, type MessageDTO } from '@/data/api/messages';
 import { encodeMediaContent, uploadEncryptedMedia } from '@/data/api/media';
+import { withQuoted } from '@/data/quoted';
 import { bodyCaption, type MediaJob } from '@/data/outbox-media';
 import { forgetOutboxFile, keepForOutbox } from '@/data/outbox-files';
 import { getGroup } from '@/data/api/groups';
@@ -275,12 +276,15 @@ async function attemptSend(next: PendingSend): Promise<OutboxEvent> {
           else await saveUploadedMedia(next.id, uploaded);
         }
         // The key travels inside the body, which is then encrypted for the chat.
-        storedBody = encodeMediaContent(uploaded.url, bodyCaption(job), uploaded.key, {
-          w: job.width,
-          h: job.height,
-          ms: job.durationMs,
-          gif: job.gif,
-        });
+        storedBody = withQuoted(
+          encodeMediaContent(uploaded.url, bodyCaption(job), uploaded.key, {
+            w: job.width,
+            h: job.height,
+            ms: job.durationMs,
+            gif: job.gif,
+          }),
+          job.quoted,
+        );
         const payload = await encryptForChat(next.chatId, storedBody);
         dto = await apiSendMessage(next.chatId, payload, job.kind, replyTo, job.viewLimit, {
           mediaIds: [uploaded.id],

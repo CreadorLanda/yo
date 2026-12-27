@@ -39,8 +39,8 @@ export function ReplyQuote({
     <Pressable
       onPress={onPress}
       disabled={!onPress}
-      accessibilityRole="button"
-      accessibilityHint={t('chat.reply_jump_hint')}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityHint={onPress ? t('chat.reply_jump_hint') : undefined}
       style={({ pressed }) => [
         styles.quote,
         minimal ? styles.minimal : { backgroundColor: ink.fill, borderRadius: Math.max(6, layout.bubbleRadius - 9) },
@@ -52,7 +52,7 @@ export function ReplyQuote({
         <View style={styles.line}>
           {minimal ? <Ionicons name="arrow-undo" size={11} color={name} /> : null}
           <Text style={[styles.name, { color: name }]} numberOfLines={1}>
-            {reply.fromMe ? t('chat.you') : reply.senderName ?? ''}
+            {[reply.fromMe ? t('chat.you') : reply.senderName, reply.via && 'WhatsApp'].filter(Boolean).join(' · ')}
           </Text>
         </View>
         <View style={styles.line}>

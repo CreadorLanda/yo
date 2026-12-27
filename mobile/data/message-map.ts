@@ -18,6 +18,8 @@ import { isMachineText } from '@/data/message-preview';
 import { parseAsk } from '@/data/whatsapp/ask';
 import { isUnopenedBody, PENDING_TEXT } from '@/data/message-sync';
 import { parseFunPayload } from '@/data/msn-fun';
+import { readQuoted } from '@/data/quoted';
+import { replyOfQuoted } from '@/data/quoted-reply';
 import { t } from '@/i18n';
 
 /**
@@ -87,6 +89,11 @@ export function mapApiMessage(m: MessageDTO, meId?: string | null): Message {
     sourceMessageId: m.source_message_id,
   };
   if (deleted) return base;
+  const quoted = readQuoted(m.content);
+  if (quoted) {
+    base.quoted = quoted;
+    base.replyTo = replyOfQuoted(quoted, base.fromMe, meId);
+  }
 
   // System notices carry a machine-readable body, so the client can render
   // them in the reader's language and name the actor from their own list
@@ -245,7 +252,7 @@ export function mapApiMessage(m: MessageDTO, meId?: string | null): Message {
   // Rich attachments round-trip as JSON in the body.
   if (mt === 'location' || mt === 'contact' || mt === 'poll' || mt === 'event' || mt === 'game') {
     try {
-      const sent = JSON.parse(m.content) as MessageAttachment;
+      const { quoted: _, ...sent } = JSON.parse(m.content) as MessageAttachment & { quoted?: unknown };
       // Only what the message says it is: a sticker or a document inside a
       // poll would come in without its address having been looked at.
       const parsed = sent?.kind === mt ? sent : null;
