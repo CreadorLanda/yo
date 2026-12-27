@@ -50,9 +50,11 @@ Construir a presença, e depois congelá-la, é o
 
 ## 2. Bloqueio de App
 
-Um código para abrir o ZwoSocial de todo, por cima do bloqueio por conversa da §3.
+O que é preciso para abrir o ZwoSocial de todo, por cima do bloqueio por conversa da §3: a
+cara, o dedo ou o código do telemóvel (§6). Um toque nas definições liga-o, sem inventar nada.
+Um código da app só é pedido num telemóvel que não tem nenhum dos três.
 
-**Há um código, não dois.** O bloqueio da app verifica o mesmo segredo que o
+**Há um código, não dois.** Esse código é o mesmo segredo que o
 bloqueio de conversa guarda — `data/chat-lock.ts` — porque dois códigos para
 decorar é como se acaba a escolher `0000` para ambos.
 
@@ -60,9 +62,12 @@ decorar é como se acaba a escolher `0000` para ambos.
 |---|---|---|
 | Bloquear a app | ligado / desligado | desligado |
 | Bloquear ao fim de | imediatamente, 1, 5, 15 ou 60 minutos em segundo plano | 1 minuto |
-| Face ID / impressão digital | ligado / desligado, só onde o aparelho tem uma registada | desligado |
+| Face ID / impressão digital | ligado / desligado, só onde o aparelho tem uma registada | ligado com o bloqueio |
+| Código do dispositivo | ligado / desligado, só onde o aparelho tem um | ligado com o bloqueio |
 
-**Desligar** o bloqueio pede o código, tal como ligar. Sem isso, quem tiver o
+A última forma de entrar não se desliga sem haver um código da app.
+
+**Desligar** o bloqueio pergunta quem é, tal como ligar. Sem isso, quem tiver o
 telemóvel desbloqueado na mão contorna-o abrindo as definições e mexendo no
 interruptor.
 
@@ -77,8 +82,10 @@ que é a ameaça de que um bloqueio realmente trata.
   bloqueio que se contorna a mexer na hora não é um bloqueio.
 - Ao terminar sessão o bloqueio volta a armar-se. O código é do aparelho, não
   da conta.
-- **Não há recuperação.** O código é guardado como hash com sal e iterações;
+- **Não há recuperação** de um código da app. É guardado como hash com sal e iterações;
   esquecê-lo significa reinstalar.
+- Tapa também os menus, as fotografias e os avisos de mensagens, que estão em
+  janelas próprias. Uma chamada que toca continua a atender-se por cima dele.
 
 ### Capturas de ecrã e o alternador de apps
 
@@ -126,7 +133,8 @@ Quando ativado, mensagens são preservadas mesmo quando o remetente tenta exclui
 
 ## 6. Autenticação Biométrica
 
-Através do `expo-local-authentication`, por cima do código — nunca em vez dele.
+Através do `expo-local-authentication`. Abre o bloqueio da app por si só, e um código da
+app é só para quem quiser um ou tiver um telemóvel sem bloqueio.
 
 | Plataforma | O que o sistema oferece |
 |----------|---------|
@@ -141,10 +149,11 @@ nós com a câmara frontal veria uma imagem RGB plana, seria enganada por uma
 fotografia impressa, e obrigar-nos-ia a guardar dados biométricos que não temos
 nada que ter.
 
-O código do aparelho é deliberadamente **não** aceite como alternativa
-(`disableDeviceFallback`). O PIN do telemóvel não é o código desta app, e
-aceitá-lo significaria que desbloquear o telemóvel desbloqueia o ZwoSocial. A saída
-para uma digital falhada é o código da própria app.
+O código do aparelho é aceite como alternativa, porque sem um código da app um
+dedo molhado ou a cara tapada deixariam a pessoa de fora. Quem partilha o PIN
+do telemóvel com alguém cria um código da app e desliga *Código do
+dispositivo*; aí o `disableDeviceFallback` é posto, e desligar o bloqueio também
+não aceita o PIN.
 
 O interruptor só aparece onde o aparelho tem mesmo uma biometria registada;
 caso contrário a linha di-lo, em vez de mostrar um botão que não faz nada.

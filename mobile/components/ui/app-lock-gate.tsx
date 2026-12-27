@@ -1,19 +1,24 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Modal, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { FullWindowOverlay } from 'react-native-screens';
+
 import { PinPad } from '@/components/ui/pin-pad';
+import { PrimaryButton } from '@/components/ui/primary-button';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import {
+  deviceLock,
   unlockWithAppCode,
   unlockWithDeviceAuthentication,
   useAppLockPrefs,
   useAppLocked,
 } from '@/data/app-lock';
-import { canUseDeviceAuthentication } from '@/data/app-lock-policy';
-import { LOCK_CODE_MIN_LENGTH } from '@/data/chat-lock';
+import { canUseDeviceAuthentication, type DeviceLock } from '@/data/app-lock-policy';
+import { useIncomingCall } from '@/data/incoming-call';
+import { hasLockCode, LOCK_CODE_MIN_LENGTH } from '@/data/chat-lock';
 import { useCurrentUser } from '@/data/auth-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
@@ -29,7 +34,8 @@ import { t } from '@/i18n';
  *
  * Biometrics are offered the moment it appears, because on a phone with Face
  * ID the expected experience is that looking at it is enough. If that is
- * declined or fails, the code is right there; it is never a dead end.
+ * declined or fails, a button asks again, and the code is there for whoever
+ * made one; it is never a dead end.
  */
 export function AppLockGate() {
   const { colors } = useTheme();
@@ -44,6 +50,8 @@ export function AppLockGate() {
   const user = useCurrentUser();
 
   const [wrong, setWrong] = useState(false);
+  /** Null until it is known: a pad for a code that was never made would let nobody in. */
+  const [ways, setWays] = useState<{ code: boolean; phone: DeviceLock } | null>(null);
   // Offer the prompt once per lock, not on every re-render: `authenticateAsync`
   // queues, so a second call stacks a second system sheet behind the first.
   const askedRef = useRef(false);
@@ -51,7 +59,16 @@ export function AppLockGate() {
   const tryDeviceAuthentication = useCallback(async () => {
     if (!canUseDeviceAuthentication(prefs)) return;
     await unlockWithDeviceAuthentication(t('app_lock.biometric_prompt'));
-  }, [prefs.biometrics, prefs.devicePasscode]);
+  }, [prefs]);
+
+  useEffect(() => {
+    if (!locked) return;
+    let here = true;
+    void Promise.all([hasLockCode(), deviceLock()]).then(([code, phone]) => here && setWays({ code, phone }));
+    return () => {
+      here = false;
+    };
+  }, [locked]);
 
   useEffect(() => {
     if (!locked || !user) {
@@ -76,8 +93,10 @@ export function AppLockGate() {
 
   if (!locked || !user) return null;
 
+  const byPhone = canUseDeviceAuthentication(prefs);
+  const what = t(`app_lock.with_${!ways || ways.phone === 'none' ? 'passcode' : ways.phone}`);
   return (
-    <View style={StyleSheet.absoluteFill}>
+    <Over>
       <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
         <View style={styles.body}>
           <View style={[styles.badge, { backgroundColor: colors.surfaceMuted }]}>
@@ -86,25 +105,47 @@ export function AppLockGate() {
 
           <Text style={[styles.title, { color: colors.text }]}>{t('app_lock.title')}</Text>
           <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-            {t('app_lock.subtitle')}
+            {t(ways?.code ? 'app_lock.subtitle' : 'app_lock.subtitle_device')}
           </Text>
 
-          <PinPad
+          {byPhone && ways ? (
+            <View style={styles.wide}>
+              <PrimaryButton label={t('app_lock.unlock_with', { what })} onPress={() => void tryDeviceAuthentication()} />
+            </View>
+          ) : null}
+          {ways?.code ? <PinPad
             title={t('app_lock.title')}
             onSubmit={submit}
             minLength={LOCK_CODE_MIN_LENGTH}
             error={wrong ? t('app_lock.wrong') : null}
-            onBiometric={
-              canUseDeviceAuthentication(prefs) ? () => void tryDeviceAuthentication() : undefined
-            }
-          />
+          /> : null}
         </View>
       </SafeAreaView>
-    </View>
+    </Over>
   );
 }
 
+/**
+ * Over everything, and not only over the pages: a sheet, a photo or a banner is in a window of its own, and one that was
+ * open when the app locked would stay in front of the lock. A call that rings is still answered from there.
+ */
+function Over({ children }: { children: ReactNode }) {
+  const ringing = useIncomingCall() !== null;
+  if (Platform.OS === 'ios' && !ringing) return <FullWindowOverlay><View style={styles.fill}>{children}</View></FullWindowOverlay>;
+  if (Platform.OS === 'android' && !ringing) {
+    return (
+      // The way back of the phone does nothing here: without this it would move the pages underneath.
+      <Modal visible animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={() => {}}>
+        <View style={styles.fill}>{children}</View>
+      </Modal>
+    );
+  }
+  return <View style={StyleSheet.absoluteFill}>{children}</View>;
+}
+
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  wide: { alignSelf: 'stretch', marginVertical: Spacing.sm },
   safe: { flex: 1 },
   body: {
     flex: 1,
