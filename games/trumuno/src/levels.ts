@@ -266,6 +266,22 @@ const list: Omit<Level, 'id'>[] = [
     aims: ['goal', 'first', 'bend'],
   },
   {
+    name: ['Todos à bola', 'After the ball'],
+    hint: ['Correm para a bola a cada toque: chame-os e passe', 'They run for the ball at each touch: draw them in and pass'],
+    ball: [-2.4, 25],
+    mates: [
+      { at: [2.7, 20.5], run: [2.9, 18] },
+      { at: [-2.7, 14], run: [-1.9, 12.5] },
+    ],
+    foes: [
+      { at: [0.4, 13.2], hunts: true },
+      { at: [1.5, 11.3], hunts: true },
+      { at: [0.4, 5.3], hunts: true },
+    ],
+    keeper: 0.45,
+    aims: ['goal', 'first', 'corner'],
+  },
+  {
     name: ['Mãe e filhos', 'Mother and children'],
     ball: [1.6, 18],
     foes: [
