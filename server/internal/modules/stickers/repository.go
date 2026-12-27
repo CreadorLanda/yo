@@ -229,6 +229,29 @@ func mediaURL(id *uuid.UUID) *string {
 	return &u
 }
 
+// FavoriteMedia lists the files of the caller's favourites.
+func (r *Repository) FavoriteMedia(ctx context.Context, owner uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT s.media_id FROM stickers s
+		JOIN sticker_packs p ON p.id = s.pack_id
+		WHERE p.owner_id = $1 AND p.is_favorites
+		ORDER BY s.position
+	`, owner)
+	if err != nil {
+		return nil, fmt.Errorf("favorite media: %w", err)
+	}
+	defer rows.Close()
+	var ids []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("favorite media: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
 // SaveToFavorites appends one sticker to the caller's favourites pack,
 // creating the pack on first use. Re-saving the same sticker is a no-op
 // rather than a duplicate row.

@@ -139,9 +139,9 @@ import { StateTransition } from '@/components/ui/state-transition';
 import { Fonts, Radii, Shadows, Spacing, Typography } from '@/constants/theme';
 import { applyPresence, getCachedChat, markChatRead, refreshChats, upsertChat, useChat } from '@/data/chat-store';
 import type { StickerDTO } from '@/data/api/stickers';
-import { bootstrapStickers, createStickerFromImage, noteStickerUsed, refreshStickerPacks, useStickerPacks } from '@/data/sticker-store';
+import { bootstrapStickers, createStickerFromImage, noteStickerUsed, useStickerPacks } from '@/data/sticker-store';
 import { StickerPrepareError } from '@/data/sticker-from-image';
-import { removeSticker, saveSticker } from '@/data/api/stickers';
+import { addFavorite, favoriteOf, removeFavorite } from '@/data/favorite-stickers';
 import { showToast } from '@/data/toast-store';
 import { MAX_REACTIONS_PER_ITEM } from '@/data/reactions';
 import { refreshGroup, useGroup } from '@/data/group-store';
@@ -2536,44 +2536,47 @@ useEffect(() => {
     write('');
   };
 
-  /**
-   * A sticker in the thread is identified by its media URL, which is what
-   * the saved pack stores too — so this works for stickers I sent and for
-   * ones I received.
-   */
-  const savedStickerFor = (msg: Message) => {
-    if (msg.attachment?.kind !== 'sticker') return null;
-    const uri = keptStickerURL(msg.attachment.uri);
-    for (const pack of stickerPacks) {
-      const hit = pack.stickers?.find((s) => mediaFileURL(s.url) === uri);
-      if (hit) return hit;
-    }
-    return null;
+  /** The favorite that the sticker under the menu is, once its file was compared with theirs. */
+  const [favorite, setFavorite] = useState<{ of: string; is: StickerDTO | null } | null>(null);
+  const menuSticker = menuTarget?.msg.attachment?.kind === 'sticker' ? menuTarget.msg : null;
+  const asKept = (sticker: Extract<MessageAttachment, { kind: 'sticker' }>) => {
+    // One that was imported is sealed, and another file of it may be among theirs.
+    const uri = keptStickerURL(sticker.uri);
+    return uri === sticker.uri ? sticker : { uri };
   };
-
-  const isStickerSaved = (msg: Message) => !!savedStickerFor(msg);
+  useEffect(() => {
+    if (menuSticker?.attachment?.kind !== 'sticker') return;
+    const { id: of, attachment } = menuSticker;
+    let here = true;
+    void favoriteOf(asKept(attachment)).then((is) => here && setFavorite({ of, is }));
+    return () => {
+      here = false;
+    };
+    // Asked again when one goes in or out.
+  }, [menuSticker, stickerPacks]);
+  const isStickerSaved = (msg: Message) => favorite?.of === msg.id && !!favorite.is;
 
   const toggleSavedSticker = async () => {
     const msg = menuTarget?.msg;
+    const saved = !!msg && isStickerSaved(msg);
     closeMenu();
     if (!msg || msg.attachment?.kind !== 'sticker') return;
-    const existing = savedStickerFor(msg);
     try {
+      const existing = await favoriteOf(asKept(msg.attachment));
       if (existing) {
-        await removeSticker(existing.id);
-        showToast(t('stickers.removed'));
+        // Pressed before it was known to be there: it stays.
+        if (!saved) return void showToast(t('stickers.already'));
+        await removeFavorite(existing);
+        showToast(t('stickers.favorite_removed'));
       } else if (msg.imported) {
         await keepImportedSticker(msg.attachment);
-        return;
       } else {
         // The message carries a media URL; recover the id from it.
-        const mediaId = msg.attachment.uri.match(/media\/([0-9a-f-]{36})\/file/i)?.[1];
+        const mediaId = mediaIdFromURL(msg.attachment.uri);
         if (!mediaId) return;
-        const audioId = msg.attachment.audioUri ? mediaIdFromURL(msg.attachment.audioUri) : null;
-        await saveSticker({ media_id: mediaId, ...(audioId ? { audio_media_id: audioId } : {}) });
-        showToast(t('stickers.saved'));
+        await addFavorite(mediaId, msg.attachment.audioUri ? mediaIdFromURL(msg.attachment.audioUri) : null);
+        showToast(t('stickers.favorite_added'), 'success');
       }
-      await refreshStickerPacks();
     } catch {
       appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
     }
@@ -6158,6 +6161,7 @@ function ReactionMenu({
   const saved = /^\d+$/.test(msg.id);
   // Nobody else has an imported one: it is answered, copied or its sticker kept.
   const here = !msg.imported;
+  const isSticker = msg.attachment?.kind === 'sticker';
   // Visibility rules — match WhatsApp's conventions.
   const items: MenuItem[] = [
     { label: t('chat.reply'), icon: 'arrow-undo-outline', onPress: onReply },
@@ -6168,16 +6172,18 @@ function ReactionMenu({
     { show: here && mine && hasText && !msg.forwarded && !msg.mod, label: t('chat.edit'), icon: 'create-outline', onPress: onEdit, after: true },
     { show: here, label: t('chat.select'), icon: 'checkmark-circle-outline', onPress: onSelect },
     {
-      show: !msg.deletedAt && saved,
-      label: starred ? t('chat.unstar_message') : t('chat.star_message'),
+      // On a sticker the star is that of the favorites: with one of each, people marked the message and looked for the
+      // sticker. What was marked before can still be cleared.
+      show: !msg.deletedAt && saved && (!isSticker || starred),
+      label: isSticker ? t('stickers.unmark_message') : starred ? t('chat.unstar_message') : t('chat.star_message'),
       icon: starred ? 'star' : 'star-outline',
       onPress: onToggleStar,
     },
     {
       // Saving works both ways: a sticker someone sent me, and one I sent.
-      show: msg.attachment?.kind === 'sticker',
-      label: stickerSaved ? t('stickers.remove_sticker') : t('stickers.save_sticker'),
-      icon: stickerSaved ? 'heart-dislike-outline' : 'heart-outline',
+      show: isSticker,
+      label: stickerSaved ? t('stickers.favorite_remove') : t('stickers.favorite_add'),
+      icon: stickerSaved ? 'star' : 'star-outline',
       onPress: onSaveSticker,
     },
     {

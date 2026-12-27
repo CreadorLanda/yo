@@ -55,26 +55,55 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-export async function refreshStickerPacks(): Promise<void> {
-  if (inFlight) return inFlight;
-  inFlight = (async () => {
+/** Goes up with each change made here: what was asked for before it is already old. */
+let changes = 0;
+
+/** Reads the packs. Whoever asks while they are being read waits for one that was asked after them. */
+export function refreshStickerPacks(): Promise<void> {
+  if (inFlight) {
+    changes++;
+    return inFlight;
+  }
+  const job: Promise<void> = (async () => {
     try {
-      const list = await listStickerPacks();
-      // The list endpoint omits the stickers themselves; fetch each pack so
-      // the picker can render a grid without a request per tab switch.
-      const full = await Promise.all(
-        list.map((p) => getStickerPack(p.id).catch(() => ({ ...p, stickers: [] }))),
-      );
-      packs = full;
-      loaded = true;
-      emit();
+      let from: number;
+      do {
+        from = changes;
+        const list = await listStickerPacks();
+        // The list endpoint omits the stickers themselves; fetch each pack so
+        // the picker can render a grid without a request per tab switch.
+        const full = await Promise.all(
+          list.map((p) => getStickerPack(p.id).catch(() => ({ ...p, stickers: [] }))),
+        );
+        if (from !== changes) continue;
+        packs = full;
+        loaded = true;
+        emit();
+      } while (from !== changes);
     } catch {
       loaded = true;
-    } finally {
-      inFlight = null;
     }
-  })();
-  return inFlight;
+  })().finally(() => {
+    if (inFlight === job) inFlight = null;
+  });
+  inFlight = job;
+  return job;
+}
+
+export const currentStickerPacks = (): readonly StickerPackDTO[] => packs;
+
+/** A pack as the server has just given it: on the screen now, and not after everything is read again. */
+export function putStickerPack(pack: StickerPackDTO): void {
+  changes++;
+  packs = packs.some((p) => p.id === pack.id) ? packs.map((p) => (p.id === pack.id ? pack : p)) : [pack, ...packs];
+  emit();
+}
+
+/** Takes a sticker off the screen. The server is asked by whoever calls. */
+export function dropSticker(id: string): void {
+  changes++;
+  packs = packs.map((p) => (p.stickers?.some((s) => s.id === id) ? { ...p, stickers: p.stickers.filter((s) => s.id !== id), count: p.count - 1 } : p));
+  emit();
 }
 
 export async function bootstrapStickers(): Promise<void> {
@@ -208,6 +237,7 @@ export function useRecentStickers(): StickerDTO[] {
 
 /** Drop packs and recents on sign-out. */
 export function resetStickerStore(): void {
+  changes++;
   packs = [];
   recents = [];
   loaded = false;
