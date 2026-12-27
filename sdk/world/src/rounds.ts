@@ -172,6 +172,8 @@ export class WorldRounds implements Rounds {
   // ---- by the phone that decides
 
   private go(next: State) {
+    // Far beyond what is ever played, and another phone may have written it: from there it could not go on.
+    if (next.n > 999_000) next = { ...next, n: 1 };
     this.game.shared.set(this.key, next);
     this.hear(next);
   }
@@ -208,7 +210,7 @@ export class WorldRounds implements Rounds {
       all = [...all, ...rest.map((p) => p.id)];
     } else if (!places && !all.length) {
       // Nobody arrived. Whoever is still in it won.
-      all = [...this.game.everybody].filter((p) => p.counts && !p.isOut && this.outs).map((p) => p.id);
+      all = [...this.game.everybody].filter((p) => p.counts && !p.isOut && !p.away && this.outs).map((p) => p.id);
     }
     // Rules that count what nobody ever had are of no use, and only now is it known.
     if (rules && !places && (rules.wins.who === 'most' || rules.wins.who === 'fewest') && !this.warned && !this.game.given.has(rules.wins.of!) && this.game.people.every((p) => !countOf(p.get(rules.wins.of!)))) {
@@ -279,6 +281,17 @@ export class WorldRounds implements Rounds {
     // Whose own room is over sees everybody go, and has beaten nobody.
     return !!this.now.p?.some((id) => this.game.person(id)?.isOut ?? !!this.game.room);
   }
+  /** It is over, and has been for as long as news may be on its way: two may have gone out in the same moment. */
+  private overs = -1;
+  private settled(people: readonly Somebody[]): boolean {
+    if (!this.over(people)) {
+      this.overs = -1;
+      return false;
+    }
+    if (!this.how.keeps || !this.game.room) return true;
+    if (this.overs < 0) this.overs = this.game.time;
+    return this.game.time - this.overs >= LATE;
+  }
   private over(people: readonly Somebody[]): boolean {
     const { now, rules } = this;
     if (!people.length) return true;
@@ -328,7 +341,7 @@ export class WorldRounds implements Rounds {
         return;
       }
       const late = this.rules && game.room ? LATE : 0;
-      if ((now.end && time >= now.end + late) || (time - now.at > 1 && this.over(people))) this.finish();
+      if ((now.end && time >= now.end + late) || (time - now.at > 1 && this.settled(people))) this.finish();
     } else if (now.s === 'over' && how.rest !== null && time - now.at > (how.rest ?? 7)) this.again();
   }
   /** Somebody came who has no team. */
@@ -383,7 +396,7 @@ export class WorldRounds implements Rounds {
   }
   private mine() {
     const { game, now, rules } = this;
-    if (now.s === 'playing') this.many = Math.max(this.many, [...game.everybody].filter((p) => p.counts).length);
+    if (now.s === 'playing') this.many = Math.max(this.many, game.people.length + [...game.everybody].filter((p) => p.isBot && p.counts).length);
     const { me, time } = game;
     if (now.s !== 'playing' || game.shared.watching) return;
     if (me.isOut) {

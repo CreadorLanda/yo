@@ -997,6 +997,9 @@ export class Game implements World {
     if (who.isOut) return this.again(who);
     this.comeBack(0);
   }
+  stays() {
+    this.returning = -1;
+  }
   /** Falling, or being caught: the picture closes for a moment, and they are at the last place that they reached. */
   comeBack(after = 0) {
     if (this.returning > 0 || this.ruled?.falls()) return;

@@ -49,7 +49,7 @@ export class Quality {
   frame(ms: number): boolean {
     // A page that was put aside is not a slow one. That is one long picture, and one after another is a phone that cannot.
     this.away = ms > 400 ? this.away + 1 : 0;
-    if (ms > 2500 || this.away === 1 || this.away === 2) return false;
+    if (ms > 4500 || (ms > 2500 && this.away < 3) || this.away === 1 || this.away === 2) return false;
     this.times.push(ms);
     this.sum += ms;
     if (this.times.length < LOOK && (this.times.length < 9 || this.sum < LONG) && this.sum < LONG * 3) return false;
