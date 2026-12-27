@@ -33,16 +33,19 @@ import {
 } from '@/data/api/users';
 import {
   biometricsAvailable,
+  deviceLock,
   devicePasscodeAvailable,
   setAppLockBiometrics,
   setAppLockDevicePasscode,
   setAppLockEnabled,
   setAppLockTimeout,
+  setAppLockWithDevice,
   useAppLockPrefs,
 } from '@/data/app-lock';
-import { LOCK_TIMEOUTS_MS, type LockTimeoutMs } from '@/data/app-lock-policy';
+import { canUseDeviceAuthentication, LOCK_TIMEOUTS_MS, type DeviceLock, type LockTimeoutMs } from '@/data/app-lock-policy';
 import { getCurrentUser, getSessionPhone, setUser } from '@/data/auth-store';
 import { askCode, reauthenticate } from '@/data/credential-code';
+import { showToast } from '@/data/toast-store';
 import { hasLockCode, isValidCode, setLockCode } from '@/data/chat-lock';
 
 import {
@@ -524,11 +527,16 @@ export default function SettingsScreen() {
   const appLock = useAppLockPrefs();
   const [bioAvailable, setBioAvailable] = useState(false);
   const [devicePasscodeAvail, setDevicePasscodeAvail] = useState(false);
+  const [phoneLock, setPhoneLock] = useState<DeviceLock>('none');
+  const lockWith = phoneLock === 'none' ? null : t(`app_lock.with_${phoneLock}`);
 
   useEffect(() => {
     let alive = true;
     biometricsAvailable().then((ok) => {
       if (alive) setBioAvailable(ok);
+    });
+    deviceLock().then((how) => {
+      if (alive) setPhoneLock(how);
     });
     devicePasscodeAvailable().then((ok) => {
       if (alive) setDevicePasscodeAvail(ok);
@@ -551,7 +559,7 @@ export default function SettingsScreen() {
     });
 
   /**
-   * Switching the lock either way asks for the code.
+   * Switching the lock either way asks who it is: the phone, where it can say so, and otherwise the code of the app.
    *
    * Turning it *off* matters as much as turning it on: without the check,
    * anyone holding the phone walks past the lock by opening settings and
@@ -559,6 +567,12 @@ export default function SettingsScreen() {
    */
   const toggleAppLock = (next: boolean) => {
     void (async () => {
+      if (phoneLock !== 'none' && (next || canUseDeviceAuthentication(appLock))) {
+        const done = await setAppLockWithDevice(next, t(next ? 'app_lock.turn_on' : 'app_lock.turn_off'));
+        if (done && next) showToast(t('app_lock.is_on'), 'success');
+        // Refused with a code of the app at hand, it can still be turned off with that.
+        if (done || next || !(await hasLockCode())) return;
+      }
       if (next && !(await hasLockCode())) {
         promptCode(t('app_lock.set_code'), async (code) => {
           if (!isValidCode(code)) return false;
@@ -572,6 +586,21 @@ export default function SettingsScreen() {
       promptCode(next ? t('app_lock.confirm_code') : t('app_lock.disable_code'), async (code) => {
         const ok = await setAppLockEnabled(next, code);
         return ok;
+      });
+    })();
+  };
+
+  /** One way in fewer. The last one does not go before there is a code of the app to open it with. */
+  const allowWay = (way: 'biometrics' | 'devicePasscode', on: boolean) => {
+    const set = way === 'biometrics' ? setAppLockBiometrics : setAppLockDevicePasscode;
+    void (async () => {
+      const left = canUseDeviceAuthentication({ ...appLock, [way]: on });
+      if (left || (await hasLockCode())) return set(on);
+      promptCode(t('app_lock.set_code'), async (code) => {
+        if (!isValidCode(code)) return false;
+        await setLockCode(code);
+        await set(on);
+        return true;
       });
     })();
   };
@@ -767,9 +796,9 @@ export default function SettingsScreen() {
 
         <Group title={t('settings.section_security')}>
           <Row
-            icon="lock-closed-outline"
-            label={t('app_lock.row')}
-            value={appLock.enabled ? undefined : t('app_lock.off')}
+            icon={phoneLock === 'fingerprint' || phoneLock === 'touch_id' ? 'finger-print-outline' : 'lock-closed-outline'}
+            label={lockWith ? t('app_lock.row_with', { what: lockWith }) : t('app_lock.row')}
+            below={lockWith && !appLock.enabled ? <Text style={[styles.rowHint, { color: colors.textSecondary }]}>{phoneLock === 'passcode' ? t('app_lock.hint_passcode') : t('app_lock.hint', { what: lockWith })}</Text> : undefined}
             control={
               <Switch
                 value={appLock.enabled}
@@ -778,7 +807,6 @@ export default function SettingsScreen() {
                 thumbColor="#FFFFFF"
               />
             }
-            last={!appLock.enabled}
           />
           {appLock.enabled ? (
             <>
@@ -797,19 +825,17 @@ export default function SettingsScreen() {
                   control={
                     <Switch
                       value={appLock.biometrics}
-                      onValueChange={(v) => void setAppLockBiometrics(v)}
+                      onValueChange={(v) => allowWay('biometrics', v)}
                       trackColor={{ false: colors.border, true: colors.primary }}
                       thumbColor="#FFFFFF"
                     />
                   }
-                  last
                 />
               ) : (
                 <Row
                   icon="finger-print-outline"
                   label={t('app_lock.biometrics')}
                   value={t('app_lock.biometrics_unavailable')}
-                  last
                 />
               )}
               {devicePasscodeAvail ? (
@@ -820,12 +846,11 @@ export default function SettingsScreen() {
                   control={
                     <Switch
                       value={appLock.devicePasscode}
-                      onValueChange={(v) => void setAppLockDevicePasscode(v)}
+                      onValueChange={(v) => allowWay('devicePasscode', v)}
                       trackColor={{ false: colors.border, true: colors.primary }}
                       thumbColor="#FFFFFF"
                     />
                   }
-                  last
                 />
               ) : null}
             </>
@@ -1215,7 +1240,7 @@ function Row({
     >
       <View style={styles.row}>
         <Ionicons name={icon} size={21} color={danger ? colors.danger : colors.textSecondary} />
-        <Text style={[styles.rowLabel, { color: tint }]} numberOfLines={1}>
+        <Text style={[styles.rowLabel, { color: tint }]} numberOfLines={2}>
           {label}
         </Text>
         {value ? (

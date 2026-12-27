@@ -49,9 +49,11 @@ Building presence, and then freezing it, is
 
 ## 2. App Lock
 
-A code required to open ZwoSocial at all, on top of the per-conversation lock in §3.
+Something required to open ZwoSocial at all, on top of the per-conversation lock in §3:
+the face, the finger or the code of the phone (§6). One touch in settings turns it on, with
+nothing to make up. A code of the app is asked for only on a phone that has none of the three.
 
-**There is one code, not two.** The app lock verifies the same secret the chat
+**There is one code, not two.** That code is the same secret the chat
 lock stores — `data/chat-lock.ts` — because two codes to remember is how people
 end up choosing `0000` for both.
 
@@ -59,9 +61,12 @@ end up choosing `0000` for both.
 |---|---|---|
 | Lock the app | on / off | off |
 | Lock after | immediately, 1, 5, 15 or 60 minutes in the background | 1 minute |
-| Face ID / fingerprint | on / off, only where the device has one enrolled | off |
+| Face ID / fingerprint | on / off, only where the device has one enrolled | on with the lock |
+| Device passcode | on / off, only where the device has one | on with the lock |
 
-Turning the lock **off** asks for the code, exactly as turning it on does.
+The last way in cannot be switched off before there is a code of the app.
+
+Turning the lock **off** asks who it is, exactly as turning it on does.
 Without that, anyone holding an unlocked phone walks past it by opening
 settings and flipping the switch.
 
@@ -76,8 +81,10 @@ is the threat a lock is actually about.
   you can walk past by changing the time is not a lock.
 - On sign-out the lock re-arms. The code belongs to the device, not the
   account.
-- **There is no recovery.** The code is stored as a salted, iterated hash;
-  forgetting it means reinstalling.
+- **There is no recovery** of a code of the app. It is stored as a salted,
+  iterated hash; forgetting it means reinstalling.
+- It covers sheets, photos and message banners too, which are in windows of
+  their own. A call that rings is still answered over it.
 
 ### Screenshots and the app switcher
 
@@ -178,7 +185,8 @@ Last Seen
 
 ## 6. Biometric Authentication
 
-Via `expo-local-authentication`, on top of the code — never instead of it.
+Via `expo-local-authentication`. It opens the app lock by itself, and a code of the
+app is only for whoever wants one or has a phone without a lock.
 
 | Platform | What the OS offers |
 |----------|--------------------|
@@ -192,10 +200,11 @@ operating system's job and not ours:** a face check we built on the selfie
 camera would see a flat RGB image, be defeated by a printed photograph, and
 require us to store biometric data we have no business holding.
 
-The device passcode is deliberately *not* accepted as a fallback
-(`disableDeviceFallback`). The phone's PIN is not this app's code, and letting
-it stand in would mean unlocking the phone unlocks ZwoSocial. The way past a failed
-fingerprint is the app's own code.
+The device passcode is accepted as a fallback, because without a code of the app
+a wet finger or a covered face would leave the person outside. Whoever shares
+the phone's PIN with somebody makes a code of the app and switches *Device
+passcode* off; then `disableDeviceFallback` is set, and turning the lock off
+does not take the PIN either.
 
 The switch is only offered where the device actually has a biometric enrolled;
 otherwise the row says so rather than presenting a toggle that cannot do

@@ -1,14 +1,19 @@
 import * as LocalAuthentication from 'expo-local-authentication';
 import * as SecureStore from 'expo-secure-store';
 import { useSyncExternalStore } from 'react';
+import { Platform } from 'react-native';
 
 import { hasLockCode, relockAll, verifyLockCode } from './chat-lock';
+import { t } from '@/i18n';
 import {
+  canBeOpened,
   canUseDeviceAuthentication,
   DEFAULT_LOCK_TIMEOUT_MS,
+  deviceLockOf,
   sanitizeTimeout,
   shouldDisableDeviceFallback,
   shouldLock,
+  type DeviceLock,
   type LockTimeoutMs,
 } from './app-lock-policy';
 
@@ -20,7 +25,10 @@ import {
  * locked. The README has promised "App lock" since the beginning, and a
  * security promise that is not true is worse than one never made.
  *
- * **There is one secret.** The code is [chat-lock]'s — this module never
+ * It is opened by the phone: the face, the finger or the code of the phone. A code
+ * of the app is for a phone that has none of them, and for whoever wants one.
+ *
+ * **There is one secret.** That code is [chat-lock]'s — this module never
  * stores, hashes or compares a passcode of its own, it calls
  * `verifyLockCode`. Two codes to remember is how people end up choosing
  * `0000` for both.
@@ -92,9 +100,8 @@ export async function bootstrapAppLock(): Promise<void> {
       devicePasscode: typeof stored.devicePasscode === 'boolean' ? stored.devicePasscode : DEFAULTS.devicePasscode,
       timeoutMs: sanitizeTimeout(stored.timeoutMs),
     };
-    // A lock with no code behind it cannot be entered, and would strand the
-    // person outside their own app. Treat it as off.
-    if (prefs.enabled && !(await hasLockCode())) prefs.enabled = false;
+    // A lock that nothing opens would strand the person outside their own app. Treat it as off.
+    if (prefs.enabled && !canBeOpened(prefs, { code: await hasLockCode(), phoneLocked: await phoneIsLocked() })) prefs.enabled = false;
   } catch {
     prefs = { ...DEFAULTS };
   }
@@ -140,6 +147,38 @@ export async function setAppLockEnabled(enabled: boolean, code: string): Promise
   return true;
 }
 
+/** The system is asking, and what goes on around that is not somebody leaving the app. */
+let asking = false;
+
+/** The question of the system: the face, the finger or, when it is allowed, the code of the phone. */
+async function confirmed(prompt: string, disableDeviceFallback: boolean): Promise<boolean> {
+  if (asking) return false;
+  asking = true;
+  try {
+    const res = await LocalAuthentication.authenticateAsync({ promptMessage: prompt, disableDeviceFallback, cancelLabel: t('common.cancel') });
+    return res.success;
+  } catch {
+    return false;
+  } finally {
+    asking = false;
+  }
+}
+
+/**
+ * The lock on or off with the phone's own, and no code to make up. The phone's code goes with it: a wet finger or a face in
+ * the dark must not leave anybody out.
+ */
+export async function setAppLockWithDevice(enabled: boolean, prompt: string): Promise<boolean> {
+  const biometrics = await biometricsAvailable();
+  // Turned off with the same that would open it: whoever kept the phone's code out of it did so for a reason.
+  if (!(await confirmed(prompt, !enabled && shouldDisableDeviceFallback(prefs)))) return false;
+  prefs = enabled ? { ...prefs, enabled, biometrics, devicePasscode: true } : { ...prefs, enabled };
+  if (!enabled) locked = false;
+  await persist();
+  emit();
+  return true;
+}
+
 export async function setAppLockBiometrics(on: boolean): Promise<void> {
   prefs = { ...prefs, biometrics: on };
   await persist();
@@ -171,6 +210,26 @@ export async function biometricsAvailable(): Promise<boolean> {
   }
 }
 
+/** False only when the phone says that it is not: one that did not answer is not an open one. */
+async function phoneIsLocked(): Promise<boolean> {
+  try {
+    return (await LocalAuthentication.getEnrolledLevelAsync()) !== LocalAuthentication.SecurityLevel.NONE;
+  } catch {
+    return true;
+  }
+}
+
+/** What this phone opens itself with, so that it can be called by its name. */
+export async function deviceLock(): Promise<DeviceLock> {
+  try {
+    const { FACIAL_RECOGNITION, FINGERPRINT } = LocalAuthentication.AuthenticationType;
+    const [enrolled, types, passcode] = await Promise.all([biometricsAvailable(), LocalAuthentication.supportedAuthenticationTypesAsync(), devicePasscodeAvailable()]);
+    return deviceLockOf({ ios: Platform.OS === 'ios', enrolled, face: types.includes(FACIAL_RECOGNITION), finger: types.includes(FINGERPRINT), passcode });
+  } catch {
+    return 'none';
+  }
+}
+
 export async function devicePasscodeAvailable(): Promise<boolean> {
   try {
     const level = await LocalAuthentication.getEnrolledLevelAsync();
@@ -195,16 +254,7 @@ export async function unlockWithAppCode(code: string): Promise<boolean> {
  */
 export async function unlockWithDeviceAuthentication(prompt: string): Promise<boolean> {
   if (!canUseDeviceAuthentication(prefs)) return false;
-  try {
-    const res = await LocalAuthentication.authenticateAsync({
-      promptMessage: prompt,
-      disableDeviceFallback: shouldDisableDeviceFallback(prefs),
-      cancelLabel: undefined,
-    });
-    if (!res.success) return false;
-  } catch {
-    return false;
-  }
+  if (!(await confirmed(prompt, shouldDisableDeviceFallback(prefs)))) return false;
   locked = false;
   emit();
   return true;
@@ -233,8 +283,12 @@ export function resetAppLock(): void {
   emit();
 }
 
-/** The app left the screen: start the clock. */
+/**
+ * The app left the screen: start the clock. The question of the system puts an iPhone app aside too, and with a lock that
+ * comes at once the answer would lock it again.
+ */
 export function noteBackgrounded(at: number = Date.now()): void {
+  if (asking) return;
   if (backgroundedAt === null) backgroundedAt = at;
 }
 

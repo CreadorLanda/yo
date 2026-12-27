@@ -26,6 +26,27 @@ export function canUseDeviceAuthentication(prefs: DeviceAuthenticationPrefs): bo
   return prefs.biometrics || prefs.devicePasscode;
 }
 
+/** How this phone knows whose it is, by the name that people give it. `none`: it is not locked itself. */
+export type DeviceLock = 'face_id' | 'touch_id' | 'fingerprint' | 'face' | 'passcode' | 'none';
+
+/**
+ * An iPhone has one of the two, by its own name. An Android may have both, and there the finger is what most people use
+ * and what more phones take as strong.
+ */
+export function deviceLockOf(phone: { ios: boolean; enrolled: boolean; face: boolean; finger: boolean; passcode: boolean }): DeviceLock {
+  if (phone.enrolled && phone.finger) return phone.ios ? 'touch_id' : 'fingerprint';
+  if (phone.enrolled && phone.face) return phone.ios ? 'face_id' : 'face';
+  return phone.passcode ? 'passcode' : 'none';
+}
+
+/**
+ * Whether a lock that is on can still be opened by somebody. With no code of the app, only the phone opens it, and one that
+ * is no longer locked itself never could: taking that away asked for the code of the phone, which opens this lock too.
+ */
+export function canBeOpened(prefs: DeviceAuthenticationPrefs, has: { code: boolean; phoneLocked: boolean }): boolean {
+  return has.code || (canUseDeviceAuthentication(prefs) && has.phoneLocked);
+}
+
 /** Keep the device PIN as an OS fallback only when the person enabled it. */
 export function shouldDisableDeviceFallback(prefs: DeviceAuthenticationPrefs): boolean {
   return !prefs.devicePasscode;

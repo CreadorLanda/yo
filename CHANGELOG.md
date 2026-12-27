@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- Bloqueio da app: tapa também os menus e as fotografias que estavam abertos, e os avisos de mensagens novas. Com *Imediatamente*, um iPhone podia voltar a bloquear logo a seguir a reconhecer a pessoa
 - iPhone: o botão de fechar do ecrã do boneco volta a funcionar depois de se mudar alguma coisa. A pergunta que faz antes de sair aparecia por baixo do ecrã, sem se ver, e prendia todas as perguntas seguintes da app. O mesmo está corrigido na câmara, nas chamadas, na pesquisa, nas denúncias e ao criar um grupo, um canal ou um tema
 - Galeria: a página de um jogo ou de um mod deixa de ter um segundo botão invisível no topo, que o leitor de ecrã encontrava
 - Mundos 3D: num telemóvel muito fraco, que leva perto de meio segundo por imagem, o mundo passa também a baixar o detalhe para correr melhor. Antes, esses eram os únicos que não recebiam essa ajuda
@@ -35,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+- Bloquear a app com Face ID, Touch ID ou impressão digital num só toque, em *Definições*, sem criar um código. O código do telemóvel também a abre, para quando a cara ou o dedo não são reconhecidos
 - iPhone com iOS 26: a barra de baixo é a do próprio sistema. O vidro segue o dedo de um separador para outro, aumenta e dobra os ícones por onde passa, e assenta onde se larga
 - Ludo com um tabuleiro novo: cores cheias, casas brancas com linhas firmes, moldura de madeira, estrelas e setas nas curvas. As peças são animais: galo, leão, elefante e sapo
 - Ludo: o dado sai disparado, rola pelo ecrã inteiro a bater nas paredes, volta ao seu lugar e mostra o número
