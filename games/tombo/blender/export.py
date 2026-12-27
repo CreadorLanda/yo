@@ -86,8 +86,8 @@ line = np.linspace(0, 1, 400)
 p = P['shirt']
 THREAD = {
     'shirt': [dict(path=[(x, 0.245) for x in line], each=0.026, long=0.015), dict(path=[(0.25 + x, y) for x, y in hair.square(0.19 / 1.36, 0.40, 0.095 / p.long, 0.40)], each=0.019, long=0.012)],
-    'sleeve': [dict(path=[(x, 0.70) for x in line], each=0.024, long=0.013)],
-    'leg-cloth': [dict(path=[(x, 0.60) for x in line], each=0.024, long=0.013)],
+    'sleeve': [dict(path=[(x, 0.58) for x in line], each=0.024, long=0.013)],
+    'leg-cloth': [dict(path=[(x, 0.43) for x in line], each=0.024, long=0.013)],
     'shoe': [dict(path=[(0.25 + a, 0.4 + (np.cos(a * TAU) - 0.62) / 0.45) for a in np.linspace(-0.125, 0.125, 60) if 0.3 < 0.4 + (np.cos(a * TAU) - 0.62) / 0.45 < 0.9], each=0.017, long=0.011)],
     'head': [dict(path=[(s, y) for y in line * 0.42 + 0.56], each=0.024, long=0.024, across=True) for s in (0.0, 0.5)],
 }

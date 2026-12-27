@@ -5243,7 +5243,8 @@ ${i}
 void main(){
   vec3 v=cameraPosition-vAt;
   float far=length(v);v/=far;
-  float there=min(1.-ROW(${_i+1}).a*.72,smoothstep(.42,.95,far));
+  // Who stands between the lens and the others is seen through, for they are large.
+  float there=min(1.-ROW(${_i+1}).a*.72,smoothstep(.7,2.,far));
   if(there<.99&&grainy(gl_FragCoord.xy)+.5>there)discard;
   vec3 n=normalize(vN),alb=vC.rgb;
   float ao=vC.a,gloss=0.,soft=1.,skin=0.,s;

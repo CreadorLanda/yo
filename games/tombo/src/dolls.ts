@@ -233,7 +233,8 @@ export async function dolls(): Promise<Cast> {
   return castOf(opened(bytes), sheet);
 }
 export function castOf(all: readonly Shape[], sheet: Texture | null): Cast {
-  const print = sheet ? new CanvasTexture(panos()) : null;
+  const painted = sheet && panos(),
+    print = painted && new CanvasTexture(painted);
   if (sheet) {
     sheet.flipY = false;
     sheet.anisotropy = 4;

@@ -6,6 +6,7 @@ import { dolls } from './dolls';
 import { HOUSES, roof, SHOP, TALL, YARD } from './houses';
 import { BLOCK, BRIDGE, LOOSE, MASTS, PASSED, PITCH, STREET, TANK } from './pieces';
 import { plays } from './runner';
+import { clank, creak, hear } from './sound';
 
 declare const DEV: boolean;
 const page = typeof document !== 'undefined';
@@ -189,12 +190,19 @@ if (place) {
     }),
   );
 }
+world.on('land', (who, thing) => who.isMe && thing?.piece.startsWith('my.') && clank(0.6));
+world.on('touch', 'my.chapa', (who, sheet) => {
+  if (!who.isMe) return;
+  clank(0.15);
+  if (sheet.id.startsWith('folha')) creak();
+});
 let shown = '';
 let told = 0;
 world.on('frame', () => {
   const now = race.state,
     final = stage() === 'final';
   late();
+  hear(world.audio, now === 'playing' ? stage() : 'wait', true);
   if (now === 'playing' && final) {
     falls(me);
     if (world.isHost) bots.forEach(falls);

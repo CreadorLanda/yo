@@ -146,8 +146,8 @@ def rods(piece, path, place=None, **k):
 line = np.linspace(0, 1, 80)
 h = P['shirt']
 rods(h, [(x, 0.245) for x in line], each=0.026, long=0.015)
-rods(P['sleeve'], [(x, 0.70) for x in line], 'sleeve', each=0.024, long=0.013)
-rods(P['leg-cloth'], [(x, 0.60) for x in line], 'leg-cloth', each=0.024, long=0.013)
+rods(P['sleeve'], [(x, 0.58) for x in line], 'sleeve', each=0.024, long=0.013)
+rods(P['leg-cloth'], [(x, 0.43) for x in line], 'leg-cloth', each=0.024, long=0.013)
 rods(P['shoe'], [(0.25 + a, 0.4 + (np.cos(a * TAU) - 0.62) / 0.45) for a in np.linspace(-0.125, 0.125, 40) if 0.3 < 0.4 + (np.cos(a * TAU) - 0.62) / 0.45 < 0.9], 'shoe', each=0.017, long=0.011)
 rods(P['shirt'], [(0.25 + x, y) for x, y in hair.square(0.19 / 1.36, 0.40, 0.095 / P['shirt'].long, 0.40)], each=0.019, long=0.012, thick=0.0032)
 for s in (0.0, 0.5):

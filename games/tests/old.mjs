@@ -16,6 +16,7 @@ const HELLO = { theme: { dark: false, main: '#5B3DF5' }, insets: [24, 0, 0, 0], 
 const PHONES = [
   ['kalandula', 'pt', 'Mozilla/5.0 (Linux; Android 11; wv) AppleWebKit/537.36 Chrome/83.0.4103.106 Mobile Safari/537.36', /Atualiza o Android System WebView na Play Store/],
   ['kalandula', 'en', 'Mozilla/5.0 (iPhone; CPU iPhone OS 15_1 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148', /Update iOS in Settings/],
+  ['tombo', 'pt', 'Mozilla/5.0 (Linux; Android 11; wv) AppleWebKit/537.36 Chrome/83.0.4103.106 Mobile Safari/537.36', /Atualiza o Android System WebView na Play Store/],
   ['espelho', 'pt', 'Mozilla/5.0 (Linux; Android 11; wv) AppleWebKit/537.36 Chrome/83.0.4103.106 Mobile Safari/537.36', null],
 ];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

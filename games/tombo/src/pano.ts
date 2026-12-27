@@ -70,12 +70,13 @@ function waves(g: Page) {
 }
 export const PRINTS = [teeth, suns, waves] as const;
 
-/** All of them side by side. */
-export function panos(): HTMLCanvasElement {
+/** All of them side by side. `null` on a phone that draws nothing at all: the kit says so to whoever plays. */
+export function panos(): HTMLCanvasElement | null {
   const page = document.createElement('canvas');
   page.width = N * PRINTS.length;
   page.height = N;
-  const g = page.getContext('2d')!;
+  const g = page.getContext('2d');
+  if (!g) return null;
   g.fillStyle = '#000';
   g.fillRect(0, 0, page.width, N);
   PRINTS.forEach((draw, i) => {
