@@ -65,11 +65,53 @@ void main() {
   return o;
 }
 
-const NOISE = `
+let NOISE = `
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 float fbm(vec2 p) { return vnoise(p) * 0.55 + vnoise(p * 2.1 + 7.3) * 0.28 + vnoise(p * 4.3 + 1.7) * 0.17; }`;
+/** Said before anything is made: stains with less in them, for a phone that counts every point. */
+export function lighter() {
+  NOISE = NOISE.replace(/float fbm.*/, 'float fbm(vec2 p) { return vnoise(p) * 0.64 + vnoise(p * 2.1 + 7.3) * 0.36; }');
+}
+
+type Lot = { mesh: Mesh; at: Vector3; r: number; from: number; to: number; many?: number[] };
+/** So far one goes before it is looked at again what is near. */
+const STRIDE = 40;
+/** Thousands of pieces that never move. Only what is near is in the picture at all: three.js asks each one in it where it is, every time. */
+class Near {
+  readonly group = new Group();
+  private near: Lot[] = [];
+  private seen = new Vector3(1e9, 0, 0);
+  private reach = 0;
+  private many = -1;
+
+  constructor(private lots: Lot[]) {
+    this.group.matrixAutoUpdate = false;
+    for (const { mesh } of lots) {
+      mesh.matrixAutoUpdate = false;
+      mesh.parent = this.group;
+    }
+  }
+  look(eye: Vector3, reach: number, many: number) {
+    if (many !== this.many) {
+      this.many = many;
+      // Those that stay with fewer come first in a lot.
+      for (const l of this.lots) if (l.many) (l.mesh as InstancedMesh).count = l.many.filter((v) => v <= many).length;
+    }
+    if (reach !== this.reach || eye.distanceTo(this.seen) > STRIDE) {
+      this.reach = reach;
+      this.seen.copy(eye);
+      this.near = this.lots.filter((l) => l.at.distanceTo(eye) - l.r * 0.8 < l.to * reach + STRIDE);
+      this.group.children = this.near.map((l) => l.mesh);
+    }
+    for (const l of this.near) {
+      // To the nearest side of the lot, or a large one would change in front of the eye.
+      const d = l.at.distanceTo(eye) - l.r * 0.8;
+      l.mesh.visible = d >= l.from * reach && d < l.to * reach && (l.mesh as InstancedMesh).count !== 0;
+    }
+  }
+}
 
 export function makeLand(f: Files, way: Way): Group {
   const { points: n, lo, hi, chunks } = way.f,
@@ -78,7 +120,8 @@ export function makeLand(f: Files, way: Way): Group {
     P = new Float32Array(n * 3);
   for (let i = 0; i < n * 3; i++) {
     const k = i % 3;
-    P[i] = lo[k] + (where[((i / 3) | 0) * 8 + k] / 65535) * (hi[k] - lo[k]);
+    const at = ((i / 3) | 0) * 8;
+    P[i] = lo[k] + ((where[at + k] * 32 + ((where[at + 3] >> (5 * k)) & 31)) / 2097151) * (hi[k] - lo[k]);
   }
   const position = new BufferAttribute(P, 3),
     normal = new InterleavedBufferAttribute(new InterleavedBuffer(new Int8Array(point), 16), 3, 8, true),
@@ -110,6 +153,12 @@ vec3 rb = texture2D(rockC, ux * 0.21 + 0.37).rgb * w.x + texture2D(rockC, uz * 0
 rc *= 0.45 + dot(rb, vec3(0.33)) * 1.55;
 // The stone of the picture is redder than that of Chela.
 rc = mix(vec3(dot(rc, vec3(0.30, 0.55, 0.15))), rc, 0.58) * vec3(1.16, 1.04, 0.95) * 1.12;
+// Far off no single stone is seen, and a picture that comes again and again would be: there it is one colour, in layers.
+float away = smoothstep(45.0, 420.0, length(vViewPosition));
+float layers = fbm(vec2(vAt.y * 0.16 + broad * 2.6, (vAt.x + vAt.z) * 0.011));
+vec3 plain = (texture2D(rockC, ux, 7.0).rgb * w.x + texture2D(rockC, uz, 7.0).rgb * w.z) * (0.52 + 0.98 * layers);
+plain = mix(vec3(dot(plain, vec3(0.30, 0.55, 0.15))), plain, 0.62) * vec3(1.18, 1.03, 0.93);
+rc = mix(rc, plain, away * 0.92);
 vec3 nx = texture2D(rockN, ux).xyz, nz = texture2D(rockN, uz).xyz;
 vec2 bx = nx.xy * 2.0 - 1.0, bz = nz.xy * 2.0 - 1.0;
 vec2 bx2 = texture2D(rockN, ux * 0.21 + 0.37).xy * 2.0 - 1.0, bz2 = texture2D(rockN, uz * 0.21 + 0.37).xy * 2.0 - 1.0;
@@ -127,10 +176,10 @@ vec2 gb = gn3.xy * 2.0 - 1.0;
 gc = mix(gc, gc * vec3(1.12, 0.90, 0.74), smoothstep(0.45, 0.75, broad) * 0.7);
 float h = stone + (rc.r - gc.r) * 0.5 * step(0.02, stone) * step(stone, 0.98);
 stone = smoothstep(0.35, 0.65, h);
-vec3 c = mix(gc, rc, stone);
 rough_ = mix(gn3.z, w.x * nx.z + w.z * nz.z, stone);
-bump_ = mix(vec3(gb.x, 0.0, -gb.y) * 1.1, rn, stone);
-diffuseColor.rgb = c;`);
+gc = mix(gc, texture2D(earthC, g, 7.0).rgb * (0.70 + 0.75 * mid), away * 0.75);
+bump_ = mix(vec3(gb.x, 0.0, -gb.y) * 1.1, rn, stone) * (1.0 - 0.8 * away);
+diffuseColor.rgb = mix(gc, rc, stone);`);
       s = put(s, '#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(rough_, 0.35, 1.0);');
       s = put(s, '#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(normalize(up + bump_), 0.0)).xyz);');
       return shaded(s, 'vAbout.y', 'vAbout.x');
@@ -158,12 +207,13 @@ diffuseColor.rgb = c;`);
     g.boundingSphere = new Sphere(c, Math.hypot(box[3] - c.x, box[4] - c.y, box[5] - c.z));
     const o = new Mesh(g, m);
     o.receiveShadow = true;
+    o.matrixAutoUpdate = false;
     all.add(o);
   }
   return all;
 }
 
-/** A long sheet along the road, `across` points wide, in pieces of some 90 m. */
+/** A long sheet along the road, `across` points wide, in pieces of some 220 m. */
 function strip(way: Way, across: number[], high: (u: number) => number, piece: number, each: (i: number, u: number) => number[]): BufferGeometry[] {
   const { x, y, z, bank } = way.f,
     out: BufferGeometry[] = [],
@@ -211,7 +261,7 @@ export function makeRoad(f: Files, way: Way): Group {
   const across = [-4.75, -4.2, -3.6, -2.4, -1.2, 0, 1.2, 2.4, 3.6, 4.2, 4.75];
   const lit = way.f.lit,
     turn = way.f.turn;
-  const pieces = strip(way, across, (o) => 0.012 * (1 - (o / 4.4) ** 2) + (Math.abs(o) > 4.3 ? -0.10 : 0), 45, (i, o) => {
+  const pieces = strip(way, across, (o) => 0.012 * (1 - (o / 4.4) ** 2) + (Math.abs(o) > 4.3 ? -0.10 : 0), 110, (i, o) => {
     const u = clamp((o / way.f.wide + 1) * 2, 0, 3.999),
       k = Math.floor(u);
     return [way.f.sky[i] / 99, lerp(+lit[i][k], +lit[i][k + 1], u - k) / 9, clamp(Math.abs(turn[i]) * 26)];
@@ -294,14 +344,16 @@ normal = normalize((viewMatrix * vec4(normalize(normalize(vAlong) + T * bump_.x 
   for (const g of pieces) {
     const o = new Mesh(g, m);
     o.receiveShadow = true;
+    o.matrixAutoUpdate = false;
     all.add(o);
   }
   return all;
 }
 
 /** The rail over a fall: a beam of folded steel on posts, with what cars and years did to it. */
-export function makeRail(way: Way): Group {
-  const all = new Group(),
+export function makeRail(way: Way): Near {
+  const all: Lot[] = [],
+    lot_ = (mesh: Mesh, { center, radius }: Sphere) => all.push({ mesh, at: center.clone(), r: radius, from: 0, to: 700 }),
     { fall, x, y, z, bank } = way.f;
   // The section of the beam: up, and towards the road.
   const W = [
@@ -367,8 +419,8 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.40, 0.27, 0.17), smoothstep(0.35
       // A gap of a few metres is no gap.
       while (to < way.n - 1 && (+fall[to] & bit || +fall[Math.min(to + 4, way.n - 1)] & bit)) to++;
       if (to - i > 5)
-        for (let a = i; a < to; a += 60) {
-          const e = Math.min(a + 60, to),
+        for (let a = i; a < to; a += 120) {
+          const e = Math.min(a + 120, to),
             pos: number[] = [],
             idx: number[] = [];
           for (let k = a; k <= e; k++) {
@@ -393,35 +445,34 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.40, 0.27, 0.17), smoothstep(0.35
           g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
           g.setIndex(idx);
           g.computeVertexNormals();
+          g.computeBoundingSphere();
           const o = new Mesh(g, steel);
           o.castShadow = o.receiveShadow = true;
-          all.add(o);
+          lot_(o, g.boundingSphere!);
         }
       i = to + 1;
     }
   }
   // Posts in a few lots, for those behind to be left out.
-  for (let a = 0; a < posts.length; a += 60) {
-    const lot = posts.slice(a, a + 60),
+  for (let a = 0; a < posts.length; a += 90) {
+    const lot = posts.slice(a, a + 90),
       o = new InstancedMesh(post, steel, lot.length);
     lot.forEach((m, k) => o.setMatrixAt(k, m));
     o.castShadow = true;
     o.computeBoundingSphere();
-    all.add(o);
+    lot_(o, o.boundingSphere!);
   }
-  return all;
+  return new Near(all);
 }
 
 /** From how far each is still drawn, and from how far on with fewer pieces. */
 const FAR: Record<string, number> = { grass: 78, bush: 170, boulder: 260, cliff: 520, acacia: 620, baobab: 900 };
-const LESS = 58;
+const LESS: Record<string, number> = { cliff: 24, boulder: 34, baobab: 58 };
 
 /** Rocks, trees and straw, many of each at once, in lots along the way. */
-export class Standing {
-  readonly group = new Group();
-  private lots: { mesh: InstancedMesh; at: Vector3; r: number; from: number; to: number }[] = [];
-
-  constructor(f: Files, way: Way, few: number) {
+export function makeStanding(f: Files, way: Way): Near {
+  const out: Lot[] = [];
+  {
     const { things } = way.f,
       all = f.land.things;
     const plants = f.plants;
@@ -486,15 +537,22 @@ reflectedLight.directDiffuse += diffuseColor.rgb * diffuseColor.rgb * vec3(2.2, 
       for (let i = 0; i < all.length; i += 8) if (all[i] === k) mine.push(i);
       const kind = name.split('-')[0],
         lots = new Map<string, number[]>();
-      mine.forEach((i, c) => {
-        if (/grass|bush/.test(kind) && (c * 0.618034) % 1 > few) return;
-        const size = { cliff: 46, baobab: 60, acacia: 150, grass: 62, bush: 95, boulder: 70 }[kind]!,
+      const thin = /grass|bush/.test(kind),
+        rank = (c: number) => (thin ? (c * 0.618034) % 1 : 0),
+        order = mine.map((i, c) => [i, rank(c)]).sort((a, b) => a[1] - b[1]),
+        ranks = new Map(order.map(([i, r]) => [i, r]));
+      order.forEach(([i]) => {
+        const size = { cliff: 30, baobab: 60, acacia: 150, grass: 62, bush: 95, boulder: 70 }[kind]!,
           key = `${Math.floor(all[i + 1] / size)} ${Math.floor(all[i + 3] / size)}`;
         lots.set(key, [...(lots.get(key) ?? []), i]);
       });
       for (const lot of lots.values())
         for (const part of f.models.filter((m) => m.name.replace('~far', '') === name || m.name.startsWith(`${name}-`))) {
-          const g = part.geometry.clone();
+          // Its own light for each lot, and the points of the one model for all: copied for each, they would fill a phone.
+          const g = new BufferGeometry();
+          for (const [name_, a] of Object.entries(part.geometry.attributes)) g.setAttribute(name_, a);
+          g.setIndex(part.geometry.index);
+          g.boundingSphere = part.geometry.boundingSphere;
           const o = new InstancedMesh(g, skin(part.name), lot.length),
             lit = new Float32Array(lot.length * 2);
           lot.forEach((i, c) => {
@@ -507,25 +565,17 @@ reflectedLight.directDiffuse += diffuseColor.rgb * diffuseColor.rgb * vec3(2.2, 
           });
           g.setAttribute('lit', new InstancedBufferAttribute(lit, 2));
           o.receiveShadow = true;
-          o.castShadow = kind !== 'grass';
+          // A rock against the mountain throws its shadow on what is dark already.
+          o.castShadow = !/grass|cliff/.test(kind);
           o.computeBoundingSphere();
-          this.group.add(o);
           const light = part.name.endsWith('~far'),
             two = light || f.models.some((m) => m.name === `${part.name}~far`);
           if (light) o.castShadow = false;
-          this.lots.push({ mesh: o, at: o.boundingSphere!.center.clone(), r: o.boundingSphere!.radius, from: light ? LESS : 0, to: two && !light ? LESS : FAR[kind] });
+          out.push({ mesh: o, at: o.boundingSphere!.center.clone(), r: o.boundingSphere!.radius, from: light ? LESS[kind] : 0, to: two && !light ? LESS[kind] : FAR[kind], many: thin ? lot.map((i) => ranks.get(i)!) : undefined });
         }
     });
   }
-
-  /** What is too far to be seen is not drawn. */
-  look(eye: Vector3, reach: number) {
-    for (const l of this.lots) {
-      // To the nearest side of the lot, or a large one would change in front of the eye.
-      const d = l.at.distanceTo(eye) - l.r * 0.8;
-      l.mesh.visible = d >= l.from * reach && d < l.to * reach;
-    }
-  }
+  return new Near(out);
 }
 
 /** A gate of cloth over the road, at the start and at the end. */

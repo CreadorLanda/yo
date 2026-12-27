@@ -15,8 +15,8 @@ button:focus-visible{outline:3px solid var(--paper);outline-offset:3px}
 /* It is played lying down. Where the page stands, as in the app, all of it is turned, and the phone with it. */
 #stage{position:fixed;left:0;top:0;width:100vw;height:100vh;transform-origin:0 0;overflow:hidden}
 #stage>*{position:absolute}
-#road{position:absolute;inset:0;width:100%;height:100%}
-#load{inset:0;display:grid;place-content:center;justify-items:center;gap:20px;background:var(--ink);transition:opacity .7s,visibility 0s .7s;z-index:9}
+#road{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%}
+#load{top:0;right:0;bottom:0;left:0;display:grid;place-content:center;justify-items:center;gap:20px;background:var(--ink);transition:opacity .7s,visibility 0s .7s;z-index:9}
 #load b{font-size:56px;line-height:1;font-weight:800;letter-spacing:-.05em}
 #load i{width:200px;height:3px;border-radius:2px;background:rgb(255 250 242/16%);overflow:hidden}
 #load i::after{content:"";display:block;height:100%;background:var(--accent);transform-origin:left;transform:scaleX(var(--part,0));transition:transform .3s}
@@ -60,7 +60,7 @@ html:not([data-at=load]) #load{opacity:0;visibility:hidden}
 #tip.on{opacity:1}
 .sheet{left:calc(var(--l) + 8px);bottom:calc(var(--b) + 24px);width:min(360px,46%);display:grid;gap:12px;opacity:0;visibility:hidden;transform:translateY(16px);transition:opacity .5s,transform .6s var(--out),visibility 0s .5s}
 [data-at=menu] #garage,[data-at=end] #garage,[data-at=menu] #menu,[data-at=end] #end{opacity:1;visibility:visible;transform:none;transition-delay:0s}
-#menu h1{margin:0 0 0 -5px;font-size:104px;line-height:.82;font-weight:800;letter-spacing:-.065em;text-shadow:0 4px 50px rgb(20 16 15/50%)}
+#menu h1{margin:0 0 0 -5px;font-size:84px;line-height:.82;font-weight:800;letter-spacing:-.065em;text-shadow:0 4px 50px rgb(20 16 15/50%)}
 #about{font-size:16px;line-height:22px;font-weight:550;text-shadow:0 1px 12px rgb(20 16 15/70%)}
 .main{min-height:54px;border-radius:17px;background:var(--accent);color:#1c0d02;font-size:19px;font-weight:750;transition:transform .2s var(--out)}
 .main:active{transform:scale(.97)}
@@ -74,29 +74,41 @@ html:not([data-at=load]) #load{opacity:0;visibility:hidden}
 @keyframes waits{to{opacity:.35}}
 .main:disabled{opacity:.6}
 .pair{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:10px}
+#course .plain{border:2px solid transparent}
+#course [aria-pressed=true]{border-color:var(--accent)}
+#course .plain:disabled{opacity:.75}
 .pair .plain{font-size:15px;padding:0 6px}
 .list{display:none;margin:0;padding:0;list-style:none;font-size:16px;line-height:26px;font-weight:600;text-shadow:0 1px 12px rgb(20 16 15/80%);font-variant-numeric:tabular-nums}
 .list li{display:grid;grid-template-columns:14px 1fr auto;gap:10px;align-items:center}
 .list i{width:12px;height:12px;border-radius:50%}
 .list span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .list b{font-weight:500;opacity:.85}
-[data-room] .list{display:block}
+[data-room] .list{display:block;font-size:14px;line-height:20px}
+[data-room] .sheet{gap:8px}
+#graphics{left:auto;place-content:center;right:calc(var(--r) + 8px);top:calc(var(--t) + 12px);bottom:auto;min-height:40px;padding:0 14px;border-radius:12px;background:rgb(20 16 15/46%);font-size:13px;font-weight:650;width:auto}
+[data-at=menu] #graphics{opacity:1;visibility:visible;transform:none}
+#map{left:calc(var(--l) + 8px);bottom:calc(var(--b) + 5px);font-size:10px;line-height:13px;font-weight:500;opacity:0;text-shadow:0 1px 6px rgb(20 16 15/80%)}
+[data-at=menu] #map{opacity:.7}
 [data-room] #about{display:none}
-[data-room] #menu h1{font-size:64px}
+[data-room] #menu h1{font-size:44px}
 [data-room] #won{font-size:44px;line-height:46px}
-#tags{inset:0;pointer-events:none}
+#quit{left:var(--l);top:calc(var(--t) + 84px);min-height:36px;padding:0 13px;border-radius:12px;background:rgb(20 16 15/46%);font-size:13px;font-weight:650}
+#tags{top:0;right:0;bottom:0;left:0;pointer-events:none}
 #tags p{position:absolute;left:0;top:0;padding:2px 9px;border-radius:9px;background:rgb(20 16 15/58%);font-size:13px;line-height:18px;font-weight:650;white-space:nowrap;will-change:transform}
 #won{font-size:60px;line-height:58px;font-weight:800;letter-spacing:-.055em;text-shadow:0 4px 40px rgb(20 16 15/50%)}
 #time{font-size:18px;line-height:24px;font-weight:600;font-variant-numeric:tabular-nums;text-shadow:0 1px 12px rgb(20 16 15/70%)}
-#stop{inset:0;display:none;place-content:center;text-align:center;background:rgb(20 16 15/58%)}
+#stop{top:0;right:0;bottom:0;left:0;display:none;place-content:center;text-align:center;background:rgb(20 16 15/58%)}
 [data-paused] #stop{display:grid}
 #stop p{font-size:26px;font-weight:700}#stop p+p{font-size:16px;font-weight:500;opacity:.88;margin-top:6px}
-#none{inset:0;display:grid;place-content:center;text-align:center;padding:32px;font-size:18px;font-weight:600;background:var(--ink);z-index:10}
+/* A word that there is no game is read as the phone is held. */
+[data-at=none] #stage{transform:none!important;width:100vw!important;height:100vh!important}
+#none{white-space:pre-line;top:0;right:0;bottom:0;left:0;display:grid;place-content:center;text-align:center;padding:32px;font-size:18px;font-weight:600;background:var(--ink);z-index:10}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition-duration:.01s!important}}
 </style>
 <div id="stage">
 <canvas id="road" tabindex="-1"></canvas>
 <div id="hud" class="drives"><div><p id="place"></p><p id="clock"></p></div><p id="speed"></p></div>
+<button id="quit" class="drives"></button>
 <div id="line" class="drives" aria-hidden="true"></div>
 <div id="tags" class="drives" aria-hidden="true"></div>
 <p id="word" role="status"></p>
@@ -104,12 +116,14 @@ html:not([data-at=load]) #load{opacity:0;visibility:hidden}
 <div id="arrows" class="drives"><button class="hand" id="left"><svg width="40" height="40" viewBox="0 0 40 40" fill="currentColor" aria-hidden="true"><path d="M27 6v28L8 20z"/></svg></button><button class="hand" id="right"><svg width="40" height="40" viewBox="0 0 40 40" fill="currentColor" aria-hidden="true"><path d="M13 6v28l19-14z"/></svg></button></div>
 <div id="feet" class="drives"><div id="gate" class="hand" role="radiogroup"><img src="gate.webp" alt="" draggable="false"><b>P</b><b>R</b><b>N</b><b>D</b><img class="ball" src="ball.webp" alt="" draggable="false"></div><button id="brake" class="hand"><img src="brake.webp" alt="" draggable="false"></button><button id="gas" class="hand"><img src="gas.webp" alt="" draggable="false"></button></div>
 <p id="tip"></p>
-<section id="menu" class="sheet"><h1>Leba</h1><p id="about"></p><ul id="people" class="list"></ul><button class="main" id="go"></button><div class="pair"><button class="plain" id="by"></button><button class="plain" id="pals"></button></div></section>
+<section id="menu" class="sheet"><h1>Leba</h1><p id="about"></p><ul id="people" class="list"></ul><div class="pair" id="course"><button class="plain" id="bends"></button><button class="plain" id="whole"></button></div><button class="main" id="go"></button><div class="pair"><button class="plain" id="by"></button><button class="plain" id="pals"></button></div></section>
+<p id="map"></p>
+<button id="graphics" class="sheet"></button>
 <section id="garage" class="sheet"><button class="plain" id="before"><svg width="22" height="22" viewBox="0 0 22 22" fill="currentColor" aria-hidden="true"><path d="M15 3v16L4 11z"/></svg></button><div><p id="name" role="status"></p><p id="like"></p><p id="which"></p></div><button class="plain" id="after"><svg width="22" height="22" viewBox="0 0 22 22" fill="currentColor" aria-hidden="true"><path d="M7 3v16l11-8z"/></svg></button></section>
 <section id="end" class="sheet"><p id="won" role="status"></p><p id="time"></p><ul id="results" class="list"></ul><button class="main" id="again"></button><button class="plain" id="send"></button></section>
 <div id="stop"><p id="paused"></p><p id="goon"></p></div>
 <div id="load"><b>Leba</b><i></i><p id="lie"></p></div>
-<p id="none" hidden></p>
+<p id="none" role="alert" hidden></p>
 </div>
 <script src="game.js" crossorigin></script>
 </html>

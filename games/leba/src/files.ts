@@ -37,6 +37,23 @@ async function opened(b: ArrayBuffer): Promise<Land> {
   return { point: point.buffer, index: new Uint32Array(index.buffer), things: new Float32Array(things.buffer) };
 }
 
+// Where WebAssembly may not run it cannot be got ready, and page.ts says so: nobody waits for it here.
+void MeshoptDecoder.ready.catch(() => {});
+/** Pictures at half the size, a quarter of the memory: for a small phone, said before anything is brought. */
+let half = false;
+export const halved = () => void (half = true);
+/** The road and the plants stay whole: they are what is looked at, and what is cut out. */
+async function picture(name: string): Promise<Texture> {
+  const t = await pictures.loadAsync(`${name}.webp`),
+    { width, height } = t.image as HTMLImageElement;
+  if (!half || width < 1024 || /^(road|plants|marks)/.test(name)) return t;
+  const c = document.createElement('canvas');
+  c.width = width / 2;
+  c.height = height / 2;
+  c.getContext('2d')!.drawImage(t.image as HTMLImageElement, 0, 0, c.width, c.height);
+  (t as Texture<unknown>).image = c;
+  return t;
+}
 const pictures = new TextureLoader(),
   gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 async function raw(name: string): Promise<Response> {
@@ -60,7 +77,7 @@ export async function parts(id: string): Promise<Record<string, Object3D>> {
 }
 /** One car of the garage and its paint. Only the one that is chosen is brought. */
 export async function fetched(id: string): Promise<{ parts: Record<string, Object3D>; livery: Texture }> {
-  const [p, livery] = await Promise.all([parts(id), pictures.loadAsync(`car-${id}.webp`)]);
+  const [p, livery] = await Promise.all([parts(id), picture(`car-${id}`)]);
   return { parts: p, livery };
 }
 
@@ -75,7 +92,7 @@ export async function bring(tell: (part: number) => void): Promise<Files> {
       return v;
     });
   };
-  const pic = (name: string, weight = 1) => count(pictures.loadAsync(`${name}.webp`), weight);
+  const pic = (name: string, weight = 1) => count(picture(name), weight);
   const skins: Record<string, Skin> = {};
   const [way, land, marks, plants, sky, air, grown, car, ...liveries] = await Promise.all([
     count(raw('way.json').then((r) => r.json() as Promise<WayFile>)),

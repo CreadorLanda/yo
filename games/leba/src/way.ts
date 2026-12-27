@@ -19,6 +19,8 @@ export type WayFile = {
   fall: string;
   things: string[];
 };
+/** A piece of the road to race on, from one metre of it to another. */
+export type Course = { id: 'bends' | 'whole'; from: number; to: number };
 export type Place = { x: number; y: number; z: number; tx: number; ty: number; tz: number; bank: number; turn: number };
 
 const mod = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -37,6 +39,14 @@ export class Way {
   constructor(readonly f: WayFile) {
     this.n = f.x.length;
     this.long = (this.n - 1) * f.step;
+  }
+
+  /** The bends that everybody knows from the photographs, and the mountain from the plateau to the plain. */
+  get courses(): Course[] {
+    return [
+      { id: 'bends', from: 800, to: 4900 },
+      { id: 'whole', from: 0, to: this.long - 130 },
+    ];
   }
 
   /** At so many metres from the beginning. */

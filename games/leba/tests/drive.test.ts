@@ -52,7 +52,7 @@ test('nobody ever leaves the road, whatever they do', () => {
   let seed = 3;
   const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (let k = 0; k < 12; k++) {
-    const c = new Car(way, 40 + k * 230, 0);
+    const c = new Car(way, 40 + k * 1990, 0);
     for (let i = 0; i < 40; i++) {
       run(c, D({ turn: r() * 2 - 1, gas: r(), brake: r() < 0.2 ? r() : 0, gear: r() < 0.15 ? 'R' : 'D' }), 0.4);
       expect(Math.abs(c.off) + RALLY.half * 0.95).toBeLessThan(WALL + 0.3);
@@ -61,8 +61,8 @@ test('nobody ever leaves the road, whatever they do', () => {
   }
 });
 
-test('flat out and hands off, the first hairpin is not taken', () => {
-  const c = new Car(way, 40, 0);
+test('flat out and hands off, no bend is taken', () => {
+  const c = new Car(way, 1500, 0);
   let hits = 0;
   run(c, D(), 25, (e) => e.kind === 'hit' && hits++);
   expect(hits).toBeGreaterThan(0);
@@ -70,17 +70,17 @@ test('flat out and hands off, the first hairpin is not taken', () => {
 
 test('the others get down, in a time that can be beaten, and from the worst to the best', () => {
   const times = [0.1, 0.5, 0.95].map((skill) => {
-    const c = new Car(way, 40, 0),
+    const c = new Car(way, 840, 0),
       d = new Driver(c, skill, 1);
     let t = 0;
-    while (c.s < way.long - 120 && t < 400) {
+    while (c.s < way.courses[0].to && t < 600) {
       c.step(d.think([c], 1), STEP);
       t += STEP;
     }
     return t;
   });
   console.log('seconds', times.map((t) => t.toFixed(1)).join(' '));
-  expect(times[0]).toBeLessThan(260);
+  expect(times[0]).toBeLessThan(400);
   expect(times[2]).toBeLessThan(times[0]);
   expect(times[2]).toBeGreaterThan(60);
 });
@@ -113,7 +113,7 @@ test('every car of the garage gets to the bottom, and has a race', () => {
 });
 
 test('past the line they all stop on the road, before it ends', () => {
-  const race = new Race(way, () => {}, 0.6);
+  const race = new Race(way, () => {}, 0.6, RALLY, undefined, way.courses[1]);
   race.go();
   race.cars.forEach((c, i) => {
     c.put(race.end - 10 - i * 12, i % 2 ? 1.7 : -1.7);
@@ -126,4 +126,27 @@ test('past the line they all stop on the road, before it ends', () => {
     expect(c.s).toBeLessThan(way.long - 8);
     expect(Math.abs(c.off)).toBeLessThan(WALL);
   }
+});
+
+test('it is the real Serra da Leba: its length, its fall and its bends', () => {
+  expect(way.long).toBeGreaterThan(24_000);
+  expect(way.f.y[0] - way.f.y[way.n - 1]).toBeGreaterThan(1100);
+  const tight = way.f.turn.filter((k) => Math.abs(k) > 1 / 20).length;
+  expect(tight).toBeGreaterThan(40);
+  for (const c of way.courses) expect(c.to + 100).toBeLessThan(way.long);
+  // Two legs of a bend may lie beside each other: a car stays on its own.
+  for (let s = 1700; s < 3400; s += 3) for (const off of [-5, 0, 5]) {
+    const p = way.at(s);
+    expect(Math.abs(way.near(p.x - p.tz * off, p.z + p.tx * off, s) - s)).toBeLessThan(6);
+  }
+});
+
+test('from the plateau to the plain, the whole of it', () => {
+  const race = new Race(way, () => {}, 0.5, RALLY, undefined, way.courses[1]),
+    hands = new Driver(race.me, 0.6, 5);
+  race.go();
+  for (let i = 0; i < 1500 / STEP && !race.me.finished; i++) race.step({ ...hands.think(race.cars, 1) });
+  console.log('whole', race.me.finished.toFixed(0), 'place', race.me.place);
+  expect(race.me.finished).toBeGreaterThan(400);
+  expect(race.me.finished).toBeLessThan(1400);
 });

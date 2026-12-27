@@ -1,0 +1,56 @@
+import { expect, test } from 'bun:test';
+import { guess, Keeper, MOST } from '../src/grade';
+
+/** A phone that needs so long for each grade, and shows no more than so many pictures a second. */
+const run = (k: Keeper, cost: number[], shows = 60, seconds = 60, calm = true) => {
+  const seen = new Set<number>();
+  for (let t = 0; t < seconds * 1000; ) {
+    const beat = 1000 / shows,
+      ms = Math.ceil(cost[k.at] / beat - 1e-9) * beat;
+    k.frame(ms, calm);
+    seen.add(k.at);
+    t += ms;
+  }
+  return seen;
+};
+
+test('a large phone gets everything, and only while nobody drives', () => {
+  const k = new Keeper(guess(3, 8, 8));
+  expect(k.at).toBe(3);
+  run(k, [2, 3, 4, 6, 10], 60, 60, false);
+  expect(k.at).toBe(3);
+  run(k, [2, 3, 4, 6, 10]);
+  expect(k.at).toBe(MOST);
+});
+
+test('a phone goes to what it can draw and stays there', () => {
+  const k = new Keeper(3);
+  run(k, [9, 14, 22, 40, 90]);
+  expect(k.at).toBe(1);
+  expect([...run(k, [9, 14, 22, 40, 90])]).toEqual([1]);
+});
+
+test('one that crawls is not kept waiting', () => {
+  const k = new Keeper(3);
+  run(k, [60, 200, 400, 900, 2000], 60, 8);
+  expect(k.at).toBe(0);
+});
+
+test('one that saves its battery keeps its picture: less would not make it any faster', () => {
+  const k = new Keeper(3);
+  run(k, [4, 6, 8, 10, 14], 30, 30);
+  expect(k.at).toBe(3);
+});
+
+test('a phone of 120 pictures a second does not fall to 60 for more to see', () => {
+  const k = new Keeper(3);
+  run(k, [2, 3, 5, 7, 12], 120);
+  expect([k.at, k.most]).toEqual([3, 3]);
+});
+
+test('a phone that was never seen', () => {
+  expect(guess(2, 4)).toBe(1);
+  expect(guess(2.6, 8, 2)).toBe(1);
+  expect(guess(2.6, 8, 4)).toBe(2);
+  expect(guess(3, 6)).toBe(3);
+});

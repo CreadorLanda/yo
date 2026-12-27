@@ -1,18 +1,19 @@
 // The race on the page: the touches, the words, the clock, and what is kept.
 import { zwo, type Player } from '@zwosocial/games';
-import { CanvasTexture, DirectionalLight, EquirectangularReflectionMapping, FogExp2, HalfFloatType, Mesh, OrthographicCamera, PlaneGeometry, PMREMGenerator, PCFShadowMap, Scene, ShaderMaterial, Vector3, WebGLRenderer, WebGLRenderTarget, type Texture } from 'three';
-import { Sharp } from '../../sdk/sharp';
+import { CanvasTexture, DirectionalLight, EquirectangularReflectionMapping, FogExp2, HalfFloatType, Mesh, OrthographicCamera, type Object3D, PlaneGeometry, PMREMGenerator, PCFShadowMap, Scene, ShaderMaterial, Vector3, WebGLRenderer, WebGLRenderTarget, type Texture } from 'three';
+import { runsPhysics } from '../../../sdk/world/src/too-old';
+import { GRADES, guess, Keeper, MOST } from './grade';
 import { setAir, SUN } from './air';
 import { Body } from './car';
 import { MAKES, RALLY, type Make } from './shape';
 import { GRID, Race, STEP, type Gear, type Heard, type Steer } from './drive';
 import { Dust, Marks } from './dust';
 import { Friends, PATIENCE } from './friends';
-import { bring, fetched, WHO, type Files } from './files';
-import { LIGHT, makeGate, makeLand, makeRail, makeRoad, makeSky, Standing } from './mountain';
+import { bring, fetched, halved, WHO, type Files } from './files';
+import { LIGHT, makeGate, makeLand, makeRail, makeRoad, makeSky, makeStanding, lighter } from './mountain';
 import { Eye, Film } from './sight';
 import { Sound } from './sound';
-import { clamp, Way } from './way';
+import { clamp, Way, type Course } from './way';
 
 /** Set by the build: true on a page of one's own, false in what is published. */
 declare const DEV: boolean;
@@ -20,7 +21,9 @@ const q = new URLSearchParams(location.search);
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const SAY = {
   pt: {
-    about: 'Cinco carros, a Serra da Leba e o sol a pôr-se. Chegue ao fundo em primeiro.',
+    about: { bends: 'Os ganchos da Serra da Leba, como são, com o sol a pôr-se.', whole: 'A serra inteira, do planalto à planície, mil metros mais abaixo.' },
+    map: 'Estrada © colaboradores do OpenStreetMap, por Overture Maps. Relevo: Terrain Tiles (SRTM).',
+    course: { bends: 'Os ganchos', whole: 'A serra toda' },
     go: 'Correr',
     brake: 'Travar',
     toD: 'Ponha a caixa em D',
@@ -29,6 +32,7 @@ const SAY = {
     lie: 'Vire o telemóvel de lado',
     wheel: 'Conduzir com volante',
     arrows: 'Conduzir com setas',
+    old: (agent: string) => `Este jogo precisa de uma versão mais recente.\n${/Android/.test(agent) ? 'Atualize o Android System WebView na Play Store' : /iPhone|iPad|iPod/.test(agent) ? 'Atualize o iOS nas Definições' : 'Atualize o navegador'} e volte a tentar.`,
     pals: 'Com amigos',
     leave: 'Sair da sala',
     invite: 'Convidar',
@@ -42,7 +46,13 @@ const SAY = {
     out: 'não chegou',
     wonDuel: 'Ganhou o duelo!',
     lostDuel: (n: string) => `${n} ganhou o duelo`,
+    graphics: 'Gráficos',
+    graded: ['automáticos', 'leves', 'médios', 'máximos'],
     late: 'O tempo acabou',
+    gave: 'Desistiu da corrida',
+    short: 'Não chegou à meta',
+    quit: 'Desistir',
+    sure: 'Tem a certeza?',
     by: (n: string) => `modelo de ${n}, CC BY`,
     before: 'Carro anterior',
     after: 'Carro seguinte',
@@ -63,7 +73,9 @@ const SAY = {
     failed: 'Não foi possível carregar o jogo. Verifique a ligação e abra-o de novo.',
   },
   en: {
-    about: 'Five cars, the Leba pass and the sun going down. Be the first at the bottom.',
+    about: { bends: 'The bends of Serra da Leba, as they are, with the sun going down.', whole: 'The whole mountain, from the plateau to the plain, a thousand metres below.' },
+    map: 'Road © OpenStreetMap contributors, through Overture Maps. Heights: Terrain Tiles (SRTM).',
+    course: { bends: 'The bends', whole: 'The whole pass' },
     go: 'Race',
     brake: 'Brake',
     toD: 'Put it in D',
@@ -72,6 +84,7 @@ const SAY = {
     lie: 'Turn the phone on its side',
     wheel: 'Drive with the wheel',
     arrows: 'Drive with arrows',
+    old: (agent: string) => `This game needs a newer version.\n${/Android/.test(agent) ? 'Update Android System WebView in the Play Store' : /iPhone|iPad|iPod/.test(agent) ? 'Update iOS in Settings' : 'Update your browser'} and try again.`,
     pals: 'With friends',
     leave: 'Leave the room',
     invite: 'Invite',
@@ -85,7 +98,13 @@ const SAY = {
     out: 'did not arrive',
     wonDuel: 'You won the duel!',
     lostDuel: (n: string) => `${n} won the duel`,
+    graphics: 'Graphics',
+    graded: ['automatic', 'light', 'medium', 'maximum'],
     late: 'Time is up',
+    gave: 'You gave up the race',
+    short: 'You did not arrive',
+    quit: 'Give up',
+    sure: 'Are you sure?',
     by: (n: string) => `model by ${n}, CC BY`,
     before: 'Previous car',
     after: 'Next car',
@@ -173,8 +192,8 @@ async function open() {
       zwo.painted();
     };
   root.lang = zwo.pt ? 'pt' : 'en';
-  for (const [id, words] of Object.entries({ about: say.about, go: say.go, lie: say.lie, again: say.again, send: say.send, paused: say.paused, goon: say.on })) $(id).textContent = words;
-  $('send').hidden = !zwo.can('share');
+  for (const [id, words] of Object.entries({ map: say.map, go: say.go, lie: say.lie, again: say.again, send: say.send, paused: say.paused, goon: say.on })) $(id).textContent = words;
+  $('quit').textContent = say.quit;
   $('brake').setAttribute('aria-label', say.brake);
   for (const id of ['wheel', 'left', 'right', 'gas', 'gate'] as const) $(id).setAttribute('aria-label', say.names[id]);
 
@@ -200,6 +219,23 @@ async function open() {
   lay();
   zwo.on('insets', lay);
 
+  // How much is drawn: what the person asked for, or what this phone bore the last time, or a guess.
+  const asked_ = zwo.storage.get<number>('graphics', -1),
+    known = zwo.storage.get<{ at: number; most: number; on: number } | null>('bore', null),
+    /** After a week it may try again what was too much: it may have been hot, or busy. */
+    fresh = !!known && Date.now() - known.on < 7 * 86400e3,
+    keeper = new Keeper(known?.at ?? guess(devicePixelRatio, navigator.hardwareConcurrency || 8, (navigator as { deviceMemory?: number }).deviceMemory), fresh ? known.most : MOST);
+  if (DEV && q.has('still')) keeper.at = 3;
+  if (DEV && q.has('grade')) keeper.at = +q.get('grade')!;
+  /** What the person chose, or -1 for whatever the phone bears. */
+  let wish = clamp(Math.round(+asked_ || 0), -1, MOST);
+  const grade = () => GRADES[wish < 0 ? keeper.at : wish];
+  if (GRADES.indexOf(grade()) < 2) {
+    halved();
+    lighter();
+  }
+  // The models are opened with WebAssembly, which an old web view keeps shut.
+  if (!runsPhysics()) return fail(say.old(navigator.userAgent));
   let gl: WebGLRenderer;
   try {
     gl = new WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: DEV && (q.has('still') || q.has('cover')) });
@@ -230,15 +266,22 @@ async function open() {
   const sun = new DirectionalLight(0xffffff, 5.4);
   sun.color.setRGB(1.0, 0.735, 0.47);
   sun.castShadow = true;
-  sun.shadow.mapSize.setScalar(2048);
+  sun.shadow.mapSize.setScalar(grade().shadow);
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.035;
   sun.shadow.radius = 2.2;
   scene.add(sun, sun.target);
-  const strong = Math.min(devicePixelRatio, 3) >= 2 || DEV;
-  const standing = new Standing(files, way, strong ? 1 : 0.6);
-  const line = way.long - 120;
-  scene.add(makeSky(files.sky), makeLand(files, way), makeRoad(files, way), makeRail(way), standing.group, makeGate(way, 80, banner('LEBA')), makeGate(way, line, banner(zwo.pt ? 'CHEGADA' : 'FINISH')));
+  const standing = makeStanding(files, way),
+    rail = makeRail(way);
+  scene.add(makeSky(files.sky), makeLand(files, way), makeRoad(files, way), rail.group, standing.group);
+  let course: Course = way.courses.find((c) => c.id === zwo.storage.get('course', 'bends')) ?? way.courses[0];
+  /** The two gates of each course, made when it is first chosen. */
+  const gates = new Map<string, Object3D[]>();
+  function gated() {
+    if (!gates.has(course.id)) gates.set(course.id, [makeGate(way, course.from + 80, banner('LEBA')), makeGate(way, course.to, banner(zwo.pt ? 'CHEGADA' : 'FINISH'))]);
+    for (const [id, two] of gates) for (const g of two) id === course.id ? scene.add(g) : scene.remove(g);
+  }
+  gated();
 
   // ---- who races
   const liveries = [...new Set(WHO)],
@@ -253,14 +296,14 @@ async function open() {
   eye.calm = zwo.calm;
 
   let make: Make = RALLY;
-  /** Each car has a best time of its own. */
-  const bestOf = () => (make === RALLY ? 'best' : `best-${make.id}`);
-  let best = zwo.storage.get('best', 0),
+  /** Each car has a best time of its own, on each course. */
+  const bestOf = () => `best-${course.id}-${make.id}`;
+  let best = zwo.storage.get(bestOf(), 0),
     races = zwo.storage.get('races', 0),
     level = zwo.storage.get('level', 0.35);
-  let race = new Race(way, hear, level),
+  let race = new Race(way, hear, level, make, undefined, course),
     /** Where a car is shown: under the great imbondeiro, with the sun on it. */
-    pose = () => race.me.put(826, 0.2),
+    pose = () => race.me.put(10990, 0.2),
     paused = false,
     left = 0,
     said = 0;
@@ -274,6 +317,8 @@ async function open() {
     w.classList.add('on');
   }
   function hear(e: Heard) {
+    // What a car does once its race is over is nobody's news.
+    if (!/race|count/.test(root.dataset.at!)) return;
     if (e.kind === 'hit') {
       sound.hit(e.hard);
       eye.bump(0.4 + e.hard);
@@ -285,7 +330,7 @@ async function open() {
       zwo.haptic('light');
     } else if (e.kind === 'passed') {
       const p = $('place');
-      if (e.place < +(p.dataset.n ?? 9)) {
+      if (e.place < parseInt(p.dataset.n ?? '9', 10)) {
         p.classList.remove('up');
         void p.offsetWidth;
         p.classList.add('up');
@@ -518,6 +563,7 @@ async function open() {
   function begin() {
     const g = friends?.go;
     if (friends && g) {
+      if (g.course !== course.id) travel(g.course);
       const mine = g.ids.indexOf(friends.room.me.id);
       rivals = g.ids.filter((_, i) => i !== mine);
       race = new Race(way, hear, level, make, {
@@ -526,11 +572,15 @@ async function open() {
           return p ? friends!.makeOf(p) : RALLY;
         }),
         places: [mine, ...rivals.map((id) => g.ids.indexOf(id))],
-      });
+      }, course);
     } else {
       rivals = [];
-      race = new Race(way, hear, level, make);
+      race = new Race(way, hear, level, make, undefined, course);
     }
+    rivals.forEach((id) => {
+      const p = friends!.who(id);
+      if (p) void guest(p);
+    });
     marked();
     recast();
     for (const b of cast) b.shared.dust.value = 0.12;
@@ -544,7 +594,23 @@ async function open() {
     hush();
     tell(say.toD);
   }
-  function done() {
+  /** Back to the menu, with a car that waits. */
+  function home() {
+    race = new Race(way, hear, level, make, undefined, course);
+    rivals = [];
+    pose();
+    recast();
+    marked();
+    hush();
+    letGo();
+    eye.go('show');
+    set('menu');
+    lobby();
+  }
+  /** The race is over for this car. `why`: what to say to whoever did not arrive. */
+  function done(why = '') {
+    if (why) race.gaveUp = true;
+    hush();
     const ms = Math.round(race.me.finished * 1000),
       n = race.me.place,
       record = !!ms && (!best || ms < best);
@@ -555,17 +621,18 @@ async function open() {
     if (record) best = ms;
     races++;
     // Whoever wins meets better drivers the next time, and whoever comes last meets slower ones.
-    if (!friends) level = clamp(level + [0.12, 0.04, 0, -0.05, -0.10][n - 1], 0.1, 0.95);
+    if (!friends && ms) level = clamp(level + [0.12, 0.04, 0, -0.05, -0.10][n - 1], 0.1, 0.95);
     zwo.storage.set(bestOf(), best);
     zwo.storage.set('races', races);
     zwo.storage.set('level', level);
-    if (ms && zwo.can('leaderboard')) zwo.leaderboard.submit({ board: 'stage', score: ms }).catch(() => {});
+    if (ms && zwo.can('leaderboard')) zwo.leaderboard.submit({ board: course.id, score: ms }).catch(() => {});
     letGo();
     eye.go('end');
-    $('won').textContent = n === 1 ? say.first : say.place(n);
-    $('time').textContent = !ms ? say.late : record ? say.best(clock(ms)) : say.time(clock(ms), clock(best));
+    $('won').textContent = !ms ? say.short : n === 1 ? say.first : say.place(n);
+    $('time').textContent = !ms ? why : record ? say.best(clock(ms)) : say.time(clock(ms), clock(best));
     $('send').textContent = say.send;
-    zwo.haptic(n === 1 ? 'win' : 'firm');
+    $('send').hidden = !ms || !zwo.can('share');
+    zwo.haptic(ms && n === 1 ? 'win' : 'firm');
     set('end');
     lobby();
   }
@@ -580,6 +647,21 @@ async function open() {
     $('like').textContent = say.like[m.id as keyof typeof say.like];
     $('which').textContent = `${MAKES.indexOf(m) + 1}/${MAKES.length}${m.by ? ` · ${say.by(m.by)}` : ''}`;
   }
+  /** Another piece of the mountain. */
+  function travel(id: Course['id']) {
+    course = way.courses.find((c) => c.id === id)!;
+    gated();
+    best = zwo.storage.get(bestOf(), 0);
+    zwo.storage.set('course', id);
+  }
+  for (const id of ['bends', 'whole'] as const)
+    $(id).addEventListener('click', () => {
+      if (course.id === id) return;
+      zwo.haptic('light');
+      friends?.choose(id);
+      travel(id);
+      home();
+    });
   /** Puts another car on the road, as soon as it is here. */
   async function choose(m: Make) {
     const turn = ++asked;
@@ -590,7 +672,7 @@ async function open() {
     try {
       const got = m === RALLY ? null : await fetched(m.id);
       if (turn !== asked) return;
-      const body = got ? new Body(got.parts, m, got.livery, true) : own;
+      const body = got ? new Body(got.parts, m, got.livery, true, true) : own;
       if (body !== bodies[0]) {
         if (bodies[0] === own) own.root.removeFromParent();
         else bodies[0].drop();
@@ -599,9 +681,7 @@ async function open() {
       }
       make = m;
       best = zwo.storage.get(bestOf(), 0);
-      race = new Race(way, hear, level, m);
-      pose();
-      recast();
+      home();
       friends?.room.me.set('car', m.id);
       zwo.storage.set('make', m.id);
     } catch {
@@ -614,6 +694,15 @@ async function open() {
         lobby();
       }
     }
+  }
+  /** A race begins: whatever car was on its way is too late for it. */
+  function settle() {
+    if (!waiting) return;
+    asked++;
+    waiting = false;
+    $('garage').removeAttribute('data-waits');
+    shown(make);
+    looks = MAKES.indexOf(make);
   }
   let looks = 0;
   for (const [id, by_] of [['before', -1], ['after', 1]] as const) {
@@ -639,7 +728,7 @@ async function open() {
   // ---- the room
   /** When this car arrived, in the time of the race. */
   let ended = 0;
-  const line_ = (p: Player, words: string) => {
+  const line_ = (p: { name: string; color: string }, words: string) => {
     const li = document.createElement('li'),
       dot = document.createElement('i'),
       name = document.createElement('span'),
@@ -656,6 +745,13 @@ async function open() {
     showBy();
     $('pals').textContent = friends ? say.leave : say.pals;
     $('pals').hidden = !zwo.can('rooms');
+    for (const c of way.courses) {
+      const b = $<HTMLButtonElement>(c.id);
+      b.textContent = `${say.course[c.id]} · ${Math.round((c.to - c.from) / 1000)} km`;
+      b.setAttribute('aria-pressed', String(c.id === course.id));
+      b.disabled = !!friends && !friends.room.isHost;
+    }
+    $('about').textContent = say.about[course.id];
     const go = $<HTMLButtonElement>('go'),
       again = $<HTMLButtonElement>('again');
     if (!friends) {
@@ -666,7 +762,7 @@ async function open() {
       return;
     }
     const { room, ready } = friends,
-      running = !!friends.go && !friends.over && room.time() - friends.go.at < 600_000,
+      running = !!friends.go && !friends.over && room.time() - friends.go.at < { bends: 600_000, whole: 2_400_000 }[friends.go.course],
       two = ready.length === 2,
       words = running ? say.running : room.isHost ? (ready.length < 2 ? say.alone : two ? say.duel : say.start2) : say.waits(room.host?.name ?? '…');
     for (const b of [go, again]) {
@@ -676,9 +772,9 @@ async function open() {
     $('people').replaceChildren(...room.players.map((p) => line_(p, p.away ? say.away : friends!.makeOf(p).name)));
     if (root.dataset.at !== 'end') return;
     const all = friends.results;
-    $('results').replaceChildren(...all.map((r, i) => line_(r.player, r.ms ? `${i + 1}.º  ${clock(r.ms)}` : friends!.over ? say.out : say.road)));
-    const place = all.findIndex((r) => r.player.isMe);
-    if (all.length === 2 && all[0].ms) $('won').textContent = place === 0 ? say.wonDuel : say.lostDuel(all[0].player.name);
+    $('results').replaceChildren(...all.map((r, i) => line_(r, r.ms ? `${i + 1}.º  ${clock(r.ms)}` : friends!.over ? say.out : say.road)));
+    const place = all.findIndex((r) => r.isMe);
+    if (all.length === 2 && all[0].ms) $('won').textContent = place === 0 ? say.wonDuel : say.lostDuel(all[0].name);
     else if (all[place]?.ms) $('won').textContent = place === 0 ? say.first : say.place(place + 1);
   }
   /** Brings the car that a friend drives. In a duel it is the whole one; with more on the road, the light one. */
@@ -690,9 +786,14 @@ async function open() {
     const slot = { id: m.id, body: was?.body ?? null };
     guests.set(p.id, slot);
     const got = m === RALLY ? { parts: files.car, livery: files.liveries[1 + (p.seat ?? 0) % 3] } : await fetched(m.id).catch(() => null);
-    if (!got || guests.get(p.id) !== slot) return;
+    if (guests.get(p.id) !== slot) return;
+    if (!got) {
+      // Asked for again when the next race begins.
+      slot.id = '';
+      return;
+    }
     slot.body?.drop();
-    slot.body = new Body(got.parts, m, got.livery, strong && friends!.room.players.length <= 2);
+    slot.body = new Body(got.parts, m, got.livery, GRADES.indexOf(grade()) >= 3 && friends!.room.players.length <= 2, m !== RALLY);
     slot.body.root.visible = false;
     scene.add(slot.body.root);
     if (rivals.includes(p.id)) recast();
@@ -707,43 +808,43 @@ async function open() {
     const room = await zwo.rooms.join().catch(() => null);
     pals.disabled = false;
     if (!room) return;
+    settle();
     friends = new Friends(room, {
       change: lobby,
       car: (p) => void guest(p),
       gone: (p) => {
         // Their car is taken off the road.
-        const i = rivals.indexOf(p.id);
+        const c = race.ghosts[rivals.indexOf(p.id)];
         forget(p.id);
-        if (i >= 0) bodies[i + 1].root.visible = false;
+        if (!c) return;
+        c.gone = true;
+        recast();
       },
       go: () => {
         if (paused) resume();
+        settle();
         begin();
+      },
+      course: (id) => {
+        if (id === course.id || !/menu|end/.test(root.dataset.at!)) return;
+        travel(id);
+        home();
       },
       over: part,
     });
-    if (root.dataset.at === 'end') {
-      eye.go('show');
-      pose();
-      set('menu');
-    }
     room.me.set('car', make.id);
+    if (room.isHost) friends.choose(course.id);
+    else if (friends.course !== course.id) travel(friends.course);
     room.players.forEach((p) => void guest(p));
-    lobby();
+    // Whatever race was on was one alone.
+    home();
   }
   /** Alone again. */
   function part() {
     if (!friends) return;
     friends = null;
     [...guests.keys()].forEach(forget);
-    rivals = [];
-    race = new Race(way, hear, level, make);
-    pose();
-    recast();
-    marked();
-    eye.go('show');
-    set('menu');
-    lobby();
+    home();
   }
   $('pals').addEventListener('click', () => {
     sound.wake();
@@ -759,6 +860,36 @@ async function open() {
       if (friends) friends.call();
       else begin();
     });
+  // Out of a race, with two touches: one alone may be the side of a hand.
+  let sure: ReturnType<typeof setTimeout> | undefined;
+  const calm = () => {
+    clearTimeout(sure);
+    sure = undefined;
+    $('quit').textContent = say.quit;
+  };
+  $('quit').addEventListener('click', () => {
+    if (!sure) {
+      $('quit').textContent = say.sure;
+      sure = setTimeout(calm, 2600);
+      return;
+    }
+    calm();
+    if (friends && rivals.length) done(say.gave);
+    else home();
+  });
+  const told = () => {
+    $('graphics').textContent = `${say.graphics}: ${say.graded[wish < 0 ? 0 : wish < 2 ? 1 : wish < 4 ? 2 : 3]}`;
+  };
+  $('graphics').addEventListener('click', () => {
+    // Whatever the phone bears, light, medium, everything.
+    wish = wish < 0 ? 1 : wish < 2 ? 3 : wish < 4 ? MOST : -1;
+    zwo.storage.set('graphics', wish);
+    zwo.haptic('light');
+    keeper.forget();
+    fit();
+    told();
+  });
+  told();
   $('send').addEventListener('click', () => {
     void zwo.share({ title: 'Leba', text: say.card(clock(race.me.finished * 1000), race.me.place) }).then((ok) => ok && ($('send').textContent = say.sent));
   });
@@ -793,21 +924,25 @@ async function open() {
       $('place').innerHTML = `${me.place}<small>/${race.cars.length}</small>`;
     }
     $('speed').innerHTML = `${Math.round(Math.abs(me.fwd) * 3.6)}<small>km/h</small>`;
-    $('clock').textContent = clock(race.time * 1000).slice(0, -1);
-    race.cars.forEach((c, i) => (dots[i].style.left = `${clamp(c.s / race.end) * 100}%`));
+    $('clock').textContent = `${clock(race.time * 1000).slice(0, -1)} · ${(Math.max(0, race.end - me.s) / 1000).toFixed(1).replace('.', zwo.pt ? ',' : '.')} km`;
+    race.cars.forEach((c, i) => (dots[i].style.left = `${clamp((c.s - course.from) / (course.to - course.from)) * 100}%`));
   }
 
   // ---- drawing
-  const sharp = new Sharp(Math.min(devicePixelRatio, DEV && q.has('dpr') ? 9 : 2), 0.8);
-  let slow = 0;
   function fit() {
     lay();
     const { w, h } = lying;
     eye.cam.aspect = w / h;
     eye.cam.updateProjectionMatrix();
-    film.setSize(w, h, sharp.now);
+    const g = grade();
+    film.grade = g;
+    film.setSize(w, h, Math.min(devicePixelRatio, DEV && q.has('dpr') ? 9 : g.points));
+    if (sun.shadow.mapSize.x !== g.shadow) {
+      sun.shadow.mapSize.setScalar(g.shadow);
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+    }
   }
-  if (DEV && q.has('level')) film.level = +q.get('level')!;
   fit();
   let sized = `${innerWidth} ${innerHeight}`;
   const lit = way.f.lit,
@@ -854,16 +989,16 @@ async function open() {
       if (race.started) {
         const now = (friends.room.time() - friends.go.at) / 1000;
         if (state === 'race') race.time = Math.max(race.time, now);
-        if (state === 'race' || race.time - ended < 4) friends.tell(race.me);
+        if (state === 'race' || race.time - ended < 15) friends.tell(race.me);
         // Whoever has not arrived a good while after the first is not waited for.
-        if (state === 'race' && friends.first && now * 1000 > friends.first + PATIENCE) done();
+        if (state === 'race' && friends.first && now * 1000 > friends.first + PATIENCE[course.id]) done(say.late);
       }
     }
     if (state === 'race' && !stuck) {
-      const s = race.me.s;
+      const s = race.me.s - course.from;
       if (want.gear === 'N' || want.gear === 'P') {
         if (race.time > 1.2 && race.me.fwd < 2) tell(say.toD);
-      } else if (races < 2 && s > 400 && s < 560) tell(say.slow);
+      } else if (races < 2 && s > 700 && s < 860) tell(say.slow);
       else if ($('tip').classList.contains('on')) hush();
     }
     const { me } = race;
@@ -872,8 +1007,8 @@ async function open() {
         [u, k] = lightAt(c);
       b.pose(c, u, k, dt);
       const near = Math.abs(c.s - me.s);
-      b.root.visible = near < 420 && (!i || !rivals.length || !!friends?.who(rivals[i - 1]));
-      if (race.started && near < 90) {
+      b.root.visible = near < 420 && !c.gone;
+      if (race.started && near < 90 && !c.gone) {
         dust.from(c, dt, i === 0);
         marks.from(c);
       }
@@ -903,7 +1038,9 @@ async function open() {
       sun.position.addScaledVector(a, -off);
       sun.target.position.addScaledVector(a, -off);
     }
-    standing.look(eye.cam.position, slow > 1 ? 0.6 : 1);
+    const { reach, many } = grade();
+    standing.look(eye.cam.position, reach, many);
+    rail.look(eye.cam.position, Math.max(0.8, reach), 1);
     if (state !== 'menu') hud();
     if (tags.length) named();
   }
@@ -919,16 +1056,10 @@ async function open() {
       sized = size;
       fit();
     }
-    // A phone that cannot keep up gives up what is seen least first: the smear, then the points.
-    if (sharp.frame(ms)) {
-      slow++;
-      if (slow === 1) film.level = 1;
-      if (slow === 2) {
-        film.level = 0;
-        sun.shadow.mapSize.setScalar(1024);
-        sun.shadow.map?.dispose();
-        sun.shadow.map = null;
-      }
+    // Back from a pause, or from another app: that was no picture.
+    if (ms > 4000) keeper.forget();
+    else if (wish < 0 && keeper.frame(ms, /menu|end/.test(root.dataset.at!))) {
+      zwo.storage.set('bore', { at: keeper.at, most: keeper.most, on: Date.now() });
       fit();
     }
     const dt = Math.min(ms / 1000, 0.05);
@@ -948,7 +1079,7 @@ async function open() {
 
   if (DEV) Object.assign(window, { t: { get race() { return race; }, eye, film, gl, scene, bodies, tick, draw, begin, want, way, set, sun, dust, zwo, shift, feet, meet, get friends() { return friends; }, get rivals() { return rivals; }, choose: (id: string) => choose(MAKES.find((m) => m.id === id)!), hands: (v: number) => (angle = v * LOCK) } });
   if (DEV && q.has('cover')) {
-    race.me.put(826, 0.2);
+    race.me.put(10990, 0.2);
     eye.go('cover');
     tick(1 / 60);
     draw(1 / 60, true);

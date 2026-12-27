@@ -181,6 +181,8 @@ const SHADE = new MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 export class Body {
   readonly root = new Group();
   private body = new Group();
+  private livery: Texture;
+  private dark!: Mesh;
   private wheels: { hub: Group; spin: Group; front: boolean; side: number; z: number }[] = [];
   readonly shared: Shared = { dust: { value: 0.12 }, sun: { value: 1 }, sky: { value: 1 }, brake: { value: 0 } };
 
@@ -189,7 +191,10 @@ export class Body {
     private make: Make,
     livery: Texture,
     near: boolean,
+    /** The paint was brought for this one alone, and goes with it. */
+    private paint = false,
   ) {
+    this.livery = livery;
     livery.colorSpace = SRGBColorSpace;
     livery.anisotropy = near ? 16 : 6;
     livery.flipY = false;
@@ -242,7 +247,8 @@ export class Body {
         this.root.add(hub);
         this.wheels.push({ hub, spin, front, side, z });
       }
-    this.root.add(under(make));
+    this.dark = under(make);
+    this.root.add(this.dark);
   }
 
   /** Gives back what it took of the graphics. */
@@ -254,6 +260,8 @@ export class Body {
       m.geometry.dispose();
       (m.material as Material).dispose();
     });
+    (this.dark.material as MeshBasicMaterial).map?.dispose();
+    if (this.paint) this.livery.dispose();
   }
 
   /** `t` is between the last two steps, so that nothing trembles. */

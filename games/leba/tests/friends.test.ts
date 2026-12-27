@@ -60,7 +60,7 @@ function net(n: number, late: number, shaky: number) {
     },
   };
 }
-const deaf = { change() {}, go() {}, car() {}, gone() {}, over() {} };
+const deaf = { change() {}, go() {}, course() {}, car() {}, gone() {}, over() {} };
 
 test('a friend is seen where they are, over the network of a phone', () => {
   const { rooms, phones, pass } = net(2, 70, 60),
@@ -68,8 +68,8 @@ test('a friend is seen where they are, over the network of a phone', () => {
   a.call();
   pass(200);
   expect(b.racing).toBe(true);
-  const real = new Car(way, 70, 0),
-    seen = new Car(way, 70, 0, 1),
+  const real = new Car(way, 1500, 0),
+    seen = new Car(way, 1500, 0, 1),
     hands = new Driver(real, 0.8, 3),
     off: number[] = [],
     jumps: number[] = [];
@@ -99,7 +99,7 @@ test('a friend is seen where they are, over the network of a phone', () => {
 test('a car that stands still says nothing', () => {
   const { rooms, phones, pass } = net(2, 40, 0),
     [a] = rooms.map((r) => new Friends(r, deaf)),
-    c = new Car(way, 70, 0);
+    c = new Car(way, 1500, 0);
   a.call();
   pass(100);
   for (let i = 0; i < 300; i++) (a.tell(c), pass(16));
@@ -109,7 +109,7 @@ test('a car that stands still says nothing', () => {
 test('what comes from another phone is looked at first', () => {
   const { rooms, pass } = net(2, 0, 0),
     [a, b] = rooms.map((r) => new Friends(r, deaf)),
-    c = new Car(way, 70, 0);
+    c = new Car(way, 1500, 0);
   for (const bad of [null, 7, ['1', 2, []], [1, Infinity, ['p0']], [1, 2, 'p0'], { round: 1 }]) {
     a.room.set('go', bad);
     pass(1);
@@ -118,7 +118,7 @@ test('what comes from another phone is looked at first', () => {
   a.room.set('go', [1, 5e6, ['p0', 'p1', 3, ...Array(40).fill('x')]]);
   pass(1);
   expect(b.go!.ids.length).toBe(TOGETHER);
-  for (const bad of ['x', [], [1, 2, 3], Array(8).fill(NaN), Array(8).fill('9'), [1e9, 1e9, 1e9, 1e9, 1e9, 1e9, 1e9, 1e9], [-1e9, -1e9, 0, -1e9, -5, -5, 0, 0]]) {
+  for (const bad of ['x', [], [1, 2, 3], Array(9).fill(NaN), Array(9).fill('9'), [1e9, 1e9, 1e9, 1e9, 1e9, 1e9, 1e9, 1e9, 1], [-1e9, -1e9, 0, -1e9, -5, -5, 0, 0, 1]]) {
     a.room.me.set('at', bad);
     a.room.me.set('end', bad);
     a.room.me.set('car', bad);
@@ -141,11 +141,11 @@ test('five friends: each place of the grid once, everybody arrives, and all phon
   const ids = all[0].go!.ids,
     races = all.map((f, i) => new Race(way, () => {}, 0.5, MAKES[i], { makes: ids.filter((_, k) => k !== i).map((id) => f.makeOf(f.who(id)!)), places: [i, ...ids.map((_, k) => k).filter((k) => k !== i)] }));
   expect(new Set(races.map((r) => r.me.s)).size).toBe(5);
-  expect(races[3].ghosts.map((c) => c.s)).toEqual([70, 61, 52, 34]);
+  expect(races[3].ghosts.map((c) => c.s)).toEqual([70, 61, 52, 34].map((s) => s + way.courses[0].from));
   const hands = races.map((r, i) => new Driver(r.me, 0.2 + i * 0.15, i + 2));
   pass(4600);
   races.forEach((r) => r.go());
-  for (let i = 0; i < 60 * 240 && !all.every((f) => f.over); i++) {
+  for (let i = 0; i < 60 * 420 && !all.every((f) => f.over); i++) {
     races.forEach((r, k) => {
       for (let j = 0; j < 1 / 60 / STEP; j++) r.step({ ...hands[k].think(r.cars, 1) });
       all[k].tell(r.me);
@@ -155,7 +155,52 @@ test('five friends: each place of the grid once, everybody arrives, and all phon
     pass(1000 / 60);
   }
   pass(300);
-  const said = all.map((f) => f.results.map((r) => r.player.id).join());
+  const said = all.map((f) => f.results.map((r) => r.id).join());
   expect(new Set(said).size).toBe(1);
   expect(all[2].results.every((r) => r.ms > 60_000)).toBe(true);
+});
+
+test('a new race: nobody is where the last one ended, and nobody who left takes the victory along', () => {
+  const { rooms, pass } = net(2, 30, 0),
+    [a, b] = rooms.map((r) => new Friends(r, deaf)),
+    c = new Car(way, 4900, 0),
+    seen = new Car(way, 861, 0, 1);
+  a.call();
+  pass(100);
+  c.fwd = 3;
+  a.tell(c);
+  a.end(70_000);
+  pass(200);
+  expect(b.results.map((r) => [r.id, r.ms])).toEqual([['p0', 70_000], ['p1', 0]]);
+  // They leave: what they did stays.
+  (b.room.players as Player[]).splice(0, 1);
+  expect(b.first).toBe(70_000);
+  expect(b.results[0].id).toBe('p0');
+  expect(b.over).toBe(false);
+  b.end(0);
+  expect(b.over).toBe(true);
+  (b.room.players as Player[]).unshift(rooms[1].host!);
+  a.call();
+  pass(200);
+  expect(b.go!.round).toBe(2);
+  expect(b.results.every((r) => r.ms === 0)).toBe(true);
+  b.move(b.room.players[0], seen, 1 / 60);
+  expect(seen.s).toBe(861);
+});
+
+test('a race for much later is not believed, and whoever comes back to one did not arrive', () => {
+  const { rooms, pass } = net(2, 0, 0),
+    [a, b] = rooms.map((r) => new Friends(r, deaf));
+  a.room.set('go', [1, 5e6 + 3_600_000, ['p0', 'p1'], 'bends']);
+  pass(1);
+  expect(b.go).toBeNull();
+  a.room.set('go', [1, 5e6 + 4000, ['p0', 'p1'], 'whole']);
+  pass(1);
+  expect(b.go!.course).toBe('whole');
+  a.end(500_000);
+  pass(1);
+  expect(a.over).toBe(false);
+  new Friends(rooms[1], deaf);
+  pass(1);
+  expect(a.over).toBe(true);
 });

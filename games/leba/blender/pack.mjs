@@ -19,7 +19,7 @@ const way = JSON.parse(readFileSync(`${from}/way.json`, 'utf8')),
   land = readFileSync(`${from}/land.bin`),
   n = way.points,
   corners = way.triangles * 3,
-  at = n * 13 + (-(n * 13) & 3);
+  at = n * 19 + (-(n * 19) & 3);
 const raw = new Uint32Array(land.buffer.slice(land.byteOffset + at, land.byteOffset + at + corners * 4));
 // Points in the order in which they are used stand close to the ones they look like.
 const place = new Uint32Array(n).fill(0xffffffff),
@@ -30,9 +30,11 @@ const point = new Uint8Array(next * 16);
 for (let p = 0; p < n; p++) {
   if (place[p] === 0xffffffff) continue;
   const o = place[p] * 16;
-  point.set(land.subarray(p * 6, p * 6 + 6), o);
-  point.set(land.subarray(n * 6 + p * 3, n * 6 + p * 3 + 3), o + 8);
-  point.set(land.subarray(n * 9 + p * 4, n * 9 + p * 4 + 4), o + 12);
+  // Where it is: sixteen bits for each way and then the five smallest of each together.
+  const [x, y, z] = [0, 4, 8].map((k) => land.readUInt32LE(p * 12 + k));
+  new Uint16Array(point.buffer, o, 4).set([x >> 5, y >> 5, z >> 5, (x & 31) | ((y & 31) << 5) | ((z & 31) << 10)]);
+  point.set(land.subarray(n * 12 + p * 3, n * 12 + p * 3 + 3), o + 8);
+  point.set(land.subarray(n * 15 + p * 4, n * 15 + p * 4 + 4), o + 12);
 }
 // Two millimetres are enough for where a stone stands.
 const things = new Float32Array(land.buffer.slice(land.byteOffset + at + corners * 4)).map((v) => Math.round(v * 512) / 512);

@@ -1,4 +1,5 @@
 // The camera, and what a lens and a film do to a picture: glow, the smear of speed, colour.
+import { GRADES, type Grade } from './grade';
 import {
   DepthTexture,
   HalfFloatType,
@@ -125,8 +126,8 @@ export class Film {
   private now = new Matrix4();
   private first = true;
   private size = new Vector2();
-  /** How much is done: 2 all of it, 1 without the smear, 0 only the colour. */
-  level = 2;
+  /** What is done of it (grade.ts). */
+  grade: Pick<Grade, 'edges' | 'smear' | 'rays'> = GRADES[3];
   time = 0;
 
   constructor(private gl: WebGLRenderer) {
@@ -179,10 +180,12 @@ void main() {
   }
 #endif
   vec3 glow = texture2D(g0, uv_).rgb * 0.45 + texture2D(g1, uv_).rgb * 0.75 + texture2D(g2, uv_).rgb * 1.1;
+#ifdef RAYS
   // Light that comes in between things, from the sun.
   if (seen > 0.0) { vec3 r = vec3(0.0); vec2 q = uv_, d = (sun - uv_) / 14.0; float k = 1.0; q += d * hash(gl_FragCoord.xy + time);
     for (int i = 0; i < 12; i++) { r += texture2D(g1, q).rgb * k; k *= 0.90; q += d; }
     glow += r * 0.085 * seen; }
+#endif
   c += glow * 0.24;
   c *= 1.0 - dark;
   vec2 e = (uv_ - 0.5) * vec2(min(ratio, 1.0) * 1.1 + 0.25, 1.0); c *= 1.0 - dot(e, e) * 0.62;
@@ -191,7 +194,7 @@ void main() {
   gl_FragColor = vec4(c, 1.0);
 }`,
       { map: { value: null }, deep: { value: null }, g0: { value: null }, g1: { value: null }, g2: { value: null }, back: { value: new Matrix4() }, sun: { value: new Vector2() }, seen: { value: 0 }, time: { value: 0 }, much: { value: 0 }, ratio: { value: 1 }, dark: { value: 0 } },
-      { SMEAR: '' },
+      { SMEAR: '', RAYS: '' },
     );
     this.sheet = new Mesh(new PlaneGeometry(2, 2), this.last);
     this.sheet.frustumCulled = false;
@@ -207,11 +210,12 @@ void main() {
     this.main?.dispose();
     this.small.forEach((t) => t.dispose());
     const { x, y } = this.size;
-    this.main = new WebGLRenderTarget(x, y, { type: HalfFloatType, samples: this.level > 0 ? 4 : 0, depthTexture: new DepthTexture(x, y, UnsignedIntType) });
+    this.main = new WebGLRenderTarget(x, y, { type: HalfFloatType, samples: this.grade.edges, depthTexture: new DepthTexture(x, y, UnsignedIntType) });
     this.small = [4, 4, 8, 8, 24, 24].map((k) => new WebGLRenderTarget(Math.max(1, x / k) | 0, Math.max(1, y / k) | 0, { type: HalfFloatType, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter }));
-    const smear = this.level > 1;
-    if (smear !== 'SMEAR' in this.last.defines!) {
-      this.last.defines = smear ? { SMEAR: '' } : {};
+    const { smear, rays } = this.grade,
+      had = this.last.defines!;
+    if (smear !== 'SMEAR' in had || rays !== 'RAYS' in had) {
+      this.last.defines = { ...(smear && { SMEAR: '' }), ...(rays && { RAYS: '' }) };
       this.last.needsUpdate = true;
     }
     this.first = true;

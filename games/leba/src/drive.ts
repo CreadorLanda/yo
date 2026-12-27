@@ -1,6 +1,6 @@
 // How the cars go. Metres and seconds, no drawing, and the same for the same touches.
 import { RALLY, type Make } from './shape';
-import { clamp, damp, lerp, smooth, type Place, type Way } from './way';
+import { clamp, damp, lerp, smooth, type Course, type Place, type Way } from './way';
 
 export const STEP = 1 / 120;
 /** From the middle of the road: where it ends, and where nobody goes. */
@@ -38,6 +38,8 @@ export class Car {
   slide = 0;
   rough = 0;
   finished = 0;
+  /** Whoever drove it has left: it is not there any more. */
+  gone = false;
   place = 1;
   readonly at: Place = {} as Place;
 
@@ -252,6 +254,8 @@ export class Race {
   private drivers: Driver[];
   /** Cars that are driven on other phones. */
   readonly ghosts: Car[] = [];
+  /** Whoever drives here gave up, or was not waited for: the car stops where it is, and does not arrive. */
+  gaveUp = false;
   time = 0;
   started = false;
   /** The line at the end. */
@@ -265,9 +269,11 @@ export class Race {
     make: Make = RALLY,
     /** The cars that somebody else drives, and which place of the grid is whose, the first being this one's. */
     friends?: { makes: Make[]; places: number[] },
+    readonly course: Course = way.courses[0],
   ) {
-    this.end = way.long - 120;
-    const grid = (k: number): [number, number] => [70 - 9 * k, k % 2 ? -1.7 : 1.7];
+    this.end = course.to;
+    const { from } = course,
+      grid = (k: number): [number, number] => [from + 70 - 9 * k, k % 2 ? -1.7 : 1.7];
     if (friends) {
       this.me = new Car(way, ...grid(friends.places[0]), 0, make);
       this.ghosts = friends.makes.map((m, i) => new Car(way, ...grid(friends.places[i + 1]), i + 1, m));
@@ -277,8 +283,8 @@ export class Race {
       this.places();
       return;
     }
-    this.me = new Car(way, 34, 1.7, 0, make);
-    this.drivers = SPOTS.map(([s, off], i) => new Driver(new Car(way, s, off, i + 1), clamp(level + [0.30, 0.12, -0.06, -0.20][i], 0, 1), i + 1));
+    this.me = new Car(way, from + 34, 1.7, 0, make);
+    this.drivers = SPOTS.map(([s, off], i) => new Driver(new Car(way, from + s, off, i + 1), clamp(level + [0.30, 0.12, -0.06, -0.20][i], 0, 1), i + 1));
     this.cars = [this.me, ...this.drivers.map((d) => d.car)];
     this.places();
   }
@@ -297,7 +303,8 @@ export class Race {
       return;
     }
     this.time += STEP;
-    if (me.finished) me.step(this.park(me), STEP);
+    if (this.gaveUp) me.step({ turn: this.keep(me), brake: 0.7, gas: 0, gear: 'D' }, STEP);
+    else if (me.finished) me.step(this.park(me), STEP);
     else me.step({ ...mine, turn: this.help(mine.turn) }, STEP, this.tell);
     for (const d of this.drivers) {
       // They wait a little for whoever fell far behind, and try harder when they are the ones behind.
@@ -306,7 +313,7 @@ export class Race {
       d.car.step(d.car.finished ? this.park(d.car) : d.think(this.cars, pull), STEP);
     }
     this.bump();
-    for (const c of this.cars) if (!c.finished && !this.ghosts.includes(c) && c.s >= this.end) c.finished = this.time;
+    for (const c of this.cars) if (!c.finished && !this.ghosts.includes(c) && !(this.gaveUp && c === me) && c.s >= this.end) c.finished = this.time;
     this.places();
     if (me.finished && !this.done) {
       this.done = true;
@@ -347,6 +354,7 @@ export class Race {
           b = cars[j],
           ds = b.s - a.s,
           dOff = b.off - a.off;
+        if (a.gone || b.gone) continue;
         const deep = a.make.long + b.make.long - Math.abs(ds),
           wide = a.make.half + b.make.half - Math.abs(dOff);
         if (deep <= 0 || wide <= 0) continue;
@@ -381,7 +389,7 @@ export class Race {
   }
 
   private places() {
-    const order = [...this.cars].sort((a, b) => (a.finished && b.finished ? a.finished - b.finished : b.s - a.s || a.who - b.who));
+    const order = [...this.cars].sort((a, b) => +a.gone - +b.gone || (a.finished && b.finished ? a.finished - b.finished : b.s - a.s || a.who - b.who));
     order.forEach((c, i) => (c.place = i + 1));
   }
 }
