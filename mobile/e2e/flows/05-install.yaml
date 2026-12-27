@@ -3,6 +3,7 @@ appId: app.yo.messenger
 ---
 - runFlow: { file: open.yaml, env: { WHERE: 'z/${ID}' } }
 - extendedWaitUntil: { visible: 'Install', timeout: 40000 }
+- waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: 05-${ID}-page
 - tapOn: 'Install'
 - extendedWaitUntil: { visible: 'Not now', timeout: 20000 }

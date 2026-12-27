@@ -200,6 +200,8 @@ export class Props {
       this.v += (-(9.8 / 0.9) * Math.sin(this.a) - 0.5 * this.v) * dt;
       this.a += this.v * dt;
       this.tyre.rotation.x = this.a;
+      // Some go along the bar, and are seen where the ball would meet them.
+      this.tyre.position.x = t.x;
     }
     m.goats.forEach((g, i) => {
       P.lerpVectors(g.was, g.at, m.between);

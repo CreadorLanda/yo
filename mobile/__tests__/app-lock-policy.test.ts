@@ -1,7 +1,9 @@
 import { expect, test } from 'bun:test';
 
 import {
+  canBeOpened,
   canUseDeviceAuthentication,
+  deviceLockOf,
   DEFAULT_LOCK_TIMEOUT_MS,
   LOCK_TIMEOUTS_MS,
   sanitizeTimeout,
@@ -29,6 +31,27 @@ test('a autenticação do sistema depende de pelo menos uma preferência ativa',
 test('só permite o fallback do sistema quando o código do dispositivo está ativado', () => {
   expect(shouldDisableDeviceFallback({ biometrics: true, devicePasscode: false })).toBe(true);
   expect(shouldDisableDeviceFallback({ biometrics: false, devicePasscode: true })).toBe(false);
+});
+
+test('o telemóvel é chamado pelo nome que as pessoas lhe dão', () => {
+  const has = { enrolled: true, face: false, finger: false, passcode: true };
+  expect(deviceLockOf({ ...has, ios: true, face: true })).toBe('face_id');
+  expect(deviceLockOf({ ...has, ios: true, finger: true })).toBe('touch_id');
+  expect(deviceLockOf({ ...has, ios: false, finger: true })).toBe('fingerprint');
+  // Um Android com os dois: é o dedo que a maioria usa.
+  expect(deviceLockOf({ ...has, ios: false, finger: true, face: true })).toBe('fingerprint');
+  expect(deviceLockOf({ ...has, ios: false, face: true })).toBe('face');
+  // Tem o leitor, mas ninguém pôs lá o dedo.
+  expect(deviceLockOf({ ...has, ios: false, enrolled: false, finger: true })).toBe('passcode');
+  expect(deviceLockOf({ ios: false, enrolled: false, face: false, finger: true, passcode: false })).toBe('none');
+});
+
+test('um bloqueio que nada abre não fica ligado', () => {
+  const phone = { biometrics: true, devicePasscode: true };
+  expect(canBeOpened(phone, { code: false, phoneLocked: true })).toBe(true);
+  expect(canBeOpened(phone, { code: false, phoneLocked: false })).toBe(false);
+  expect(canBeOpened(phone, { code: true, phoneLocked: false })).toBe(true);
+  expect(canBeOpened({ biometrics: false, devicePasscode: false }, { code: false, phoneLocked: true })).toBe(false);
 });
 
 test('em primeiro plano não há nada a decidir', () => {

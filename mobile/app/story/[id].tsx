@@ -107,7 +107,7 @@ import {
   voteStoryPollLocal,
 } from '@/data/story-store';
 import { getMomentsLoaded, refreshMoments, removeMyMoment, useMoments } from '@/data/moment-store';
-import { landing, runsOf, type StoryRun } from '@/data/story-pages';
+import { landing, runsOf, together, type StoryRun } from '@/data/story-pages';
 import { useMiniChatOpen } from '@/data/in-app-banner';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
@@ -134,7 +134,9 @@ export default function StoryViewerScreen() {
   }>();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
-  const allStories = useStories();
+  const feed = useStories();
+  // All of one person's before the next person.
+  const allStories = useMemo(() => together(feed), [feed]);
   const momentState = useMoments(momentsOf);
   // Include own stories so "Your frame" opens the real API story.
   const visibleStories = momentsOf ? momentState.moments : allStories;

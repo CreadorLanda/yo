@@ -13,7 +13,7 @@ messages.defineType<Shake>('shake', {
       </Animated>
       {/* <Name> is written by the app: this mod never learns what anybody is called. */}
       <Text weight="bold">
-        {mine ? t({ pt: 'Abanaste a conversa', en: 'You shook the chat' }) : <><Name of={from} /> {t({ pt: 'abanou a conversa', en: 'shook the chat' })}</>}
+        {mine ? t({ pt: 'Abanou a conversa', en: 'You shook the chat' }) : <><Name of={from} /> {t({ pt: 'abanou a conversa', en: 'shook the chat' })}</>}
       </Text>
     </Row>
   ),

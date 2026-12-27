@@ -18,7 +18,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- Stories: cada pessoa ocupa um só quadrado, por mais stories que publique, com um traço por cada um. Ao abrir, passam todos os dessa pessoa antes de seguir para a próxima
+- Figurinhas: *Adicionar às favoritas* guarda a figurinha nas Favoritas, onde aparece logo, em vez de marcar só a mensagem. A mesma figurinha, enviada por outra pessoa, já não se repete lá
+- Quem recebeu um selo depois de entrar na conta passa a vê-lo no seu próprio perfil e nas Definições
+- iPhone: a fotografia escolhida para o fundo de uma conversa ou de um tema deixa de se perder quando se instala uma versão nova da app
+- Bloqueio da app: tapa também os menus e as fotografias que estavam abertos, e os avisos de mensagens novas. Com *Imediatamente*, um iPhone podia voltar a bloquear logo a seguir a reconhecer a pessoa
 - iPhone: o botão de fechar do ecrã do boneco volta a funcionar depois de se mudar alguma coisa. A pergunta que faz antes de sair aparecia por baixo do ecrã, sem se ver, e prendia todas as perguntas seguintes da app. O mesmo está corrigido na câmara, nas chamadas, na pesquisa, nas denúncias e ao criar um grupo, um canal ou um tema
+- Galeria: a página de um jogo ou de um mod deixa de ter um segundo botão invisível no topo, que o leitor de ecrã encontrava
+- Mundos 3D: num telemóvel muito fraco, que leva perto de meio segundo por imagem, o mundo passa também a baixar o detalhe para correr melhor. Antes, esses eram os únicos que não recebiam essa ajuda
 - Conversas importadas do WhatsApp: já é possível responder às mensagens e guardar as figurinhas. A citação segue cifrada com a resposta, para que a outra pessoa também a veja, e indica que veio do WhatsApp
 - Conversas importadas do WhatsApp: ao andar para trás, as mensagens deixam de se repetir ou de desaparecer enquanto as fotografias ainda estão a ser enviadas
 - Eventos: o link do calendário mostra o endereço `api.zwosocial.com`. Os links criados antes continuam a funcionar
@@ -33,6 +40,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+- Burro: o 7 passa a ser a segunda carta mais forte, só abaixo do ás. Compra-se uma carta de cada vez, também quem já tem carta para jogar, sem o tempo parar. As cartas das vazas vão para o lixo e não voltam: quando o monte acaba, apanha-se a mesa
+- Maka: quem tem cartas iguais de cores diferentes pode jogá-las juntas, se quiser. A última diz a cor e os efeitos somam-se
+- Trumuno: quem está à baliza já não cai sempre nas curvas muito abertas. Corre com a bola até ao poste, apoia nele os dois pés e voa para o outro lado, em câmara lenta. Uma bola rasteira, uma curva mais suave ou uma que volte a entrar junto do mesmo poste ainda o batem
+- Trumuno com mais 21 jogadas, 41 ao todo, e com novidades: adversários que correm para a bola a cada toque, um pneu que passeia pela trave, defesas gigantes que só se contornam, miúdos por cima de quem se passa, quem corra a defender e jogadas de quatro toques. Quem já tinha acabado as primeiras 20 continua logo na 21
+- Bloquear a app com Face ID, Touch ID ou impressão digital num só toque, em *Definições*, sem criar um código. O código do telemóvel também a abre, para quando a cara ou o dedo não são reconhecidos
+- iPhone com iOS 26: a barra de baixo é a do próprio sistema. O vidro segue o dedo de um separador para outro, aumenta e dobra os ícones por onde passa, e assenta onde se larga
 - Ludo com um tabuleiro novo: cores cheias, casas brancas com linhas firmes, moldura de madeira, estrelas e setas nas curvas. As peças são animais: galo, leão, elefante e sapo
 - Ludo: o dado sai disparado, rola pelo ecrã inteiro a bater nas paredes, volta ao seu lugar e mostra o número
 - Jogos mais difíceis. Papagaio: o vento é mais estreito, vira mais, já não leva o papagaio consigo e perdoa menos; o recorde de cada pessoa recomeça. Kalandula: o rio chega acima em 100 segundos, em vez de 150, e metade do caminho é dos troços mais difíceis. Bowling: a direção e o efeito do dedo contam mais. O Trumuno fica como estava

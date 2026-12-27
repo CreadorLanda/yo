@@ -392,6 +392,82 @@ func TestMakaCards(t *testing.T) {
 	}
 }
 
+// Equal cards go down together, only if whoever holds them wants to.
+func TestMakaSets(t *testing.T) {
+	hand := func(value string) []makaCard {
+		return []makaCard{force(1, "r", value), force(2, "b", value), force(3, "y", value), force(4, "g", "9"), force(5, "g", "8")}
+	}
+	others := func(base int) []makaCard { return []makaCard{force(base, "b", "3"), force(base+1, "b", "4")} }
+	at := func(value string, people int) makaState {
+		hands := [][]makaCard{hand(value)}
+		for i := 1; i < people; i++ {
+			hands = append(hands, others(20*i))
+		}
+		return makaGame(force(99, "r", "5"), "r", hands...)
+	}
+	for _, c := range []struct {
+		name   string
+		value  string
+		people int
+		more   []int
+		turn   string
+		drawn  int
+		dir    int
+		color  string
+	}{
+		{"alone", "2", 4, nil, "b", 0, 1, "r"},
+		{"two numbers", "2", 4, []int{2}, "b", 0, 1, "b"},
+		{"three, and the last says the colour", "2", 4, []int{2, 3}, "b", 0, 1, "y"},
+		{"two draw two", "+2", 4, []int{2}, "c", 4, 1, "b"},
+		{"three draw two", "+2", 4, []int{3, 2}, "c", 6, 1, "b"},
+		{"two skips", "skip", 4, []int{2}, "d", 0, 1, "b"},
+		{"three skips among three", "skip", 3, []int{2, 3}, "a", 0, 1, "y"},
+		{"two skips between two", "skip", 2, []int{2}, "a", 0, 1, "b"},
+		{"two reverses", "reverse", 4, []int{2}, "b", 0, 1, "b"},
+		{"three reverses", "reverse", 4, []int{2, 3}, "d", 0, -1, "y"},
+	} {
+		n, err := makaDo(t, at(c.value, c.people), "a", map[string]any{"type": "play", "card": 1, "more": c.more})
+		if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+			continue
+		}
+		if n.up() != c.turn || len(n.Hands["b"]) != 2+c.drawn || n.Dir != c.dir || n.Color != c.color || len(n.Hands["a"]) != 4-len(c.more) || len(n.Pile) != 2+len(c.more) {
+			t.Errorf("%s: turn %s, b holds %d, dir %d, colour %s, a holds %d", c.name, n.up(), len(n.Hands["b"]), n.Dir, n.Color, len(n.Hands["a"]))
+		}
+		if (len(n.Event.Cards) > 0) != (len(c.more) > 0) || n.Event.Card.ID != n.top().ID {
+			t.Errorf("%s: what is said of it: %+v", c.name, n.Event)
+		}
+	}
+	for name, move := range map[string]map[string]any{
+		"another value":             {"type": "play", "card": 1, "more": []int{4}},
+		"the same twice":            {"type": "play", "card": 1, "more": []int{1}},
+		"somebody else's":           {"type": "play", "card": 1, "more": []int{20}},
+		"the first does not follow": {"type": "play", "card": 2, "more": []int{1}},
+	} {
+		if _, err := makaDo(t, at("2", 3), "a", move); err != ErrIllegalMove {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	wild := makaGame(force(99, "r", "5"), "r", []makaCard{force(1, "", "wild"), force(2, "", "wild"), force(3, "b", "1")}, others(20))
+	if _, err := makaDo(t, wild, "a", map[string]any{"type": "play", "card": 1, "more": []int{2}, "color": "g"}); err != ErrIllegalMove {
+		t.Errorf("wild cards are not of a colour: %v", err)
+	}
+	// All that is left, at once.
+	last := makaGame(force(99, "r", "5"), "r", hand("2")[:3], others(20))
+	if n, err := makaDo(t, last, "a", map[string]any{"type": "play", "card": 1, "more": []int{2, 3}}); err != nil || !n.Over || n.Winner != "a" {
+		t.Errorf("going out with a set: %v %+v", err, n)
+	}
+	// Going from four to one in one move, it can be said before.
+	said := makaGame(force(99, "r", "5"), "r", hand("2")[:4], others(20))
+	said, err := makaDo(t, said, "a", map[string]any{"type": makaCall})
+	if err != nil {
+		t.Fatalf("saying it before a set: %v", err)
+	}
+	if said, err = makaDo(t, said, "a", map[string]any{"type": "play", "card": 1, "more": []int{2, 3}}); err != nil || said.Exposed != "" {
+		t.Errorf("said, and still exposed: %v %q", err, said.Exposed)
+	}
+}
+
 func TestMakaCallingAndWinning(t *testing.T) {
 	start := makaGame(force(99, "r", "5"), "r",
 		[]makaCard{force(1, "r", "1"), force(2, "r", "2")},

@@ -41,6 +41,11 @@ test('a page that was put aside is not a slow one', () => {
   const q = new Quality(2);
   for (let i = 0; i < 100; i++) expect(q.frame(5000)).toBe(false);
 });
+test('one that needs half a second for each picture is helped too', () => {
+  const q = run(new Quality(2), (s, d) => 60 + 90 * s + d * 90, 25);
+  expect(q.detail).toBe(0);
+  expect(q.sharp).toBeLessThan(1.5);
+});
 
 test('a computer with four cores is not a weak phone, and it begins with everything', () => {
   expect(beginsAt({ hardwareConcurrency: 4, deviceMemory: 8 } as object)).toBe(3);

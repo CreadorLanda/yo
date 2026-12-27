@@ -3,6 +3,7 @@ appId: app.yo.messenger
 ---
 - runFlow: { file: open.yaml, env: { WHERE: 'gallery/${ID}' } }
 - extendedWaitUntil: { visible: 'Play', timeout: 40000 }
+- waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: 08-${ID}-page
 - tapOn: 'Play'
 # The first time it says what it will know, and one that is played with others asks for that when it opens.
@@ -10,7 +11,13 @@ appId: app.yo.messenger
 - runFlow: { when: { visible: 'How it will see you' }, commands: [tapOn: { text: 'Play', above: 'Not now', index: 0 }] }
 - extendedWaitUntil: { visible: 'About .*|Allow|Play with whom\?', timeout: 90000 }
 - waitForAnimationToEnd: { timeout: 6000 }
-- runFlow: { when: { visible: 'Allow' }, commands: [tapOn: 'Allow'] }
+# A touch may come while the sheet still goes up, so it is touched until it has left.
+- repeat:
+    times: 4
+    while: { visible: 'Allow' }
+    commands:
+      - tapOn: { text: 'Allow', optional: true }
+      - extendedWaitUntil: { notVisible: 'Allow', timeout: 20000, optional: true }
 # With whom is asked next. Away from it one plays alone.
 - extendedWaitUntil: { visible: 'About .*|Play with whom\?', timeout: 60000 }
 - waitForAnimationToEnd: { timeout: 6000 }

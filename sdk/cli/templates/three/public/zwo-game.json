@@ -4,7 +4,7 @@
   "id": "{{id}}",
   "release": "1.0.0",
   "name": "{{name}}",
-  "about": { "pt": "Desce o rio, passa entre os paus.", "en": "Go down the river, between the poles." },
+  "about": { "pt": "Desça o rio, passe entre os paus.", "en": "Go down the river, between the poles." },
   "category": "racing",
   "icon": "icon.webp",
   "entry": "index.html",

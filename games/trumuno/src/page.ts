@@ -49,6 +49,8 @@ const SAY = {
       lost: 'Fora',
       short: 'Faltou força',
       goat: 'No cabrito',
+      stolen: 'Roubaram a bola',
+      spring: 'Voou do poste!',
       late: 'Passou o tempo',
     },
     aim: { goal: 'Golo', bend: 'Em arco', corner: 'No canto', first: 'À primeira', post: 'No poste', tyre: 'No pneu' },
@@ -97,6 +99,8 @@ const SAY = {
       lost: 'Out',
       short: 'Too soft',
       goat: 'Hit the goat',
+      stolen: 'They took it',
+      spring: 'Off the post!',
       late: 'Time is up',
     },
     aim: { goal: 'Goal', bend: 'Bent it', corner: 'Top corner', first: 'First try', post: 'Off the post', tyre: 'Through it' },
@@ -188,6 +192,8 @@ async function open() {
   // ---- what is kept
   const kept = zwo.storage.get<Record<string, number[]>>('caps', {});
   let open0 = zwo.storage.get('open', 1);
+  // Whoever had won all the plays there were goes on with the first of those that came after.
+  while (open0 < LEVELS.length && kept[open0]) open0++;
   const total = () => Object.values(kept).reduce((a, c) => a + c.filter(Boolean).length, 0);
   const brought = unpack(zwo.start?.data),
     friend = zwo.start?.from || (zwo.pt ? 'Alguém' : 'Someone');
@@ -303,7 +309,10 @@ async function open() {
         sound.slap();
         zwo.haptic('light');
       } else if (e.kind === 'land') sound.fall();
-      else if (e.kind === 'goat') {
+      else if (e.kind === 'spring') {
+        sound.post();
+        zwo.haptic('firm');
+      } else if (e.kind === 'goat') {
         sound.bleat();
         zwo.haptic('firm');
       } else if (e.kind === 'tyre') {
@@ -614,7 +623,7 @@ async function open() {
     ghost =
       o && !m.passes
         ? makePath(m.ball.p, m.soon(o, 0.75, new Vector3()).setY(R), arc(0.7), 14, 'pass', o.n)
-        : makePath(m.ball.p, new Vector3(level.tyre?.[0] ?? 1.75, level.tyre?.[1] ?? 1.5, 0), arc(level.foes ? 1.7 : 0.55), 21, 'shot');
+        : makePath(m.ball.p, new Vector3(m.tyre?.x ?? 1.75, level.tyre?.[1] ?? 1.5, 0), arc(level.foes ? 1.7 : 0.55), 21, 'shot');
   };
   const teach = (dt: number) => {
     const wants = !!level.hint && !kept[level.id] && root.dataset.at === 'aim' && !touching && !hand.on && view.film.settled && mode === 'play';

@@ -4,14 +4,14 @@ As rotas, os eventos e a mesa em si estão na [API](../tech/api.md#mesas-de-jogo
 
 ## Burro
 
-Cinquenta e duas cartas sem jokers, duas a seis pessoas. Da mais forte para a mais fraca: ás, rei, dama, valete, 10, 9, 8, 7, 6, 5, 4, 3, 2. Nenhuma carta tem poderes especiais.
+Cinquenta e duas cartas sem jokers, duas a seis pessoas. Da mais forte para a mais fraca: ás, 7, rei, dama, valete, 10, 9, 8, 6, 5, 4, 3, 2. Só o ás ganha ao 7. Nenhuma carta tem poderes especiais.
 
 1. Seis cartas a cada um. O anfitrião pode escolher de 3 a 8 antes do jogo (`options.hand`).
 2. Alguém escolhido ao acaso abre a primeira vaza, com qualquer carta. O naipe dela é o que todos têm de seguir.
-3. Cada pessoa ainda em jogo joga uma carta desse naipe. Quem não tem compra até sair uma. Outro naipe nunca é aceite.
-4. Quem não tem e já não encontra nenhuma no monte **apanha a mesa**: fica com o que comprou e com todas as cartas da vaza, que acaba ali. Abre a seguinte quem tinha posto a carta mais alta.
-5. A carta mais alta ganha a vaza e abre a seguinte. As cartas vão para o descarte.
-6. Quando o monte acaba, as cartas das vazas anteriores são baralhadas num monte novo. Nunca as da vaza que está na mesa. Depois de alguém apanhar a mesa, deixam de voltar até ao fim da partida.
+3. Cada pessoa ainda em jogo joga uma carta desse naipe. Outro naipe nunca é aceite. Quem não tem compra, uma carta de cada vez, até sair uma. Quem tem, ou já encontrou, também pode comprar mais antes de jogar: ninguém é obrigado. O tempo da vez não para enquanto se compra.
+4. Quando o monte acaba, comprar é **apanhar a mesa**: a pessoa fica com todas as cartas da vaza, que acaba ali. Quem não tem o naipe não tem outra saída; quem tem pode escolher fazê-lo. Abre a seguinte quem tinha posto a carta mais alta.
+5. A carta mais alta ganha a vaza e abre a seguinte. As cartas vão para o lixo.
+6. O lixo nunca volta a ser monte: por isso o monte acaba.
 7. Quem fica sem cartas sai, e a ordem de saída é a classificação. O último com cartas é o **Burro**.
 8. **Dê mão**: quem fez a carta mais alta com a última que tinha diz quem abre a seguinte, o vizinho da esquerda ou o da direita. Quem já saiu é saltado. Só passa a iniciativa: o sentido do jogo fica o mesmo.
 
@@ -20,7 +20,7 @@ Cinquenta e duas cartas sem jokers, duas a seis pessoas. Da mais forte para a ma
 | `phase` | Quem está na vez pode | Passa a |
 |---|---|---|
 | `lead` | Jogar qualquer carta | `follow`, `over` |
-| `follow` | Jogar uma carta do naipe ou, sem nenhuma, comprar | `follow`, `lead`, `give`, `over` |
+| `follow` | Jogar uma carta do naipe ou comprar | `follow`, `lead`, `give`, `over` |
 | `give` | Dar a mão à esquerda ou à direita | `lead` |
 | `over` | Nada: só resta uma pessoa com cartas | |
 
@@ -28,19 +28,13 @@ Cada jogada diz para que vez é (`ply`). A mesma a chegar duas vezes conta uma e
 
 Cada pessoa recebe a sua mão e, das outras, só quantas cartas têm. O monte e o descarte são dois números. O que alguém comprou nunca se diz.
 
-Apanhar a mesa é a mesma jogada que comprar (`draw`): só ao comprar se sabe que não havia nenhuma. O evento é então `take`, e `last_trick.taker` diz quem ficou com as cartas. Quando já não há monte nem vazas para voltar, a vista di-lo a quem está na vez (`must_take`). Com cartas no monte e nenhuma do naipe, não o diz.
+Apanhar a mesa é a mesma jogada que comprar (`draw`): é o que ela faz quando o monte acabou. O evento é então `take`, e `last_trick.taker` diz quem ficou com as cartas. A vista diz a quem está na vez o que pode: `can_draw` é não ter outra saída, `may_draw` é poder comprar tendo carta para jogar, `must_take` é só restar a mesa.
 
 ### À espera de decisão
 
 As regras não falam destes casos. O que o servidor faz hoje é provisório, está num só sítio e está marcado no código.
 
-**Depois de apanhar a mesa.** Que quem não encontra carta apanha a mesa é regra; o que vem a seguir não está dito, e escolheu-se isto. Abre quem tinha a carta mais alta, como em qualquer outra vaza. E as vazas anteriores deixam de voltar ao monte, porque se voltassem sempre muitas partidas não acabavam: quem apanha a mesa fica com as cartas do naipe que faltavam aos outros, e a mesma situação repete-se sem fim. Em partidas simuladas de duas a seis pessoas, até 3000 jogadas:
-
-| Regra | Partidas que não acabam |
-|---|---|
-| As vazas voltam sempre ao monte | 2% a 49% a jogar ao acaso, até 68% a jogar sempre a mais alta |
-| Deixam de voltar depois de alguém apanhar a mesa (a que está feita) | 0% a jogar ao acaso, menos de 0,1% a jogar sempre a mais baixa, menos de 1% a jogar sempre a mais alta |
-| Abre a vaza seguinte quem apanhou a mesa | 2% a 60% |
+**Depois de apanhar a mesa.** Que se apanha a mesa é regra; quem abre a seguir não está dito, e escolheu-se quem tinha a carta mais alta, como em qualquer outra vaza. Em 300 partidas simuladas de duas a seis pessoas, a jogar ao acaso, sempre a mais alta ou sempre a mais baixa, todas acabam.
 
 **Tempo.** 25 segundos por vez. Depois o servidor joga pela pessoa: a carta mais baixa que puder, a comprar antes se for preciso, e no *dê mão* a mão vai para a direita. A terceira vez seguida assim tira a pessoa da partida.
 
@@ -127,7 +121,7 @@ Duas a seis pessoas, cada uma com o seu carro, da infância ao fim da estrada (#
 
 ## Hélio, no xadrez
 
-Um dos founders do Zwo, jogado pelo Stockfish. Entra-se por *Jogar com um dos founders*, no topo de *Jogar* e ao escolher xadrez. O elo dele é "???", joga pela bandeira do Zwo e responde em cerca de um décimo de segundo.
+Um dos fundadores do Zwo, jogado pelo Stockfish. Entra-se por *Jogar com um dos fundadores*, no topo de *Jogar* e ao escolher xadrez. O elo dele é "???", joga pela bandeira do Zwo e responde em cerca de um décimo de segundo.
 
 - **O servidor** confirma a partida desde o início com as nossas regras e pede a jogada ao Stockfish, que é um programa à parte (GPL-3). Instala-se com `apt install stockfish`; a imagem Docker já o traz. Sem ele, o Hélio não aparece. `STOCKFISH_PATH` diz onde está, se não for no sítio do costume.
 - **O telemóvel** guarda a partida: quem sai a meio volta a ela. Não há relógio, não conta para o ranking e o Hélio não é uma conta.

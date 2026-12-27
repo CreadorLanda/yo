@@ -1,0 +1,15 @@
+# The mirror asks before it closes over something that was changed. On an iPhone that question once came up under it, unseen.
+appId: app.yo.messenger
+---
+- runFlow: { file: open.yaml, env: { WHERE: 'character' } }
+- extendedWaitUntil: { visible: 'Surprise me', timeout: 90000 }
+- waitForAnimationToEnd: { timeout: 6000 }
+- tapOn: 'Surprise me'
+- extendedWaitUntil: { visible: 'Undo', timeout: 30000 }
+- takeScreenshot: 14-changed
+- tapOn: { text: 'Close', retryTapIfNoChange: false }
+- extendedWaitUntil: { visible: 'Leave without saving?', timeout: 20000 }
+- takeScreenshot: 14-asks
+- tapOn: { text: 'Leave without saving', index: 0 }
+# Back to wherever it was opened from.
+- extendedWaitUntil: { notVisible: 'Surprise me', timeout: 30000 }

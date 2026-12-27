@@ -71,7 +71,9 @@ type makaEvent struct {
 	Target string    `json:"target,omitempty"`
 	Count  int       `json:"count,omitempty"`
 	Card   *makaCard `json:"card,omitempty"`
-	Auto   bool      `json:"auto,omitempty"`
+	// Cards is all of them when equal ones went down together, Card the last.
+	Cards []makaCard `json:"cards,omitempty"`
+	Auto  bool       `json:"auto,omitempty"`
 }
 
 type makaSeat struct {
@@ -85,8 +87,11 @@ type makaView struct {
 	Hand  []makaCard `json:"hand"`
 	// Playable is the ids in hand that may go down now.
 	Playable []int `json:"playable"`
-	CanDraw  bool  `json:"can_draw"`
-	CanPass  bool  `json:"can_pass"`
+	// Sets: cards of one value may go down together. An app asks before it
+	// offers it.
+	Sets    bool `json:"sets"`
+	CanDraw bool `json:"can_draw"`
+	CanPass bool `json:"can_pass"`
 	// CanCall: saying "one" would count now.
 	CanCall  bool      `json:"can_call"`
 	Exposed  string    `json:"exposed"`
@@ -225,12 +230,20 @@ func (s *makaState) late(ply *int) bool {
 
 type makaRequest struct {
 	moveKind
-	Card   int    `json:"card"`
+	Card int `json:"card"`
+	// More goes down on top of Card, in this order: equal to it, of any colour.
+	More   []int  `json:"more"`
 	Color  string `json:"color"`
 	Player string `json:"player"`
 }
 
-func (m makaRequest) what() string { return fmt.Sprint(m.Type, " ", m.Card, " ", m.Color) }
+func (m makaRequest) what() string {
+	said := fmt.Sprint(m.Type, " ", m.Card, " ", m.Color)
+	if len(m.More) > 0 {
+		said += fmt.Sprint(" ", m.More)
+	}
+	return said
+}
 
 // Repeated: saying it and catching someone twice changes nothing, so only the
 // moves of a turn are remembered.
@@ -295,7 +308,7 @@ func (makaRules) Move(raw json.RawMessage, player string, move json.RawMessage, 
 	}
 	switch m.Type {
 	case "play":
-		err = s.play(player, m.Card, m.Color, now, rnd)
+		err = s.play(player, append([]int{m.Card}, m.More...), m.Color, now, rnd)
 	case "draw":
 		err = s.drawOne(player, now, rnd)
 	case "pass":
@@ -328,27 +341,50 @@ func (s *makaState) moved(player string) {
 	}
 }
 
-// canCall: with one card left, or with two when one of them can be played.
+// canCall: with one card left, or when one move can leave one.
 func (s *makaState) canCall(player string) bool {
 	if s.Called[player] {
 		return false
 	}
-	switch len(s.Hands[player]) {
-	case 1:
+	hand := s.Hands[player]
+	if len(hand) == 1 {
 		return true
-	case 2:
-		return s.up() == player && len(s.playable(player)) > 0
 	}
-	return false
+	if s.up() != player || len(hand) < 2 {
+		return false
+	}
+	may := s.playable(player)
+	return slices.ContainsFunc(hand, func(c makaCard) bool {
+		if !slices.Contains(may, c.ID) {
+			return false
+		}
+		equal := 1
+		for _, o := range hand {
+			if o.ID != c.ID && o.Value == c.Value && !c.wild() {
+				equal++
+			}
+		}
+		return len(hand)-equal <= 1
+	})
 }
 
-func (s *makaState) play(player string, id int, color string, now time.Time, rnd *rand.Rand) error {
-	if !slices.Contains(s.playable(player), id) {
+// play puts down a card, or several of one value: the first has to follow, the
+// last says the colour, and what they do adds up.
+func (s *makaState) play(player string, ids []int, color string, now time.Time, rnd *rand.Rand) error {
+	if !slices.Contains(s.playable(player), ids[0]) {
 		return ErrIllegalMove
 	}
-	hand := s.Hands[player]
-	i := slices.IndexFunc(hand, func(c makaCard) bool { return c.ID == id })
-	card := hand[i]
+	hand := slices.Clone(s.Hands[player])
+	var cards []makaCard
+	for _, id := range ids {
+		i := slices.IndexFunc(hand, func(c makaCard) bool { return c.ID == id })
+		if i < 0 || (len(cards) > 0 && (hand[i].wild() || hand[i].Value != cards[0].Value)) {
+			return ErrIllegalMove
+		}
+		cards = append(cards, hand[i])
+		hand = slices.Delete(hand, i, i+1)
+	}
+	card, many := cards[len(cards)-1], len(cards)
 	if card.wild() {
 		if indexOf([]string{"r", "y", "g", "b"}, color) < 0 {
 			return ErrIllegalMove
@@ -358,12 +394,15 @@ func (s *makaState) play(player string, id int, color string, now time.Time, rnd
 		s.Color = card.Color
 	}
 	s.moved(player)
-	s.Hands[player] = slices.Delete(slices.Clone(hand), i, i+1)
-	s.Pile = append(s.Pile, card)
+	s.Hands[player] = hand
+	s.Pile = append(s.Pile, cards...)
 	ev := s.event("play", player)
 	ev.Card = &card
+	if many > 1 {
+		ev.Cards = cards
+	}
 
-	left := len(s.Hands[player])
+	left := len(hand)
 	if left == 0 {
 		s.Over, s.Winner, s.Reason, s.Drew = true, player, ReasonWin, nil
 		return nil
@@ -378,17 +417,20 @@ func (s *makaState) play(player string, id int, color string, now time.Time, rnd
 	skip := 1
 	switch card.Value {
 	case "skip":
-		skip = 2
+		// One person for each, and at the most everybody else.
+		skip = 1 + min(many, len(s.Players)-1)
 		ev.Target = s.Players[s.seatAfter(1)]
 	case "reverse":
-		s.Dir = -s.Dir
+		if many%2 == 1 {
+			s.Dir = -s.Dir
+		}
 		// With two people, turning around gives the turn back.
 		if len(s.Players) == 2 {
 			skip = 2
 			ev.Target = s.Players[s.seatAfter(1)]
 		}
 	case "+2", "+4":
-		n := 2
+		n := 2 * many
 		if card.Value == "+4" {
 			n = 4
 		}
@@ -502,7 +544,7 @@ func (makaRules) View(raw json.RawMessage, viewer string) (any, error) {
 		return nil, err
 	}
 	v := makaView{
-		Seats: make([]makaSeat, 0, len(s.Players)), Hand: []makaCard{}, Playable: []int{},
+		Seats: make([]makaSeat, 0, len(s.Players)), Hand: []makaCard{}, Playable: []int{}, Sets: true,
 		Exposed: s.Exposed, Top: s.top(), Color: s.Color, Dir: s.Dir,
 		DeckSize: len(s.Deck), Event: s.Event,
 	}

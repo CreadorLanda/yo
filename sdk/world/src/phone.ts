@@ -40,6 +40,7 @@ export class Phone implements Face {
   private game!: Game;
   private asked = 0;
   private last = 0;
+  private begun = 0;
   private paused = false;
   private lost = false;
   private over = false;
@@ -153,7 +154,7 @@ export class Phone implements Face {
     this.fit();
     this.view.eyes.behind({ ...game.me.seen, size: 1, stands: true });
     if (zwo.paused) this.rest(true);
-    this.last = performance.now();
+    this.begun = this.last = performance.now();
     this.asked = requestAnimationFrame(this.frame);
   }
   private fit() {
@@ -182,8 +183,9 @@ export class Phone implements Face {
     const { game, view } = this;
     this.pictures++;
     // The first ones make the shaders and the shadows, and say nothing of how fast this phone is. A canvas of another size is
-    // empty, so it changes here, right before it is drawn on, or everybody would see it flash.
-    if (this.pictures > 31 && this.quality.frame(ms)) {
+    // empty, so it changes here, right before it is drawn on, or everybody would see it flash. A very slow
+    // phone does not wait for all of them.
+    if ((this.pictures > 31 || (this.pictures > 8 && now - this.begun > 4000)) && this.quality.frame(ms)) {
       view.detail(this.quality.detail);
       this.fit();
     }
@@ -194,12 +196,6 @@ export class Phone implements Face {
     game.frame(dt);
     const subject = this.subject();
     this.faces.step();
-    // The first ones make the shaders and the shadows, and say nothing of how fast this phone is. A canvas is empty once its size is
-    // another one, so that is done before it is drawn on.
-    if (this.pictures > 30 && this.quality.frame(ms)) {
-      view.detail(this.quality.detail);
-      this.fit();
-    }
     view.draw(much, dt, subject);
     const { width, height } = this.canvas.getBoundingClientRect();
     this.words.update((at) => view.spot(at), width, height);

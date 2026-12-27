@@ -332,6 +332,59 @@ func (s *Service) Duplicate(ctx context.Context, srcID, newOwner uuid.UUID) (Obj
 	return s.toObject(row), nil
 }
 
+// SameAs returns the first of among whose bytes are those of id, or uuid.Nil.
+// Files of another size are not read, and one that is gone is not the same as any.
+func (s *Service) SameAs(ctx context.Context, id uuid.UUID, among []uuid.UUID) (uuid.UUID, error) {
+	if len(among) == 0 {
+		return uuid.Nil, nil
+	}
+	src, err := s.repo.Get(ctx, id)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return uuid.Nil, nil
+		}
+		return uuid.Nil, err
+	}
+	var bytesOf []byte
+	for _, other := range among {
+		if other == id {
+			return other, nil
+		}
+		o, err := s.repo.Get(ctx, other)
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return uuid.Nil, err
+		}
+		if o.SizeBytes != src.SizeBytes {
+			continue
+		}
+		if bytesOf == nil {
+			if bytesOf = s.read(src.StoragePath); bytesOf == nil {
+				return uuid.Nil, nil
+			}
+		}
+		if bytes.Equal(bytesOf, s.read(o.StoragePath)) {
+			return other, nil
+		}
+	}
+	return uuid.Nil, nil
+}
+
+// read is a whole file, or nil when it cannot be read. For small ones only.
+func (s *Service) read(storagePath string) []byte {
+	abs, ok := mediaPath(s.rootDir, storagePath)
+	if !ok {
+		return nil
+	}
+	b, err := os.ReadFile(abs)
+	if err != nil {
+		return nil
+	}
+	return b
+}
+
 func (s *Service) Get(ctx context.Context, id, userID uuid.UUID) (Object, error) {
 	allowed, err := s.repo.CanRead(ctx, id, userID)
 	if err != nil {

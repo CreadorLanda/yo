@@ -3,7 +3,7 @@ import { Animated, haptic, Name, Row, t, Text, toast, View } from '@zwosocial/mo
 
 import { read, roll, total, type Roll } from './dice';
 
-const NAMES = { pt: 'Escreve assim: /dado, /dado 2d6 ou /dado d20', en: 'Write it like this: /dado, /dado 2d6 or /dado d20' };
+const NAMES = { pt: 'Escreva assim: /dado, /dado 2d6 ou /dado d20', en: 'Write it like this: /dado, /dado 2d6 or /dado d20' };
 
 async function throwDice(here: Chat, text: string) {
   const what = read(text);

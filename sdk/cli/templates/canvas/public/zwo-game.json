@@ -4,7 +4,7 @@
   "id": "{{id}}",
   "release": "1.0.0",
   "name": "{{name}}",
-  "about": { "pt": "Voa de papagaio em papagaio.", "en": "Fly from kite to kite." },
+  "about": { "pt": "Voe de papagaio em papagaio.", "en": "Fly from kite to kite." },
   "category": "action",
   "icon": "icon.webp",
   "entry": "index.html",

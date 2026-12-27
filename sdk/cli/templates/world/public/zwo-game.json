@@ -4,7 +4,7 @@
   "id": "{{id}}",
   "release": "1.0.0",
   "name": "{{name}}",
-  "about": { "pt": "Corre pela ilha, apanha as moedas e chega à meta antes dos outros.", "en": "Run around the island, pick the coins and get to the finish before the others." },
+  "about": { "pt": "Corra pela ilha, apanhe as moedas e chegue à meta antes dos outros.", "en": "Run around the island, pick the coins and get to the finish before the others." },
   "category": "party",
   "icon": "icon.webp",
   "entry": "index.html",

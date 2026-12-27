@@ -15,14 +15,16 @@ import { AppIcon } from '@/components/ui/app-icon';
 import { AppleGlass, appleGlass } from '@/components/ui/apple-glass';
 import { GlassSurface } from '@/components/ui/glass-surface';
 import { LiquidBackdrop } from '@/components/ui/liquid-backdrop';
+import { SystemTabBar, useTabPictures } from '@/components/ui/system-tab-bar';
 import { pressTab } from '@/components/ui/tab-press';
 import { tabTrack } from '@/components/ui/tab-track';
 import { Text } from '@/components/ui/text';
 import { Radii, Shadows, Sizes, Spacing, Typography } from '@/constants/theme';
 import { useTitleGone } from '@/data/tab-scroll';
+import type { IconSlot } from '@/data/theme-icons';
 import { isLiquidLayout, SCREEN_VEIL, withAlpha } from '@/data/theme-model';
 import { refreshActivity, useActivity } from '@/data/activity-store';
-import { useProfile } from '@/data/profile-store';
+import { refreshOwnBadge, useProfile } from '@/data/profile-store';
 import { refreshMissedCalls, useUnreadMissedCalls } from '@/data/call-missed-store';
 import { useCurrentUser } from '@/data/auth-store';
 import { subscribeToCallEnded } from '@/data/incoming-call';
@@ -43,6 +45,7 @@ export default function TabLayout() {
     void refreshMissedCalls(user.id);
     // The activity tab's badge has to be right before anyone opens it (#547).
     void refreshActivity();
+    void refreshOwnBadge();
     const unsubscribeFromCallEnded = subscribeToCallEnded(() => {
       void refreshMissedCalls(user.id);
     });
@@ -50,6 +53,7 @@ export default function TabLayout() {
       if (state === 'active') {
         void refreshMissedCalls(user.id);
         void refreshActivity();
+        void refreshOwnBadge();
       }
     });
     return () => {
@@ -183,7 +187,7 @@ export default function TabLayout() {
           tabsAtBottom
             ? (props: MaterialTopTabBarProps) => (
                 liquid ? (
-                  <LiquidNavBar {...props} showLabels={showLabels} showIcons={showIcons} />
+                  <LiquidBar {...props} showLabels={showLabels} showIcons={showIcons} />
                 ) : (
                   <BottomNavBar {...props} showLabels={showLabels} showIcons={showIcons} />
                 )
@@ -398,6 +402,29 @@ function SmallTitle({ tab, color }: { tab: string; color: string }) {
       <Text style={[styles.smallText, { color }]} numberOfLines={1}>{t(name)}</Text>
     </Reanimated.View>
   ) : null;
+}
+
+const TAB_ICONS = { index: 'chats', stories: 'stories', explore: 'discover', activity: 'activity' } as const satisfies Record<string, IconSlot>;
+const TAB_SLOTS = Object.values(TAB_ICONS);
+
+/** Under Liquid: the bar of iOS 26 itself where the phone has it, whose glass goes with the finger, and ours elsewhere. */
+function LiquidBar(props: MaterialTopTabBarProps & { showLabels: boolean; showIcons: boolean }) {
+  const { state, descriptors, navigation, showLabels, showIcons } = props;
+  const pictures = useTabPictures(TAB_SLOTS);
+  const { unread } = useActivity();
+  // Icons that are not of a set, or a bar of words alone, are drawn by us.
+  if (!pictures || !showIcons) return <LiquidNavBar {...props} />;
+  const items = state.routes.map((route) => {
+    const slot = TAB_ICONS[route.name as keyof typeof TAB_ICONS];
+    const { title = route.name } = descriptors[route.key].options;
+    return {
+      ...pictures[TAB_SLOTS.indexOf(slot)],
+      name: title,
+      title: showLabels ? title : '',
+      ...(slot === 'activity' && unread > 0 ? { badge: unread > 9 ? '9+' : String(unread) } : {}),
+    };
+  });
+  return <SystemTabBar items={items} selected={state.index} onPick={(index) => pressTab(navigation as never, state.routes[index], state.index === index)} />;
 }
 
 /**

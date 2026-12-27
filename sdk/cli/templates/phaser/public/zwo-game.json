@@ -4,7 +4,7 @@
   "id": "{{id}}",
   "release": "1.0.0",
   "name": "{{name}}",
-  "about": { "pt": "Corta os fios, deixa cair as missangas.", "en": "Cut the strings, let the beads fall." },
+  "about": { "pt": "Corte os fios, deixe cair as missangas.", "en": "Cut the strings, let the beads fall." },
   "category": "action",
   "icon": "icon.webp",
   "entry": "index.html",

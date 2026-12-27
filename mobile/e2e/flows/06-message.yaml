@@ -3,9 +3,18 @@ appId: app.yo.messenger
 ---
 - runFlow: { file: open.yaml, env: { WHERE: 'chat/${CHAT}' } }
 - extendedWaitUntil: { visible: 'Message', timeout: 30000 }
+# A chat that is still sliding in is not where it was seen by the time it is touched.
+- waitForAnimationToEnd: { timeout: 3000 }
 - tapOn: 'Message'
 - eraseText
 - inputText: '/abanar'
+- extendedWaitUntil: { visible: '.*Shakes the chat.*', timeout: 10000, optional: true }
+- runFlow:
+    when: { notVisible: '.*Shakes the chat.*' }
+    commands:
+      - tapOn: 'Message|/abanar'
+      - eraseText
+      - inputText: '/abanar'
 - extendedWaitUntil: { visible: '.*Shakes the chat.*', timeout: 20000 }
 - takeScreenshot: 06-command
 - tapOn: 'Send message'

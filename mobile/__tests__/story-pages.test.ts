@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { byAuthor, inRows, landing, placesFor, runsOf } from '../data/story-pages';
+import { byAuthor, inRows, landing, placesFor, runsOf, together } from '../data/story-pages';
 
 const s = (id: string, authorId: string, isViewed = false) => ({ id, authorId, user: authorId, isViewed });
 const feed = [s('a1', 'ana', true), s('a2', 'ana'), s('a3', 'ana'), s('b1', 'bia', true), s('b2', 'bia', true), s('c1', 'caio')];
@@ -49,6 +49,15 @@ test('the pages stay where they are on the cube when the list moves under them',
 test('each person has one face, those with something new first, and it opens on the first not seen', () => {
   const faces = byAuthor([s('1', 'ana', true), s('2', 'rui', true), s('3', 'ana', false), s('4', 'ana', false), s('5', 'eva', false)]);
   expect(faces.map((f) => [f.key, f.next.id, f.seen])).toEqual([['ana', '3', false], ['eva', '5', false], ['rui', '2', true]]);
+  expect(faces[0].stories.map((x) => x.id)).toEqual(['1', '3', '4']);
+});
+
+test('all the stories of one person come before those of the next, however the server mixes them', () => {
+  const mixed = [s('1', 'ana'), s('2', 'rui'), s('3', 'ana', true), s('4', 'eva'), s('5', 'rui')];
+  expect(together(mixed).map((x) => x.id)).toEqual(['1', '3', '2', '5', '4']);
+  expect(runsOf(together(mixed)).map((r) => r.key)).toEqual(['ana', 'rui', 'eva']);
+  // The one that opens is inside the person's own run, so the rest of theirs follow.
+  expect(together(together(mixed))).toEqual(together(mixed));
 });
 
 test('no row of stories ends in a hole', () => {

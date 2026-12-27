@@ -1,6 +1,6 @@
 # {{name}}
 
-Uma praia sem nada. O resto é contigo.
+Uma praia sem nada. O resto é consigo.
 
 ```sh
 npm install

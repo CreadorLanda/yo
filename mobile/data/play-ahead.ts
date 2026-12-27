@@ -1,6 +1,6 @@
 import type { CheckersView, ChessView, Connect4View, DuelView, LudoView, MakaCard, MakaColor, MakaView, PlayMatch, PlayMove, PlayTable } from '@/data/api/play';
 import { goesTo, LUDO_END, LUDO_HOME, sentHome } from '@/data/play-ludo';
-import { MAKA } from '@/data/play-model';
+import { equals, MAKA } from '@/data/play-model';
 
 /**
  * The table as it will be once my own move gets to the server, so that a piece
@@ -152,17 +152,23 @@ function maka(match: PlayMatch, me: string, move: PlayMove, now: number): PlayMa
     return { ...match, ...clock, turn: after(view.dir, 1), view: { ...view, ...nobody, event: { seq, kind: 'pass', by: me } } };
   }
   const card = view.hand.find((c) => c.id === move.card);
-  const color = card && anyColour(card) ? (move.color as MakaColor | undefined) : card?.color;
-  if (move.type !== 'play' || seat < 0 || !card || !color || !view.playable.includes(card.id)) return null;
+  const first = card && anyColour(card) ? (move.color as MakaColor | undefined) : card?.color;
+  if (move.type !== 'play' || seat < 0 || !card || !first || !view.playable.includes(card.id)) return null;
 
-  const hand = view.hand.filter((c) => c.id !== card.id);
+  // Equal ones go down with it, the last of them on top.
+  const more = ((move.more as number[] | undefined) ?? []).map((id) => view.hand.find((c) => c.id === id && c.id !== card.id && !!c.color && c.value === card.value));
+  if (more.some((c) => !c)) return null;
+  const cards = [card, ...(more as MakaCard[])];
+  const top = cards[cards.length - 1];
+  const hand = view.hand.filter((c) => !cards.includes(c));
   const called = view.seats[seat].called && hand.length === 1;
-  const dir = (card.value === 'reverse' ? -view.dir : view.dir) as 1 | -1;
-  const gives = GIVES[card.value] ?? 0;
+  const color = anyColour(top) ? first : top.color!;
+  const dir = (card.value === 'reverse' && cards.length % 2 ? -view.dir : view.dir) as 1 | -1;
+  const gives = (GIVES[card.value] ?? 0) * cards.length;
   // With two people, turning round gives the turn back.
   const skips = gives > 0 || card.value === 'skip' || (card.value === 'reverse' && view.seats.length === 2);
   const target = skips && hand.length ? after(dir, 1) : undefined;
-  const turn = hand.length ? after(dir, skips ? 2 : 1) : me;
+  const turn = hand.length ? after(dir, card.value === 'skip' ? 1 + Math.min(cards.length, view.seats.length - 1) : skips ? 2 : 1) : me;
   const follows = hand.some((c) => c.color === color);
   const again = turn === me && hand.length > 0;
   const playable = again ? hand.filter((c) => c.value === 'wild' || (c.value === '+4' && !follows) || (!!c.color && (c.color === color || c.value === card.value))).map((c) => c.id) : [];
@@ -174,7 +180,7 @@ function maka(match: PlayMatch, me: string, move: PlayMove, now: number): PlayMa
       ...view,
       ...nobody,
       hand,
-      top: card,
+      top,
       color,
       dir,
       deck_size: Math.max(0, view.deck_size - (target ? gives : 0)),
@@ -184,9 +190,9 @@ function maka(match: PlayMatch, me: string, move: PlayMove, now: number): PlayMa
       playable,
       can_draw: again,
       // With two left it can be said before the next one goes down.
-      can_call: !called && (hand.length === 1 || (hand.length === 2 && playable.length > 0)),
+      can_call: !called && (hand.length === 1 || (again && playable.some((id) => hand.length - (view.sets ? equals(hand, id).length : 0) <= 2))),
       exposed: hand.length === 1 && !called ? me : '',
-      event: { seq, kind: 'play', by: me, card, ...(target ? { target } : {}), ...(gives && target ? { count: gives } : {}) },
+      event: { seq, kind: 'play', by: me, card: top, ...(cards.length > 1 ? { cards } : {}), ...(target ? { target } : {}), ...(gives && target ? { count: gives } : {}) },
     },
   };
 }

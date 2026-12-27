@@ -286,7 +286,13 @@ With `wallpaperAnimation: 'liquid'` **and** `glassChrome: true`
 - The bottom bar floats as a glass capsule with a lit top rim. Its selection
   is one shape driven by the pager's `position`, so it tracks a swipe under
   the finger and stretches (`scaleX` 1.32) halfway between tabs.
-- On iOS 26 the bar and the round buttons of the header are the system's own
+- On iOS 26 the bar is the system's own `UITabBar`, through
+  [`SystemTabBar`](../../mobile/components/ui/system-tab-bar.tsx) (local module
+  `zwo-tab-bar`), over our pager: its drop of glass goes with the finger from
+  tab to tab and bends the icons it passes. Ask `systemTabBar`. With icons that
+  a theme brings as images, or in a build without the module, the capsule below
+  stays.
+- On iOS 26 that capsule and the round buttons of the header are the system's own
   Liquid Glass, through [`AppleGlass`](../../mobile/components/ui/apple-glass.tsx)
   (`expo-glass-effect`): it bends what goes by behind it and lights its own
   edge, so there they carry no tint, border, rim or shadow of ours. Ask
@@ -298,7 +304,9 @@ With `wallpaperAnimation: 'liquid'` **and** `glassChrome: true`
 **The Stories tab** has two parts. `StoryFaces` is one face for each person
 (`Sizes.storyFace`), with a wide ring in the colours of the theme while there
 is something new and a thin line once it was seen; a close-friends story keeps
-the colour of its list. Under it, `StoryTile` shows the stories themselves from
+the colour of its list. Under it, `StoryTile` is one picture for each person too,
+however many stories they have: the first one not seen, with a bar at the top for
+each there is, dim once it was seen. They go from
 edge to edge, two in a row, with no margin, corner or card. When their number is
 odd the first has a row to itself, so that no row ends in a hole.
 Posts and reels are not a feed: they come after the stories as `PostTile`, in the

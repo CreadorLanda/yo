@@ -11,6 +11,9 @@ export const SUITS: readonly Suit[] = ['h', 's', 'd', 'c'];
 /** How tall a card is, to one of width. */
 export const CARD_TALL = 364 / 240;
 
+/** What beats what in Burro: the ace, then the seven, then the rest as they are. */
+export const burroWorth = ({ rank }: Pick<FrenchCard, 'rank'>) => (rank === 14 ? 15 : rank === 7 ? 14 : rank);
+
 /** The hand as people hold it: by suit, the strongest first. `worth` says how strong a card is, its rank unless told. */
 export function sortCards(hand: readonly FrenchCard[], worth: (c: FrenchCard) => number = (c) => c.rank): FrenchCard[] {
   return [...hand].sort((a, b) => SUITS.indexOf(a.suit) - SUITS.indexOf(b.suit) || worth(b) - worth(a));
