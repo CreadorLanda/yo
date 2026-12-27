@@ -216,6 +216,8 @@ export const PlayColors = {
   // The donkey of Burro.
   donkey: { coat: '#8E8798', shade: '#6F687B', muzzle: '#F1E9E4', inner: '#E9B7B9', line: '#1B1026' },
   /** A pin and a ball, where they are drawn flat. */
+  /** The board of Ludo: the frame, the line between squares, and one where nobody is sent home. */
+  ludo: { frame: '#8A4F2B', rim: '#5E3218', line: '#2B2140', safe: '#D9D2E3' },
   /** The side of the die that the light does not reach. */
   dieShade: '#BBAEC9',
   pin: { body: '#FFFCF6', shade: '#DED3E4', band: '#FF3D73', line: '#1B1026' },
