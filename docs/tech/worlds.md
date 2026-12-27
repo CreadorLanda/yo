@@ -202,7 +202,8 @@ round.on('end', (places) => places[0]?.play('dance'));
 In every round nobody walks before the count ends. `on('count')` is heard as it begins, on one phone, like `start` and `end`.
 
 `{ least, count, lasts, rest, by, order }` by themselves are a round that does only the counting: it waits for the script to
-`gather`, to say who `arrive`d, and to call `world.podium`.
+`gather`, to say who `arrive`d, and to call `world.podium`. With `keeps: true` whoever is
+`out()` stays out in the rounds that come, until the script brings them `back()`.
 
 ---
 
@@ -307,14 +308,14 @@ Whoever pushes away from the edge lets go, and nobody hangs from what flies by, 
 
 With `open(file, { tumbles: true })` a hard knock, as from a hammer, takes people off their feet: they roll until they stop, and get up.
 `who.dive()` throws them ahead, flat, a little further than a jump, and `who.tumble(seconds)` takes them off their feet. Until they are up
-they do nothing that the thumb asks.
+they do nothing that the thumb asks. Whoever dives into somebody throws them over too: `world.on('bump', (who, other) => …)`.
 
 `open(file, { cast })` draws people as the game wants them, and they still move as everybody does. A `Cast` says how long the bones are,
 gives four shapes for a character, from near to far, and a piece of GLSL, `paint`, that gives them their colour. The light, the shadows, the
 steps and the faces are those of the kit. `games/tombo/src/dolls.ts` is one.
 
 A bot made with `world.bot({ …, plays: true })` is in the rounds as people are: it arrives, wins, and begins again with the others.
-`bot.steer((seconds) => ({ x, z, jump }))` gives its stick to the code, in every step, on the phone that moves it.
+With an `id` of its own it may leave and come back, the same one on every phone. `bot.steer((seconds) => ({ x, z, jump }))` gives its stick to the code, in every step, on the phone that moves it.
 
 Whoever is out of a round, or only watches, flies after one of the others, and a touch goes to the next one. Who asked the phone for
 less movement gets a camera that does not shake, lean or run ahead.

@@ -1,16 +1,17 @@
 import { zwo } from '@zwosocial/games';
 import { open, type Bot, type Person } from '@zwosocial/world';
 import bairro from '../worlds/bairro.world.json';
-import { ARENA, BELOW, earth, END, HIGH, LOST, ROOFS, THINGS, WAITS } from './bairro';
+import { ARENA, BELOW, earth, END, FROM, HIGH, LOST, ROOFS, THINGS, WAITS } from './bairro';
 import { dolls } from './dolls';
-import { LOOSE, PASSED, roof, STREET, TANK } from './pieces';
+import { HOUSES, roof, SHOP, TALL, YARD } from './houses';
+import { BLOCK, BRIDGE, LOOSE, MASTS, PASSED, PITCH, STREET, TANK } from './pieces';
 import { plays } from './runner';
 
 declare const DEV: boolean;
 const page = typeof document !== 'undefined';
 const cast = page ? await dolls() : undefined;
-const pieces = [...Object.entries(ROOFS).map(([name, [wide, long, wall]]) => roof(name, wide, long, wall)), LOOSE, PASSED, STREET, TANK];
-const world = await open({ ...bairro, land: { ...bairro.land, paint: earth(bairro.land.cells) }, things: THINGS }, { together: true, tumbles: true, pieces, cast, below: BELOW });
+const pieces = [...Object.entries(ROOFS).map(([name, [wide, long, wall]]) => roof(name, wide, long, wall)), ...HOUSES, SHOP, TALL, YARD, LOOSE, PASSED, STREET, BRIDGE, BLOCK, PITCH, MASTS, TANK];
+const world = await open({ ...bairro, land: { ...bairro.land, paint: earth(bairro.land.cells, bairro.land.side) }, things: THINGS }, { together: true, tumbles: true, pieces, cast, below: BELOW });
 const { me } = world;
 world.camera.follow({ far: 6.8, high: 2.3 });
 
@@ -19,7 +20,8 @@ world.camera.follow({ far: 6.8, high: 2.3 });
  * says what comes next, and it is a value of the world, so that whoever comes later knows it too.
  */
 const SEATS = 8;
-const race = world.rounds({ least: 1, count: 3, lasts: 110, rest: 7, keeps: true });
+const LASTS = 110;
+const race = world.rounds({ least: 1, count: 3, lasts: LASTS, rest: 7, keeps: true });
 type Stage = 'race' | 'final';
 const stage = () => world.get<Stage>('stage', 'race');
 /** So many of so many go on: more than half of them, and never all. */
@@ -40,7 +42,7 @@ function fill() {
   while (bots.length > many) bots.pop()!.leave();
   while (bots.length < many) {
     const i = bots.length,
-      bot = world.bot({ id: NAMES[i], name: NAMES[i], at: [(i % 4) * 1.7 - 2.6, HIGH, i < 4 ? -0.6 : -2.6], turn: 0, plays: true });
+      bot = world.bot({ id: NAMES[i], name: NAMES[i], at: [(i % 4) * 1.7 - 2.6, HIGH, FROM + (i < 4 ? -0.6 : -2.6)], turn: 0, plays: true });
     const skill = Math.min(1, 0.5 + 0.35 * (((i * 3) % NAMES.length) / (NAMES.length - 1)) + 0.25 * level);
     plays(bot, world, skill, luck(i * 7919 + Math.floor(Math.random() * 1e9)), () => (race.state !== 'playing' || bot.isOut || race.places.includes(bot) ? 'nothing' : stage()));
     bots.push(bot);
@@ -65,6 +67,7 @@ race.on('count', () => {
     return;
   }
   WAITS.forEach((_, k) => world.find(`espera${k}`)?.show());
+  for (const sheet of world.all('my.chapa')) if (!sheet.there) sheet.show();
   playing().forEach((who, k) => {
     const [x, y, z] = WAITS[(k * 3) % SEATS];
     who.put([x, y + 0.1, z], (Math.atan2(ARENA.at[0] - x, ARENA.at[2] - z) * 180) / Math.PI);
@@ -90,6 +93,24 @@ world.each(0.25, () => {
   if (race.state === 'counting' && stage() === 'race' && world.get('seats', 0) !== SEATS - many) world.set('seats', SEATS - many);
   if (race.state !== 'playing') return;
   if (stage() === 'race' && race.places.length >= world.get('goes', SEATS)) race.end(race.places);
+});
+/** Nobody runs round for ever: after a while the tin falls by itself, from the edge to the middle, and faster and faster. */
+const HOLDS = 18;
+let owed = 0;
+world.each(0.2, () => {
+  const long = LASTS - race.left;
+  if (stage() !== 'final' || race.state !== 'playing' || long < HOLDS) return void (owed = 0);
+  owed += 0.2 * Math.min(9, 1.5 + (long - HOLDS) * 0.35);
+  if (owed < 1) return;
+  const far = (t: { at: readonly number[] }) => Math.hypot(t.at[0] - ARENA.at[0], t.at[2] - ARENA.at[2]);
+  const left = world.all('my.chapa').filter((t) => t.there && t.id.startsWith('folha')).sort((a, b) => far(b) - far(a));
+  for (; owed >= 1; owed--) {
+    // One of those that are furthest out, on any floor.
+    const [sheet] = left.splice(Math.floor(Math.random() * Math.min(12, left.length)), 1);
+    if (!sheet) return;
+    sheet.shake();
+    world.after(0.7, () => race.state === 'playing' && stage() === 'final' && sheet.hide());
+  }
 });
 /** How far somebody is, for those who had no time to arrive. */
 const far = (who: Person) => (race.places.includes(who) ? 1e4 - race.places.indexOf(who) : who.at[2]);

@@ -197,7 +197,8 @@ round.on('end', (places) => places[0]?.play('dance'));
 Em todas as rondas ninguém anda antes de a contagem acabar. `on('count')` ouve-se quando ela começa, num só telemóvel, como `start` e `end`.
 
 `{ least, count, lasts, rest, by, order }` sozinhos são uma ronda que só conta: espera que o script junte as pessoas com `gather`, diga
-quem chegou com `arrive`, e chame `world.podium`.
+quem chegou com `arrive`, e chame `world.podium`. Com `keeps: true`, quem saiu com `out()` continua de fora nas rondas seguintes,
+até o script o trazer com `back()`.
 
 ---
 
@@ -300,14 +301,14 @@ Quem empurra para longe da beira larga-a, e ninguém se pendura do que passa a v
 
 Com `open(file, { tumbles: true })` uma pancada forte, como a de um martelo, tira os pés do chão às pessoas: rebolam até parar, e levantam-se.
 `who.dive()` atira-as para a frente, deitadas, um pouco mais longe do que um salto, e `who.tumble(segundos)` tira-lhes os pés do chão. Até se
-levantarem não fazem nada do que o polegar pede.
+levantarem não fazem nada do que o polegar pede. Quem mergulha contra alguém também o deita abaixo: `world.on('bump', (who, other) => …)`.
 
 `open(file, { cast })` desenha as pessoas como o jogo quiser, e elas continuam a mexer-se como toda a gente. Um `Cast` diz o comprimento dos
 ossos, dá quatro formas para uma personagem, de perto a longe, e um pedaço de GLSL, `paint`, que lhes dá a cor. A luz, as sombras, os passos e
 as expressões são os do kit. `games/tombo/src/dolls.ts` é um deles.
 
 Um bot feito com `world.bot({ …, plays: true })` entra nas rondas como as pessoas: chega, ganha, e recomeça com os outros.
-`bot.steer((segundos) => ({ x, z, jump }))` entrega o manípulo dele ao código, em cada passo, no telemóvel que o move.
+Com um `id` próprio pode sair e voltar, e é o mesmo em todos os telemóveis. `bot.steer((segundos) => ({ x, z, jump }))` entrega o manípulo dele ao código, em cada passo, no telemóvel que o move.
 
 Quem está fora de uma ronda, ou só vê, voa atrás de um dos outros, e um toque passa ao seguinte. Quem pediu ao telemóvel
 menos movimento tem uma câmara que não treme, não se inclina nem corre à frente.

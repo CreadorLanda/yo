@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { ARENA, HIGH, LOST } from '../src/bairro';
+import { ARENA, FROM, HIGH, LOST } from '../src/bairro';
 import { opens } from './race';
 
 const BAD = { delay: 140, jitter: 90, loss: 3 };
@@ -41,7 +41,7 @@ test('three friends on a bad network: the same match on every phone, with others
     for (const p of [...m.world.people, ...m.bots]) {
       expect(p.isOut).toBe(false);
       // From the very beginning, and not from the last place that they had got to.
-      expect(p.at[2]).toBeLessThan(8);
+      expect(p.at[2]).toBeLessThan(FROM + 8);
     }
   close();
 }, 90_000);
