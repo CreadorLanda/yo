@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="pt" data-at="load">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Leba</title>
+<style>
+:root{--accent:#ff7a1a;--ink:#14100f;--paper:#fffaf2;--top:0px;--bottom:0px;--t:0px;--b:0px;--l:16px;--r:16px;--wheel:190px;--foot:104px;--out:cubic-bezier(.2,.9,.25,1);color:var(--paper);font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--ink);overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#road{display:block;touch-action:none}
+p{margin:0}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid var(--paper);outline-offset:3px}
+[hidden]{display:none!important}
+/* It is played lying down. Where the page stands, as in the app, all of it is turned, and the phone with it. */
+#stage{position:fixed;left:0;top:0;width:100vw;height:100vh;transform-origin:0 0;overflow:hidden}
+#stage>*{position:absolute}
+#road{position:absolute;inset:0;width:100%;height:100%}
+#load{inset:0;display:grid;place-content:center;justify-items:center;gap:20px;background:var(--ink);transition:opacity .7s,visibility 0s .7s;z-index:9}
+#load b{font-size:56px;line-height:1;font-weight:800;letter-spacing:-.05em}
+#load i{width:200px;height:3px;border-radius:2px;background:rgb(255 250 242/16%);overflow:hidden}
+#load i::after{content:"";display:block;height:100%;background:var(--accent);transform-origin:left;transform:scaleX(var(--part,0));transition:transform .3s}
+#load p{font-size:15px;font-weight:600;opacity:.8}
+html:not([data-at=load]) #load{opacity:0;visibility:hidden}
+.drives{opacity:0;visibility:hidden;transition:opacity .4s,visibility 0s .4s}
+[data-at=race] .drives,[data-at=count] .drives{opacity:1;visibility:visible;transition-delay:0s}
+#hud{left:var(--l);right:var(--r);top:calc(var(--t) + 12px);display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;text-shadow:0 1px 12px rgb(20 16 15/60%);font-variant-numeric:tabular-nums}
+#place{font-size:46px;line-height:42px;font-weight:800;letter-spacing:-.05em}
+#place small{font-size:20px;font-weight:600;letter-spacing:-.01em;opacity:.82;margin-left:2px}
+#place.up{animation:up .5s var(--out)}
+@keyframes up{0%{transform:scale(1.35);color:var(--accent)}}
+#clock{font-size:15px;line-height:22px;font-weight:600}
+#speed{text-align:right;font-size:46px;line-height:42px;font-weight:800;letter-spacing:-.05em}
+#speed small{display:block;font-size:13px;line-height:18px;font-weight:600;letter-spacing:0;opacity:.85}
+#line{left:50%;top:calc(var(--t) + 24px);width:min(34%,320px);height:4px;margin-left:calc(min(34%,320px)/-2);border-radius:2px;background:rgb(255 250 242/30%);pointer-events:none}
+#line i{position:absolute;top:-2px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:rgb(255 250 242/78%)}
+#line i.me{top:-4px;width:12px;height:12px;margin-left:-6px;background:var(--accent);box-shadow:0 0 0 2px var(--paper)}
+#word{left:0;right:0;top:14%;text-align:center;font-size:120px;line-height:1;font-weight:800;letter-spacing:-.06em;pointer-events:none;text-shadow:0 4px 40px rgb(20 16 15/50%)}
+#word.on{animation:word .9s var(--out) both}
+@keyframes word{0%{opacity:0;transform:scale(1.7)}18%{opacity:1;transform:none}70%{opacity:1}100%{opacity:0;transform:scale(.94)}}
+.hand{touch-action:none;-webkit-touch-callout:none}
+.hand img{display:block;width:100%;height:100%;pointer-events:none;-webkit-user-drag:none}
+#wheel{left:calc(var(--l) - 4px);bottom:calc(var(--b) + 4px);width:var(--wheel);height:var(--wheel);filter:drop-shadow(0 10px 18px rgb(20 16 15/50%))}
+#wheel img{transform:rotate(calc(var(--turn,0)*1deg));will-change:transform}
+#arrows{left:var(--l);bottom:calc(var(--b) + 26px);display:flex;gap:16px}
+#arrows button{width:92px;height:92px;border-radius:26px;background:rgb(20 16 15/48%);border:2px solid rgb(255 250 242/60%);display:grid;place-items:center;transition:background .1s,transform .1s}
+#arrows button.on{background:rgb(255 122 26/80%);transform:scale(.95)}
+[data-by=wheel] #arrows,[data-by=arrows] #wheel{display:none}
+#feet{right:var(--r);bottom:calc(var(--b) + 14px);display:flex;align-items:flex-end;gap:14px}
+#feet button,#gate{display:block;filter:drop-shadow(0 8px 14px rgb(20 16 15/50%))}
+#feet button img{transform-origin:50% 100%;transform:perspective(420px) rotateX(calc(var(--push,0)*26deg)) translateY(calc(var(--push,0)*6px));transition:transform .07s;filter:brightness(calc(1 - var(--push,0)*.22))}
+#brake{width:calc(var(--foot)*.92);height:calc(var(--foot)*.79)}
+#gas{width:calc(var(--foot)*.55);height:calc(var(--foot)*1.255)}
+#gate{position:relative;width:calc(var(--foot)*.5);height:calc(var(--foot)*1.263);margin-right:4px}
+#gate img.ball{position:absolute;left:58%;top:0;width:calc(var(--foot)*.37);height:calc(var(--foot)*.37);margin:calc(var(--foot)*-.185) 0 0 calc(var(--foot)*-.185);transform:translateY(calc(var(--at,.5)*var(--foot)*1.263));transition:transform .16s var(--out)}
+#gate.held img.ball{transition:none}
+#gate b{position:absolute;left:25%;width:22px;margin-left:-11px;text-align:center;font-size:15px;line-height:20px;margin-top:-10px;font-weight:800;color:rgb(255 250 242/78%);text-shadow:0 1px 0 #000;pointer-events:none}
+#gate b.on{color:var(--accent)}
+#tip{left:50%;bottom:calc(var(--b) + 20px);transform:translateX(-50%);width:max-content;max-width:34%;padding:11px 20px;border-radius:20px;background:rgb(20 16 15/68%);font-size:17px;line-height:22px;font-weight:650;text-align:center;opacity:0;transition:opacity .35s;pointer-events:none}
+#tip.on{opacity:1}
+.sheet{left:calc(var(--l) + 8px);bottom:calc(var(--b) + 24px);width:min(360px,46%);display:grid;gap:12px;opacity:0;visibility:hidden;transform:translateY(16px);transition:opacity .5s,transform .6s var(--out),visibility 0s .5s}
+[data-at=menu] #menu,[data-at=end] #end{opacity:1;visibility:visible;transform:none;transition-delay:0s}
+#menu h1{margin:0 0 0 -5px;font-size:104px;line-height:.82;font-weight:800;letter-spacing:-.065em;text-shadow:0 4px 50px rgb(20 16 15/50%)}
+#about{font-size:16px;line-height:22px;font-weight:550;text-shadow:0 1px 12px rgb(20 16 15/70%)}
+.main{min-height:54px;border-radius:17px;background:var(--accent);color:#1c0d02;font-size:19px;font-weight:750;transition:transform .2s var(--out)}
+.main:active{transform:scale(.97)}
+.plain{min-height:46px;border-radius:15px;background:rgb(20 16 15/54%);font-size:16px;font-weight:650;padding:0 14px}
+#won{font-size:60px;line-height:58px;font-weight:800;letter-spacing:-.055em;text-shadow:0 4px 40px rgb(20 16 15/50%)}
+#time{font-size:18px;line-height:24px;font-weight:600;font-variant-numeric:tabular-nums;text-shadow:0 1px 12px rgb(20 16 15/70%)}
+#stop{inset:0;display:none;place-content:center;text-align:center;background:rgb(20 16 15/58%)}
+[data-paused] #stop{display:grid}
+#stop p{font-size:26px;font-weight:700}#stop p+p{font-size:16px;font-weight:500;opacity:.88;margin-top:6px}
+#none{inset:0;display:grid;place-content:center;text-align:center;padding:32px;font-size:18px;font-weight:600;background:var(--ink);z-index:10}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition-duration:.01s!important}}
+</style>
+<div id="stage">
+<canvas id="road" tabindex="-1"></canvas>
+<div id="hud" class="drives"><div><p id="place"></p><p id="clock"></p></div><p id="speed"></p></div>
+<div id="line" class="drives" aria-hidden="true"></div>
+<p id="word" role="status"></p>
+<div id="wheel" class="drives hand" role="slider" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" tabindex="0"><img src="wheel.webp" alt="" draggable="false"></div>
+<div id="arrows" class="drives"><button class="hand" id="left"><svg width="40" height="40" viewBox="0 0 40 40" fill="currentColor" aria-hidden="true"><path d="M27 6v28L8 20z"/></svg></button><button class="hand" id="right"><svg width="40" height="40" viewBox="0 0 40 40" fill="currentColor" aria-hidden="true"><path d="M13 6v28l19-14z"/></svg></button></div>
+<div id="feet" class="drives"><div id="gate" class="hand" role="radiogroup"><img src="gate.webp" alt="" draggable="false"><b>P</b><b>R</b><b>N</b><b>D</b><img class="ball" src="ball.webp" alt="" draggable="false"></div><button id="brake" class="hand"><img src="brake.webp" alt="" draggable="false"></button><button id="gas" class="hand"><img src="gas.webp" alt="" draggable="false"></button></div>
+<p id="tip"></p>
+<section id="menu" class="sheet"><h1>Leba</h1><p id="about"></p><button class="main" id="go"></button><button class="plain" id="by"></button></section>
+<section id="end" class="sheet"><p id="won" role="status"></p><p id="time"></p><button class="main" id="again"></button><button class="plain" id="send"></button></section>
+<div id="stop"><p id="paused"></p><p id="goon"></p></div>
+<div id="load"><b>Leba</b><i></i><p id="lie"></p></div>
+<p id="none" hidden></p>
+</div>
+<script src="game.js" crossorigin></script>
+</html>
