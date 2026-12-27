@@ -68,7 +68,7 @@ export class View {
     const sky = game.sky_;
     this.light = lent?.light ?? made.makeLight(gl, sky.look, theme, sky, calm);
     this.things = made.makeThings(this.light);
-    this.people = made.makePeople(this.light, MOST);
+    this.people = made.makePeople(this.light, MOST, game.how.cast);
     this.ground = lent ? lent.ground : land ? made.makeGround(land, this.light) : null;
     this.air = lent?.air ?? made.makeAir(sky, this.light, land?.beyond ?? 'nothing', land?.water ?? null);
     this.effects = made.makeEffects(this.light);

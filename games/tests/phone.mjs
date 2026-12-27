@@ -182,7 +182,7 @@ try {
   const old = Number(/(\d+)\.\d+\.\d+/.exec(web ?? '')?.[1] ?? 999) < 97;
   for (const id of [...GAMES, ...GAMES]) {
     const from = phone.lines.length;
-    const words = old && (id === 'kalandula' || id === 'leba');
+    const words = old && ['kalandula', 'leba', 'tombo'].includes(id);
     tell('open', { url: page(id), hello });
     const here = await phone.until(/^said .*"here"/, 30000, from);
     must(here?.includes('origin=null top=true'), `${id} speaks, and has no origin (${here?.slice(0, 40) ?? 'nothing was heard'})`);

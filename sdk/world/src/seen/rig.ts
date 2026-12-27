@@ -1,7 +1,7 @@
 
-import type { Mood, Move, Now } from '../seen.ts';
-import { BONE, BONES, JOINTS, RIGHT_ARM, RIGHT_LEG, SIZE as S } from './body.ts';
-import { APART, AT, IDLES, IDLE_TIME, MANY, MOODS, MOVES, air, cadence, clamp, climb, gait, hang, hold, idle, lerp, mix, newPose, out, ride, sit, smooth, stance, stand, swim, type Channel, type Face } from './moves.ts';
+import type { Bones, Cast, Mood, Move, Now } from '../seen.ts';
+import { BONE, BONES, jointsOf, JOINTS, RIGHT_ARM, RIGHT_LEG, SIZE } from './body.ts';
+import { APART, AT, IDLES, IDLE_TIME, MANY, MOODS, MOVES, air, cadence, clamp, climb, dive, gait, hang, hold, idle, lerp, mix, newPose, out, ride, sit, smooth, stance, stand, swim, tumble, type Channel, type Face } from './moves.ts';
 
 /**
  * Turns how somebody is into where every bone of theirs is. The feet are planted in the world and stay there
@@ -93,10 +93,10 @@ const NOT_LEGS = Array.from({ length: MANY }, (_, i) => i).filter((i) => !LEGS.i
 const FEET = (['lfx', 'lfy', 'lfz', 'lfp', 'lkn', 'rfx', 'rfy', 'rfz', 'rfp', 'rkn'] as Channel[]).map((c) => AT[c]);
 void FEET;
 
-type Way = 'ground' | 'air' | 'swim' | 'climb' | 'sit' | 'ride' | 'out' | 'hang';
-const WAYS: readonly Way[] = ['ground', 'air', 'swim', 'climb', 'sit', 'ride', 'out', 'hang'];
+type Way = 'ground' | 'air' | 'swim' | 'climb' | 'sit' | 'ride' | 'out' | 'hang' | 'dive' | 'tumble';
+const WAYS: readonly Way[] = ['ground', 'air', 'swim', 'climb', 'sit', 'ride', 'out', 'hang', 'dive', 'tumble'];
 /** How fast each way of being comes in. */
-const COMES: Record<Way, number> = { ground: 17, air: 15, swim: 6, climb: 9, sit: 8, ride: 9, out: 5, hang: 14 };
+const COMES: Record<Way, number> = { ground: 17, air: 15, swim: 6, climb: 9, sit: 8, ride: 9, out: 5, hang: 14, dive: 16, tumble: 22 };
 
 /** A thing that hangs or stands on the body and swings: hair, a skirt. */
 class Swing {
@@ -126,7 +126,7 @@ export class Rig {
   private readonly want = newPose();
   private readonly part = newPose();
   private readonly springs = FOLLOW.map(([, w, z]) => new Spring(0, w, z));
-  private readonly ways: Record<Way, number> = { ground: 1, air: 0, swim: 0, climb: 0, sit: 0, ride: 0, out: 0, hang: 0 };
+  private readonly ways: Record<Way, number> = { ground: 1, air: 0, swim: 0, climb: 0, sit: 0, ride: 0, out: 0, hang: 0, dive: 0, tumble: 0 };
   private readonly feet = [foot(), foot()];
   private readonly was: V = [0, 0, 0];
   private yaw = 0;
@@ -170,10 +170,29 @@ export class Rig {
   private aired = 0;
   private rng: number;
 
+  private readonly S: Bones;
+  private readonly J: Float32Array;
+  /** How long their legs are and how high their hips, beside those of the kit. */
+  private readonly leg_: number;
+  private readonly high: number;
+  private readonly far: number;
+  private readonly stride: number;
+  private readonly own: readonly (readonly [number, number])[];
+  /** How far around they are, when they roll. */
+  private roll = 0;
+
   constructor(
     readonly seed: number,
     row?: Float32Array,
+    cast?: Pick<Cast, 'bones' | 'pose' | 'stride'> | null,
   ) {
+    const S = (this.S = cast?.bones ?? SIZE);
+    this.J = cast ? jointsOf(S) : JOINTS;
+    this.leg_ = (S.thigh + S.shin) / (SIZE.thigh + SIZE.shin);
+    this.high = S.root / SIZE.root;
+    this.far = S.hipX / SIZE.hipX;
+    this.stride = cast?.stride ?? 1;
+    this.own = Object.entries(cast?.pose ?? {}).map(([c, v]) => [AT[c as Channel], v] as const).filter(([k]) => k !== undefined);
     this.out = row ?? new Float32Array(BONES * 12);
     this.rng = floor(seed * 4294967295) || 1;
     this.wait = 5 + seed * 6;
@@ -234,7 +253,7 @@ export class Rig {
     this.yaw = yaw;
 
     // ---- which way of being
-    const way: Way = now.doing === 'jump' || now.doing === 'fall' ? 'air' : now.doing === 'swim' || now.doing === 'climb' || now.doing === 'sit' || now.doing === 'ride' || now.doing === 'out' || now.doing === 'hang' ? now.doing : 'ground';
+    const way: Way = now.doing === 'jump' || now.doing === 'fall' ? 'air' : now.doing === 'swim' || now.doing === 'climb' || now.doing === 'sit' || now.doing === 'ride' || now.doing === 'dive' || now.doing === 'tumble' || now.doing === 'out' || now.doing === 'hang' ? now.doing : 'ground';
     const wasAir = this.doing === 'jump' || this.doing === 'fall';
     const isAir = way === 'air';
     if (isAir && !wasAir) {
@@ -243,15 +262,18 @@ export class Rig {
       for (const f of this.feet) f.down = false;
     }
     if (isAir) this.aired += dt;
-    else if (wasAir) {
+    else if (wasAir && way === 'ground') {
       this.plant(at, yaw, now, size);
       this.aired = 0;
     }
     this.doing = now.doing;
     let sum = 0;
+    // Getting up again takes longer than falling over.
+    const lay = this.ways.dive + this.ways.tumble;
+    const comes = way === 'ground' ? lerp(COMES.ground, 6.5, smooth(0.05, 0.4, lay)) : COMES[way];
     for (const w of WAYS) {
       const k = this.ways[w];
-      this.ways[w] = w === way ? k + (1 - k) * (1 - exp(-COMES[w] * dt)) : k * exp(-COMES[way] * dt);
+      this.ways[w] = w === way ? k + (1 - k) * (1 - exp(-comes * dt)) : k * exp(-comes * dt);
       sum += this.ways[w];
     }
     for (const w of WAYS) this.ways[w] /= sum;
@@ -277,7 +299,7 @@ export class Rig {
       }
       if (go > 0) {
         // The stride goes on with the ground that is covered.
-        this.ph = (this.ph + (gone / size / max(0.35, speed / cadence(speed)))) % 1;
+        this.ph = (this.ph + (gone / size / max(0.35 * this.stride, (speed / cadence(speed)) * this.stride))) % 1;
         gait(part, this.ph, speed);
         take(ways.ground * go);
       }
@@ -309,10 +331,30 @@ export class Rig {
       hang(part, t, this.seed * 10);
       take(ways.hang);
     }
+    if (ways.dive > 0.003) {
+      dive(part, t, floorY > -0.25);
+      take(ways.dive);
+    }
+    if (ways.tumble > 0.003 || way === 'tumble') {
+      const fast = max(speed, abs(now.rise) * 0.5);
+      if (way === 'tumble' && fast > 1.4) this.roll += (gone / size + abs(now.rise) * dt * 0.4) / (0.4 * this.high);
+      // It ends on the belly or on the back, whichever is nearer.
+      else this.roll += (sign(this.roll || 1) * (PI / 2) - this.roll) * (1 - exp(-9 * dt));
+      this.roll -= Math.round(this.roll / TAU) * TAU;
+      // On the ground the hips are as low as the head lets them be: over it, it is the head that they stand on.
+      const { S } = this;
+      const head = S.head - S.neck;
+      const over = max(0.19 * this.high + 0.06, head + 0.06 - (S.head - S.root) * cos(this.roll) * 0.97, S.root * 0.8 * cos(this.roll));
+      const low = lerp(-0.1, (over - S.root) / this.high, smooth(-0.6, -0.1, floorY));
+      tumble(part, t, this.seed * 10, this.roll, low, smooth(1, 5, fast));
+      take(ways.tumble);
+    } else this.roll = 0;
     if (ways.out > 0.003) {
       out(part, t, this.seed * 10);
       take(ways.out);
     }
+
+    for (const [k, v] of this.own) want[k] += v;
 
     // ---- what they do because they want to
     const free = way === 'ground' && speed < 0.4;
@@ -395,7 +437,7 @@ export class Rig {
       const s = i ? -1 : 1;
       const v = this.speed;
       const z = v > 1 ? (i ? -0.1 : 0.12) : s * 0.012;
-      this.setDown(f, [s * APART, 0, z], at, yaw, now, size);
+      this.setDown(f, [s * APART * this.far, 0, z * this.leg_], at, yaw, now, size);
       f.step = 1;
     });
   }
@@ -427,15 +469,15 @@ export class Rig {
     const rose = isFinite(this.stood) ? at[1] - this.stood : 0;
     this.stood = at[1];
     const strides = go > 0.35;
-    const S0 = stance(speed);
-    const T = cadence(speed);
+    const S0 = stance(speed) * this.stride;
+    const T = cadence(speed) / this.stride;
     const L = speed / T;
     const duty = clamp((S0 * T) / max(speed, 0.01), 0.12, 0.72);
     const run = smooth(2.2, 5.8, speed);
     feet.forEach((f, i) => {
       const side = i ? -1 : 1;
       const name = i ? 'r' : 'l';
-      const rest: V = [pose[AT[`${name}fx` as Channel]], 0, pose[AT[`${name}fz` as Channel]]];
+      const rest: V = [pose[AT[`${name}fx` as Channel]] * this.far, 0, pose[AT[`${name}fz` as Channel]] * this.leg_];
       if (way === 'ground') {
         if (strides) {
           const ph = (this.ph + (i ? 0.5 : 0)) % 1;
@@ -470,7 +512,7 @@ export class Rig {
             const m = -(1 - duty) * L * 0.9;
             const [u2, u3] = [u * u, u * u * u];
             const z = (2 * u3 - 3 * u2 + 1) * f.from[2] + (u3 - 2 * u2 + u) * m + (3 * u2 - 2 * u3) * (S0 / 2 + 0.02) + (u3 - u2) * m;
-            const lift = lerp(0.075, 0.24, run) * smooth(0, 0.42, u) * (1 - smooth(0.42, 1, u)) + 0.02 * sin(u * PI);
+            const lift = lerp(0.075, 0.24, run) * this.leg_ * smooth(0, 0.42, u) * (1 - smooth(0.42, 1, u)) + 0.02 * sin(u * PI);
             const [wx, wz] = [rest[0] * c + z * s, z * c - rest[0] * s];
             f.at = [lerp(f.from[0], rest[0], e), lift + this.slope(now, wx * size, wz * size) / size, z];
             f.pitch = lerp(-lerp(0.62, 0.85, run) - 0.5 * run * sin(PI * min(1, u * 1.6)), 0.3 * (1 - run * 0.6), smooth(0.15, 0.92, u));
@@ -511,7 +553,7 @@ export class Rig {
       } else f.down = false;
       if (posed > 0.001) {
         const k = min(1, posed);
-        const to: V = [rest[0], pose[AT[`${name}fy` as Channel]], rest[2]];
+        const to: V = [rest[0], pose[AT[`${name}fy` as Channel]] * this.leg_, rest[2]];
         if (way !== 'ground' && !f.down) f.at = f.at.map((q, a) => q + (to[a] - q) * (1 - exp(-18 * dt))) as V;
         const shown: V = [lerp(f.at[0], to[0], k), lerp(f.at[1], to[1] + (way === 'ground' ? f.at[1] : 0), k), lerp(f.at[2], to[2], k)];
         this.shown[i] = shown;
@@ -583,24 +625,24 @@ export class Rig {
     const dip = this.dip.go(0, dt);
     // Where the body is seen from: on its feet, or on what it sits on.
     const seat = this.ways.sit + this.ways.ride;
-    const base = lerp(0, -0.485, seat);
+    const base = lerp(0, 0.115 - this.S.root, seat);
 
     // The hips come down as far as the legs need.
     let need = 0;
     if (way === 'ground')
       for (let i = 0; i < 2; i++) {
         const f = shown[i];
-        const x = (i ? -1 : 1) * S.hipX + g('hx');
+        const x = (i ? -1 : 1) * this.S.hipX + g('hx');
         const heel = max(0, -this.pitch[i]) * 0.085;
         const flat = hypot(f[0] - x, f[2] - g('hz'));
-        const reach = (S.thigh + S.shin) * 1.045;
-        const high = sqrt(max(0.02, reach * reach - flat * flat)) + S.ankle + heel + f[1];
-        need = min(need, high - S.hipY - g('hy'));
+        const reach = (this.S.thigh + this.S.shin) * 1.045;
+        const high = sqrt(max(0.02, reach * reach - flat * flat)) + this.S.ankle + heel + f[1];
+        need = min(need, high - this.S.hipY - g('hy') * this.high);
       }
     const low = this.drop.go(max(need, -0.22), dt);
 
     const lean: V = [sin(bank) * 0.55, 0, 0];
-    const hip: V = [g('hx') + lean[0], S.root + base + g('hy') + low + clamp(dip, -0.2, 0.05), g('hz')];
+    const hip: V = [g('hx') + lean[0], this.S.root + base + g('hy') * this.high + low + clamp(dip, -0.2, 0.05), g('hz')];
     const F: Record<number, { m: Axes; o: V; s: V }> = this.frames;
     const root = F[BONE.root];
     root.m.set(ONE);
@@ -612,7 +654,7 @@ export class Rig {
     const child = (b: number, from: number, turn: (m: Axes) => void, more: V = [0, 0, 0]) => {
       const f = F[b];
       const u = F[from];
-      const j = (k: number) => JOINTS[b * 3 + k] - JOINTS[from * 3 + k] + more[k];
+      const j = (k: number) => this.J[b * 3 + k] - this.J[from * 3 + k] + more[k];
       const d = apply(u.m, j(0), j(1), j(2));
       f.o = [u.o[0] + d[0], u.o[1] + d[1], u.o[2] + d[2]];
       f.m.set(u.m);
@@ -651,7 +693,7 @@ export class Rig {
         [0, q('sh') + 0.022 * smooth(1.6, 3, q('ap')) * (1 - abs(cos(q('ar'))) * 0.2), 0],
       );
       f.s = [1 / sqrt(long), long, 1 / sqrt(long)];
-      const e = child(BONE.fore + a, BONE.upper + a, (o) => spin(o, 0, -clamp(q('ae'), -0.05, 2.5)), [0, -S.upper * (long - 1), 0]);
+      const e = child(BONE.fore + a, BONE.upper + a, (o) => spin(o, 0, -clamp(q('ae'), -0.05, 2.5)), [0, -this.S.upper * (long - 1), 0]);
       e.s = f.s;
       child(
         BONE.hand + a,
@@ -660,7 +702,7 @@ export class Rig {
           spin(o, 1, -m * q('hw'));
           spin(o, 2, -m * q('hb'));
         },
-        [0, -S.fore * (long - 1), 0],
+        [0, -this.S.fore * (long - 1), 0],
       );
       for (const [b, tip, c] of [
         [BONE.fingers, BONE.tips, 'fg'],
@@ -683,7 +725,7 @@ export class Rig {
     const { out } = this;
     for (let b = 0; b < BONES; b++) {
       const { m, o, s: k } = F[b];
-      const [jx, jy, jz] = [JOINTS[b * 3], JOINTS[b * 3 + 1], JOINTS[b * 3 + 2]];
+      const [jx, jy, jz] = [this.J[b * 3], this.J[b * 3 + 1], this.J[b * 3 + 2]];
       // In the body, then pressed or drawn out, then turned and put where they are.
       const row = (r: number): [number, number, number, number] => {
         const [x, y, z] = [m[r] * k[0], m[3 + r] * k[1], m[6 + r] * k[2]];
@@ -708,7 +750,7 @@ export class Rig {
     this.right.splice(0, 3, ...hr);
     this.top.splice(0, 3, ...place(BONE.head, 0, 0.62, 0));
     this.headNow.splice(0, 3, ...place(BONE.head, 0, 0.26, 0));
-    for (const i of [0, 1]) this.soles[i].splice(0, 3, ...place(BONE.foot + i * RIGHT_LEG, 0, -S.ankle, 0.04));
+    for (const i of [0, 1]) this.soles[i].splice(0, 3, ...place(BONE.foot + i * RIGHT_LEG, 0, -this.S.ankle, 0.04));
     void head;
   }
   /** The right hand, for what is held in one. */
@@ -722,14 +764,14 @@ export class Rig {
     const l = i * RIGHT_LEG;
     const m = i ? -1 : 1;
     const root = F[BONE.root];
-    const d0 = apply(root.m, m * S.hipX, S.hipY - S.root, 0);
+    const d0 = apply(root.m, m * this.S.hipX, this.S.hipY - this.S.root, 0);
     const hip: V = [root.o[0] + d0[0], root.o[1] + d0[1], root.o[2] + d0[2]];
     const f = this.shown[i];
     const pitch = this.pitch[i];
     // The foot turns on its toes when the heel is up, and on the heel when the toes are.
     const turn = this.frames[BONE.foot + l];
     turn.m.set(ONE);
-    const swim = this.ways.swim;
+    const swim = min(1, this.ways.swim + this.ways.dive + this.ways.tumble);
     if (swim > 0.01) spin(turn.m, 0, (this.pose[AT.over] + this.pose[AT.hp]) * swim);
     spin(turn.m, 1, m * 0.16 + (this.feet[i].down ? clamp(this.turnOf(i, yaw), -0.7, 0.7) : 0));
     // On a slope it lies on the slope.
@@ -743,18 +785,18 @@ export class Rig {
     const flat = T1;
     flat.set(turn.m);
     spin(turn.m, 0, -pitch);
-    const hinge = pitch < 0 ? S.toeZ + 0.012 : -0.045;
+    const hinge = pitch < 0 ? this.S.toeZ + 0.012 : -0.045;
     const a = apply(flat, 0, 0, hinge);
-    const b = apply(turn.m, 0, S.ankle, -hinge);
+    const b = apply(turn.m, 0, this.S.ankle, -hinge);
     let ankle: V = [f[0] + a[0] + b[0], f[1] + a[1] + b[1], f[2] + a[2] + b[2]];
     if (swim > 0.01) {
       // The feet are behind somebody who swims, and not under them.
-      const lying = apply(root.m, f[0], f[1] - S.root + S.ankle, f[2]);
+      const lying = apply(root.m, f[0], f[1] - this.S.root + this.S.ankle, f[2]);
       ankle = [lerp(ankle[0], root.o[0] + lying[0], swim), lerp(ankle[1], root.o[1] + lying[1], swim), lerp(ankle[2], root.o[2] + lying[2], swim)];
     }
     let v: V = [ankle[0] - hip[0], ankle[1] - hip[1], ankle[2] - hip[2]];
     let d = hypot(...v) || 1e-4;
-    const whole = S.thigh + S.shin;
+    const whole = this.S.thigh + this.S.shin;
     // A leg gives a little before it lets go of the ground.
     const stretch = clamp(d / (whole * 0.998), 1, 1.12);
     const far = whole * 0.998 * stretch;
@@ -764,7 +806,7 @@ export class Rig {
       d = far;
     }
     const near = max(d, 0.12);
-    const [A, B] = [S.thigh * stretch, S.shin * stretch];
+    const [A, B] = [this.S.thigh * stretch, this.S.shin * stretch];
     const bend = acos(clamp((A * A + near * near - B * B) / (2 * A * near), -1, 1));
     const n: V = [v[0] / d, v[1] / d, v[2] / d];
     // Which way the knee looks: ahead, and out as much as it is asked.
@@ -794,7 +836,7 @@ export class Rig {
     bone(F[BONE.shin + l], knee, ankle);
     turn.o = ankle;
     const toe = F[BONE.toe + l];
-    const t0 = apply(turn.m, 0, 0.02 - S.ankle, S.toeZ);
+    const t0 = apply(turn.m, 0, 0.02 - this.S.ankle, this.S.toeZ);
     toe.o = [ankle[0] + t0[0], ankle[1] + t0[1], ankle[2] + t0[2]];
     // The toes stay flat for as long as they are on the ground.
     toe.m.set(turn.m);
@@ -836,7 +878,7 @@ export class Rig {
       const lift = top ? 0 : clamp(-ay * 0.016, 0, 0.9);
       const z = q.z.go(top ? ax * k : clamp(-ax * k * 0.8 - side * 0.7, -0.8, 0.8) + (b === BONE.hairLeft ? lift : b === BONE.hairRight ? -lift : 0), dt);
       const f = F[b];
-      const d = apply(head.m, JOINTS[b * 3], JOINTS[b * 3 + 1] - S.neck, JOINTS[b * 3 + 2]);
+      const d = apply(head.m, this.J[b * 3], this.J[b * 3 + 1] - this.S.neck, this.J[b * 3 + 2]);
       f.o = [head.o[0] + d[0], head.o[1] + d[1], head.o[2] + d[2]];
       f.m.set(head.m);
       spin(f.m, 0, x + (b === BONE.hairBack ? lift : 0));
@@ -863,7 +905,7 @@ export class Rig {
     ] as const) {
       const q = swings[b];
       const f = F[b];
-      const d = apply(root.m, JOINTS[b * 3], JOINTS[b * 3 + 1] - S.root, JOINTS[b * 3 + 2]);
+      const d = apply(root.m, this.J[b * 3], this.J[b * 3 + 1] - this.S.root, this.J[b * 3 + 2]);
       f.o = [root.o[0] + d[0], root.o[1] + d[1], root.o[2] + d[2]];
       f.m.set(root.m);
       spin(f.m, 0, clamp(q.x.go(x, dt), -1.75, 1.3));
@@ -876,6 +918,7 @@ export class Rig {
   private mimic(dt: number, feel: Mood, mouth: number, way: Way, now: Now) {
     const { face } = this;
     // A long fall is not something to smile at.
+    if (way === 'tumble' || way === 'dive') feel = way === 'dive' ? 'shout' : 'wow';
     if (way === 'air' && now.rise < -6.5 && this.aired > 0.7) feel = 'wow';
     const to = { ...MOODS[feel] };
     if (this.speed > 4.8 && way === 'ground' && feel === 'calm') Object.assign(to, { mouth: 0.16 + 0.12 * this.ran, wide: 0.032, teeth: 0.8, brow: 0.2, curve: 0.55 });

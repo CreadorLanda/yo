@@ -10,6 +10,7 @@ import type { Item } from './item.ts';
 import type { V3 } from './piece.ts';
 import { beginsAt, Quality } from './quality.ts';
 import { NEXT } from './rounds.ts';
+import type { Cast } from './seen.ts';
 import type { Somebody } from './somebody.ts';
 import { Sound } from './sound.ts';
 import { View, type Lent } from './view.ts';
@@ -59,6 +60,7 @@ export class Phone implements Face {
     private readonly bare: boolean,
     /** A picture that is already being drawn, for one that begins in the middle of it and gives it back. */
     private readonly given: { gl: WebGLRenderer; lent: Lent } | null = null,
+    cast: Cast | null = null,
   ) {
     if (!document.getElementById('zw-css')) {
       const style = el('style', '', document.head, CSS);
@@ -75,7 +77,7 @@ export class Phone implements Face {
     this.gl = given?.gl ?? new WebGLRenderer({ canvas: it, antialias: true, powerPreference: 'high-performance', stencil: false });
     const ratio = Math.min(globalThis.devicePixelRatio || 1, 2);
     this.quality = new Quality(ratio, beginsAt(navigator as { deviceMemory?: number }));
-    this.faces = new Faces(this.gl);
+    this.faces = new Faces(this.gl, cast);
     this.wear();
     this.words = new Written(this.root, zwo.pt);
     this.hands = new Hands(this.root, zwo.pt, {
@@ -218,14 +220,14 @@ export class Phone implements Face {
     const { me } = game;
     const asked = this.view!.eyes.who as Somebody | null;
     if (asked && [...game.everybody].includes(asked)) return asked;
-    const outside = game.shared.watching || (me.isOut && game.people.some((p) => !p.isMe && !p.isOut));
+    const outside = game.shared.watching || (me.isOut && [...game.everybody].some((p) => p !== me && p.counts && !p.isOut));
     if (!outside) {
       if (this.after) this.words.outside(null);
       this.root.classList.remove('outside');
       this.after = null;
       return me;
     }
-    const all = [...game.everybody].filter((p) => p !== me && !p.isOut && !p.isBot);
+    const all = [...game.everybody].filter((p) => p !== me && !p.isOut && p.counts);
     if (!this.after || !all.includes(this.after)) this.after = all[0] ?? null;
     if (!this.after) return me;
     // There is nobody to move, so there is nothing for the thumbs. A touch goes on to the next one.
@@ -254,7 +256,7 @@ export class Phone implements Face {
   private tap(x: number, y: number) {
     const { game, view } = this;
     if (this.after) {
-      const all = [...game.everybody].filter((p) => p !== game.me && !p.isOut && !p.isBot);
+      const all = [...game.everybody].filter((p) => p !== game.me && !p.isOut && p.counts);
       this.after = all[(all.indexOf(this.after) + 1) % all.length] ?? null;
       return;
     }

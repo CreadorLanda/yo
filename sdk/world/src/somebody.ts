@@ -96,6 +96,11 @@ export class Somebody implements Person {
 
   // ---- what a game sees
 
+  /** Whether they are in the rounds: every person is, and a `bot` that `plays`. */
+  plays = false;
+  get counts() {
+    return !this.isBot || this.plays;
+  }
   get isMe() {
     return this === this.game.me;
   }
@@ -157,12 +162,20 @@ export class Somebody implements Person {
     this.walker!.put({ x: to[0], y: to[1], z: to[2] }, turn ?? this.walker!.turn);
     this.puts++;
     this.settle();
+    // They were on their way back to where they had got to, and now they are here.
+    if (this.isMe) this.game.stays();
   }
   push(by: V3) {
     if (!this.game.can('push', by)) return;
     if (!this.game.does(this, 'push', by)) return;
     this.game.stand(this);
     this.walker!.push({ x: by[0], y: by[1], z: by[2] });
+  }
+  dive() {
+    if (this.game.how.tumbles && !this.game.holds && this.game.does(this, 'dive')) this.walker?.dive();
+  }
+  tumble(seconds = 0.9) {
+    if (this.game.how.tumbles && this.game.can('tumble', seconds) && this.game.does(this, 'tumble', seconds)) this.walker?.tumble(seconds);
   }
   carry(at: Where, seconds = 1.2, high = 1.5) {
     if (!this.game.can('carry', at, seconds, high)) return;
@@ -211,6 +224,12 @@ export class Somebody implements Person {
   }
   again() {
     if (this.game.does(this, 'again')) this.game.again(this);
+  }
+  /** Back to where they began, and whatever they had reached is forgotten: another round. */
+  home_() {
+    if (!this.game.does(this, 'home')) return;
+    this.keep({ c: undefined });
+    this.game.again(this);
   }
   get fast() {
     return this.kept.f ?? 1;

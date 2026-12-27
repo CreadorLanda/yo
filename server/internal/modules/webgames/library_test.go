@@ -150,11 +150,15 @@ func TestOurOwn(t *testing.T) {
 			// Scanned rocks, trees and cars seen from close. A person brings about 12 MB of it: of the garage, only the car they choose.
 			most = 25 << 20
 		}
+		if g.ID == "tombo" {
+			// Its people are shapes of its own, each in four sizes. What is sent is packed, and is about half of it.
+			most = 5 << 20
+		}
 		if g.Size > most {
 			t.Errorf("%s is %d bytes: it is downloaded on a phone's data", g.ID, g.Size)
 		}
 	}
-	if strings.Join(ids, " ") != "kalandula leba papagaio trumuno" {
+	if strings.Join(ids, " ") != "kalandula leba papagaio tombo trumuno" {
 		t.Errorf("%v", ids)
 	}
 	if _, err := json.Marshal(lib.Games()); err != nil {

@@ -18,7 +18,7 @@ import {
   type PerspectiveCamera,
 } from 'three';
 import { writeLook, type PersonLook } from '../look.ts';
-import type { Body, Detail, Mood, Move, Now, People } from '../seen.ts';
+import type { Body, Cast, Detail, Mood, Move, Now, People } from '../seen.ts';
 import { BONES, colorsOf, HAIR, IS, makeBody, PRINT } from './body.ts';
 import { clothTexture, TILE } from './cloth.ts';
 import { linear, tone } from './color.ts';
@@ -42,6 +42,9 @@ varying vec3 vAt,vN,vRest;
 varying vec4 vC;
 varying vec2 vUv;
 flat varying vec2 vIs;
+#ifdef CAST
+varying vec4 vMore;
+#endif
 flat varying int vWho;
 vec3 light(vec3 c){return c*(c*(c*.305306011+.682171111)+.012522878);}
 void main(){
@@ -65,6 +68,9 @@ void main(){
     vC=vec4(light(color.rgb),color.a);
     vUv=uv;
     vIs=more.xy;
+    #ifdef CAST
+    vMore=more;
+    #endif
     vWho=who;
   #endif
 }`;
@@ -292,6 +298,44 @@ ${END}
 }`;
 void [PRINT, IS, HAIR, f];
 
+/** People that a game brought: the same light, and a paint of their own. */
+const PAINTED = (paint: string) => /* glsl */ `
+uniform highp sampler2D uPeople;
+varying vec3 vAt,vN,vRest;
+varying vec4 vC;
+varying vec2 vUv;
+varying vec4 vMore;
+flat varying int vWho;
+uniform float uEdge;
+${SKY}${OUT}${LIGHT}${LIT}
+#define ROW(n) texelFetch(uPeople,ivec2(n,vWho),0)
+#define MINE(n) ROW(${OWN + 10}+n)
+#define EYES ROW(${OWN + 2})
+#define BROWS ROW(${OWN + 3})
+#define MOUTH ROW(${OWN + 4})
+#define CHEEKS ROW(${OWN + 5})
+#define SQUINT ROW(${OWN + 7}).w
+${paint}
+void main(){
+  vec3 v=cameraPosition-vAt;
+  float far=length(v);v/=far;
+  // Who stands between the lens and the others is seen through, for they are large.
+  float there=min(1.-ROW(${OWN + 1}).a*.72,smoothstep(.7,2.,far));
+  if(there<.99&&grainy(gl_FragCoord.xy)+.5>there)discard;
+  vec3 n=normalize(vN),alb=vC.rgb;
+  float ao=vC.a,gloss=0.,soft=1.,skin=0.,s;
+  paint(vMore,vUv,vRest,far,alb,n,ao,gloss,soft,skin);
+  vec3 c=lit(alb,n,v,vAt,ao,gloss,uEdge,s);
+  float d=dot(n,uSun),edge=1.-clamp(dot(n,v),0.,1.);
+  c+=skin*alb*vec3(.95,.24,.1)*uSunCol*(smoothstep(-.35,.1,d)*smoothstep(.55,.08,d)*.3*mix(.35,1.,s));
+  // Fine hairs stand out of cloth, and take the light at its edge.
+  c+=soft*alb*ambient(n)*edge*edge*.45;
+  c+=alb*uAround*((.2+.1*skin)*max(dot(n,v),0.)*ao);
+  c=air(c,vAt);
+  gl_FragColor=vec4(soften(c),1.);
+${END}
+}`;
+
 /** For each detail: from how far away somebody is drawn with fewer points. */
 const NEAR = [4.5, 7, 9, 11];
 /**
@@ -382,7 +426,7 @@ class Person implements Body {
   ) {
     // Out of what they look like, so that a friend moves the same on every phone.
     const seed = [...JSON.stringify(look)].reduce((n, l) => (Math.imul(n, 33) ^ l.charCodeAt(0)) >>> 0, 5381) / 4294967296;
-    this.rig = new Rig(seed, home.rows(row));
+    this.rig = new Rig(seed, home.rows(row), home.cast);
     this.rig.onStep = (x, y, z, hard) => home.step?.(this, STEP.set(x, y, z), hard);
     this.dress(look);
   }
@@ -448,6 +492,8 @@ export class Crowd implements People {
     readonly most: number,
     /** Always drawn in this detail, whatever is far: for a picture of somebody, where a world of sizes would only take time to make. */
     readonly only: 0 | 1 | null = null,
+    /** Drawn as a game draws its own people. */
+    readonly cast: Cast | null = null,
   ) {
     this.data = new Float32Array(WIDE * most * 4);
     const t = (this.rowsOf = new DataTexture(this.data, WIDE, most, RGBAFormat, FloatType));
@@ -459,7 +505,7 @@ export class Crowd implements People {
       uWhite: { value: new Vector3(...light.color('bone')) },
       uInk: { value: new Vector3(...light.color('ink')).multiplyScalar(0.6) },
     };
-    const material = new ShaderMaterial({ uniforms: { ...light.shared, ...own }, vertexShader: POINTS, fragmentShader: BODY, side: FrontSide, shadowSide: FrontSide });
+    const material = new ShaderMaterial({ uniforms: { ...light.shared, ...own, ...cast?.uniforms }, defines: cast ? { CAST: '' } : {}, vertexShader: POINTS, fragmentShader: cast ? PAINTED(cast.paint) : BODY, side: FrontSide, shadowSide: FrontSide });
     this.depth = new ShaderMaterial({ uniforms: { ...own }, defines: { DEPTH: '' }, vertexShader: POINTS, fragmentShader: 'void main(){gl_FragColor=vec4(1.);}' });
     this.mesh = new Bodies(most, 8, 24, material);
     this.mesh.sortObjects = false;
@@ -510,22 +556,25 @@ export class Crowd implements People {
   /** What they look like, from near and from far: two shapes, in the room that is theirs. */
   wear(it: Person) {
     const { mesh } = this;
+    if (this.cast && this.only !== null) {
+      const [near, ...rest] = this.cast.shapes(it.look);
+      rest.forEach((g) => g.dispose());
+      return this.wearOne(it, near);
+    }
     if (this.only !== null) return this.wearOne(it, within(makeBody(it.look, this.only, 1, this.part), WHOLE.points, WHOLE.corners, 0.012));
-    const [near, far, mid, small] = bodiesOf(it.look);
+    const all = this.cast ? this.cast.shapes(it.look) : bodiesOf(it.look);
+    const room = this.cast?.room ?? [[ROOM.points, ROOM.corners], [ROOM.farPoints, ROOM.farCorners], [ROOM.midPoints, ROOM.midCorners], [ROOM.smallPoints, ROOM.smallCorners]];
     const { ids } = it;
     if (ids[0] < 0) {
       const had = this.places[it.row];
       if (had) had.forEach((id, k) => (ids[k] = id));
       else {
-        const [p, c] = [ROOM.points + ROOM.farPoints + ROOM.midPoints + ROOM.smallPoints, ROOM.corners + ROOM.farCorners + ROOM.midCorners + ROOM.smallCorners];
+        const [p, c] = [0, 1].map((k) => room.reduce((n, r) => n + r[k], 0));
         if (mesh.unusedVertexCount < p || mesh.unusedIndexCount < c) {
           this.room = Math.min(this.most, Math.max(2, this.room * 2));
           mesh.setGeometrySize(p * this.room + 8, c * this.room + 24);
         }
-        ids[0] = mesh.addGeometry(near, ROOM.points, ROOM.corners);
-        ids[1] = mesh.addGeometry(far, ROOM.farPoints, ROOM.farCorners);
-        ids[2] = mesh.addGeometry(mid, ROOM.midPoints, ROOM.midCorners);
-        ids[3] = mesh.addGeometry(small, ROOM.smallPoints, ROOM.smallCorners);
+        all.forEach((g, k) => (ids[k] = mesh.addGeometry(g, room[k][0], room[k][1])));
         this.places[it.row] = [...ids];
         // Rows and places in the call are the same number, whoever comes and goes.
         while (mesh.instanceCount <= it.row) {
@@ -535,7 +584,7 @@ export class Crowd implements People {
         }
       }
     }
-    for (const [k, g] of [near, far, mid, small].entries()) {
+    for (const [k, g] of all.entries()) {
       mesh.setGeometryAt(ids[k], g);
       g.dispose();
     }
@@ -568,6 +617,7 @@ export class Crowd implements People {
     data.set([e[4], e[5], e[7], 0], o + 28);
     data.set([...linear(c.skin), 0], o + 32);
     data.set([...linear(tone(c.hair, c.hair[0] > 0.6 ? -0.12 : 0)), 0], o + 36);
+    this.cast?.rows?.(it.look).slice(0, 8).forEach((row, k) => data.set(row, o + 40 + k * 4));
     this.rowsOf.needsUpdate = true;
   }
   /** All of them in one of the four sizes, for whoever wants to see it from near. */
@@ -699,4 +749,4 @@ const blobSurface = (shared: Uniforms) =>
   });
 
 /** Everybody who is in a world, up to `most` of them, drawn together. */
-export const makePeople = (light: WorldLight, most: number, only: 0 | 1 | null = null) => new Crowd(light, most, only);
+export const makePeople = (light: WorldLight, most: number, only: 0 | 1 | null = null, cast: Cast | null = null) => new Crowd(light, most, only, cast);

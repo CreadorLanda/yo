@@ -93,6 +93,10 @@ export class Robot extends Somebody implements Bot {
   face(at: Where | null) {
     this.ask({ to: this.goal.to, w: this.goal.w, run: this.goal.run, near: this.goal.near, face: at === null ? null : typeof at === 'string' || Array.isArray(at) ? this.game.where(at) : (at as Person | Thing).id });
   }
+  private steers: Parameters<Bot['steer']>[0] = null;
+  steer(how: Parameters<Bot['steer']>[0]) {
+    this.steers = how;
+  }
   jump() {
     this.ask({ ...this.goal, j: (this.goal.j ?? 0) + 1 } as Omit<Goal, 'n'>);
   }
@@ -181,6 +185,13 @@ export class Robot extends Somebody implements Bot {
     const w = this.walker!;
     const { goal, game, wish } = this;
     wish.x = wish.z = 0;
+    if (this.steers) {
+      const { x, z, jump } = this.steers(STEP);
+      const k = 1 / Math.max(1, Math.hypot(x, z));
+      if (Number.isFinite(x * k + z * k)) [wish.x, wish.z] = [x * k, z * k];
+      wish.jump = !!jump;
+      return wish;
+    }
     wish.jump = this.hop > 0;
     this.hop = Math.max(0, this.hop - STEP);
     const after = goal.w ? (game.person(goal.w)?.at ?? game.byId(goal.w)?.at) : undefined;

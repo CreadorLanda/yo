@@ -197,7 +197,8 @@ round.on('end', (places) => places[0]?.play('dance'));
 Em todas as rondas ninguém anda antes de a contagem acabar. `on('count')` ouve-se quando ela começa, num só telemóvel, como `start` e `end`.
 
 `{ least, count, lasts, rest, by, order }` sozinhos são uma ronda que só conta: espera que o script junte as pessoas com `gather`, diga
-quem chegou com `arrive`, e chame `world.podium`.
+quem chegou com `arrive`, e chame `world.podium`. Com `keeps: true`, quem saiu com `out()` continua de fora nas rondas seguintes,
+até o script o trazer com `back()`.
 
 ---
 
@@ -298,6 +299,17 @@ Com `open(file, { hands: true })` as pessoas agarram-se a uma beira a que quase 
 num instante, e quando um amigo junto à beira carrega em **Dar a mão** estão logo em cima: `world.on('help', (who, friend) => …)`.
 Quem empurra para longe da beira larga-a, e ninguém se pendura do que passa a voar, nem debaixo de água.
 
+Com `open(file, { tumbles: true })` uma pancada forte, como a de um martelo, tira os pés do chão às pessoas: rebolam até parar, e levantam-se.
+`who.dive()` atira-as para a frente, deitadas, um pouco mais longe do que um salto, e `who.tumble(segundos)` tira-lhes os pés do chão. Até se
+levantarem não fazem nada do que o polegar pede. Quem mergulha contra alguém também o deita abaixo: `world.on('bump', (who, other) => …)`.
+
+`open(file, { cast })` desenha as pessoas como o jogo quiser, e elas continuam a mexer-se como toda a gente. Um `Cast` diz o comprimento dos
+ossos, dá quatro formas para uma personagem, de perto a longe, e um pedaço de GLSL, `paint`, que lhes dá a cor. A luz, as sombras, os passos e
+as expressões são os do kit. `games/tombo/src/dolls.ts` é um deles.
+
+Um bot feito com `world.bot({ …, plays: true })` entra nas rondas como as pessoas: chega, ganha, e recomeça com os outros.
+Com um `id` próprio pode sair e voltar, e é o mesmo em todos os telemóveis. `bot.steer((segundos) => ({ x, z, jump }))` entrega o manípulo dele ao código, em cada passo, no telemóvel que o move.
+
 Quem está fora de uma ronda, ou só vê, voa atrás de um dos outros, e um toque passa ao seguinte. Quem pediu ao telemóvel
 menos movimento tem uma câmara que não treme, não se inclina nem corre à frente.
 
@@ -314,7 +326,7 @@ menos movimento tem uma câmara que não treme, não se inclina nem corre à fre
 - 60 imagens por segundo num telemóvel médio de há quatro anos, e 30 no mais barato que corre a app: no máximo 120
   chamadas e 150 000 triângulos por imagem. Mede-se enquanto corre, e abdica, por esta ordem: pontos do
   ecrã, relva, até onde vão as sombras, sombras.
-- O kit tem no máximo 1 MB para descarregar, com a física, e tudo o resto é o que o jogo traz. Agora são 692 KB, com o three.js
+- O kit tem no máximo 1 MB para descarregar, com a física, e tudo o resto é o que o jogo traz. Agora são 699 KB, com o three.js
   (`bun run check` em `sdk/world` diz quanto pesa cada parte). A física é o Rapier 0.34, construído por nós só com o que o kit usa
   (`sdk/world/physics`): 287 KB em vez dos 586 KB do pacote que está no npm.
 - Um mundo precisa de uma web view do Chrome 97 ou mais recente, ou do iOS 16: a física é WebAssembly, e a página fechada de um jogo

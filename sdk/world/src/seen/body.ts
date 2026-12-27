@@ -2,6 +2,7 @@ import { BufferAttribute, BufferGeometry } from 'three';
 import { abs, atan2, ball, clamp, cos, curve, floor, hoop, hypot, KIT, lch, lerp, luck, max, min, mix, openness, plate, pow, round, Shape, sheet, sin, skies, smooth, sqrt, star, tone, tube, type Lab } from '../clay.ts';
 import { HAIR_COLORS, MOVED, SKINS, type PersonLook } from '../look.ts';
 import type { V3 } from '../piece.ts';
+import type { Bones as Measure } from '../seen.ts';
 import { hexToLab, screen } from './color.ts';
 
 /**
@@ -64,7 +65,7 @@ export const SIZE = {
 const S = SIZE;
 
 /** Where each bone turns, in the body that stands with its arms down. */
-export const JOINTS: Float32Array = (() => {
+export const jointsOf = (S: Measure): Float32Array => {
   const j = new Float32Array(BONES * 3);
   const put = (b: number, x: number, y: number, z = 0) => j.set([x, y, z], b * 3);
   put(BONE.root, 0, S.root);
@@ -96,7 +97,8 @@ export const JOINTS: Float32Array = (() => {
   put(BONE.skirtLeft, 0.13, 0.66, 0);
   put(BONE.skirtRight, -0.13, 0.66, 0);
   return j;
-})();
+};
+export const JOINTS: Float32Array = jointsOf(SIZE);
 
 /** What a point is, for the light: skin, cloth, cloth with a pattern, hair, the head with the face painted on it, something hard. */
 export const IS = { skin: 0, cloth: 1, print: 2, hair: 3, face: 4, hard: 5 } as const;
@@ -106,7 +108,7 @@ export const PRINT = { samakaka: 0, rounds: 1, waves: 2, stripes: 3, dots: 4, zi
 export const HAIR = { sleek: 0, curl: 1, braid: 2 } as const;
 
 type Weights = readonly (readonly [bone: number, much: number])[];
-type Bones = number | ((p: V3) => Weights);
+type With = number | ((p: V3) => Weights);
 type Wear = {
   color: Lab | ((p: V3, n: V3) => Lab);
   is?: number;
@@ -115,7 +117,7 @@ type Wear = {
   uv?: (p: V3) => readonly [number, number];
   /** How far `uv` goes in one turn, when it goes round: where the end meets the beginning there are two points and not one. */
   turn?: number;
-  bones: Bones;
+  bones: With;
   /** Arms hang beside the body only now and then, so they do not make it dark. */
   free?: boolean;
   /** Hair that no hat reaches: it stays as it is. */
@@ -142,7 +144,7 @@ const armBones =
     return blend(BONE.fore + a, BONE.hand + a, smooth(S.upper + S.fore - 0.02, S.upper + S.fore + 0.018, t));
   };
 /** What goes with the legs, for whoever makes them wider. */
-const LEGS = new Set<Bones>();
+const LEGS = new Set<With>();
 const LEG_BONES = ([0, 1] as const).map((side) => {
   const bones = ([, y]: V3): Weights => {
       const l = side * RIGHT_LEG;
@@ -154,7 +156,7 @@ const LEG_BONES = ([0, 1] as const).map((side) => {
   LEGS.add(bones);
   return bones;
 });
-const legBones = (side: 0 | 1): Bones => LEG_BONES[side];
+const legBones = (side: 0 | 1): With => LEG_BONES[side];
 const footBones =
   (side: 0 | 1) =>
   ([, y, z]: V3): Weights => {
@@ -695,7 +697,7 @@ function earrings(t: Tailor, look: PersonLook, c: Colors) {
 
 /** One cloth around the head and under the chin, that falls on the shoulders, and a band of the other colour at the forehead. */
 function hijab(t: Tailor, c: Colors) {
-  const cloth = (color: Lab, bones: Bones = BONE.head): Wear => ({ color, is: IS.cloth, bones, uv: ([x, y, z]) => [atan2(x, z) * 0.2, y], turn: TURN * 0.2 });
+  const cloth = (color: Lab, bones: With = BONE.head): Wear => ({ color, is: IS.cloth, bones, uv: ([x, y, z]) => [atan2(x, z) * 0.2, y], turn: TURN * 0.2 });
   // Around the face: over the forehead, beside the eyes, and in under the chin.
   const open: [number, number][] = [[0, 34], [20, 33], [36, 26], [48, 12], [56, -8], [63, -34], [70, -66]];
   const line = (az: number) => {
@@ -742,12 +744,12 @@ function hair(t: Tailor, look: PersonLook, c: Colors): High {
   const covered = HATS.has(look.wear);
   const plain = (thick: number, of: number = HAIR.curl) => t.add(cap(() => thick, sides, t.n(7, 4)), { color: lit(), ...kind(of), bones: H, uv: sheen, turn: TURN * 0.2 });
   const soft =
-    (bone: number, from: V3, reach: number): Bones =>
+    (bone: number, from: V3, reach: number): With =>
     (p) =>
       blend(H, bone, 0.85 * smooth(0, reach, hypot(p[0] - from[0], p[1] - from[1], p[2] - from[2])));
   /** Hair that hangs from the head: it goes with the head where it grows, and swings at its end. */
   const hangs =
-    (root: number): Bones =>
+    (root: number): With =>
     ([x, y, z]) => {
       const down = smooth(root + 0.02, root - 0.3, y);
       const l = hypot(x, z) || 1;
@@ -758,12 +760,12 @@ function hair(t: Tailor, look: PersonLook, c: Colors): High {
         [BONE.hairBack, down * (1 - side)],
       ];
     };
-  const strand = (points: V3[], r: number, of: number, bones: Bones, color: Lab, end = 0.75) =>
+  const strand = (points: V3[], r: number, of: number, bones: With, color: Lab, end = 0.75) =>
     t.add(
       tube(curve(points, t.n(6, 3)), (u) => r * lerp(1, end, u), t.n(6, 4)),
       { color, ...kind(of), bones, uv: ([x, y, z]) => [atan2(x - points[0][0], z - points[0][2]) * r, y] },
     );
-  const curls = (n: number, r: number, where: (k: number) => V3, bones: Bones) => {
+  const curls = (n: number, r: number, where: (k: number) => V3, bones: With) => {
     for (let k = 0; k < n; k++) t.add(ball(r * (0.85 + next() * 0.3), t.n(2, 1)).at(...where(k)), { color: lit((next() - 0.5) * 0.05), ...kind(HAIR.curl), bones, uv: sheen, turn: TURN * 0.2, open: 0.72 + next() * 0.28 });
   };
 

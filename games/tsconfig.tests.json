@@ -9,6 +9,6 @@
     "*/tests/*.ts"
   ],
   "exclude": [
-    "kalandula"
+    "kalandula", "tombo"
   ]
 }

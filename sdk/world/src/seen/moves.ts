@@ -104,6 +104,50 @@ export const mix = (p: Pose, q: Pose, k: number, only?: readonly number[]) => {
   else for (let i = 0; i < MANY; i++) p[i] += (q[i] - p[i]) * k;
 };
 
+/** Flat through the air with the arms ahead, and on the belly when they come down. */
+export function dive(p: Pose, t: number, down: boolean) {
+  const w = sin(t * 17);
+  p.fill(0);
+  put(p, { over: 1.42, hy: down ? -0.42 : -0.12, np: -0.55, sp: down ? -0.16 : -0.08, lfx: 0.1, rfx: -0.1, lfy: 0.05, rfy: 0.05, lfz: -0.05, rfz: -0.05, lkn: 0.2, rkn: 0.2 });
+  both(p, { ap: 2.85, ar: 0.22, ae: 0.12, at: 0.1, fg: 0.05, ix: 0.05, fp: -0.9 });
+  p[AT.lfz] += 0.05 * w;
+  p[AT.rfz] -= 0.05 * w;
+}
+
+/**
+ * Head over heels, with everything loose. `roll`: how far around; `low`: how much lower the hips are, which
+ * is less while they go over their head; `wild`: how fast it goes.
+ */
+export function tumble(p: Pose, t: number, seed: number, roll: number, low: number, wild: number) {
+  const a = sin(t * 9 + seed);
+  const b = sin(t * 11.3 + seed * 2);
+  p.fill(0);
+  put(p, {
+    over: roll,
+    hy: low,
+    side: 0.22 * a * wild,
+    hp: 0.1,
+    sp: 0.12 + 0.3 * wild,
+    np: -0.1 + 0.4 * b * wild,
+    nr: 0.35 * a * wild,
+    lap: 0.9 + 1.1 * a * wild,
+    rap: 0.9 + 1.1 * b * wild,
+    lar: 0.75 + 0.35 * b * wild,
+    rar: 0.75 + 0.35 * a * wild,
+    lae: 0.35 + 0.35 * wild,
+    rae: 0.35 + 0.35 * wild,
+    lfx: 0.13,
+    rfx: -0.13,
+    lfy: 0.06 + 0.16 * wild * (0.5 + 0.5 * a),
+    rfy: 0.06 + 0.16 * wild * (0.5 - 0.5 * a),
+    lfz: 0.12 * wild * b,
+    rfz: -0.12 * wild * a,
+    lkn: 0.4,
+    rkn: 0.4,
+  });
+  both(p, { fg: 0.2, ix: 0.2, fp: -0.5 });
+}
+
 /** Small things that somebody does who has nothing to do. `u` goes from 0 to 1. */
 export const IDLES = ['stretch', 'scratch', 'tap', 'hop', 'look'] as const;
 export const IDLE_TIME = [2.6, 2.0, 2.4, 1.0, 2.8];

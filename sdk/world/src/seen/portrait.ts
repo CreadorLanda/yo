@@ -1,6 +1,6 @@
 import { PerspectiveCamera, Scene, Vector2, Vector3, Vector4 } from 'three';
 import type { PersonLook } from '../look.ts';
-import type { Body, Mood, Now } from '../seen.ts';
+import type { Body, Cast, Mood, Now } from '../seen.ts';
 import type { WorldLight } from './light.ts';
 import { Crowd } from './people.ts';
 
@@ -33,8 +33,9 @@ export class Portraits {
   constructor(
     private readonly light: WorldLight,
     detail: 0 | 1 = 0,
+    cast: Cast | null = null,
   ) {
-    this.crowd = new Crowd(light, 1, detail);
+    this.crowd = new Crowd(light, 1, detail, cast);
     this.scene.add(this.crowd.node);
   }
 
