@@ -57,3 +57,8 @@ test('no row of stories ends in a hole', () => {
   expect(inRows([1, 2])).toEqual([[1, 2]]);
   expect(inRows([1, 2, 3, 4, 5])).toEqual([[1], [2, 3], [4, 5]]);
 });
+
+test('a list that grows at its end keeps its rows where they are', () => {
+  expect(inRows([1, 2, 3], 'last')).toEqual([[1, 2], [3]]);
+  expect(inRows([1, 2, 3, 4, 5], 'last').slice(0, 1)).toEqual(inRows([1, 2, 3], 'last').slice(0, 1));
+});

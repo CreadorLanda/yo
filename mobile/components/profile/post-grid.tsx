@@ -85,7 +85,7 @@ export function PostGrid({ author }: { author: string }) {
       ) : (
         <View style={styles.grid}>
           {posts.map((post) => (
-            <Tile key={post.id} post={post} size={tile} showAudience={mine} />
+            <Tile key={post.id} post={post} author={author} size={tile} showAudience={mine} />
           ))}
         </View>
       )}
@@ -108,7 +108,7 @@ export function PostGrid({ author }: { author: string }) {
   );
 }
 
-function Tile({ post, size, showAudience }: { post: Post; size: number; showAudience: boolean }) {
+function Tile({ post, author, size, showAudience }: { post: Post; author: string; size: number; showAudience: boolean }) {
   const { colors } = useTheme();
   const cover = post.slides[0];
   const failed = post.uploadStatus === 'failed';
@@ -118,7 +118,7 @@ function Tile({ post, size, showAudience }: { post: Post; size: number; showAudi
     // A tile that never reached the server has nothing to open; tapping a
     // failed one tries again.
     if (failed) retryPostPublish(post.id);
-    else if (!post.uploadStatus) router.push(`/post/${post.id}`);
+    else if (!post.uploadStatus) router.push({ pathname: '/post/[id]', params: { id: post.id, list: author } });
   };
 
   return (
