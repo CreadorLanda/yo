@@ -148,7 +148,7 @@ func TestOurOwn(t *testing.T) {
 		most := 3 << 20
 		if g.ID == "leba" {
 			// Scanned rocks, trees and cars seen from close. A person brings about 9 MB of it: of the garage, only the car they choose.
-			most = 21 << 20
+			most = 23 << 20
 		}
 		if g.Size > most {
 			t.Errorf("%s is %d bytes: it is downloaded on a phone's data", g.ID, g.Size)

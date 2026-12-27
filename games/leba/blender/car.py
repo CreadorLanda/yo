@@ -512,7 +512,8 @@ for s, name in ((1, 'driver'), (-1, 'reader')):
     ins.append(box('lap', (0.36, 0.50, 0.16), (x, -0.06, 0.61), SUIT, 0.075, seg=4))
 
 for o in ins:
-    o.data.transform(Matrix.Translation((0, -0.04, 0.42)) @ Matrix.Diagonal((0.88, 0.94, 0.835, 1)) @ Matrix.Translation((0, 0, -0.42)) @ o.matrix_basis)
+    o.data.transform(Matrix.Translation((0, -0.04, 0.42)) @ Matrix.Diagonal((-0.88, 0.94, 0.835, 1)) @ Matrix.Translation((0, 0, -0.42)) @ o.matrix_basis)
+    o.data.flip_normals()  # one sits on the left
     o.matrix_basis = Matrix()
 
 # ── a wheel for tarmac ───────────────────────────────────────────────────────

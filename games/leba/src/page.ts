@@ -43,6 +43,7 @@ const SAY = {
     wonDuel: 'Ganhou o duelo!',
     lostDuel: (n: string) => `${n} ganhou o duelo`,
     late: 'O tempo acabou',
+    by: (n: string) => `modelo de ${n}, CC BY`,
     before: 'Carro anterior',
     after: 'Carro seguinte',
     like: { car: 'Carro de rali. Rápido em tudo.', coupe: 'Coupé. Curvas e nada mais.', sedan: 'Berlina de todos os dias. Nunca para.', hatch: 'Citadino. Leve e ágil.', trail: 'Jipe clássico. Chega a qualquer aldeia.', kupapata: 'Três rodas e muita fé.', van: 'Quatro filas de bancos. Alta e pesada.', jeep: 'Militar. A terra não o trava.', lux: 'Berlina. A mais veloz a direito.', suv: 'Sete lugares. Firme em qualquer piso.' },
@@ -85,6 +86,7 @@ const SAY = {
     wonDuel: 'You won the duel!',
     lostDuel: (n: string) => `${n} won the duel`,
     late: 'Time is up',
+    by: (n: string) => `model by ${n}, CC BY`,
     before: 'Previous car',
     after: 'Next car',
     like: { car: 'Rally car. Quick at everything.', coupe: 'Coupe. Bends and nothing else.', sedan: 'Everyday saloon. It never stops.', hatch: 'City car. Light and nimble.', trail: 'Classic off-roader. Gets to any village.', kupapata: 'Three wheels and a lot of faith.', van: 'Four rows of seats. Tall and heavy.', jeep: 'Military. Earth does not slow it.', lux: 'Saloon. The fastest in a straight line.', suv: 'Seven seats. Steady on any ground.' },
@@ -576,7 +578,7 @@ async function open() {
   function shown(m: Make) {
     $('name').textContent = m.name;
     $('like').textContent = say.like[m.id as keyof typeof say.like];
-    $('which').textContent = `${MAKES.indexOf(m) + 1}/${MAKES.length}`;
+    $('which').textContent = `${MAKES.indexOf(m) + 1}/${MAKES.length}${m.by ? ` · ${say.by(m.by)}` : ''}`;
   }
   /** Puts another car on the road, as soon as it is here. */
   async function choose(m: Make) {

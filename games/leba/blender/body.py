@@ -233,6 +233,54 @@ def wheel(R, w, rim, face, knobs=False, two=True):
     return join(out, 'wheel')
 
 
+def spoked(w, r1, kind):
+    """A rim of light metal, of one of three drawings."""
+    coupe = kind == 'coupe'
+    x0 = w * 0.38
+    k = r1 / 0.2545
+    prof = [(0.232, -0.40), (0.241, -0.10), (0.243, 0.20), (0.249, 0.36), (0.2590, 0.430), (0.2605, 0.468), (0.2550, 0.480), (0.2480, 0.462), (0.2410, 0.36), (0.232, 0.10), (0.228, -0.38)]
+    out = [lathe('rim', [(r * k, w * x) for r, x in prof], STEEL if not coupe else CHROME, 72)]
+    N, split = {'coupe': (5, 0), 'sedan': (5, 1), 'hatch': (8, 0)}[kind]
+    for i in range(N):
+        for t0 in ((1, -1) if split else (0,)):
+            rows = []
+            for j in range(14):
+                t = j / 13
+                r = 0.046 + (r1 * 0.965 - 0.046) * t
+                off = t0 * (0.010 + 0.022 * t)
+                wd = {'coupe': 0.030 + 0.020 * abs(t - 0.4) ** 1.2, 'sedan': 0.0105, 'hatch': 0.012 + 0.010 * t}[kind]
+                f = x0 - 0.022 * math.sin(min(1, t * 1.05) * math.pi) ** 1.1 + 0.003 * t
+                rows.append([(f - 0.030, r, off - wd * 0.85), (f - 0.005, r, off - wd), (f, r, off - wd * 0.66), (f, r, off + wd * 0.66), (f - 0.005, r, off + wd), (f - 0.030, r, off + wd * 0.85)])
+            o = grid('spoke', rows, STEEL if not coupe else CHROME, close_v=True)
+            o.data.transform(Matrix.Rotation(2 * math.pi * i / N, 4, 'X'))
+            normals_out(o)
+            out.append(o)
+    out.append(lathe('hub', [(0.0005, x0 + 0.005), (0.028, x0 + 0.005), (0.032, x0 + 0.002), (0.050, x0 + 0.001), (0.062, x0 - 0.006), (0.064, x0 - 0.030)], STEEL, 44))
+    out.append(lathe('cap', [(0.0005, x0 + 0.010), (0.022, x0 + 0.009), (0.026, x0 + 0.003)], BLACK, 28))
+    for i in range(5):
+        a = 2 * math.pi * (i + 0.5) / 5
+        b = lathe('nut', [(0.0005, 0.007), (0.0072, 0.006), (0.0086, -0.004)], CHROME, 6)
+        b.location = (x0 - 0.001, 0.045 * math.cos(a), 0.045 * math.sin(a))
+        out.append(b)
+    return out
+
+
+def pressed(w):
+    """A wheel of white steel, for where there is no road."""
+    x = w * 0.22
+    out = [lathe('rim', [(0.194, -w * 0.40), (0.202, x * 0.2), (0.205, w * 0.25), (0.210, w * 0.42), (0.2180, w * 0.470), (0.2200, w * 0.450), (0.2190, w * 0.40)], PLATE, 64)]
+    disc = lathe('disc', [(0.0005, x + 0.018), (0.070, x + 0.018), (0.082, x + 0.008), (0.112, x + 0.002), (0.140, x + 0.006), (0.172, x - 0.018), (0.204, x - 0.026), (0.204, x - 0.034), (0.172, x - 0.028), (0.140, x - 0.004), (0.112, x - 0.008), (0.0005, x + 0.006)], PLATE, 96)
+    holes = [prism('h', [(0.156 * math.cos(a) + 0.0145 * math.cos(b), 0.156 * math.sin(a) + 0.0145 * math.sin(b)) for b in (2 * math.pi * k / 16 for k in range(16))], 0.3, SEAL, 'X') for a in (2 * math.pi * i / 10 for i in range(10))]
+    out.append(pierced(disc, holes))
+    for i in range(6):
+        a = 2 * math.pi * i / 6
+        n = lathe('nut', [(0.0005, 0.018), (0.0090, 0.017), (0.0110, 0.011), (0.0115, -0.004)], CHROME, 6)
+        n.location = (x + 0.004, 0.094 * math.cos(a), 0.094 * math.sin(a))
+        out.append(n)
+    out.append(lathe('hub', [(0.0005, x + 0.080), (0.030, x + 0.079), (0.042, x + 0.070), (0.048, x + 0.048), (0.056, x + 0.012)], CHROME, 32))
+    return out
+
+
 def pierced(o, tools):
     """Something turned, closed first, with holes through it."""
     bm = bmesh.new()
@@ -335,6 +383,12 @@ def drawn(objs, front, top, px, deck):
 
 def finish(name, solid, front, top, px, views, deck=0.98, thin=0.35, far=0.12, apart=(), pivot=0.0):
     """Pictures to look at, and the car for the game: one thing for each stuff, wheels apart, and in every point how much of the sky gets to it."""
+    # Where these cars drive one sits on the left.
+    for o in ins:
+        o.data = o.data.copy() if o.data.users > 1 else o.data
+        o.data.transform(Matrix.Diagonal((-1, 1, 1, 1)) @ o.matrix_basis)
+        o.data.flip_normals()
+        o.matrix_basis = Matrix()
     bpy.context.view_layer.update()
     livery = ARG.get('--livery')
     if livery and os.path.exists(livery):
@@ -361,7 +415,7 @@ def finish(name, solid, front, top, px, views, deck=0.98, thin=0.35, far=0.12, a
         o.data = o.data.copy() if o.data.users > 1 else o.data
         o.data.transform(o.matrix_world)
         o.matrix_world = Matrix()
-    for o in solid:
+    for o in solid if thin < 1 else ():
         modify(o, 'DECIMATE', ratio=thin)
         bake_mods(o)
     # What turns with the handlebar goes by itself, and is written as seen from where it turns.
