@@ -648,6 +648,8 @@ export class Match {
   /** To where the ball was played, each a little to a side of the others. It stops when it is out of breath, or has the ball. */
   private chase(o: Body, dt: number) {
     o.hunt = Math.max(0, o.hunt! - dt);
+    // Whoever was walking up and down is after the ball now.
+    o.to = null;
     const b = this.ball,
       to = this.path?.kind === 'pass' && this.phase === 'fly' ? this.path.b : b.p,
       side = ((o.n % 3) - 1) * 0.55,
