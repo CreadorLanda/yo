@@ -298,6 +298,17 @@ Com `open(file, { hands: true })` as pessoas agarram-se a uma beira a que quase 
 num instante, e quando um amigo junto à beira carrega em **Dar a mão** estão logo em cima: `world.on('help', (who, friend) => …)`.
 Quem empurra para longe da beira larga-a, e ninguém se pendura do que passa a voar, nem debaixo de água.
 
+Com `open(file, { tumbles: true })` uma pancada forte, como a de um martelo, tira os pés do chão às pessoas: rebolam até parar, e levantam-se.
+`who.dive()` atira-as para a frente, deitadas, um pouco mais longe do que um salto, e `who.tumble(segundos)` tira-lhes os pés do chão. Até se
+levantarem não fazem nada do que o polegar pede.
+
+`open(file, { cast })` desenha as pessoas como o jogo quiser, e elas continuam a mexer-se como toda a gente. Um `Cast` diz o comprimento dos
+ossos, dá quatro formas para uma personagem, de perto a longe, e um pedaço de GLSL, `paint`, que lhes dá a cor. A luz, as sombras, os passos e
+as expressões são os do kit. `games/tombo/src/dolls.ts` é um deles.
+
+Um bot feito com `world.bot({ …, plays: true })` entra nas rondas como as pessoas: chega, ganha, e recomeça com os outros.
+`bot.steer((segundos) => ({ x, z, jump }))` entrega o manípulo dele ao código, em cada passo, no telemóvel que o move.
+
 Quem está fora de uma ronda, ou só vê, voa atrás de um dos outros, e um toque passa ao seguinte. Quem pediu ao telemóvel
 menos movimento tem uma câmara que não treme, não se inclina nem corre à frente.
 
@@ -314,7 +325,7 @@ menos movimento tem uma câmara que não treme, não se inclina nem corre à fre
 - 60 imagens por segundo num telemóvel médio de há quatro anos, e 30 no mais barato que corre a app: no máximo 120
   chamadas e 150 000 triângulos por imagem. Mede-se enquanto corre, e abdica, por esta ordem: pontos do
   ecrã, relva, até onde vão as sombras, sombras.
-- O kit tem no máximo 1 MB para descarregar, com a física, e tudo o resto é o que o jogo traz. Agora são 692 KB, com o three.js
+- O kit tem no máximo 1 MB para descarregar, com a física, e tudo o resto é o que o jogo traz. Agora são 699 KB, com o three.js
   (`bun run check` em `sdk/world` diz quanto pesa cada parte). A física é o Rapier 0.34, construído por nós só com o que o kit usa
   (`sdk/world/physics`): 287 KB em vez dos 586 KB do pacote que está no npm.
 - Um mundo precisa de uma web view do Chrome 97 ou mais recente, ou do iOS 16: a física é WebAssembly, e a página fechada de um jogo

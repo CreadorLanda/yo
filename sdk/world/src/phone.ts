@@ -10,6 +10,7 @@ import type { Item } from './item.ts';
 import type { V3 } from './piece.ts';
 import { beginsAt, Quality } from './quality.ts';
 import { NEXT } from './rounds.ts';
+import type { Cast } from './seen.ts';
 import type { Somebody } from './somebody.ts';
 import { Sound } from './sound.ts';
 import { View, type Lent } from './view.ts';
@@ -59,6 +60,7 @@ export class Phone implements Face {
     private readonly bare: boolean,
     /** A picture that is already being drawn, for one that begins in the middle of it and gives it back. */
     private readonly given: { gl: WebGLRenderer; lent: Lent } | null = null,
+    cast: Cast | null = null,
   ) {
     if (!document.getElementById('zw-css')) {
       const style = el('style', '', document.head, CSS);
@@ -75,7 +77,7 @@ export class Phone implements Face {
     this.gl = given?.gl ?? new WebGLRenderer({ canvas: it, antialias: true, powerPreference: 'high-performance', stencil: false });
     const ratio = Math.min(globalThis.devicePixelRatio || 1, 2);
     this.quality = new Quality(ratio, beginsAt(navigator as { deviceMemory?: number }));
-    this.faces = new Faces(this.gl);
+    this.faces = new Faces(this.gl, cast);
     this.wear();
     this.words = new Written(this.root, zwo.pt);
     this.hands = new Hands(this.root, zwo.pt, {

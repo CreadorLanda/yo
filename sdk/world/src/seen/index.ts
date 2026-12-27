@@ -12,7 +12,7 @@ import { makeThings as things } from './things.ts';
  */
 export const makeLight: Seen['makeLight'] = light;
 export const makeThings: Seen['makeThings'] = (l) => things(l as WorldLight);
-export const makePeople: Seen['makePeople'] = (l, most) => people(l as WorldLight, most);
+export const makePeople: Seen['makePeople'] = (l, most, cast) => people(l as WorldLight, most, null, cast);
 export const makeGround: Seen['makeGround'] = (land, l) => ground(land, l as WorldLight);
 export const makeAir: Seen['makeAir'] = (sky, l, beyond, water) => air(sky, l as WorldLight, beyond, water);
 export const makeEffects: Seen['makeEffects'] = (l) => effects(l as WorldLight);

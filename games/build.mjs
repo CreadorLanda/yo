@@ -63,6 +63,9 @@ export async function pack(id, dev = false, entry = 'src/main.ts') {
     const alone = await build({ ...how, entryPoints: [path.join(here, '../sdk/games/src/alone.ts')], format: 'esm' });
     files['alone.js'] = Buffer.from(alone.outputFiles[0].contents);
   }
+  // Models and pictures that a game brings as they are.
+  const assets = path.join(dir, 'assets');
+  if (existsSync(assets)) for (const f of readdirSync(assets)) files[f] = readFileSync(path.join(assets, f));
   const covers = path.join(dir, 'covers');
   if (existsSync(covers)) for (const f of readdirSync(covers)) files[f] = readFileSync(path.join(covers, f));
   return { manifest, files };

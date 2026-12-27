@@ -1,4 +1,4 @@
-import type { Group as Node3, Material, Matrix4, Object3D, PerspectiveCamera, Vector3, WebGLRenderer } from 'three';
+import type { BufferGeometry, Group as Node3, Material, Matrix4, Object3D, PerspectiveCamera, Vector3, WebGLRenderer } from 'three';
 import type { Land, Sky, SkyLook } from './format.ts';
 import type { PersonLook } from './look.ts';
 import type { Chosen, Made, Piece, Surface, V3 } from './piece.ts';
@@ -84,7 +84,7 @@ export interface Things {
   drop(): void;
 }
 
-export type Doing = 'stand' | 'walk' | 'run' | 'jump' | 'fall' | 'swim' | 'climb' | 'sit' | 'ride' | 'out' | 'hang';
+export type Doing = 'stand' | 'walk' | 'run' | 'jump' | 'fall' | 'swim' | 'climb' | 'sit' | 'ride' | 'out' | 'hang' | 'dive' | 'tumble';
 export type Move = 'wave' | 'cheer' | 'dance' | 'clap' | 'point' | 'laugh' | 'cry' | 'bow' | 'sleep' | 'throw' | 'kick' | 'push';
 export type Mood = 'calm' | 'happy' | 'shout' | 'sad' | 'wow';
 
@@ -112,6 +112,42 @@ export type Now = {
   size?: number;
   /** 0 to 1: the network of this person fell, and they are drawn faded. */
   gone?: number;
+};
+
+/** How the body of a person is made, in metres, standing with the arms down: where its bones are. */
+export type Bones = {
+  root: number; spine: number; chest: number; neck: number; head: number;
+  shoulderX: number; shoulderY: number; upper: number; fore: number;
+  hipX: number; hipY: number; thigh: number; shin: number; ankle: number; toeZ: number;
+};
+/**
+ * People of a game who are not drawn as the kit draws them. They move as everybody does, with bones of their own measure, and are
+ * seen in the light of the world.
+ */
+export type Cast = {
+  bones: Bones;
+  /** Added to every pose, in its own names (`moves.ts`): arms further out for whoever is wide, `{ lar: 0.4, rar: 0.4 }`. */
+  pose?: Readonly<Record<string, number>>;
+  /** How long a stride is. 1 is that of the kit: short legs take shorter ones, and more of them. */
+  stride?: number;
+  /**
+   * What somebody who looks like that is made of, in four sizes: near, far, further and smallest. Each has `position`, `normal` (4,
+   * normalized), `color` (4, normalized; the last one is how open it lies), `more` (4: what it is, and three numbers for `paint`),
+   * `bone` (4), `weigh` (4, normalized) and `uv`, of the same types in all of them. They are taken, and disposed of.
+   */
+  shapes(look: PersonLook): readonly [BufferGeometry, BufferGeometry, BufferGeometry, BufferGeometry];
+  /** The most points and corners that each of the four may have. */
+  room: readonly (readonly [points: number, corners: number])[];
+  /** Up to eight rows of four numbers for each person, which `paint` reads with `MINE(0)` to `MINE(7)`. Colours in linear light. */
+  rows?(look: PersonLook): readonly (readonly [number, number, number, number])[];
+  uniforms?: Record<string, { value: unknown }>;
+  /**
+   * GLSL with `void paint(vec4 more, vec2 uv, vec3 rest, float far, inout vec3 c, inout vec3 n, inout float open, inout float gloss,
+   * inout float soft, inout float skin)`: what colour a point is and how light falls on it. `rest` is where it is on the body that
+   * stands still. `EYES`, `BROWS` and `MOUTH` are the face as it is now: how open each eye is and where it looks; how high the brows
+   * are and how they lean; and the mouth, open, wide, and up at its ends.
+   */
+  paint: string;
 };
 
 export interface Body {
@@ -189,7 +225,7 @@ export type Seen = {
   /** `gl` is the renderer of the world: the clouds and the shadows of what stands still are painted with it, once. */
   makeLight(gl: WebGLRenderer, look: SkyLook, theme: Theme, sky: Sky, calm: boolean): Light;
   makeThings(light: Light): Things;
-  makePeople(light: Light, most: number): People;
+  makePeople(light: Light, most: number, cast?: Cast | null): People;
   makeGround(land: Land, light: Light): Ground;
   makeAir(sky: Sky, light: Light, beyond: Land['beyond'], water: number | null): Air;
   makeEffects(light: Light): Effects;

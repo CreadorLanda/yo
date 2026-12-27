@@ -17,7 +17,7 @@ import type { Both, Chosen, Made, Piece, V3 } from './piece.ts';
 import { Riding } from './ride.ts';
 import { isRules, LONGEST, WorldRounds } from './rounds.ts';
 import { hexOf } from './seen/color.ts';
-import type { Mood, Move, Puff } from './seen.ts';
+import type { Cast, Mood, Move, Puff } from './seen.ts';
 import { Shared } from './shared.ts';
 import { NOWHERE, Somebody, type Kept } from './somebody.ts';
 import { PACE, Walker, type Around, type News, type Wish } from './walk.ts';
@@ -54,7 +54,7 @@ const PHRASES: readonly Both[] = [
   { pt: 'Ajuda', en: 'Help' },
   { pt: 'Outra vez?', en: 'Again?' },
 ];
-export type GameHow = { pt?: boolean; face?: Face; pieces: Readonly<Record<string, Piece>>; clock: () => number; below?: number; me: { id: string; name: string; look?: string }; findings?: Finding[]; bare?: boolean; hands?: boolean };
+export type GameHow = { pt?: boolean; face?: Face; pieces: Readonly<Record<string, Piece>>; clock: () => number; below?: number; me: { id: string; name: string; look?: string }; findings?: Finding[]; bare?: boolean; hands?: boolean; tumbles?: boolean; cast?: Cast };
 
 export class Game implements World {
   readonly shared: Shared;
@@ -364,6 +364,7 @@ export class Game implements World {
     if (who.walker) return;
     const walker = new Walker(this.around(who), (news) => this.news(who, news));
     walker.hands = !!this.how.hands;
+    walker.tumbles = !!this.how.tumbles;
     walker.body = this.physics.body('moved', { x: 0, y: -900, z: 0 });
     this.physics.part(walker.body, PERSON, { kind: 'post', r: PACE.wide * 0.9, high: PACE.high - 0.1, at: [0, 0.1, 0] }, [1, 1, 1], { hold: 0.2 });
     who.begin(walker);
@@ -745,6 +746,9 @@ export class Game implements World {
         }
         break;
       }
+      case 'dive':
+        face.sound('whoosh', { at, loud: mine ? 0.6 : 0.35 });
+        break;
       case 'hang':
         face.sound('land', { at, loud: 0.5, pitch: 1.5 });
         this.mood(who, 'wow');
@@ -1781,12 +1785,13 @@ export class Game implements World {
       this.rounds_.push(this.ruled);
     }
   }
-  bot(how: { name?: string; at: Where; turn?: number; look?: Partial<PersonLook> | string; says?: Words }): Bot {
+  bot(how: { name?: string; at: Where; turn?: number; look?: Partial<PersonLook> | string; says?: Words; plays?: boolean }): Bot {
     const id = `bot${++this.botCount}`;
     const at = this.above(this.where(how.at));
     const bot = new Robot(this, id, (how.name ?? 'Bot').slice(0, 24), how.says ? this.words(how.says) : undefined);
     if (how.look) bot.look_ = typeof how.look === 'string' ? readLook(how.look, bot.look_) : { ...bot.look_, ...how.look };
     bot.home = { at, turn: how.turn ?? 0 };
+    bot.plays = !!how.plays;
     this.enter(bot);
     this.bots.set(id, bot);
     Object.assign(bot.seen, { x: at[0], y: at[1], z: at[2], turn: how.turn ?? 0 });
@@ -2071,6 +2076,8 @@ export class Game implements World {
     else if (what === 'put' && isPlace(a)) who.put(a, b === null ? undefined : n(b, 0));
     else if (what === 'carry' && isPlace(a)) who.carry(a, Math.min(20, Math.max(0.1, n(b, 1.2))), Math.min(60, Math.max(0, n(given[2], 1.5))));
     else if (what === 'lift') who.lifted();
+    else if (what === 'dive') who.dive();
+    else if (what === 'tumble') who.tumble(Math.min(5, Math.max(0.2, n(a, 0.9))));
     else if (what === 'push' && isPlace(a)) who.push(a.map((v) => Math.min(80, Math.max(-80, v))) as V3);
     else if (what === 'hold' && typeof a === 'string') who.hold(a);
     else if (what === 'drop') who.drop();

@@ -1,5 +1,7 @@
 import type { WebGLRenderer } from 'three';
 import { readLook } from './look.ts';
+import type { Cast } from './seen.ts';
+import { SIZE } from './seen/body.ts';
 import { makeLight } from './seen/light.ts';
 import { CUTS, Portraits } from './seen/portrait.ts';
 
@@ -18,7 +20,10 @@ export class Faces {
   private small: Portraits | null = null;
   private light: ReturnType<typeof makeLight> | null = null;
 
-  constructor(private readonly gl: WebGLRenderer) {}
+  constructor(
+    private readonly gl: WebGLRenderer,
+    private readonly cast: Cast | null = null,
+  ) {}
 
   of(look: string): Promise<string> {
     const had = this.made.get(look);
@@ -37,10 +42,12 @@ export class Faces {
     this.asked.delete(look);
     // The light of the day, whatever the hour is in the world: a face has to be known by night too.
     this.light ??= makeLight(this.gl, 'noon', { dark: false, main: '#6558E0', pop: '#FEBF32' }, { look: 'noon', clouds: 0, haze: 0, wind: 0 }, true);
-    this.small ??= new Portraits(this.light);
+    this.small ??= new Portraits(this.light, 0, this.cast);
     const to = document.createElement('canvas');
     to.width = to.height = SIDE;
-    this.small.draw(readLook(look), CUTS.face, to);
+    // A head of another size is in the middle of its picture too.
+    const k = this.cast ? this.cast.bones.head / SIZE.head : 1;
+    this.small.draw(readLook(look), { ...CUTS.face, high: CUTS.face.high * k, tall: this.cast ? CUTS.face.tall * 1.45 : CUTS.face.tall }, to);
     const is = to.toDataURL('image/webp', 0.85);
     if (this.made.size >= KEPT) this.made.delete(this.made.keys().next().value!);
     this.made.set(look, is);

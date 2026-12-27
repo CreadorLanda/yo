@@ -88,6 +88,8 @@ export type News =
   | { kind: 'knock'; much: number; body: number }
   | { kind: 'splash'; much: number }
   | { kind: 'push'; body: number; much: number }
+  /** They threw themselves ahead. */
+  | { kind: 'dive' }
   /** Their hands caught an edge, and then they are up on it: `helped` when it was a friend who pulled. */
   | { kind: 'hang'; body: number }
   | { kind: 'up'; helped: boolean }
@@ -129,7 +131,14 @@ export class Walker {
   held = false;
   /** Whether their hands catch the edge of what they just missed. */
   hands = false;
+  /** Whether a hard knock takes them off their feet, and they may dive. */
+  tumbles = false;
 
+  /** Off their feet: seconds that are left of it, which only count on the ground, and how long it has been. */
+  private limp = 0;
+  private rolled = 0;
+  /** Flat on their way ahead, and then for a moment on the belly. */
+  private flat: { for: number; down: number } | null = null;
   private pressed = 9;
   private down = false;
   private jumping = false;
@@ -176,6 +185,8 @@ export class Walker {
     this.turn = turn;
     this.ground = null;
     this.climbing = this.edge_ = this.flight = null;
+    this.limp = this.rolled = 0;
+    this.flat = null;
     this.jumping = this.wet = false;
     this.slides = null;
     this.lift = this.loose = this.tight = this.rising = 0;
@@ -194,6 +205,49 @@ export class Walker {
   /** Whether they hang from an edge, and are not getting up yet. */
   get hangs() {
     return this.edge_ !== null && !this.edge_.up;
+  }
+  /** Nothing that they want is done just now. */
+  get helpless() {
+    return this.limp > 0 || this.flat !== null;
+  }
+  /** Throws themselves ahead, flat. It goes further than a jump, and then they lie there for a moment. */
+  dive() {
+    if (!this.tumbles || this.held || this.flight || this.wet || this.climbing || this.edge_ || this.helpless) return;
+    const { v } = this;
+    const [x, z] = [Math.sin(this.turn * RAD), Math.cos(this.turn * RAD)];
+    const on = this.ground !== null;
+    const up = this.carried.y;
+    this.leave();
+    const fast = max(PACE.run * this.fast, hypot(v.x, v.z)) * 1.14 + 0.6;
+    v.x = x * fast + this.drift.x;
+    v.z = z * fast + this.drift.z;
+    v.y = on ? 4.4 + max(0, up) : max(v.y, 2.6);
+    this.jumping = false;
+    this.flat = { for: 0, down: 0 };
+    this.tell({ kind: 'dive' });
+  }
+  /** Off their feet, for so many seconds on the ground. */
+  tumble(seconds: number) {
+    if (!this.tumbles || this.held || this.flight) return;
+    this.limp = max(this.limp, seconds);
+    this.rolled = 0;
+    this.flat = null;
+    this.climbing = this.edge_ = null;
+  }
+  /** How long they are off their feet, step by step. */
+  private lies() {
+    const { flat, ground } = this;
+    if (flat) {
+      flat.for += STEP;
+      if (ground) flat.down += STEP;
+      if (flat.down > 0.42 || flat.for > 2.5 || this.wet) this.flat = null;
+    }
+    if (!this.limp) return;
+    this.rolled += STEP;
+    const { x, z } = this.v;
+    // They get up when they have stopped, or nearly.
+    if (ground && hypot(x, z) < 2.2) this.limp = max(0, this.limp - STEP);
+    if (this.rolled > 3.2 || this.wet) this.limp = 0;
   }
   /** A friend gives them a hand. */
   lifted() {
@@ -235,7 +289,9 @@ export class Walker {
   }
 
   /** One step of the world. */
-  step(wish: Wish) {
+  step(asks: Wish) {
+    this.lies();
+    const wish = this.helpless ? STILL_WISH : asks;
     this.touching.clear();
     this.pressed = wish.jump && !this.down ? 0 : this.pressed + STEP;
     this.down = wish.jump;
@@ -303,7 +359,7 @@ export class Walker {
     this.look(wish);
     this.called(wish, swims);
     this.feel(wish);
-    if (this.hands && !swims) this.reach(wish);
+    if (this.hands && !swims && !this.helpless) this.reach(wish);
   }
 
   private fly() {
@@ -479,6 +535,7 @@ export class Walker {
           v.y = max(v.y, min(7.5, 3 + comes * 0.42));
           this.loose = 0.35;
           this.climbing = null;
+          this.tumble(clamp(0.35 + comes * 0.045, 0.5, 1));
           this.tell({ kind: 'knock', much: comes, body: m.body });
         } else {
           v.x += m.nx * (comes - goes);
@@ -518,7 +575,7 @@ export class Walker {
     if (swims) much2 = fast ? WET : WET * 0.6;
     else if (ground) {
       const along = v.x * tx + v.z * tz;
-      much2 = !fast ? STOP : along < 0 ? TURN : START;
+      much2 = this.helpless ? (this.flat ? 13 : 7) : !fast ? STOP : along < 0 ? TURN : START;
       if (this.loose) much2 *= 0.2;
       if (slip) much2 *= (1 - slip) ** 2 * 0.9 + 0.045;
       // On ice a slope wins over the feet.
@@ -532,7 +589,7 @@ export class Walker {
       tz += drift.z;
       const now = hypot(v.x - drift.x, v.z - drift.z);
       much2 = !fast ? DRIFT : now > fast + 0.4 && (v.x - drift.x) * wx + (v.z - drift.z) * wz > 0 ? DRIFT : AIR;
-      if (this.loose) much2 = 4;
+      if (this.loose || this.helpless) much2 = this.helpless ? 0.8 : 4;
       if (this.slides) {
         // Nobody runs up what they are sliding down.
         const { x, z } = this.slides;
@@ -978,7 +1035,12 @@ export class Walker {
   private look(wish: Wish) {
     const { v } = this;
     const much = hypot(wish.x, wish.z);
-    if (this.loose || this.slides) return;
+    if (this.limp) {
+      // Head over heels, the way that they go.
+      if (hypot(v.x, v.z) > 1.5) this.turn = near(this.turn, atan2(v.x, v.z) / RAD, 14);
+      return;
+    }
+    if (this.loose || this.slides || this.flat) return;
     if (much > 0.06) this.turn = near(this.turn, atan2(wish.x, wish.z) / RAD, this.ground ? 19 : 10);
     else if (hypot(v.x, v.z) > 1.2 && this.ground) this.turn = near(this.turn, atan2(v.x, v.z) / RAD, 8);
   }
@@ -987,7 +1049,9 @@ export class Walker {
     const { v } = this;
     const fast = hypot(v.x, v.z);
     this.rested = this.ground ? this.rested + STEP : 0;
-    if (swims && !this.jumping) this.doing = 'swim';
+    if (this.limp) this.doing = 'tumble';
+    else if (this.flat) this.doing = 'dive';
+    else if (swims && !this.jumping) this.doing = 'swim';
     else if (this.ground || (this.air < 0.09 && !this.jumping && v.y <= 0 && v.y > -4)) {
       const legs = hypot(wish.x, wish.z) > 0.06 || fast > 0.6;
       this.doing = !legs || fast < 0.25 ? 'stand' : fast > (PACE.walk + 0.9) * this.fast ? 'run' : 'walk';

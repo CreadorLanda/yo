@@ -305,6 +305,17 @@ With `open(file, { hands: true })` people hold on to an edge that they nearly re
 themselves up in a moment, and when a friend near the edge presses **Give a hand** they are up at once: `world.on('help', (who, friend) => …)`.
 Whoever pushes away from the edge lets go, and nobody hangs from what flies by, or under water.
 
+With `open(file, { tumbles: true })` a hard knock, as from a hammer, takes people off their feet: they roll until they stop, and get up.
+`who.dive()` throws them ahead, flat, a little further than a jump, and `who.tumble(seconds)` takes them off their feet. Until they are up
+they do nothing that the thumb asks.
+
+`open(file, { cast })` draws people as the game wants them, and they still move as everybody does. A `Cast` says how long the bones are,
+gives four shapes for a character, from near to far, and a piece of GLSL, `paint`, that gives them their colour. The light, the shadows, the
+steps and the faces are those of the kit. `games/tombo/src/dolls.ts` is one.
+
+A bot made with `world.bot({ …, plays: true })` is in the rounds as people are: it arrives, wins, and begins again with the others.
+`bot.steer((seconds) => ({ x, z, jump }))` gives its stick to the code, in every step, on the phone that moves it.
+
 Whoever is out of a round, or only watches, flies after one of the others, and a touch goes to the next one. Who asked the phone for
 less movement gets a camera that does not shake, lean or run ahead.
 
@@ -321,7 +332,7 @@ less movement gets a camera that does not shake, lean or run ahead.
 - 60 pictures a second on a phone of the middle range from four years ago, and 30 on the cheapest one that runs the app: at most 120
   calls and 150,000 triangles for each picture. It measures itself while it runs, and gives up, in this order: points of the
   screen, grass, how far shadows go, shadows.
-- The kit is at most 1 MB to download, with physics, and everything after that is what the game brings. Now it is 692 KB, three.js included
+- The kit is at most 1 MB to download, with physics, and everything after that is what the game brings. Now it is 699 KB, three.js included
   (`bun run check` in `sdk/world` says what each part weighs). Physics is Rapier 0.34, built by us with only what the kit uses
   (`sdk/world/physics`): 287 KB instead of the 586 KB of the package that is on npm.
 - A world needs a web view of Chrome 97 or later, or iOS 16: physics is WebAssembly, and the closed page of a game (`'wasm-unsafe-eval'`)

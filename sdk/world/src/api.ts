@@ -3,7 +3,7 @@ import type { PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import type { Doings, Finding, Ground, Rules, Sky, Thing as ThingFile, WorldFile } from './format.ts';
 import type { PersonLook } from './look.ts';
 import type { Both, Piece, V3 } from './piece.ts';
-import type { Doing, Mood, Move, Puff } from './seen.ts';
+import type { Cast, Doing, Mood, Move, Puff } from './seen.ts';
 
 /** Words: the same in every language, or one for each. */
 export type Words = string | Both;
@@ -90,6 +90,10 @@ export interface Person {
   put(at: Where, turn?: number): void;
   /** Throws them, in metres a second: `[0, 12, 0]` is high. */
   push(by: V3): void;
+  /** Throws themselves ahead, flat, and they get up again. Only where the world `tumbles`. */
+  dive(): void;
+  /** Off their feet for so many seconds at least, as after a hard knock. Only where the world `tumbles`. */
+  tumble(seconds?: number): void;
   /** Takes them there through the air in so many seconds, `high` metres over what is higher: a wave, a bird, a big hand. */
   carry(to: Where, seconds?: number, high?: number): void;
   /** Words over their head, for everybody. */
@@ -125,6 +129,11 @@ export interface Bot extends Person {
   /** Looks at somebody or something. `null` looks ahead. */
   face(at: Where | null): void;
   jump(): void;
+  /**
+   * The code has the stick itself, on the phone that moves them, in every step: `x` and `z` in the world, 1 is a run, and the jump
+   * for as long as it is held. `null` gives it back.
+   */
+  steer(how: ((seconds: number) => { x: number; z: number; jump?: boolean }) | null): void;
   stop(): void;
   wait(seconds: number): Promise<void>;
   /** When somebody comes this near, and when they press the button beside the bot. */
@@ -319,7 +328,7 @@ export interface World {
   rounds(how?: RoundsHow | Rules): Rounds;
   /** The first three on a podium where the game begins, with confetti, and everybody else behind them. */
   podium(places: readonly Person[], seconds?: number): void;
-  bot(how: { name?: string; at: Where; turn?: number; look?: Partial<PersonLook> | string; says?: Words }): Bot;
+  bot(how: { name?: string; at: Where; turn?: number; look?: Partial<PersonLook> | string; says?: Words; /** They are in the rounds as people are: they arrive, win, and begin again with the others. */ plays?: boolean }): Bot;
 
   /** Words on the screens of all, or of one: in the middle, big, for a moment. */
   title(words: Words, more?: { small?: Words; seconds?: number; to?: Person }): void;
@@ -395,6 +404,10 @@ export type OpenHow = {
   bare?: boolean;
   /** Hands catch the edge of what a jump just missed, and a friend who is up there can pull. */
   hands?: boolean;
+  /** A hard knock takes people off their feet, and they roll until they stop; and `dive` throws them ahead, flat. */
+  tumbles?: boolean;
+  /** People who are drawn by the game, and move as everybody does. */
+  cast?: Cast;
 };
 
-export type { Room, Stop, WorldFile };
+export type { Cast, Room, Stop, WorldFile };

@@ -96,6 +96,11 @@ export class Somebody implements Person {
 
   // ---- what a game sees
 
+  /** Whether they are in the rounds: every person is, and a `bot` that `plays`. */
+  plays = false;
+  get counts() {
+    return !this.isBot || this.plays;
+  }
   get isMe() {
     return this === this.game.me;
   }
@@ -163,6 +168,12 @@ export class Somebody implements Person {
     if (!this.game.does(this, 'push', by)) return;
     this.game.stand(this);
     this.walker!.push({ x: by[0], y: by[1], z: by[2] });
+  }
+  dive() {
+    if (this.game.how.tumbles && this.game.does(this, 'dive')) this.walker?.dive();
+  }
+  tumble(seconds = 0.9) {
+    if (this.game.how.tumbles && this.game.can('tumble', seconds) && this.game.does(this, 'tumble', seconds)) this.walker?.tumble(seconds);
   }
   carry(at: Where, seconds = 1.2, high = 1.5) {
     if (!this.game.can('carry', at, seconds, high)) return;

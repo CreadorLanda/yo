@@ -27,7 +27,7 @@ export async function open(file: unknown, how: OpenHow = {}): Promise<World> {
   const [{ Phone }, me] = await Promise.all([import('./phone.ts'), zwo.player({ look: true })]);
   let phone: InstanceType<typeof Phone>;
   try {
-    phone = new Phone(zwo, how.canvas, !!how.bare);
+    phone = new Phone(zwo, how.canvas, !!how.bare, null, how.cast);
   } catch {
     return cannot({ pt: 'Este telemóvel não consegue abrir este mundo.', en: 'This phone cannot open this world.' });
   }
@@ -130,4 +130,4 @@ export type {
 export type { Does, Doings, Finding, Ground, Land, Rules, RulesInFull, Sky, SkyLook, Thing as ThingInFile, WorldFile } from './format.ts';
 export type { PersonLook } from './look.ts';
 export type { Both, Chosen, Made, Option, Part, Piece, Solid, Surface, V3 } from './piece.ts';
-export type { Doing, Mood, Move, Puff } from './seen.ts';
+export type { Bones, Cast, Doing, Mood, Move, Puff } from './seen.ts';

@@ -1,0 +1,9 @@
+{
+  "format": "zwo.world",
+  "version": 1,
+  "name": "Bairro",
+  "sky": { "look": "noon", "clouds": 0.45, "haze": 0.35, "wind": 0.35 },
+  "land": { "side": 320, "cells": 40, "beyond": "hills" },
+  "starts": [{ "at": [0, 7, -1.6], "turn": 0 }],
+  "things": []
+}

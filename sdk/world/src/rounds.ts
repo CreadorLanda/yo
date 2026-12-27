@@ -118,7 +118,7 @@ export class WorldRounds implements Rounds {
   }
   gather() {
     for (const p of this.game.everybody) {
-      if (p.isBot) continue;
+      if (!p.counts) continue;
       if (p.isOut) p.back();
       p.set('_again', null);
       p.again();
@@ -204,11 +204,11 @@ export class WorldRounds implements Rounds {
     if (!places && rules) [all, more] = this.judge(rules);
     else if (!places && by) {
       const way = order === 'less' ? 1 : -1;
-      const rest = [...this.game.everybody].filter((p) => !p.isBot && !all.includes(p.id)).sort((a, b) => (countOf(a.get(by)) - countOf(b.get(by))) * way);
+      const rest = [...this.game.everybody].filter((p) => p.counts && !all.includes(p.id)).sort((a, b) => (countOf(a.get(by)) - countOf(b.get(by))) * way);
       all = [...all, ...rest.map((p) => p.id)];
     } else if (!places && !all.length) {
       // Nobody arrived. Whoever is still in it won.
-      all = [...this.game.everybody].filter((p) => !p.isBot && !p.isOut && this.outs).map((p) => p.id);
+      all = [...this.game.everybody].filter((p) => p.counts && !p.isOut && this.outs).map((p) => p.id);
     }
     // Rules that count what nobody ever had are of no use, and only now is it known.
     if (rules && !places && (rules.wins.who === 'most' || rules.wins.who === 'fewest') && !this.warned && !this.game.given.has(rules.wins.of!) && this.game.people.every((p) => !countOf(p.get(rules.wins.of!)))) {
@@ -230,7 +230,7 @@ export class WorldRounds implements Rounds {
     const { by, order } = this.how;
     const came = this.list;
     // Whoever came later is in it too, but where they only watched.
-    const all = [...this.game.everybody].filter((p) => !p.isBot && (this.now.p?.includes(p.id) || !this.strict));
+    const all = [...this.game.everybody].filter((p) => p.counts && (this.now.p?.includes(p.id) || !this.strict));
     /** What decides, the more the better. */
     const worth = (p: Somebody): number => {
       if (wins.who === 'first') {
@@ -303,7 +303,7 @@ export class WorldRounds implements Rounds {
     this.show();
     if (this.rules) this.mine();
     if (!game.isHost || this.rights()) return;
-    const people = [...game.everybody].filter((p) => !p.isBot && !p.away);
+    const people = [...game.everybody].filter((p) => p.counts && !p.away);
     const least = how.least ?? 1;
     if (now.s === 'waiting' && people.length >= least) {
       this.go({ s: 'counting', n: now.n + 1, at: time, end: time + (how.count ?? 3), t: this.shared(people) });
@@ -383,7 +383,7 @@ export class WorldRounds implements Rounds {
   }
   private mine() {
     const { game, now, rules } = this;
-    if (now.s === 'playing') this.many = Math.max(this.many, game.people.length);
+    if (now.s === 'playing') this.many = Math.max(this.many, [...game.everybody].filter((p) => p.counts).length);
     const { me, time } = game;
     if (now.s !== 'playing' || game.shared.watching) return;
     if (me.isOut) {
@@ -504,6 +504,14 @@ export class WorldRounds implements Rounds {
   private turns(it: State, rules: RulesInFull) {
     const { game } = this;
     if (it.s === 'counting') {
+      // Those that nobody plays with are put at their places by the phone that moves them.
+      if (game.isHost)
+        for (const p of game.everybody)
+          if (p.isBot && p.counts) {
+            p.keep({ c: undefined });
+            if (p.isOut) p.back();
+            else game.again(p);
+          }
       this.begins();
       this.corner();
       const goal = this.goal();
