@@ -183,7 +183,6 @@ CREATE TABLE posts (
   allow_anonymous_replies  BOOLEAN NOT NULL DEFAULT FALSE,
   comments_private         BOOLEAN NOT NULL DEFAULT FALSE,
   allow_reactions          BOOLEAN NOT NULL DEFAULT TRUE,
-  stories_until            TIMESTAMPTZ NOT NULL,          -- also among the stories until then
   created_at               TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

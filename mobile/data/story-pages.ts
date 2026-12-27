@@ -41,24 +41,6 @@ export function placesFor(runs: readonly { key: string }[], at: { key: string; p
   return here < 0 ? null : runs.map((_, i) => at.place + i - here);
 }
 
-type Shown = Pick<Story, 'createdAt' | 'isViewed'>;
-export type StoryItem<S, P> = { story: S } | { post: P };
-
-/**
- * The page of the stories: what was not seen, with the posts that are still
- * among them, the last one first, and then the stories that were seen.
- */
-export function onThePage<S extends Shown, P extends { createdAt: string }>(stories: readonly S[], posts: readonly P[]): StoryItem<S, P>[] {
-  const at = (when?: string) => Date.parse(when ?? '') || 0;
-  const fresh: { at: number; item: StoryItem<S, P> }[] = [
-    ...stories.filter((s) => !s.isViewed).map((story) => ({ at: at(story.createdAt), item: { story } })),
-    ...posts.map((post) => ({ at: at(post.createdAt), item: { post } })),
-  ];
-  // With no post among them they stay in the order that they came in.
-  if (posts.length) fresh.sort((a, b) => b.at - a.at);
-  return [...fresh.map((f) => f.item), ...stories.filter((s) => s.isViewed).map((story) => ({ story }))];
-}
-
 /** One person of the row of faces: the story to open, the first that was not seen, and whether all were. */
 export type StoryTeller<S> = { key: string; next: S; seen: boolean };
 

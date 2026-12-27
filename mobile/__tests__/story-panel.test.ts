@@ -9,7 +9,6 @@ const PANELS = [
   'app/live/setup.tsx',
   'components/camera/audience-picker.tsx',
   'components/camera/story-share-step.tsx',
-  'components/camera/duration-picker.tsx',
   'components/live/live-setup-form.tsx',
   'components/story/anon-inbox.tsx',
   'components/story/answers-sheet.tsx',

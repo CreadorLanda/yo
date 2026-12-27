@@ -4592,7 +4592,6 @@ export default {
     add_more: 'Add',
     caption_placeholder: 'Write a caption…',
     audience_label: 'Who can see this',
-    stories_label: 'Time in Stories (it always stays on your profile)',
     interaction: 'Comments and reactions',
     allow_comments_hint: 'People who see it can comment',
     allow_reactions: 'Allow reactions',

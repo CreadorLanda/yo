@@ -6,7 +6,6 @@ import (
 	"os"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -242,46 +241,6 @@ func TestFeedIsOfPeopleOneKnows(t *testing.T) {
 	slices.Reverse(want)
 	if !slices.Equal(got, want) {
 		t.Errorf("feed is %v, want %v", got, want)
-	}
-}
-
-// Its time among the stories over, a post leaves the feed and stays on the profile.
-func TestAPostLeavesTheStoriesAndStaysOnTheProfile(t *testing.T) {
-	db := testDB(t)
-	ctx := context.Background()
-	svc := NewService(NewRepository(db))
-	me := createUser(t, db, "until_me")
-	friend := createUser(t, db, "until_friend")
-	directChat(t, db, me, friend, "active")
-	p, err := svc.Create(ctx, friend, CreateRequest{
-		Kind: KindPost, StoriesHours: 48, MediaIDs: []uuid.UUID{createMedia(t, db, friend, "image")},
-	})
-	if err != nil {
-		t.Fatalf("create: %v", err)
-	}
-	if got := p.StoriesUntil.Sub(p.CreatedAt); got != 48*time.Hour {
-		t.Errorf("it is among the stories for %v, want 48h", got)
-	}
-	count := func() (feed, grid int) {
-		t.Helper()
-		f, err := svc.Feed(ctx, me, ListQuery{})
-		if err != nil {
-			t.Fatalf("feed: %v", err)
-		}
-		g, err := svc.ListByAuthor(ctx, me, ListQuery{Author: friend})
-		if err != nil {
-			t.Fatalf("grid: %v", err)
-		}
-		return len(f), len(g)
-	}
-	if feed, grid := count(); feed != 1 || grid != 1 {
-		t.Fatalf("new: %d in the feed and %d on the profile, want 1 and 1", feed, grid)
-	}
-	if _, err := db.Exec(ctx, `UPDATE posts SET stories_until = NOW() - INTERVAL '1 second' WHERE id = $1`, p.ID); err != nil {
-		t.Fatalf("age it: %v", err)
-	}
-	if feed, grid := count(); feed != 0 || grid != 1 {
-		t.Errorf("after its time: %d in the feed and %d on the profile, want 0 and 1", feed, grid)
 	}
 }
 

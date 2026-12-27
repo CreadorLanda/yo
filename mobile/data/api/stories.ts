@@ -1,4 +1,3 @@
-import { t } from '@/i18n';
 import type { StoryReactionCount } from '@/data/story-reactions';
 
 import { api } from './client';
@@ -412,11 +411,10 @@ export function mapPolls(s: Pick<StoryDTO, 'poll' | 'polls'>): import('@/data/mo
   return s.poll ? [mapPoll(s.poll)] : undefined;
 }
 
-/** How long ago, in a word. */
-export function relativeTime(iso: string): string {
+function relativeTime(iso: string): string {
   const diff = Date.now() - new Date(iso).getTime();
   const m = Math.floor(diff / 60000);
-  if (m < 1) return t('channel.just_now');
+  if (m < 1) return 'Just now';
   if (m < 60) return `${m}m`;
   const h = Math.floor(m / 60);
   if (h < 24) return `${h}h`;

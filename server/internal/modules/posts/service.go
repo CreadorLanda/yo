@@ -122,16 +122,9 @@ func (s *Service) Create(ctx context.Context, author uuid.UUID, req CreateReques
 		}
 	}
 
-	hours := req.StoriesHours
-	if hours == 0 {
-		hours = StoriesDefaultHours
-	}
-	hours = min(max(hours, StoriesMinHours), StoriesMaxHours)
-
 	id, err := s.repo.Insert(ctx, author, newPost{
 		Kind: req.Kind, Caption: caption, Visibility: vis, Media: ids, Allow: allow, Hide: hide,
-		Policy:       req.PolicyRequest.over(Policy{AllowComments: true, AllowReactions: true}),
-		StoriesHours: hours,
+		Policy: req.PolicyRequest.over(Policy{AllowComments: true, AllowReactions: true}),
 	})
 	if err != nil {
 		return Post{}, err
@@ -161,8 +154,8 @@ func (s *Service) ListByAuthor(ctx context.Context, viewer uuid.UUID, q ListQuer
 	return s.page(ctx, viewer, q, s.repo.ListByAuthor)
 }
 
-// Feed is one page of the posts of the viewer and of the people they know that
-// are still among the stories, for the Stories tab.
+// Feed is one page of the posts of the viewer and of the people they know, for
+// the Stories tab.
 func (s *Service) Feed(ctx context.Context, viewer uuid.UUID, q ListQuery) ([]Post, error) {
 	return s.page(ctx, viewer, q, s.repo.Feed)
 }
@@ -244,7 +237,6 @@ func (s *Service) fill(ctx context.Context, rows []row, viewer uuid.UUID) ([]Pos
 			Media:        media[x.ID],
 			IsOwn:        x.AuthorID == viewer,
 			CreatedAt:    x.CreatedAt,
-			StoriesUntil: x.StoriesUntil,
 			Policy:       x.Policy,
 			OnlyCount:    x.OnlyCount,
 			HideCount:    x.HideCount,

@@ -21,8 +21,6 @@ let reacted: string[][] = [];
 let settings: Record<string, unknown>[] = [];
 let asked: { author?: string; before?: string }[] = [];
 let toasts: string[] = [];
-/** What the server says to whoever asks for the feed. */
-let noFeed: Error | null = null;
 const give = <T>(r: T | Error): T => {
   if (r instanceof Error) throw r;
   return r;
@@ -56,11 +54,6 @@ mock.module('@/data/api/posts', () => ({
   listPosts: async (o: { author: string; before?: string; limit: number }) => {
     asked.push(o);
     const all = page[o.author] ?? [];
-    return all.filter((p) => !o.before || p.created_at < o.before).slice(0, o.limit);
-  },
-  listFeed: async (o: { before?: string; limit: number }) => {
-    if (noFeed) throw noFeed;
-    const all = page.feed ?? [];
     return all.filter((p) => !o.before || p.created_at < o.before).slice(0, o.limit);
   },
   getPost: async (id: string) => give(onGet(id)),
@@ -113,7 +106,6 @@ beforeEach(() => {
   settings = [];
   asked = [];
   toasts = [];
-  noFeed = null;
   onGet = (id) => dto(id);
   onReact = async (id, emojis) => dto(id, { my_reactions: emojis, reactions: emojis.map((emoji) => ({ emoji, count: 1 })) });
   onSettings = () => dto('a');
@@ -144,40 +136,6 @@ describe('one grid for each person', () => {
   });
 });
 
-describe('what the people I know have published', () => {
-  test('is a list of its own, and what is left on a post shows in both', async () => {
-    page = { feed: [dto('b', { is_own: false }), dto('a')], me: [dto('a')] };
-    await Promise.all([store.refreshPosts(store.FEED), store.refreshPosts('me')]);
-    expect([ids(store.FEED), ids('me')]).toEqual([['b', 'a'], ['a']]);
-    await store.reactToPost('a', '🔥');
-    expect([store.FEED, 'me'].map((l) => grid(l).posts.find((p) => p.id === 'a')!.myReactions)).toEqual([['🔥'], ['🔥']]);
-    await store.removeMyPost('a');
-    expect([ids(store.FEED), ids('me')]).toEqual([['b'], []]);
-  });
-
-  test('a server from before it has none, and that is not a failure', async () => {
-    for (const status of [400, 404]) {
-      noFeed = new ApiError(status, 'invalid_id');
-      await store.refreshPosts(store.FEED);
-      expect(grid(store.FEED)).toMatchObject({ posts: [], loaded: true, error: false });
-    }
-    noFeed = new Error('offline');
-    await store.refreshPosts(store.FEED);
-    expect(grid(store.FEED).error).toBe(true);
-  });
-});
-
-describe('among the stories', () => {
-  const at = Date.parse('2026-12-27T10:00:00Z');
-  const hours = (n: number) => at + n * 3_600_000;
-  test('a post is there for as long as its author chose, and a day when the server does not say', () => {
-    const [chosen, silent] = [{ stories_until: '2026-12-29T10:00:00Z' }, {}].map((over) => store.mapPostDTO(dto('a', { created_at: '2026-12-27T10:00:00Z', ...over })));
-    expect([hours(47), hours(49)].map((now) => store.isInStories(chosen, now))).toEqual([true, false]);
-    expect([hours(23), hours(25)].map((now) => store.isInStories(silent, now))).toEqual([true, false]);
-    expect(store.isInStories({ ...silent, uploadStatus: 'failed' }, hours(25))).toBe(true);
-  });
-});
-
 describe('publishing', () => {
   const input = {
     kind: 'post' as const,
@@ -185,7 +143,6 @@ describe('publishing', () => {
     visibility: 'contacts' as const,
     onlyShareWith: [],
     hideFrom: [],
-    storiesHours: 48,
     policy: { allowComments: true, allowAnonReplies: false, commentsPrivate: true, allowReactions: false },
     items: [{ kind: 'image' as const, uri: 'file:///a.jpg' }],
     authorName: 'Ana',
@@ -202,19 +159,12 @@ describe('publishing', () => {
     expect(await sent({ hideFrom: ['rui'] })).toMatchObject({
       visibility: 'contacts',
       hide_from: ['rui'],
-      stories_hours: 48,
       allow_comments: true,
       comments_private: true,
       allow_anonymous_replies: false,
       allow_reactions: false,
     });
     expect(created[0].only_share_with).toBeUndefined();
-  });
-
-  test('is seen at once on my profile and in the Stories tab, and once in each when it is out', async () => {
-    await sent({});
-    for (let i = 0; i < 50 && ids('me')[0] !== 'new'; i++) await Bun.sleep(1);
-    expect([ids('me'), ids(store.FEED)]).toEqual([['new'], ['new']]);
   });
 
   test('a post for chosen people names them', async () => {

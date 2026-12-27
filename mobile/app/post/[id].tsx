@@ -23,13 +23,9 @@ import { showToast } from '@/data/toast-store';
 import { usePostComments } from '@/hooks/use-post-comments';
 import { t } from '@/i18n';
 
-const leave = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)/stories'));
-
 /**
  * One post or reel, full screen: the carousel, what people left on it, then who
  * and what.
- *
- * It is the same from a profile and from the Stories tab.
  *
  * Opens from the grid with what the grid already holds, so the pictures are on
  * screen at once, and asks the server for the rest. `comments=1` and
@@ -76,7 +72,7 @@ export default function PostScreen() {
     setDeleting(true);
     try {
       await removeMyPost(id);
-      leave();
+      router.back();
     } catch {
       // Still here, still posted: say so rather than pretend it went.
       setDeleting(false);
@@ -122,7 +118,7 @@ export default function PostScreen() {
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
         <View style={styles.header}>
           <Pressable
-            onPress={() => leave()}
+            onPress={() => router.back()}
             hitSlop={10}
             style={styles.headerBtn}
             accessibilityRole="button"

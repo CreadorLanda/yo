@@ -54,8 +54,7 @@ func (c *Controller) GetList(ctx *gin.Context) {
 	c.page(ctx, q, c.svc.ListByAuthor)
 }
 
-// GetFeed is what the caller and the people they know have published and is
-// still among the stories:
+// GetFeed is what the caller and the people they know have published:
 // GET /posts/feed?kind=&before=&limit=.
 func (c *Controller) GetFeed(ctx *gin.Context) {
 	c.page(ctx, ListQuery{Kind: Kind(ctx.Query("kind"))}, c.svc.Feed)
