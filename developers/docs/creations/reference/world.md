@@ -216,6 +216,15 @@ interface Bot extends Person {
   /** Looks at somebody or something. `null` looks ahead. */
   face(at: Where | null): void;
   jump(): void;
+  /**
+   * The code has the stick itself, on the phone that moves them, in every step: `x` and `z` in the world, 1 is a run, and the jump
+   * for as long as it is held. `null` gives it back.
+   */
+  steer(how: ((seconds: number) => {
+    x: number;
+    z: number;
+    jump?: boolean;
+  }) | null): void;
   stop(): void;
   wait(seconds: number): Promise<void>;
   /** When somebody comes this near, and when they press the button beside the bot. */
@@ -326,6 +335,13 @@ type OpenHow = {
   bare?: boolean;
   /** Hands catch the edge of what a jump just missed, and a friend who is up there can pull. */
   hands?: boolean;
+  /**
+   * A hard knock takes people off their feet, and they roll until they stop; and `dive` throws them ahead, flat. Whoever dives into
+   * somebody takes them off their feet too, as the one who dives sees it. Bots are in the way as people are.
+   */
+  tumbles?: boolean;
+  /** People who are drawn by the game, and move as everybody does. */
+  cast?: Cast;
 };
 ```
 
@@ -382,6 +398,10 @@ interface Person {
   put(at: Where, turn?: number): void;
   /** Throws them, in metres a second: `[0, 12, 0]` is high. */
   push(by: V3): void;
+  /** Throws themselves ahead, flat, and they get up again. Only where the world `tumbles`. */
+  dive(): void;
+  /** Off their feet for so many seconds at least, as after a hard knock. Only where the world `tumbles`. */
+  tumble(seconds?: number): void;
   /** Takes them there through the air in so many seconds, `high` metres over what is higher: a wave, a bird, a big hand. */
   carry(to: Where, seconds?: number, high?: number): void;
   /** Words over their head, for everybody. */
@@ -458,6 +478,8 @@ type RoundsHow = {
   /** Who wins when nobody has to arrive: whoever has more of this value, or less of it. */
   by?: string;
   order?: 'more' | 'less';
+  /** Whoever is out stays out when another round begins, until the script brings them `back()`: for a game of several rounds that fewer and fewer play. */
+  keeps?: boolean;
 };
 ```
 
@@ -636,11 +658,13 @@ interface World {
   /** The first three on a podium where the game begins, with confetti, and everybody else behind them. */
   podium(places: readonly Person[], seconds?: number): void;
   bot(how: {
+    id?: string;
     name?: string;
     at: Where;
     turn?: number;
     look?: Partial<PersonLook> | string;
-    says?: Words;
+    says?: Words; /** They are in the rounds as people are: they arrive, win, and begin again with the others. */
+    plays?: boolean;
   }): Bot;
   /** Words on the screens of all, or of one: in the middle, big, for a moment. */
   title(words: Words, more?: {
@@ -740,6 +764,8 @@ interface WorldEvents {
   check: (who: Person, thing: Thing) => void;
   /** They pulled a friend up, who was hanging from an edge. Only with `hands`. */
   help: (who: Person, friend: Person) => void;
+  /** They dived into somebody, who goes over. Only where the world `tumbles`. */
+  bump: (who: Person, other: Person) => void;
   /** They came down on it. */
   land: (who: Person, thing: Thing | null) => void;
   /** They are out of the round, or back in it, or back at the last place. */
@@ -1244,10 +1270,69 @@ type Surface =
 type V3 = [x: number, y: number, z: number];
 ```
 
+### Bones {#bones}
+
+How the body of a person is made, in metres, standing with the arms down: where its bones are.
+
+```ts
+type Bones = {
+  root: number;
+  spine: number;
+  chest: number;
+  neck: number;
+  head: number;
+  shoulderX: number;
+  shoulderY: number;
+  upper: number;
+  fore: number;
+  hipX: number;
+  hipY: number;
+  thigh: number;
+  shin: number;
+  ankle: number;
+  toeZ: number;
+};
+```
+
+### Cast {#cast}
+
+People of a game who are not drawn as the kit draws them. They move as everybody does, with bones of their own measure, and are
+seen in the light of the world.
+
+```ts
+type Cast = {
+  bones: Bones;
+  /** Added to every pose, in its own names (`moves.ts`): arms further out for whoever is wide, `{ lar: 0.4, rar: 0.4 }`. */
+  pose?: Readonly<Record<string, number>>;
+  /** How long a stride is. 1 is that of the kit: short legs take shorter ones, and more of them. */
+  stride?: number;
+  /**
+   * What somebody who looks like that is made of, in four sizes: near, far, further and smallest. Each has `position`, `normal` (4,
+   * normalized), `color` (4, normalized; the last one is how open it lies), `more` (4: what it is, and three numbers for `paint`),
+   * `bone` (4), `weigh` (4, normalized) and `uv`, of the same types in all of them. They are taken, and disposed of.
+   */
+  shapes(look: PersonLook): readonly [BufferGeometry, BufferGeometry, BufferGeometry, BufferGeometry];
+  /** The most points and corners that each of the four may have. */
+  room: readonly (readonly [points: number, corners: number])[];
+  /** Up to eight rows of four numbers for each person, which `paint` reads with `MINE(0)` to `MINE(7)`. Colours in linear light. */
+  rows?(look: PersonLook): readonly (readonly [number, number, number, number])[];
+  uniforms?: Record<string, {
+    value: unknown;
+  }>;
+  /**
+   * GLSL with `void paint(vec4 more, vec2 uv, vec3 rest, float far, inout vec3 c, inout vec3 n, inout float open, inout float gloss,
+   * inout float soft, inout float skin)`: what colour a point is and how light falls on it. `rest` is where it is on the body that
+   * stands still. `EYES`, `BROWS` and `MOUTH` are the face as it is now: how open each eye is and where it looks; how high the brows
+   * are and how they lean; and the mouth, open, wide, and up at its ends.
+   */
+  paint: string;
+};
+```
+
 ### Doing {#doing}
 
 ```ts
-type Doing = 'stand' | 'walk' | 'run' | 'jump' | 'fall' | 'swim' | 'climb' | 'sit' | 'ride' | 'out' | 'hang';
+type Doing = 'stand' | 'walk' | 'run' | 'jump' | 'fall' | 'swim' | 'climb' | 'sit' | 'ride' | 'out' | 'hang' | 'dive' | 'tumble';
 ```
 
 ### Mood {#mood}
