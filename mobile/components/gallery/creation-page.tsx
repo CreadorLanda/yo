@@ -178,10 +178,17 @@ function Page({ id, active, appears, scrolled, rows, onClose, place, look, item,
   );
 }
 
-/** Not there for a finger until it can be seen. */
+/** Not there until it can be seen, for a finger and for a screen reader: it is a second one of what the page already has. */
 function Rising({ own, from, children }: { own: SharedValue<number>; from: number; children: ReactNode }) {
-  const there = useAnimatedStyle(() => ({ transform: [{ translateX: own.value > from - 10 ? 0 : 400 }] }));
-  return <Animated.View style={there}>{children}</Animated.View>;
+  const [there, setThere] = useState(false);
+  useAnimatedReaction(
+    () => from > 0 && own.value > from - 10,
+    (now, was) => {
+      if (now !== was) runOnJS(setThere)(now);
+    },
+    [from],
+  );
+  return there ? children : null;
 }
 
 const ROUND = 40;
