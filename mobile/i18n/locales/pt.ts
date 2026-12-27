@@ -3344,9 +3344,9 @@ export default {
     quick_waiting_other: '{{count}} pessoas à espera',
     quick_hint: 'Procuramos um adversário que não conhece.',
     // What Hélio says to whoever plays him. He is one of the founders and teases like a friend: the only voice of the app that is not formal.
-    founder: 'um dos founders do Zwo',
-    founder_play: 'Jogar com um dos founders',
-    founder_line: 'Este bot foi treinado com as mais de 200 jogadas de um dos fundadores, o Hélio.',
+    founder: 'um dos fundadores do Zwo',
+    founder_play: 'Jogar com um dos fundadores',
+    founder_line: 'Este bot foi treinado com mais de 200 jogadas do Hélio.',
     helio_start_1: 'Pronto para ser derrotado?',
     helio_start_2: 'Hoje também não vais ganhar.',
     helio_back_1: 'Voltaste? Continuo à tua frente.',

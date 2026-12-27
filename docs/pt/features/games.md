@@ -121,7 +121,7 @@ Duas a seis pessoas, cada uma com o seu carro, da infância ao fim da estrada (#
 
 ## Hélio, no xadrez
 
-Um dos founders do Zwo, jogado pelo Stockfish. Entra-se por *Jogar com um dos founders*, no topo de *Jogar* e ao escolher xadrez. O elo dele é "???", joga pela bandeira do Zwo e responde em cerca de um décimo de segundo.
+Um dos fundadores do Zwo, jogado pelo Stockfish. Entra-se por *Jogar com um dos fundadores*, no topo de *Jogar* e ao escolher xadrez. O elo dele é "???", joga pela bandeira do Zwo e responde em cerca de um décimo de segundo.
 
 - **O servidor** confirma a partida desde o início com as nossas regras e pede a jogada ao Stockfish, que é um programa à parte (GPL-3). Instala-se com `apt install stockfish`; a imagem Docker já o traz. Sem ele, o Hélio não aparece. `STOCKFISH_PATH` diz onde está, se não for no sítio do costume.
 - **O telemóvel** guarda a partida: quem sai a meio volta a ela. Não há relógio, não conta para o ranking e o Hélio não é uma conta.
