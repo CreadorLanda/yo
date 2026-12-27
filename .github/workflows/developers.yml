@@ -1,6 +1,7 @@
 name: Developer site
 
 on:
+  workflow_dispatch:
   pull_request:
     paths:
       - 'developers/**'
@@ -21,6 +22,9 @@ jobs:
   # page has a Portuguese twin, and builds both locales. Broken links and
   # anchors fail the build (onBrokenLinks: 'throw').
   build:
+    permissions:
+      contents: read
+      pages: read
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -34,9 +38,16 @@ jobs:
         with:
           node-version: 22
       - run: bun install --frozen-lockfile
+      # Follow the Pages domain, including the repository prefix before DNS cutover.
+      - uses: actions/configure-pages@v5
+        id: pages
+        if: github.event_name != 'pull_request'
       - run: bun run build
+        env:
+          DEVELOPERS_URL: ${{ steps.pages.outputs.origin }}
+          DEVELOPERS_BASE_URL: ${{ format('{0}/', steps.pages.outputs.base_path) }}
       - uses: actions/upload-pages-artifact@v3
-        if: github.event_name == 'push'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
           path: developers/build
 
@@ -65,7 +76,7 @@ jobs:
 
   # Publishes main to GitHub Pages (Settings → Pages → Source: GitHub Actions).
   deploy:
-    if: github.event_name == 'push'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     permissions:

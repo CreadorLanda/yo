@@ -44,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Jogo novo, Tombo: uma corrida por cima dos telhados de um bairro, a sós ou com até sete amigos na mesma sala. Corre-se, salta-se, mergulha-se e cai-se. Passam os mais rápidos, e na final, sobre chapas soltas, ganha o último de pé. Cada pessoa é um kandengue, um boneco de pano feito a partir do boneco que já tem no Zwo, e os lugares vazios são ocupados por jogadores automáticos
 - Criadores: `gather()` põe toda a gente mesmo no início, e esquece o último lugar que cada pessoa tinha alcançado
 - Criadores: num mundo 3D, as pessoas podem mergulhar e cair aos trambolhões (`tumbles`), ser desenhadas pelo jogo (`cast`), e os bots podem entrar nas rondas (`plays`)
+- O portal ZwoSocial Docs reúne os guias de mods e bots em português e inglês, com pesquisa, comandos para copiar e acesso direto às referências dos SDKs e da API.
 - Burro: o 7 passa a ser a segunda carta mais forte, só abaixo do ás. Compra-se uma carta de cada vez, também quem já tem carta para jogar, sem o tempo parar. As cartas das vazas vão para o lixo e não voltam: quando o monte acaba, apanha-se a mesa
 - Maka: quem tem cartas iguais de cores diferentes pode jogá-las juntas, se quiser. A última diz a cor e os efeitos somam-se
 - Trumuno: quem está à baliza já não cai sempre nas curvas muito abertas. Corre com a bola até ao poste, apoia nele os dois pés e voa para o outro lado, em câmara lenta. Uma bola rasteira, uma curva mais suave ou uma que volte a entrar junto do mesmo poste ainda o batem

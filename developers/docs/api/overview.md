@@ -6,7 +6,7 @@ sidebar_position: 1
 
 # API overview
 
-Base URL: `https://yo.alexandrelanda.com/api/bot/v1`. The SDKs wrap all of it. Read this if you are writing your own client.
+Base URL: `https://api.zwosocial.com/api/bot/v1`. The SDKs wrap all of it. Read this if you are writing your own client.
 
 ## Authentication
 

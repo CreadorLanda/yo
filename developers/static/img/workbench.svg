@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 528 310" fill="none">
+  <defs>
+    <pattern id="dots" width="22" height="13" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#9481e0"/><circle cx="13" cy="8.5" r="1" fill="#9481e0"/>
+    </pattern>
+    <radialGradient id="fade"><stop stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient>
+    <mask id="grid"><ellipse cx="270" cy="158" rx="265" ry="158" fill="url(#fade)"/></mask>
+    <linearGradient id="side"><stop stop-color="#b4a1ff"/><stop offset=".5" stop-color="#967afa"/><stop offset=".5" stop-color="#7051ea"/><stop offset="1" stop-color="#967fff"/></linearGradient>
+    <linearGradient id="metal" x2=".8" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#ded6ff"/></linearGradient>
+    <linearGradient id="purple" x1=".2" y1="0" x2=".7" y2="1"><stop stop-color="#a08aff"/><stop offset=".55" stop-color="#7556ff"/><stop offset="1" stop-color="#5332e7"/></linearGradient>
+    <linearGradient id="edge"><stop stop-color="#7558ed"/><stop offset=".48" stop-color="#6744dc"/><stop offset=".53" stop-color="#3921ac"/><stop offset="1" stop-color="#5033cd"/></linearGradient>
+    <filter id="blur" x="-40%" y="-70%" width="180%" height="240%"><feGaussianBlur stdDeviation="10"/></filter>
+    <path id="plane" d="M-91-10-19-51Q0-62 19-51L91-10Q109 0 91 10L19 51Q0 62-19 51L-91 10Q-109 0-91-10Z"/>
+    <path id="wall" d="M-100 0v15q0 5 9 10l72 41q19 11 38 0l72-41q9-5 9-10V0Z"/>
+    <g id="layer" stroke="#866be8" stroke-width="1.25">
+      <use href="#wall" fill="url(#side)"/><use href="#plane" fill="url(#metal)"/>
+      <path d="m-74 26 21 12m6 3 4 2" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+    </g>
+    <g id="pin"><circle r="5" fill="#f0ecff" stroke="#795cec" stroke-width="1.4"/><circle r="2" fill="#7451fa"/></g>
+    <path id="star" d="M0-10Q1-1 9 0 1 1 0 10-1 1-9 0-1-1 0-10" fill="#9077fa"/>
+  </defs>
+  <path fill="url(#dots)" mask="url(#grid)" d="M0 0h528v310H0z" opacity=".75"/>
+  <g stroke="#9985ef" stroke-width="1.4" stroke-linejoin="round">
+    <path d="m48 173 81 47 58-34m-92-52 53 31 52-30m136 53 61 35 92-54m-158-34 59-34 59 34"/>
+    <path d="m98 241 52 30 64-37m95-145 66-38 72 42m-173 129 90 52 59-34M128 79l54-31 60 35" stroke-dasharray="4 5"/>
+  </g>
+  <use href="#pin" x="48" y="173"/><use href="#pin" x="129" y="220"/><use href="#pin" x="397" y="223"/><use href="#pin" x="489" y="169"/><use href="#pin" x="182" y="48"/><use href="#pin" x="364" y="274"/>
+  <g transform="translate(265 113)">
+    <use href="#plane" y="105" fill="#5732ce" opacity=".24" filter="url(#blur)"/>
+    <use href="#layer" y="79"/>
+    <use href="#plane" y="65" fill="#7353dd" opacity=".4" filter="url(#blur)"/>
+    <use href="#layer" y="40"/>
+    <use href="#plane" y="23" fill="#4f2ad8" opacity=".4" filter="url(#blur)"/>
+    <use href="#wall" fill="url(#edge)" stroke="#4f35c5"/>
+    <use href="#plane" fill="url(#purple)" stroke="#ac98fe" stroke-width="1.8"/>
+    <use href="#plane" transform="scale(.91)" stroke="#f4f1ff" stroke-opacity=".4"/>
+    <path transform="matrix(.97 .56 -.97 .56 0 0)" d="M-22-18H22L-16 18H22" stroke="white" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g transform="translate(70 81) skewY(22)" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="6" y="-5" width="76" height="58" rx="11" fill="#ab98fb" stroke="#886fe0" stroke-width="1.4"/>
+    <rect width="76" height="58" rx="11" fill="url(#metal)" stroke="#886fe0" stroke-width="1.4"/>
+    <path d="m27 18-12 11 12 11m22-22 12 11-12 11M42 15l-8 28" stroke="#7250f6" stroke-width="4"/>
+  </g>
+  <g transform="translate(386 124) skewY(-22)" stroke="#8065df" stroke-width="1.5" stroke-linejoin="round">
+    <path d="M35 3v-15" stroke-width="3"/><circle cx="35" cy="-14" r="5" fill="#805df9"/>
+    <rect x="-6" y="-5" width="72" height="58" rx="17" fill="#ad9af8"/>
+    <rect width="72" height="58" rx="16" fill="url(#metal)"/>
+    <rect x="10" y="12" width="52" height="28" rx="12" fill="url(#purple)"/>
+    <path d="M26 22v8m20-8v8" stroke="white" stroke-width="5" stroke-linecap="round"/>
+    <path d="M32 48h8" stroke-width="2.5" stroke-linecap="round"/>
+  </g>
+  <use href="#star" x="344" y="58"/><use href="#star" x="106" y="62"/><use href="#star" x="430" y="211"/><use href="#star" x="199" y="254"/>
+</svg>

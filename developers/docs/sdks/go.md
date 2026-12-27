@@ -13,7 +13,7 @@ go get github.com/CreadorLanda/yo/sdk/go
 ```go
 import zwosocial "github.com/CreadorLanda/yo/sdk/go"
 
-bot := zwosocial.New(os.Getenv("BOT_TOKEN"), "https://yo.alexandrelanda.com", nil) // nil: ./.zwosocial-bot.json
+bot := zwosocial.New(os.Getenv("BOT_TOKEN"), "https://api.zwosocial.com", nil) // nil: ./.zwosocial-bot.json
 
 bot.Command("ping", func(c *zwosocial.Context) error {
 	return c.Reply(zwosocial.Text("pong 🏓"))

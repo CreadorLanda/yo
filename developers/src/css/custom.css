@@ -1,3 +1,5 @@
+@import '@fontsource-variable/plus-jakarta-sans/index.css';
+
 /* The portal in the colours, the corners and the calm of the app: mobile/constants/theme.ts and
    docs/tech/design-system.md. One accent, the violet: 600 in light, 400 in dark. */
 :root {
@@ -9,12 +11,12 @@
   --ifm-color-primary-lighter: #9680ff;
   --ifm-color-primary-lightest: #b3a2ff;
 
-  --ground: #f8f8fb;
+  --ground: #f8f9fd;
   --surface: #ffffff;
   --muted: #f1f1f6;
-  --line: #e6e6ee;
-  --ink: #15151d;
-  --soft: #686879;
+  --line: #e1e3ed;
+  --ink: #191b30;
+  --soft: #565c71;
   --tint: rgb(91 61 245 / 0.08);
   --press: rgb(21 21 29 / 0.05);
 
@@ -23,12 +25,12 @@
   --ifm-font-color-base: #23232e;
   --ifm-font-color-secondary: var(--soft);
   --ifm-heading-color: var(--ink);
-  --ifm-heading-font-weight: 650;
+  --ifm-heading-font-weight: 750;
   --ifm-h1-font-size: 2.15rem;
   --ifm-h2-font-size: 1.45rem;
   --ifm-h3-font-size: 1.12rem;
   --ifm-h4-font-size: 1rem;
-  --ifm-line-height-base: 1.65;
+  --ifm-line-height-base: 1.72;
   --ifm-leading: 1.1rem;
   --ifm-spacing-horizontal: 1.25rem;
 
@@ -54,7 +56,7 @@
   --ifm-menu-color: var(--soft);
   --ifm-menu-color-background-active: var(--tint);
   --ifm-menu-color-background-hover: var(--press);
-  --ifm-menu-link-padding-vertical: 0.34rem;
+  --ifm-menu-link-padding-vertical: .45rem;
   --ifm-menu-link-padding-horizontal: 0.7rem;
   --ifm-footer-background-color: transparent;
   --ifm-footer-link-color: var(--soft);
@@ -65,6 +67,10 @@
   --search-local-highlight-color: var(--ifm-color-primary);
   --search-local-modal-background: var(--surface);
   --search-local-input-active-border-color: var(--ifm-color-primary);
+  --ifm-font-family-base: 'Plus Jakarta Sans Variable', system-ui, sans-serif;
+  --ifm-navbar-height: 4.1rem;
+  --bot-ink: #097764;
+  --bot-tint: #def7f0;
 }
 
 /* As exact as the rule of the theme that it goes over. */
@@ -75,7 +81,7 @@ html[data-theme='dark'] {
   --ifm-toc-link-color: var(--soft);
   --ifm-table-stripe-background: transparent;
   --ifm-hover-overlay: var(--press);
-  --ifm-color-primary: #9680ff;
+  --ifm-color-primary: #ac99ff;
   --ifm-color-primary-dark: #7a5cff;
   --ifm-color-primary-darker: #5b3df5;
   --ifm-color-primary-darkest: #4a2fd1;
@@ -88,7 +94,7 @@ html[data-theme='dark'] {
   --muted: #1c1d25;
   --line: #2c2e38;
   --ink: #f4f4f8;
-  --soft: #9a9ca8;
+  --soft: #adb0c3;
   --tint: rgb(150 128 255 / 0.14);
   --press: rgb(236 237 242 / 0.06);
 
@@ -96,6 +102,8 @@ html[data-theme='dark'] {
   --ifm-navbar-background-color: rgb(14 15 19 / 0.86);
   --search-local-hit-background: var(--muted);
   --search-local-hit-color: var(--ink);
+  --bot-ink: #65ddbf;
+  --bot-tint: #153832;
 }
 
 body {
@@ -112,39 +120,47 @@ body {
 
 /* The bar on top */
 .navbar {
-  height: 3.5rem;
+  height: var(--ifm-navbar-height);
   padding: 0 1rem;
   border-bottom: 1px solid var(--line);
   backdrop-filter: saturate(1.4) blur(14px);
+  background: var(--surface);
+  padding-inline: clamp(1rem, 3vw, 3rem);
 }
 .navbar__logo {
-  height: 1.75rem;
+  height: 2rem;
+  margin-right: .6rem;
 }
 .navbar__brand {
   min-width: 0;
+  margin-right: 1.7rem;
 }
 .navbar__title {
   overflow: hidden;
   text-overflow: ellipsis;
-  font-weight: 650;
-  letter-spacing: -0.01em;
+  font-weight: 780;
+  letter-spacing: -.025em;
+  font-size: 1.09rem;
+  word-spacing: .04em;
 }
 .navbar__link {
-  font-size: 0.94rem;
+  font-size: .9rem;
+  font-weight: 600;
 }
 .navbar__link--active {
-  color: var(--ink);
+  color: var(--ifm-color-primary);
   font-weight: 600;
 }
 
 /* The list of pages */
 .menu {
-  font-size: 0.92rem;
+  font-size: .88rem;
   font-weight: 450;
   padding: 1rem 0.75rem !important;
+  line-height: 1.45;
 }
 .menu__link--active:not(.menu__link--sublist) {
-  font-weight: 600;
+  font-weight: 680;
 }
 .menu__list-item-collapsible .menu__link--sublist {
   color: var(--ink);
@@ -152,6 +168,7 @@ body {
 }
 .theme-doc-sidebar-container {
   border-right: 1px solid var(--line) !important;
+  background-color: var(--surface);
 }
 .theme-doc-sidebar-menu > .theme-doc-sidebar-item-category {
   margin-top: 0.75rem;
@@ -355,4 +372,30 @@ kbd {
     animation-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+.navbar__search-input {border-radius: .65rem; height: 2.25rem; font: inherit; font-size: .88rem}
+.navbar__search-input::placeholder {color: var(--soft); opacity: 1}
+.navbar-sidebar {background-color: var(--surface)}
+.theme-doc-markdown h1 {letter-spacing: -.032em; word-spacing: .04em}
+.theme-doc-markdown > h2 {padding-top: .65rem}
+.theme-doc-markdown pre {font-size: .9rem}
+.theme-doc-markdown :not(pre) > code {overflow-wrap: anywhere}
+html.docs-doc-id-start .theme-doc-footer,
+html.docs-doc-id-start .theme-doc-breadcrumbs,
+html.docs-doc-id-start .pagination-nav {display: none}
+html.docs-doc-id-start main > .container {max-width: 1170px; margin-bottom: 0 !important}
+@media (min-width: 997px) {
+  .theme-doc-sidebar-menu {padding-bottom: 2rem}
+  .theme-doc-markdown > h1:first-child {font-size: 2.3rem}
+  .theme-doc-markdown {min-width: 0}
+  .theme-doc-sidebar-container + main > .container {padding-top: 2.1rem !important}
+}
+@media (max-width: 996px) {
+  .navbar__brand {margin-right: 0}
+  .navbar__title {font-size: 1rem}
+  .navbar__logo {height: 1.75rem}
+  .navbar {padding-inline: .8rem}
+  .navbar__items {min-width: 0}
+  .navbar__items--right {flex: 0 0 auto}
 }

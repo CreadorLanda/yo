@@ -18,7 +18,7 @@ import { Bot, FileStore } from '@zwosocial/bot';
 
 const bot = new Bot({
   token: process.env.BOT_TOKEN!,
-  apiUrl: 'https://yo.alexandrelanda.com',
+  apiUrl: 'https://api.zwosocial.com',
   store: new FileStore('/var/lib/mybot/state.json'), // opcional; por omissão ./.zwosocial-bot.json
 });
 ```

@@ -72,10 +72,10 @@ rather than described as finished here.
 
 ## Make something for it
 
-People make mods, web games, 3D worlds, themes and filters for ZwoSocial, and bots. `npx zwo new` starts from one that already runs,
-opens it on two phones on your screen, and sends it to the gallery when you say so. No server of yours, and nothing of theirs that a
-person did not say yes to. [The guide](https://creadorlanda.github.io/yo/) begins with an island in 3D that takes five minutes; what an
-agent has to know is in [sdk/CREATORS.md](./sdk/CREATORS.md).
+[ZwoSocial Docs](https://creadorlanda.github.io/yo/) brings together guides in English and Portuguese.
+Start with a [mod](developers/docs/mods.md) that runs inside a chat or a [bot](developers/docs/intro.md) that runs on your server.
+The portal also covers games, 3D worlds, themes and filters. Coding assistants can use the
+[creator guide](sdk/CREATORS.md) and [bot guide](sdk/BOTS.md).
 
 ---
 
