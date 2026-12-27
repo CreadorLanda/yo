@@ -24,6 +24,8 @@ var (
 // module does not import another module's service, per the layout rules.
 type MediaCopier interface {
 	Duplicate(ctx context.Context, srcID, newOwner uuid.UUID) (copiedID uuid.UUID, err error)
+	// SameAs is the first of among whose file is the very same as that of id, or uuid.Nil.
+	SameAs(ctx context.Context, id uuid.UUID, among []uuid.UUID) (uuid.UUID, error)
 }
 
 type Service struct {
@@ -118,6 +120,22 @@ func (s *Service) CreatePack(ctx context.Context, owner uuid.UUID, req CreatePac
 // normal pack this accepts a single sticker — see migration 0018.
 func (s *Service) SaveToFavorites(ctx context.Context, owner uuid.UUID, req SaveStickerRequest, packName string) (*Pack, error) {
 	mediaID := req.MediaID
+
+	// The same sticker comes from each person as another file, since each has a
+	// copy of their own. One that is there already is not copied again.
+	if s.media != nil {
+		have, err := s.repo.FavoriteMedia(ctx, owner)
+		if err != nil {
+			return nil, err
+		}
+		same, err := s.media.SameAs(ctx, mediaID, have)
+		if err != nil {
+			return nil, err
+		}
+		if same != uuid.Nil {
+			mediaID = same
+		}
+	}
 
 	// A sticker someone else sent is not ours to reference, so take a copy
 	// first. Without this, saving a received sticker failed outright, and

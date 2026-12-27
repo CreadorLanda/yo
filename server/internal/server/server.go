@@ -1235,6 +1235,10 @@ func (m mediaCopier) Duplicate(ctx context.Context, srcID, newOwner uuid.UUID) (
 	return obj.ID, nil
 }
 
+func (m mediaCopier) SameAs(ctx context.Context, id uuid.UUID, among []uuid.UUID) (uuid.UUID, error) {
+	return m.svc.SameAs(ctx, id, among)
+}
+
 func (s *Server) Handler() http.Handler { return s.router }
 
 // ListenAndServe starts all listeners in the background.

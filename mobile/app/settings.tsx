@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { askDevMode } from '@/components/creations/dev-switch';
 import { Avatar } from '@/components/ui/avatar';
+import { badgeKind, VerificationBadge } from '@/components/ui/verification-badge';
 import { Text } from '@/components/ui/text';
 import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import { appAlert, appPrompt, type DialogButton } from '@/data/dialog-store';
@@ -673,9 +674,12 @@ export default function SettingsScreen() {
         >
           <Avatar uri={profile.avatarUri} username={profile.username} size={56} style={styles.profileAvatar} />
           <View style={styles.profileText}>
-            <Text style={[styles.profileName, { color: colors.text }]} numberOfLines={1}>
-              {profile.name}
-            </Text>
+            <View style={styles.profileNameRow}>
+              <Text style={[styles.profileName, styles.shrinks, { color: colors.text }]} numberOfLines={1}>
+                {profile.name}
+              </Text>
+              <VerificationBadge kind={badgeKind(profile)} size={17} interactive={false} />
+            </View>
             <Text style={[styles.profileUsername, { color: colors.textSecondary }]} numberOfLines={1}>
               {profile.username}
             </Text>
@@ -1302,6 +1306,8 @@ const styles = StyleSheet.create({
     borderRadius: Radii.pill,
   },
   profileText: { flex: 1, gap: 2 },
+  profileNameRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
+  shrinks: { flexShrink: 1 },
   profileName: { ...Typography.h3 },
   profileUsername: { ...Typography.callout },
 

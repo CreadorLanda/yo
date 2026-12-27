@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- Figurinhas: *Adicionar às favoritas* guarda a figurinha nas Favoritas, onde aparece logo, em vez de marcar só a mensagem. A mesma figurinha, enviada por outra pessoa, já não se repete lá
+- Quem recebeu um selo depois de entrar na conta passa a vê-lo no seu próprio perfil e nas Definições
 - iPhone: a fotografia escolhida para o fundo de uma conversa ou de um tema deixa de se perder quando se instala uma versão nova da app
 - Bloqueio da app: tapa também os menus e as fotografias que estavam abertos, e os avisos de mensagens novas. Com *Imediatamente*, um iPhone podia voltar a bloquear logo a seguir a reconhecer a pessoa
 - iPhone: o botão de fechar do ecrã do boneco volta a funcionar depois de se mudar alguma coisa. A pergunta que faz antes de sair aparecia por baixo do ecrã, sem se ver, e prendia todas as perguntas seguintes da app. O mesmo está corrigido na câmara, nas chamadas, na pesquisa, nas denúncias e ao criar um grupo, um canal ou um tema
