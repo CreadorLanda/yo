@@ -10,11 +10,13 @@ import (
 )
 
 // Burro, as it is played in Angola: fifty-two cards, six each. Whoever leads
-// a trick picks the suit with their card, the others must follow it, and
-// someone who cannot draws until they can, or takes the cards on the table when
-// there is none to be drawn. The highest card takes the trick and leads the next
-// one. People go out as their hands empty; the last one holding cards is the
-// Burro. No card does anything special.
+// a trick picks the suit with their card and the others must follow it.
+// Someone who cannot draws, a card at a time, until they can; someone who can may
+// draw as well, for as long as their turn lasts. The highest card takes the trick
+// and leads the next one, the ace first and the seven right under it. The cards of
+// past tricks are out of the game, so the stock runs out, and from then on drawing
+// is taking the cards on the table. People go out as their hands empty; the last
+// one holding cards is the Burro.
 //
 // Play goes round to the right, so Players[i+1] sits to the right of
 // Players[i].
@@ -34,7 +36,7 @@ func (burroRules) Seats() (int, int) { return 2, 6 }
 // burroPhase is where a game is. Every state of the table is one of these:
 //
 //	lead    whoever is up opens a trick with any card             → follow, over
-//	follow  whoever is up follows the suit, drawing if they must  → follow, lead, give, over
+//	follow  whoever is up follows the suit, or draws              → follow, lead, give, over
 //	give    whoever is up took the trick with their last card
 //	        ("dê mão") and says which neighbour leads             → lead
 //	over    one person is left with cards
@@ -59,17 +61,15 @@ var burroMoves = map[burroPhase][]string{
 type burroState struct {
 	Players []string          `json:"players"`
 	Hands   map[string][]card `json:"hands"`
-	// Stock is drawn from the front. Discard is the cards of past tricks.
-	Stock   []card `json:"stock"`
-	Discard []card `json:"discard"`
-	// Spent: somebody has had to take the table, and past tricks are not drawn
-	// again. Were they always to come back, many games would never end.
-	Spent bool       `json:"spent,omitempty"`
-	Trick []played   `json:"trick"`
-	Last  *takenBy   `json:"last,omitempty"`
-	Suit  string     `json:"suit,omitempty"`
-	Phase burroPhase `json:"phase"`
-	Up    string     `json:"up"`
+	// Stock is drawn from the front. Discard is the cards of past tricks: they
+	// never come back.
+	Stock   []card     `json:"stock"`
+	Discard []card     `json:"discard"`
+	Trick   []played   `json:"trick"`
+	Last    *takenBy   `json:"last,omitempty"`
+	Suit    string     `json:"suit,omitempty"`
+	Phase   burroPhase `json:"phase"`
+	Up      string     `json:"up"`
 	// Out is who ran out of cards, in that order. Gone is who left with cards.
 	Out  []string `json:"out"`
 	Gone []string `json:"gone"`
@@ -91,8 +91,8 @@ type burroState struct {
 // burroEvent is what just happened, for everyone: it never says what was drawn.
 type burroEvent struct {
 	Seq int `json:"seq"`
-	// Kind is deal, play, draw, take, give or left. Take is a draw that found
-	// nothing, and ended with the cards of the trick.
+	// Kind is deal, play, draw, take, give or left. Take is a draw with no stock
+	// left: it ends the trick, with its cards in the hand of whoever drew.
 	Kind   string `json:"kind"`
 	By     string `json:"by,omitempty"`
 	Target string `json:"target,omitempty"`
@@ -100,8 +100,6 @@ type burroEvent struct {
 	// Count is how many cards were drawn, also on the way to a card played late
 	// or to taking the table. Those of the table are not in it.
 	Count int `json:"count,omitempty"`
-	// Shuffled: the cards of past tricks went back to the stock.
-	Shuffled bool `json:"shuffled,omitempty"`
 	// Auto: their time ran out and the table did it for them.
 	Auto bool `json:"auto,omitempty"`
 }
@@ -129,9 +127,13 @@ type burroView struct {
 	Discard   int      `json:"discard"`
 	// What this person may do now.
 	Playable []int `json:"playable"`
-	CanDraw  bool  `json:"can_draw"`
-	// MustTake: there is nothing to draw, so drawing is taking the table. A
-	// stock with none of the suit is not said to be one.
+	// CanDraw: nothing of theirs follows, so it is all they can do.
+	CanDraw bool `json:"can_draw"`
+	// MayDraw: they can follow, and draw first if they like. Apart from CanDraw
+	// because released apps read that as having to.
+	MayDraw bool `json:"may_draw,omitempty"`
+	// MustTake: they cannot follow and the stock is gone, so drawing is taking
+	// the table. With MayDraw, a stock of nothing says the same.
 	MustTake bool `json:"must_take"`
 	CanGive  bool `json:"can_give"`
 	// Left and Right are who may be given the lead, while it is being given.
@@ -199,7 +201,7 @@ func (r burroRules) Repeated(raw json.RawMessage, player string, move json.RawMe
 	return ok && done == cardDone{Ply: *mv.Ply, What: mv.what()}
 }
 
-func (r burroRules) Move(raw json.RawMessage, player string, move json.RawMessage, now time.Time, rnd *rand.Rand) (json.RawMessage, error) {
+func (r burroRules) Move(raw json.RawMessage, player string, move json.RawMessage, now time.Time, _ *rand.Rand) (json.RawMessage, error) {
 	s, err := decode[burroState](raw)
 	if err != nil {
 		return nil, fmt.Errorf("read game: %w", err)
@@ -230,12 +232,10 @@ func (r burroRules) Move(raw json.RawMessage, player string, move json.RawMessag
 		s.happened(event, now)
 		s.lay(player, c)
 	case "draw":
-		if len(ofSuit(s.Hands[player], s.Suit)) > 0 {
-			return nil, ErrIllegalMove
-		}
-		var found bool
-		if event.Count, event.Shuffled, found = s.draw(player, rnd); found {
-			s.happened(event, now)
+		if _, ok := s.draw(player); ok {
+			event.Count = 1
+			// The clock of the turn goes on: drawing does not buy time.
+			s.happened(event, s.TurnStart)
 		} else {
 			s.take(player, event, now)
 		}
@@ -325,12 +325,23 @@ func (s *burroState) follow(from string) {
 	s.close("")
 }
 
+// burroWorth is what beats what: the seven comes right under the ace.
+func burroWorth(c card) int {
+	switch c.Rank {
+	case ace:
+		return ace + 1
+	case 7:
+		return ace
+	}
+	return c.Rank
+}
+
 // close ends a trick. Its cards are out of play, or in the hand of whoever had
 // to take them; either way the highest one says who leads the next.
 func (s *burroState) close(taker string) {
 	best := s.Trick[0]
 	for _, t := range s.Trick {
-		if t.Card.Rank > best.Card.Rank {
+		if burroWorth(t.Card) > burroWorth(best.Card) {
 			best = t
 		}
 		if taker == "" {
@@ -352,39 +363,23 @@ func (s *burroState) close(taker string) {
 	}
 }
 
-// take gives the cards on the table to someone who has drawn all there was and
-// still cannot follow: the others hold the rest of the suit. The trick ends there.
+// take gives the cards on the table to someone who draws when the stock is
+// gone. The trick ends there.
 func (s *burroState) take(p string, event burroEvent, now time.Time) {
 	event.Kind = "take"
 	s.happened(event, now)
-	s.Spent = true
 	s.close(p)
 }
 
-// draw takes cards until one follows. The cards of past tricks go back to the
-// stock when it runs out, until it is spent; the trick on the table never does.
-func (s *burroState) draw(p string, rnd *rand.Rand) (count int, shuffled, found bool) {
-	for {
-		if len(s.Stock) == 0 {
-			if s.dry() {
-				return count, shuffled, false
-			}
-			s.Stock, s.Discard, shuffled = s.Discard, []card{}, true
-			shuffle(s.Stock, rnd)
-		}
-		c := s.Stock[0]
-		s.Stock = s.Stock[1:]
-		s.Hands[p] = append(s.Hands[p], c)
-		count++
-		if c.Suit == s.Suit {
-			return count, shuffled, true
-		}
+// draw moves the next card of the stock to a hand. False when it is gone.
+func (s *burroState) draw(p string) (card, bool) {
+	if len(s.Stock) == 0 {
+		return card{}, false
 	}
-}
-
-// dry: there is no card to be drawn, and none to come back.
-func (s *burroState) dry() bool {
-	return len(s.Stock) == 0 && (s.Spent || len(s.Discard) == 0)
+	c := s.Stock[0]
+	s.Stock = s.Stock[1:]
+	s.Hands[p] = append(s.Hands[p], c)
+	return c, true
 }
 
 func (s *burroState) finish(reason string) {
@@ -403,10 +398,10 @@ func (s *burroState) standings() []string {
 // lowest is the card the table plays for someone who is late: the one that
 // costs them the least.
 func lowest(cards []card) card {
-	return slices.MinFunc(cards, func(a, b card) int { return (a.Rank-b.Rank)*100 + a.ID - b.ID })
+	return slices.MinFunc(cards, func(a, b card) int { return (burroWorth(a)-burroWorth(b))*100 + a.ID - b.ID })
 }
 
-func (burroRules) Timeout(raw json.RawMessage, now time.Time, rnd *rand.Rand) (json.RawMessage, error) {
+func (burroRules) Timeout(raw json.RawMessage, now time.Time, _ *rand.Rand) (json.RawMessage, error) {
 	s, err := decode[burroState](raw)
 	if err != nil {
 		return nil, fmt.Errorf("read game: %w", err)
@@ -428,13 +423,14 @@ func (burroRules) Timeout(raw json.RawMessage, now time.Time, rnd *rand.Rand) (j
 		return json.Marshal(s)
 	}
 	fits := ofSuit(s.Hands[p], s.Suit)
-	if len(fits) == 0 {
-		var found bool
-		if event.Count, event.Shuffled, found = s.draw(p, rnd); !found {
+	for len(fits) == 0 {
+		c, ok := s.draw(p)
+		if !ok {
 			s.take(p, event, now)
 			return json.Marshal(s)
 		}
-		fits = ofSuit(s.Hands[p], s.Suit)
+		event.Count++
+		fits = ofSuit([]card{c}, s.Suit)
 	}
 	c, rest, _ := take(s.Hands[p], lowest(fits).ID)
 	s.Hands[p] = rest
@@ -457,7 +453,7 @@ func (burroRules) Leave(raw json.RawMessage, player string, now time.Time, _ *ra
 }
 
 // leave takes someone out for good. A place already won stays theirs; cards
-// still in hand go with those of past tricks, and come back as those do.
+// still in hand go with those of past tricks.
 func (s *burroState) leave(p string, now time.Time) {
 	if s.Absent == nil {
 		s.Absent = map[string]bool{}
@@ -514,7 +510,8 @@ func (burroRules) View(raw json.RawMessage, viewer string) (any, error) {
 		if mine {
 			v.Playable = cardIDs(ofSuit(v.Hand, s.Suit))
 			v.CanDraw = len(v.Playable) == 0
-			v.MustTake = v.CanDraw && s.dry()
+			v.MayDraw = s.Phase == burroFollow && !v.CanDraw
+			v.MustTake = v.CanDraw && len(s.Stock) == 0
 		}
 	case burroGive:
 		v.CanGive = mine

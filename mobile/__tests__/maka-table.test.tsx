@@ -85,6 +85,31 @@ test('a tap plays a card; one of any colour asks for it first, and a second tap 
   expect(sent[1]).toEqual({ type: 'play', card: 3, color: 'b' });
 });
 
+test('equal cards may go down together, and only if I want', () => {
+  const twos = [card(1, '2', 'r'), card(2, '2', 'g'), card(4, '2', 'b'), card(3, 'wild')];
+  const root = show(view({ hand: twos, playable: [1, 3], sets: true }));
+  press(root, 'play.force_r');
+  expect(sent).toEqual([]);
+  // One way for each colour that can end on top: not the red one, the only one that can go first.
+  const ways = all(root, 'Pressable').map((n) => String(n.props.accessibilityLabel)).filter((l) => l.startsWith('play.set_'));
+  expect(ways).toEqual(['play.set_one, play.force_r', 'play.set_all 3, play.force_g', 'play.set_all 3, play.force_b']);
+  press(root, 'play.set_all 3, play.force_g');
+  expect(sent).toEqual([{ type: 'play', card: 1, more: [4, 2] }]);
+});
+
+test('only the one that was touched, and no question from a server that does not know sets', () => {
+  const twos = [card(1, '2', 'r'), card(2, '2', 'g')];
+  const root = show(view({ hand: twos, playable: [1], sets: true }));
+  press(root, 'play.force_r');
+  press(root, 'play.set_one');
+  expect(sent).toEqual([{ type: 'play', card: 1 }]);
+  act(() => made?.unmount());
+  made = null;
+  press(show(view({ hand: twos, playable: [1] })), 'play.force_r');
+  expect(sent).toHaveLength(2);
+  expect(sent[1]).toEqual({ type: 'play', card: 1 });
+});
+
 test('the pile stays where it is while a colour is chosen', () => {
   const root = show(view());
   const before = byId(root, 'maka-pile')[0];

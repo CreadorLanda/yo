@@ -133,6 +133,28 @@ test('with nothing to draw it is the table that is taken, and the stock is not o
   expect(sent).toEqual([{ type: 'draw', ply: 7 }]);
 });
 
+test('with a card that follows there is drawing too, and it does not ask for it', async () => {
+  const may = view({ phase: 'follow', suit: 'h', playable: [H4.id, H10.id], may_draw: true, trick: [{ by: 'd', card: card('h', 7) }] });
+  const root = show(may);
+  expect(words(root)).toContain('play.follow_or_draw play.suit_h');
+  expect(all(root, 'Button')[0].props).toMatchObject({ label: 'play.draw_go', tone: 'quiet' });
+  // With the pile gone it is the table.
+  show({ ...may, stock: 0 });
+  expect(words(root)).toContain('play.follow_or_take play.suit_h');
+  // Not with the tap that was still asking for a card.
+  await press(root, 'play.pick_up');
+  expect(sent).toEqual([]);
+  await wait(650);
+  await press(root, 'play.pick_up');
+  expect(sent).toEqual([{ type: 'draw', ply: 7 }]);
+});
+
+test('the seven is held right after the ace', () => {
+  const root = show(view({ hand: [13, 7, 2, 14, 12].map((r) => card('h', r)) }));
+  const row = root.findAll((n) => (n.type as { name?: string }).name === 'HandCard').sort((a, b) => a.props.left - b.props.left);
+  expect(row.map((n) => n.findAll((x) => (x.type as unknown) === 'Card')[0].props.card.rank)).toEqual([14, 7, 13, 12, 2]);
+});
+
 /** Where the cards in the middle go when they leave it. */
 const goes = (root: ReactTestInstance) => root.findAll((n) => (n.type as { name?: string }).name === 'TrickCard').map((n) => n.props.to as { x: number; y: number });
 /** Where a card of my hand comes from, if it moves at all, and whether it comes face down. */

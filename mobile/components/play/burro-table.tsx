@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, LinearTransition } from 'react-native-reanimated';
 
@@ -15,7 +15,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import type { BurroView, FrenchCard, PlayMove, PlayPerson } from '@/data/api/play';
-import { aroundMe, aroundTable, CARD_TALL, UNDER } from '@/data/play-cards';
+import { aroundMe, aroundTable, burroWorth, CARD_TALL, UNDER } from '@/data/play-cards';
 import type { TableColors } from '@/data/play-theme';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { t } from '@/i18n';
@@ -136,14 +136,24 @@ export function BurroTable({ view, me, people, turn, over, width, height, face, 
     : past && !leaving ? (past.winner === me ? t('play.trick_won_you') : t('play.trick_won', { name: nameOf(past.winner) }))
     : giving && mine ? t('play.give_hint')
     : mine && view.can_draw ? t(view.must_take ? 'play.take_table' : 'play.must_draw', { suit })
-    : mine ? (suit ? t('play.follow_suit', { suit }) : t('play.lead_any'))
+    : mine ? (suit ? t(!view.may_draw ? 'play.follow_suit' : view.stock ? 'play.follow_or_draw' : 'play.follow_or_take', { suit }) : t('play.lead_any'))
     : said(view, me, nameOf);
 
-  const draws = free && view.can_draw;
-  /** The pile is there to be touched only while it has something, or past tricks to come back. */
-  const piled = draws && !view.must_take;
+  const draws = free && (view.can_draw || !!view.may_draw);
+  /** With the pile gone, drawing is picking up the table. */
+  const takes = view.must_take || (!!view.may_draw && !view.stock);
+  /** The pile is there to be touched only while it has something. */
+  const piled = draws && !takes;
   const seen = people.find((p) => p.user_id === me);
-  const drawIt = () => void send({ type: 'draw' });
+  // The button that draws becomes the one that picks up the table, in the same
+  // place: a finger still tapping for the last card did not ask for that.
+  const became = useRef({ takes, at: 0 });
+  useEffect(() => {
+    if (became.current.takes !== takes) became.current = { takes, at: Date.now() };
+  }, [takes]);
+  const drawIt = () => {
+    if (!takes || Date.now() - became.current.at > 600) void send({ type: 'draw' });
+  };
 
   return (
     <View style={{ width, height }}>
@@ -177,7 +187,7 @@ export function BurroTable({ view, me, people, turn, over, width, height, face, 
           ) : (
             <View style={[styles.none, { width: pile, height: pile * CARD_TALL }]} />
           )}
-          {piled ? <View style={[styles.call, { width: pile + 8, height: pile * CARD_TALL + 8, borderRadius: pile * 0.1 + 4 }]} /> : null}
+          {piled && view.can_draw ? <View style={[styles.call, { width: pile + 8, height: pile * CARD_TALL + 8, borderRadius: pile * 0.1 + 4 }]} /> : null}
           <Text style={[styles.under, { width: pile + 6 }]} numberOfLines={1} maxFontSizeMultiplier={1.2}>{view.stock}</Text>
         </Pressable>
 
@@ -201,7 +211,7 @@ export function BurroTable({ view, me, people, turn, over, width, height, face, 
           now={played} past={past} winner={winner} leaving={goes} me={me} nameOf={nameOf} width={width} card={at.card} color={c.gold} still={still}
           moves={(card) => view.event.seq !== opened || card.id === waiting?.card?.id}
           spotOf={spotOf} handOf={handOf} lands={lands}
-          to={past?.taker ? handOf(past.taker) : stock}
+          to={past?.taker ? handOf(past.taker) : { x: width + at.card, y: stock.y }}
         />
         {past && !leaving && winner !== me ? <RoundThem id={past.taker ?? past.winner} others={others} at={at} color={c.gold} /> : null}
         {giving && mine
@@ -229,7 +239,8 @@ export function BurroTable({ view, me, people, turn, over, width, height, face, 
               </Animated.View>
             ) : null}
           </View>
-          {draws ? <TableButton tone="call" icon={view.must_take ? 'arrow-down' : 'add'} label={t(view.must_take ? 'play.pick_up' : 'play.draw_go')} onPress={drawIt} /> : null}
+          {/* Loud only when there is nothing else to do. */}
+          {draws ? <TableButton tone={view.can_draw ? 'call' : 'quiet'} icon={takes ? 'arrow-down' : 'add'} label={t(takes ? 'play.pick_up' : 'play.draw_go')} onPress={drawIt} /> : null}
         </View>
       )}
 
@@ -262,6 +273,7 @@ export function BurroTable({ view, me, people, turn, over, width, height, face, 
           dealt={view.event.kind === 'deal'}
           stock={still ? undefined : { x: stock.x, y: stock.y - h - STATUS, width: pile }}
           laid={still ? undefined : lay}
+          worth={burroWorth}
           to={still ? undefined : liesAt(spotOf(me), width, at.card, { card: area.card, top: h + STATUS })}
           onPlay={play}
         />

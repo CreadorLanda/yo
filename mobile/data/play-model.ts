@@ -186,6 +186,27 @@ export function sortHand(hand: readonly MakaCard[]): MakaCard[] {
   return [...hand].sort((a, b) => rank(a) - rank(b) || a.id - b.id);
 }
 
+/** The others in a hand that are the same as one of them, whatever their colour. None for a card of any colour. */
+export function equals(hand: readonly MakaCard[], id: number): MakaCard[] {
+  const card = hand.find((c) => c.id === id);
+  return card?.color ? hand.filter((c) => c.id !== id && c.value === card.value) : [];
+}
+
+/** The ways to put down a card and all its equals: one for each colour that can end on top. The first of each can go down now. */
+export function setsOf(hand: readonly MakaCard[], id: number, playable: readonly number[]): MakaCard[][] {
+  const card = hand.find((c) => c.id === id);
+  const rest = equals(hand, id);
+  if (!card || !rest.length) return [];
+  const all = [card, ...rest];
+  const ways: MakaCard[][] = [];
+  for (const last of all) {
+    const first = last === card ? rest.find((c) => playable.includes(c.id)) : card;
+    if (!first || ways.some((w) => w[w.length - 1].color === last.color)) continue;
+    ways.push([first, ...all.filter((c) => c !== first && c !== last), last]);
+  }
+  return ways;
+}
+
 /**
  * How cards share a row. They overlap to fit, never so much that the corner
  * telling them apart is covered; past that the row scrolls.
