@@ -304,7 +304,9 @@ With `wallpaperAnimation: 'liquid'` **and** `glassChrome: true`
 **The Stories tab** has two parts. `StoryFaces` is one face for each person
 (`Sizes.storyFace`), with a wide ring in the colours of the theme while there
 is something new and a thin line once it was seen; a close-friends story keeps
-the colour of its list. Under it, `StoryTile` shows the stories themselves from
+the colour of its list. Under it, `StoryTile` is one picture for each person too,
+however many stories they have: the first one not seen, with a bar at the top for
+each there is, dim once it was seen. They go from
 edge to edge, two in a row, with no margin, corner or card. When their number is
 odd the first has a row to itself, so that no row ends in a hole.
 Posts and reels are not a feed: they come after the stories as `PostTile`, in the

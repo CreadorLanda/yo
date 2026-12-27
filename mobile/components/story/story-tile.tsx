@@ -10,6 +10,7 @@ import { CachedImage } from '@/components/ui/cached-image';
 import { Text } from '@/components/ui/text';
 import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
 import type { Story } from '@/data/mock';
+import type { StoryTeller } from '@/data/story-pages';
 import { removeStoryLocal } from '@/data/story-store';
 import { useZoomFrom } from '@/hooks/use-zoom-from';
 import { t } from '@/i18n';
@@ -91,7 +92,12 @@ export function PictureTile({
   );
 }
 
-export function StoryTile({ story, ...box }: Box & { story: Story }) {
+/** More than these would be dots. */
+const BARS = 12;
+
+/** Somebody with stories: the first one not seen, and a bar for each there is, dim once it was. */
+export function StoryTile({ teller, ...box }: Box & { teller: StoryTeller<Story> }) {
+  const { next: story, stories, seen } = teller;
   const { ref, open } = useZoomFrom(story.id, 0);
   const picture = !!story.coverUri && story.kind !== 'poll' && story.kind !== 'question' && story.kind !== 'audio';
   const icon = KIND[story.kind as keyof typeof KIND];
@@ -118,13 +124,25 @@ export function StoryTile({ story, ...box }: Box & { story: Story }) {
       when={story.postedAt}
       mark={icon ? { icon, text: seconds ? `${seconds}s` : undefined } : undefined}
       caption={picture ? story.caption : undefined}
-      label={`${t('stories.open_story', { name: story.user })}, ${story.postedAt}${story.isViewed ? `, ${t('stories.viewed')}` : ''}`}
+      over={
+        stories.length > 1 ? (
+          <View style={styles.bars} pointerEvents="none">
+            {stories.slice(0, BARS).map((s) => (
+              <View key={s.id} testID="story-bar" style={[styles.bar, s.isViewed && styles.barSeen]} />
+            ))}
+          </View>
+        ) : undefined
+      }
+      label={`${t('stories.open_story', { name: story.user })}, ${stories.length > 1 ? `${t('stories.how_many', { count: stories.length })}, ` : ''}${story.postedAt}${seen ? `, ${t('stories.viewed')}` : ''}`}
       onPress={() => void open('/story/[id]', { id: story.id })}
     />
   );
 }
 
 const styles = StyleSheet.create({
+  bars: { position: 'absolute', top: Spacing.xs + 1, left: Spacing.sm, right: Spacing.sm, flexDirection: 'row', gap: 3 },
+  bar: { flex: 1, height: 2.5, borderRadius: Radii.pill, backgroundColor: CameraColors.onStage },
+  barSeen: { opacity: 0.4 },
   tile: { overflow: 'hidden', backgroundColor: CameraColors.surface },
   said: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Spacing.sm, padding: Spacing.lg },
   words: { ...Typography.h3, fontWeight: '700', color: CameraColors.onStage, textAlign: 'center' },

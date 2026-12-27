@@ -4715,6 +4715,7 @@ export default {
     viewed: 'viewed',
     new: 'new',
     open_story: 'Open story from {{name}}',
+    how_many: '{{count}} stories',
     reply_placeholder: 'Reply privately',
     views: '{{count}} views',
     replies: '{{count}} replies',
