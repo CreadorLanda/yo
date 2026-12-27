@@ -6,7 +6,7 @@ import {
 import { useContext, useSyncExternalStore } from 'react';
 
 import { Colors } from '@/constants/theme';
-import { bootstrapChatPrefs, listChatWallpaperUris } from './chat-prefs';
+import { bootstrapChatPrefs, chatPrefsReady, listChatWallpaperUris } from './chat-prefs';
 import { shelfOf } from './creations/shelf';
 
 import {
@@ -16,7 +16,7 @@ import {
   saveStoredPack,
   writeThemePrefs,
 } from './db/themes';
-import { pruneThemeImages } from './theme-assets';
+import { imagesFoundAgain, pruneThemeImages } from './theme-assets';
 import { EMPTY_ICONS, type ThemeIcons } from './theme-icons';
 import {
   appIconFromPluginName,
@@ -222,7 +222,9 @@ export async function bootstrapThemes(): Promise<void> {
       // before pruning theme files or a valid per-chat image could look orphaned
       // during the parallel app bootstrap.
       await bootstrapChatPrefs();
-      const [prefs, packs] = await Promise.all([readThemePrefs(), listStoredPacks()]);
+      const [storedPrefs, storedPacks] = await Promise.all([readThemePrefs(), listStoredPacks()]);
+      const prefs = Object.fromEntries(Object.entries(storedPrefs).map(([key, value]) => [key, imagesFoundAgain(value)]));
+      const packs = storedPacks.map((pack) => ({ ...pack, json: imagesFoundAgain(pack.json) }));
       const state = hydrateThemeState(
         { prefs, packs },
         {
@@ -266,7 +268,8 @@ export async function bootstrapThemes(): Promise<void> {
       // Now — and only now — is the full set of live image references known,
       // so anything left over from a deleted theme can go. Sweeping earlier
       // would delete the wallpaper of a pack that had not been read yet.
-      pruneThemeImages(referencedImages()).catch(() => {});
+      // Signed out, or with what each chat wears unread, a photo that somebody chose looks like nobody's.
+      if (chatPrefsReady()) pruneThemeImages(referencedImages()).catch(() => {});
     } catch (err) {
       console.warn('themes: could not restore stored theme', err);
     }

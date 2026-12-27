@@ -20,6 +20,21 @@ function assetDir(): Directory {
   return new Directory(Paths.document, DIR_NAME);
 }
 
+/**
+ * What was stored, with its images where they are now. An iPhone gives the app another folder each time that a new version
+ * is installed: the files go along, and every address that was written down stays behind. `stored` is JSON as it was kept.
+ */
+export function imagesFoundAgain(stored: string): string {
+  try {
+    const here = assetDir().uri.replace(/\/*$/, '/');
+    return stored.replace(/file:\/\/[^"\\]*?\/(?:Documents|files)\/themes\//g, () => here);
+  } catch {
+    return stored;
+  }
+}
+
+const nameOf = (uri: string) => uri.slice(uri.lastIndexOf('/') + 1);
+
 /** Whether a URI is one of ours, i.e. already safe to store. */
 export function isThemeAsset(uri: string): boolean {
   return uri.includes(`/${DIR_NAME}/`) && uri.startsWith('file://');
@@ -66,10 +81,11 @@ export async function pruneThemeImages(keep: Iterable<string>): Promise<void> {
     const dir = assetDir();
     if (!dir.exists) return;
     const live = new Set<string>();
-    for (const uri of keep) if (uri) live.add(uri);
+    // By name, which is never the same twice: an address may be from before the last update.
+    for (const uri of keep) if (uri) live.add(nameOf(uri));
     for (const entry of dir.list()) {
       if (entry instanceof Directory) continue;
-      if (!live.has(entry.uri)) entry.delete();
+      if (!live.has(nameOf(entry.uri))) entry.delete();
     }
   } catch {
     // Orphaned images cost disk, not correctness.

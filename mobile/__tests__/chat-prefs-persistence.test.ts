@@ -12,7 +12,7 @@ mock.module('@/data/auth-store', () => ({
   bootstrapAuth: async () => currentUser,
   getCurrentUser: () => currentUser,
 }));
-mock.module('@/data/theme-assets', () => ({ deleteThemeImage: () => {} }));
+mock.module('@/data/theme-assets', () => ({ deleteThemeImage: () => {}, imagesFoundAgain: (stored: string) => stored }));
 
 const prefs = await import('@/data/chat-prefs');
 
