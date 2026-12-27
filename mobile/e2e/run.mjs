@@ -91,6 +91,18 @@ const someone = () => {
   return { PHONE: number, NAME: 'Yara Neto', USERNAME: `yara_${number.slice(-6)}` };
 };
 let person = someone();
+/** Closed and opened again, on its first screen. A 3D game that stays open leaves nothing of a phone with no graphics card for the tool that taps, and it does not even start. */
+function reopened() {
+  if (kind === 'android') {
+    spawnSync('adb', ['shell', 'am', 'force-stop', 'app.yo.messenger']);
+    spawnSync('adb', ['shell', 'monkey', '-p', 'app.yo.messenger', '-c', 'android.intent.category.LAUNCHER', '1']);
+  } else {
+    spawnSync('xcrun', ['simctl', 'terminate', 'booted', 'app.yo.messenger']);
+    spawnSync('xcrun', ['simctl', 'launch', 'booted', 'app.yo.messenger']);
+  }
+  // A link that comes before the app is in goes to the first screen, and not where it says.
+  spawnSync('sleep', ['30']);
+}
 /** One flow, from the outside. An emulator with no graphics card is slow, and now and then too slow: it is tried again. */
 function flow(name, given = {}) {
   const file = path.join(flows, `${name}.yaml`);
@@ -106,10 +118,13 @@ function flow(name, given = {}) {
   if (name === '01-sign-in') {
     person = someone();
     fresh();
-  }
+  } else reopened();
   if (run()) return console.log(`ok   ${name}, the second time`);
   // On an iPhone what Apple puts in the app for whoever taps falls now and then, and takes the app with it.
-  if (kind !== 'android' && run()) return console.log(`ok   ${name}, the third time`);
+  if (kind !== 'android') {
+    if (name !== '01-sign-in') reopened();
+    if (run()) return console.log(`ok   ${name}, the third time`);
+  }
   throw new Error(name);
 }
 function snap(name) {
@@ -204,8 +219,11 @@ async function making() {
   flow('05-install', { ID: 'zwo.pares' });
   flow('07-canvas', { CHAT: chat });
   flow('08-game', { ID: 'ao.exemplo.kites' });
+  reopened();
   flow('08-game', { ID: 'trumuno' });
+  reopened();
   flow('08-game', { ID: 'ao.exemplo.isle' });
+  reopened();
   flow('10-theme', { ID: 'ao.exemplo.tint', CHAT: chat });
 
   // `NAME` is that of the person in every other flow, and here it is that of the filter.
