@@ -30,12 +30,15 @@ function luck(seed: number) {
   };
 }
 
-/** The way up of a number: two stretches of each kind, never the same one twice, and each of them maybe in a mirror. */
+/** How many stretches of each kind there are on a way: one to warm up, and half of it is of the hardest. */
+const MANY = [1, 2, 3];
+
+/** The way up of a number: never the same stretch twice, and each of them maybe in a mirror. */
 export function wayOf(seed: number): Stretch[] {
   const next = luck(seed);
-  return KINDS.flatMap((kind) => {
+  return KINDS.flatMap((kind, k) => {
     const left = [...kind];
-    return [0, 1].map(() => {
+    return Array.from({ length: MANY[k] }, () => {
       const [file] = left.splice(Math.floor(next() * left.length), 1);
       return { file, name: file.name, flip: next() < 0.5 };
     });

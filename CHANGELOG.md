@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+- Jogos mais difíceis. Papagaio: o vento é mais estreito, vira mais, já não leva o papagaio consigo e perdoa menos; o recorde de cada pessoa recomeça. Kalandula: o rio chega acima em 100 segundos, em vez de 150, e metade do caminho é dos troços mais difíceis. Bowling: a direção e o efeito do dedo contam mais. O Trumuno fica como estava
 - Xadrez contra um dos founders: o Hélio, com elo "???", a bandeira do Zwo e muito para dizer. Por trás está o Stockfish, que responde em cerca de um décimo de segundo. O servidor precisa dele instalado (`apt install stockfish`); sem ele, a opção não aparece
 - Voz no bowling e no *Verdade ou mentira*, os dois jogos que ainda não a tinham
 - Criadores: `zwo check` lê também os tipos do projeto e diz a linha onde um nome está mal escrito, e o portal tem uma página para quem vem do Roblox

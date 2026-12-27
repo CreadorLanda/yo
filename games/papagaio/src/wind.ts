@@ -28,8 +28,6 @@ export type Wind = {
   half: (m: number) => number;
   /** How fast it lifts, in metres a second. */
   lift: (m: number) => number;
-  /** How much of a turn it takes the kite through by itself. */
-  carry: (m: number) => number;
   /** The nth bow blowing in it. */
   bow: (n: number) => Bow;
 };
@@ -37,26 +35,27 @@ export type Wind = {
 export function makeWind(seed: number): Wind {
   const r = random(seed);
   const p = [r(), r(), r()].map((v) => v * Math.PI * 2);
-  const l = [118 + r() * 22, 66 + r() * 12, 37 + r() * 6];
-  const w = [0.62, 0.29, 0.09];
+  const l = [140 + r() * 24, 74 + r() * 12, 41 + r() * 6];
+  const w = [0.78, 0.18, 0.04];
   // The three waves start where they cancel out, so every flight starts straight up.
   const at0 = w.reduce((s, v, i) => s + v * Math.sin(p[i]), 0);
-  const swing = (m: number) => 44 * ease(ramp(m, 14, 130)) + 58 * ease(ramp(m, 110, 760)) + 24 * ease(ramp(m, 760, 2200));
+  const swing = (m: number) => 74 * ease(ramp(m, 14, 120)) + 54 * ease(ramp(m, 110, 620)) + 14 * ease(ramp(m, 620, 2000));
   const middle = (m: number) => {
     const s = w.reduce((t, v, i) => t + v * Math.sin((m / l[i]) * Math.PI * 2 * (i ? 1 : 0.72) + p[i]), 0);
-    return WIDE / 2 + swing(m) * (s - at0 * (1 - ease(ramp(m, 0, 260))));
+    return WIDE / 2 + swing(m) * (s - at0 * (1 - ease(ramp(m, 0, 140))));
   };
+  // Wide enough for the first ten seconds of somebody who never flew, and then no more than what it takes.
+  const half = (m: number) => 80 - 20 * ease(ramp(m, 60, 480)) - 19 * ease(ramp(m, 480, 1900)) - 8 * ease(ramp(m, 1900, 4500));
   return {
     seed,
     middle,
-    half: (m) => 84 - 26 * ease(ramp(m, 60, 700)) - 20 * ease(ramp(m, 700, 2400)) - 8 * ease(ramp(m, 2400, 5000)),
-    lift: (m) => 26 + 14 * ease(ramp(m, 0, 700)) + 14 * ease(ramp(m, 700, 2400)) + 10 * ease(ramp(m, 2400, 5000)),
-    carry: (m) => 0.32 * (1 - ease(ramp(m, 30, 360))),
+    half,
+    lift: (m) => 26 + 14 * ease(ramp(m, 0, 600)) + 14 * ease(ramp(m, 600, 2100)) + 10 * ease(ramp(m, 2100, 4500)),
     bow: (n) => {
       const q = random((seed ^ Math.imul(n + 1, 0x9e3779b1)) >>> 0);
       const m = 58 + n * 46 + q() * 22;
       const side = q() * 2 - 1;
-      return { m, x: middle(m) + side * 0.62 * (84 - 26 * ease(ramp(m, 60, 700)) - 20 * ease(ramp(m, 700, 2400))), id: n };
+      return { m, x: middle(m) + side * 0.66 * half(m), id: n };
     },
   };
 }

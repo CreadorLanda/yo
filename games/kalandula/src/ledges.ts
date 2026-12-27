@@ -21,10 +21,12 @@ export function ledge(k: number): V3 {
   return [Math.sin(a) * AROUND, FIRST + RISE * k, -Math.cos(a) * AROUND];
 }
 
-/** Seconds that the river takes to get to the top. */
-export const LASTS = 150;
+/** Seconds that the river takes to get to the top. Whoever plays for the first time takes about 90, with the falls. */
+export const LASTS = 100;
+/** And before it sets off. */
+const WAITS = 7;
 /** How high the river is so many seconds after the start: it waits a little, and then it comes at one pace. */
 export function river(t: number): number {
-  if (t < 12) return -1 + (Math.max(0, t) / 12) * 1.4;
-  return 0.4 + ((Math.min(t, LASTS) - 12) / (LASTS - 12)) * (TOP + 0.4);
+  if (t < WAITS) return -1 + (Math.max(0, t) / WAITS) * 1.4;
+  return 0.4 + ((Math.min(t, LASTS) - WAITS) / (LASTS - WAITS)) * (TOP + 0.4);
 }
