@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- iPhone: o botão de fechar do ecrã do boneco volta a funcionar depois de se mudar alguma coisa. A pergunta que faz antes de sair aparecia por baixo do ecrã, sem se ver, e prendia todas as perguntas seguintes da app. O mesmo está corrigido na câmara, nas chamadas, na pesquisa, nas denúncias e ao criar um grupo, um canal ou um tema
 - Mundos 3D: num telemóvel muito fraco, que leva perto de meio segundo por imagem, o mundo passa também a baixar o detalhe para correr melhor. Antes, esses eram os únicos que não recebiam essa ajuda
 - Conversas: a cor ou a fotografia escolhida como papel de parede de uma conversa volta a aparecer nela. Estava a ver-se sempre a do tema
 - Bowling no iPhone: a pista aparecia ampliada, com metade fora do ecrã. Volta a ocupar o ecrã inteiro

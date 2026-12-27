@@ -249,6 +249,8 @@ try {
   await opens();
   flow('01-sign-in');
   flow('13-bowling');
+  flow('14-character');
+  reopened();
   await making();
 } catch (e) {
   bad = 1;
