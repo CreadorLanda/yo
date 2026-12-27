@@ -30,7 +30,7 @@ mock.module('@/data/api/compose', () => ({
   composeStatus: async () => ({ id: 'job', state: ends, media: { id: 'made', url: '/made' } }),
 }));
 
-const { canDrawEffects, canRender, renderStory, resetCanRender } = await import('../data/story-render');
+const { canDrawEffects, canJoinClips, canRender, renderReel, renderStory, resetCanRender } = await import('../data/story-render');
 
 const place = { cx: 360, cy: 640, w: 720, h: 1280, rotation: 0, radius: 0, crop: { x: 0, y: 0, w: 1, h: 1 } };
 const render = {
@@ -102,4 +102,23 @@ test('com um filtro por pôr, o vídeo segue já com ele e o servidor só desenh
   await renderStory({ ...render, sources: [{ ...clip, wear }, ...sheets] });
   expect(uploads.map((u) => u.uri)).toEqual(['file:///clip.mp4#light+zwo/filme', 'file:///line.png', 'file:///parts.png']);
   expect(JSON.stringify(asked)).not.toContain('zwo/filme');
+});
+
+test('a reel in parts goes up part by part, in order, each with its speed and its filter, and the parts are taken away', async () => {
+  const wear = { id: 'film', controls: [], seed: 0 };
+  const made = await renderReel([
+    { uri: 'file:///a.mp4', durationMs: 6000.6, speed: 3 },
+    { uri: 'file:///b.mp4', durationMs: 2000, speed: 0.5, wear },
+  ]);
+  expect(made).toEqual({ id: 'made', url: '/made' } as never);
+  expect(uploads.map((u) => [u.uri, u.durationMs])).toEqual([['file:///a.mp4#light', 6001], ['file:///b.mp4#light+film', 2000]]);
+  expect(asked).toEqual([{ width: 720, height: 1280, clips: [{ media_id: 'm1', speed: 3 }, { media_id: 'm2', speed: 0.5 }] }]);
+  expect(removed).toEqual(['m1', 'm2']);
+}, 10_000);
+
+test('a server from before the parts is not asked to join them', async () => {
+  expect(await canJoinClips()).toBe(false);
+  resetCanRender();
+  answer = async () => ({ available: true, effects: true, clips: true });
+  expect(await canJoinClips()).toBe(true);
 });

@@ -30,6 +30,7 @@ import {
 import { DurationPicker } from '@/components/camera/duration-picker';
 import { EffectStage } from '@/components/camera/effect-stage';
 import { LoopingVideo } from '@/components/camera/looping-video';
+import { PartsVideo } from '@/components/camera/parts-video';
 import { AlsoTo, useAlsoTo } from '@/components/connections/also-to';
 import { DRAG_AWAY } from '@/components/ui/keyboard-away';
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
@@ -96,7 +97,8 @@ export function PostComposer({
   const seen = items[at];
   const wear = seen?.wear ?? BARE;
   const canWearVideo = useCanWearVideo();
-  const canWear = seen?.kind === 'image' || (seen?.kind === 'video' && (canWearVideo || !isBare(wear)));
+  // Each part of a reel was filmed with its own.
+  const canWear = !seen?.parts && (seen?.kind === 'image' || (seen?.kind === 'video' && (canWearVideo || !isBare(wear))));
   const [filters, setFilters] = useState(false);
 
   // A post is framed 4:5, as the camera showed it. A reel is tall, so it is
@@ -292,6 +294,7 @@ export function PostComposer({
 /** The one that is looked at follows a finger on the sliders, and the others are still. One with an effect plays, with its filter under it. */
 function Slide({ item, seen, onWornOff, style }: { item: CapturedItem; seen: boolean; onWornOff: () => void; style: StyleProp<ImageStyle & ViewStyle> }) {
   const kind = item.kind === 'video' ? 'video' : 'image';
+  if (item.parts) return <View style={[style, CLIPPED]}><PartsVideo parts={item.parts} muted={false} /></View>;
   if (item.effect) return <EffectSlide item={item} take={item.effect} onWornOff={onWornOff} style={style} />;
   if (!item.wear || isBare(item.wear)) return <SlideThumb uri={item.uri} kind={kind} style={style} />;
   if (kind === 'image' && seen) return <LensPhoto uri={item.uri} wear={item.wear} turnedOff={onWornOff} style={[style, CLIPPED]} />;

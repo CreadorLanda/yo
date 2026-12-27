@@ -50,8 +50,11 @@ export type ComposeRequest = {
   effect?: ComposeEffect;
 };
 
+/** Takes of one video, one after the other. `speed` 2 plays twice as fast as it was filmed. */
+export type JoinRequest = { width: number; height: number; clips: { media_id: string; speed: number }[] };
+
 export type ComposeJob = { id: string; state: 'queued' | 'working' | 'done' | 'failed'; media?: MediaObject };
 
-export const composeInfo = () => api.get<{ available: boolean; effects?: boolean }>('/api/media/compose');
-export const startCompose = (req: ComposeRequest) => api.post<ComposeJob>('/api/media/compose', req);
+export const composeInfo = () => api.get<{ available: boolean; effects?: boolean; clips?: boolean }>('/api/media/compose');
+export const startCompose = (req: ComposeRequest | JoinRequest) => api.post<ComposeJob>('/api/media/compose', req);
 export const composeStatus = (id: string) => api.get<ComposeJob>(`/api/media/compose/${id}`);

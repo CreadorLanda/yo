@@ -9,6 +9,7 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import * as ImagePicker from 'expo-image-picker';
 import { forwardRef, memo, useCallback, useEffect, useRef, useState } from 'react';
 import {
+  BackHandler,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -37,6 +38,7 @@ import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
 import { RoundBtn, SideTool, Waveform } from '@/components/camera/camera-ui';
 import { EffectChips } from '@/components/camera/effect-chips';
 import { EffectStage } from '@/components/camera/effect-stage';
+import { PartsBar, PartsRow, SpeedChips, speedName, useReelClock } from '@/components/camera/reel-parts';
 import { LiveGround } from '@/components/live/live-parts';
 import { LiveSetupForm } from '@/components/live/live-setup-form';
 import { LensCamera, type CameraHandle } from '@/components/lens/lens-camera';
@@ -70,7 +72,8 @@ import { BARE, isBare, type Wear } from '@/data/lens/look';
 import { useLooks } from '@/data/lens/wardrobe';
 import { WAIT_MS, whoDraws, type Eyes } from '@/data/lens/who-draws';
 import { portablePhoto } from '@/data/photo-file';
-import { canDrawEffects } from '@/data/story-render';
+import { filmSeconds, isReelFull, reelMs, reelOf, type ReelPart, type ReelSpeed } from '@/data/reel-parts';
+import { canDrawEffects, canJoinClips } from '@/data/story-render';
 import { showToast } from '@/data/toast-store';
 import { useLens, useMade } from '@/hooks/use-lens';
 import { useLensSwipe } from '@/hooks/use-lens-swipe';
@@ -143,6 +146,13 @@ export function CameraCapture({
   // The server draws it into the video. Where it cannot, none is offered.
   const [drawsEffects, setDrawsEffects] = useState(false);
   const effectClock = useSharedValue(0);
+  // A reel in parts: what is filmed so far, and how fast the next one plays.
+  // The server puts them together, and where it cannot a reel is one go.
+  const [joins, setJoins] = useState(false);
+  const [parts, setParts] = useState<ReelPart[]>([]);
+  const [speed, setSpeed] = useState<ReelSpeed>(1);
+  const [speedOpen, setSpeedOpen] = useState(false);
+  const [dropping, setDropping] = useState(false);
   // How tall the buttons along the bottom are, with whatever is open there.
   const [controls, setControls] = useState(0);
   const [recording, setRecording] = useState(false);
@@ -169,9 +179,12 @@ export function CameraCapture({
   const { hasPermission: hasMic, requestPermission: askMic } = useMicrophonePermission();
 
   const effectMs = take ? effectDurationMs(take.rows.length) : 0;
-  const plan = shutterPlan(mode, tool, effectMs / 1000);
+  // An effect is one take from its first question to its last.
+  const inParts = mode === 'reel' && joins && !take;
+  const whole = shutterPlan(mode, tool, effectMs / 1000);
+  const plan = inParts ? { ...whole, maxSeconds: filmSeconds(parts, speed) } : whole;
   const filterOffered = offersFilter(mode, tool);
-  const effectOffered = drawsEffects && offersEffect(mode, tool);
+  const effectOffered = drawsEffects && offersEffect(mode, tool) && parts.length === 0;
   const busy = recording || audioRecording;
   const engine = useEngine();
   const able = typeof engine === 'object' ? engine : null;
@@ -220,6 +233,13 @@ export function CameraCapture({
       clearInterval(timer);
     };
   }, [looking, frontCamera, lens]);
+  useEffect(() => {
+    let alive = true;
+    void canJoinClips().then((yes) => alive && setJoins(yes));
+    return () => {
+      alive = false;
+    };
+  }, []);
   useEffect(() => {
     // Its pictures are drawn by Skia, which the app does not have in a browser.
     if (Platform.OS === 'web') return;
@@ -388,6 +408,8 @@ export function CameraCapture({
 
   const startVideo = async () => {
     if (recording) return;
+    if (inParts && isReelFull(parts)) return onCapture(reelOf(parts));
+    setDropping(false);
     const cam = await readyLens(true);
     if (!cam) return;
     const boomerang = mode === 'story' && tool === 'boomerang';
@@ -410,6 +432,16 @@ export function CameraCapture({
         done: ({ uri, durationMs, width, height, worn, full }) => {
           over();
           if (full) showToast(t('camera.room_over'), 'info', 4000);
+          if (inParts) {
+            const all = [
+              ...parts,
+              { uri, durationMs: durationMs ?? Date.now() - recordStart.current, speed, width, height, ...(worn || isBare(wear) || !able ? {} : { wear }) },
+            ];
+            setParts(all);
+            // The minute is over, and there is nothing left to do here.
+            if (isReelFull(all)) onCapture(reelOf(all));
+            return;
+          }
           onCapture({
             uri,
             kind: 'video',
@@ -521,8 +553,26 @@ export function CameraCapture({
   const close = () => {
     if (audioRecording) void stopVoice();
     else if (recording) void stopVideo();
+    else if (parts.length > 0) askToLeave();
     else onClose();
   };
+  const askToLeave = useCallback(
+    () =>
+      appAlert(t('camera.leave_parts_title'), t('camera.leave_parts_body'), [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('camera.leave_parts'), style: 'destructive', onPress: onClose },
+      ]),
+    [onClose],
+  );
+  const holdsParts = active && parts.length > 0;
+  useEffect(() => {
+    if (!holdsParts) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      askToLeave();
+      return true;
+    });
+    return () => sub.remove();
+  }, [holdsParts, askToLeave]);
 
   // The 4:5 frame a post is shown in. Outside it is dimmed, so what is
   // framed is what the grid and the viewer will crop to.
@@ -533,6 +583,8 @@ export function CameraCapture({
     ? null
     : take
       ? t('effects.hint', { seconds: Math.round(plan.maxSeconds) })
+      : inParts
+        ? t('camera.hint_parts', { seconds: whole.maxSeconds })
       : shutterHint(mode, tool, canHold);
 
   return (
@@ -602,12 +654,16 @@ export function CameraCapture({
         </>
       ) : null}
 
-      {busy ? <RecordingBar seconds={plan.maxSeconds} /> : null}
+      {inParts ? (
+        <PartsBar parts={parts} filmSeconds={busy ? plan.maxSeconds : null} dropping={dropping} top={insets.top + 2} />
+      ) : busy ? (
+        <RecordingBar seconds={plan.maxSeconds} />
+      ) : null}
 
       <ScreenSafeArea style={StyleSheet.absoluteFill} edges={['top']} extraTop={Spacing.sm} pointerEvents="box-none">
         <View style={styles.topBar}>
-          <RoundBtn onPress={close} icon="close" />
-          {busy ? <RecordingClock /> : null}
+          <RoundBtn onPress={close} icon="close" label={t('common.close')} />
+          {busy ? <RecordingClock fromMs={inParts ? reelMs(parts) : 0} speed={inParts ? speed : 1} /> : null}
           <View style={styles.topCluster}>
             {plan.usesLens && !frontCamera ? (
               <RoundBtn onPress={() => setFlash((on) => !on)} icon={flash ? 'flash' : 'flash-off'} active={flash} />
@@ -616,6 +672,7 @@ export function CameraCapture({
               <RoundBtn
                 onPress={() => {
                   setEffectOpen((open) => !open);
+                  setSpeedOpen(false);
                   setFilterOpen(null);
                 }}
                 icon="sparkles-outline"
@@ -628,6 +685,7 @@ export function CameraCapture({
                 onPress={() => {
                   if (engine === 'none' && Platform.OS !== 'web') return appAlert(t('lens.title'), t('lens.not_here'));
                   setFilterOpen((open) => (open ? null : 'row'));
+                  setSpeedOpen(false);
                   setEffectOpen(false);
                 }}
                 icon="color-filter-outline"
@@ -638,6 +696,21 @@ export function CameraCapture({
             {mode === 'live' ? <RoundBtn onPress={() => setFrontCamera((v) => !v)} icon="camera-reverse-outline" /> : null}
           </View>
         </View>
+
+        {inParts && !busy ? (
+          <View style={[styles.rail, { top: insets.top + Spacing.sm + 76 }]}>
+            <SideTool
+              icon="speedometer-outline"
+              label={speed === 1 ? t('camera.speed') : speedName(speed)}
+              active={speedOpen || speed !== 1}
+              onPress={() => {
+                Haptics.selectionAsync();
+                setSpeedOpen((open) => !open);
+                setFilterOpen(null);
+              }}
+            />
+          </View>
+        ) : null}
 
         {/* An effect is drawn down this side, and is a video of its own kind. */}
         {mode === 'story' && !busy && !take ? (
@@ -681,6 +754,8 @@ export function CameraCapture({
           )}
           {effectOpen && effectOffered && !busy ? <EffectChips value={take?.id ?? null} onChange={chooseEffect} /> : null}
 
+          {speedOpen && inParts && !busy ? <SpeedChips value={speed} onChange={setSpeed} /> : null}
+
           {mode === 'live' ? (
             <LiveGround picture>
               <LiveSetupForm
@@ -700,6 +775,14 @@ export function CameraCapture({
             <>
               {mode === 'post' && tray.length > 0 && !busy ? (
                 <Tray items={tray} onRemove={onTrayRemove} onNext={onTrayNext} />
+              ) : inParts && parts.length > 0 && !busy ? (
+                <PartsRow
+                  parts={parts}
+                  dropping={dropping}
+                  onDropping={setDropping}
+                  onDrop={() => setParts((all) => all.slice(0, -1))}
+                  onNext={() => onCapture(reelOf(parts))}
+                />
               ) : hint ? (
                 <Text style={styles.hint}>{hint}</Text>
               ) : null}
@@ -707,8 +790,8 @@ export function CameraCapture({
               <View style={styles.shutterRow}>
                 <Pressable
                   onPress={pickFromLibrary}
-                  disabled={busy || !plan.usesLens}
-                  style={[styles.library, (busy || !plan.usesLens) && styles.hidden]}
+                  disabled={busy || !plan.usesLens || parts.length > 0}
+                  style={[styles.library, (busy || !plan.usesLens || parts.length > 0) && styles.hidden]}
                   accessibilityRole="button"
                   accessibilityLabel={t('camera.library')}
                 >
@@ -747,7 +830,7 @@ export function CameraCapture({
             </>
           )}
 
-          <ModeBar mode={mode} onChange={onModeChange} disabled={busy} />
+          <ModeBar mode={mode} onChange={onModeChange} disabled={busy || parts.length > 0} />
         </View>
       </KeyboardAvoidingView>
     </View>
@@ -950,13 +1033,8 @@ function RecordingBar({ seconds }: { seconds: number }) {
 }
 
 /** Its own component so the once-a-second tick re-renders a label, not the camera. */
-function RecordingClock() {
-  const [seconds, setSeconds] = useState(0);
-  useEffect(() => {
-    const started = Date.now();
-    const timer = setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 250);
-    return () => clearInterval(timer);
-  }, []);
+function RecordingClock({ fromMs, speed }: { fromMs: number; speed: number }) {
+  const seconds = useReelClock(fromMs, speed);
   return (
     <View style={styles.clock}>
       <View style={styles.clockDot} />
