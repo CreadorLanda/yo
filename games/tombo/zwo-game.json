@@ -4,7 +4,7 @@
   "id": "tombo",
   "release": "1.0.0",
   "name": "Tombo",
-  "about": { "pt": "Corra, salte e caia. O primeiro a chegar ganha.", "en": "Run, jump and fall. The first to arrive wins." },
+  "about": { "pt": "Corra sobre os telhados e seja o último de pé.", "en": "Run over the roofs and be the last one standing." },
   "category": "action",
   "entry": "index.html",
   "cover": "cover.webp",
@@ -12,7 +12,8 @@
   "engine": "three",
   "orientation": "any",
   "players": { "min": 1, "max": 8 },
-  "permissions": ["profile.basic", "rooms", "storage"],
+  "leaderboards": [{ "id": "wins", "name": { "pt": "Vitórias", "en": "Wins" }, "order": "desc", "min": 1, "max": 100000 }],
+  "permissions": ["profile.basic", "rooms", "leaderboard", "storage"],
   "network": [],
   "age_rating": "4+",
   "locales": ["pt", "en"]

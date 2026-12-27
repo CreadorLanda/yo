@@ -182,6 +182,8 @@ export type RoundsHow = {
   /** Who wins when nobody has to arrive: whoever has more of this value, or less of it. */
   by?: string;
   order?: 'more' | 'less';
+  /** Whoever is out stays out when another round begins, until the script brings them `back()`: for a game of several rounds that fewer and fewer play. */
+  keeps?: boolean;
 };
 
 export interface Playing {
@@ -253,6 +255,8 @@ export interface WorldEvents {
   check: (who: Person, thing: Thing) => void;
   /** They pulled a friend up, who was hanging from an edge. Only with `hands`. */
   help: (who: Person, friend: Person) => void;
+  /** They dived into somebody, who goes over. Only where the world `tumbles`. */
+  bump: (who: Person, other: Person) => void;
   /** They came down on it. */
   land: (who: Person, thing: Thing | null) => void;
   /** They are out of the round, or back in it, or back at the last place. */
@@ -328,7 +332,7 @@ export interface World {
   rounds(how?: RoundsHow | Rules): Rounds;
   /** The first three on a podium where the game begins, with confetti, and everybody else behind them. */
   podium(places: readonly Person[], seconds?: number): void;
-  bot(how: { name?: string; at: Where; turn?: number; look?: Partial<PersonLook> | string; says?: Words; /** They are in the rounds as people are: they arrive, win, and begin again with the others. */ plays?: boolean }): Bot;
+  bot(how: { /** The same on every phone, for one who comes and goes. Without it they are told apart by the order in which they are made. */ id?: string; name?: string; at: Where; turn?: number; look?: Partial<PersonLook> | string; says?: Words; /** They are in the rounds as people are: they arrive, win, and begin again with the others. */ plays?: boolean }): Bot;
 
   /** Words on the screens of all, or of one: in the middle, big, for a moment. */
   title(words: Words, more?: { small?: Words; seconds?: number; to?: Person }): void;
@@ -404,7 +408,10 @@ export type OpenHow = {
   bare?: boolean;
   /** Hands catch the edge of what a jump just missed, and a friend who is up there can pull. */
   hands?: boolean;
-  /** A hard knock takes people off their feet, and they roll until they stop; and `dive` throws them ahead, flat. */
+  /**
+   * A hard knock takes people off their feet, and they roll until they stop; and `dive` throws them ahead, flat. Whoever dives into
+   * somebody takes them off their feet too, as the one who dives sees it. Bots are in the way as people are.
+   */
   tumbles?: boolean;
   /** People who are drawn by the game, and move as everybody does. */
   cast?: Cast;

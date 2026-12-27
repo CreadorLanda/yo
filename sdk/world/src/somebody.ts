@@ -223,6 +223,12 @@ export class Somebody implements Person {
   again() {
     if (this.game.does(this, 'again')) this.game.again(this);
   }
+  /** Back to where they began, and whatever they had reached is forgotten: another round. */
+  home_() {
+    if (!this.game.does(this, 'home')) return;
+    this.keep({ c: undefined });
+    this.game.again(this);
+  }
   get fast() {
     return this.kept.f ?? 1;
   }

@@ -118,10 +118,10 @@ export class WorldRounds implements Rounds {
   }
   gather() {
     for (const p of this.game.everybody) {
-      if (!p.counts) continue;
+      if (!p.counts || (p.isOut && this.how.keeps)) continue;
       if (p.isOut) p.back();
       p.set('_again', null);
-      p.again();
+      p.home_();
     }
   }
   arrive(who: Person) {
@@ -316,7 +316,7 @@ export class WorldRounds implements Rounds {
         this.go({ s: 'playing', n: now.n, at: time, end: how.lasts ? time + how.lasts : 0, p: people.map((p) => p.id), t: this.shared(people) });
         if (!this.rules) {
           game.renew();
-          for (const p of people) if (p.isOut) p.back();
+          if (!how.keeps) for (const p of people) if (p.isOut) p.back();
         }
         for (const hear of [...this.starts]) game.heardBy(hear);
       } else this.sorts(people);

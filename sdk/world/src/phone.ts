@@ -220,14 +220,14 @@ export class Phone implements Face {
     const { me } = game;
     const asked = this.view!.eyes.who as Somebody | null;
     if (asked && [...game.everybody].includes(asked)) return asked;
-    const outside = game.shared.watching || (me.isOut && game.people.some((p) => !p.isMe && !p.isOut));
+    const outside = game.shared.watching || (me.isOut && [...game.everybody].some((p) => p !== me && p.counts && !p.isOut));
     if (!outside) {
       if (this.after) this.words.outside(null);
       this.root.classList.remove('outside');
       this.after = null;
       return me;
     }
-    const all = [...game.everybody].filter((p) => p !== me && !p.isOut && !p.isBot);
+    const all = [...game.everybody].filter((p) => p !== me && !p.isOut && p.counts);
     if (!this.after || !all.includes(this.after)) this.after = all[0] ?? null;
     if (!this.after) return me;
     // There is nobody to move, so there is nothing for the thumbs. A touch goes on to the next one.
@@ -256,7 +256,7 @@ export class Phone implements Face {
   private tap(x: number, y: number) {
     const { game, view } = this;
     if (this.after) {
-      const all = [...game.everybody].filter((p) => p !== game.me && !p.isOut && !p.isBot);
+      const all = [...game.everybody].filter((p) => p !== game.me && !p.isOut && p.counts);
       this.after = all[(all.indexOf(this.after) + 1) % all.length] ?? null;
       return;
     }

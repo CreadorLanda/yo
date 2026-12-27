@@ -349,6 +349,8 @@ export class Game implements World {
   /** Somebody who is not a person goes away. */
   dismiss(bot: Robot) {
     this.bots.delete(bot.id);
+    // One of that name may come back, and begins as they did the first time.
+    if (this.isHost) for (const k of ['b', 'g', 'm']) this.shared.set(`${k}.${bot.id}`, undefined);
     this.depart(bot);
   }
   private depart(who: Somebody) {
@@ -553,6 +555,8 @@ export class Game implements World {
     for (const it of this.loose.all) if (!it.going.rests && !it.held && physics.awake === 0) this.settled(it);
     for (const who of this.all_.values()) this.move(who);
     this.meet(this.me);
+    // Those who play as people do arrive, reach places and break what they step on, too.
+    for (const bot of this.bots.values()) if (bot.plays) this.meet(bot);
     for (const it of this.recorders) it.step();
     if (this.steps % LOOKS === 0) this.lookAround();
     this.clocks();
@@ -573,8 +577,9 @@ export class Game implements World {
     if (this.sitsAt(who, wish)) {
       w.step(wish);
     } else if (!this.riding.takes(who, wish)) {
-      if (!who.isBot) this.besideOthers(who, wish);
+      if (!who.isBot || this.how.tumbles) this.besideOthers(who, wish);
       w.step(wish);
+      if (w.doing === 'dive') this.bumps(who);
       this.fence(who);
     }
     const { x, y, z } = w.at;
@@ -598,6 +603,32 @@ export class Game implements World {
       const much = Math.min(wants - goes, (wish.x || wish.z ? 60 : 90) * STEP);
       w.v.x += ux * much;
       w.v.z += uz * much;
+    }
+  }
+  /** Since when each one was last thrown over by somebody, so that one dive is one knock. */
+  private readonly bumped = new Map<string, number>();
+  /** Whoever dives into somebody throws them over. It is so when the one who dives sees it, on their phone. */
+  private bumps(who: Somebody) {
+    const { at, v } = who.walker!;
+    const fast = Math.hypot(v.x, v.z);
+    if (fast < 2.5) return;
+    for (const other of this.all_.values()) {
+      if (other === who || other.isOut || other.away || other.kept.r || (this.bumped.get(other.id) ?? -9) > this.time - 1.6) continue;
+      const to = other.walker ? other.walker.at : other.seen;
+      const [dx, dy, dz] = [to.x - at.x, to.y - at.y, to.z - at.z];
+      const far = Math.hypot(dx, dz);
+      if (far > (who.size + other.size) * PACE.wide * 1.5 || Math.abs(dy) > 1.1 || dx * v.x + dz * v.z < 0) continue;
+      this.bumped.set(other.id, this.time);
+      const k = Math.min(1.1, 8 / fast);
+      other.push([v.x * k * 0.85, 3.4, v.z * k * 0.85]);
+      other.tumble(0.55);
+      v.x *= 0.45;
+      v.z *= 0.45;
+      const on: V3 = [(at.x + to.x) / 2, at.y + 0.7, (at.z + to.z) / 2];
+      this.puff('hit', on);
+      this.face.sound('hit', { at: on });
+      if (who === this.me) this.face.haptic('firm');
+      this.fire('bump', null, who, other);
     }
   }
   private shell(who: Somebody) {
@@ -849,11 +880,11 @@ export class Game implements World {
   }
   private first(who: Somebody, it: Item) {
     const w = it.what;
-    if (w.take && it.there) this.take(it);
+    if (w.take && it.there && !who.isBot) this.take(it);
     if (w.check) this.check(who, it);
     if (w.finish) this.finish(who, it);
     if (w.send && who.sent < this.time) this.send(who, it);
-    if (w.button && (who.walker!.ground?.body === it.body || who.inside.has(it))) this.press(who, it);
+    if (w.button && !who.isBot && (who.walker!.ground?.body === it.body || who.inside.has(it))) this.press(who, it);
   }
 
   private take(it: Item) {
@@ -906,18 +937,22 @@ export class Game implements World {
     const [n, had] = [it.what.check?.n ?? 0, was?.what.check?.n ?? -1];
     if (was === it || n < had) return;
     who.keep({ c: it.id });
-    this.face.sound('check', { at: it.at });
-    this.face.puff('ring', it.at, { color: 'main' });
-    this.face.haptic('firm');
-    this.shakeItem(it, false);
+    if (who === this.me) {
+      this.face.sound('check', { at: it.at });
+      this.face.puff('ring', it.at, { color: 'main' });
+      this.face.haptic('firm');
+      this.shakeItem(it, false);
+    }
     this.fire('check', it, who, it);
   }
   private finish(who: Somebody, it: Item) {
     if (who.finished > this.time) return;
     who.finished = this.time + 4;
     this.puff('confetti', [it.is.x, it.is.y + 2, it.is.z]);
-    this.face.sound('win');
-    this.face.haptic('win');
+    if (who === this.me) {
+      this.face.sound('win');
+      this.face.haptic('win');
+    }
     this.mood(who, 'happy');
     this.fire('finish', it, who, it);
     this.ruled?.finished(who);
@@ -950,11 +985,12 @@ export class Game implements World {
       w.push({ x: (dx / far) * h.push, y: 3 + h.push * 0.3, z: (dz / far) * h.push });
     }
     this.face.sound('hit', { at: v3(w.at) });
-    this.face.haptic('firm');
+    if (who === this.me) this.face.haptic('firm');
     this.puff('hit', [w.at.x, w.at.y + 1, w.at.z]);
     this.mood(who, 'sad');
     if (h.how === 'out') who.out();
     else if (who === this.me) this.comeBack(h.push ? 0.5 : 0.12);
+    else this.after(h.push ? 0.8 : 0.4, () => !who.isOut && who.walker && this.again(who));
   }
   private fell(who: Somebody) {
     if (who !== this.me) return this.again(who);
@@ -976,7 +1012,7 @@ export class Game implements World {
     return { at: [0, ground ? ground.y : this.land ? heightOf(this.land, 0, 0) : 0, 0], turn: 180 };
   }
   private startOf(who: Somebody): { at: V3; turn: number } {
-    if (who instanceof Robot) return who.home;
+    if (who instanceof Robot && !(who.plays && this.byId(who.kept.c))) return who.home;
     const last = this.ruled?.rules?.back === 'start' ? undefined : this.byId(who.kept.c);
     if (last && !last.gone) {
       const to = last.spot('back');
@@ -1785,8 +1821,10 @@ export class Game implements World {
       this.rounds_.push(this.ruled);
     }
   }
-  bot(how: { name?: string; at: Where; turn?: number; look?: Partial<PersonLook> | string; says?: Words; plays?: boolean }): Bot {
-    const id = `bot${++this.botCount}`;
+  bot(how: { id?: string; name?: string; at: Where; turn?: number; look?: Partial<PersonLook> | string; says?: Words; plays?: boolean }): Bot {
+    const id = how.id ? `bot-${how.id.slice(0, 20)}` : `bot${++this.botCount}`;
+    const had = this.bots.get(id);
+    if (had) return had;
     const at = this.above(this.where(how.at));
     const bot = new Robot(this, id, (how.name ?? 'Bot').slice(0, 24), how.says ? this.words(how.says) : undefined);
     if (how.look) bot.look_ = typeof how.look === 'string' ? readLook(how.look, bot.look_) : { ...bot.look_, ...how.look };
@@ -1893,6 +1931,11 @@ export class Game implements World {
         if (it) this.takenIs(it, value);
         break;
       case 'c':
+        // A new round has it whole again, however long it would have been gone.
+        if (it && value === undefined && it.fell !== undefined) {
+          it.fell = undefined;
+          this.live.add(it);
+        }
         if (it && typeof value === 'number' && it.fell !== value) {
           it.fell = value;
           this.live.add(it);
@@ -2076,6 +2119,7 @@ export class Game implements World {
     else if (what === 'put' && isPlace(a)) who.put(a, b === null ? undefined : n(b, 0));
     else if (what === 'carry' && isPlace(a)) who.carry(a, Math.min(20, Math.max(0.1, n(b, 1.2))), Math.min(60, Math.max(0, n(given[2], 1.5))));
     else if (what === 'lift') who.lifted();
+    else if (what === 'home') who.home_();
     else if (what === 'dive') who.dive();
     else if (what === 'tumble') who.tumble(Math.min(5, Math.max(0.2, n(a, 0.9))));
     else if (what === 'push' && isPlace(a)) who.push(a.map((v) => Math.min(80, Math.max(-80, v))) as V3);

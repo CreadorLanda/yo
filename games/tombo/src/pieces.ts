@@ -74,6 +74,12 @@ export function roof(name: string, wide: number, long: number, wall: number, dee
   });
 }
 
+/** Nothing that is seen: whoever goes through it, wherever on the roof, has got this far. */
+export const PASSED = piece('play', 'my.passagem', ['Passagem', 'Passage'], 'passagem', [15, 6, 0.8], {}, (c) => {
+  c.box([15, 6, 0.8], [0, 3, 0]);
+  c.spots.out = { at: [0, 0, 1.2] };
+});
+
 /** One sheet of tin that nobody nailed. */
 export const LOOSE = piece('play', 'my.chapa', ['Chapa solta', 'Loose tin'], 'chapa tin', [2.5, 0.2, 2.5], { color: 'coral' }, (c) => {
   const waves = 10,

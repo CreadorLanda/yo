@@ -1,17 +1,17 @@
 import { expect, test } from 'bun:test';
-import { race } from './race';
+import { match } from './race';
 
-test('those who run it by themselves get to the end, not all at once, and not without falling', async () => {
-  let falls = 0;
+test('a match by those who play by themselves: hard, and won by one of them', async () => {
   for (const seed of [1, 2, 3]) {
-    const it = await race(seed);
-    expect(it.left).toEqual([]);
-    expect(it.done.length).toBe(7);
-    // A race is short, and the first is not alone at the end for long.
-    expect(it.done[0].at).toBeGreaterThan(22);
-    expect(it.done[0].at).toBeLessThan(45);
-    expect(it.done[6].at - it.done[0].at).toBeGreaterThan(4);
-    falls += Object.values(it.falls).reduce((a, b) => a + b, 0);
+    const it = await match(seed);
+    const falls = Object.values(it.falls).reduce((a, b) => a + b, 0);
+    expect(it.done.length).toBeGreaterThanOrEqual(2);
+    expect(it.done[0].at).toBeGreaterThan(33);
+    expect(falls).toBeGreaterThan(2);
+    // Before the time is up: the fastest got there, and that was the end of it.
+    expect(it.race).toBeLessThan(100);
+    expect(it.final).toBeGreaterThan(9);
+    expect(it.final).toBeLessThan(80);
+    expect(it.won).not.toBe('');
   }
-  expect(falls).toBeGreaterThan(5);
-}, 60_000);
+}, 90_000);
