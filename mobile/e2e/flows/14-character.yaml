@@ -11,4 +11,5 @@ appId: app.yo.messenger
 - extendedWaitUntil: { visible: 'Leave without saving?', timeout: 20000 }
 - takeScreenshot: 14-asks
 - tapOn: { text: 'Leave without saving', index: 0 }
-- extendedWaitUntil: { visible: 'Chats', timeout: 30000 }
+# Back to wherever it was opened from.
+- extendedWaitUntil: { notVisible: 'Surprise me', timeout: 30000 }
