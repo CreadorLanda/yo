@@ -31,8 +31,8 @@ import { showToast } from './toast-store';
  * Posts and reels: the grid on each profile, and the one that is open.
  *
  * One list per author, keyed by user id or `me`, and one of everybody I know,
- * `FEED`, for the Stories tab. What changes on a post, a
- * reaction or a setting, changes wherever it is shown.
+ * `FEED`, for the Stories tab, where a post is for as long as its author chose.
+ * What changes on a post, a reaction or a setting, changes wherever it is shown.
  *
  * Publishing works the way stories do. The composer closes at once, a tile
  * appears in the grid marked as uploading, and the upload carries on behind
@@ -66,6 +66,8 @@ export type Post = PostPolicy & {
   visibility: PostVisibility;
   slides: PostSlide[];
   createdAt: string;
+  /** Until when it is also among the stories, in ms. */
+  storiesUntil: number;
   isOwn: boolean;
   authorId?: string;
   authorName: string;
@@ -89,6 +91,8 @@ export type PostPublishInput = {
   /** Ids of the people it is only for, or is hidden from. */
   onlyShareWith: string[];
   hideFrom: string[];
+  /** How long it is also among the stories. */
+  storiesHours: number;
   policy: PostPolicy;
   items: CapturedItem[];
   authorName: string;
@@ -97,6 +101,13 @@ export type PostPublishInput = {
   /** Other apps it goes to once it is posted here (#337). */
   shareOut?: ShareOut;
 };
+
+const HOUR = 3_600_000;
+/** What a post is given when nobody says how long. */
+export const STORIES_HOURS = 24;
+
+/** Still among the stories, or never sent: one that failed waits there to be tried again. */
+export const isInStories = (p: Pick<Post, 'storiesUntil' | 'uploadStatus'>, now: number) => !!p.uploadStatus || p.storiesUntil > now;
 
 export type PostsState = {
   posts: Post[];
@@ -108,7 +119,7 @@ export type PostsState = {
 };
 
 const PAGE = 30;
-/** What I and the people I know have published. */
+/** What I and the people I know have among the stories. */
 export const FEED = 'feed';
 /** Where a post of mine is shown. */
 const MINE = ['me', FEED];
@@ -191,6 +202,7 @@ export function mapPostDTO(dto: PostDTO): Post {
       durationMs: m.duration_ms,
     })),
     createdAt: dto.created_at,
+    storiesUntil: Date.parse(dto.stories_until ?? '') || Date.parse(dto.created_at) + STORIES_HOURS * HOUR,
     isOwn: dto.is_own,
     authorId: dto.author_id,
     authorName: dto.author_name ?? '',
@@ -348,6 +360,7 @@ export function queuePostPublish(input: PostPublishInput): string {
       durationMs: item.durationMs,
     })),
     createdAt: new Date().toISOString(),
+    storiesUntil: Date.now() + input.storiesHours * HOUR,
     isOwn: true,
     authorName: input.authorName,
     authorUsername: input.authorUsername,
@@ -429,6 +442,7 @@ async function runPublish(localId: string, input: PostPublishInput): Promise<voi
       media_ids: mediaIds,
       only_share_with: input.onlyShareWith.length > 0 ? input.onlyShareWith : undefined,
       hide_from: input.hideFrom.length > 0 ? input.hideFrom : undefined,
+      stories_hours: input.storiesHours,
       ...policyDTO(input.policy),
     });
     const mapped = mapPostDTO(dto);

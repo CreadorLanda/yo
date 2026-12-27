@@ -23,7 +23,14 @@ const SAME = [
 ] as const;
 const OTHER = { paddingX: 'paddingHorizontal', paddingY: 'paddingVertical', marginX: 'marginHorizontal', marginY: 'marginVertical', radius: 'borderRadius', border: 'borderWidth' } as const;
 
-export function viewStyle(style: unknown, color: Paint): ViewStyle {
+/** The subset shared by View and Text. Both render the same mod layout properties. */
+type ModLayout = Pick<ViewStyle,
+  (typeof SAME)[number] | (typeof OTHER)[keyof typeof OTHER] |
+  'flexDirection' | 'flexWrap' | 'alignItems' | 'alignSelf' | 'justifyContent' |
+  'backgroundColor' | 'borderColor' | 'overflow' | 'transform'
+>;
+
+export function viewStyle(style: unknown, color: Paint): ModLayout {
   const s = (style ?? {}) as Props;
   const out: Record<string, unknown> = {};
   for (const k of SAME) if (s[k] !== undefined) out[k] = s[k];
@@ -43,7 +50,7 @@ export function viewStyle(style: unknown, color: Paint): ViewStyle {
     s.scale !== undefined && { scale: s.scale },
   ].filter(Boolean);
   if (turned.length) out.transform = turned;
-  return out as ViewStyle;
+  return out as ModLayout;
 }
 
 const KINDS = { title: Typography.h2, heading: Typography.h3, body: Typography.body, label: Typography.label, caption: Typography.caption } as const;

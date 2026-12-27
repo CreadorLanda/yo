@@ -9,10 +9,11 @@ export function storyPosts(posts: readonly Post[], now: number) {
   const recent = posts.filter((post) => {
     // A local upload belongs on the profile until the server accepts it.
     if (post.uploadStatus) return false;
-    const expires = Date.parse(post.createdAt) + DAY;
+    const expires = post.storiesUntil ?? Date.parse(post.createdAt) + DAY;
     if (!Number.isFinite(expires)) return false;
     if (expires <= now) {
-      reachedEnd = true;
+      // Only legacy feeds have a uniform lifetime. An older post may outlive this one.
+      if (post.storiesUntil == null) reachedEnd = true;
       return false;
     }
     nextExpiry = Math.min(nextExpiry ?? expires, expires);

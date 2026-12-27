@@ -27,6 +27,7 @@ import {
   useReachesSomeone,
   type SharedWith,
 } from '@/components/camera/audience-picker';
+import { DurationPicker } from '@/components/camera/duration-picker';
 import { EffectStage } from '@/components/camera/effect-stage';
 import { LoopingVideo } from '@/components/camera/looping-video';
 import { AlsoTo, useAlsoTo } from '@/components/connections/also-to';
@@ -44,7 +45,7 @@ import type { PostKind } from '@/data/api/posts';
 import { POST_CAPTION_MAX, POST_MAX_ITEMS, type CapturedItem } from '@/data/camera-modes';
 import type { EffectTake } from '@/data/effect-decks';
 import { BARE, isBare, type Wear } from '@/data/lens/look';
-import { queuePostPublish, type PostPolicy } from '@/data/post-store';
+import { queuePostPublish, STORIES_HOURS, type PostPolicy } from '@/data/post-store';
 import { useProfile } from '@/data/profile-store';
 import { t } from '@/i18n';
 
@@ -83,6 +84,7 @@ export function PostComposer({
     commentsPrivate: false,
     allowReactions: kind !== 'reel',
   });
+  const [storiesHours, setStoriesHours] = useState(STORIES_HOURS);
   const change = (patch: Partial<PostPolicy>) => setPolicy((cur) => ({ ...cur, ...patch }));
   const canShare = useReachesSomeone(people);
   const [page, setPage] = useState(0);
@@ -113,6 +115,7 @@ export function PostComposer({
       visibility: people.audience,
       onlyShareWith: people.onlyShareWith.map((p) => p.id),
       hideFrom: people.hideFrom.map((p) => p.id),
+      storiesHours,
       policy,
       items,
       authorName: profile.name,
@@ -236,6 +239,7 @@ export function PostComposer({
 
               <View style={styles.choices}>
                 <AudiencePicker title={t('posts.audience_label')} value={people} onChange={setPeople} />
+                <DurationPicker title={t('posts.stories_label')} hours={storiesHours} onChange={setStoriesHours} />
                 {kind === 'reel' ? (
                   <ShareSection title={t('stories.comments')}>
                     <ToggleRow

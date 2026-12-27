@@ -35,3 +35,11 @@ test('unpublished posts and invalid dates cannot become permanent stories or blo
     recent: [album], nextExpiry: now + day - 1000, reachedEnd: false,
   });
 });
+
+test('a shorter duration must not hide an older carousel or stop pagination', () => {
+  const expired = { ...post('short', day / 4), storiesUntil: now };
+  const older = { ...post('long', 2 * day), storiesUntil: now + day };
+  expect(storyPosts([expired, older], now)).toEqual({
+    recent: [older], nextExpiry: now + day, reachedEnd: false,
+  });
+});
