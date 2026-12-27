@@ -286,7 +286,13 @@ With `wallpaperAnimation: 'liquid'` **and** `glassChrome: true`
 - The bottom bar floats as a glass capsule with a lit top rim. Its selection
   is one shape driven by the pager's `position`, so it tracks a swipe under
   the finger and stretches (`scaleX` 1.32) halfway between tabs.
-- On iOS 26 the bar and the round buttons of the header are the system's own
+- On iOS 26 the bar is the system's own `UITabBar`, through
+  [`SystemTabBar`](../../mobile/components/ui/system-tab-bar.tsx) (local module
+  `zwo-tab-bar`), over our pager: its drop of glass goes with the finger from
+  tab to tab and bends the icons it passes. Ask `systemTabBar`. With icons that
+  a theme brings as images, or in a build without the module, the capsule below
+  stays.
+- On iOS 26 that capsule and the round buttons of the header are the system's own
   Liquid Glass, through [`AppleGlass`](../../mobile/components/ui/apple-glass.tsx)
   (`expo-glass-effect`): it bends what goes by behind it and lights its own
   edge, so there they carry no tint, border, rim or shadow of ours. Ask

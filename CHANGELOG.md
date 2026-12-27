@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+- iPhone com iOS 26: a barra de baixo é a do próprio sistema. O vidro segue o dedo de um separador para outro, aumenta e dobra os ícones por onde passa, e assenta onde se larga
 - Ludo com um tabuleiro novo: cores cheias, casas brancas com linhas firmes, moldura de madeira, estrelas e setas nas curvas. As peças são animais: galo, leão, elefante e sapo
 - Ludo: o dado sai disparado, rola pelo ecrã inteiro a bater nas paredes, volta ao seu lugar e mostra o número
 - Jogos mais difíceis. Papagaio: o vento é mais estreito, vira mais, já não leva o papagaio consigo e perdoa menos; o recorde de cada pessoa recomeça. Kalandula: o rio chega acima em 100 segundos, em vez de 150, e metade do caminho é dos troços mais difíceis. Bowling: a direção e o efeito do dedo contam mais. O Trumuno fica como estava
