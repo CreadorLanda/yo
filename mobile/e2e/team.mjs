@@ -20,20 +20,27 @@ export function signedKeys() {
 /** Somebody new, who speaks to the server with no app. */
 export async function account(api, name, username) {
   let token;
-  const call = async (method, where, body) => {
+  let renew;
+  const call = async (method, where, body, again = false) => {
     const res = await fetch(api + where, {
       method,
       headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const text = await res.text();
+    // A phone in the CI is slow, and a session is short: it is renewed as the app does.
+    if (res.status === 401 && renew && !again) {
+      const { tokens } = await call('POST', '/api/auth/refresh', { refresh_token: renew }, true);
+      [token, renew] = [tokens.access_token, tokens.refresh_token];
+      return call(method, where, body, true);
+    }
     if (!res.ok) throw new Error(`${method} ${where}: ${res.status} ${text.slice(0, 300)}`);
     return text ? JSON.parse(text) : null;
   };
   const phone = `+2449${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
   const { dev_code: code } = await call('POST', '/api/auth/start', { phone });
   const { tokens } = await call('POST', '/api/auth/verify', { phone, code, device: 'proof', platform: 'web' });
-  token = tokens.access_token;
+  [token, renew] = [tokens.access_token, tokens.refresh_token];
   await call('PATCH', '/api/users/me', { display_name: name, username });
   // Without these nothing can be sealed for them, and whatever is said to them waits for ever.
   await call('PUT', '/api/users/me/keys', {
