@@ -14,6 +14,7 @@ import {
   type CommentRules,
   type SharedWith,
 } from '@/components/camera/audience-picker';
+import { DurationPicker, ttlLabel } from '@/components/camera/duration-picker';
 import { LensStill } from '@/components/lens/lens-still';
 import { SlideThumb } from '@/components/post/slide-thumb';
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
@@ -42,21 +43,12 @@ export type StoryShareOptions = SharedWith & CommentRules & {
   allowMentionReshare: boolean;
 };
 
-/** Must stay inside the server's 1..72 bound (StoryTTLMinHours..Max). */
-export const TTL_CHOICES = [1, 3, 6, 12, 24, 36, 48, 72] as const;
-
 const MOMENT_AUDIENCES: Record<MomentAudience, { icon: keyof typeof Ionicons.glyphMap; label: string }> = {
   public: { icon: 'globe-outline', label: 'stories.moments_audience_public' },
   contacts: { icon: 'people-outline', label: 'stories.moments_audience_contacts' },
   same: { icon: 'people-circle-outline', label: 'stories.moments_audience_same' },
   private: { icon: 'lock-closed-outline', label: 'stories.moments_audience_private' },
 };
-
-export function ttlLabel(h: number): string {
-  if (h === 1) return t('stories.duration_1h');
-  if (h === 72) return t('stories.duration_max');
-  return t('stories.duration_hours', { count: h });
-}
 
 /** "Os meus contactos · 24h", for the pill on the editor. */
 export function shareSummary(o: StoryShareOptions): string {
@@ -203,26 +195,7 @@ export function StoryShareStep({
           </ShareSection>
           )}
 
-          <ShareSection title={t('stories.duration_label')}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.ttlRow}>
-              {TTL_CHOICES.map((h) => {
-                const active = options.ttlHours === h;
-                return (
-                  <Pressable
-                    key={h}
-                    onPress={() => set({ ttlHours: h })}
-                    style={[styles.ttlChip, active && styles.chosen]}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected: active }}
-                  >
-                    <Text style={[styles.ttlText, active && styles.chosenText]}>
-                      {ttlLabel(h)}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          </ShareSection>
+          <DurationPicker title={t('stories.duration_label')} hours={options.ttlHours} onChange={(ttlHours) => set({ ttlHours })} />
 
           <ShareSection title={t('stories.more_options')}>
             {reshareOf != null ? null : (
@@ -336,15 +309,6 @@ const make = (c: PanelColors) => StyleSheet.create({
   segmentText: { ...Typography.label, color: c.text, flexShrink: 1 },
   chosen: { backgroundColor: c.on },
   chosenText: { color: c.onInk },
-  ttlRow: { gap: Spacing.sm, padding: Spacing.md },
-  ttlChip: {
-    minHeight: Sizes.iconButton,
-    justifyContent: 'center',
-    paddingHorizontal: Spacing.lg,
-    borderRadius: Radii.md,
-    backgroundColor: c.quiet,
-  },
-  ttlText: { ...Typography.label, color: c.text },
   footer: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.sm, paddingBottom: Spacing.sm },
   shareBtn: {
     minHeight: Sizes.control,

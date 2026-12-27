@@ -694,6 +694,9 @@ At most 1000 people in each list. The author is taken out of both. The audience
 is set when the post is published and does not change afterwards. A block in
 either direction hides the post, whatever the lists say.
 
+`stories_hours` is how long it is also among the stories: 1 to 72, clamped, and
+24 when left out. It stays on the profile after that.
+
 What people may do, each a boolean:
 
 | Field | Default | Meaning |
@@ -720,6 +723,7 @@ Returns `201` with the post:
   ],
   "is_own": true,
   "created_at": "2026-11-11T20:00:00Z",
+  "stories_until": "2026-11-12T20:00:00Z",
   "allow_comments": true,
   "allow_anonymous_replies": false,
   "comments_private": false,
@@ -758,9 +762,9 @@ hides all of them.
 
 #### GET /posts/feed?kind=&before=&limit=
 
-The caller’s posts and reels and those of people they know, newest first,
-paged as above. The app shows these below the circles in Stories for 24 hours
-from `created_at`. This display limit leaves the profile and the API history intact. People they know
+What the Stories tab shows among the stories: the posts and reels of the caller
+and of the people they know whose `stories_until` has not passed, newest first,
+paged as above. People they know
 have an active direct chat with them; a `close` or `custom` post that includes
 the caller is there too. A `public` post of anyone else is only on that
 person's profile. A server from before this answers `400`.

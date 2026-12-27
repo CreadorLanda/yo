@@ -167,6 +167,17 @@ describe('what the people I know have published', () => {
   });
 });
 
+describe('among the stories', () => {
+  const at = Date.parse('2026-12-27T10:00:00Z');
+  const hours = (n: number) => at + n * 3_600_000;
+  test('a post is there for as long as its author chose, and a day when the server does not say', () => {
+    const [chosen, silent] = [{ stories_until: '2026-12-29T10:00:00Z' }, {}].map((over) => store.mapPostDTO(dto('a', { created_at: '2026-12-27T10:00:00Z', ...over })));
+    expect([hours(47), hours(49)].map((now) => store.isInStories(chosen, now))).toEqual([true, false]);
+    expect([hours(23), hours(25)].map((now) => store.isInStories(silent, now))).toEqual([true, false]);
+    expect(store.isInStories({ ...silent, uploadStatus: 'failed' }, hours(25))).toBe(true);
+  });
+});
+
 describe('publishing', () => {
   const input = {
     kind: 'post' as const,
@@ -174,6 +185,7 @@ describe('publishing', () => {
     visibility: 'contacts' as const,
     onlyShareWith: [],
     hideFrom: [],
+    storiesHours: 48,
     policy: { allowComments: true, allowAnonReplies: false, commentsPrivate: true, allowReactions: false },
     items: [{ kind: 'image' as const, uri: 'file:///a.jpg' }],
     authorName: 'Ana',
@@ -190,6 +202,7 @@ describe('publishing', () => {
     expect(await sent({ hideFrom: ['rui'] })).toMatchObject({
       visibility: 'contacts',
       hide_from: ['rui'],
+      stories_hours: 48,
       allow_comments: true,
       comments_private: true,
       allow_anonymous_replies: false,

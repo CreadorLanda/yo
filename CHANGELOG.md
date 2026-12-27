@@ -53,7 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Voz no bowling e no *Verdade ou mentira*, os dois jogos que ainda não a tinham
 - Criadores: `zwo check` lê também os tipos do projeto e diz a linha onde um nome está mal escrito, e o portal tem uma página para quem vem do Roblox
 - Maka com efeitos na mesa inteira: um +2 ou um +4 cai com força, abala a mesa e voa até quem o leva; quem perde a vez vê o sinal chegar; uma cor nova enche a mesa, com as quatro forças a rodar à volta da carta; mudar o sentido mostra-se em grande; e *Maka!* aparece a toda a largura. Com *Reduzir movimento* fica só o carimbo
-- Por baixo dos círculos, os posts e reels aparecem durante 24 horas e continuam disponíveis no perfil. Deslize para o lado para ver as imagens de um post e para cima para ver a publicação seguinte. Os reels têm controlos de vídeo e comentários, sem mensagens privadas.
+- Por baixo dos círculos de Stories, cada publicação aparece durante o tempo escolhido, de 1 a 72 horas, com 24 horas por predefinição. No perfil continua disponível. Deslize na horizontal para ver as imagens de um carrossel. Os reels têm vídeo e comentários.
 - Ecrã *Jogar*: tem agora todos os jogos, também os que só se encontravam dentro de uma conversa (Kalandula, Papagaio, Trumuno e Bowling 3D). No Bowling treina-se a solo ou escolhe-se a conversa para uma partida
 - Jogos 3D: enquanto o jogo abre, o ecrã diz "A abrir…" com o nome dele
 - O anel nas cores do tema indica stories novos. Os círculos das pessoas cujos stories já foram vistos passam para o fim da fila.

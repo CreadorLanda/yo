@@ -4622,6 +4622,7 @@ export default {
     add_more: 'Adicionar',
     caption_placeholder: 'Escreva uma legenda…',
     audience_label: 'Quem pode ver',
+    stories_label: 'Tempo nos stories (fica sempre no perfil)',
     interaction: 'Comentários e reações',
     allow_comments_hint: 'Quem vê pode comentar',
     allow_reactions: 'Permitir reações',

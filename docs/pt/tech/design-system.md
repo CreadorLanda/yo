@@ -9,7 +9,7 @@ O anel largo indica que há stories por ver. Depois de vistos, o anel fica fino.
 Os stories de amigos chegados conservam a cor da lista. Só os stories normais
 avançam com o tempo.
 
-Por baixo dos círculos, os posts e reels das últimas 24 horas usam o mesmo
+Por baixo dos círculos, os posts e reels ficam visíveis durante 1 a 72 horas, com 24 horas por predefinição. Usam o mesmo
 `PostCard` que o perfil. Deslize na vertical para mudar de publicação e na
 horizontal para percorrer as imagens ou os vídeos de um post. Um contador
 indica a posição no carrossel. Os reels apresentam controlos de reprodução

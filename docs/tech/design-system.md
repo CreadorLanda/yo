@@ -306,7 +306,7 @@ Each person appears once. The wide ring in the theme colours marks unseen
 stories. It becomes a thin line once the stories have been seen. Close friends
 keep the colour of their list. Only ordinary stories advance on a timer.
 
-Below the circles, posts and reels from the last 24 hours use the same
+Below the circles, posts and reels stay visible for 1 to 72 hours, with a default of 24 hours. They use the same
 `PostCard` as on the profile. Scroll vertically between posts and swipe
 horizontally through the media in one post. A counter shows the current
 position in a carousel. Reels show playback controls and comments.
