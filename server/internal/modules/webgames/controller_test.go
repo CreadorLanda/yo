@@ -88,7 +88,7 @@ func TestPageIsClosed(t *testing.T) {
 		name, value, _ := strings.Cut(strings.TrimSpace(d), " ")
 		rules[name] = value
 	}
-	self := "api.example" + dir
+	self := "https://api.example" + dir
 	for name, want := range map[string]string{
 		"sandbox":     "allow-scripts",
 		"default-src": "'none'",
@@ -228,5 +228,35 @@ func TestOriginOfTheGamesGoesIntoThePolicy(t *testing.T) {
 	csp := get(r, lib.Games()[0].Path+"index.html").Header().Get("Content-Security-Policy")
 	if !strings.Contains(csp, "connect-src https://games.example"+lib.Games()[0].Path) {
 		t.Error(csp)
+	}
+}
+
+// WebKit takes a rule without its scheme for the scheme of the page, and the page of a game
+// has none: on every iPhone, a game got nothing of what it asked for with fetch.
+func TestTheRulesSayHowTheFilesCome(t *testing.T) {
+	r, lib := open(t, "")
+	page := lib.Games()[0].Path
+	connects := func(req *http.Request) string {
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		for _, d := range strings.Split(w.Header().Get("Content-Security-Policy"), ";") {
+			if d = strings.TrimSpace(d); strings.HasPrefix(d, "connect-src ") {
+				return strings.TrimPrefix(d, "connect-src ")
+			}
+		}
+		return ""
+	}
+	straight := httptest.NewRequest(http.MethodGet, "https://api.example"+page+"index.html", nil)
+	if got := connects(straight); got != "https://api.example"+page {
+		t.Errorf("over https: %q", got)
+	}
+	behind := httptest.NewRequest(http.MethodGet, "http://api.example"+page+"index.html", nil)
+	behind.Header.Set("X-Forwarded-Proto", "https")
+	if got := connects(behind); got != "https://api.example"+page {
+		t.Errorf("behind a proxy that does the https: %q", got)
+	}
+	home := httptest.NewRequest(http.MethodGet, "http://192.168.1.5:8080"+page+"index.html", nil)
+	if got := connects(home); got != "http://192.168.1.5:8080"+page {
+		t.Errorf("at home: %q", got)
 	}
 }

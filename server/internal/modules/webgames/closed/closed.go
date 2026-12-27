@@ -85,12 +85,12 @@ func (r Rules) first() []string {
 // a page for a year with the rules it came with, so a rule that changes has to
 // make it another page.
 func (r Rules) ID() string {
-	sum := sha256.Sum256([]byte(r.policy("", nil) + "\x00" + alone + "\x00" + features))
+	sum := sha256.Sum256([]byte(r.policy("https://", nil) + "\x00" + alone + "\x00" + features))
 	return hex.EncodeToString(sum[:8])
 }
 
-// policy is what a page may do, for a game whose files are at dir (host and
-// path) and with these scripts of its own written in the page.
+// policy is what a page may do, for a game whose files are at dir (scheme, host
+// and path) and with these scripts of its own written in the page.
 func (r Rules) policy(dir string, inline [][]byte) string {
 	who := "'none'"
 	if len(r.Apps) > 0 {
