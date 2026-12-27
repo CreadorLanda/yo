@@ -3,6 +3,7 @@ appId: app.yo.messenger
 ---
 - runFlow: { file: open.yaml, env: { WHERE: 'gallery/${ID}' } }
 - extendedWaitUntil: { visible: 'Play', timeout: 40000 }
+- waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: 08-${ID}-page
 - tapOn: 'Play'
 # The first time it says what it will know, and one that is played with others asks for that when it opens.

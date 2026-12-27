@@ -3,6 +3,7 @@ appId: app.yo.messenger
 ---
 - runFlow: { file: open.yaml, env: { WHERE: 'chat/${CHAT}' } }
 - extendedWaitUntil: { visible: 'Attach photo or video', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
 - tapOn: 'Attach photo or video'
 - extendedWaitUntil: { visible: 'Pairs.*', timeout: 20000 }
 - takeScreenshot: 07-plus
