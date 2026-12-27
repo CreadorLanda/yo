@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- Conversas importadas do WhatsApp: já é possível responder às mensagens e guardar as figurinhas. A citação segue cifrada com a resposta, para que a outra pessoa também a veja, e indica que veio do WhatsApp
 - Conversas importadas do WhatsApp: ao andar para trás, as mensagens deixam de se repetir ou de desaparecer enquanto as fotografias ainda estão a ser enviadas
 - Eventos: o link do calendário mostra o endereço `api.zwosocial.com`. Os links criados antes continuam a funcionar
 - Conversas: a cor ou a fotografia escolhida como papel de parede de uma conversa volta a aparecer nela. Estava a ver-se sempre a do tema

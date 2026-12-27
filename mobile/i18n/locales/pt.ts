@@ -1529,6 +1529,7 @@ export default {
     reply_too_many: 'Pode responder a {{count}} mensagens de cada vez',
     reply_jump_hint: 'Mostra a mensagem original',
     reply_original_gone: 'A mensagem original já não está disponível',
+    reply_original_further: 'A mensagem original está mais atrás na conversa',
     story_reply_label: 'Story',
     story_reply_mine: 'Respondeu ao story',
     story_reply_theirs: 'Respondeu ao seu story',

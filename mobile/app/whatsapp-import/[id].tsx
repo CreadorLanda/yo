@@ -15,6 +15,8 @@ import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { groupThread } from '@/data/bubble-layout';
 import { bootstrapChatPrefs, chatPrefsReady, useChatPrefs } from '@/data/chat-prefs';
+import { appAlert } from '@/data/dialog-store';
+import { keepImportedSticker } from '@/data/imported-sticker';
 import { useImports } from '@/data/imports-store';
 import type { Message } from '@/data/mock';
 import { showToast } from '@/data/toast-store';
@@ -82,7 +84,15 @@ function ImportedConversation({ id }: { id: string }) {
     },
     [pictures],
   );
-  const copy = useCallback((msg: Message) => {
+  const hold = useCallback((msg: Message) => {
+    const { attachment } = msg;
+    if (attachment?.kind === 'sticker') {
+      appAlert(t('chat.sticker'), undefined, [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('stickers.save_sticker'), onPress: () => void keepImportedSticker(attachment) },
+      ]);
+      return;
+    }
     const words = msg.text.trim();
     if (!words) return;
     Clipboard.setStringAsync(words).catch(() => {});
@@ -154,7 +164,7 @@ function ImportedConversation({ id }: { id: string }) {
             renderItem={({ item }) => (
               <View>
                 {item.dayStart ? <DayPill at={item.dayStart} /> : null}
-                <ImportedBubble msg={item} group={group} onOpen={open} onCopy={copy} />
+                <ImportedBubble msg={item} group={group} onOpen={open} onHold={hold} />
               </View>
             )}
             onEndReached={looking ? undefined : () => void more()}

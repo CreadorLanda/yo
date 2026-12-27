@@ -8,6 +8,7 @@ import type { CustomWinkRef } from '@/data/custom-wink';
 import type { WinkId } from '@/data/msn-fun';
 import type { LinkPreview, StoryReplyRef } from '@/data/link-preview';
 import type { ModRef } from '@/data/mods/message';
+import type { Quoted } from '@/data/quoted';
 import type { StoryReactionCount } from '@/data/story-reactions';
 
 const dicebear = (style: string, seed: string, bg: string) =>
@@ -171,6 +172,8 @@ export type ReplyRef = {
   senderName?: string;
   senderId?: string;
   icon?: string;
+  /** Said there and not here: it came inside the reply (`data/quoted.ts`). */
+  via?: 'whatsapp';
   /** The photo it answers, for the small picture beside the words. */
   photo?: Pick<MediaAttachment, 'uri' | 'key' | 'mime'>;
 };
@@ -400,6 +403,8 @@ export type Message = {
   replyToId?: number;
   /** The other messages it answers, when it answers several (#377), and their quotes. */
   moreReplyIds?: number[];
+  /** What it answers, when that is an imported message: kept to write the body again. */
+  quoted?: Quoted;
   moreReplies?: ReplyRef[];
   /**
    * A call that happened in this conversation.
