@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { byAuthor, inRows, landing, placesFor, runsOf, together } from '../data/story-pages';
+import { byAuthor, landing, placesFor, runsOf, together } from '../data/story-pages';
 
 const s = (id: string, authorId: string, isViewed = false) => ({ id, authorId, user: authorId, isViewed });
 const feed = [s('a1', 'ana', true), s('a2', 'ana'), s('a3', 'ana'), s('b1', 'bia', true), s('b2', 'bia', true), s('c1', 'caio')];
@@ -58,16 +58,4 @@ test('all the stories of one person come before those of the next, however the s
   expect(runsOf(together(mixed)).map((r) => r.key)).toEqual(['ana', 'rui', 'eva']);
   // The one that opens is inside the person's own run, so the rest of theirs follow.
   expect(together(together(mixed))).toEqual(together(mixed));
-});
-
-test('no row of stories ends in a hole', () => {
-  expect(inRows([])).toEqual([]);
-  expect(inRows([1])).toEqual([[1]]);
-  expect(inRows([1, 2])).toEqual([[1, 2]]);
-  expect(inRows([1, 2, 3, 4, 5])).toEqual([[1], [2, 3], [4, 5]]);
-});
-
-test('a list that grows at its end keeps its rows where they are', () => {
-  expect(inRows([1, 2, 3], 'last')).toEqual([[1, 2], [3]]);
-  expect(inRows([1, 2, 3, 4, 5], 'last').slice(0, 1)).toEqual(inRows([1, 2, 3], 'last').slice(0, 1));
 });

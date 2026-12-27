@@ -4611,6 +4611,10 @@ export default {
     post_full_body: 'Um post leva até {{max}} fotos e vídeos. Remove um para adicionar outro.',
   },
   posts: {
+    play_video: 'Reproduzir vídeo',
+    pause_video: 'Pausar vídeo',
+    no_recent: 'Sem publicações recentes',
+    recent_hint: 'Os novos posts e reels aparecem aqui durante 24 horas e continuam no perfil.',
     grid_title: 'Posts',
     new: 'Novo',
     new_post: 'Novo post',

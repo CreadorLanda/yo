@@ -758,8 +758,9 @@ hides all of them.
 
 #### GET /posts/feed?kind=&before=&limit=
 
-What the Stories tab shows under the stories: the posts and reels of the caller
-and of the people they know, newest first, paged as above. People they know
+The caller’s posts and reels and those of people they know, newest first,
+paged as above. The app shows these below the circles in Stories for 24 hours
+from `created_at`. This display limit leaves the profile and the API history intact. People they know
 have an active direct chat with them; a `close` or `custom` post that includes
 the caller is there too. A `public` post of anyone else is only on that
 person's profile. A server from before this answers `400`.
