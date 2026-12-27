@@ -8,7 +8,7 @@ mock.module('react-native', () => ({ View: 'View', Platform: { OS: 'ios' }, Styl
 mock.module('expo-image', () => ({ Image: 'Image' }));
 mock.module('expo-secure-store', () => ({ getItemAsync: async () => null, setItemAsync: async () => {}, deleteItemAsync: async () => {} }));
 mock.module('../data/auth-store', () => ({ bootstrapAuth: async () => null, getCurrentUser: () => ({ id: 'me' }) }));
-mock.module('../data/theme-assets', () => ({ deleteThemeImage: () => {} }));
+mock.module('../data/theme-assets', () => ({ deleteThemeImage: () => {}, imagesFoundAgain: (stored: string) => stored }));
 mock.module('../components/chat/animated-wallpaper', () => ({ AnimatedWallpaper: 'Moves' }));
 mock.module('../hooks/use-theme', () => ({
   useTheme: () => ({ colors: { surfaceMuted: '#EEEEEE', primary: '#111111', info: '#222222' }, isDark: false, chat: { wallpaper: '#AAAAAA', wallpaperImage: 'theme.jpg' }, layout: { wallpaperAnimation: 'aurora', wallpaperBlur: false, wallpaperDim: 10 } }),

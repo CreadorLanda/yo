@@ -20,19 +20,27 @@ final class ZwoTabBarView: ExpoView, UITabBarDelegate {
     addSubview(bar)
   }
 
+  /// What the bar was last built with. The system lays the icons and the names out when it is given them: given in parts, or
+  /// before the bar has its size, the names of all but the chosen one stay too low until something is touched.
+  private var built: [String] = []
+  private var builtFor: CGSize = .zero
+
   func update() {
-    if bar.items?.count != items.count {
-      bar.items = items.enumerated().map { index, _ in UITabBarItem(title: nil, image: nil, tag: index) }
+    guard bar.bounds.width > 0 else { return }
+    let wanted = items.flatMap { [$0.name, $0.title, $0.icon, $0.full] }
+    if built != wanted || builtFor != bar.bounds.size {
+      built = wanted
+      builtFor = bar.bounds.size
+      let all = items.enumerated().map { index, now in
+        let item = UITabBarItem(title: now.title.isEmpty ? nil : now.title, image: picture(now.icon), selectedImage: picture(now.full))
+        item.tag = index
+        item.accessibilityLabel = now.name
+        return item
+      }
+      bar.setItems(all, animated: false)
     }
+    // Only what is another one is set: each of these lays the bar out again, also while a finger is on it.
     for (item, now) in zip(bar.items ?? [], items) {
-      let title = now.title.isEmpty ? nil : now.title
-      if item.title != title { item.title = title }
-      if item.accessibilityLabel != now.name { item.accessibilityLabel = now.name }
-      // Only what is another one is set: each of these lays the bar out again, also while a finger is on it.
-      let image = picture(now.icon)
-      if item.image !== image { item.image = image }
-      let full = picture(now.full)
-      if item.selectedImage !== full { item.selectedImage = full }
       if item.badgeValue != now.badge { item.badgeValue = now.badge }
       if item.badgeColor != badgeTint { item.badgeColor = badgeTint }
     }
@@ -53,6 +61,7 @@ final class ZwoTabBarView: ExpoView, UITabBarDelegate {
     let tall = bar.sizeThatFits(bounds.size).height
     let frame = CGRect(x: 0, y: bounds.height - tall, width: bounds.width, height: tall)
     if bar.frame != frame { bar.frame = frame }
+    update()
   }
 
   override func safeAreaInsetsDidChange() {

@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- iPhone: a fotografia escolhida para o fundo de uma conversa ou de um tema deixa de se perder quando se instala uma versão nova da app
 - Bloqueio da app: tapa também os menus e as fotografias que estavam abertos, e os avisos de mensagens novas. Com *Imediatamente*, um iPhone podia voltar a bloquear logo a seguir a reconhecer a pessoa
 - iPhone: o botão de fechar do ecrã do boneco volta a funcionar depois de se mudar alguma coisa. A pergunta que faz antes de sair aparecia por baixo do ecrã, sem se ver, e prendia todas as perguntas seguintes da app. O mesmo está corrigido na câmara, nas chamadas, na pesquisa, nas denúncias e ao criar um grupo, um canal ou um tema
 - Galeria: a página de um jogo ou de um mod deixa de ter um segundo botão invisível no topo, que o leitor de ecrã encontrava

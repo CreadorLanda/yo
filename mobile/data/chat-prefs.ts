@@ -2,7 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 import { useSyncExternalStore } from 'react';
 
 import { mirrorLockedChats } from './push-keys';
-import { deleteThemeImage } from './theme-assets';
+import { deleteThemeImage, imagesFoundAgain } from './theme-assets';
 import { bootstrapAuth, getCurrentUser } from './auth-store';
 import type { WallpaperAnimation } from './theme-model';
 
@@ -116,7 +116,7 @@ function bootstrapChatPrefsForAccount(): Promise<boolean> {
       const raw = await SecureStore.getItemAsync(storageKey(account));
       if (accountKey() !== account) return false;
       if (raw) {
-        const parsed = JSON.parse(raw);
+        const parsed = JSON.parse(imagesFoundAgain(raw));
         if (parsed && typeof parsed === 'object') {
           prefs = normalize(parsed);
           emit();
