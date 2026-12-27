@@ -3346,7 +3346,7 @@ export default {
     // What Hélio says to whoever plays him. He is one of the founders and teases like a friend: the only voice of the app that is not formal.
     founder: 'um dos fundadores do Zwo',
     founder_play: 'Jogar com um dos fundadores',
-    founder_line: 'Este bot foi treinado com mais de 200 jogadas do Hélio.',
+    founder_line: 'Este bot foi treinado pelo Hélio.',
     helio_start_1: 'Pronto para ser derrotado?',
     helio_start_2: 'Hoje também não vais ganhar.',
     helio_back_1: 'Voltaste? Continuo à tua frente.',
