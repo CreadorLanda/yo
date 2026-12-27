@@ -119,7 +119,6 @@ const foldsOf = (scene: Scene) =>
   foldsFor({
     people: scene === 'lacking' ? 1 : 6,
     me: 'me',
-    truths: true,
     bowling: true,
     offered: GAME_IDS,
     tables: scene === 'waiting' ? [table(MAKA, [NELO, TETA]), table('chess', [DOMINGAS]), table('checkers', [TETA, NELO], 'playing')] : [],
@@ -188,7 +187,6 @@ function OverCall({ scene, w, bottom, picture }: Pick<HungProps, 'scene' | 'w' |
         visible={picking}
         button={button}
         people={6}
-        truths
         place="call"
         onPick={() => setPicking(false)}
         onPage={() => setPicking(false)}

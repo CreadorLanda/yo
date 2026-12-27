@@ -82,6 +82,14 @@ export function listPosts(opts: { author?: string; kind?: PostKind; before?: str
   return api.get<PostDTO[]>(qs ? `/api/posts?${qs}` : '/api/posts');
 }
 
+/** One page of the posts of mine and of the people I know, newest first. A server from before it answers 400. */
+export function listFeed(opts: { before?: string; limit?: number } = {}) {
+  const q = new URLSearchParams();
+  if (opts.before) q.set('before', opts.before);
+  if (opts.limit) q.set('limit', String(opts.limit));
+  return api.get<PostDTO[]>(`/api/posts/feed?${q.toString()}`);
+}
+
 export function getPost(id: string) {
   return api.get<PostDTO>(`/api/posts/${id}`);
 }

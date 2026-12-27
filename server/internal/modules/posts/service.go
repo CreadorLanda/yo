@@ -40,6 +40,7 @@ type store interface {
 	Insert(ctx context.Context, author uuid.UUID, p newPost) (uuid.UUID, error)
 	Get(ctx context.Context, id, viewer uuid.UUID) (row, error)
 	ListByAuthor(ctx context.Context, viewer uuid.UUID, q ListQuery) ([]row, error)
+	Feed(ctx context.Context, viewer uuid.UUID, q ListQuery) ([]row, error)
 	MediaFor(ctx context.Context, postIDs []uuid.UUID) (map[uuid.UUID][]Media, error)
 	SetPolicy(ctx context.Context, id, author uuid.UUID, req PolicyRequest) error
 	Delete(ctx context.Context, id, author uuid.UUID) error
@@ -150,6 +151,16 @@ func (s *Service) Get(ctx context.Context, id, viewer uuid.UUID) (Post, error) {
 // are simply absent, so a stranger and a contact get different lengths and
 // neither learns what the other has.
 func (s *Service) ListByAuthor(ctx context.Context, viewer uuid.UUID, q ListQuery) ([]Post, error) {
+	return s.page(ctx, viewer, q, s.repo.ListByAuthor)
+}
+
+// Feed is one page of the posts of the viewer and of the people they know, for
+// the Stories tab.
+func (s *Service) Feed(ctx context.Context, viewer uuid.UUID, q ListQuery) ([]Post, error) {
+	return s.page(ctx, viewer, q, s.repo.Feed)
+}
+
+func (s *Service) page(ctx context.Context, viewer uuid.UUID, q ListQuery, from func(context.Context, uuid.UUID, ListQuery) ([]row, error)) ([]Post, error) {
 	switch q.Kind {
 	case "", KindPost, KindReel:
 	default:
@@ -161,7 +172,7 @@ func (s *Service) ListByAuthor(ctx context.Context, viewer uuid.UUID, q ListQuer
 	if q.Limit > MaxPageSize {
 		q.Limit = MaxPageSize
 	}
-	rows, err := s.repo.ListByAuthor(ctx, viewer, q)
+	rows, err := from(ctx, viewer, q)
 	if err != nil {
 		return nil, err
 	}

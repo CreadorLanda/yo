@@ -78,6 +78,11 @@ func (f *fakeStore) ListByAuthor(_ context.Context, _ uuid.UUID, q ListQuery) ([
 	return nil, nil
 }
 
+func (f *fakeStore) Feed(_ context.Context, _ uuid.UUID, q ListQuery) ([]row, error) {
+	f.lastList = q
+	return nil, nil
+}
+
 func (f *fakeStore) MediaFor(_ context.Context, postIDs []uuid.UUID) (map[uuid.UUID][]Media, error) {
 	out := map[uuid.UUID][]Media{}
 	for _, id := range postIDs {

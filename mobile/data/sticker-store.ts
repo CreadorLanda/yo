@@ -8,6 +8,7 @@ import type { StickerEdit } from './sticker-edit';
 import { flushStickerOutbox, queueSticker, watchStickerOutbox } from './sticker-outbox';
 import { isRetryable } from './sticker-outbox-model';
 import { prepareStickerFromImage } from './sticker-from-image';
+import type { IntakePlan } from './sticker-intake';
 import {
   createStickerPack,
   deleteStickerPack,
@@ -119,16 +120,38 @@ export async function createStickerFromImage(
       upload: uploadMedia,
       save: (media_id) => saveSticker({ media_id }),
       refresh: refreshStickerPacks,
-      queue: async (prepared) => {
-        await queueSticker(prepared);
-        void flushStickerOutbox(refreshStickerPacks);
-      },
+      queue: queueForUpload,
       retryable: (err) => isRetryable(err as { status?: number }),
     },
     uri,
     size,
     edit,
   );
+}
+
+/** The same for a file that is already here: as it is when it can be, or fitted. `save` puts it in the library. */
+export async function createStickerFromFile(
+  uri: string,
+  plan: Exclude<IntakePlan, { action: 'reject' }>,
+  save: (mediaId: string) => Promise<unknown>,
+): Promise<StickerCreateResult> {
+  return createSticker(
+    {
+      prepare: async (u) =>
+        plan.action === 'keep' ? { uri: u, mime: 'image/webp' } : prepareStickerFromImage(u, plan.info),
+      upload: uploadMedia,
+      save,
+      refresh: refreshStickerPacks,
+      queue: queueForUpload,
+      retryable: (err) => isRetryable(err as { status?: number }),
+    },
+    uri,
+  );
+}
+
+async function queueForUpload(prepared: { uri: string }): Promise<void> {
+  await queueSticker(prepared);
+  void flushStickerOutbox(refreshStickerPacks);
 }
 
 export async function importPack(body: CreatePackBody): Promise<StickerPackDTO> {

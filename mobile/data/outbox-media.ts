@@ -1,5 +1,6 @@
 import type { MediaKey } from '@/data/crypto/media-crypto';
 import type { Wear } from '@/data/lens/look';
+import type { Quoted } from '@/data/quoted';
 
 /**
  * A photo, video, voice note or document waiting in the outbox.
@@ -27,6 +28,8 @@ export type MediaJob = {
   doc?: { ext: string; sizeLabel: string };
   /** The filter that a video still has to be given. Gone once it is in the file. */
   wear?: Wear;
+  /** The imported message that it answers (#771). */
+  quoted?: Quoted;
   uploaded?: { id: string; url: string; sizeBytes: number; key: MediaKey };
   /** The same in every chat that gets this file, so that it goes up once (`uploadOnce`). */
   shared?: string;

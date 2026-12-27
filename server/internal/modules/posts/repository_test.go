@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -175,6 +176,71 @@ func TestPostAudience(t *testing.T) {
 	}
 	if len(older) != 1 || older[0].ID != private.ID {
 		t.Errorf("paging before the newest returned %d posts", len(older))
+	}
+}
+
+// The feed is of people one knows: a public post of a stranger is for whoever
+// opens their profile.
+func TestFeedIsOfPeopleOneKnows(t *testing.T) {
+	db := testDB(t)
+	ctx := context.Background()
+	svc := NewService(NewRepository(db))
+	me := createUser(t, db, "feed_me")
+	friend := createUser(t, db, "feed_friend")
+	other := createUser(t, db, "feed_friend_too")
+	pending := createUser(t, db, "feed_pending")
+	stranger := createUser(t, db, "feed_stranger")
+	blocked := createUser(t, db, "feed_blocked")
+	directChat(t, db, me, friend, "active")
+	directChat(t, db, me, other, "active")
+	directChat(t, db, me, pending, "pending")
+	directChat(t, db, me, blocked, "active")
+	if _, err := db.Exec(ctx, `INSERT INTO blocks (blocker_id, blocked_id) VALUES ($1, $2)`, blocked, me); err != nil {
+		t.Fatalf("block: %v", err)
+	}
+	put := func(author uuid.UUID, req CreateRequest) uuid.UUID {
+		t.Helper()
+		req.Kind = KindPost
+		req.MediaIDs = []uuid.UUID{createMedia(t, db, author, "image")}
+		p, err := svc.Create(ctx, author, req)
+		if err != nil {
+			t.Fatalf("create: %v", err)
+		}
+		return p.ID
+	}
+	want := []uuid.UUID{
+		put(me, CreateRequest{Visibility: VisContacts}),
+		put(friend, CreateRequest{Visibility: VisContacts}),
+		put(other, CreateRequest{Visibility: VisPublic}),
+		// No conversation, and chosen by name.
+		put(stranger, CreateRequest{Visibility: VisCustom, OnlyShareWith: []uuid.UUID{me}}),
+	}
+	put(stranger, CreateRequest{Visibility: VisPublic})
+	put(stranger, CreateRequest{Visibility: VisClose})
+	put(pending, CreateRequest{Visibility: VisPublic})
+	put(blocked, CreateRequest{Visibility: VisPublic})
+	put(friend, CreateRequest{Visibility: VisContacts, HideFrom: []uuid.UUID{me}})
+	put(friend, CreateRequest{Visibility: VisCustom, OnlyShareWith: []uuid.UUID{other}})
+
+	// A page at a time, newest first, with nothing twice.
+	var got []uuid.UUID
+	q := ListQuery{Limit: 3}
+	for range 3 {
+		page, err := svc.Feed(ctx, me, q)
+		if err != nil {
+			t.Fatalf("feed: %v", err)
+		}
+		for _, p := range page {
+			got = append(got, p.ID)
+			q.Before = p.CreatedAt
+			if len(p.Media) != 1 {
+				t.Errorf("a post of the feed came with %d pictures", len(p.Media))
+			}
+		}
+	}
+	slices.Reverse(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("feed is %v, want %v", got, want)
 	}
 }
 

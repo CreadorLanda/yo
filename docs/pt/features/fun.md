@@ -95,7 +95,7 @@ Feito.
 
 ## Jogos integrados
 
-Duas verdades e uma mentira, jogado numa conversa. Ver a documentação dos jogos.
+Duas verdades e uma mentira, jogado numa conversa. Por enquanto nada na app o oferece; os jogos que já estão numa conversa continuam legíveis. Ver a documentação dos jogos.
 
 **Bowling 3D** (`/games/bowling`, aberto na lista GAMES, nos detalhes de uma
 conversa ou no convite): 2 a 6 pessoas da conversa jogam à vez, dez jogadas cada

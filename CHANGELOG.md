@@ -11,10 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Não lançado]
 
+### 🗑️ Removed (Removido)
+
+- *Verdade ou mentira* deixa de ser oferecido nas conversas, nas chamadas e nos canais. Os jogos que já estão numa conversa continuam a poder ser lidos
+- O botão *Criar* no fim da fila de filtros da câmara, por enquanto
+
 ### 🐛 Fixed (Corrigido)
 
 - iPhone: o botão de fechar do ecrã do boneco volta a funcionar depois de se mudar alguma coisa. A pergunta que faz antes de sair aparecia por baixo do ecrã, sem se ver, e prendia todas as perguntas seguintes da app. O mesmo está corrigido na câmara, nas chamadas, na pesquisa, nas denúncias e ao criar um grupo, um canal ou um tema
 - Mundos 3D: num telemóvel muito fraco, que leva perto de meio segundo por imagem, o mundo passa também a baixar o detalhe para correr melhor. Antes, esses eram os únicos que não recebiam essa ajuda
+- Conversas importadas do WhatsApp: já é possível responder às mensagens e guardar as figurinhas. A citação segue cifrada com a resposta, para que a outra pessoa também a veja, e indica que veio do WhatsApp
+- Conversas importadas do WhatsApp: ao andar para trás, as mensagens deixam de se repetir ou de desaparecer enquanto as fotografias ainda estão a ser enviadas
+- Eventos: o link do calendário mostra o endereço `api.zwosocial.com`. Os links criados antes continuam a funcionar
 - Conversas: a cor ou a fotografia escolhida como papel de parede de uma conversa volta a aparecer nela. Estava a ver-se sempre a do tema
 - Bowling no iPhone: a pista aparecia ampliada, com metade fora do ecrã. Volta a ocupar o ecrã inteiro
 - Os posts e os reels publicados voltam a aparecer: a grelha tinha saído do perfil quando chegaram os Momentos, e só se chegava a eles por um link. Estão no perfil de quem publica e, para quem os pode ver, nos dados da conversa com essa pessoa
@@ -33,6 +41,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Voz no bowling e no *Verdade ou mentira*, os dois jogos que ainda não a tinham
 - Criadores: `zwo check` lê também os tipos do projeto e diz a linha onde um nome está mal escrito, e o portal tem uma página para quem vem do Roblox
 - Maka com efeitos na mesa inteira: um +2 ou um +4 cai com força, abala a mesa e voa até quem o leva; quem perde a vez vê o sinal chegar; uma cor nova enche a mesa, com as quatro forças a rodar à volta da carta; mudar o sentido mostra-se em grande; e *Maka!* aparece a toda a largura. Com *Reduzir movimento* fica só o carimbo
+- Separador Stories: os posts e os reels das pessoas que conhece, e os seus, estão no mesmo mosaico dos stories e abrem da mesma forma: em ecrã inteiro, uma imagem de cada vez, com as barras em cima e um toque para avançar ou recuar. No fim de um vem o seguinte. Um reel toca com som, que se desliga no botão em cima
+- Ecrã *Jogar*: tem agora todos os jogos, também os que só se encontravam dentro de uma conversa (Kalandula, Papagaio, Trumuno e Bowling 3D). No Bowling treina-se a solo ou escolhe-se a conversa para uma partida
+- Jogos 3D: enquanto o jogo abre, o ecrã diz "A abrir…" com o nome dele
 - Stories com mais presença: uma fila de caras grandes, uma por pessoa, com um anel nas cores do tema enquanto há algo novo, e por baixo os stories de ponta a ponta do ecrã. Saem o cartão tracejado, o *Pulso de hoje* e a lista *Já vistos*: o que já foi visto passa para o fim
 - iOS 26: a barra de baixo e os botões de cima passam a ser do Liquid Glass do próprio sistema, no tema Liquid. Nos outros telemóveis ficam como estavam. Só numa build nova, porque traz código nativo
 - Servidor: `AUTH_TEST_CODES_UNTIL` mantém os códigos de entrada na resposta até uma data, no máximo 14 dias à frente, para um servidor de testes que ainda não envia SMS. Acaba sozinho nessa data

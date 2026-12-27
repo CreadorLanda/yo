@@ -105,6 +105,10 @@ seja perder a conversa.
   foi feita, quantas partes e ficheiros tem, os tamanhos, e que ficheiros são seus.
 - **Só quem importa a vê.** Mais ninguém na conversa recebe as mensagens
   importadas.
+- **Uma resposta leva o que cita.** As outras pessoas não têm a mensagem, por isso
+  as palavras (até 300 caracteres) ou o que ela era, e a conta que a escreveu,
+  seguem dentro da resposta cifrada. Os nomes que quem importou usa no WhatsApp, e
+  a fotografia ou o ficheiro, não seguem.
 
 Antes de as mensagens importadas aparecerem numa conversa a dois, é perguntado à
 outra pessoa se a conversa é dela. Num grupo, é pedida a autorização de um admin;

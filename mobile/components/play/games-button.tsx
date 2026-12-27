@@ -51,8 +51,6 @@ type FromBelowProps = {
   button: RefObject<View | null>;
   /** How many could play: who is in the call, or in the live. */
   people: number;
-  /** Two truths and a lie is played here. */
-  truths: boolean;
   place: 'call' | 'live';
   onPick: (id: GameKind) => void;
   /** A game that runs in a page. */
@@ -87,14 +85,14 @@ export function GamesFromBelow(props: FromBelowProps) {
   );
 }
 
-function Risen({ visible, button, people, truths, place, onPick, onPage, onClose, w, h, x, onGone }: FromBelowProps & { w: number; h: number; x: number; onGone: () => void }) {
+function Risen({ visible, button, people, place, onPick, onPage, onClose, w, h, x, onGone }: FromBelowProps & { w: number; h: number; x: number; onGone: () => void }) {
   const c = useTable();
   const insets = useSafeAreaInsets();
   const offered = useOffered();
   const pages = useWebGames();
   // Everybody there is to play or to watch, so one that is played alone is not for here.
   const web = useMemo(() => (pages ?? []).filter((g) => g.seats > 1), [pages]);
-  const folds = useMemo(() => foldsFor({ people, truths, tables: [], me: undefined, offered }), [people, truths, offered]);
+  const folds = useMemo(() => foldsFor({ people, tables: [], me: undefined, offered }), [people, offered]);
   const cloth = useCloth({ w, h, rest: { ax: x, ...BELOW }, up: true, onOpen: () => {}, onClose });
   const { progress, fade, shown, show, hide } = cloth;
 

@@ -20,7 +20,9 @@ import { t } from '@/i18n';
 
 import type { BowlingLaneProps } from './lane-props';
 
-const EFFECT = Skia.RuntimeEffect.Make(LANE_SKSL);
+/** Made when a lane is first drawn: reading the shader takes long enough to hold back the page that opens. */
+let effect: ReturnType<typeof Skia.RuntimeEffect.Make> | undefined;
+const laneEffect = () => (effect === undefined ? (effect = Skia.RuntimeEffect.Make(LANE_SKSL)) : effect);
 
 const NO_DOTS = rackDots([]).map((v, i) => (i % 3 === 2 ? 0 : v));
 
@@ -282,7 +284,8 @@ export function BowlingLane({ cloth, standing, oil, enabled, demo, onThrown, onS
     if (rolling.value && time.value > script.value.showAt + 0.3) time.value = Math.max(time.value, script.value.total - 0.001);
   });
 
-  if (!EFFECT) return <LaneUnavailable />;
+  const shader = laneEffect();
+  if (!shader) return <LaneUnavailable />;
 
   return (
     <GestureDetector gesture={Gesture.Simultaneous(pan, tap)}>
@@ -309,7 +312,7 @@ export function BowlingLane({ cloth, standing, oil, enabled, demo, onThrown, onS
         {size.w > 0 ? (
           <Canvas style={[styles.canvas, { width: w, height: h, transform: k < 1 ? [{ scale: 1 / k }] : undefined }]} pointerEvents="none">
             <Fill>
-              <Shader source={EFFECT} uniforms={uniforms} />
+              <Shader source={shader} uniforms={uniforms} />
             </Fill>
           </Canvas>
         ) : null}

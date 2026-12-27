@@ -57,11 +57,15 @@ export function byAuthor<S extends Told>(stories: readonly S[]): StoryTeller<S>[
   return [...list.filter((p) => !p.seen), ...list.filter((p) => p.seen)];
 }
 
-/** Two in a row. When one is over, the first has a whole row, so that no row ends in a hole. */
-export function inRows<S>(stories: readonly S[]): S[][] {
+/**
+ * Two in a row. When one is over, the first has a whole row, so that no row ends
+ * in a hole; or the last, for a list that grows at its end, so that what is
+ * already on the screen does not move.
+ */
+export function inRows<S>(stories: readonly S[], alone: 'first' | 'last' = 'first'): S[][] {
   const rows: S[][] = [];
   let i = 0;
-  if (stories.length % 2) rows.push([stories[i++]]);
-  for (; i < stories.length; i += 2) rows.push([stories[i], stories[i + 1]]);
+  if (alone === 'first' && stories.length % 2) rows.push([stories[i++]]);
+  for (; i < stories.length; i += 2) rows.push(stories.slice(i, i + 2));
   return rows;
 }

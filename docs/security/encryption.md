@@ -98,6 +98,10 @@ not lose the conversation.
   made, how many parts and files it has, their sizes, and which files are its own.
 - **Only the importer sees it.** Nobody else in the chat receives the imported
   messages.
+- **An answer carries what it quotes.** The others do not have the message, so its
+  words (up to 300 characters) or what it was, and the account that said it, go
+  inside the sealed answer. The names the importer uses in WhatsApp, and the photo
+  or file itself, do not.
 
 Before imported messages appear in a chat of two, the other person is asked
 whether the conversation is theirs. In a group, an admin is asked to authorise it;

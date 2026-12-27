@@ -1,6 +1,7 @@
 package posts
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
@@ -50,6 +51,16 @@ func (c *Controller) GetList(ctx *gin.Context) {
 		}
 		q.Author = id
 	}
+	c.page(ctx, q, c.svc.ListByAuthor)
+}
+
+// GetFeed is what the caller and the people they know have published:
+// GET /posts/feed?kind=&before=&limit=.
+func (c *Controller) GetFeed(ctx *gin.Context) {
+	c.page(ctx, ListQuery{Kind: Kind(ctx.Query("kind"))}, c.svc.Feed)
+}
+
+func (c *Controller) page(ctx *gin.Context, q ListQuery, list func(context.Context, uuid.UUID, ListQuery) ([]Post, error)) {
 	if raw := ctx.Query("before"); raw != "" {
 		at, err := time.Parse(time.RFC3339Nano, raw)
 		if err != nil {
@@ -66,12 +77,12 @@ func (c *Controller) GetList(ctx *gin.Context) {
 		}
 		q.Limit = n
 	}
-	list, err := c.svc.ListByAuthor(ctx.Request.Context(), me, q)
+	posts, err := list(ctx.Request.Context(), middleware.UserIDFrom(ctx), q)
 	if err != nil {
 		writeErr(ctx, err)
 		return
 	}
-	ctx.JSON(http.StatusOK, list)
+	ctx.JSON(http.StatusOK, posts)
 }
 
 func (c *Controller) GetOne(ctx *gin.Context) {
