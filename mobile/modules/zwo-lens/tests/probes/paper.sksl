@@ -1,0 +1,11 @@
+uniform shader image;
+uniform shader paper;
+uniform float2 size;
+uniform float2 paperSize;
+uniform float amount;
+
+half4 main(float2 at) {
+  half4 c = image.eval(at);
+  half3 p = paper.eval(at / size.x * paperSize.x * 2.0).rgb;
+  return half4(c.rgb * mix(half3(1), p, half(amount)), c.a);
+}

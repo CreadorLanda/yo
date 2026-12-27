@@ -4,6 +4,11 @@ on:
   pull_request:
     paths:
       - 'developers/**'
+      # What the pages say, and whose code their examples run on.
+      - 'sdk/**'
+      - 'server/internal/platform/creations/**'
+      - 'mobile/data/creations/permissions.ts'
+      - 'mobile/data/lens/check.ts'
       - '.github/workflows/developers.yml'
   push:
     branches: [main]
@@ -34,6 +39,29 @@ jobs:
         if: github.event_name == 'push'
         with:
           path: developers/build
+
+  # Every block of code of the pages builds, passes the check and does what is said of it,
+  # and the tables and the reference are as the code is.
+  code:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+      - run: for p in mobile sdk/mod sdk/games sdk/world sdk/cli developers; do (cd $p && bun install --frozen-lockfile); done
+      - run: node build.mjs
+        working-directory: sdk/cli
+      - run: bun run check:made && bun run check:reference && bun run check:pictures
+        working-directory: developers
+      - run: bun run test --play
+        working-directory: developers
 
   # Publishes main to GitHub Pages (Settings → Pages → Source: GitHub Actions).
   deploy:

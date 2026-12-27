@@ -1,0 +1,7 @@
+{
+  "kind": "game",
+  "engine": "unity",
+  "title": { "pt": "Unity", "en": "Unity" },
+  "about": { "pt": "Piões num ringue que encolhe, contra o computador ou com amigos.", "en": "Spinning tops in a ring that shrinks, against the computer or with friends." },
+  "order": 7
+}

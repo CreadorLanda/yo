@@ -1,0 +1,139 @@
+---
+description: 'Filters for photos, videos, lives and calls: a table of colours made in any photo editor, a frame, or a small program that runs on the graphics card.'
+title: Filters
+---
+
+# Filters
+
+A filter is one recipe that works on photos, on videos, in lives and in calls. It runs on the graphics card, asks for nothing, and nobody's picture leaves the phone.
+
+There are three ways to make one. The first needs no code.
+
+<Tabs groupId="filter">
+<TabItem value="lut" label="Colours, with a photo editor">
+
+```sh
+npx zwo new filter-lut --name "Late afternoon"
+```
+
+1. Open a photo in any editor that has layers, and paste `tools/neutral.png` on top of it. It is a table that changes nothing.
+2. Change the light and the colours until you like the photo. What is done to the photo is done to the table.
+3. Cut the table out, 1024 by 32 points, and save it as PNG over `look.png`.
+
+Only colours go in a table: no blur, no grain, no dark corners. Those are for a program.
+
+</TabItem>
+<TabItem value="frame" label="A frame">
+
+```sh
+npx zwo new filter-frame --name "Woven"
+```
+
+A band of cloth above and below, the right size on any photo. Draw your own over `band.png`: it repeats from side to side, so its right end has to meet its left one.
+
+For something that lies on the picture as it is, like a signature, one step does it:
+
+```json title="filter.json" none="one step of a recipe"
+{ "picture": "corner.webp", "fit": "contain", "blend": "over" }
+```
+
+</TabItem>
+<TabItem value="shader" label="A program">
+
+```sh
+npx zwo new filter-shader --name "Prism"
+```
+
+`prism.sksl` runs for each point of the picture. Change a number and save: the phones change with it. When it does not compile they keep the last one that did, and say the line.
+
+</TabItem>
+</Tabs>
+
+<Shot name="studio-filter" alt="The Studio with a filter on two phones, on two pictures: two friends, and a bay at the end of the day, both with a woven band above and below. On the right are its controls: Warmth and Band." />
+
+In the Studio you see it on sample pictures, on one of yours, or through the camera of your computer. Press the picture to see it as it was. On your phone, press **On my phone**: that is where to look at faces.
+
+## The recipe
+
+`filter.json` has the steps, in the order they run, and what people can change:
+
+```json title="filter.json" project="grain" called="Grain"
+{
+  "format": "zwo.filter", "version": 1,
+  "steps": [
+    { "lut": "look.png", "with": { "amount": "$strength" } },
+    { "shader": "grain.sksl", "with": { "much": 0.4 } }
+  ],
+  "controls": [
+    { "id": "strength", "name": { "pt": "Força", "en": "Strength" }, "min": 0, "max": 1, "start": 0.8 }
+  ],
+  "thumbnail": "screens/after.jpg"
+}
+```
+
+| Step | What it does | What it takes |
+|---|---|---|
+| `lut` | a table of colours: 1024 by 32, or 512 by 512 as other apps use. PNG, or WebP without loss | `with.amount` |
+| `matrix` | 20 numbers, 4 rows of 5: how much of red, green, blue and alpha each colour is made of | `with.amount` |
+| `picture` | a picture laid over | `fit`: `cover`, `contain`, `fill`. `blend`: `over`, `multiply`, `screen`, `overlay`, `darken`, `lighten`, `add`. `with.amount` |
+| `shader` | a program of yours | `with`, `images`, `linear` |
+
+`amount` goes from 0 to 1. A value that begins with `$` is a control: `"$strength"` is wherever the person has it.
+
+## A program
+
+The language is SkSL. It is almost GLSL, with one function that gives the colour of the point `at`:
+
+```glsl title="grain.sksl" project="grain"
+uniform shader image;   // everything that was drawn before this step
+uniform float seed;     // another one for each photo
+uniform float much;     // from "with", in filter.json
+
+half4 main(float2 at) {
+  half4 c = image.eval(at);
+  float dust = fract(sin(dot(at + seed * 100.0, float2(12.9898, 78.233))) * 43758.5453) - 0.5;
+  return half4(c.rgb + half3(dust * much * 0.2) * c.a, c.a);
+}
+```
+
+| It may use | |
+|---|---|
+| `uniform shader image` | the picture so far: `image.eval(at)` |
+| `uniform float2 size` | of the picture, in points |
+| `uniform float time` | seconds. In a photo, 0 |
+| `uniform float seed` | from 0 to 1, another one for each photo and video |
+| `uniform float2 touch` | where a finger is, from 0 to 1, and -1 while there is none |
+| `uniform shader paper`, `uniform float2 paperSize` | a picture of `images`, by its name, and how many points it has |
+
+- **Measure against `size`.** A photo has ten times the points of the viewfinder. A blur of 8 points is a lot in one and nothing in the other: write `size.x * 0.01`.
+- **Colours** go from 0 to 1 and come multiplied by their alpha. To add light as light adds, say `"linear": true` in the step.
+- **What costs is `image.eval`.** The most is 64 for each point, in all the steps together.
+
+## Limits
+
+| | |
+|---|---|
+| Steps, and controls | 8 and 8 |
+| Pictures of one shader | 4, up to 2048 points on a side |
+| A shader | 16 KB, with `for` loops whose end is a number |
+
+A phone has 16 ms for each picture. When it cannot keep up, the app works on a smaller picture, and if that is not enough takes the filter off and says so: the call goes on. The Studio does the same. `npx zwo check` says how much yours asks.
+
+## So that it is a good one
+
+- **Skin first.** Try it on dark and light skin, by day and by night. A filter that is only good on one is not finished.
+- **Let people choose how much.** A control of strength, that starts below the most.
+- **Do not make anybody thinner, whiter or somebody else.** [The rules](rules.mdx).
+
+## Send it
+
+Put one picture before and one after in `screens`. [Publish](publishing.mdx).
+
+```sh
+npx zwo check
+npx zwo submit
+```
+
+Zwo also has a way to make one on the phone: **Create**, in the row of filters.
+
+**Next:** [the Studio](studio.mdx).

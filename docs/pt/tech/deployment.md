@@ -190,6 +190,25 @@ curl -s https://api.<o-teu-domínio>/api/healthz   # {"status":"ok"}
 curl -s https://api.<o-teu-domínio>/api/readyz    # 200 com checks pg + redis
 ```
 
+### 4.6 Jogos, mods, temas e filtros de criadores (#753, #754)
+
+Desligado até haver uma chave: sem ela, tudo o que é de criadores responde `503 creations_off` e os jogos da equipa continuam. Para ligar:
+
+1. Faz o par de chaves, num computador de confiança e não na VPS:
+   ```bash
+   cd server && go run ./cmd/creations-key
+   ```
+   Escreve duas linhas. `CREATIONS_SIGNING_KEY` vai para o `.env` do servidor e para um gestor de passwords, e para mais lado nenhum: **quem a tiver pode assinar um programa que todos os telemóveis correm**. `EXPO_PUBLIC_CREATION_KEYS` é a metade pública e vai na build da app. Um telemóvel só acredita nas chaves com que foi feito, por isso um servidor invadido não as pode mudar; uma app feita sem nenhuma corre só os nossos jogos.
+2. `PACKAGES_DIR` é onde ficam os pacotes (`./data/packages`). O serviço da API só escreve em `/opt/yo/data`, por isso deixa-o lá. Dá-lhe espaço: até 2 GB por criador (`CREATOR_MAX_BYTES`), e o servidor recusa o que deixasse menos de 2 GB no disco (`PACKAGES_MIN_FREE_BYTES`).
+3. Manda `/z`, `/z/*` e `/_zwo/*` do domínio dos links para a API, como os outros links ([API](api.md)). `/g/*` e `/m/*` estão no host da API e não precisam de nada. Com `GAMES_ORIGIN` os jogos têm um domínio só seu, o que é melhor: o que outra pessoa fez não fica então em nenhum endereço da API.
+4. Abre por esta ordem, cada passo quando o anterior correu bem: escolhe a equipa (`staff_role`), convida alguns criadores no painel, `CREATORS_OPEN=true` para toda a gente poder criar, `CREATIONS_OPEN=true` para toda a gente ver a galeria.
+
+`CREATIONS_BETA` diz em que plataformas se pode testar o que ainda não foi revisto. Se uma loja não o quiser, tira a plataforma dela e reinicia: mais nada muda.
+
+**Os registos não dizem o que cada pessoa abriu.** A API escreve a rota em vez do endereço, e o `Caddyfile` daqui também. O que mais estiver à frente deles (uma CDN, outro proxy, o host dos links) tem de fazer o mesmo em `/g`, `/m`, `/z`, `/api/creations`, `/api/creators` e `/api/testing`: um registo tem o endereço IP ao lado, e os dois juntos são a lista de quem usa o quê que a política de privacidade diz que não guardamos.
+
+**Outra chave.** Põe a metade pública da antiga em `CREATIONS_OLD_KEYS` e a nova em `CREATIONS_SIGNING_KEY`. Um minuto depois de arrancar, o que a antiga assinou é assinado outra vez com a nova, mas só o que a assinatura ainda segura. Os telemóveis precisam das duas chaves públicas na app (`EXPO_PUBLIC_CREATION_KEYS`, separadas por vírgula) antes de o servidor mudar, por isso lança primeiro a app. Se a chave antiga fugiu, lança uma app só com a nova: o que a antiga assinou deixa de correr aí, que é o que queres.
+
 ---
 
 ## Atualizações
@@ -225,6 +244,8 @@ Assim que `backend/dev` estiver estável, uma pequena GitHub Action faz isto em 
 |-----------------------|---------------------------------------------|--------------|
 | Dados Postgres        | **Supabase** (automático)                   | Diário; PITR no Pro |
 | Redis                 | Aceitamos perda no restart (estado efémero) | n/a          |
+| `PACKAGES_DIR`        | Manual: copiar a pasta, `rsync` chega. Um ficheiro nunca muda, só entra ou sai | Diário quando houver criadores |
+| `CREATIONS_SIGNING_KEY` | Manual: um gestor de passwords. Se se perder, nada de novo se assina até uma build da app ter outra | a cada mudança |
 | `/opt/yo/server/.env` | Manual — guardar cópia num gestor de passwords | a cada mudança |
 
 Drill de restore (faz uma vez antes de precisares):

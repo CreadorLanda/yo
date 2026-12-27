@@ -165,7 +165,7 @@ the defaults moved, the knobs did not.
 
 Chat bubbles default to a radius of 18, 12×8 padding, a 16/21 text size and a
 faint shadow on the incoming side only (`bubbleShadowStrength: 0.2`). How a
-thread is put together is in [2.2.1](#221-messages). The conversation list reads `listAvatarSize` (default 52), which it used to
+thread is put together is in [2.2.1](#221-messages). The conversation list reads `listAvatarSize` (default 56), which it used to
 ignore.
 
 #### 2.2.1 Messages
@@ -260,7 +260,7 @@ With `wallpaperAnimation: 'liquid'` **and** `glassChrome: true`
 (`isLiquidLayout`), liquid reaches past the chat:
 
 - The tab shell draws the liquid behind everything; the header turns
-  transparent and groups its actions in a glass capsule.
+  transparent and each of its buttons is a round of its own.
 - Screens inside the shell paint their ground with `useTheme().canvas`, which
   is `transparent` under liquid and `background` otherwise. Pushed screens
   keep an opaque `background` (a transparent one would show the screen under
@@ -286,6 +286,24 @@ With `wallpaperAnimation: 'liquid'` **and** `glassChrome: true`
 - The bottom bar floats as a glass capsule with a lit top rim. Its selection
   is one shape driven by the pager's `position`, so it tracks a swipe under
   the finger and stretches (`scaleX` 1.32) halfway between tabs.
+- On iOS 26 the bar and the round buttons of the header are the system's own
+  Liquid Glass, through [`AppleGlass`](../../mobile/components/ui/apple-glass.tsx)
+  (`expo-glass-effect`): it bends what goes by behind it and lights its own
+  edge, so there they carry no tint, border, rim or shadow of ours. Ask
+  `appleGlass` before drawing it. It is false on Android, on the web, before
+  iOS 26 and in a build made without the module, and there `GlassSurface`
+  stays. Never fade it, or a parent of it, to an opacity of 0: the system stops
+  drawing it. Glass does not go on glass.
+
+**The Stories tab** has two parts. `StoryFaces` is one face for each person
+(`Sizes.storyFace`), with a wide ring in the colours of the theme while there
+is something new and a thin line once it was seen; a close-friends story keeps
+the colour of its list. Under it, `StoryTile` shows the stories themselves from
+edge to edge, two in a row, with no margin, corner or card. When their number is
+odd the first has a row to itself, so that no row ends in a hole.
+Posts and reels are not a feed: they come after the stories as `PostTile`, in the
+same rows (there the odd one is the last, since the list grows at its end), and
+open as a story does, one picture at a time from edge to edge.
 
 The official **ZwoSocial Liquid** pack (`official-liquid`) turns it on. Its
 opaque surfaces stay opaque (sheets and dialogs use them); translucency lives
@@ -360,11 +378,13 @@ at display sizes.
 
 | Style | Size / Line | Weight | Tracking | Usage |
 |---|---|---|---|---|
+| `title` | 34 / 41 | 800 | -0.9 | The name of a tab, at the top of it |
 | `display` | 30 / 36 | 700 | -0.6 | Onboarding hero |
 | `h1` | 26 / 32 | 700 | -0.5 | Step titles, large screen titles |
 | `h2` | 21 / 26 | 700 | -0.3 | Wordmark, profile name |
 | `h3` | 17 / 22 | 600 | -0.2 | Screen header titles, sheet titles |
 | `body` | 16 / 22 | 400 | 0 | Default body, row labels |
+| `name` | 17 / 22 | 700 | -0.2 | Who a row is about |
 | `bodyStrong` | 16 / 22 | 600 | 0 | Conversation name, buttons |
 | `callout` | 15 / 20 | 400 | 0 | Message preview, row values |
 | `caption` | 13 / 18 | 400 | 0 | Helper text, hints |
@@ -388,8 +408,8 @@ bolding the name and preview further.
 | `hitTarget` | 44 | Minimum touch target, header icon buttons on the home screen |
 | `iconButton` | 40 | Back buttons and header actions elsewhere |
 | `control` | 52 | Primary buttons, single-line fields, settings rows |
-| `listAvatar` | 52 | Conversation and contact rows (fallback for `listAvatarSize`) |
-| `headerAvatar` | 36 | Avatar in a header |
+| `listAvatar` | 56 | Conversation and contact rows (fallback for `listAvatarSize`) |
+| `headerAvatar` | 44 | Avatar in a header |
 | `tabBar` | 64 | Bottom bar, excluding the home-indicator inset |
 
 `Shadows` has two steps, both neutral black: `sm` for small floating
@@ -492,7 +512,7 @@ A colour only moves in lightness, never in hue, and by the least that reaches it
 | Token | Use |
 |-------|-----|
 | `flat` | One flat colour for each game, under white letters: only for a message that an app without these games shows |
-| `force`, `chessmen`, `cap`, `sewn`, `pin`, `ball` | The games' own drawings, the same in the list and at the table: the four forces (flower, sun, leaf, moon) of Maka's cards and Ludo's pieces, the chess pieces, bottle caps, shirt buttons, a pin and a ball |
+| `force`, `chessmen`, `cap`, `sewn`, `pin`, `ball`, `van`, `shell` | The games' own drawings, the same in the list and at the table: the four forces (flower, sun, leaf, moon) of Maka's cards and of where each colour comes out at Ludo, the chess pieces, bottle caps, shirt buttons, a pin and a ball, Kota's vans and its shell of money |
 | `deck`, `donkey` | The French cards of Burro and Sueca and their people, and the donkey of Burro |
 | `gold`, `goldInk`, `cardPaper`, `clothShade` | The house gold and its ink, what cards are printed on, the shadow of the list as it is pulled |
 | `paper`, `ink` | A light ground for a board, and what is printed on it |
@@ -500,7 +520,7 @@ A colour only moves in lightness, never in hue, and by the least that reaches it
 | `lastMove`, `check` | Where the last move went, a king in check |
 | `clockLow`, `win`, `leave` | Over a camera: time running out, the result, leaving the table |
 
-A game is shown the same way everywhere, by its own pieces, few and large, over its name: `<GameTile>` in the list and on `/play`, `<GameCard>` in a chat, `<GameMark>` where there is room for one piece only. The drawings are in `components/play/drawings/`, as text, and `pose()` says where each one goes. `<Band>` is the line of diamonds. Names of games keep the theme's letter; Ojuju 800 is only for what is printed on a card, and is there as outlines, not as a typeface.
+A game is shown the same way everywhere, by its own pieces, few and large, over its name: `<GameTile>` in the list and on `/play`, `<GameCard>` in a chat, `<GameMark>` where there is room for one piece only. The drawings are in `components/play/drawings/`, as text, and `pose()` says where each one goes. `<Band>` is the line of diamonds. Kota's road is squares in the board's own shades with the stops in the accent; its six vans differ by the mark on the door as well as by colour. Names of games keep the theme's letter; Ojuju 800 is only for what is printed on a card, and is there as outlines, not as a typeface.
 
 A call and a live follow the theme, and so does a game in one: `<PlaceGround />` replaces the video, the faces move into the tiles, and the call's or the live's own controls stay where they were. When the keyboard leaves too little height for the game, only the faces and whose turn it is stay. Only a story is dark whatever the theme is, and `<DarkTable>` makes `useTable()` answer in dark there.
 
@@ -518,6 +538,10 @@ The lane is the same table as the others: clean, in the colours of the theme in 
 | The panel behind the pins | `backFrom` and `backTo`, the back of our cards |
 | The arrows and the foul line | `soft` |
 | The ball | `main`, with one band in `cardPaper` |
+
+The board of Ludo is an object of its own, like that of chess: the full colours of `force` in the corners, white squares with a firm line (`ludo` in `PlayColors`) and a frame of wood, the same in every theme and only a little dimmer in the dark. Its pieces are four animals (a rooster, a lion, an elephant, a frog), told apart by their outline and not only by colour. Its die crosses the whole screen (`data/die-roll.ts`) and comes back to its place with what fell.
+
+A card of Maka has a moment of its own on the whole table ([`maka-moment.tsx`](../../mobile/components/play/maka-moment.tsx)), as strong as what it does: a number throws a few slivers, a +4 floods the table. It lies over the table, takes no touch, delays no move, is gone in under two seconds and gives way to the next one. With reduced motion there is only the stamp on whoever it is done to. On an iPhone, never make a Skia canvas larger with a `scale` in its style to save pixels: its picture is made larger twice.
 
 `BowlingColors.balls` in `constants/theme.ts` holds the only colours of its own: the three cloths a person may choose for their ball (samakaka, kente, bogolan), as resin, band and the two threads of its figures. Use a cloth whole; do not mix threads between them. This is the African touch of the game: one band on the ball, and nothing on the lane, the walls or the pins.
 
@@ -557,6 +581,42 @@ On Android, a page that opens over another and can be pulled to refresh calls `u
 In a game, nobody waits for the network to see their own move. `foresee` (`data/play-ahead.ts`) works out what the board looks like after it, the table draws that, and the server's answer takes its place; if the server says no, it goes back. What only the server knows, such as a die or the next card, is never guessed. A board that has to give up room at the end is scaled as it is, not drawn again at another size: its pieces are dozens of drawings. An effect says something that happened (cards given, a turn lost, the way the game goes, a win), lasts under a second and never covers what is to be read.
 
 `__tests__/sheets-everywhere.test.ts` keeps every sheet to these rules.
+
+## 5.8 The gallery, tests, developer mode and the review
+
+These pages take their colours from `useTable()` ([`table-theme.ts`](../../mobile/components/play/table-theme.ts)) and not from `useTheme()`: the same theme, with each pair already far enough apart to be read, whatever theme somebody made.
+
+**The thread is the one sign of the platform.** It is the gold line of the web games, and it always means the same: a light runs along it while something is on its way, a knot is tied where something is done, it is slack where there is nothing yet, and it breaks where something failed. There is no other spinner, tick or illustration on these pages.
+
+| To say | Use |
+|---|---|
+| A place with nothing in it, that failed, or that is coming | `ThreadNote` with `empty`, `broken` or `waiting`, and `AskedNote` for an answer of the server |
+| How much of something came | `ProgressThread` |
+| How far a version has got | `VersionWay`: a knot for each step, and a break where it was refused |
+| Who invites whom | `HeldOut`: held out until there is a yes, and tied with it |
+
+- **A creation shows itself.** `Scene` draws a game by its cover, a theme as a chat that wears it (`Wear`), a filter on a picture and a mod by what it puts in a chat, always in the shape of `scene-shape.ts`, so that no list moves when a picture arrives. A page grows out of its tile (`partFrame`) and goes back into the tile of whichever is on the glass.
+- **`Wear`** dresses what is inside in a theme that is not in force: `useTheme()` answers with that one.
+- **One edge.** `useEdge()` is where the content of the gallery begins, on any width. Pages of words and rows are a `PlainScreen`: one column of 640, with what there is to do pinned under it.
+- **What nobody of the team looked at says so**, wherever it is seen, with `TestMark`.
+- **`Movable`** is for something small over any page that goes where the finger puts it, as the tools of whoever makes something and the way back from a theme on trial.
+- Lines of code, codes and addresses are in `Code`.
+
+---
+
+## 5.8 Introduction cards
+
+`IntroHues` and `IntroPictures` in `constants/theme.ts`, drawn by [`components/intro/`](../../mobile/components/intro). The welcome and what is new are one sheet whose cards go by with the finger. A card has a colour of its own, the same in every theme, like a badge: `from` is the ground of its button and `ink` the words on it (4.5:1 or more, kept by `__tests__/intro-cards.test.ts`), and `from` → `to` colour its drawing and the wash at the top of the sheet.
+
+A scene is a few things laid out on a stage of 320 by 216, back to front. Each says how `near` it is, and what is nearer moves more with the finger and floats more. Everything stands still when the phone asks for reduced motion.
+
+To announce something new:
+
+1. Put a card at the top of `NEWS` in `data/intro-cards.ts`, with an id never used before.
+2. Write `intro.news.<id>.title`, `.body` and, if it leads somewhere, `.go`, in both languages.
+3. Draw `news.<id>` in `components/intro/scenes.tsx`, with the pieces in `drawings.ts` or the app's own.
+
+Only announce what every server has turned on: a card about something that is not there is worse than none.
 
 ---
 
@@ -615,6 +675,15 @@ minHeight: 76, paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md,
 `body`, value in `callout`, chevron in `textMuted`. Dividers are hairlines
 inset to the label so the icons read as one column; groups are hairline-
 bordered `Radii.lg` cards under an uppercase `micro` header.
+
+### Phone number
+
+Every place that asks for a phone number uses `<PhoneField>`
+(`components/ui/phone-field.tsx`), never a field of its own. The country is
+chosen in `CountrySheet`, by name or by code, and the value is a `PhoneEntry`:
+the country's two letters and what was typed. `toE164` (`data/phone-number.ts`)
+turns it into what the server takes, or null while it is not a number. A zero
+typed at the start is kept, because accounts are found by the exact number.
 
 ### Dialog
 

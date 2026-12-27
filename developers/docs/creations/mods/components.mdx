@@ -1,0 +1,186 @@
+---
+description: 'Every piece that a mod draws with, each with its code and a picture of it: words, boxes, buttons, fields, pictures, icons, colours and style.'
+title: Every piece
+---
+
+{/* with everywhere: import { Avatar, Button, Card, Choice, Divider, Icon, Image, Input, Name, Progress, Row, Slider, Spacer, Spinner, Switch, t, Text, View } from '@zwosocial/mod/ui'; */}
+
+# Every piece
+
+All of them come from `@zwosocial/mod/ui`. On the left is what you write, and on the right what the app draws, in its own violet theme. In another theme the same code has other colours and other corners.
+
+## Words
+
+<Seen name="ui-text" alt="Five lines of text: a title, a heading, a line with two words in bold violet, a small label and a grey caption.">
+
+```tsx
+<View style={{ gap: 6 }}>
+  <Text kind="title">{t({ pt: 'Kizomba na sexta', en: 'Kizomba on Friday' })}</Text>
+  <Text kind="heading">{t({ pt: 'Às oito, em casa da Yara', en: 'At eight, at Yara’s' })}</Text>
+  <Text>
+    {t({ pt: 'Cada um traz ', en: 'Bring ' })}<Text weight="bold" color="primary">{t({ pt: 'uma bebida', en: 'one drink' })}</Text>.
+  </Text>
+  <Text kind="label">{t({ pt: 'Quem vem', en: 'Who is coming' })}</Text>
+  <Text kind="caption">{t({ pt: '11 pessoas disseram que sim', en: '11 people said yes' })}</Text>
+</View>
+```
+
+</Seen>
+
+`kind` gives the size and the weight that the app uses for that. `size`, `weight`, `color`, `align`, `italic`, `underline` and `strike` change it, and `lines={2}` cuts what is longer with three dots. A `Text` inside another goes on in the same line.
+
+## Boxes
+
+<Seen name="ui-card" alt="A card with two rows. In each one there is a round picture with an initial, a name, and an amount on the right, one in green and one in red, with a thin line between them.">
+
+```tsx
+<Card>
+  <Row>
+    <Avatar of={{ id: 'yara', name: 'Yara' }} size={34} />
+    <Text style={{ flex: 1 }}>Yara</Text>
+    <Text weight="bold" color="success">+1500 Kz</Text>
+  </Row>
+  <Divider />
+  <Row>
+    <Avatar of={{ id: 'kiala', name: 'Kiala' }} size={34} />
+    <Text style={{ flex: 1 }}>Kiala</Text>
+    <Text weight="bold" color="danger">−1500 Kz</Text>
+  </Row>
+</Card>
+```
+
+</Seen>
+
+A `View` puts things one under the other. A `Row` puts them side by side, centred, with some room between. A `Card` is a surface of the app, with its corners. All three take `onPress`. An `Avatar` is the face of somebody of the chat, and `<Name of={…} />` their name: give them a member, or the `from` of a message. The app draws both, so they need no permission. `Spacer` pushes what is around it apart.
+
+## Buttons
+
+<Seen name="ui-button" alt="Four buttons one under the other: a filled violet one, a grey one with an icon, one that is only violet words, and a pale red one.">
+
+```tsx
+<View style={{ gap: 10 }}>
+  <Button kind="main" label={t({ pt: 'Entrar', en: 'Join' })} onPress={() => {}} />
+  <Button icon="shuffle" label={t({ pt: 'Tirar outra', en: 'Draw another' })} onPress={() => {}} />
+  <Button kind="quiet" label={t({ pt: 'Hoje não', en: 'Not today' })} onPress={() => {}} />
+  <Button kind="danger" label={t({ pt: 'Limpar a lista', en: 'Clear the list' })} onPress={() => {}} />
+</View>
+```
+
+</Seen>
+
+One `main` in each place: the thing to do there. `busy` makes it turn while something is on its way, and it cannot be pressed twice.
+
+<Seen name="ui-button-busy" alt="Two buttons: one with a small wheel turning before the word “Sending”, and one faded that cannot be pressed.">
+
+```tsx
+<View style={{ gap: 10 }}>
+  <Button kind="main" label={t({ pt: 'A enviar', en: 'Sending' })} busy onPress={() => {}} />
+  <Button label={t({ pt: 'Ainda não há ninguém', en: 'Nobody is here yet' })} disabled onPress={() => {}} />
+</View>
+```
+
+</Seen>
+
+## Fields
+
+<Seen name="ui-input" alt="Three fields. The first has a label and grey example words, the second shows an error in red under it, and the third is taller, with three lines.">
+
+```tsx
+<View style={{ gap: 16 }}>
+  <Input label={t({ pt: 'O quê', en: 'What' })} placeholder={t({ pt: 'Pão e fiambre', en: 'Bread and ham' })} />
+  <Input label={t({ pt: 'Quanto', en: 'How much' })} kind="decimal" start="12,5,0" error={t({ pt: 'Escreve um valor, como 1500 ou 12,50', en: 'Write an amount, like 1500 or 12.50' })} />
+  <Input label={t({ pt: 'Mais alguma coisa', en: 'Something to add' })} lines={3} max={200} />
+</View>
+```
+
+</Seen>
+
+With `value` and `onChange` the field shows what you say. Without `value` it keeps its own words, and `start` is what it begins with. `kind` picks the keyboard: `text`, `number`, `decimal`, `phone` or `email`. `onSubmit` hears the key that ends.
+
+<Seen name="ui-choices" alt="A switch that is on, with a line explaining it, a slider a little past the middle, and three choices side by side with the second one picked.">
+
+```tsx
+<View style={{ gap: 20 }}>
+  <Switch label={t({ pt: 'Avisar a conversa', en: 'Tell the chat' })} hint={t({ pt: 'Quando alguém ganha', en: 'When somebody wins' })} value onChange={() => {}} />
+  <Slider label={t({ pt: 'Cartas: 6', en: 'Cards: 6' })} min={2} max={10} step={1} value={6} />
+  <Choice
+    label={t({ pt: 'Dificuldade', en: 'How hard' })}
+    value="fair"
+    options={[{ value: 'easy', label: t({ pt: 'Fácil', en: 'Easy' }) }, { value: 'fair', label: t({ pt: 'Justa', en: 'Fair' }) }, { value: 'hard', label: t({ pt: 'Difícil', en: 'Hard' }) }]}
+  />
+</View>
+```
+
+</Seen>
+
+A `Slider` tells every step in `onChange`, and once in `onEnd`, when the finger leaves it: send or save there. A `Choice` is for two to five short words.
+
+## Pictures
+
+<Seen name="ui-image" alt="A wide picture with round corners: a child hanging from a kite in the evening. Under it, a row of five icons.">
+
+```tsx
+<View style={{ gap: 14 }}>
+  <Image src="kites.webp" label={t({ pt: 'Uma criança pendurada num papagaio', en: 'A child hanging from a kite' })} style={{ width: '100%', aspectRatio: 1.6, radius: 14 }} />
+  <Row style={{ justify: 'between' }}>
+    <Icon name="heart" color="danger" />
+    <Icon name="trophy" color="warning" />
+    <Icon name="people" />
+    <Icon name="time" color="textSecondary" />
+    <Icon name="rocket" color="primary" />
+  </Row>
+</View>
+```
+
+</Seen>
+
+`src` is a file in `public/resources/`, or a photo that [the person gave](phone.mdx#one-photo-one-recording-one-position). An address of the internet does not work: whoever keeps that picture would know who opened the chat. `fit` is `cover`, `contain` or `fill`. There are [some 150 icons](../reference/mod.md#icon), and your editor lists them.
+
+## Waiting
+
+<Seen name="ui-waiting" alt="A bar filled to two thirds in violet, and under it a small wheel.">
+
+```tsx
+<View style={{ gap: 18 }}>
+  <Progress value={0.66} label={t({ pt: '4 de 6', en: '4 of 6' })} />
+  <Spinner />
+</View>
+```
+
+</Seen>
+
+The `label` of a `Progress` is for whoever has the screen read to them. Without a `value` it is a wheel, like the `Spinner`.
+
+## Colours
+
+<Seen name="ui-colors" alt="Ten round swatches with the names of the colours of the theme under them.">
+
+```tsx
+<Row style={{ wrap: true, gap: 14 }}>
+  {(['primary', 'primary/20', 'text', 'textSecondary', 'textMuted', 'surfaceMuted', 'success', 'warning', 'danger', 'info'] as const).map((name) => (
+    <View key={name} style={{ align: 'center', width: 74, gap: 4 }}>
+      <View style={{ width: 34, height: 34, radius: 17, background: name, border: 1 }} />
+      <Text size={11} lines={1}>{name}</Text>
+    </View>
+  ))}
+</Row>
+```
+
+</Seen>
+
+Use the names of the theme, and what you make looks right in all of them. A share after a slash makes one lighter: `primary/20` is a fifth of it. `#rrggbb` is there for what has a colour of its own, like a flag or a piece of a game. What you write on `primary` is `onPrimary`.
+
+## Style
+
+| | |
+|---|---|
+| How things stand | `direction`, `wrap`, `gap`, `align`, `justify`, `alignSelf`, `flex` |
+| Room | `padding`, `paddingX`, `paddingTop`… and `margin`, the same way |
+| Size | `width`, `height`, `minWidth`, `maxHeight`…, in points or as `'50%'`, and `aspectRatio` |
+| Over the others | `position: 'absolute'`, with `top`, `bottom`, `left`, `right` |
+| Look | `background`, `radius`, `border`, `borderColor`, `opacity`, `clip` |
+| Moved | `x`, `y`, `scale`, `rotate` |
+
+A sheet has its own margins. A page has none: begin it with `<View style={{ flex: 1, padding: 16, gap: 16 }}>`. What is not in this list is left out without a word: `fontSize` is `size` of a `Text`, and there are no shadows.
+
+**Next:** [something that the whole chat shares](shared.mdx).

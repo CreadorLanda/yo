@@ -22,12 +22,14 @@ import { ART_BESIDE, artHeight, tileStyles, TileWords } from '@/components/play/
 import { useTable } from '@/components/play/table-theme';
 import { Avatar } from '@/components/ui/avatar';
 import { Text } from '@/components/ui/text';
+import { shelfOf, WebShelf } from '@/components/web-games/shelf';
 import { Spacing, Typography } from '@/constants/theme';
 import { smooth, spring, SPRINGS } from '@/data/cloth-shape';
-import { FOLD_PLAYERS, foldLineKey, foldNameKey, isTileOut, LOW, TILE_EDGE, TILE_GAP, tileLines, tilesFor, type Fold } from '@/data/play-list';
+import { columnsFor, FOLD_PLAYERS, foldLineKey, foldNameKey, isTileOut, LOW, TILE_EDGE, TILE_GAP, tileLines, tilesFor, type Fold } from '@/data/play-list';
 import { firstName } from '@/data/play-model';
 import type { GameKind } from '@/data/play-theme';
 import { withAlpha } from '@/data/theme-model';
+import type { WebGame } from '@/data/web-games/model';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { t } from '@/i18n';
 
@@ -48,6 +50,8 @@ type Props = {
   /** The one being opened. */
   busy: GameKind | null;
   onPick: (id: GameKind) => void;
+  /** The games with a page of their own, at the top, and the chat they are opened from. */
+  web?: { games: readonly WebGame[]; chatId: string; /** There is a gallery to go to for more. */ door?: boolean; onPick?: (game: WebGame) => void };
   cloth: ClothControls;
 };
 
@@ -56,7 +60,7 @@ type Props = {
  * name and one line. A game where someone already waits says so, and a tap
  * sits you down. The cloth that brought them is the strip that closes them.
  */
-export function GamesList({ folds, w, h, place, safeTop, safeBottom, busy, onPick, cloth }: Props) {
+export function GamesList({ folds, w, h, place, safeTop, safeBottom, busy, onPick, web, cloth }: Props) {
   const { fontScale } = useWindowDimensions();
   const c = useTable();
   const up = place !== 'chat';
@@ -66,9 +70,14 @@ export function GamesList({ folds, w, h, place, safeTop, safeBottom, busy, onPic
   const margin = up ? safeTop : Math.max(safeBottom, low ? 4 : 8);
   const space = h - strip - margin - (up ? safeBottom : 0);
   const inner = Math.min(w, MOST);
+  const shelf = useMemo(
+    () => (web?.games.length || web?.door ? shelfOf({ games: web.games, door: web.door, width: inner - TILE_EDGE * 2, columns: columnsFor(inner, fontScale), space, fontScale }) : null),
+    [web?.games, web?.door, inner, space, fontScale],
+  );
+  const above = shelf ? shelf.h + TILE_GAP : 0;
   const { rows, height, across, scrolls } = useMemo(
-    () => tilesFor({ space, width: inner, ids: folds.map((f) => f.id), fontScale }),
-    [space, inner, folds, fontScale],
+    () => tilesFor({ space: space - above, width: inner, ids: folds.map((f) => f.id), fontScale }),
+    [space, above, inner, folds, fontScale],
   );
 
   // Someone who came by keyboard or by ear goes on from the first game.
@@ -99,17 +108,18 @@ export function GamesList({ folds, w, h, place, safeTop, safeBottom, busy, onPic
   const from = (up ? strip + margin : 0) + TILE_EDGE;
   const list = (
     <View style={[styles.tiles, { width: inner }, up && { paddingBottom: TILE_EDGE + safeBottom }]}>
+      {shelf && web ? <WebShelf ref={first} shelf={shelf} chatId={web.chatId} top={from} tall={h} up={up} cloth={cloth} onPick={web.onPick} /> : null}
       {rows.map((row, i) => (
         <View key={row[0]} style={styles.row}>
           {row.map((id, j) => (
             <Tile
               key={id}
-              ref={i === 0 && j === 0 ? first : undefined}
+              ref={!shelf && i === 0 && j === 0 ? first : undefined}
               fold={folds.find((f) => f.id === id)!}
               w={(inner - TILE_EDGE * 2 - TILE_GAP * (row.length - 1)) / row.length}
               h={height}
               across={across}
-              top={from + i * (height + TILE_GAP)}
+              top={from + above + i * (height + TILE_GAP)}
               tall={h}
               up={up}
               busy={busy}

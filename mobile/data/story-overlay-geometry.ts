@@ -3,6 +3,24 @@ import { clampStoryTransform, type StoryTransform } from '@/data/story-compositi
 export type StoryCanvasBounds = { left: number; top: number; right: number; bottom: number };
 export type FittedStoryOverlay = { centerX: number; centerY: number; transform: StoryTransform };
 
+/** The words of a story: smaller than this they cannot be read, nor held. */
+const MIN_TEXT_SCALE = 0.5;
+const MAX_TEXT_SCALE = 2.5;
+
+/**
+ * Where the words may be: their middle anywhere inside the bounds, at any
+ * size a person can read. Unlike a sticker they may run past the edges, or a
+ * line as wide as the screen could be neither moved nor made larger.
+ */
+export function placeStoryText(centerX: number, centerY: number, scale: number, bounds: StoryCanvasBounds) {
+  'worklet';
+  return {
+    centerX: Math.min(bounds.right, Math.max(bounds.left, centerX)),
+    centerY: Math.min(bounds.bottom, Math.max(bounds.top, centerY)),
+    scale: Math.min(MAX_TEXT_SCALE, Math.max(MIN_TEXT_SCALE, scale)),
+  };
+}
+
 /** Fits the rotated visual rectangle into the canvas, preserving a usable minimum size. */
 export function fitStoryOverlay(
   centerX: number,

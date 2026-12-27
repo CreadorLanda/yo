@@ -1,0 +1,19 @@
+{
+  "name": "{{id}}",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "zwo dev",
+    "check": "zwo check",
+    "test": "zwo test",
+    "types": "tsc"
+  },
+  "dependencies": {
+    "@zwosocial/mod": "^1.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.0",
+    "typescript": "~5.9.2",
+    "zwo": "^1.0.0"
+  }
+}

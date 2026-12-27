@@ -76,6 +76,10 @@ function musicPostCopy(draft: StoryDraft): File {
   return new File(tmpDir(), `${draft.id}.music.post${draft.musicExt ?? ''}`);
 }
 
+function overlayPostCopy(draft: StoryDraft): File {
+  return new File(tmpDir(), `${draft.id}.overlay.post.png`);
+}
+
 function partPostCopy(draft: StoryDraft, i: number): File {
   return new File(tmpDir(), `${draft.id}.part${i}.post${draft.partExts?.[i] ?? ''}`);
 }
@@ -230,6 +234,7 @@ export async function saveStoryDraft(input: StoryPublishInput): Promise<StoryDra
   let sealed: File | null = null;
   let sealedMusic: File | null = null;
   const sealedParts: File[] = [];
+  let sealedOverlay: File | null = null;
   try {
     ensure(dir());
     const key = await getDraftKey();
@@ -274,13 +279,21 @@ export async function saveStoryDraft(input: StoryPublishInput): Promise<StoryDra
       }
       render = { ...render, sources };
     }
+    // Its words and stickers as a picture, for the other apps it goes to.
+    let shareOut = input.shareOut;
+    if (shareOut?.overlayUri) {
+      sealedOverlay = new File(dir(), `${id}.overlay.sealed`);
+      const target = sealedOverlay;
+      await withSource(new File(shareOut.overlayUri), (src) => withSink(target, (sink) => sealStream(src, sink, key)));
+      shareOut = { ...shareOut, overlayUri: sealedOverlay.uri };
+    }
     const draft: StoryDraft = {
       id,
       savedAt: Date.now(),
       mediaExt,
       musicExt,
       partExts,
-      input: { ...input, localMediaUri, music, render },
+      input: { ...input, localMediaUri, music, render, shareOut },
     };
     drafts = addDraft(drafts, draft);
     await persist(acc);
@@ -294,6 +307,7 @@ export async function saveStoryDraft(input: StoryPublishInput): Promise<StoryDra
     if (sealed) remove(sealed.uri);
     if (sealedMusic) remove(sealedMusic.uri);
     sealedParts.forEach((f) => remove(f.uri));
+    if (sealedOverlay) remove(sealedOverlay.uri);
     return null;
   }
 }
@@ -385,6 +399,14 @@ export async function postStoryDraft(id: string): Promise<PostDraftResult> {
       }
       input = { ...input, music: { ...draft.input.music, uri } };
     }
+    if (draft.input.shareOut?.overlayUri) {
+      const uri = await materialize(draft, overlayPostCopy(draft), draft.input.shareOut.overlayUri);
+      if (!uri) {
+        finish();
+        return 'unreadable';
+      }
+      input = { ...input, shareOut: { ...draft.input.shareOut, overlayUri: uri } };
+    }
     const { render } = draft.input;
     if (render) {
       const sources: typeof render.sources = [];
@@ -399,20 +421,24 @@ export async function postStoryDraft(id: string): Promise<PostDraftResult> {
       input = { ...input, render: { ...render, sources } };
     }
     queueStoryPublish(input, {
-      onPublished: () => {
+      onPublished: (shared) => {
         finish();
+        // Still on its way to the other apps.
+        void shared.finally(() => remove(overlayPostCopy(draft).uri));
         void discardStoryDraft(id);
       },
       onFailed: (localId) => {
         // The draft stays saved and can be posted again, so the failed card
         // (whose retry would need the copy just deleted) goes.
         finish();
+        remove(overlayPostCopy(draft).uri);
         removeStoryLocal(localId);
       },
     });
     return 'started';
   } catch {
     finish();
+    remove(overlayPostCopy(draft).uri);
     return 'unreadable';
   }
 }

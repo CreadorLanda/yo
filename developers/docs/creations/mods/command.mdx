@@ -1,0 +1,117 @@
+---
+description: 'The ways in: a command, a button in the "+", an action on a message, a word that sets off an effect, and the words before they are sent.'
+title: A command, a button, an action
+---
+
+# The ways in
+
+A mod does nothing until somebody touches something of it. These are the things that they can touch:
+
+| Somebody | You write | Permission |
+|---|---|---|
+| writes `/draw` | `chat.commands.register` | none |
+| opens the "+" and touches your tile | `chat.composer.addButton` | none |
+| holds a message and picks yours in the menu | `chat.actions.add` | `message.selected` |
+| writes a word of yours, or reads one | `chat.words.on` | `chat.effects` |
+| sends anything at all | `chat.composer.transform` | `message.compose` |
+
+Each one gets the chat that it happened in. Use that one, and not the `chat` that you import: by the time you answer, another may be open.
+
+## A command
+
+```tsx title="src/main.tsx" project="draw" called="Draw"
+import { chat, type Chat, type Person } from '@zwosocial/mod/chat';
+import { t, toast } from '@zwosocial/mod/ui';
+
+/** Somebody of the chat, by chance, and never whoever was left out. */
+async function draw(here: Chat, what: string, out?: Person) {
+  const may = here.members.filter((m) => m.id !== out?.id);
+  if (here.members.length < 2 || !may.length) return toast(t({ pt: 'Não há mais ninguém para escolher', en: 'There is nobody else to pick' }), 'error');
+  const who = may[Math.floor(Math.random() * may.length)];
+  await here.send(`${what || t({ pt: 'Calhou a', en: 'It is' })}: ${who.name}`);
+}
+
+// /draw who does the dishes
+chat.commands.register(
+  'draw',
+  {
+    about: { pt: 'Escolhe alguém da conversa', en: 'Picks somebody of the chat' },
+    options: [{ name: 'but', type: 'person', about: { pt: 'Quem fica de fora', en: 'Who is left out' } }],
+  },
+  ({ chat: here, text, options }) => draw(here, text, options.but as Person | undefined),
+);
+
+// The same thing for whoever does not know the command.
+chat.composer.addButton({
+  icon: 'shuffle',
+  label: { pt: 'Sortear', en: 'Draw' },
+  onPress: ({ chat: here }) => draw(here, ''),
+});
+```
+
+```json title="public/zwo-mod.json" project="draw"
+"permissions": ["chat.context", "message.send"]
+```
+
+`text` is what was written after the name. A command with `options` opens a small form with the right thing to pick for each one: `text`, `number`, `person` (somebody of this chat) or `choice` (one of a list of yours). What was filled in is in `options`, by name.
+
+Nobody sees the command itself. The chat only gets what you send.
+
+`members` has everybody once the person says yes to `chat.context`, and only that person until then. So a mod looks at who is there before it counts on them.
+
+<Phone name="draw" alt="Writing “/dr” in the chat opens a list over the keyboard with “/draw” and what it does.">Yours are in the same list as the ones of the bots</Phone>
+
+## A button in the "+"
+
+It is the one that people find, so give one to everything that has a command. Up to 3 for each mod. Without an `icon`, the tile has the icon of the mod.
+
+## An action on a message
+
+```tsx
+import { chat } from '@zwosocial/mod/chat';
+import { openSheet, Text } from '@zwosocial/mod/ui';
+
+chat.actions.add({
+  icon: 'language',
+  label: { pt: 'Contar palavras', en: 'Count words' },
+  onPress: ({ message }) => {
+    const words = message.text.split(/\s+/).filter(Boolean).length;
+    openSheet(() => <Text kind="title" align="center">{words}</Text>);
+  },
+});
+```
+
+A mod cannot read a chat. This is the way to work with one message: the person holds it, picks your action, and you get that one and nothing else. Up to 3 for each mod.
+
+Without the permission in `zwo-mod.json`, the action is not in the menu, and the console says so. The same goes for the two below.
+
+## A word that sets something off
+
+```ts
+import { chat } from '@zwosocial/mod/chat';
+
+chat.words.on(['parabéns', 'happy birthday'], 'confetti');
+chat.words.on(['chuva', 'rain'], { rain: '🌧️' });
+```
+
+The app looks for the words, with or without accents, and does the effect on the phones that have the mod. **You are not told**, and there is nothing for you to run: that is how it can be there without reading anybody's messages. Up to 10 lists, of 10 words each.
+
+## The words before they are sent
+
+```ts
+import { chat } from '@zwosocial/mod/chat';
+
+chat.composer.transform((text) => text.replace(/\bbjs\b/g, 'beijinhos'));
+```
+
+It runs each time that this person sends something, in any chat, so it takes `message.compose`, which is off until they turn it on by themselves. You have half a second to answer, or their own words go. If all you want is to put words where they write, `chat.composer.insert('…')` takes no permission, and they are the ones who send them.
+
+## Numbers
+
+| | |
+|---|---|
+| Commands | 20 for each mod, up to 32 letters: `a-z`, `0-9`, `-` and `_` |
+| Options of a command | 5, and 25 things to choose from |
+| When a bot has the same command | the bot gets it. Your button still works |
+
+**Next:** [a page](page.mdx), for what does not fit in a message.

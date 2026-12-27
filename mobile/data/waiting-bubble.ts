@@ -4,6 +4,7 @@ import { gifMedia } from '@/data/gif/link';
 import { decodeTextBody } from '@/data/link-preview';
 import type { Message } from '@/data/mock';
 import type { MediaJob } from '@/data/outbox-media';
+import { replyOfQuoted } from '@/data/quoted-reply';
 
 /** The bubble fields a queued media send shows while it waits. */
 export function jobBubble(job: MediaJob): Partial<Message> {
@@ -32,15 +33,19 @@ export function jobBubble(job: MediaJob): Partial<Message> {
 }
 
 /** What a queued send says, when its chat is opened again before it went. */
-export function waitingBubble(p: Pick<PendingSend, 'text' | 'job'>): Partial<Message> & { text: string } {
+export function waitingBubble(p: Pick<PendingSend, 'text' | 'job'> & { senderId?: string | null }): Partial<Message> & { text: string } {
   const body = decodeTextBody(p.text);
+  const quoted = p.job?.quoted ?? body.quoted;
   return {
     text: body.text,
     ...(body.gif ? { media: gifMedia(body.gif) } : {}),
     ...(body.preview ? { linkPreview: body.preview } : {}),
+    ...(body.waits ? { linkWait: true } : {}),
     ...(body.story ? { storyReply: body.story } : {}),
     ...(body.replies ? { moreReplyIds: body.replies } : {}),
+    ...(body.mod ? { mod: body.mod } : {}),
     ...(p.job ? jobBubble(p.job) : {}),
+    ...(quoted ? { quoted, replyTo: replyOfQuoted(quoted, true, p.senderId) } : {}),
   };
 }
 
@@ -56,12 +61,20 @@ export function landed(
   uploaded?: Pick<NonNullable<MediaJob['uploaded']>, 'url' | 'key' | 'sizeBytes'>,
 ): Message {
   if (!waiting) return mapped;
-  const { replyTo, moreReplies, moreReplyIds, attachment, media } = waiting;
+  const { replyTo, moreReplies, moreReplyIds, attachment, media, linkPreview, linkWait, storyReply, mentions, mod, quoted } = waiting;
   return {
     ...mapped,
     text: waiting.text,
     ...(replyTo ? { replyTo } : {}),
     ...(moreReplies ? { moreReplies, moreReplyIds } : {}),
+    ...(mod ? { mod } : {}),
+    ...(quoted ? { quoted } : {}),
+    // The card, too: it was left out here, and went from the screen as the
+    // message arrived.
+    ...(linkPreview ? { linkPreview } : {}),
+    ...(linkWait ? { linkWait } : {}),
+    ...(storyReply ? { storyReply } : {}),
+    ...(mentions?.length ? { mentions } : {}),
     // Same for a photo, voice note or document: what the bubble shows is
     // already on it, and the file now lives on the server.
     ...(attachment ? { attachment } : {}),

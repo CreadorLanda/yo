@@ -1,0 +1,7 @@
+{
+  "kind": "game",
+  "engine": "phaser",
+  "title": { "pt": "Phaser", "en": "Phaser" },
+  "about": { "pt": "Corta os fios e deixa cair as missangas. Com o Phaser 4 e a física dele.", "en": "Cut the strings and let the beads fall. With Phaser 4 and its physics." },
+  "order": 2
+}

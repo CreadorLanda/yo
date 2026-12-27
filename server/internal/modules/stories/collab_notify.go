@@ -203,12 +203,12 @@ func collabReminderText(name, locale string) (string, string) {
 		}
 	}
 	if pt {
-		return name, "Termina em breve e ainda não acrescentaste a tua parte"
+		return name, "Termina em breve e ainda não acrescentou a sua parte"
 	}
 	return name, "Ends soon and you have not added yours yet"
 }
 
-// CollabReminders runs RemindEndingCollabs on a timer.
+// CollabReminders runs RemindEndingCollabs and SummariseEnded on a timer.
 type CollabReminders struct {
 	svc   *Service
 	every time.Duration
@@ -237,6 +237,11 @@ func (c *CollabReminders) Start() {
 					log.Warn().Err(err).Msg("collab reminders failed")
 				} else if n > 0 {
 					log.Info().Int("reminded", n).Msg("collab reminders")
+				}
+				if n, err := c.svc.SummariseEnded(ctx); err != nil {
+					log.Warn().Err(err).Msg("story recaps failed")
+				} else if n > 0 {
+					log.Info().Int("recaps", n).Msg("story recaps")
 				}
 				cancel()
 			}

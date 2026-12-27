@@ -1,0 +1,16 @@
+<!-- The C# side, running. There is no Unity here: Fake.cs plays its part, as little of it as the package and the game touch. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <AssemblyName>Zwo.Games.Tests</AssemblyName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <NoWarn>CS0649;CS0067;CS0414;CS1998</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs;../../Runtime/**/*.cs;../../Samples~/**/*.cs;../../../cli/templates/unity/Assets/**/*.cs" />
+  </ItemGroup>
+</Project>

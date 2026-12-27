@@ -10,7 +10,8 @@ export type MediaKind = 'image' | 'video' | 'audio' | 'document' | 'other';
 
 export interface MediaObject {
   id: string;
-  owner_id: string;
+  /** Only its owner is told whose it is. */
+  owner_id?: string;
   kind: MediaKind;
   mime_type: string;
   size_bytes: number;
@@ -121,11 +122,12 @@ export async function uploadMedia(opts: UploadOpts): Promise<MediaObject> {
   }
 
   const form = new FormData();
-  form.append('file', {
-    uri: opts.uri,
-    name,
-    type,
-  } as unknown as Blob);
+  if (/^(blob|data):/.test(opts.uri)) {
+    // A browser holds the bytes themselves, and only a phone can send a file by its address.
+    form.append('file', new Blob([await (await fetch(opts.uri)).arrayBuffer()], { type }), name.includes('.') ? name : `${name}.${type.split('/')[1]}`);
+  } else {
+    form.append('file', { uri: opts.uri, name, type } as unknown as Blob);
+  }
   if (opts.width != null) form.append('width', String(opts.width));
   if (opts.height != null) form.append('height', String(opts.height));
   if (opts.durationMs != null) form.append('duration_ms', String(opts.durationMs));

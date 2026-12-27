@@ -3,6 +3,7 @@ package middleware
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -49,6 +50,24 @@ func TestCORSPreflight(t *testing.T) {
 	}
 	if w.Header().Get("Access-Control-Allow-Headers") == "" {
 		t.Fatal("preflight missing allow-headers")
+	}
+}
+
+func TestCORSPreflightAllowsAccountPin(t *testing.T) {
+	r := corsRouter([]string{"http://localhost:8082"})
+	req := httptest.NewRequest(http.MethodOptions, "/ping", nil)
+	req.Header.Set("Origin", "http://localhost:8082")
+	req.Header.Set("Access-Control-Request-Headers", "X-Account-Pin")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("preflight status = %d", w.Code)
+	}
+	got := w.Header().Get("Access-Control-Allow-Headers")
+	for _, want := range []string{"Authorization", "Content-Type", "X-Request-Id", "X-Account-Pin"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("Allow-Headers = %q, missing %s", got, want)
+		}
 	}
 }
 

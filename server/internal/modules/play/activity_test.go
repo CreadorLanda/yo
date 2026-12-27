@@ -42,8 +42,8 @@ func TestNoticesAreEntries(t *testing.T) {
 		}
 	}
 
-	svc.notify(ctx, me, pushInvite, &bia, "Bia", engine.GameChess, table)
-	svc.notify(ctx, me, pushWantedAnyone, nil, "", engine.GameMaka, uuid.Nil)
+	svc.notify(ctx, me, pushInvite, &bia, "Bia", Table{ID: table, Game: engine.GameChess})
+	svc.notify(ctx, me, pushWantedAnyone, nil, "", Table{Game: engine.GameMaka})
 	if len(f.items) != 2 {
 		t.Fatalf("entries = %+v", f.items)
 	}

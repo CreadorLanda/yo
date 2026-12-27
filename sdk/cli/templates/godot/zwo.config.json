@@ -1,0 +1,5 @@
+{
+  "run": "godot --headless --export-release Zwo build/index.html",
+  "out": "build",
+  "public": "zwo"
+}

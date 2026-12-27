@@ -16,8 +16,8 @@ function filesWith(pattern: RegExp): string[] {
 
 const PLACES = ['app/call/[id].tsx', 'app/call/[id].web.tsx', 'components/live/live-stage.tsx', 'app/live/[id].web.tsx'];
 
-test('only a story keeps a table dark whatever the theme is', () => {
-  expect(filesWith(/<DarkTable\b|useTable\(true\)|<ScreenBackdrop dark \/>/)).toEqual(['components/story/play-card.tsx']);
+test('only a story, and the camera that reads a code, keep dark whatever the theme is', () => {
+  expect(filesWith(/<DarkTable\b|useTable\(true\)|<ScreenBackdrop dark \/>/)).toEqual(['components/developer/scanner.tsx', 'components/story/play-card.tsx']);
 });
 
 test('a call or a live with a game in it is not a picture: its bars take the theme too', () => {

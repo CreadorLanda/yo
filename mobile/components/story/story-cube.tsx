@@ -13,19 +13,22 @@ import Animated, {
 
 import { cubeFace, EYE, pulled, turnOf } from '@/components/motion/zoom';
 import { Springs } from '@/constants/motion';
-import { placesFor, type StoryRun } from '@/data/story-pages';
+import { placesFor } from '@/data/story-pages';
 
 /** How long a turn to the next person takes when it is not the finger that turns it. */
 export const STORY_TURN_MS = 340;
 
-export type Cube = {
+/** What has a face on the cube: the stories of one person, or a creation of the gallery. */
+export type Faced = { key: string };
+
+export type Cube<T extends Faced> = {
   /** Which place is square on. Between two whole numbers, it is turning. */
   pos: SharedValue<number>;
   /** The place of the person on screen. */
   place: number;
   /** Whether it is on its way from one to another, by the finger or on its own. */
   turning: SharedValue<boolean>;
-  faces: { run: StoryRun; place: number }[];
+  faces: { run: T; place: number }[];
   /** Puts the faces on each side in place, before they are needed. */
   ready: () => void;
   /** Starts the turn to the next (1) or the one before (-1), ahead of the screen. */
@@ -47,20 +50,20 @@ export type Cube = {
  * are put there once it is still, so that opening a story costs one picture and
  * turning to the next costs none.
  */
-export function useStoryCube({
+export function useStoryCube<T extends Faced>({
   runs,
   on,
   cut,
   onTurn,
 }: {
-  runs: StoryRun[];
+  runs: readonly T[];
   /** The run on screen. */
   on: string;
   /** Only the finger turns it: the moments of one person follow each other at once. */
   cut: boolean;
   /** The finger asked for the next person (1) or the one before (-1). */
   onTurn: (way: 1 | -1) => void;
-}): Cube {
+}): Cube<T> {
   const { width: W } = useWindowDimensions();
   const [at, setAt] = useState({ key: on, place: 0 });
   const [ready, setReady] = useState<string[]>([]);
@@ -147,11 +150,15 @@ export function useStoryCube({
   };
 }
 
-export function StoryCube({ cube, face }: { cube: Cube; face: (run: StoryRun, on: boolean) => ReactNode }) {
+export function StoryCube<T extends Faced>({ cube, face, touched = false }: { cube: Cube<T>; face: (run: T, on: boolean) => ReactNode; /** What is on the face itself takes the finger, and not only what lies over the cube. */ touched?: boolean }) {
+  const { turning } = cube;
+  // A page that takes the finger lies over the list it came out of, and that is what is behind it until it turns.
+  const against = useAnimatedStyle(() => ({ opacity: turning.value ? 1 : 0 }));
   return (
-    <View style={styles.cube}>
+    <View style={[styles.cube, touched && styles.clear]}>
+      {touched ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.dark, against]} /> : null}
       {cube.faces.map(({ run, place }) => (
-        <Face key={run.key} pos={cube.pos} place={place}>
+        <Face key={run.key} pos={cube.pos} place={place} touched={touched && place === cube.place}>
           {face(run, place === cube.place)}
         </Face>
       ))}
@@ -159,7 +166,7 @@ export function StoryCube({ cube, face }: { cube: Cube; face: (run: StoryRun, on
   );
 }
 
-function Face({ pos, place, children }: { pos: SharedValue<number>; place: number; children: ReactNode }) {
+function Face({ pos, place, touched, children }: { pos: SharedValue<number>; place: number; touched: boolean; children: ReactNode }) {
   const { width: W } = useWindowDimensions();
   const turn = useAnimatedStyle(() => {
     const f = cubeFace(place - pos.value, W);
@@ -172,9 +179,9 @@ function Face({ pos, place, children }: { pos: SharedValue<number>; place: numbe
   // black behind through it, which is not the same as turning from the light.
   const dark = useAnimatedStyle(() => ({ opacity: cubeFace(place - pos.value, W).shade }));
   return (
-    <Animated.View style={[StyleSheet.absoluteFill, turn]} pointerEvents="none">
+    <Animated.View style={[StyleSheet.absoluteFill, turn]} pointerEvents={touched ? 'box-none' : 'none'}>
       {children}
-      <Animated.View style={[StyleSheet.absoluteFill, styles.dark, dark]} />
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.dark, dark]} />
     </Animated.View>
   );
 }
@@ -183,4 +190,5 @@ const styles = StyleSheet.create({
   // The faces turn out of the plane: this is the ground they turn against.
   cube: { ...StyleSheet.absoluteFillObject, overflow: 'hidden', backgroundColor: '#000' },
   dark: { backgroundColor: '#000' },
+  clear: { backgroundColor: 'transparent' },
 });

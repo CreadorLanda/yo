@@ -1,0 +1,29 @@
+{
+  "name": "zwo-games",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "node build.mjs --check",
+    "covers": "node covers.mjs",
+    "closed": "node tests/closed.mjs && node tests/closed.mjs --open",
+    "line": "node tests/line.mjs",
+    "mirror": "node tests/mirror.mjs",
+    "old": "node tests/old.mjs",
+    "probe": "node tests/probe.mjs",
+    "phone": "node tests/phone.mjs",
+    "dev": "node dev.mjs",
+    "types": "tsc -p . && tsc -p tsconfig.tests.json && tsc -p kalandula",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.0",
+    "@types/three": "0.188.0",
+    "esbuild": "0.28.2",
+    "typescript": "~5.9.2"
+  }
+}

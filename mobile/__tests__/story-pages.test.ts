@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { landing, placesFor, runsOf } from '../data/story-pages';
+import { byAuthor, inRows, landing, placesFor, runsOf } from '../data/story-pages';
 
 const s = (id: string, authorId: string, isViewed = false) => ({ id, authorId, user: authorId, isViewed });
 const feed = [s('a1', 'ana', true), s('a2', 'ana'), s('a3', 'ana'), s('b1', 'bia', true), s('b2', 'bia', true), s('c1', 'caio')];
@@ -44,4 +44,21 @@ test('the pages stay where they are on the cube when the list moves under them',
   const more = runsOf([s('z1', 'zito'), ...feed]);
   expect(placesFor(more, at)[2]).toBe(7);
   expect(placesFor(more, { key: 'gone', place: 7 })).toBeNull();
+});
+
+test('each person has one face, those with something new first, and it opens on the first not seen', () => {
+  const faces = byAuthor([s('1', 'ana', true), s('2', 'rui', true), s('3', 'ana', false), s('4', 'ana', false), s('5', 'eva', false)]);
+  expect(faces.map((f) => [f.key, f.next.id, f.seen])).toEqual([['ana', '3', false], ['eva', '5', false], ['rui', '2', true]]);
+});
+
+test('no row of stories ends in a hole', () => {
+  expect(inRows([])).toEqual([]);
+  expect(inRows([1])).toEqual([[1]]);
+  expect(inRows([1, 2])).toEqual([[1, 2]]);
+  expect(inRows([1, 2, 3, 4, 5])).toEqual([[1], [2, 3], [4, 5]]);
+});
+
+test('a list that grows at its end keeps its rows where they are', () => {
+  expect(inRows([1, 2, 3], 'last')).toEqual([[1, 2], [3]]);
+  expect(inRows([1, 2, 3, 4, 5], 'last').slice(0, 1)).toEqual(inRows([1, 2, 3], 'last').slice(0, 1));
 });

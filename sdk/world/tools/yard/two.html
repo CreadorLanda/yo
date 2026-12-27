@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Dois telemóveis</title>
+<style>body{margin:0;display:flex;gap:4px;background:#fff}iframe{border:0;flex:1;height:100vh}</style>
+<script>
+  // Two phones of the same room, side by side.
+  const q = new URLSearchParams(location.search);
+  const more = q.get('q') ?? '';
+  for (const who of (q.get('who') ?? 'name=Yara&theme=light,name=Kiala&theme=dark&color=FF7A59').split(',')) {
+    const it = document.createElement('iframe');
+    it.src = `index.html?room=1&lang=pt&${who}${more && `&${more}`}`;
+    document.body?.append(it) ?? addEventListener('DOMContentLoaded', () => document.body.append(it));
+  }
+</script>

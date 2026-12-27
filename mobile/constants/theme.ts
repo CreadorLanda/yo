@@ -168,6 +168,8 @@ export const PlayColors = {
   goldInk: '#1B1026',
   /** The shadow a pulled cloth throws on what it covers. */
   clothShade: '#0E0A18',
+  /** Of each seat, the same that a game gets for it (sdk/games/src/colors.ts): the face on the strip and the piece in the game are of one person. */
+  seats: ['#7856E5', '#FE9E0E', '#599EFE', '#F85102', '#139987', '#E864C5', '#41CE84', '#A3503A'],
   /** What cards are printed on, and pale letters on cloth. */
   cardPaper: '#FFFCF6',
   /** The dark that Maka's knot, the black pieces and the outlines share. */
@@ -180,6 +182,8 @@ export const PlayColors = {
     g: { face: '#0FAE62', shape: '#089653', ink: '#FFFCF6' },
     b: { face: '#5B3DF5', shape: '#4A2FD1', ink: '#FFFCF6' },
   },
+  /** Hélio, the founder who plays chess, and the flag he plays for. */
+  helio: { light: '#F1EDFF', dark: '#5B3DF5', shade: '#150B3D', sun: '#FFBE1A' },
   // The chess pieces, by side: body, its shaded half, outline, trim, thread,
   // eye, the notch of a bishop, and the skin of the king and the queen.
   chessmen: {
@@ -212,13 +216,26 @@ export const PlayColors = {
   // The donkey of Burro.
   donkey: { coat: '#8E8798', shade: '#6F687B', muzzle: '#F1E9E4', inner: '#E9B7B9', line: '#1B1026' },
   /** A pin and a ball, where they are drawn flat. */
+  /** The board of Ludo: the frame, the line between squares, and one where nobody is sent home. */
+  ludo: { frame: '#8A4F2B', rim: '#5E3218', line: '#2B2140', safe: '#D9D2E3' },
+  /** The side of the die that the light does not reach. */
+  dieShade: '#BBAEC9',
   pin: { body: '#FFFCF6', shade: '#DED3E4', band: '#FF3D73', line: '#1B1026' },
   ball: { body: '#FFB90F', shade: '#DB8E00', band: '#FFFCF6', mark: '#1B1026', line: '#1B1026' },
+  // Kota's cars, the blue and white vans that carry people in Luanda: one blue
+  // as they are, five in other colours, each with a mark of its own on the door.
+  van: {
+    roof: '#FFFCF6', glass: '#2B2340', lamp: '#FFB90F', tyre: '#1B1026', hub: '#A9ACBC', line: '#1B1026', mark: '#FFFCF6',
+    sides: ['#1677D2', '#FF3D73', '#089653', '#5B3DF5', '#B4530A', '#4A4458'],
+    people: '#94562F',
+  },
+  /** A zimbo, the shell that was money. */
+  shell: { body: '#FFF3DC', shade: '#E9CFA3', slit: '#7A4A1E', line: '#1B1026' },
   /** A sheet at a table under Liquid, where the theme's own is glass. */
   sheet: { light: '#FFFFFF', dark: '#1E1A2C' },
   // A game's one flat colour, under white letters. Only for a message that an
   // app without these games shows: here a game takes the theme's colours.
-  flat: { maka: '#8A5A00', burro: '#7A2E4D', sueca: '#31506E', ludo: '#4F6112', chess: '#A93F22', checkers: '#0B4F5C', connect4: '#1B3FA8', bowling: '#5A2A8C', truths: '#067A44' },
+  flat: { maka: '#8A5A00', burro: '#7A2E4D', sueca: '#31506E', ludo: '#4F6112', life: '#7B2D4F', chess: '#A93F22', checkers: '#0B4F5C', connect4: '#1B3FA8', bowling: '#5A2A8C', truths: '#067A44' },
 } as const;
 
 /**
@@ -252,6 +269,31 @@ export const CameraColors = {
 } as const;
 
 /**
+ * What an effect of the camera draws over a video (data/effect-sheets). One
+ * look in every theme: it is part of the video, and whoever watches may have
+ * another. The words are on grounds of their own, since what is behind them
+ * can be anything.
+ */
+export const EffectColors = {
+  line: Palette.neutral[0],
+  /** A stop still to come, and the ground of its label. */
+  ground: 'rgba(11,11,16,0.72)',
+  onGround: Palette.neutral[0],
+  /** A stop that was answered, and the ring it stops in. */
+  lit: Palette.brand[600],
+  onLit: Palette.neutral[0],
+  ring: Palette.brand[400],
+  answer: Palette.neutral[0],
+  onAnswer: Palette.neutral[900],
+  card: 'rgba(11,11,16,0.82)',
+  cardTitle: Palette.brand[300],
+  cardLabel: Palette.neutral[300],
+  shadow: 'rgba(0,0,0,0.45)',
+  /** Over the video while an answer comes out. The server darkens to the same. */
+  shade: '#000000',
+} as const;
+
+/**
  * Verification badges. Each kind keeps one look in every theme — a badge
  * that changed colour with the theme would stop being recognisable, which is
  * the whole job of a badge. Same hues as the admin panel.
@@ -263,6 +305,30 @@ export const BadgeHues = {
   brand: { from: '#F59E0B', to: '#FCD34D', rim: '#FFF1B8', ink: '#2A1D00' },
   institution: { from: '#0FA37F', to: '#2DD4BF', rim: '#B5F5E3', ink: '#04302A' },
   official: { from: '#7C5CFF', to: '#A391FF', rim: '#38BDF8', ink: '#FFFFFF' },
+} as const;
+
+/**
+ * The cards that introduce the app and what is new in it (components/intro).
+ * Each card has a colour of its own, the same in every theme, like a badge:
+ * `from` is also the ground of its button, with `ink` on it at 4.5:1 or more.
+ */
+export const IntroHues = {
+  hello: { from: Palette.brand[600], to: Palette.brand[400], ink: Palette.neutral[0] },
+  private: { from: '#0A7C60', to: '#2DD4BF', ink: Palette.neutral[0] },
+  stories: { from: '#CF2068', to: '#FF9A62', ink: Palette.neutral[0] },
+  play: { from: '#FFB90F', to: '#FFE08A', ink: '#1B1026' },
+  safe: { from: '#1D5FE0', to: '#38BDF8', ink: Palette.neutral[0] },
+  layout: { from: '#8B35D6', to: '#FF7AC6', ink: Palette.neutral[0] },
+  gif: { from: '#BF3F0B', to: '#FFB26B', ink: Palette.neutral[0] },
+  seals: { from: '#1F6BEB', to: BadgeHues.verified.to, ink: Palette.neutral[0] },
+} as const;
+
+/** The little pictures drawn on those cards: a sky and its light, two hills, a figure. */
+export const IntroPictures = {
+  dusk: { sky: '#5B3DF5', glow: '#FF8F6B', sun: '#FFE1A8', far: '#7A2F8F', near: '#3A1D5C' },
+  sea: { sky: '#0EA5E9', glow: '#BDF0FF', sun: '#FFFFFF', far: '#1287B8', near: '#0B4F78' },
+  field: { sky: '#FFC94D', glow: '#FFF0C2', sun: '#FF7A45', far: '#3FA66B', near: '#1F6B4A' },
+  person: { sky: '#FF6FA5', glow: '#FFD0E2', skin: '#6E3A20', hair: '#1B1026', cloth: '#FFB90F' },
 } as const;
 
 /**
@@ -311,11 +377,15 @@ export const Radii = {
  * negative, which system faces need at display sizes to stop looking loose.
  */
 export const Typography = {
+  /** The name of a tab, at the top of it: the first thing that is seen. */
+  title: { fontSize: 34, lineHeight: 41, fontWeight: '800' as const, letterSpacing: -0.9 },
   display: { fontSize: 30, lineHeight: 36, fontWeight: '700' as const, letterSpacing: -0.6 },
   h1: { fontSize: 26, lineHeight: 32, fontWeight: '700' as const, letterSpacing: -0.5 },
   h2: { fontSize: 21, lineHeight: 26, fontWeight: '700' as const, letterSpacing: -0.3 },
   h3: { fontSize: 17, lineHeight: 22, fontWeight: '600' as const, letterSpacing: -0.2 },
   body: { fontSize: 16, lineHeight: 22, fontWeight: '400' as const },
+  /** Who a row is about. */
+  name: { fontSize: 17, lineHeight: 22, fontWeight: '700' as const, letterSpacing: -0.2 },
   bodyStrong: { fontSize: 16, lineHeight: 22, fontWeight: '600' as const },
   /** Secondary lines in rows: message previews, settings values. */
   callout: { fontSize: 15, lineHeight: 20, fontWeight: '400' as const },
@@ -334,15 +404,19 @@ export const Sizes = {
   /** Primary buttons and single-line text fields. */
   control: 52,
   /** Avatar in a conversation or contact list row. */
-  listAvatar: 52,
+  listAvatar: 56,
+  /** A face in the row of stories, inside its ring. */
+  storyFace: 80,
   /** Avatar in a screen header. */
-  headerAvatar: 36,
+  headerAvatar: 44,
   /** Bottom navigation bar, excluding the home-indicator inset. */
   tabBar: 64,
 } as const;
 
 /** Elevation, kept soft: product UI should separate layers, not float them. */
 export const Shadows = {
+  /** What floats over a list: wide and soft, so that it stands off the page and draws no edge. */
+  float: { boxShadow: '0px 6px 24px rgba(16, 18, 32, 0.14), 0px 1px 3px rgba(16, 18, 32, 0.08)' },
   sm: {
     shadowColor: '#000',
     shadowOpacity: 0.06,

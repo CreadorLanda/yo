@@ -15,7 +15,10 @@ import type {
   ManagedChannel,
   PostPermission,
 } from '@/data/channel-store';
+import { postCard, type PostCardDTO } from '@/data/channel-card';
 import type { GameMessagePayload } from '@/data/game';
+import { firstLink } from '@/data/link-preview';
+import { t } from '@/i18n';
 
 export interface ChannelDTO {
   id: string;
@@ -51,6 +54,9 @@ export interface ChannelPostDTO {
   text: string;
   post_type: string;
   media_url?: string;
+  media_width?: number;
+  media_height?: number;
+  media_duration_ms?: number;
   views: number;
   /** Comments plus replies (#553). */
   comment_count?: number;
@@ -59,6 +65,10 @@ export interface ChannelPostDTO {
   my_emojis?: string[];
   reactions?: { emoji: string; count: number }[];
   game_payload?: GameMessagePayload;
+  /** The card of its link, once the author's phone made it. */
+  link_preview?: PostCardDTO;
+  /** Only in the news of a new post: its card is on the way (`channel.post.card`). */
+  card_pending?: boolean;
 }
 
 export interface ChannelCommentDTO {
@@ -132,8 +142,18 @@ export function createChannelPost(
   channelId: string,
   body: { text?: string; post_type?: string; media_url?: string; game_payload?: GameMessagePayload },
 ) {
-  return api.post<ChannelPostDTO>(`/api/channels/${channelId}/posts`, body);
+  // Followers keep the card's place: it comes after the post (data/channel-card-send.ts).
+  const card_pending = (body.post_type !== 'game' && !!firstLink(body.text ?? '')) || undefined;
+  return api.post<ChannelPostDTO>(`/api/channels/${channelId}/posts`, { ...body, card_pending });
 }
+
+/** An empty card says that the page has none. */
+export function setPostCard(postId: string, card: PostCardDTO | Record<string, never>) {
+  return api.put<void>(`/api/channel-posts/${postId}/link-preview`, card);
+}
+
+/** Realtime `channel.post.card`. */
+export type PostCardEventDTO = { post_id: string; link_preview: PostCardDTO | null };
 
 export function reactToPost(postId: string, emoji: string) {
   return api.post<void>(`/api/channel-posts/${postId}/react`, { emoji });
@@ -201,6 +221,15 @@ export function mapPostDTO(p: ChannelPostDTO): ChannelPost {
     id: p.id,
     text: p.text,
     mediaUri: p.media_url ? mediaFileURL(p.media_url) : undefined,
+    ...(p.media_width && p.media_height
+      ? {
+          media: {
+            width: p.media_width,
+            height: p.media_height,
+            ...(p.media_duration_ms ? { durationSec: Math.round(p.media_duration_ms / 1000) } : {}),
+          },
+        }
+      : {}),
     timestamp: relative(p.created_at),
     createdAt: p.created_at,
     views: p.views,
@@ -213,6 +242,8 @@ export function mapPostDTO(p: ChannelPostDTO): ChannelPost {
     // screen had no way to tell your own post from anyone else's.
     authorId: p.author_id,
     gamePayload: p.game_payload,
+    ...(p.link_preview ? { linkPreview: postCard(p.link_preview) } : {}),
+    ...(p.card_pending ? { linkWait: true } : {}),
     comments: [],
   };
 }
@@ -253,7 +284,7 @@ export function mapChannelDTO(c: ChannelDTO): ManagedChannel {
 
 function relative(iso: string): string {
   const m = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
-  if (m < 1) return 'now';
+  if (m < 1) return t('channel.just_now');
   if (m < 60) return `${m}m`;
   const h = Math.floor(m / 60);
   if (h < 24) return `${h}h`;

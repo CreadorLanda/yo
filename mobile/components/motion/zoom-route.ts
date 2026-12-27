@@ -12,7 +12,7 @@ const DARK = '#050609';
  */
 export function storyRoute(os: string, zoom: string | undefined) {
   const base = { headerShown: false, gestureEnabled: false } as const;
-  if (os === 'android') {
+  if (os === 'android' || (os === 'web' && zoom)) {
     return {
       ...base,
       presentation: 'transparentModal' as const,
@@ -25,4 +25,14 @@ export function storyRoute(os: string, zoom: string | undefined) {
     animation: zoom && os === 'ios' ? ('none' as const) : ('slide_from_bottom' as const),
     contentStyle: { backgroundColor: DARK },
   };
+}
+
+/**
+ * A page that comes up over another. An iPhone could present it, and must not, for the reason above: nothing that the root
+ * asks would be seen over it, and since dialogs come one at a time, one that nobody sees holds back all of the others.
+ * `whole`: it has its own way out, and no finger from the edge takes it away.
+ */
+export function overRoute(os: string, whole = false) {
+  if (os === 'ios') return { headerShown: false, animation: 'slide_from_bottom', gestureEnabled: !whole } as const;
+  return { headerShown: false, presentation: whole ? 'fullScreenModal' : 'modal' } as const;
 }

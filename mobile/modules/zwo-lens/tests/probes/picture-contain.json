@@ -1,0 +1,14 @@
+{
+  "format": "zwo.filter",
+  "version": 1,
+  "steps": [
+    {
+      "picture": "frame.png",
+      "fit": "contain",
+      "with": {
+        "amount": 0.8
+      }
+    }
+  ],
+  "controls": []
+}

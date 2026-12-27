@@ -12,11 +12,16 @@ import type { ChatDTO } from '@/data/api/messages';
 import { useRevealedChats } from '@/data/chat-lock';
 import { useLockedChatIds } from '@/data/chat-prefs';
 import { refreshChats, setChatSettings, useArchivedChats } from '@/data/chat-store';
+import { InboxPerson } from '@/components/inbox/person';
+import { inboxRow, mergeRows } from '@/data/inbox-rows';
+import { keepInbox, refreshInbox, useInbox } from '@/data/inbox-store';
 import { Avatar } from '@/components/ui/avatar';
 import { useTheme } from '@/hooks/use-theme';
 import { displayChatName } from '@/data/chat-identity';
 import { t } from '@/i18n';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
+
+type Row = { id: string; name: string; sub: string; at?: string; chat?: ChatDTO; app?: string };
 
 /**
  * Archived conversations.
@@ -35,16 +40,33 @@ export default function ArchivedScreen() {
   // Every screen that lists conversations is a way past the lock, and this
   // one arrived after the lock did.
   const archived = all.filter((c) => !lockedIds.has(c.id) || revealed.has(c.id));
+  const { inbox } = useInbox();
+  // Of another app (#337), and of here: the last written in first.
+  const rows = mergeRows<Row>(
+    archived.map((c) => ({
+      id: c.id,
+      name: displayChatName(c, t('chats.saved_messages'), t('chats.unknown')),
+      sub: c.last_message ? '…' : t('chats.no_messages'),
+      at: c.last_message?.created_at ?? c.created_at,
+      chat: c,
+    })),
+    (inbox?.threads ?? []).filter((x) => x.archived).map((x) => {
+      const { name, lastMessage } = inboxRow(x);
+      return { id: x.id, name, sub: lastMessage, at: x.last_at, app: x.app };
+    }),
+  );
   const [busy, setBusy] = useState<string | null>(null);
 
   useEffect(() => {
     void refreshChats({ archived: true });
+    void refreshInbox();
   }, []);
 
-  const unarchive = async (chat: ChatDTO) => {
-    setBusy(chat.id);
+  const unarchive = async (row: Row) => {
+    setBusy(row.id);
     try {
-      await setChatSettings(chat.id, { archived: false });
+      if (row.app) return await keepInbox(row.id, { archived: false });
+      await setChatSettings(row.id, { archived: false });
       // Both lists changed: the row left this one and rejoined the main one.
       await refreshChats({ archived: true });
       await refreshChats();
@@ -74,9 +96,9 @@ export default function ArchivedScreen() {
       </View>
 
       <FlatList
-        data={archived}
+        data={rows}
         keyExtractor={(c) => c.id}
-        contentContainerStyle={archived.length === 0 ? styles.emptyWrap : undefined}
+        contentContainerStyle={rows.length === 0 ? styles.emptyWrap : undefined}
         ItemSeparatorComponent={() => (
           <View style={[styles.separator, { backgroundColor: colors.divider }]} />
         )}
@@ -93,24 +115,28 @@ export default function ArchivedScreen() {
         }
         renderItem={({ item }) => (
           <Pressable
-            onPress={() => router.push(`/chat/${item.id}`)}
+            onPress={() => (item.app ? router.push({ pathname: '/inbox/[id]', params: { id: item.id } }) : router.push(`/chat/${item.id}`))}
             style={({ pressed }) => [
               styles.row,
               pressed && { backgroundColor: colors.surfaceMuted },
             ]}
           >
-            <Avatar
-              uri={item.avatar_url}
-              id={item.peer_user_id ?? item.id}
-              username={item.title ?? item.peer_username}
-              size={48}
-            />
+            {item.app ? (
+              <InboxPerson id={item.id} name={item.name} app={item.app} size={48} />
+            ) : (
+              <Avatar
+                uri={item.chat?.avatar_url}
+                id={item.chat?.peer_user_id ?? item.id}
+                username={item.chat?.title ?? item.chat?.peer_username}
+                size={48}
+              />
+            )}
             <View style={{ flex: 1 }}>
               <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
-                {displayChatName(item, t('chats.saved_messages'), t('chats.unknown'))}
+                {item.name}
               </Text>
               <Text style={[styles.sub, { color: colors.textSecondary }]} numberOfLines={1}>
-                {item.last_message ? '…' : t('chats.no_messages')}
+                {item.sub}
               </Text>
             </View>
             <Pressable

@@ -1,0 +1,40 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "types": [],
+    "paths": {
+      "@zwosocial/games": [
+        "../sdk/games/src/index.ts"
+      ],
+      "three": [
+        "./node_modules/@types/three"
+      ],
+      "three/*": [
+        "./node_modules/@types/three/*"
+      ],
+      "@zwosocial/world": [
+        "../sdk/world/src/index.ts"
+      ]
+    },
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true
+  },
+  "include": [
+    "sdk",
+    "*/src"
+  ],
+  "exclude": [
+    "**/tests"
+  ]
+}

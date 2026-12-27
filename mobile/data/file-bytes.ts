@@ -27,6 +27,8 @@ export async function readFileBytes(uri: string): Promise<Uint8Array> {
       deleteTempFile(copy.uri);
     }
   }
+  // A browser's own address for bytes that it holds.
+  if (/^(blob|data):/.test(uri)) return new Uint8Array(await (await fetch(uri)).arrayBuffer());
   return new File(uri).bytes();
 }
 

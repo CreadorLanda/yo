@@ -1,0 +1,30 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noUnusedParameters": false,
+    "paths": {
+      "canvaskit-wasm": [
+        "../node_modules/canvaskit-wasm"
+      ],
+      "@/data/creations/seal": [
+        "../studio/shims/seal.d.ts"
+      ],
+      "@/data/play-theme": [
+        "../studio/shims/play-theme.d.ts"
+      ],
+      "@/data/mock": [
+        "../studio/shims/mock.d.ts"
+      ],
+      "@/*": [
+        "../../../mobile/*"
+      ],
+      "react-native": [
+        "../studio/shims/react-native.ts"
+      ]
+    }
+  },
+  "include": [
+    "unit",
+    "*.ts"
+  ]
+}

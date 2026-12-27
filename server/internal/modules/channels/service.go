@@ -361,12 +361,13 @@ func (s *Service) CreatePost(ctx context.Context, channelID, user uuid.UUID, req
 	}
 	for _, p := range posts {
 		if p.ID == id {
+			p.CardPending = req.CardPending
 			s.announcePost(ctx, channelID, p)
 			go s.postActivity(context.WithoutCancel(ctx), p)
 			return p, nil
 		}
 	}
-	p := Post{ID: id, ChannelID: channelID, AuthorID: user, Text: text, PostType: ptype, MediaURL: req.MediaURL, GamePayload: req.GamePayload}
+	p := Post{ID: id, ChannelID: channelID, AuthorID: user, Text: text, PostType: ptype, MediaURL: req.MediaURL, GamePayload: req.GamePayload, CardPending: req.CardPending}
 	s.announcePost(ctx, channelID, p)
 	// Off the request: a channel with many followers must not hold up the post.
 	go s.postActivity(context.WithoutCancel(ctx), p)
@@ -710,6 +711,11 @@ func (s *Service) EditComment(ctx context.Context, commentID, user uuid.UUID, re
 	post, err := s.repo.GetPost(ctx, postID)
 	if err != nil {
 		return CommentEdit{}, fmt.Errorf("comment post: %w", err)
+	}
+	// Authorship is not enough: the same rule as commenting. Someone removed
+	// from a private channel can no longer open it, nor edit there.
+	if _, err := s.Get(ctx, post.ChannelID, user); err != nil {
+		return CommentEdit{}, err
 	}
 	at, err := s.repo.EditComment(ctx, commentID, text)
 	if err != nil {

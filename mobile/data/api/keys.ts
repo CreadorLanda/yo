@@ -49,8 +49,10 @@ export const uploadKeys = (req: UploadKeysRequest) =>
 export const myKeyCount = () =>
   api.get<KeysCountResponse>('/api/users/me/keys/count');
 
+// `identity=signed`: with the half that signs the pre-key. A server gives an
+// app that does not ask only the X25519 half, which is all it understands.
 export const bundleForUsername = (username: string) =>
-  api.get<PreKeyBundle>(`/api/users/by-username/${encodeURIComponent(username)}/keys`);
+  api.get<PreKeyBundle>(`/api/users/by-username/${encodeURIComponent(username)}/keys?identity=signed`);
 
 export type PeerIdentity = {
   user_id: string;
@@ -66,4 +68,4 @@ export type PeerIdentity = {
  * every chat open would empty their reservoir.
  */
 export const identityForUsername = (username: string) =>
-  api.get<PeerIdentity>(`/api/users/by-username/${encodeURIComponent(username)}/identity`);
+  api.get<PeerIdentity>(`/api/users/by-username/${encodeURIComponent(username)}/identity?identity=signed`);

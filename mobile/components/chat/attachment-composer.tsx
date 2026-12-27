@@ -6,6 +6,7 @@ import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/ui/avatar';
+import { EventForm } from '@/components/chat/event-form';
 import { LocationMap } from '@/components/chat/location-map';
 import { EmptyState } from '@/components/ui/empty-state';
 import { DRAG_AWAY } from '@/components/ui/keyboard-away';
@@ -21,37 +22,7 @@ import { contactCard } from '@/data/contact-card';
 import { formatCoords, LIVE_DURATIONS, type LatLng } from '@/data/location-share';
 import { type MessageAttachment } from '@/data/mock';
 import { useTheme } from '@/hooks/use-theme';
-import { getLocale, t } from '@/i18n';
-
-const TIMES = ['09:00', '12:00', '15:00', '18:00', '21:00'];
-
-const WEEKDAYS: Record<string, string[]> = {
-  pt: ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'],
-  en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
-};
-const MONTHS: Record<string, string[]> = {
-  pt: ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'],
-  en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
-};
-
-function localeKey(): 'pt' | 'en' {
-  return getLocale().startsWith('pt') ? 'pt' : 'en';
-}
-
-function buildDays() {
-  const lk = localeKey();
-  const out: { weekday: string; day: number; month: string }[] = [];
-  for (let i = 0; i < 6; i += 1) {
-    const d = new Date();
-    d.setDate(d.getDate() + i);
-    out.push({
-      weekday: WEEKDAYS[lk][d.getDay()],
-      day: d.getDate(),
-      month: MONTHS[lk][d.getMonth()],
-    });
-  }
-  return out;
-}
+import { t } from '@/i18n';
 
 /** Routes the attachment menu selection to the matching compose sheet. */
 export function AttachmentComposer({
@@ -59,12 +30,15 @@ export function AttachmentComposer({
   onClose,
   onSend,
   onShareLive,
+  canCall = false,
 }: {
   kind: string | null;
   onClose: () => void;
   onSend: (attachment: MessageAttachment) => void;
   /** Start a live location share. Rejects with a LiveLocationError when it cannot. */
   onShareLive?: (durationMs: number | null) => Promise<void>;
+  /** Whether an event here can happen in a call of the group. */
+  canCall?: boolean;
 }) {
   const [shownKind, setShownKind] = useState<string | null>(null);
   const [openId, setOpenId] = useState(0);
@@ -76,11 +50,13 @@ export function AttachmentComposer({
     }
   }, [kind]);
 
+  const { top } = useSafeAreaInsets();
+
   return (
     <SheetModal visible={kind !== null} grip={kind === 'location' ? 'top' : 'all'} onRequestClose={onClose}>
-      <View style={styles.overlay}>
+      <View style={[styles.overlay, { paddingTop: top + Spacing.xl }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <KeyboardAvoidingView behavior="padding">
+        <KeyboardAvoidingView behavior="padding" style={styles.fit}>
           {shownKind === 'location' ? (
             <LocationSheet key={openId} onClose={onClose} onSend={onSend} onShareLive={onShareLive} />
           ) : shownKind === 'contact' ? (
@@ -88,7 +64,9 @@ export function AttachmentComposer({
           ) : shownKind === 'poll' ? (
             <PollSheet key={openId} onClose={onClose} onSend={onSend} />
           ) : shownKind === 'event' ? (
-            <EventSheet key={openId} onClose={onClose} onSend={onSend} />
+            <SheetShell key={openId} title={t('events.create')} onClose={onClose}>
+              <EventForm onSend={onSend} canCall={canCall} />
+            </SheetShell>
           ) : null}
         </KeyboardAvoidingView>
       </View>
@@ -541,130 +519,6 @@ function PollSheet({
   );
 }
 
-// ── Event ─────────────────────────────────────────────────────────────────────
-function EventSheet({
-  onClose,
-  onSend,
-}: {
-  onClose: () => void;
-  onSend: (a: MessageAttachment) => void;
-}) {
-  const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
-  const days = buildDays();
-  const [title, setTitle] = useState('');
-  const [location, setLocation] = useState('');
-  const [dayIdx, setDayIdx] = useState(0);
-  const [time, setTime] = useState(TIMES[3]);
-
-  const canSave = title.trim().length > 0;
-
-  const submit = () => {
-    if (!canSave) return;
-    const d = days[dayIdx];
-    onSend({
-      kind: 'event',
-      title: title.trim(),
-      day: d.day,
-      month: d.month,
-      weekday: d.weekday,
-      time,
-      location: location.trim() || undefined,
-    });
-  };
-
-  return (
-    <SheetShell title={t('chat.event_create')} onClose={onClose}>
-      <ScrollView
-        keyboardDismissMode={DRAG_AWAY}
-        style={styles.bodyScroll}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-      >
-        <TextInput
-          value={title}
-          onChangeText={setTitle}
-          placeholder={t('chat.event_name')}
-          placeholderTextColor={colors.textMuted}
-          style={[styles.input, { backgroundColor: colors.surfaceMuted, color: colors.text }]}
-          maxLength={60}
-        />
-
-        <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
-          {t('chat.event_date')}
-        </Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-          {days.map((d, i) => {
-            const on = i === dayIdx;
-            return (
-              <Pressable
-                key={i}
-                onPress={() => setDayIdx(i)}
-                style={[
-                  styles.dateChip,
-                  on
-                    ? { backgroundColor: colors.primary, borderColor: colors.primary }
-                    : { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
-                ]}
-              >
-                <Text style={[styles.dateChipWk, { color: on ? colors.onPrimary : colors.textSecondary }]}>
-                  {d.weekday}
-                </Text>
-                <Text style={[styles.dateChipDay, { color: on ? colors.onPrimary : colors.text }]}>
-                  {d.day}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-
-        <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
-          {t('chat.event_time')}
-        </Text>
-        <View style={styles.chipRow}>
-          {TIMES.map((tm) => {
-            const on = tm === time;
-            return (
-              <Pressable
-                key={tm}
-                onPress={() => setTime(tm)}
-                style={[
-                  styles.timeChip,
-                  on
-                    ? { backgroundColor: colors.primary, borderColor: colors.primary }
-                    : { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
-                ]}
-              >
-                <Text style={[styles.timeChipText, { color: on ? colors.onPrimary : colors.text }]}>
-                  {tm}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-
-        <View style={[styles.input, styles.locInput, { backgroundColor: colors.surfaceMuted }]}>
-          <Ionicons name="location-outline" size={18} color={colors.textMuted} />
-          <TextInput
-            value={location}
-            onChangeText={setLocation}
-            placeholder={t('chat.event_location')}
-            placeholderTextColor={colors.textMuted}
-            style={[styles.locInputField, { color: colors.text }]}
-            maxLength={50}
-          />
-        </View>
-      </ScrollView>
-      <PrimaryButton
-        label={t('chat.event_create')}
-        enabled={canSave}
-        onPress={submit}
-        bottomInset={insets.bottom}
-      />
-    </SheetShell>
-  );
-}
-
 function PrimaryButton({
   label,
   enabled,
@@ -703,8 +557,10 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: Radii.xl,
     borderTopRightRadius: Radii.xl,
     paddingHorizontal: Spacing.lg,
-    maxHeight: '88%',
+    // A tall one gives way to the keyboard and to the top of the screen.
+    flexShrink: 1,
   },
+  fit: { flexShrink: 1 },
   handle: { alignItems: 'center', paddingTop: Spacing.sm, paddingBottom: Spacing.xs },
   handleBar: { width: 36, height: 4, borderRadius: Radii.pill },
   header: {
@@ -839,34 +695,6 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   toggleLabel: { ...Typography.body, fontSize: 15 },
-
-  // Event
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
-  dateChip: {
-    width: 56,
-    paddingVertical: Spacing.sm,
-    borderRadius: Radii.md,
-    borderWidth: 1,
-    alignItems: 'center',
-    gap: 2,
-  },
-  dateChipWk: { ...Typography.micro, fontWeight: '700', textTransform: 'uppercase' },
-  dateChipDay: { ...Typography.h3, fontWeight: '800' },
-  timeChip: {
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    borderRadius: Radii.pill,
-    borderWidth: 1,
-  },
-  timeChipText: { ...Typography.label },
-  locInput: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    marginTop: Spacing.lg,
-  },
-  locInputField: { flex: 1, ...Typography.body, fontSize: 15, padding: 0 },
-
 
   primaryBtn: {
     alignItems: 'center',

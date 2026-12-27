@@ -1,8 +1,12 @@
+import { svgReads } from './svg-reads';
+
 /**
  * An SVG as the bytes of a PNG, `w` by `h` pixels. Only ever one the app drew
- * itself: given one it cannot read, Skia takes the whole app down.
+ * itself: given one it cannot read, Skia takes the whole app down, so one that
+ * is not well formed is refused here and is drawn as SVG instead.
  */
 export function paintSvg(svg: string, w: number, h: number): Uint8Array {
+  if (!svgReads(svg)) throw new Error(`not well formed: ${svg.slice(0, 200)}`);
   // Asked for here and not above: it is a lot to read when the app opens, and
   // by the second time every face on the first screen is a file already.
   // eslint-disable-next-line @typescript-eslint/no-require-imports

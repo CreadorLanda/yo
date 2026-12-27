@@ -94,8 +94,11 @@ func TestConnectGrantAndExecute(t *testing.T) {
 		t.Fatalf("second link: %v", err)
 	}
 	// Someone else has nothing connected.
-	if list, _ := svc.List(ctx, other); list[0].Connection != nil {
-		t.Fatalf("other sees %+v", list[0].Connection)
+	list, _ := svc.List(ctx, other)
+	for _, v := range list {
+		if v.Connection != nil {
+			t.Fatalf("other sees %+v", v.Connection)
+		}
 	}
 
 	req := ExecuteRequest{UserID: me, Action: "GITHUB_GET_THE_AUTHENTICATED_USER"}
@@ -119,7 +122,7 @@ func TestConnectGrantAndExecute(t *testing.T) {
 		t.Fatalf("unverified bot executes: %v", err)
 	}
 	data, err := svc.Execute(ctx, official, "github", req)
-	if err != nil || findString(data, "login") != "octo-me" {
+	if err != nil || find(data, "login") != "octo-me" {
 		t.Fatalf("Execute: %s %v", data, err)
 	}
 	if st, _ := svc.BotStatus(ctx, official, me, "github"); !st.Granted || st.Account != "octo-me" {

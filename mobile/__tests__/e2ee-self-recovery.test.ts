@@ -9,6 +9,7 @@ let randomCounter = 0;
 
 const toB64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64url');
 const identity = nacl.box.keyPair();
+const signing = nacl.sign.keyPair();
 const signedPreKey = nacl.box.keyPair();
 
 mock.module('expo-secure-store', () => ({
@@ -48,10 +49,12 @@ encryptedSecrets.set(
   JSON.stringify({
     identityPublic: toB64(identity.publicKey),
     identitySecret: toB64(identity.secretKey),
+    signingPublic: toB64(signing.publicKey),
+    signingSecret: toB64(signing.secretKey),
     signedPreKeyId: 1,
     signedPreKeyPublic: toB64(signedPreKey.publicKey),
     signedPreKeySecret: toB64(signedPreKey.secretKey),
-    signedPreKeySignature: '',
+    signedPreKeySignature: toB64(nacl.sign.detached(signedPreKey.publicKey, signing.secretKey)),
     oneTimeSecrets: {},
     nextOtkId: 1,
   }),

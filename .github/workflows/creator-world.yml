@@ -1,0 +1,52 @@
+name: 3D worlds
+
+on:
+  pull_request:
+    paths:
+      - 'sdk/world/**'
+      - 'sdk/games/**'
+      - 'mobile/data/web-games/**'
+      - 'server/internal/modules/webgames/closed/**'
+      - '.github/workflows/creator-world.yml'
+  push:
+    branches: [backend/web-games]
+    paths:
+      - 'sdk/world/**'
+      - 'sdk/games/**'
+      - 'mobile/data/web-games/**'
+      - 'server/internal/modules/webgames/closed/**'
+      - '.github/workflows/creator-world.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: world-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Types, tests with no screen, what it weighs, the package as a creator gets it, and two phones in a browser.
+  world:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env: { CI: '1' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: latest }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.26.x', cache-dependency-path: server/go.sum }
+      - run: bun install --frozen-lockfile && bun run build
+        working-directory: sdk/games
+      - run: bun install --frozen-lockfile
+        working-directory: sdk/world
+      - run: bun run types && bun test
+        working-directory: sdk/world
+      - run: bun run check
+        working-directory: sdk/world
+      - run: bun run package
+        working-directory: sdk/world
+      - run: bun run browser
+        working-directory: sdk/world

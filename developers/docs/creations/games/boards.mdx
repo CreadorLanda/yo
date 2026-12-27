@@ -1,0 +1,74 @@
+---
+description: 'What is kept for next time, the boards of a chat, and the card that brings a friend back to beat you.'
+title: Boards, progress and cards
+---
+
+# Boards, progress and cards
+
+{/* with everywhere: import { zwo } from '@zwosocial/games'; */}
+
+## What is kept
+
+Permission: `storage`, which is told and not asked.
+
+```ts
+const level = zwo.storage.get('level', 1);     // the 1 is for when there is nothing yet
+zwo.storage.set('level', level + 1);
+```
+
+It is there next time, on another phone too. 64 KB and 64 names, whatever JSON can say. It is encrypted where our server keeps it, but not from us: put no secrets there. It goes away two years after the last time the game was opened.
+
+Keep what is slow to earn as soon as it is earned. A phone may close your game at any moment.
+
+## Boards
+
+Permission: `leaderboard`. The boards are in `zwo-game.json`:
+
+```json
+"leaderboards": [
+  { "id": "best", "name": { "pt": "Mais pontos", "en": "Most points" }, "order": "desc", "min": 0, "max": 5000 },
+  { "id": "time", "name": { "pt": "Melhor tempo", "en": "Best time" }, "order": "asc", "unit": "ms", "min": 8000, "max": 600000 }
+]
+```
+
+```ts
+const mine = await zwo.leaderboard.submit({ score: 1200, board: 'best' });   // { best, rank }, or null
+const first = await zwo.leaderboard.top({ board: 'best', limit: 10 });  // [{ rank, name, score, me }]
+await zwo.leaderboard.submit({ score: 31_400, board: 'time' });
+const friends = await zwo.leaderboard.top({ board: 'time', scope: 'friends' });
+```
+
+- `order`: `desc` when more is better, `asc` when less is.
+- `min` and `max` say what is possible in your game, and both are needed. What is outside is refused, so do the sum: what would somebody perfect make?
+- Up to 8 boards. With only one, `board` may be left out. With more, say which: without it the result is refused.
+- Without a `scope` it is the board of the chat that the game was opened from. `friends` and `all` are the others. People choose who sees them there.
+
+A phone can lie, and a board with no server of yours has no way to know. That is why the board of a chat is the one that matters: people know each other.
+
+## A card for the chat
+
+Permission: `share`.
+
+```ts
+const sent = await zwo.share({
+  title: zwo.pt ? 'Mangas' : 'Mangoes',
+  text: zwo.pt ? '23 em vinte segundos' : '23 in twenty seconds',
+  line: [[100, 800], [400, 300], [900, 200]],
+  data: { got: 23 },
+});
+```
+
+The person sees the card first, and sends it or not. `line` is a drawing over the cover, in thousandths across and down: the way that somebody flew, the curve of a jump.
+
+When a friend opens it, your game knows what was in it:
+
+```ts
+const theirs = Number((zwo.start?.data as { got?: number } | undefined)?.got) || 0;
+if (theirs) console.log(`${zwo.start?.from ?? 'Somebody'} got ${theirs}. Your turn.`);
+```
+
+It was written on another phone, so look at it before you use it. This is what brings people back: say who, say how much, and begin.
+
+`title` has up to 40 characters, `text` up to 60, and `data` up to 4 KB.
+
+**Next:** [your engine](javascript.mdx).

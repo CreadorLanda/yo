@@ -31,10 +31,13 @@ import {
 import { appAlert } from '@/data/dialog-store';
 import { enterApp } from '@/data/navigation';
 import { ApiError } from '@/data/api/client';
+import { showPhone, toE164 } from '@/data/phone-number';
 import { me } from '@/data/api/users';
 import { leftBehindBySomeoneElse, setSession, setUser } from '@/data/auth-store';
 import { resetAllStores } from '@/data/reset';
+import { recordTerms } from '@/data/terms-store';
 import { ensureKeysPublished } from '@/data/crypto';
+import { syncImports } from '@/data/imports-store';
 import { notifyWelcome, registerPushWithServer } from '@/data/push';
 import { useTheme } from '@/hooks/use-theme';
 import { getInstallId } from '@/data/install-id';
@@ -71,7 +74,7 @@ export default function VerifyScreen() {
   const [pinError, setPinError] = useState<string | null>(null);
   const inputs = useRef<(TextInputHandle | null)[]>([]);
   const { colors, card } = useTheme();
-  const e164 = `${data.countryCode}${data.phoneNumber}`;
+  const e164 = toE164(data.phone) ?? '';
 
   useEffect(() => {
     if (secondsLeft <= 0) return;
@@ -111,6 +114,8 @@ export default function VerifyScreen() {
     // to come back to. Somebody else signing in must not find it.
     if (await leftBehindBySomeoneElse(user.id)) await resetAllStores();
     await setSession(user, tokens, e164);
+    // Accepted before there was an account to put it on.
+    void recordTerms(user.id);
 
     if (emailVerification?.sent && data.email.trim()) {
       if (emailVerification.dev_code) {
@@ -147,6 +152,7 @@ export default function VerifyScreen() {
       // — so a non-empty display_name is a reliable "already onboarded" flag.
       if (user.display_name.trim().length > 0) {
         enterApp();
+        void syncImports();
         return;
       }
       // Seed the registration store so the profile/username steps can prefill.
@@ -279,7 +285,7 @@ export default function VerifyScreen() {
           total={6}
           title={t('auth.verify.title')}
           subtitle={t('auth.verify.subtitle', {
-            phone: `${data.countryCode} ${data.phoneNumber}`,
+            phone: showPhone(data.phone),
           })}
         />
 

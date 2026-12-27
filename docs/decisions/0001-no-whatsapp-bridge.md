@@ -50,8 +50,9 @@ make staying bridged possible:
 - Sticker import already works, including `.wastickers` bundles.
 - Chat history import is a legitimate feature — reading an export the user
   asked WhatsApp for, on their device. That is not a bridge, breaks no terms,
-  and needs no server to read anything. If someone wants to build it, open an
-  issue.
+  and needs no server to read anything. It exists since #771: the phone reads the
+  export, and the copy the server keeps is
+  [sealed](../security/encryption.md#conversations-imported-from-whatsapp).
 
 ## For the commercial licence
 

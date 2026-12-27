@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useMemo, useState } from 'react';
 import {
@@ -14,10 +14,12 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { GalleryDoor } from '@/components/gallery/gallery-door';
 import { formatCount } from '@/components/ui/follow-button';
 import { DRAG_AWAY } from '@/components/ui/keyboard-away';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
+import { sentTheme } from '@/data/creations/publish-theme';
 import { appAlert } from '@/data/dialog-store';
 import { APP_ICONS, type AppIconId } from '@/data/theme-app-icons';
 import {
@@ -28,12 +30,13 @@ import {
   useAppIcon,
   installTheme,
   exportThemeDesign,
+  goBackToPreviousTheme,
   importThemeDesign,
-  publishThemeToMarketplace,
   toggleLikeTheme,
   useActiveThemeId,
   useInstalledThemeIds,
   useLikedThemeIds,
+  usePreviousTheme,
   useThemeCatalog,
   type ThemeCategory,
   type ThemePack,
@@ -48,6 +51,7 @@ export default function ThemeMarketplaceScreen() {
   const installed = useInstalledThemeIds();
   const liked = useLikedThemeIds();
   const activeId = useActiveThemeId();
+  const before = usePreviousTheme();
 
   const [category, setCategory] = useState<ThemeCategory>('all');
   const [query, setQuery] = useState('');
@@ -64,7 +68,7 @@ export default function ThemeMarketplaceScreen() {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return catalog.filter((p) => {
-      if (category === 'mine' && !p.isOwned) return false;
+      if (category === 'mine' && !p.isOwned && !p.gallery) return false;
       if (category !== 'all' && category !== 'mine' && p.category !== category) return false;
       if (!q) return true;
       return (
@@ -170,6 +174,15 @@ export default function ThemeMarketplaceScreen() {
               })}
             </ScrollView>
 
+            {before && !query ? (
+              <Pressable onPress={goBackToPreviousTheme} style={({ pressed }) => [styles.before, { backgroundColor: card, borderColor: colors.border }, pressed && { opacity: 0.7 }]} accessibilityRole="button">
+                <Ionicons name="arrow-undo" size={18} color={colors.textSecondary} />
+                <Text style={[styles.beforeText, { color: colors.text }]} numberOfLines={1}>{t('themes.back_to', { name: before.name })}</Text>
+              </Pressable>
+            ) : null}
+
+            {query ? null : <GalleryDoor kind="theme" title={t('gallery.themes_title')} body={t('gallery.themes_body')} />}
+
             <AppIconPicker />
 
             {featured ? (
@@ -205,6 +218,12 @@ export default function ThemeMarketplaceScreen() {
       />
     </SafeAreaView>
   );
+}
+
+/** To change it, or to its page in the gallery: what somebody else made is used as it is. */
+function openPack(pack: ThemePack): void {
+  if (pack.gallery) router.push({ pathname: '/gallery/[id]', params: { id: pack.id } } as Href);
+  else router.push({ pathname: '/themes/create', params: pack.isOwned ? { edit: pack.id } : { fork: pack.id } });
 }
 
 function ThemeHero({
@@ -284,14 +303,8 @@ function ThemeHero({
             }}
           />
           <ActionButton
-            label={pack.isOwned ? t('themes.edit') : t('themes.customize')}
-            onPress={() =>
-              router.push(
-                pack.isOwned
-                  ? { pathname: '/themes/create', params: { edit: pack.id } }
-                  : { pathname: '/themes/create', params: { fork: pack.id } },
-              )
-            }
+            label={t(pack.gallery ? 'themes.see_page' : pack.isOwned ? 'themes.edit' : 'themes.customize')}
+            onPress={() => openPack(pack)}
           />
           {pack.isOwned ? (
             <ActionButton
@@ -311,10 +324,8 @@ function ThemeHero({
             <ActionButton
               label={pack.isPublished ? t('themes.published') : t('themes.publish')}
               onPress={() => {
-                if (pack.isPublished) return;
-                if (!publishThemeToMarketplace(pack.id)) {
-                  appAlert(t('themes.publish'), t('themes.publish_failed'));
-                }
+                const sent = pack.isPublished ? sentTheme(pack.id) : null;
+                router.push((sent ? { pathname: '/developer/made/[id]', params: { id: sent.id } } : { pathname: '/themes/publish', params: { id: pack.id } }) as Href);
               }}
             />
           ) : null}
@@ -370,16 +381,14 @@ function ThemeRow({
       <Pressable
         onPress={() => {
           Haptics.selectionAsync();
-          router.push(
-            pack.isOwned
-              ? { pathname: '/themes/create', params: { edit: pack.id } }
-              : { pathname: '/themes/create', params: { fork: pack.id } },
-          );
+          openPack(pack);
         }}
         hitSlop={6}
         style={styles.likeBtn}
+        accessibilityRole="button"
+        accessibilityLabel={t(pack.gallery ? 'themes.see_page' : pack.isOwned ? 'themes.edit' : 'themes.customize')}
       >
-        <Ionicons name="create-outline" size={18} color={colors.textMuted} />
+        <Ionicons name={pack.gallery ? 'open-outline' : 'create-outline'} size={18} color={colors.textMuted} />
       </Pressable>
       <Pressable
         onPress={() => {
@@ -552,6 +561,8 @@ function AppIconPicker() {
 }
 
 const styles = StyleSheet.create({
+  before: { minHeight: 48, borderRadius: Radii.xl, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: Spacing.lg, flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
+  beforeText: { ...Typography.callout, flex: 1 },
   safe: { flex: 1 },
   header: {
     flexDirection: 'row',

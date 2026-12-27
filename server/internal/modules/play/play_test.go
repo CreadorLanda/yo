@@ -34,6 +34,9 @@ type fakeWorld struct {
 	events  []sent
 	pushes  []sent
 	publish map[string]bool
+	// What each one may do in each room, as "room identity", and who was put out of it.
+	roles map[string]livekit.Role
+	out   []string
 }
 
 func (f *fakeWorld) PublishJSON(users []uuid.UUID, typ, _ string, payload any) {
@@ -60,7 +63,8 @@ func (f *fakeWorld) DisplayName(_ context.Context, u uuid.UUID) (string, error) 
 }
 func (f *fakeWorld) Enabled() bool { return true }
 func (f *fakeWorld) URL() string   { return "ws://sfu" }
-func (f *fakeWorld) Sign(id, _, _ string, r livekit.Role) (string, time.Time, error) {
+func (f *fakeWorld) Sign(id, _, room string, r livekit.Role) (string, time.Time, error) {
+	f.role(room, id, r)
 	return fmt.Sprintf("%s:%v", id, r.Publish), time.Now(), nil
 }
 func (f *fakeWorld) SetPublish(_ context.Context, _, id string, on, _ bool) error {
@@ -69,7 +73,24 @@ func (f *fakeWorld) SetPublish(_ context.Context, _, id string, on, _ bool) erro
 	f.publish[id] = on
 	return nil
 }
-func (f *fakeWorld) Remove(context.Context, string, string) error { return nil }
+func (f *fakeWorld) SetRole(_ context.Context, room, id string, r livekit.Role) error {
+	f.role(room, id, r)
+	return nil
+}
+func (f *fakeWorld) Remove(_ context.Context, room, id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.out = append(f.out, room+" "+id)
+	return nil
+}
+func (f *fakeWorld) role(room, id string, r livekit.Role) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.roles == nil {
+		f.roles = map[string]livekit.Role{}
+	}
+	f.roles[room+" "+id] = r
+}
 
 func (f *fakeWorld) got(to uuid.UUID, typ string) bool {
 	f.mu.Lock()
@@ -223,7 +244,7 @@ func TestWhoMaySitDown(t *testing.T) {
 	if !r.Requested || r.Table != nil {
 		t.Fatalf("stranger at an ask table: %+v", r)
 	}
-	if got := e.w.pushed(host, "play.request"); !strings.Contains(got, "quer entrar na tua mesa") {
+	if got := e.w.pushed(host, "play.request"); !strings.Contains(got, "quer entrar na sua mesa") {
 		t.Errorf("host's push: %q", got)
 	}
 	if v := e.view(id, host); len(v.Requests) != 1 || v.Requests[0].UserID != stranger {
@@ -621,4 +642,38 @@ func TestInvitesAndHome(t *testing.T) {
 	if h.Current == nil || *h.Current != id || len(h.Games) != len(engine.All()) {
 		t.Errorf("host's home: %+v", h)
 	}
+}
+
+// ── the road through life ───────────────────────────────────────────────────
+
+func TestSixPeopleTakeTheRoad(t *testing.T) {
+	e := setup(t)
+	people := []uuid.UUID{e.user(), e.user(), e.user(), e.user(), e.user(), e.user()}
+	host := people[0]
+	id := e.open(host, engine.GameLife, AccessOpen)
+	for _, u := range people[1:] {
+		_, err := e.svc.Join(bg, id, u)
+		e.ok(err)
+	}
+	e.ok(e.svc.Start(bg, id, host))
+	v := e.view(id, host)
+	if v.MaxPlayers != 6 || v.Match == nil || v.Match.Turn == "" {
+		t.Fatalf("started: %+v", v.Match)
+	}
+	up := uuid.MustParse(v.Match.Turn)
+	other := people[0]
+	if other == up {
+		other = people[1]
+	}
+	e.want(e.svc.Move(bg, id, other, raw(map[string]string{"type": "choose", "option": "work"})), engine.ErrNotYourTurn)
+	e.want(e.svc.Move(bg, id, up, raw(map[string]string{"type": "spin"})), engine.ErrIllegalMove)
+	e.ok(e.svc.Move(bg, id, up, raw(map[string]string{"type": "choose", "option": "study"})))
+	e.ok(e.svc.Move(bg, id, up, raw(map[string]string{"type": "spin"})))
+
+	// Whoever leaves is out, and the rest go on.
+	e.ok(e.svc.Leave(bg, id, up))
+	if v = e.view(id, other); v.Status != StatusPlaying || len(v.People) != 5 || v.Match.Turn == up.String() {
+		t.Errorf("after one left: %s, %d people, turn %s", v.Status, len(v.People), v.Match.Turn)
+	}
+	e.ok(e.svc.SetFavorite(bg, host, engine.GameLife, true))
 }

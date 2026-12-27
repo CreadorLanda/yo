@@ -1,0 +1,1 @@
+{ "build": { "entry": "src/main.tsx", "public": "public", "out": "dist" } }

@@ -5,7 +5,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { DRAG_AWAY, KEEP_KEYBOARD, Modal } from '@/components/ui/keyboard-away';
 import { Text, TextInput } from '@/components/ui/text';
-import { Radii, Spacing, Typography } from '@/constants/theme';
+import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
+import { useChatVoice } from '@/hooks/use-chat-voice';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 import {
@@ -70,6 +71,7 @@ export function GameRoom({
   onShareScore,
   canPlay = true,
   peerPresent = true,
+  voiceIn,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -89,8 +91,11 @@ export function GameRoom({
    * that ended). The game pauses: nothing new can be started or advanced.
    */
   peerPresent?: boolean;
+  /** The chat whose people can talk while they play. Left out in a call, where they already do, and in a channel. */
+  voiceIn?: string;
 }) {
   const { colors } = useTheme();
+  const { mic } = useChatVoice(visible && voiceIn && players.length > 1 ? voiceIn : null);
   const memberIds = useMemo(() => sortedMemberIds(players.map((p) => p.id)), [players]);
   const state = useMemo(() => replayGame(payloads, memberIds), [payloads, memberIds]);
   const me = players.find((p) => p.id === meId);
@@ -334,9 +339,23 @@ export function GameRoom({
               </Text>
             </View>
           </View>
-          <Pressable onPress={onClose} hitSlop={8} accessibilityLabel={t('common.close')}>
-            <Ionicons name="chevron-down" size={24} color={colors.textSecondary} />
-          </Pressable>
+          <View style={styles.headerRight}>
+            {mic ? (
+              <Pressable
+                onPress={mic.toggle}
+                hitSlop={8}
+                style={[styles.mic, { backgroundColor: mic.on ? colors.primary : colors.surfaceMuted }]}
+                accessibilityRole="switch"
+                aria-checked={mic.on}
+                accessibilityLabel={t(mic.on ? 'play.mic_on' : 'play.mic_off')}
+              >
+                <Ionicons name={mic.on ? 'mic' : 'mic-off'} size={20} color={mic.on ? colors.onPrimary : colors.text} />
+              </Pressable>
+            ) : null}
+            <Pressable onPress={onClose} hitSlop={8} accessibilityLabel={t('common.close')}>
+              <Ionicons name="chevron-down" size={24} color={colors.textSecondary} />
+            </Pressable>
+          </View>
         </View>
 
         <ScrollView keyboardDismissMode={DRAG_AWAY} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
@@ -660,6 +679,8 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
     borderBottomWidth: 1,
   },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: Spacing.lg },
+  mic: { width: Sizes.iconButton, height: Sizes.iconButton, borderRadius: Radii.pill, alignItems: 'center', justifyContent: 'center' },
   headerLeft: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
   headerTitle: { ...Typography.h3 },
   headerSub: { ...Typography.micro, marginTop: 2 },

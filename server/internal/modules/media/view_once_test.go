@@ -55,7 +55,8 @@ func TestViewOnceMediaClosesAfterTheViewIsUsed(t *testing.T) {
 		}
 	}
 
-	can(alice, true, "recipient before opening")
+	can(alice, false, "recipient before opening")
+	can(bob, false, "another recipient before opening")
 	// Alice opens it: right after, the app still has to fetch the file.
 	if _, err := pool.Exec(ctx, `INSERT INTO message_views (message_id, user_id, views) VALUES ($1, $2, 1)`, messageID, alice); err != nil {
 		t.Fatal(err)
@@ -66,7 +67,7 @@ func TestViewOnceMediaClosesAfterTheViewIsUsed(t *testing.T) {
 		t.Fatal(err)
 	}
 	can(alice, false, "recipient after the view is spent")
-	can(bob, true, "another recipient, who has not opened it")
+	can(bob, false, "another recipient, who has not opened it")
 	can(sender, true, "sender")
 
 	// A limit of two keeps it open after one view.

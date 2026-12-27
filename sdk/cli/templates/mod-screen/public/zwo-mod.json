@@ -1,0 +1,17 @@
+{
+  "format": "zwo.mod",
+  "version": 1,
+  "id": "{{id}}",
+  "kind": "mod",
+  "release": "1.0.0",
+  "name": "{{name}}",
+  "about": { "pt": "Quem pagou o quê, e quem deve a quem.", "en": "Who paid for what, and who owes whom." },
+  "category": "group",
+  "icon": "icon.png",
+  "script": { "entry": "main.js" },
+  "permissions": ["profile.basic", "chat.context", "message.send", "app.screens"],
+  "network": [],
+  "age_rating": "4+",
+  "locales": ["pt", "en"],
+  "bot": null
+}

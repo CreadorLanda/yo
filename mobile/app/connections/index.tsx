@@ -1,196 +1,140 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback } from 'react';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AppLogo } from '@/components/connections/app-logo';
 import { EmptyState } from '@/components/ui/empty-state';
-import { PrimaryButton } from '@/components/ui/primary-button';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 import { Text } from '@/components/ui/text';
-import { Radii, Spacing, Typography } from '@/constants/theme';
-import { disconnect, listConnections, setBotAccess, type ToolkitDTO } from '@/data/api/integrations';
-import { connect } from '@/data/connections';
-import { appAlert } from '@/data/dialog-store';
+import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
+import type { ToolkitDTO } from '@/data/api/integrations';
+import { appRoute, appSections } from '@/data/connected-apps';
+import { refreshConnections, useConnections } from '@/data/connections-store';
+import { useSettledPage } from '@/hooks/use-settled-page';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
-const ICONS: Record<string, keyof typeof Ionicons.glyphMap> = { github: 'logo-github' };
-
 /**
- * Settings → Connected apps (#337): your accounts at other services, and the
- * official bots you let use them. Opened by a bot as
- * `/connections?toolkit=github&bot=github_bot`, it also offers to let that bot in.
+ * Settings → Connected apps (#337): your accounts at other services, first the
+ * ones you connected and then the rest, by what they are for. Opened by a bot as
+ * `/connections?toolkit=github&bot=github_bot`, it goes on to that app's screen.
  */
 export default function ConnectionsScreen() {
+  useSettledPage();
   const { colors, card } = useTheme();
-  const { toolkit: askedToolkit, bot: askedBot } = useLocalSearchParams<{ toolkit?: string; bot?: string }>();
-  const [toolkits, setToolkits] = useState<ToolkitDTO[] | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [skippedBot, setSkippedBot] = useState(false);
-
-  const load = useCallback(() => {
-    listConnections()
-      .then((res) => {
-        setToolkits(res.toolkits);
-        setFailed(false);
-      })
-      .catch(() => setFailed(true));
-  }, []);
+  const { toolkit, bot } = useLocalSearchParams<{ toolkit?: string; bot?: string }>();
+  const { apps, failed } = useConnections();
 
   useFocusEffect(
     useCallback(() => {
-      load();
-    }, [load]),
+      void refreshConnections();
+    }, []),
   );
 
-  const replace = (next: ToolkitDTO) =>
-    setToolkits((list) => (list ?? []).map((tk) => (tk.slug === next.slug ? next : tk)));
-
-  const onConnect = async (tk: ToolkitDTO) => {
-    setBusy(tk.slug);
-    try {
-      const res = await connect(tk.slug);
-      if (res.ok) {
-        replace(res.toolkit);
-      } else if (res.reason === 'pending') {
-        appAlert(t('connections.pending_title'), t('connections.pending_body'));
-      } else if (res.reason === 'failed') {
-        appAlert(t('connections.failed_title'), t('connections.failed_body'));
-      }
-    } catch {
-      appAlert(t('connections.failed_title'), t('connections.failed_body'));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const onDisconnect = (tk: ToolkitDTO) => {
-    appAlert(t('connections.disconnect_title', { name: tk.name }), t('connections.disconnect_body'), [
-      { text: t('profile.cancel'), style: 'cancel' },
-      {
-        text: t('connections.disconnect'),
-        style: 'destructive',
-        onPress: () => {
-          setBusy(tk.slug);
-          disconnect(tk.slug)
-            .then(() => replace({ ...tk, connection: undefined }))
-            .catch(() => appAlert(t('connections.failed_title'), t('connections.failed_body')))
-            .finally(() => setBusy(null));
-        },
-      },
-    ]);
-  };
-
-  const onBotAccess = (tk: ToolkitDTO, bot: string, allowed: boolean) => {
-    setBusy(tk.slug);
-    setBotAccess(tk.slug, bot, allowed)
-      .then(replace)
-      .catch(() => appAlert(t('connections.failed_title'), t('connections.bot_failed_body')))
-      .finally(() => setBusy(null));
-  };
+  if (toolkit) {
+    return <Redirect href={`${appRoute(toolkit)}${bot ? `?bot=${encodeURIComponent(bot)}` : ''}` as never} />;
+  }
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
       <ScreenBackdrop />
       <View style={[styles.header, { borderBottomColor: colors.border }]}>
-        <Pressable onPress={() => router.back()} hitSlop={10} accessibilityLabel={t('common.back')}>
+        <Pressable onPress={() => router.back()} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('common.back')}>
           <Ionicons name="chevron-back" size={26} color={colors.text} />
         </Pressable>
-        <Text style={[styles.title, { color: colors.text }]}>{t('connections.title')}</Text>
+        <Text style={[Typography.h3, { color: colors.text }]} accessibilityRole="header">
+          {t('connections.title')}
+        </Text>
       </View>
 
-      <ScrollView contentContainerStyle={styles.body}>
-        <Text style={[Typography.caption, { color: colors.textSecondary }]}>{t('connections.intro')}</Text>
-        {toolkits === null && !failed ? (
-          <ActivityIndicator color={colors.primary} style={{ marginTop: Spacing.xl }} />
-        ) : failed ? (
-          <EmptyState icon="cloud-offline-outline" title={t('chats.action_failed_title')} description={t('chats.action_failed_body')} />
-        ) : (
-          toolkits!.map((tk) => {
-            const conn = tk.connection;
-            const offerBot =
-              !!askedBot &&
-              !skippedBot &&
-              askedToolkit === tk.slug &&
-              !!conn &&
-              !conn.bots.some((b) => b.username.toLowerCase() === askedBot.toLowerCase());
-            return (
-              <View key={tk.slug} style={[styles.card, { backgroundColor: card, borderColor: colors.border }]}>
-                <View style={styles.cardHead}>
-                  <Ionicons name={ICONS[tk.slug] ?? 'apps-outline'} size={30} color={colors.text} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={[Typography.bodyStrong, { color: colors.text }]}>{tk.name}</Text>
-                    <Text style={[Typography.caption, { color: conn ? colors.success : colors.textSecondary }]}>
-                      {conn
-                        ? conn.account
-                          ? t('connections.connected_as', { account: conn.account })
-                          : t('connections.connected')
-                        : tk.available
-                          ? t('connections.not_connected')
-                          : t('connections.unavailable')}
-                    </Text>
-                  </View>
-                  {busy === tk.slug ? <ActivityIndicator color={colors.primary} /> : null}
-                </View>
-
-                {offerBot ? (
-                  <View style={[styles.offer, { backgroundColor: colors.surfaceMuted }]}>
-                    <Text style={[Typography.callout, { color: colors.text }]}>
-                      {t('connections.allow_bot', { bot: askedBot, name: tk.name })}
-                    </Text>
-                    <Text style={[Typography.caption, { color: colors.textSecondary }]}>{t('connections.allow_bot_hint')}</Text>
-                    <View style={styles.offerActions}>
-                      <PrimaryButton label={t('connections.allow')} onPress={() => onBotAccess(tk, askedBot!, true)} />
-                      <PrimaryButton label={t('connections.not_now')} variant="secondary" onPress={() => setSkippedBot(true)} />
-                    </View>
-                  </View>
-                ) : null}
-
-                {conn && conn.bots.length > 0 ? (
-                  <View style={styles.bots}>
-                    <Text style={[Typography.label, { color: colors.textSecondary }]}>{t('connections.bots_allowed')}</Text>
-                    {conn.bots.map((b) => (
-                      <View key={b.id} style={styles.botRow}>
-                        <Text style={[Typography.callout, { color: colors.text, flex: 1 }]} numberOfLines={1}>
-                          {b.display_name} <Text style={{ color: colors.textSecondary }}>@{b.username}</Text>
-                        </Text>
-                        <Pressable
-                          onPress={() => onBotAccess(tk, b.id, false)}
-                          hitSlop={8}
-                          accessibilityRole="button"
-                          accessibilityLabel={t('connections.remove_bot', { bot: b.username })}
-                        >
-                          <Text style={[Typography.label, { color: colors.danger }]}>{t('connections.remove')}</Text>
-                        </Pressable>
-                      </View>
-                    ))}
-                  </View>
-                ) : null}
-
-                {conn ? (
-                  <PrimaryButton
-                    label={t('connections.disconnect')}
-                    variant="secondary"
-                    disabled={busy !== null}
-                    onPress={() => onDisconnect(tk)}
-                  />
-                ) : (
-                  <PrimaryButton
-                    label={t('connections.connect', { name: tk.name })}
-                    disabled={!tk.available || busy !== null}
-                    onPress={() => void onConnect(tk)}
-                  />
-                )}
+      <ScrollView
+        contentContainerStyle={styles.body}
+        refreshControl={<RefreshControl refreshing={false} onRefresh={() => void refreshConnections()} />}
+      >
+        <Text style={[Typography.callout, { color: colors.textSecondary }]}>{t('connections.intro')}</Text>
+        {apps ? (
+          appSections(apps).map((s) => (
+            <View key={s.group} style={styles.section}>
+              <Text style={[Typography.label, { color: colors.textSecondary }]} accessibilityRole="header">
+                {t(`connections.group_${s.group}`)}
+              </Text>
+              <View style={[styles.card, { backgroundColor: card, borderColor: colors.border }]}>
+                {s.apps.map((app, i) => (
+                  <AppRow key={app.slug} app={app} last={i === s.apps.length - 1} />
+                ))}
               </View>
-            );
-          })
+            </View>
+          ))
+        ) : failed ? (
+          <EmptyState
+            icon="cloud-offline-outline"
+            title={t('chats.action_failed_title')}
+            description={t('chats.action_failed_body')}
+          />
+        ) : (
+          <View style={[styles.card, { backgroundColor: card, borderColor: colors.border }]}>
+            {[0, 1, 2, 3].map((i) => (
+              <View key={i} style={styles.row}>
+                <View style={[styles.bone, { width: LOGO, height: LOGO, backgroundColor: colors.surfaceMuted }]} />
+                <View style={styles.words}>
+                  <View style={[styles.bone, styles.line, { width: '45%', backgroundColor: colors.surfaceMuted }]} />
+                  <View style={[styles.bone, styles.line, { width: '70%', backgroundColor: colors.surfaceMuted }]} />
+                </View>
+              </View>
+            ))}
+          </View>
         )}
       </ScrollView>
     </SafeAreaView>
   );
 }
+
+function AppRow({ app, last }: { app: ToolkitDTO; last: boolean }) {
+  const { colors } = useTheme();
+  const conn = app.connection;
+  const expired = conn?.status === 'expired';
+  const off = !conn && !app.available;
+  const status = expired
+    ? t('connections.expired')
+    : conn
+      ? conn.account
+        ? t('connections.connected_as', { account: conn.account })
+        : t('connections.connected')
+      : off
+        ? t('connections.unavailable')
+        : t(`connections.about_${app.slug}`, { defaultValue: t('connections.not_connected') });
+  return (
+    <Pressable
+      onPress={() => router.push(appRoute(app.slug) as never)}
+      disabled={off}
+      style={({ pressed }) => [pressed && { backgroundColor: colors.surfaceMuted }, off && styles.off]}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: off }}
+      accessibilityLabel={`${app.name}, ${status}`}
+    >
+      <View style={styles.row}>
+        <AppLogo app={app.slug} size={LOGO} />
+        <View style={styles.words}>
+          <Text style={[Typography.bodyStrong, { color: colors.text }]} numberOfLines={1}>
+            {app.name}
+          </Text>
+          <Text
+            style={[Typography.caption, { color: expired ? colors.danger : conn ? colors.success : colors.textSecondary }]}
+            numberOfLines={2}
+          >
+            {status}
+          </Text>
+        </View>
+        {off ? null : <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />}
+      </View>
+      {last ? null : <View style={[styles.divider, { backgroundColor: colors.divider }]} />}
+    </Pressable>
+  );
+}
+
+const LOGO = Sizes.hitTarget;
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
@@ -202,12 +146,13 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  title: { ...Typography.h3 },
-  body: { padding: Spacing.lg, gap: Spacing.lg },
-  card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: Radii.lg, padding: Spacing.lg, gap: Spacing.md },
-  cardHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
-  offer: { borderRadius: Radii.md, padding: Spacing.md, gap: Spacing.sm },
-  offerActions: { gap: Spacing.sm },
-  bots: { gap: Spacing.sm },
-  botRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
+  body: { padding: Spacing.lg, gap: Spacing.xl, width: '100%', maxWidth: 640, alignSelf: 'center' },
+  section: { gap: Spacing.sm },
+  card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: Radii.lg, overflow: 'hidden' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, padding: Spacing.md },
+  words: { flex: 1, gap: Spacing.xxs },
+  off: { opacity: 0.55 },
+  divider: { height: StyleSheet.hairlineWidth, marginLeft: Spacing.md * 2 + LOGO },
+  bone: { borderRadius: Radii.md },
+  line: { height: Spacing.md },
 });

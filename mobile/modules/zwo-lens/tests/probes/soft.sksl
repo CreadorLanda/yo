@@ -1,0 +1,14 @@
+uniform shader image;
+uniform float2 size;
+uniform float wide;
+
+half4 main(float2 at) {
+  float step = wide * min(size.x, size.y) / 120.0;
+  half4 sum = half4(0);
+  for (int y = -2; y <= 2; y++) {
+    for (int x = -2; x <= 2; x++) {
+      sum += image.eval(at + float2(x, y) * step);
+    }
+  }
+  return sum / 25.0;
+}

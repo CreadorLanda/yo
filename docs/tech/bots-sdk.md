@@ -18,7 +18,7 @@ A reply in a direct chat is sealed pairwise. A reply in a group is sealed with t
 
 ## Keys and storage
 
-When it first starts, the SDK creates an X25519 identity, a signed pre-key and 40 one-time keys, and uploads them with `PUT /keys`. It uploads another 40 when fewer than 10 are left.
+When it first starts, the SDK creates an X25519 identity, an Ed25519 signing key, a signed pre-key and 40 one-time keys, and uploads them with `PUT /keys`. The published `identity_key` is X25519 || Ed25519; the SPK signature is Ed25519 and is verified before a handshake. It uploads another 40 when fewer than 10 are left.
 
 Keys, sessions, group keys and the last handled event id are kept in one store. By default that is `.zwosocial-bot.json`, written atomically with mode 0600. The two SDKs use the same file format.
 

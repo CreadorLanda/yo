@@ -53,7 +53,16 @@ export function quotesOf(m: Message): ReplyRef[] {
  * Add one message that arrived live, with its quote filled in from what is
  * already on screen (#367). The history path links a whole page at once;
  * a live reply needs the same, or it shows no quote until the chat reopens.
+ *
+ * It goes in the server's order. Two messages that arrive together are opened
+ * at the same time, and the second can be ready first: put at the end as they
+ * came, the conversation read backwards until it was reopened.
  */
 export function appendLinked(list: Message[], message: Message): Message[] {
-  return [...list, linkReplies([...list, message])[list.length]];
+  const linked = linkReplies([...list, message])[list.length];
+  const id = numericId(message.id);
+  const at = id == null ? -1 : list.findIndex((m) => (numericId(m.id) ?? 0) > id);
+  return at < 0 ? [...list, linked] : [...list.slice(0, at), linked, ...list.slice(at)];
 }
+
+const numericId = (id: string): number | null => (/^\d+$/.test(id) ? Number(id) : null);

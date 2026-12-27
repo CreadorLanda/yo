@@ -16,6 +16,7 @@ import { ActivityIndicator, Platform, Pressable, StyleSheet, useWindowDimensions
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { OnAirPanel, useOnAirPanel } from '@/components/lens/on-air-panel';
 import {
   CallFace,
   ControlDock,
@@ -23,7 +24,6 @@ import {
   RoundControl,
   type Corner,
 } from '@/components/call/call-ui';
-import { CallGameSheet } from '@/components/call/call-game';
 import { GroupStage } from '@/components/call/group-stage';
 import { LiveBackdrop, LiveGround, Shade, useLiveLook } from '@/components/live/live-parts';
 import { playError } from '@/components/play/consent';
@@ -44,7 +44,6 @@ import {
 } from '@/data/active-call';
 import { inviteToCall } from '@/data/api/calls';
 import { dockSizes } from '@/data/call-grid';
-import { getGameBridge } from '@/data/game-bridge';
 import { useChat } from '@/data/chat-store';
 import { useGroup } from '@/data/group-store';
 import { cancelRing, dismissIncoming, endCallEverywhere } from '@/data/incoming-call';
@@ -53,7 +52,8 @@ import { callKeyFingerprint } from '@/data/crypto/call-key';
 import { appAlert } from '@/data/dialog-store';
 import { isTableGame } from '@/data/play-list';
 import { useRoomFaces } from '@/data/play-media';
-import { startPlace, usePlace } from '@/data/play-place';
+import { gameAt, startPlace, usePlace } from '@/data/play-place';
+import { buildToOpen } from '@/data/web-games/table-game';
 import type { GameKind } from '@/data/play-theme';
 import { useProfile } from '@/data/profile-store';
 import { showToast } from '@/data/toast-store';
@@ -218,29 +218,15 @@ function CallStage({
   const seconds = useCallSeconds(connectedAt);
   const connected = !!connectedAt;
   const [adding, setAdding] = useState(false);
-  const [gameOpen, setGameOpen] = useState(false);
 
   // Maka, chess and the others: for everyone in the call, over its own video.
   const [picking, setPicking] = useState(false);
   const gamesButton = useRef<View>(null);
   const faces = useRoomFaces(room);
   const pickGame = (game: GameKind) => {
-    if (!isTableGame(game)) return openTruths();
+    if (!isTableGame(game)) return;
     setPicking(false);
     void startPlace('call', chatId, game).catch((e) => showToast(playError(e), 'error'));
-  };
-
-  // Two truths is for two: both people must be in the call, and it is offered
-  // only then. Group calls are one-to-one only for now (the game's turn order
-  // and chat are per conversation, and a call's guest list is not the chat's).
-  const canPlayTruths = !isGroup && connected && others.length === 1;
-  const openTruths = () => {
-    setPicking(false);
-    // The chat underneath holds the game's messages. Without it (a call
-    // answered from a notification) open the chat: the call keeps running and
-    // the green bar leads back.
-    if (getGameBridge(chatId)) setGameOpen(true);
-    else router.push(`/chat/${chatId}?game=1`);
   };
 
   // Looks: who fills the screen, where the small picture rests, whether the
@@ -250,7 +236,7 @@ function CallStage({
   const [area, setArea] = useState({ w: 0, h: 0 });
   const [chrome, setChrome] = useState(true);
   const place = usePlace('call', chatId);
-  const inGame = !!place?.table;
+  const inGame = !!gameAt(place);
   const choosing = picking && !inGame;
   const dock = dockSizes(useWindowDimensions().width);
   const canChoose = connected && others.length > 0 && !inGame;
@@ -299,6 +285,9 @@ function CallStage({
     if (!localVideoOn && swapped) setSwapped(false);
   }, [localVideoOn, swapped]);
 
+  const filters = useOnAirPanel();
+  const wearing = filters.open && isCameraEnabled;
+
   // The controls fade away on a video call so the picture gets the screen,
   // and come back on a tap. A voice call keeps them: there is no picture.
   const video = mode === 'video';
@@ -306,10 +295,10 @@ function CallStage({
     // A game has its own controls. When it closes, the call's are in view.
     if (inGame) return () => setChrome(true);
     // The list comes out of one of these controls, and goes back to it.
-    if (!video || !connected || !chrome || choosing) return;
+    if (!video || !connected || !chrome || choosing || wearing) return;
     const hide = setTimeout(() => setChrome(false), 5000);
     return () => clearTimeout(hide);
-  }, [video, connected, chrome, inGame, choosing]);
+  }, [video, connected, chrome, inGame, choosing, wearing]);
   const showChrome = !video || !connected || chrome;
 
   // Video calls start on the speaker, voice calls at the ear, as on a phone.
@@ -436,6 +425,7 @@ function CallStage({
       {canChoose ? (
         <GamesButton ref={gamesButton} size={dock.games} expanded={choosing} onPress={() => setPicking(true)} />
       ) : null}
+      {isCameraEnabled && !inGame ? <RoundControl icon="color-filter" active={wearing} label={t('lens.title')} onPress={filters.toggle} /> : null}
       {isCameraEnabled ? (
         <RoundControl icon="camera-reverse" label={t('call.flip_camera')} onPress={() => void flipCamera()} />
       ) : null}
@@ -467,10 +457,13 @@ function CallStage({
       visible={choosing}
       button={gamesButton}
       people={participants.length}
-      truths={canPlayTruths}
       place="call"
       onPick={pickGame}
       onClose={() => setPicking(false)}
+      onPage={(game) => {
+        setPicking(false);
+        void startPlace('call', chatId, `web:${game.id}`, buildToOpen(game)).catch((e) => showToast(playError(e), 'error'));
+      }}
     />
     <PeoplePicker
       visible={adding}
@@ -485,7 +478,7 @@ function CallStage({
 
   // A game turns the call into its table: the same people, the same controls,
   // the board between them.
-  if (place?.table) {
+  if (place && gameAt(place)) {
     const safe = callSecurity === 'encrypted' && !!e2eeKey;
     return (
       <Under sheets={sheets} covered={choosing}>
@@ -539,7 +532,7 @@ function CallStage({
             <Ionicons name="person-add" size={18} color={table.text} />
           </Pressable>
         </View>
-        <PlaceTable place={place} me={localParticipant.identity} media={faces} onMyFace={() => void toggleCamera()} />
+        <PlaceTable place={place} me={localParticipant.identity} media={faces} room={room} onMyFace={() => void toggleCamera()} />
         <ControlDock style={styles.gamePanel}>{controls}</ControlDock>
       </SafeAreaView>
       </Under>
@@ -574,12 +567,6 @@ function CallStage({
     <View style={styles.screen}>
       <StatusBar style={look.dark ? 'light' : 'dark'} />
       <LiveBackdrop />
-      <CallGameSheet
-        chatId={chatId}
-        visible={gameOpen}
-        onClose={() => setGameOpen(false)}
-        peerPresent={others.length === 1}
-      />
 
       {/* The picture. Everything else floats over it. */}
       <Pressable
@@ -722,6 +709,7 @@ function CallStage({
 
         {showChrome ? (
           <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(180)}>
+            {wearing ? <OnAirPanel onClose={filters.close} /> : null}
             <ControlDock>{controls}</ControlDock>
           </Animated.View>
         ) : null}

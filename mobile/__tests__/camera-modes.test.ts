@@ -9,6 +9,7 @@ import {
   parseCameraMode,
   POST_MAX_ITEMS,
   postRoomLeft,
+  readMore,
   shutterPlan,
   storyDurationSec,
 } from '../data/camera-modes';
@@ -59,12 +60,14 @@ test('as ferramentas da story nao vazam para os outros modos', () => {
   expect(shutterPlan('post', 'boomerang')).toEqual(shutterPlan('post'));
 });
 
-test('o filtro so e oferecido onde o toque tira uma foto', () => {
-  // The live filter is preview-only; the recorder writes the stream without it.
+test('o filtro e oferecido onde a lente faz alguma coisa', () => {
+  // What is filmed goes through the same card as what is seen. In a live it is chosen once the live is on.
   expect(offersFilter('post')).toBe(true);
   expect(offersFilter('story', 'camera')).toBe(true);
-  expect(offersFilter('reel')).toBe(false);
-  expect(offersFilter('story', 'boomerang')).toBe(false);
+  expect(offersFilter('reel')).toBe(true);
+  expect(offersFilter('story', 'boomerang')).toBe(true);
+  expect(offersFilter('story', 'text')).toBe(false);
+  expect(offersFilter('story', 'voice')).toBe(false);
   expect(offersFilter('live')).toBe(false);
 });
 
@@ -93,6 +96,9 @@ test('a duracao da story e a do clip, dentro do que o servidor aceita', () => {
   expect(storyDurationSec('image')).toBe(5);
   expect(storyDurationSec('text')).toBe(6);
   expect(storyDurationSec('poll')).toBe(8);
+  // A photo with a poll on it stays long enough to vote; a video keeps its length.
+  expect(storyDurationSec('image', undefined, true)).toBe(8);
+  expect(storyDurationSec('video', 3000, true)).toBe(3);
 });
 
 test('o relogio da gravacao', () => {
@@ -109,9 +115,9 @@ test('so um sitio monta a lente', async () => {
   const mounts: string[] = [];
   const glob = new Glob('{app,components}/**/*.tsx');
   for await (const file of glob.scan('.')) {
-    if (file === 'components/media/filtered-camera.tsx') continue;
+    if (file === 'components/lens/lens-camera.tsx') continue;
     const src = await Bun.file(file).text();
-    if (src.includes('<FilteredCamera') || /<Camera\b/.test(src)) mounts.push(file);
+    if (src.includes('<LensCamera') || /<Camera\b/.test(src)) mounts.push(file);
   }
   expect(mounts).toEqual(['components/camera/camera-capture.tsx']);
 });
@@ -157,4 +163,19 @@ test('um post publica os ids da media, pela ordem dos slides', async () => {
   expect(store).toContain('failedJobs.set(localId, input)');
   const reset = await Bun.file('data/reset.ts').text();
   expect(reset).toContain("['posts', resetPostStore]");
+});
+
+test('o que veio com a primeira fotografia de outra app é lido, e o que não presta não é nada', () => {
+  const more = [
+    { uri: 'file:///b.mp4', kind: 'video', durationMs: 4000, width: 720, height: 1280 },
+    { uri: 'file:///c.jpg', kind: 'image', durationMs: 0 },
+    { uri: '', kind: 'image' },
+    { uri: 'file:///d.pdf', kind: 'document' },
+    null,
+  ];
+  expect(readMore(JSON.stringify(more)).map((it) => [it.uri, it.kind, it.durationMs, it.fromLibrary])).toEqual([
+    ['file:///b.mp4', 'video', 4000, true],
+    ['file:///c.jpg', 'image', undefined, true],
+  ]);
+  for (const bad of [undefined, '', '{', '{"uri":"x"}', 'null']) expect(readMore(bad)).toEqual([]);
 });

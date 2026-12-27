@@ -20,6 +20,11 @@ test('words go as they were', () => {
   expect(forwardBody(msg({ text: 'olá' }))).toEqual({ type: 'text', body: 'olá', mediaIds: [] });
 });
 
+test('a link goes with the card it has', () => {
+  const linkPreview = { url: 'https://example.com/a', title: 'Exemplo', site: 'Example' };
+  expect(decodeTextBody(forwardBody(msg({ text: linkPreview.url, linkPreview }))!.body)).toEqual({ text: linkPreview.url, preview: linkPreview });
+});
+
 test('a photo, a video, a voice note and a GIF go with their file, its key, its size and its caption', () => {
   for (const type of ['image', 'video', 'audio'] as const) {
     const it = forwardBody(msg({ text: 'olha', media: { type, uri: at(A), key, width: 100, height: 80, durationSec: 3, gif: type === 'image' || undefined } }))!;

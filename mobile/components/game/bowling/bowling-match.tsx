@@ -26,6 +26,7 @@ import { appAlert } from '@/data/dialog-store';
 import { newSeed } from '@/data/game';
 import type { GameBridge } from '@/data/game-bridge';
 import type { TableColors } from '@/data/play-theme';
+import { useChatVoice } from '@/hooks/use-chat-voice';
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import { t } from '@/i18n';
 
@@ -54,6 +55,8 @@ export function BowlingMatch({ bridge, onPractice }: { bridge: GameBridge; onPra
   const match = useMemo(() => replayMatch(bridge.bowling), [bridge.bowling]);
   const person = (id: string) => players.find((p) => p.id === id);
   const name = (id: string) => (id === meId ? t('bowling.you') : person(id)?.name || '—');
+
+  const voice = useChatVoice(bridge.chatId);
 
   // ── Watching: turns are shown in order, from the latest one on arrival.
   const latest = match.turns[match.turns.length - 1]?.turn ?? 0;
@@ -340,13 +343,16 @@ export function BowlingMatch({ bridge, onPractice }: { bridge: GameBridge; onPra
       }
       title={card ? undefined : status}
       aside={
-        watching ? (
+        <>
+        {voice.mic ? <StageIcon name={voice.mic.on ? 'mic' : 'mic-off'} on={voice.mic.on} label={t(voice.mic.on ? 'play.mic_on' : 'play.mic_off')} onPress={voice.mic.toggle} /> : null}
+        {watching ? (
           <StageIcon name="play-skip-forward" label={t('bowling.skip')} onPress={skip} />
         ) : match.phase === 'playing' && seated ? (
           <Text style={styles.leave} onPress={leave} accessibilityRole="button" accessibilityLabel={t('bowling.leave')}>
             {t('bowling.leave_short')}
           </Text>
-        ) : null
+        ) : null}
+        </>
       }
       top={
         card ? null : (
@@ -358,6 +364,7 @@ export function BowlingMatch({ bridge, onPractice }: { bridge: GameBridge; onPra
               avatar: person(id)?.avatarUri,
               score: viewGame(rolls[i]).score,
               gone: match.out.includes(id),
+              mic: voice.talks(id) ? 'talks' : voice.open(id) ? 'on' : undefined,
             }))}
           />
         )

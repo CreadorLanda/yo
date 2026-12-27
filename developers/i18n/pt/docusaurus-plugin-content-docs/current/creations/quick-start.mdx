@@ -1,0 +1,111 @@
+---
+description: 'Cinco minutos do nada a uma coisa tua num telemóvel: um mundo 3D, um mod, um jogo web ou um tema.'
+title: Começar
+---
+
+# Começar
+
+Em cinco minutos há uma coisa tua a correr em dois telemóveis no teu ecrã, e depois no teu. Precisas do [Node](https://nodejs.org) 20 ou mais novo, e do Chrome ou do Edge.
+
+## 1. Começa por uma coisa que já funciona
+
+<Tabs groupId="kind">
+<TabItem value="world" label="Um mundo 3D">
+
+```sh
+npx zwo new minha-ilha
+```
+
+Uma ilha onde se corre, se salta e se apanham moedas, com amigos. Muda-la com o rato, e não há nada para programar. **Se é a tua primeira vez, escolhe este.** [O caminho todo, passo a passo](worlds/first.mdx).
+
+</TabItem>
+<TabItem value="mod" label="Um mod">
+
+```sh
+npx zwo new mod-command --name "Dados"
+```
+
+Alguém escreve `/dado 2d6` numa conversa, e toda a gente vê os dados a cair. Um mod é TypeScript, e quem o desenha é a app.
+
+</TabItem>
+<TabItem value="game" label="Um jogo web">
+
+```sh
+npx zwo new canvas --name "Papagaios"
+```
+
+Um jogo com um dedo, sem motor. Com motor: `phaser`, `three`, `godot`, `unity`.
+
+</TabItem>
+<TabItem value="theme" label="Um tema">
+
+```sh
+npx zwo new theme --name "Floresta"
+```
+
+As cores, as formas e o que está por trás das conversas. Pinta-se com o rato.
+
+</TabItem>
+</Tabs>
+
+Faz uma pasta e abre **o Studio** com a tua coisa em dois telemóveis. São duas pessoas na mesma conversa: o que uma faz, a outra vê.
+
+<Shot name="studio-game" alt="O Studio com a ilha em dois telemóveis lado a lado, um da Yara e outro do Kiluanji. Em baixo estão o tema, o tamanho do telemóvel, a língua e a rede. À direita, a consola." />
+
+Se o fechaste, entra na pasta e volta a abri-lo:
+
+```sh
+npx zwo dev
+```
+
+## 2. Muda uma coisa
+
+Abre a pasta num editor de código (o [VS Code](https://code.visualstudio.com) é grátis), muda isto, e guarda. Os telemóveis já o têm antes de levantares os olhos.
+
+<Tabs groupId="kind">
+<TabItem value="world" label="Um mundo 3D">
+
+Ao cimo do Studio carrega em **Mundo**, tira uma **Mola** da prateleira, e larga-a na relva. Carrega em **Jogar**, e pisa-a.
+
+</TabItem>
+<TabItem value="mod" label="Um mod">
+
+Em `src/main.tsx`, procura `background: 'primary'`, e escreve `background: 'success'`. No Studio, escreve `/dado 2d6` num dos telemóveis: os dados são verdes.
+
+</TabItem>
+<TabItem value="game" label="Um jogo web">
+
+Em `src/world.ts`, procura `GRAVITY = 1500`, e escreve `700`. A criança voa como se estivesse na lua.
+
+</TabItem>
+<TabItem value="theme" label="Um tema">
+
+Carrega em **I**, e toca no telemóvel naquilo que queres mudar. Escolhe outra cor ao lado.
+
+</TabItem>
+</Tabs>
+
+Se alguma coisa se partir, o Studio diz o quê, e em que linha. Desfaz no editor, guarda, e está de volta.
+
+## 3. No teu telemóvel
+
+1. No Zwo, abre **Definições**, e depois **Criar para o Zwo**. Da primeira vez escolhes o teu nome de criador.
+2. No Studio carrega em **No meu telemóvel**, aponta a câmara ao código, e diz que sim.
+
+Muda lá cada vez que guardas, enquanto o Studio estiver aberto.
+
+## 4. Mostra-a a alguém
+
+```sh
+npx zwo beta
+npx zwo testers link
+```
+
+O primeiro envia-a, e o segundo faz um link para até 100 pessoas a experimentarem. Quando estiver boa, `npx zwo submit` envia-a [para a galeria](publishing.mdx).
+
+## A seguir
+
+- Um mod: [a tua primeira mensagem](mods/message.mdx)
+- Um jogo: [o SDK em dez minutos](games/sdk.mdx)
+- Um tema: [cores e formas](themes.mdx)
+- Ainda não sabes: [qual é que faço?](which-one.mdx)

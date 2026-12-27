@@ -20,7 +20,8 @@ export type BotDTO = {
   verified: boolean;
   /** The kind of badge. Absent on servers before badges: read `verified`. */
   verification?: Verification;
-  owner_id: string;
+  /** Only its owner is told whose it is. */
+  owner_id?: string;
   created_at: string;
   /** A suspended bot cannot sign in (#343). `rate_limit` is the owner's to lift. */
   suspended?: boolean;
@@ -217,4 +218,66 @@ export function reactivateBot(id: string) {
 /** Ask a bot you share a chat with to delete what it holds about you. */
 export function askBotToForgetMe(id: string) {
   return api.post<void>(`/api/bots/${id}/forget-me`, {});
+}
+
+// ── Directory and verification (#327) ───────────────────────────────────────
+
+export type BotCategory = 'productivity' | 'moderation' | 'fun' | 'dev_tools';
+
+/** A verified bot as the directory lists it. */
+export type BotEntryDTO = BotDTO & { category: BotCategory | ''; groups: number };
+
+export type BotCommandDTO = { name: string; description: string; description_pt?: string };
+
+/** A bot's page. Without the badge, who runs it is empty: nobody checked. */
+export type BotProfileDTO = BotEntryDTO & {
+  developer_name: string;
+  website: string;
+  privacy_url: string;
+  requested_scopes: BotScope[];
+  commands: BotCommandDTO[];
+};
+
+export type BotRequestBody = {
+  category: BotCategory;
+  developer_name: string;
+  contact_email: string;
+  website: string;
+  privacy_url: string;
+  requested_scopes: BotScope[];
+  note: string;
+};
+
+export type BotRequestDTO = BotRequestBody & {
+  id: string;
+  status: 'pending' | 'approved' | 'rejected' | 'withdrawn';
+  /** Why it was refused. */
+  reason: string;
+  created_at: string;
+  decided_at?: string;
+};
+
+export async function listBotDirectory(p: { q?: string; category?: BotCategory; limit?: number; offset?: number }) {
+  const query = new URLSearchParams();
+  if (p.q) query.set('q', p.q);
+  if (p.category) query.set('category', p.category);
+  if (p.limit) query.set('limit', String(p.limit));
+  if (p.offset) query.set('offset', String(p.offset));
+  return (await api.get<{ items: BotEntryDTO[] }>(`/api/bots/directory?${query.toString()}`)).items ?? [];
+}
+
+export function getBotProfile(idOrUsername: string) {
+  return api.get<BotProfileDTO>(`/api/bots/${encodeURIComponent(idOrUsername)}/profile`);
+}
+
+export async function getBotRequest(id: string) {
+  return (await api.get<{ request: BotRequestDTO | null }>(`/api/bots/${id}/verification-request`)).request;
+}
+
+export async function sendBotRequest(id: string, body: BotRequestBody) {
+  return (await api.post<{ request: BotRequestDTO }>(`/api/bots/${id}/verification-request`, body)).request;
+}
+
+export function withdrawBotRequest(id: string) {
+  return api.del<void>(`/api/bots/${id}/verification-request`);
 }

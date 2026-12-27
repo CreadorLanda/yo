@@ -1,17 +1,21 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar } from '@/components/ui/avatar';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/ui/text';
 import { PanelGlass, usePanel, usePanelStyles, type PanelColors } from '@/components/story/story-panel';
-import { FlatList, SheetModal } from '@/components/ui/sheet';
+import { FlatList, ScrollView, SheetModal } from '@/components/ui/sheet';
 import { Radii, Spacing, Typography } from '@/constants/theme';
+import { listPostReactors } from '@/data/api/posts';
 import { storyViewers, type StoryViewer } from '@/data/api/stories';
+import { emojisLeft, viewersToShow } from '@/data/story-viewers';
 import { t } from '@/i18n';
 
-/** Who has seen a story. */
+type Person = Omit<StoryViewer, 'viewed_at'>;
+
+/** Who has seen a story, and what each of them left on it. */
 export function ViewersSheet({
   visible,
   storyId,
@@ -22,23 +26,78 @@ export function ViewersSheet({
   visible: boolean;
   storyId: string;
   totalViewers: number;
-  /** The poll's options, on a poll story, so each row can say what that viewer picked. */
-  /** The options of each poll on the story, by sticker index. */
+  /** The options of each poll on the story, by sticker index, so each row can say what that viewer picked. */
+  pollOptions?: Record<number, string[]>;
+  onClose: () => void;
+}) {
+  const load = useCallback(() => storyViewers(storyId), [storyId]);
+  return (
+    <PeopleSheet
+      visible={visible}
+      load={load}
+      icon="eye-outline"
+      title={(count) => t('stories.views', { count: count ?? totalViewers })}
+      empty={{ icon: 'eye-off-outline', text: t('stories.viewers_empty') }}
+      pollOptions={pollOptions}
+      onClose={onClose}
+    />
+  );
+}
+
+/** Who reacted to a post, for its author. */
+export function ReactorsSheet({ visible, postId, onClose }: { visible: boolean; postId: string; onClose: () => void }) {
+  const load = useCallback(() => listPostReactors(postId), [postId]);
+  return (
+    <PeopleSheet
+      visible={visible}
+      load={load}
+      icon="heart-outline"
+      title={() => t('stories.reactions')}
+      empty={{ icon: 'heart-outline', text: t('posts.reactions_empty') }}
+      onClose={onClose}
+    />
+  );
+}
+
+/**
+ * People and the emoji they left. Whoever reacted comes first, and the emoji at
+ * the top leave only the people who used that one.
+ */
+function PeopleSheet({
+  visible,
+  load,
+  icon,
+  title,
+  empty,
+  pollOptions,
+  onClose,
+}: {
+  visible: boolean;
+  /** Asked each time the sheet opens. */
+  load: () => Promise<Person[]>;
+  icon: keyof typeof Ionicons.glyphMap;
+  /** For how many there are, once that is known. */
+  title: (count?: number) => string;
+  empty: { icon: keyof typeof Ionicons.glyphMap; text: string };
   pollOptions?: Record<number, string[]>;
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
   const c = usePanel();
   const styles = usePanelStyles(make);
-  const [viewers, setViewers] = useState<StoryViewer[] | null>(null);
+  const [viewers, setViewers] = useState<Person[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [only, setOnly] = useState<string | null>(null);
+  const emojis = useMemo(() => emojisLeft(viewers ?? []), [viewers]);
+  const shown = useMemo(() => viewersToShow(viewers ?? [], only), [viewers, only]);
 
   useEffect(() => {
     if (!visible) return;
     let cancelled = false;
     setViewers(null);
+    setOnly(null);
     setFailed(false);
-    storyViewers(storyId)
+    load()
       .then((list) => {
         if (!cancelled) setViewers(list ?? []);
       })
@@ -48,7 +107,7 @@ export function ViewersSheet({
     return () => {
       cancelled = true;
     };
-  }, [visible, storyId]);
+  }, [visible, load]);
 
   return (
     <SheetModal visible={visible} onRequestClose={onClose}>
@@ -58,11 +117,31 @@ export function ViewersSheet({
           <View style={styles.grabber} />
 
           <View style={styles.header}>
-            <Ionicons name="eye-outline" size={18} color={c.text} />
-            <Text style={styles.title}>
-              {t('stories.views', { count: viewers?.length ?? totalViewers })}
-            </Text>
+            <Ionicons name={icon} size={18} color={c.text} />
+            <Text style={styles.title}>{title(viewers?.length)}</Text>
           </View>
+
+          {emojis.length > 0 ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.filters}
+              contentContainerStyle={styles.filterRow}
+            >
+              {[null, ...emojis].map((e) => (
+                <Pressable
+                  key={e?.emoji ?? 'all'}
+                  onPress={() => setOnly(e?.emoji ?? null)}
+                  style={[styles.filter, only === (e?.emoji ?? null) && styles.filterOn]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: only === (e?.emoji ?? null) }}
+                  accessibilityLabel={e ? t('stories.viewers_with', { emoji: e.emoji }) : t('stories.viewers_all')}
+                >
+                  <Text style={styles.filterText}>{e ? `${e.emoji} ${e.count}` : t('stories.viewers_all')}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          ) : null}
 
           {viewers === null && !failed ? (
             <View style={styles.center}>
@@ -74,12 +153,12 @@ export function ViewersSheet({
             </View>
           ) : (viewers?.length ?? 0) === 0 ? (
             <View style={styles.center}>
-              <Ionicons name="eye-off-outline" size={32} color={c.soft} />
-              <Text style={styles.muted}>{t('stories.viewers_empty')}</Text>
+              <Ionicons name={empty.icon} size={32} color={c.soft} />
+              <Text style={styles.muted}>{empty.text}</Text>
             </View>
           ) : (
             <FlatList
-              data={viewers}
+              data={shown}
               keyExtractor={(v) => v.user_id}
               contentContainerStyle={styles.list}
               renderItem={({ item }) => {
@@ -156,6 +235,18 @@ const make = (c: PanelColors) => StyleSheet.create({
     paddingVertical: Spacing.md,
   },
   title: { ...Typography.bodyStrong, color: c.text },
+  filters: { flexGrow: 0, flexShrink: 0 },
+  filterRow: { gap: Spacing.sm, paddingHorizontal: Spacing.lg, paddingBottom: Spacing.sm },
+  filter: {
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs,
+    borderRadius: Radii.pill,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
+    backgroundColor: c.quiet,
+  },
+  filterOn: { borderColor: c.focus },
+  filterText: { ...Typography.label, color: c.text },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Spacing.sm, padding: Spacing.xl },
   muted: { ...Typography.body, color: c.soft, textAlign: 'center' },
   list: { paddingHorizontal: Spacing.lg, paddingBottom: Spacing.md },

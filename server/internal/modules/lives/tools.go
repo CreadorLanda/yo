@@ -408,7 +408,7 @@ func (s *Service) Invite(ctx context.Context, liveID, actor uuid.UUID, targets [
 		invited = append(invited, t)
 	}
 	by := s.nameOf(ctx, actor)
-	s.notify(ctx, invited, "live.invite", live, map[string]any{"live": live, "by": by})
+	s.notify(ctx, invited, "live.invite", live, map[string]any{"live": live, "by": by, "by_id": actor})
 	s.alertInvited(ctx, live, actor, fresh, by)
 	return nil
 }

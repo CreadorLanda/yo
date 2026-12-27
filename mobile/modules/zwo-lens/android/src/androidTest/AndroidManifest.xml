@@ -1,0 +1,4 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- For a video with its sound, and for whether the microphone was let go of. -->
+  <uses-permission android:name="android.permission.RECORD_AUDIO" />
+</manifest>

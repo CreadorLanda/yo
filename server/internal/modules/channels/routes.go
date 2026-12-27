@@ -36,6 +36,7 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	p := rg.Group("/channel-posts")
 	p.PATCH("/:postId", c.PatchPost)
 	p.DELETE("/:postId", c.DeletePost)
+	p.PUT("/:postId/link-preview", c.PutPostCard)
 	p.POST("/:postId/react", c.PostReact)
 	p.DELETE("/:postId/react", c.DeleteReact)
 	p.GET("/:postId/comments", c.GetComments)

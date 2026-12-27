@@ -48,6 +48,14 @@ handing a build to someone to try, you want an APK.
 caught something that would otherwise have failed the build well after the
 slow part: a missing peer dependency, duplicate native modules, two lockfiles.
 
+## Filters
+
+`filters.yml` runs when the module of the filters or its recipes change
+(`mobile/modules/zwo-lens`, `mobile/data/lens`): the drawing core on Mesa beside CanvasKit and
+React Native Skia, the module's own tests on an Android emulator, and the same tests on Metal in an
+iPhone simulator. `OpenTest` runs before the others and by itself: it asks whether the library is there
+before anybody draws, and any other test would have loaded it.
+
 ## When a build is not enough
 
 Most changes do not need one. JavaScript reaches installed apps over the air

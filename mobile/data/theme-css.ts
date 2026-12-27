@@ -1,9 +1,5 @@
 import type {
   ChatChrome,
-  ComposerStyle,
-  HeaderStyle,
-  MessageDensity,
-  SendButtonStyle,
   ThemeLayout,
   ThemeTokens,
 } from './theme-model';
@@ -48,7 +44,6 @@ export const CSS_THEME_TEMPLATE = `/* Yo theme CSS — safe custom properties on
   --letter-spacing: 0;         /* -0.5..1.5 */
   --show-tails: true;
   --bubble-shadow: true;
-  --wallpaper-pattern: false;
   --send-button: circle;       /* circle | pill | icon */
   --composer: rounded;         /* rounded | flat | floating */
   --header-style: minimal;     /* brand | minimal | colored */
@@ -277,10 +272,11 @@ export function parseThemeCss(css: string): ParsedThemeCss {
       continue;
     }
 
+    // Nothing ever drew it. A sheet that still says it is not wrong.
+    if (property === 'wallpaper-pattern') continue;
     const boolean: Record<string, keyof ThemeLayout> = {
       'show-tails': 'showTails',
       'bubble-shadow': 'bubbleShadow',
-      'wallpaper-pattern': 'wallpaperPattern',
       'full-width': 'fullWidthBubbles',
     };
     if (property in boolean) {

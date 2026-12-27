@@ -1,0 +1,10 @@
+# `zwo login` waits on a computer: this is the phone that says yes.
+appId: app.yo.messenger
+---
+- runFlow: { file: open.yaml, env: { WHERE: 'z/login/${CODE}' } }
+- extendedWaitUntil: { visible: 'Let it in', timeout: 30000 }
+# An iPhone gives it as it is read aloud, one letter at a time.
+- assertVisible: ${CODE}|${ALOUD}
+- takeScreenshot: 03-computer
+- tapOn: 'Let it in'
+- extendedWaitUntil: { visible: 'Desk is in', timeout: 20000 }

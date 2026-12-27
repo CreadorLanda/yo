@@ -1,0 +1,67 @@
+/* The two ways out: a real phone, and the gallery */
+.ways .gap { width: 6px; }
+.ways .primary { margin-left: 4px; }
+.card { background: var(--raised); border-radius: var(--r-xl); box-shadow: 0 0 0 1px var(--line), 0 18px 44px -16px rgb(0 0 0 / 0.34); display: grid; gap: 8px; outline: none; }
+.card:focus-visible { outline: none; }
+.card h2 { font-size: 17px; line-height: 22px; font-weight: 600; letter-spacing: -0.2px; }
+.card p { color: var(--soft); }
+.card .quiet { font-size: 12px; line-height: 16px; }
+.card .quiet:empty { display: none; }
+.tool.line { box-shadow: inset 0 0 0 1px var(--line); color: var(--text); justify-content: center; }
+.device { position: fixed; z-index: 30; width: 284px; padding: 18px 20px 20px; justify-items: start; animation: comes 0.18s var(--settle); transform-origin: 70% 0; }
+.device > .tool, .device > .primary { width: 100%; justify-content: center; margin-top: 6px; }
+.signin { display: grid; gap: 8px; justify-items: start; }
+.qr { display: block; justify-self: center; margin: 8px 0 6px; border-radius: 14px; background: #fff; box-shadow: 0 0 0 1px var(--hair); }
+.code-typed { font: 600 13px/18px var(--mono); color: var(--text); white-space: nowrap; user-select: text; }
+.clock { font-variant-numeric: tabular-nums; }
+.link { width: 100%; min-width: 0; height: 34px; padding: 0 10px 0 12px; border-radius: var(--r-md); background: var(--well); box-shadow: inset 0 0 0 1px var(--hair); display: flex; align-items: center; gap: 8px; color: var(--soft); font: 500 12px/18px var(--mono); }
+.link span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.link:hover { color: var(--text); }
+.going { width: 100%; display: grid; gap: 8px; padding: 10px 0 4px; }
+.going i { position: relative; display: block; height: 3px; border-radius: 3px; overflow: hidden; background: var(--press); }
+.going i::before { content: ''; position: absolute; inset: 0; width: 34%; border-radius: 3px; background: linear-gradient(90deg, transparent, var(--gold) 40%, var(--gold) 60%, transparent); animation: waits 1.15s cubic-bezier(0.45, 0, 0.35, 1) infinite; }
+.gone { width: 100%; display: grid; gap: 8px; padding: 10px 0 4px; }
+.gone > div { height: 3px; border-radius: 3px; background: var(--press); }
+.gone i { position: relative; display: block; height: 100%; min-width: 3px; border-radius: 3px; background: var(--gold); transition: width 0.12s linear; }
+.gone i::after { content: ''; position: absolute; right: -4px; top: -3px; width: 8px; height: 8px; border-radius: 1.5px; transform: rotate(45deg); background: var(--gold); box-shadow: 0 0 0 1px var(--gold-ink); }
+.gone p { font-variant-numeric: tabular-nums; }
+.knot-of.waits { background: none; box-shadow: inset 0 0 0 1.6px var(--gold); }
+.who .real { border-radius: 1.5px; transform: rotate(45deg) scale(0.88); }
+
+.sheet-veil { align-items: center; padding: 24px; overflow: auto; }
+.send { width: min(560px, 100%); margin: auto; padding: 24px 26px 22px; gap: 14px; animation: comes 0.24s var(--settle); }
+.send-made { display: flex; align-items: center; gap: 14px; }
+.send-made > img, .send-made > i { flex: none; width: 48px; height: 48px; border-radius: 12px; object-fit: cover; background: var(--press); }
+.send-made > div { min-width: 0; }
+.send-made small { margin-left: 8px; font-variant-numeric: tabular-nums; }
+/* The way, as the thread with its knots: whole where it can go on, and broken where it cannot. */
+.way { list-style: none; display: grid; }
+.way > li { position: relative; padding: 0 0 16px 26px; }
+.way > li::before { content: ''; position: absolute; left: 4px; top: 6px; width: 9px; height: 9px; border-radius: 1.5px; transform: rotate(45deg); background: var(--gold); box-shadow: 0 0 0 1px var(--gold-ink); }
+.way > li:not(:last-child)::after { content: ''; position: absolute; left: 7.5px; top: 20px; bottom: -3px; width: 2px; border-radius: 2px; background: var(--gold); }
+.way > li.now::before { background: var(--raised); box-shadow: inset 0 0 0 2px var(--gold), 0 0 0 1px var(--gold-under); }
+.way > li.next::before { background: var(--raised); box-shadow: inset 0 0 0 1.5px var(--faint); }
+.way > li.broken::before { background: var(--danger); box-shadow: none; }
+.way > li.broken::after, .way > li.now::after, .way > li.next::after { background: repeating-linear-gradient(var(--line) 0 4px, transparent 4px 8px); }
+.way > li:last-child { padding-bottom: 0; }
+.way h3 { display: flex; align-items: center; gap: 10px; min-height: 20px; font-weight: 600; }
+.way .next h3 { color: var(--soft); font-weight: 500; }
+.way .place { padding-block: 0; margin-left: 2px; }
+.way ul { list-style: none; padding-top: 2px; color: var(--soft); display: grid; gap: 1px; }
+.way em { margin-left: 7px; padding: 0 7px; border-radius: 9px; background: var(--warning-tint); color: var(--warning); font-style: normal; font-size: 12px; font-weight: 600; }
+.way.sent > li { padding-bottom: 12px; }
+.way.sent > li:last-child { padding-bottom: 0; }
+.release { width: 82px; height: 26px; margin: -3px 0; padding: 0 9px; border: 0; border-radius: 8px; background: var(--well); box-shadow: inset 0 0 0 1px var(--line); font: 600 13px/18px var(--sans); font-variant-numeric: tabular-nums; user-select: text; }
+.release:focus-visible, .notes:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--main); }
+.release[aria-invalid='true'] { box-shadow: inset 0 0 0 2px var(--danger); }
+.to { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 6px 0 8px; }
+.to button { padding: 11px 13px 12px; border-radius: var(--r-lg); text-align: left; display: grid; gap: 2px; align-content: start; background: var(--well); box-shadow: inset 0 0 0 1px var(--hair); color: var(--soft); transition: box-shadow 0.12s, background-color 0.12s; }
+.to strong { font-weight: 600; color: var(--text); }
+.to button:hover { box-shadow: inset 0 0 0 1px var(--line); }
+.to button[aria-checked='true'] { background: var(--tint); box-shadow: inset 0 0 0 1.5px var(--main); }
+.notes { display: block; width: 100%; padding: 9px 12px; border: 0; border-radius: var(--r-md); resize: none; background: var(--well); box-shadow: inset 0 0 0 1px var(--hair); user-select: text; field-sizing: content; max-height: 120px; }
+.notes::placeholder { color: var(--soft); }
+.broke { padding: 10px 13px; border-radius: var(--r-md); background: var(--danger-tint); }
+.card .broke strong { color: var(--danger); font-weight: 600; }
+.send footer { display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px; }
+.primary:disabled { opacity: 0.4; }

@@ -63,7 +63,7 @@ func (s *Service) WithWinkRateLimiter(limiter NudgeRateLimiter) *Service {
 // a wink at most one, and not a large one.
 func (s *Service) checkEffectMedia(ctx context.Context, msgType MessageType, mediaIDs []uuid.UUID) error {
 	switch msgType {
-	case MsgNudge:
+	case MsgNudge, MsgImportRequest:
 		if len(mediaIDs) > 0 {
 			return ErrInvalidMediaReference
 		}

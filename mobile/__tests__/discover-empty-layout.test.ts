@@ -25,5 +25,5 @@ test('the horizontal padding lives on the list style both states share', async (
   const src = await Bun.file(SCREEN).text();
   const listStyle = /^\s*list: \{([^}]*)\}/m.exec(src)?.[1] ?? '';
 
-  expect(listStyle).toContain('paddingHorizontal: Spacing.xl');
+  expect(listStyle).toContain('paddingHorizontal: Spacing.lg');
 });

@@ -1,0 +1,31 @@
+{
+  "name": "create-zwo",
+  "version": "1.0.0",
+  "description": "npm create zwo: starts a game, a mod or a theme for Zwo from something that already runs.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "create-zwo": "index.mjs"
+  },
+  "files": [
+    "index.mjs",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "zwo": "^1.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/CreadorLanda/yo.git",
+    "directory": "sdk/create-zwo"
+  },
+  "keywords": [
+    "zwo",
+    "games",
+    "mods",
+    "themes"
+  ]
+}

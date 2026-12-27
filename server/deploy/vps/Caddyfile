@@ -21,6 +21,24 @@
 # The apex alexandrelanda.com can stay wherever it is — on Vercel or anywhere
 # else. A subdomain is an independent record; the two do not compete.
 
+# Which game or mod somebody opens, tests or looks for is not written down: beside
+# the address that asked, it would be a list of who uses what.
+(unnamed) {
+	format filter {
+		wrap json
+		fields {
+			request>uri regexp "^/(g|m|z|api/creations|api/creators|api/testing)([/?].*)?$" "/$1"
+		}
+	}
+}
+
+# What goes wrong is written here, with the address that was asked.
+{
+	log {
+		import unnamed
+	}
+}
+
 yo.alexandrelanda.com {
 	encode gzip zstd
 
@@ -68,15 +86,18 @@ yo.alexandrelanda.com {
 		X-Content-Type-Options "nosniff"
 		X-Frame-Options "DENY"
 		Referrer-Policy "no-referrer"
-		Permissions-Policy "interest-cohort=()"
 		-Server
 	}
+	# The games in a closed page (#753) come with a list of their own, and this
+	# one would take its place.
+	@pages not path /g/*
+	header @pages Permissions-Policy "interest-cohort=()"
 
 	log {
 		output file /var/log/caddy/yo.log {
 			roll_size 10mb
 			roll_keep 5
 		}
-		format json
+		import unnamed
 	}
 }

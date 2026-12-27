@@ -21,7 +21,8 @@ test('the text choices ride on the keyboard with the share bar', async () => {
 
 test('long words are capped in height instead of running under the bars', async () => {
   const source = await Bun.file('components/camera/story-composer.tsx').text();
-  expect(source).toContain('{ maxHeight: textMaxHeight }');
+  expect(source).toContain('maxHeight={textMaxHeight}');
+  expect(await Bun.file('components/camera/story-words.tsx').text()).toContain('style, { maxHeight }]');
 });
 
 test('a sticker is drawn around its position, as the viewer draws it', async () => {

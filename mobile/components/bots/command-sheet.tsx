@@ -79,7 +79,7 @@ export function CommandSheet({
                 <Text style={[styles.sub, { color: colors.textSecondary }]} numberOfLines={1}>
                   {command.bot.display_name}
                 </Text>
-                <BotBadge />
+                {command.mod ? null : <BotBadge />}
               </View>
             </View>
             <Pressable onPress={onCancel} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('common.cancel')}>
@@ -101,7 +101,7 @@ export function CommandSheet({
             ))}
           </ScrollView>
           <PrimaryButton
-            label={t('bots.command_send')}
+            label={t(command.mod ? 'bots.command_run' : 'bots.command_send')}
             disabled={missing.length > 0}
             onPress={() => onSubmit(values)}
           />

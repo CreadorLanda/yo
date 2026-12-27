@@ -1,0 +1,97 @@
+---
+description: 'Até oito telemóveis no teu ecrã, cada um de alguém: como estão, o que lhes acontece, os painéis ao lado, e todas as teclas.'
+title: O Studio
+---
+
+# O Studio
+
+```sh
+npx zwo dev
+```
+
+Até oito telemóveis no teu ecrã, cada um de alguém, todos com as regras da app: o que aqui funciona, lá funciona. Guarda um ficheiro, e todos o têm num instante, com quem estava a jogar ainda no seu lugar.
+
+<Shot name="studio-mod" alt="O Studio com um mod: dois telemóveis na mesma conversa, com dados que alguém lançou. À direita, o separador do mod: o que oferece, pronto a usar, e o que a pessoa deixou." />
+
+Abre numa janela só dele quando há Chrome, Edge ou Chromium. Noutro browser funciona tudo menos o telemóvel lento e os toques a sério.
+
+## Como está cada telemóvel
+
+Por baixo dos telemóveis: quantos são, o tema, claro ou escuro, o tamanho, deitado, a língua, letras grandes, menos movimento, a rede. **Clica no nome de um** para mudar só esse: é assim que vês um telemóvel escuro com letras enormes ao lado de um claro.
+
+Experimenta pelo menos isto antes de mostrar a alguém:
+
+- o tamanho **Android barato**, em escuro, com letras em **Enorme**;
+- a rede em **Má**;
+- a outra língua.
+
+## O que acontece a um telemóvel
+
+Em **Acontece**: cai dez segundos, alguém liga, fecha-se o jogo, alguém fica só a ver. É isto que parte os jogos, e aqui custa uma tecla cada um.
+
+## Ao lado
+
+| | |
+|---|---|
+| **Consola** | O que o teu código escreve e o que parte, com o ficheiro e a linha. Um clique abre-o no teu editor |
+| **Fluidez** | Para jogos: quantas imagens por segundo, a pior espera, quanto demora a primeira, e quanto pesa. **Telemóvel lento** faz o teu computador 4 ou 6 vezes mais lento |
+| **Sala** | Para jogos com amigos: quem lá está, o que todos sabem, e o que se diz, como cada telemóvel o vê |
+| **O mod** | Para mods: o que oferece, pronto a usar, e o que a pessoa deixou |
+| **Esforço** | Para mods: a memória, e quanto usa do processador |
+| **Guardado** | O que ficou guardado nesse telemóvel. Podes mudá-lo, ou apagar tudo e começar como alguém novo |
+| **Página** | Como a galeria a vai mostrar |
+| **Verificação** | O que o servidor diria, à medida que guardas |
+
+Num tema há **Cores** e **Formas** em vez disso. Num mundo 3D há [um sítio para o construir](worlds/editor.mdx).
+
+## Teclas
+
+**Ctrl K** encontra qualquer coisa pelo nome, e mostra a tecla dela. Enquanto um jogo tem o teclado, segura **Alt**.
+
+{/* made: keys. Change it in the code, and run "bun run gen:made". */}
+
+| Tecla | |
+|---|---|
+| **Ctrl K** | O que queres fazer |
+| **U** | Telemóveis / Mundo |
+| **O** | No meu telemóvel |
+| **E** | Enviar |
+| **+** | Mais um telemóvel |
+| **-** | Menos um telemóvel |
+| **0** | Todos |
+| **D** | Claro / Escuro |
+| **T** | Tema |
+| **S** | Telemóvel |
+| **R** | Rodar |
+| **L** | Língua |
+| **A** | Letra |
+| **M** | Menos movimento |
+| **J** | Outro boneco |
+| **N** | Rede |
+| **F** | Cair durante 10 s |
+| **C** | Tocar uma chamada |
+| **X** | Sair do jogo |
+| **W** | Passar a ver |
+| **B** | Exportar de novo |
+| **G** | Abrir de novo |
+| **V** | Som de todos |
+| **I** | Procurar uma cor no telemóvel |
+| **Ctrl Z** | Desfazer |
+| **Ctrl Shift Z** | Refazer |
+| **P** | Mostrar o painel |
+| **Shift D** | O Studio: claro / escuro |
+| **Shift L** | Português / English |
+| **1** a **8** | Só esse telemóvel |
+| **Shift 1**, **Shift 2**… | Cada separador ao lado |
+
+{/* made ends */}
+
+## Num telemóvel a sério
+
+Carrega em **No meu telemóvel**. Da primeira vez pede-te que ligues o computador à tua conta: aponta a câmara ao código. A partir daí abre lá, muda cada vez que guardas, e o que escreve e como corre voltam ao Studio, como mais um telemóvel.
+
+## Não abre
+
+- **"Não encontrei nenhum Chrome, Edge ou Chromium neste computador"** vem do `zwo test`, que joga num deles. Se o teu está noutro sítio: `CHROME=/caminho/do/chrome npx zwo test`.
+- **A porta está ocupada.** Usa a seguinte sozinho. Para escolheres: `npx zwo dev --port 5000`.
+- **Os telemóveis estão brancos.** Vê a consola. Num jogo, a causa mais comum é um `await zwo.ready()` que nunca veio, ou um ficheiro que vem de outro site.

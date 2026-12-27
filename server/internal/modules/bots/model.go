@@ -70,12 +70,22 @@ type Bot struct {
 	PrivacyMode bool      `json:"privacy_mode"`
 	Verified    bool      `json:"verified"`
 	// Verification is the kind of badge (see channels.Channel).
-	Verification string    `json:"verification"`
-	OwnerID      uuid.UUID `json:"owner_id"`
-	CreatedAt    time.Time `json:"created_at"`
+	Verification string `json:"verification"`
+	// OwnerID is for the owner alone: a creation says which bot it has, and nobody
+	// is told which account made it.
+	OwnerID   uuid.UUID `json:"owner_id,omitzero"`
+	CreatedAt time.Time `json:"created_at"`
 	// Suspended bots cannot authenticate (#343).
 	Suspended       bool   `json:"suspended,omitempty"`
 	SuspendedReason string `json:"suspended_reason,omitempty"`
+}
+
+// seenBy leaves out whose it is, for anybody else.
+func (b Bot) seenBy(user uuid.UUID) Bot {
+	if b.OwnerID != user {
+		b.OwnerID = uuid.Nil
+	}
+	return b
 }
 
 // Token is a bot token's metadata. The secret itself is only ever in
@@ -100,6 +110,11 @@ type Installation struct {
 	Scopes      []Scope    `json:"scopes"`
 	InstalledBy *uuid.UUID `json:"installed_by,omitempty"`
 	CreatedAt   time.Time  `json:"created_at"`
+}
+
+func (i Installation) seenBy(user uuid.UUID) Installation {
+	i.Bot = i.Bot.seenBy(user)
+	return i
 }
 
 // Member is a chat participant as a bot with members.read sees it.

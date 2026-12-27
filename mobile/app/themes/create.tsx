@@ -3,7 +3,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
@@ -88,7 +88,9 @@ export default function ThemeCreatorScreen() {
 
   const source = useMemo(() => {
     const id = params.edit || params.fork;
-    return id ? getPackById(String(id)) : undefined;
+    const pack = id ? getPackById(String(id)) : undefined;
+    // What somebody else published is used as it is.
+    return pack?.gallery ? undefined : pack;
   }, [params.edit, params.fork]);
 
   const editingOwned = !!(params.edit && source?.isOwned);
@@ -220,7 +222,7 @@ export default function ThemeCreatorScreen() {
     setChat((p) => ({ ...p, wallpaperImage: '' }));
   };
 
-  const save = () => {
+  const save = (publishes = false) => {
     if (!cssValidation.valid) {
       appAlert(t('themes.css_lead'), cssValidation.errors.map((error) => `L${error.line}: ${error.message}`).join('\n'));
       return;
@@ -242,7 +244,7 @@ export default function ThemeCreatorScreen() {
       }
     }
 
-    createThemePack({
+    const made = createThemePack({
       name,
       description,
       category,
@@ -262,11 +264,12 @@ export default function ThemeCreatorScreen() {
       },
       layout,
       icons,
-      customCss,
+      // The example that the page begins with is there to be read. Saved, its colours would win over the ones that were chosen.
+      customCss: customCss === CSS_THEME_TEMPLATE ? '' : customCss,
       editId,
       forkFromId: editId ? undefined : forkFromId,
     });
-    router.replace('/themes');
+    router.replace(publishes ? ({ pathname: '/themes/publish', params: { id: made.id } } as unknown as Href) : '/themes');
   };
 
   const tabs: { id: EditorTab; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
@@ -301,7 +304,7 @@ export default function ThemeCreatorScreen() {
           </Text>
         </View>
         <Pressable
-          onPress={save}
+          onPress={() => save()}
           disabled={!canSave}
           style={[
             styles.saveBtn,
@@ -333,23 +336,6 @@ export default function ThemeCreatorScreen() {
                 .padStart(2, '0')}` },
             ]}
           />
-        ) : null}
-        {layout.wallpaperPattern ? (
-          <View style={styles.patternOverlay} pointerEvents="none">
-            {Array.from({ length: 18 }).map((_, i) => (
-              <View
-                key={i}
-                style={[
-                  styles.patternDot,
-                  {
-                    left: `${(i * 37) % 100}%`,
-                    top: `${(i * 53) % 100}%`,
-                    backgroundColor: `${primary}22`,
-                  },
-                ]}
-              />
-            ))}
-          </View>
         ) : null}
         <View style={[styles.previewMsgRow, { justifyContent: mineEnd ? 'flex-start' : 'flex-end' }]}>
           <View
@@ -591,12 +577,6 @@ export default function ThemeCreatorScreen() {
               ring={colors.border}
             />
             <ToggleRow
-              label={t('themes.wallpaper_pattern')}
-              value={layout.wallpaperPattern}
-              onChange={(v) => patchLayout('wallpaperPattern', v)}
-              colors={colors}
-            />
-            <ToggleRow
               label={t('themes.wallpaper_blur')}
               value={layout.wallpaperBlur}
               onChange={(v) => patchLayout('wallpaperBlur', v)}
@@ -820,7 +800,6 @@ export default function ThemeCreatorScreen() {
             <Label color={colors.textSecondary}>{t('themes.gap_group')}: {layout.gapAfterGroup}</Label>
             <StepRow value={layout.gapAfterGroup} min={2} max={16} step={1} onChange={(v) => patchLayout('gapAfterGroup', v)} colors={colors} />
             <ToggleRow label={t('themes.center_dates')} value={layout.centerDatePills} onChange={(v) => patchLayout('centerDatePills', v)} colors={colors} />
-            <ToggleRow label={t('themes.chat_header_compact')} value={layout.chatHeaderCompact} onChange={(v) => patchLayout('chatHeaderCompact', v)} colors={colors} />
           </>
         ) : null}
 
@@ -940,9 +919,7 @@ export default function ThemeCreatorScreen() {
             <ToggleRow label={t('themes.show_online_dot')} value={layout.showOnlineDot} onChange={(v) => patchLayout('showOnlineDot', v)} colors={colors} />
             <ToggleRow label={t('themes.show_header_border')} value={layout.showHeaderBorder} onChange={(v) => patchLayout('showHeaderBorder', v)} colors={colors} />
             <ToggleRow label={t('themes.show_typing')} value={layout.showTypingDots} onChange={(v) => patchLayout('showTypingDots', v)} colors={colors} />
-            <ToggleRow label={t('themes.enter_sends')} value={layout.enterSends} onChange={(v) => patchLayout('enterSends', v)} colors={colors} />
             <ToggleRow label={t('themes.haptics_react')} value={layout.hapticsOnReact} onChange={(v) => patchLayout('hapticsOnReact', v)} colors={colors} />
-            <ToggleRow label={t('themes.squircle')} value={layout.squircleCorners} onChange={(v) => patchLayout('squircleCorners', v)} colors={colors} />
           </>
         ) : null}
 
@@ -994,7 +971,7 @@ export default function ThemeCreatorScreen() {
         ) : null}
 
         <Pressable
-          onPress={save}
+          onPress={() => save()}
           style={[
             styles.bottomCta,
             { backgroundColor: canSave ? colors.primary : colors.surfaceMuted },
@@ -1004,6 +981,10 @@ export default function ThemeCreatorScreen() {
           <Text style={[styles.bottomCtaText, { color: canSave ? colors.onPrimary : colors.textMuted }]}>
             {t('themes.save_apply')}
           </Text>
+        </Pressable>
+        <Pressable onPress={() => save(true)} disabled={!canSave} style={[styles.bottomCta, styles.publish, { borderColor: colors.border }]} accessibilityRole="button">
+          <Ionicons name="storefront-outline" size={18} color={canSave ? colors.text : colors.textMuted} />
+          <Text style={[styles.bottomCtaText, { color: canSave ? colors.text : colors.textMuted }]}>{t('themes.save_publish')}</Text>
         </Pressable>
       </KeyboardAwareScrollView>
     </SafeAreaView>
@@ -1281,14 +1262,6 @@ const styles = StyleSheet.create({
     minHeight: 132,
     overflow: 'hidden',
   },
-  patternOverlay: { ...StyleSheet.absoluteFillObject },
-  patternDot: {
-    position: 'absolute',
-    width: 10,
-    height: 10,
-    borderRadius: 2,
-    transform: [{ rotate: '45deg' }],
-  },
   previewMsgRow: { flexDirection: 'row' },
   previewBubble: { gap: 2 },
   tabs: {
@@ -1435,5 +1408,6 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     paddingHorizontal: Spacing.lg,
   },
+  publish: { borderWidth: 1, marginTop: Spacing.sm },
   bottomCtaText: { ...Typography.bodyStrong, fontSize: 16 },
 });

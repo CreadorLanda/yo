@@ -1,0 +1,24 @@
+[package]
+name = "zwo-physics"
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "The physics of @zwosocial/world: Rapier, with only what a world asks of it."
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# The last one before soft bodies, which weigh as much as all the rest.
+rapier3d = { version = "=0.34.0", default-features = false, features = ["dim3", "f32", "std"] }
+
+[profile.release]
+# As small as this and not smaller: "z" saves 60 KB more, and each step takes twice as long.
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[workspace]

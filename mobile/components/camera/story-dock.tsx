@@ -41,6 +41,7 @@ export function ToolRow({ tools }: { tools: DockTool[] }) {
               tool.onPress();
             }}
             accessibilityRole="button"
+            testID={`story-tool-${tool.id}`}
             accessibilityLabel={tool.label}
             accessibilityState={{ selected: !!tool.used }}
             style={({ pressed }) => [styles.tool, pressed && styles.pressed]}

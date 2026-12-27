@@ -40,9 +40,10 @@ export function applyReceipt<T extends Pick<Message, 'status' | 'fromMe'> & Part
   if (ev.recipients && ev.recipients > 0) {
     const status = tickStatus(ev.delivered_to, ev.read_by, ev.recipients);
     // Counts only ever grow; an out-of-order event must not walk them back.
-    if (status === 'sent' || (m.status === 'read' && status !== 'read')) return m;
+    if (status === 'sent' || status === m.status || m.status === 'read') return m;
     return { ...m, status };
   }
-  if (m.status === 'read') return m;
-  return { ...m, status: ev.status === 'read' ? 'read' : 'delivered' };
+  const status = ev.status === 'read' ? 'read' : 'delivered';
+  if (m.status === 'read' || m.status === status) return m;
+  return { ...m, status };
 }

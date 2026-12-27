@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 
 import { StoryMentionSuggest } from '@/components/story/story-mention-suggest';
@@ -19,11 +19,17 @@ import { t } from '@/i18n';
 
 const SHEET_EMOJIS = ['❤️', '🔥', '😂', '👏', '😮', '🙌', '💯', '✨'];
 
-/** What people wrote on a story, with a box to write in. */
+/** A story, or a post: what its author lets people write. */
+export type CommentedOn = Pick<Story, 'id' | 'isOwn' | 'allowComments' | 'allowAnonymousReplies' | 'commentsPrivate'>;
+
+/** What people wrote on a story or a post, with a box to write in. */
 export function CommentsSheet({
   visible,
-  story,
+  about,
+  words = 'stories',
   comments,
+  state,
+  onRetry,
   bottomInset,
   onClose,
   onReply,
@@ -35,8 +41,13 @@ export function CommentsSheet({
   onReact,
 }: {
   visible: boolean;
-  story: Story;
+  about: CommentedOn;
+  /** Which words say what this is. */
+  words?: 'stories' | 'posts';
   comments: StoryComment[];
+  /** Still on their way, or did not come. Absent once they are here. */
+  state?: 'loading' | 'failed';
+  onRetry?: () => void;
   bottomInset: number;
   onClose: () => void;
   onReply: (text: string, anonymous: boolean) => void;
@@ -44,7 +55,7 @@ export function CommentsSheet({
   replyTo: { id: number; author: string } | null;
   onReplyTo: (id: number, author: string) => void;
   onCancelReplyTo: () => void;
-  /** You are the story's author, so you may remove anyone's comment. */
+  /** You are its author, so you may remove anyone's comment. */
   canModerate: boolean;
   onDeleteComment: (commentId: number) => void;
   onReact: (commentId: number, emoji: string) => void;
@@ -54,12 +65,12 @@ export function CommentsSheet({
   const [draft, setDraft] = useState('');
   const [anon, setAnon] = useState(false);
   const [visibleCount, setVisibleCount] = useState(5);
-  const canAnon = story.allowAnonymousReplies !== false;
+  const canAnon = about.allowAnonymousReplies !== false;
   const displayedComments = visibleCommentBatch(comments, visibleCount);
 
   useEffect(() => {
     if (visible) setVisibleCount(5);
-  }, [visible, story.id]);
+  }, [visible, about.id]);
 
   return (
     // The keyboard used to open over the comment box: a Modal is its own
@@ -103,16 +114,32 @@ export function CommentsSheet({
                 comments.length === 0 ? styles.commentEmptyWrap : styles.commentListContent
               }
               ListEmptyComponent={
-                <View style={styles.commentEmptyCard}>
-                  <Ionicons name="chatbubbles-outline" size={36} color={c.soft} />
-                  <Text style={styles.commentEmpty}>{t('stories.no_comments')}</Text>
-                </View>
+                state === 'loading' ? (
+                  <ActivityIndicator color={c.soft} />
+                ) : (
+                  <View style={styles.commentEmptyCard}>
+                    <Ionicons
+                      name={state === 'failed' ? 'cloud-offline-outline' : 'chatbubbles-outline'}
+                      size={36}
+                      color={c.soft}
+                    />
+                    <Text style={styles.commentEmpty}>
+                      {t(state === 'failed' ? 'stories.comments_failed' : 'stories.no_comments')}
+                    </Text>
+                    {state === 'failed' && onRetry ? (
+                      <Pressable onPress={onRetry} style={styles.moreComments} accessibilityRole="button">
+                        <Text style={styles.moreCommentsText}>{t('posts.retry')}</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                )
               }
               renderItem={({ item }) => (
                 <CommentRow
                   comment={item}
                   onReplyTo={onReplyTo}
                   canModerate={canModerate}
+                  removeBody={t(`${words}.remove_comment_body`)}
                   onDelete={onDeleteComment}
                   onReact={onReact}
                 />
@@ -132,10 +159,10 @@ export function CommentsSheet({
               }
             />
 
-            {story.commentsPrivate && !story.isOwn ? (
+            {about.commentsPrivate && !about.isOwn ? (
               <Text style={styles.privateNote}>{t('stories.comments_private_note')}</Text>
             ) : null}
-            {story.allowComments !== false ? (
+            {about.allowComments !== false ? (
               <View style={styles.sheetComposer}>
                 <ScrollView
                   horizontal
@@ -210,7 +237,7 @@ export function CommentsSheet({
                 </View>
               </View>
             ) : (
-              <Text style={styles.commentsOff}>{t('stories.comments_off')}</Text>
+              <Text style={styles.commentsOff}>{t(`${words}.comments_off`)}</Text>
             )}
           </Pressable>
         </Pressable>
@@ -223,12 +250,15 @@ function CommentRow({
   comment,
   onReplyTo,
   canModerate,
+  removeBody,
   onDelete,
   onReact,
 }: {
   comment: StoryComment;
   onReplyTo: (id: number, author: string) => void;
   canModerate: boolean;
+  /** What removing someone else's means, said before it is done. */
+  removeBody: string;
   onDelete: (commentId: number) => void;
   onReact: (commentId: number, emoji: string) => void;
 }) {
@@ -246,8 +276,8 @@ function CommentRow({
    * Long press to delete — the same gesture as a message, and out of the way
    * of a thread people are reading rather than managing.
    *
-   * Deleting your own is one confirmation; deleting someone else's from your
-   * own story is worded as moderation, because the person who wrote it will
+   * Deleting your own is one confirmation; deleting someone else's from
+   * what you published is worded as moderation, because the person who wrote it will
    * simply find it gone.
    */
   const askDelete = (id: number, mine?: boolean) => {
@@ -255,7 +285,7 @@ function CommentRow({
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     appAlert(
       mine ? t('stories.delete_comment_title') : t('stories.remove_comment_title'),
-      mine ? t('stories.delete_comment_body') : t('stories.remove_comment_body'),
+      mine ? t('stories.delete_comment_body') : removeBody,
       [
         { text: t('common.cancel'), style: 'cancel' },
         { text: t('common.delete'), style: 'destructive', onPress: () => onDelete(id) },

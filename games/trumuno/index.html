@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="pt" data-at="aim">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Trumuno</title>
+<style>
+:root{--accent:#ffb90f;--accent-lit:#ffc53a;--accent-deep:#b88316;--ink:#1b1026;--ink-rgb:27 16 38;--paper:#fffcf6;--paper-rgb:255 252 246;--main:#5b3df5;--top:0px;--bottom:0px;--t:max(var(--top),env(safe-area-inset-top));--b:max(var(--bottom),env(safe-area-inset-bottom));--pop:cubic-bezier(.2,1.5,.4,1);color:var(--paper);font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--ink);overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#street{position:fixed;top:0;right:0;bottom:0;left:0;width:100%;height:100%;display:block;touch-action:none}
+p,ul{margin:0;padding:0;list-style:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid var(--paper);outline-offset:3px}
+[hidden]{display:none!important}
+.cap{display:block;overflow:visible}
+.cap .rim{fill:none;stroke:currentColor;stroke-width:1.6;opacity:.6}
+.cap .dia{fill:currentColor;opacity:.3}
+.cap text{font-size:22px;font-weight:800;letter-spacing:-.04em;fill:currentColor;opacity:.6}
+.cap.on .rim{fill:var(--accent);stroke:none;opacity:1}
+.cap.on .lip{fill:var(--accent-lit);stroke:var(--accent-deep);stroke-width:1.2}
+.cap.on .shine{fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;opacity:.65}
+.cap.on .dia,.cap.on text{fill:var(--ink);opacity:1}
+/* What play this is, and how many caps there are */
+#head{position:fixed;left:0;right:0;top:calc(var(--t) + 12px);padding:0 16px;display:flex;justify-content:space-between;align-items:center;pointer-events:none;color:var(--ink);transition:opacity .3s}
+/* Over the stars and the moon, whichever of them is there. */
+[data-dark=true] #head{color:var(--paper);text-shadow:0 0 4px var(--ink),0 0 4px var(--ink),0 1px 14px var(--ink)}
+#head .cap{text-shadow:none}
+#play{display:flex;align-items:center;gap:9px;min-width:0}
+#no .cap{width:34px;height:34px}
+#name{display:block;font-size:17px;line-height:21px;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
+#aims{display:flex;gap:10px;font-size:13px;line-height:17px;font-weight:600;white-space:nowrap}
+#aims span{display:flex;align-items:center;gap:5px;opacity:.85}
+#aims u{width:8px;height:8px;transform:rotate(45deg);border-radius:1.5px;border:1.5px solid currentColor}
+#aims .on{opacity:1}#aims .on u{background:var(--accent);border-color:var(--accent-deep)}
+#all{pointer-events:auto;display:flex;align-items:center;gap:6px;min-height:44px;min-width:44px;padding:0 4px;font-size:17px;font-variant-numeric:tabular-nums}
+#all .cap{width:24px;height:24px}
+[data-at=fly] #head,[data-at=miss] #head,[data-at=goal] #head,[data-at=friend] #head,[data-again] #head{opacity:0}
+[data-at=fly] #all,[data-at=miss] #all,[data-at=goal] #all,[data-at=friend] #all{pointer-events:none}
+[data-list] #head,[data-list] #end,[data-list] #tip{opacity:0!important}
+[data-first] #head{animation:late .5s 3s both}
+@keyframes late{from{opacity:0;transform:translateY(-8px)}}
+/* One word for what just happened */
+#word{position:fixed;left:0;right:0;top:calc(var(--t) + 11vh);text-align:center;pointer-events:none}
+#word.said{font-size:46px;line-height:52px;font-weight:800;letter-spacing:-.035em;text-shadow:0 2px 0 rgb(var(--ink-rgb)/80%),0 8px 34px rgb(var(--ink-rgb)/70%);animation:said .42s var(--pop) both}
+@keyframes said{from{opacity:0;transform:scale(.6) rotate(-3deg)}}
+#word svg{width:min(76vw,430px);overflow:visible;display:inline-block}
+#word .front{fill:var(--accent)}#word .back{fill:var(--ink)}
+#word rect{transform-box:fill-box;transform-origin:center;animation:weave .5s var(--pop) var(--d) both}
+@keyframes weave{from{transform:scale(0) translateY(6px)}}
+[data-at=none] #word{font-size:18px;font-weight:600;top:40%;padding:0 32px}
+/* How to play, once. In the sky: lower down it would lie on the ball. */
+#tip{position:fixed;left:50%;top:calc(var(--t) + 76px);width:max-content;max-width:min(292px,calc(100vw - 48px));padding:11px 20px;border-radius:22px;background:rgb(var(--ink-rgb)/82%);font-size:16px;line-height:21px;font-weight:600;text-align:center;text-wrap:balance;pointer-events:none;opacity:0;transform:translate(-50%,-10px);transition:opacity .3s,transform .5s cubic-bezier(.2,.9,.3,1)}
+#tip.on{opacity:1;transform:translate(-50%,0)}
+#finger{position:fixed;left:-22px;top:-22px;width:44px;height:44px;border-radius:50%;border:3px solid var(--paper);background:rgb(var(--paper-rgb)/34%);box-shadow:0 3px 18px rgb(var(--ink-rgb)/45%);pointer-events:none;opacity:0;transition:opacity .25s}
+[data-ghost] #finger{opacity:1}
+#who{position:fixed;left:50%;top:calc(var(--t) + 16px);width:max-content;max-width:88vw;padding:11px 20px;border-radius:999px;background:rgb(var(--ink-rgb)/82%);font-size:17px;line-height:22px;font-weight:700;opacity:0;transform:translate(-50%,-12px);transition:opacity .3s,transform .5s var(--pop);pointer-events:none}
+[data-at=friend] #who{opacity:1;transform:translate(-50%,0)}
+#skip{position:fixed;right:16px;bottom:calc(var(--b) + 18px);min-height:44px;padding:0 18px;border-radius:999px;background:rgb(var(--ink-rgb)/72%);font-size:15px;font-weight:650;display:none}
+[data-at=aim] #skip{display:block}
+/* Two people */
+#with{position:fixed;left:16px;bottom:calc(var(--b) + 18px);min-height:44px;padding:0 18px 0 14px;border-radius:999px;background:rgb(var(--ink-rgb)/72%);font-size:15px;font-weight:650;display:none;align-items:center;gap:8px;transition:transform .16s}
+[data-at=aim] #with{display:flex}
+#with:active{transform:scale(.96)}
+[data-room] #with,[data-duel] #skip,[data-duel] #head,[data-duel] #all{display:none!important}
+#duel{position:fixed;left:0;right:0;top:calc(var(--t) + 10px);padding:0 14px;display:none;justify-content:space-between;gap:12px;pointer-events:none}
+[data-duel] #duel{display:flex}
+.side{display:flex;align-items:center;gap:9px;min-width:0;padding:5px 14px 5px 5px;border-radius:999px;background:rgb(var(--ink-rgb)/72%);transition:background .3s,opacity .3s}
+.side+.side{flex-direction:row-reverse;padding:5px 5px 5px 14px;text-align:right}
+.side.off{opacity:.6}
+.face{flex:none;width:38px;height:38px;border-radius:50%;border:3px solid var(--seat);background:var(--seat) center/cover;display:grid;place-items:center;font-size:16px;font-weight:800;color:#fff;transition:box-shadow .3s}
+.side.on .face{box-shadow:0 0 0 3px var(--accent)}
+.side p{min-width:0}
+.side b{display:block;max-width:22vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;line-height:18px;font-weight:700}
+.side i{display:flex;gap:4px;margin-top:3px}
+.side+.side i{justify-content:flex-end}
+.side u{width:9px;height:9px;transform:rotate(45deg);border-radius:1.5px;background:rgb(var(--paper-rgb)/24%)}
+.side u.miss{background:none;box-shadow:inset 0 0 0 1.5px rgb(var(--paper-rgb)/55%)}
+.side u.goal{background:var(--accent)}
+.side u.new{animation:pip .5s var(--pop) both}
+@keyframes pip{from{transform:rotate(45deg) scale(2.6)}}
+.side strong{font-size:26px;line-height:30px;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums;min-width:1.1ch;text-align:center}
+#clock{position:fixed;left:50%;top:calc(var(--t) + 72px);width:52px;height:52px;margin-left:-26px;border-radius:50%;display:grid;place-items:center;background:rgb(var(--ink-rgb)/82%);font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.03em;pointer-events:none;opacity:0;transform:scale(.7);transition:opacity .25s,transform .4s var(--pop)}
+#clock.on{opacity:1;transform:none}
+#clock.last{background:var(--accent);color:var(--ink)}
+#turn{position:fixed;left:50%;top:calc(var(--t) + 72px);width:max-content;max-width:88vw;padding:10px 20px;border-radius:999px;background:rgb(var(--ink-rgb)/82%);font-size:17px;line-height:22px;font-weight:700;opacity:0;transform:translate(-50%,-12px);transition:opacity .3s,transform .5s var(--pop);pointer-events:none}
+#turn.on{opacity:1;transform:translate(-50%,0)}
+/* Whoever watches reads whose shot it is all the time, and the clock goes under it. */
+#turn.on~#clock{top:calc(var(--t) + 122px)}
+[data-room]:not([data-duel]) #turn{top:auto;bottom:calc(var(--b) + 18px);font-size:15px}
+[data-at=end] #turn,[data-list] #turn,[data-list] #duel,[data-list] #with{opacity:0!important}
+#over{position:fixed;left:0;right:0;bottom:0;padding:110px 16px calc(var(--b) + 18px);text-align:center;background:linear-gradient(transparent,rgb(var(--ink-rgb)/62%) 34%,rgb(var(--ink-rgb)/92%));opacity:0;transform:translateY(24px);visibility:hidden;transition:opacity .35s,transform .55s cubic-bezier(.2,.9,.3,1),visibility 0s .4s}
+[data-over] #over{opacity:1;transform:none;visibility:visible;transition-delay:0s}
+#won{font-size:40px;line-height:46px;font-weight:800;letter-spacing:-.035em;text-wrap:balance}
+[data-over] #won{animation:said .5s var(--pop) .15s both}
+#place{font-size:16px;line-height:22px;font-weight:600;min-height:22px;margin:6px 0 16px;opacity:.88}
+#paths{display:flex;gap:10px;max-width:460px;margin:0 auto}
+#paths button{flex:1;min-height:54px;padding:0 14px;border-radius:999px;font-size:17px;line-height:22px;font-weight:700;letter-spacing:-.01em;background:rgb(var(--paper-rgb)/17%);transition:transform .16s,opacity .2s}
+#paths button:active{transform:scale(.96)}
+#rematch{flex:1.35!important;background:var(--accent)!important;color:var(--ink)}
+#rematch:disabled{opacity:.7}
+/* The end of a play */
+#end{position:fixed;left:0;right:0;bottom:0;padding:90px 16px calc(var(--b) + 18px);background:linear-gradient(transparent,rgb(var(--ink-rgb)/62%) 34%,rgb(var(--ink-rgb)/92%));opacity:0;transform:translateY(24px);visibility:hidden;transition:opacity .35s,transform .55s cubic-bezier(.2,.9,.3,1),visibility 0s .4s}
+[data-at=end] #end{opacity:1;transform:none;visibility:visible;transition-delay:0s}
+#caps{display:flex;justify-content:center;gap:22px;margin-bottom:6px}
+#caps li{width:84px;text-align:center;font-size:14px;line-height:18px;font-weight:600}
+#caps s{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+#street:focus{outline:0}
+#caps .cap{width:68px;height:68px;margin:0 auto 7px}
+[data-at=end] #caps li{animation:cap .55s var(--pop) calc(.3s + var(--i)*.19s) both}
+@keyframes cap{from{opacity:0;transform:translateY(-34px) rotate(-70deg) scale(1.5)}}
+#caps .no{color:rgb(var(--paper-rgb)/66%)}
+#versus{text-align:center;font-size:16px;line-height:22px;font-weight:650;min-height:22px;margin:8px 0 10px}
+#versus:empty{min-height:10px;margin:0 0 6px}
+#ways{display:flex;gap:10px;max-width:460px;margin:0 auto}
+#ways button{min-height:54px;border-radius:999px;font-size:17px;line-height:22px;font-weight:700;letter-spacing:-.01em;transition:transform .16s,opacity .2s}
+#ways button:active,#skip:active{transform:scale(.96)}
+#again{flex:0 0 54px;display:grid;place-items:center;background:rgb(var(--paper-rgb)/17%)}
+#again span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+#send{flex:1;background:rgb(var(--paper-rgb)/17%)}
+#send:disabled{opacity:.65}
+#next{flex:1.35;background:var(--accent);color:var(--ink)}
+/* All the plays */
+#list{position:fixed;top:0;right:0;bottom:0;left:0;background:rgb(var(--ink-rgb)/94%);padding:calc(var(--t) + 12px) 16px 0;display:flex;flex-direction:column;transform:translateY(102%);visibility:hidden;transition:transform .5s cubic-bezier(.2,.9,.25,1),visibility 0s .5s}
+[data-list] #list{transform:none;visibility:visible;transition-delay:0s}
+#bar{display:flex;justify-content:space-between;align-items:center;height:44px}
+#plays{font-size:28px;line-height:34px;font-weight:800;letter-spacing:-.03em}
+#close{width:44px;height:44px;border-radius:50%;background:rgb(var(--paper-rgb)/14%);display:grid;place-items:center}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:22px 8px;overflow:auto;padding:24px 0 calc(var(--b) + 32px);-webkit-overflow-scrolling:touch}
+#grid button{width:100%;display:flex;flex-direction:column;align-items:center;gap:8px;border-radius:18px;padding:4px 2px}
+#grid .cap{width:66px;height:66px;transition:transform .3s var(--pop)}
+#grid button:active .cap{transform:scale(.9)}
+#grid [aria-current] .cap{filter:drop-shadow(0 0 0 var(--paper));outline:2.5px solid var(--paper);outline-offset:5px;border-radius:50%}
+#grid i{display:flex;gap:5px}
+#grid u{width:8px;height:8px;transform:rotate(45deg);border-radius:1.5px;background:rgb(var(--paper-rgb)/24%)}
+#grid u.on{background:var(--accent)}
+#grid span{font-size:13px;line-height:17px;font-weight:600;text-align:center;text-wrap:balance}
+#grid :disabled{cursor:default}
+#grid :disabled span{color:rgb(var(--paper-rgb)/62%)}
+#stop{position:fixed;top:0;right:0;bottom:0;left:0;display:none;place-content:center;text-align:center;background:rgb(var(--ink-rgb)/60%)}
+[data-paused] #stop{display:grid}
+#stop p{font-size:26px;font-weight:700}#stop p+p{font-size:16px;font-weight:500;opacity:.88;margin-top:6px}
+@media (max-width:350px){#aims{gap:7px;font-size:12px}#aims span{gap:3px}#head{padding:0 12px}}
+@media (max-height:640px){#caps .cap{width:52px;height:52px}#end{padding-top:50px}#word{top:calc(var(--t) + 6vh)}}
+@media (prefers-reduced-motion:reduce){*,*::before{animation-duration:.01s!important;animation-delay:0s!important;transition-duration:.01s!important}}
+</style>
+<canvas id="street" tabindex="-1"></canvas>
+<div id="head"><div id="play"><span id="no"></span><p><b id="name"></b><span id="aims"></span></p></div><button id="all"></button></div>
+<p id="who" aria-live="polite"></p>
+<div id="word" role="status"></div>
+<p id="tip"></p><i id="finger" aria-hidden="true"></i>
+<button id="skip" hidden></button>
+<section id="end"><ul id="caps"></ul><p id="versus"></p><div id="ways"><button id="again"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5"/><path d="M4 3.6v4.2h4.2"/></svg><span id="againit"></span></button><button id="send"><span id="sendit"></span></button><button id="next"></button></div></section>
+<button id="with"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="8.5" cy="8" r="3.4"/><path d="M2.5 19.5c.4-3.6 2.7-5.6 6-5.6s5.6 2 6 5.6"/><path d="M15.5 4.9a3.4 3.4 0 0 1 0 6.2M18 14.5c2 .8 3.2 2.5 3.5 5"/></svg><span id="withit"></span></button>
+<div id="duel" role="group"><div class="side"></div><div class="side"></div></div>
+<p id="turn" role="status"></p>
+<p id="clock" role="timer"></p>
+<section id="over" inert><p id="won"></p><p id="place"></p><div id="paths"><button id="alone"></button><button id="rematch"></button></div></section>
+<section id="list" inert><div id="bar"><p id="plays"></p><button id="close"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m4 4 12 12M16 4 4 16"/></svg></button></div><ul id="grid"></ul></section>
+<div id="stop"><p id="paused"></p><p id="goon"></p></div>
+<script src="game.js" crossorigin></script>
+</html>

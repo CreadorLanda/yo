@@ -54,7 +54,7 @@ func TestCredentialChangesHTTPContract(t *testing.T) {
 		RefreshTokenTTL: 30 * 24 * time.Hour,
 		OTPPepper:       "test-otp-pepper",
 	}}
-	svc := NewService(repo, rdb, cfg.JWT).WithDevVerificationCodes(true)
+	svc := NewService(repo, rdb, cfg.JWT).WithDevVerificationCodes(func() bool { return true })
 	controller := NewController(svc, cfg)
 	gin.SetMode(gin.TestMode)
 	router := gin.New()

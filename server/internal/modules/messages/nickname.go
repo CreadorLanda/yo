@@ -75,6 +75,7 @@ func (s *Service) NotifyNicknameChanged(ctx context.Context, chatID, userID uuid
 	if err != nil {
 		return err
 	}
+	ctx = context.WithoutCancel(ctx) // stored: everyone has to hear of it
 	msg, err := s.getMessage(ctx, chatID, id)
 	if err != nil {
 		return err

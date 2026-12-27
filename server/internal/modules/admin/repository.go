@@ -11,6 +11,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/adminaudit"
 )
 
 // AuditRecord is what a change writes to the audit log, beside the change.
@@ -40,6 +42,12 @@ type Store interface {
 	// ApplyStaffRole sets a person's role and writes rec, together. It
 	// refuses with ErrLastOwner to leave the team with no owner.
 	ApplyStaffRole(ctx context.Context, id uuid.UUID, r Role, rec AuditRecord) error
+	ListBotRequests(ctx context.Context, status string, limit, offset int) (Page[BotRequest], error)
+	// BotRequestTarget returns what a decision is about, or ErrNotFound.
+	BotRequestTarget(ctx context.Context, id uuid.UUID) (RequestTarget, error)
+	// ApplyBotDecision closes a pending request and writes rec, together, or
+	// refuses with ErrNotOpen.
+	ApplyBotDecision(ctx context.Context, botID uuid.UUID, d Decision, rec AuditRecord) error
 }
 
 type Repository struct {
@@ -405,25 +413,8 @@ func (r *Repository) ApplyStaffRole(ctx context.Context, id uuid.UUID, role Role
 }
 
 func writeAudit(ctx context.Context, tx pgx.Tx, t TargetType, id uuid.UUID, rec AuditRecord) error {
-	detail, err := json.Marshal(rec.Detail)
-	if err != nil {
-		return fmt.Errorf("admin audit detail: %w", err)
-	}
-	// A change made by the server itself (a payment, a badge running out)
-	// has no actor account.
-	var actor any
-	if rec.ActorID != uuid.Nil {
-		actor = rec.ActorID
-	}
-	_, err = tx.Exec(ctx, `
-		INSERT INTO admin_audit (actor_id, actor_username, action, target_type, target_id, target_label, detail)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-		actor, rec.ActorUsername, rec.Action, string(t), id, rec.TargetLabel,
-		// As text: in the pool's exec mode a []byte goes as bytea, which a
-		// jsonb column refuses.
-		string(detail))
-	if err != nil {
-		return fmt.Errorf("admin write audit: %w", err)
-	}
-	return nil
+	return adminaudit.Write(ctx, tx, adminaudit.Record{
+		Actor: rec.ActorID, ActorUsername: rec.ActorUsername, Action: rec.Action,
+		TargetType: string(t), TargetID: id, TargetLabel: rec.TargetLabel, Detail: rec.Detail,
+	})
 }

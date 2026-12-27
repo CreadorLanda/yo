@@ -22,13 +22,16 @@ export function AppIcon({
   slot,
   size = 22,
   color,
+  full,
 }: {
+  /** Filled in, whatever the set: the one that is chosen. */
+  full?: boolean;
   slot: IconSlot;
   size?: number;
   color: string;
 }) {
   const { layout, icons } = useTheme();
-  const resolved = resolveIcon(slot, layout.iconSet, icons);
+  const resolved = resolveIcon(slot, full && layout.iconSet === 'outline' ? 'filled' : layout.iconSet, icons);
   const px = Math.round(size * layout.iconScale);
 
   if (resolved.kind === 'image') {

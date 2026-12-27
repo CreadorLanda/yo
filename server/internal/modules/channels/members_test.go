@@ -467,6 +467,16 @@ func TestAddMemberByUsername(t *testing.T) {
 	if _, err := svc.AddMemberByUsername(ctx, ch.ID, owner, "nobody_"+uuid.NewString()[:8], RoleMember); !errors.Is(err, ErrMemberNotFound) {
 		t.Fatalf("unknown handle: got %v, want ErrMemberNotFound", err)
 	}
+	// A hidden username is the same miss: resolving it would tell an admin
+	// the handle exists.
+	hiddenName := "hidden_" + uuid.NewString()[:8]
+	hidden := createUser(t, pool, hiddenName)
+	if _, err := pool.Exec(ctx, `UPDATE users SET username_public = FALSE WHERE id = $1`, hidden); err != nil {
+		t.Fatalf("hide username: %v", err)
+	}
+	if _, err := svc.AddMemberByUsername(ctx, ch.ID, owner, hiddenName, RoleMember); !errors.Is(err, ErrMemberNotFound) {
+		t.Fatalf("private username: got %v, want ErrMemberNotFound", err)
+	}
 	// Owner is not assignable here either.
 	if _, err := svc.AddMemberByUsername(ctx, ch.ID, owner, pubName, RoleOwner); !errors.Is(err, ErrInvalidRole) {
 		t.Fatalf("assigning owner: got %v, want ErrInvalidRole", err)

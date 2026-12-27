@@ -3,6 +3,7 @@ package media
 import (
 	"context"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -97,11 +98,31 @@ func TestCanReadUsesCurrentAudience(t *testing.T) {
 	if allowed, err := repo.CanRead(ctx, groupAvatar, stranger); err != nil || allowed {
 		t.Fatalf("group avatar access with only an expired invite = %v, err %v; want denied", allowed, err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO group_invites (code, chat_id, created_by) VALUES ('live-' || $1::text, $1::uuid, $2)`, chatID, owner); err != nil {
+	liveCode := "live-" + chatID.String()
+	if _, err := pool.Exec(ctx, `INSERT INTO group_invites (code, chat_id, created_by) VALUES ($1, $2, $3)`, liveCode, chatID, owner); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE chat_participants SET role = 'admin' WHERE chat_id = $1 AND user_id = $2`, chatID, owner); err != nil {
+		t.Fatal(err)
+	}
+	// An active invite is not a key: a signed-in stranger who never saw the
+	// code still cannot read the photo.
+	if allowed, err := repo.CanRead(ctx, groupAvatar, stranger); err != nil || allowed {
+		t.Fatalf("group avatar access with a live invite but no code = %v, err %v; want denied", allowed, err)
+	}
+	if allowed, err := repo.CanRead(ContextWithInvite(ctx, liveCode), groupAvatar, stranger); err != nil || !allowed {
+		t.Fatalf("group avatar access with a valid invite code = %v, err %v; want allowed", allowed, err)
+	}
+	if allowed, err := repo.CanRead(ContextWithInvite(ctx, "wrong-code"), groupAvatar, stranger); err != nil || allowed {
+		t.Fatalf("group avatar access with a wrong invite code = %v, err %v; want denied", allowed, err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO group_invite_avatar_grants (user_id, chat_id, invite_code) VALUES ($1, $2, $3)
+	`, stranger, chatID, liveCode); err != nil {
 		t.Fatal(err)
 	}
 	if allowed, err := repo.CanRead(ctx, groupAvatar, stranger); err != nil || !allowed {
-		t.Fatalf("group avatar access with a live invite = %v, err %v; want allowed", allowed, err)
+		t.Fatalf("group avatar access after previewing the invite = %v, err %v; want allowed", allowed, err)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE group_invites SET revoked_at = NOW() WHERE chat_id = $1`, chatID); err != nil {
 		t.Fatal(err)
@@ -202,6 +223,20 @@ func TestCanReadUsesCurrentAudience(t *testing.T) {
 		t.Fatalf("private channel access after membership = %v, err %v; want allowed", allowed, err)
 	}
 
+	// The picture on a post's link card is for the same people as the post.
+	cardMedia := seedAccessMedia(t, ctx, pool, repo, owner)
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO channel_posts (channel_id, author_id, text, link_preview) VALUES ($1, $2, 'https://exemplo.ao', jsonb_build_object('image', $3::text))
+	`, channelID, owner, "/api/media/"+cardMedia.String()+"/file"); err != nil {
+		t.Fatal(err)
+	}
+	if allowed, err := repo.CanRead(ctx, cardMedia, stranger); err != nil || !allowed {
+		t.Fatalf("link card picture in the channel = %v, err %v; want allowed", allowed, err)
+	}
+	if allowed, err := repo.CanRead(ctx, cardMedia, seedAccessUser(t, pool)); err != nil || allowed {
+		t.Fatalf("link card picture outside the channel = %v, err %v; want denied", allowed, err)
+	}
+
 	profileMedia := seedAccessMedia(t, ctx, pool, repo, owner)
 	if _, err := pool.Exec(ctx, `UPDATE users SET avatar_uri = $2, photo_visibility = 'nobody' WHERE id = $1`, owner, "/api/media/"+profileMedia.String()+"/file"); err != nil {
 		t.Fatal(err)
@@ -286,6 +321,42 @@ func TestCanReadFollowsPostAudience(t *testing.T) {
 	}
 	private, public := publish("contacts"), publish("public")
 	loose := seedAccessMedia(t, ctx, pool, repo, author)
+
+	// The lists of a post, and the author's close friends.
+	close, only, hidden := publish("close"), publish("custom"), publish("public")
+	list := func(mediaID, user uuid.UUID, rule string) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO post_audience (post_id, user_id, rule) SELECT post_id, $2, $3 FROM post_media WHERE media_id = $1
+		`, mediaID, user, rule); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list(only, stranger, "allow")
+	list(only, blocked, "allow")
+	list(hidden, contact, "hide")
+	if _, err := pool.Exec(ctx, `INSERT INTO close_friends (owner_id, friend_id) VALUES ($1, $2)`, author, contact); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		id   uuid.UUID
+		name string
+		sees []uuid.UUID
+	}{
+		{close, "close friends", []uuid.UUID{author, contact}},
+		{only, "only these people", []uuid.UUID{author, stranger}},
+		{hidden, "hidden from one", []uuid.UUID{author, pending, stranger}},
+	} {
+		for _, user := range []uuid.UUID{author, contact, pending, stranger, blocked} {
+			got, err := repo.CanRead(ctx, tc.id, user)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := slices.Contains(tc.sees, user); got != want {
+				t.Errorf("%s: a picture reads as %v, want %v", tc.name, got, want)
+			}
+		}
+	}
 
 	for _, tc := range []struct {
 		label                   string

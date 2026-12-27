@@ -18,9 +18,25 @@ const encryptedSecrets = new Map<string, string>();
 const toB64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64url');
 const fromB64 = (s: string) => new Uint8Array(Buffer.from(s, 'base64url'));
 
+function signedParty() {
+  const identity = nacl.box.keyPair();
+  const signing = nacl.sign.keyPair();
+  const spk = nacl.box.keyPair();
+  const published = new Uint8Array(64);
+  published.set(identity.publicKey, 0);
+  published.set(signing.publicKey, 32);
+  return {
+    identity,
+    signing,
+    spk,
+    published: toB64(published),
+    signature: toB64(nacl.sign.detached(spk.publicKey, signing.secretKey)),
+  };
+}
+
 const keys = {
-  [ana]: { identity: nacl.box.keyPair(), spk: nacl.box.keyPair() },
-  [bia]: { identity: nacl.box.keyPair(), spk: nacl.box.keyPair() },
+  [ana]: signedParty(),
+  [bia]: signedParty(),
 };
 
 mock.module('expo-secure-store', () => ({
@@ -45,8 +61,8 @@ mock.module('@/data/api/keys', () => ({
   bundleForUsername: async (username: string) => {
     const k = keys[username === 'bia' ? bia : ana];
     return {
-      identity_key: toB64(k.identity.publicKey),
-      signed_pre_key: { key_id: 1, public_key: toB64(k.spk.publicKey), signature: '' },
+      identity_key: k.published,
+      signed_pre_key: { key_id: 1, public_key: toB64(k.spk.publicKey), signature: k.signature },
       one_time_pre_key: null,
     };
   },
@@ -63,10 +79,12 @@ for (const id of [ana, bia]) {
     JSON.stringify({
       identityPublic: toB64(keys[id].identity.publicKey),
       identitySecret: toB64(keys[id].identity.secretKey),
+      signingPublic: toB64(keys[id].signing.publicKey),
+      signingSecret: toB64(keys[id].signing.secretKey),
       signedPreKeyId: 1,
       signedPreKeyPublic: toB64(keys[id].spk.publicKey),
       signedPreKeySecret: toB64(keys[id].spk.secretKey),
-      signedPreKeySignature: '',
+      signedPreKeySignature: keys[id].signature,
       oneTimeSecrets: {},
       nextOtkId: 1,
     }),
@@ -164,7 +182,7 @@ test('mensagens v1 já guardadas continuam a abrir', async () => {
     primitives.nonceFromCounter(n),
     primitives.messageKey(rootBytes, n),
   );
-  const header = { v: 1, ik: toB64(keys[bia].identity.publicKey), n };
+  const header = { v: 1, ik: toB64(keys[bia].identity.publicKey), n: 7 };
   const legacy = `soc1.${toB64(new TextEncoder().encode(JSON.stringify(header)))}.${toB64(boxed)}`;
   as(ana);
   expect(await session.decryptFromPeer(bia, legacy)).toBe('mensagem antiga');

@@ -308,8 +308,21 @@ func TestBurroKeepsSecrets(t *testing.T) {
 		var state struct {
 			Hands map[string][]frenchCard `json:"hands"`
 			Stock []frenchCard            `json:"stock"`
+			Last  *struct {
+				Cards []struct {
+					Card frenchCard `json:"card"`
+				} `json:"cards"`
+			} `json:"last"`
 		}
 		e.ok(json.Unmarshal(tbl.State, &state))
+		// The last trick was played face up for the whole table to see, and it
+		// stays on show after its cards go back to the stock.
+		shown := map[int]bool{}
+		if state.Last != nil {
+			for _, p := range state.Last.Cards {
+				shown[p.Card.ID] = true
+			}
+		}
 		for _, ev := range e.w.events {
 			text := string(raw(ev.body))
 			secret := slices.Clone(state.Stock)
@@ -319,6 +332,9 @@ func TestBurroKeepsSecrets(t *testing.T) {
 				}
 			}
 			for _, c := range secret {
+				if shown[c.ID] {
+					continue
+				}
 				if strings.Contains(text, fmt.Sprintf(`"id":%d,"suit"`, c.ID)) {
 					t.Fatalf("%s was sent %+v: %s", ev.to, c, text)
 				}

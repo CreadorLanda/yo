@@ -1,0 +1,11 @@
+{
+  "format": "zwo.filter",
+  "version": 1,
+  "steps": [
+    { "lut": "look.png", "with": { "amount": "$strength" } }
+  ],
+  "controls": [
+    { "id": "strength", "name": { "pt": "Força", "en": "Strength" }, "min": 0, "max": 1, "start": 0.85 }
+  ],
+  "thumbnail": "screens/after.jpg"
+}

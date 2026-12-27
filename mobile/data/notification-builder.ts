@@ -1,5 +1,6 @@
 import { ackDelivered } from '@/data/delivery-ack';
 import { funNoticeKey } from '@/data/msn-fun';
+import { parseAsk } from '@/data/whatsapp/ask';
 import * as Notifications from 'expo-notifications';
 
 import { listMessages } from '@/data/api/messages';
@@ -86,6 +87,8 @@ export type MessageNotice = {
   senderId?: string;
   /** The group's name, for a group message. */
   groupTitle?: string;
+  /** Written on Instagram or Facebook (#337): `chatId` is the conversation there. */
+  app?: string;
 };
 
 /**
@@ -156,6 +159,7 @@ export async function buildMessageNotice(data: MessagePushData): Promise<Message
         } as never,
         me ?? null,
         data.sender_id ?? null,
+        { history: true },
       );
     } catch {
       // A message we cannot open is still worth announcing — silence would
@@ -171,6 +175,9 @@ export async function buildMessageNotice(data: MessagePushData): Promise<Message
   // A nudge or a wink says what it is (#126) rather than "sent an attachment".
   const fun = funNoticeKey(body);
   if (fun) body = t(fun);
+  // Somebody asks whether a conversation they imported is ours too (#771).
+  const ask = parseAsk(body);
+  if (ask) body = t(ask.group ? 'push.import_request_group' : 'push.import_request');
   if (body.trim().startsWith('{')) body = movingCaption(body) || t('push.sent_attachment');
   if (!body.trim()) body = t('push.new_message');
 

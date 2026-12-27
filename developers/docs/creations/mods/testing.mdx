@@ -1,0 +1,97 @@
+---
+description: 'Tests that open a group of phones in the terminal, with the engine of the app and a time that only goes when you say so.'
+title: Testing a mod
+---
+
+# Testing a mod
+
+`@zwosocial/mod/testing` is a group of phones for the terminal, with no screen. It is the engine of the app, so what passes here runs there.
+
+These are for the invitation of [the page on shared state](shared.mdx):
+
+```ts title="tests/coming.test.ts" project="coming" of="creations/mods/shared"
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { group } from '@zwosocial/mod/testing';
+
+test('an answer reaches everybody', async () => {
+  const { phones: [yara, kiala], settle } = await group('src/main.tsx', ['Yara', 'Kiala']);
+
+  yara.command('invite', 'Funge on Saturday');
+  await settle();
+  assert.equal(yara.sent[0].text, 'You are invited: Funge on Saturday');
+
+  // The same message, as each of them has it on the screen.
+  const [hers, his] = [yara.message(yara.sent[0]), kiala.message(yara.sent[0])];
+  his.press('I am coming');
+  await settle();
+  assert.match(hers.text(), /1 coming/);
+  assert.ok(his.has('I cannot, after all'));
+
+  his.press('I cannot, after all');
+  await settle();
+  assert.match(hers.text(), /Nobody has answered yet/);
+
+  // Nothing went wrong on any phone.
+  assert.deepEqual([...yara.logs, ...kiala.logs], []);
+});
+```
+
+```sh
+npx zwo test
+```
+
+`settle()` waits until there is nothing on the way: messages and what is shared have reached everybody, and were drawn. Call it after each thing that you do.
+
+## What a phone does
+
+| | |
+|---|---|
+| `command('invite', 'words', { option: 'value' })` | writes a command |
+| `button()`, `button('id')` | touches your tile in the "+" |
+| `action('id', { text: 'Hello' })` | picks your action on a message |
+| `page()` | the page or the sheet that was opened last |
+| `message(sent)` | a message of yours, as this phone draws it |
+| `screen('id')` | a page made with `app.addScreen` |
+| `compose('words')` | what is sent after your mod changed it |
+
+A page has `text()`, `has('…')`, `press('…')`, `write('label', '…')`, `set('label', value)` and, for a `Canvas`, `run(seconds)` and `touchCanvas('down', x, y)`. Things are found by the words that a person would see.
+
+## What you can look at
+
+`sent` is what went to the chat, `did` what the app did (effects, sounds, questions), `kept` what is in `storage`, and `logs` the console. `over()` says why it was stopped, if it was. A good habit is to end every test with `logs` empty.
+
+## Somebody says no
+
+```ts none="it is of the project above"
+const { phones: [yara] } = await group('src/main.tsx', ['Yara', 'Kiala'], { denied: ['chat.context'], lang: 'pt' });
+```
+
+`denied` is what they do not allow. Try your mod without each permission that it asks for: a person can say no to any of them. `lang`, `dark` and `kept` change how the phone is, and `net` answers in the place of the network:
+
+```ts title="tests/rain.test.ts" project="rain" of="creations/mods/phone"
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { phone } from '@zwosocial/mod/testing';
+
+test('it says that it rains, and does not break without a network', async () => {
+  const wet = await phone('src/main.tsx', { net: () => ({ json: { daily: { precipitation_sum: [0, 12] } } }) });
+  wet.command('rain');
+  await wet.settle();
+  assert.equal(wet.sent[0].text, 'It rains tomorrow.');
+
+  const away = await phone('src/main.tsx', { net: () => ({ status: 503, text: '' }) });
+  away.command('rain');
+  await away.settle();
+  assert.equal(away.sent.length, 0);
+  assert.equal(away.did.at(-1)?.what, 'toast');
+});
+```
+
+## Time
+
+It only goes when you say so. `await wait(60_000)` is a minute for the mod, with its timers, and nothing for you. So a test of a clock takes no longer than any other.
+
+Tests that need no phone need none: put the rules in a file of their own, that imports nothing of ours, and call them.
+
+**Next:** [limits, and what goes wrong](limits.mdx).

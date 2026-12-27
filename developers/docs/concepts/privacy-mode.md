@@ -12,7 +12,7 @@ The server enforces this. Group keys addressed to a bot without full read are dr
 
 ## Full read
 
-A group admin can grant `messages.read.all`, which the app calls "Let it read every message". The whole group is told, and the group's key epoch advances:
+A group admin can grant `messages.read.all`, which the app calls "Allow it to read every message". The whole group is told, and the group's key epoch advances:
 
 - the bot gets keys only from that point on, never the history;
 - revoking full read, or removing the bot, advances the epoch again, so the bot stops being able to read.

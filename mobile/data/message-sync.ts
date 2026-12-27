@@ -1,4 +1,5 @@
 import type { MessageDTO } from '@/data/api/messages';
+import { decodeTextBody, withLateCard } from '@/data/link-preview';
 
 /**
  * How a fetched page of history is reconciled with what is already on disk.
@@ -40,7 +41,18 @@ export function isSealedBody(body?: string | null): boolean {
 export function reusableBody(server: MessageDTO, cached: MessageDTO | undefined): string | null {
   if (!cached?.content || isSealedBody(cached.content)) return null;
   if ((cached.edited_at ?? null) !== (server.edited_at ?? null)) return null;
+  // It went without its link card, and the card is there now.
+  if (server.card_at && decodeTextBody(cached.content).waits) return null;
   return cached.content;
+}
+
+/**
+ * What to keep of a body just opened. When only the link card is new, the words
+ * read here before stay and the card joins them.
+ */
+export function openedBody(server: MessageDTO, cached: MessageDTO | undefined, opened: string): string {
+  if (!server.card_at || server.edited_at || !cached?.content || isSealedBody(cached.content)) return opened;
+  return withLateCard(cached.content, opened);
 }
 
 /**
@@ -94,6 +106,20 @@ export function mergeThread<T extends { id: string }>(
     else if (Number(m.id) < oldest) older.push(m);
   }
   return [...older, ...fetched, ...newer];
+}
+
+/**
+ * Add what reached the disk after the screen was painted: a push or the chat
+ * list stored it while this chat was in the background. Only what is newer
+ * than the thread on screen; the rest is the network's to reconcile. Bubbles
+ * still being sent stay last.
+ */
+export function withNewerFromDisk<T extends { id: string }>(current: T[], disk: T[]): T[] {
+  const newest = current.reduce((max, m) => (isServerId(m.id) ? Math.max(max, Number(m.id)) : max), 0);
+  const newer = disk.filter((m) => isServerId(m.id) && Number(m.id) > newest);
+  if (newer.length === 0) return current;
+  const end = current.findIndex((m) => /^tmp[-_]/.test(m.id));
+  return end < 0 ? [...current, ...newer] : [...current.slice(0, end), ...newer, ...current.slice(end)];
 }
 
 /** Same content, so the screen can keep the list it has and not repaint. */
@@ -168,4 +194,27 @@ export async function fetchWithGapFill(
     /* keep what was gathered */
   }
   return [...all.values()].sort((a, b) => b.id - a.id);
+}
+
+/**
+ * Everything after the newest message held, oldest first; the newest page when
+ * nothing is held. It walks forward, so what is stored never leaves a hole
+ * behind it, even if there are more than `maxPages` and the rest waits.
+ */
+export async function fetchMissed(
+  list: (after?: number) => Promise<MessageDTO[]>,
+  knownNewest: number,
+  pageSize: number,
+  maxPages = 10,
+): Promise<MessageDTO[]> {
+  if (!knownNewest) return (await list()).sort((a, b) => a.id - b.id);
+  const all: MessageDTO[] = [];
+  let cursor = knownNewest;
+  for (let i = 0; i < maxPages; i++) {
+    const page = await list(cursor);
+    all.push(...page);
+    if (page.length < pageSize) break;
+    cursor = Math.max(...page.map((m) => m.id));
+  }
+  return all.sort((a, b) => a.id - b.id);
 }

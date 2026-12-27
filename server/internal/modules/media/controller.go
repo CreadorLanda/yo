@@ -1,6 +1,7 @@
 package media
 
 import (
+	"context"
 	"errors"
 	"mime"
 	"net/http"
@@ -175,14 +176,17 @@ func (c *Controller) DeleteUpload(ctx *gin.Context) {
 	ctx.Status(http.StatusNoContent)
 }
 
-// GetComposeInfo — GET /media/compose: whether this server can make videos.
+// GetComposeInfo — GET /media/compose: whether this server can make videos,
+// and draw effects into them. An app newer than the server hears nothing about
+// effects, and does not offer one that would then not be in the video.
 func (c *Controller) GetComposeInfo(ctx *gin.Context) {
-	ctx.JSON(http.StatusOK, gin.H{"available": c.svc.CanCompose()})
+	can := c.svc.CanCompose()
+	ctx.JSON(http.StatusOK, gin.H{"available": can, "effects": can})
 }
 
 // PostCompose — POST /media/compose
 func (c *Controller) PostCompose(ctx *gin.Context) {
-	ctx.Request.Body = http.MaxBytesReader(ctx.Writer, ctx.Request.Body, 16<<10)
+	ctx.Request.Body = http.MaxBytesReader(ctx.Writer, ctx.Request.Body, 64<<10)
 	var req ComposeRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
@@ -218,7 +222,7 @@ func (c *Controller) GetMeta(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_id"})
 		return
 	}
-	obj, err := c.svc.Get(ctx.Request.Context(), id, middleware.UserIDFrom(ctx))
+	obj, err := c.svc.Get(mediaRequestContext(ctx), id, middleware.UserIDFrom(ctx))
 	if err != nil {
 		writeErr(ctx, err)
 		return
@@ -233,7 +237,7 @@ func (c *Controller) GetPoster(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_id"})
 		return
 	}
-	f, err := c.svc.OpenPoster(ctx.Request.Context(), id, middleware.UserIDFrom(ctx))
+	f, err := c.svc.OpenPoster(mediaRequestContext(ctx), id, middleware.UserIDFrom(ctx))
 	if err != nil {
 		writeErr(ctx, err)
 		return
@@ -257,7 +261,7 @@ func (c *Controller) GetFile(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_id"})
 		return
 	}
-	obj, f, err := c.svc.Open(ctx.Request.Context(), id, middleware.UserIDFrom(ctx))
+	obj, f, err := c.svc.Open(mediaRequestContext(ctx), id, middleware.UserIDFrom(ctx))
 	if err != nil {
 		writeErr(ctx, err)
 		return
@@ -326,6 +330,10 @@ func (c *Controller) Delete(ctx *gin.Context) {
 		return
 	}
 	ctx.Status(http.StatusNoContent)
+}
+
+func mediaRequestContext(ctx *gin.Context) context.Context {
+	return ContextWithInvite(ctx.Request.Context(), InviteFromRequest(ctx.Query("invite"), ctx.GetHeader("X-Group-Invite")))
 }
 
 func writeErr(ctx *gin.Context, err error) {

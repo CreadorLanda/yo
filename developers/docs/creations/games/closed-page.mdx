@@ -1,0 +1,59 @@
+---
+description: 'A game runs in a page with its own files and nothing else. What works, what does not, what to use instead, and how to talk to a server of yours.'
+title: What the page can do
+---
+
+# What the page can do
+
+A game runs in a closed page: it has its own files, and nothing else. That is why people open a game from somebody they do not know, with nothing to think about, and why there is so little to ask them.
+
+The Studio closes the page with the very rules of the app, so what works there works on the phone. What is not let through shows in the console.
+
+## What works
+
+WebGL and WebGL 2, WebAssembly (from Chrome 97 and iOS 16 on), workers, sound after a touch, fonts and pictures of your folder, controllers and keyboards, and `fetch` of your own files.
+
+## What does not, and what to do
+
+| | Instead |
+|---|---|
+| `localStorage`, cookies, IndexedDB | `zwo.storage` |
+| Scripts, fonts, pictures from another site | Copy the files into your folder, if their licence lets you |
+| `eval`, `new Function` | Most libraries have a version without them. `zwo check` says where they are |
+| Pages inside the page (`<iframe>`), windows, links to outside | Nothing. A game does not take people to another place |
+| Forms that go to a server, payments, ads | Nothing. [The rules](../rules.mdx) do not allow them either |
+| `alert`, `confirm`, `prompt` | Draw your own: inside the app they would look like the app speaking |
+| Tilting the phone, the clipboard, Bluetooth | Nothing |
+| Camera, microphone, place | Nothing, in a game. [A mod](../mods/phone.mdx) can ask for one photo, one recording, one position |
+| Shared memory and threads of WebAssembly | Export without threads. In Godot and Unity, our tools do it |
+| Google Analytics and the like | [Your testers' errors and how it runs](../testers.mdx), and how many people use it, come from us |
+
+## A server of yours
+
+Ask for `network`, and say with whom you talk:
+
+```json
+"permissions": ["network"],
+"network": ["api.example.com"]
+```
+
+{/* with: export {}; */}
+
+```ts
+const answer = await fetch('https://api.example.com/levels');
+const levels: unknown = await answer.json();
+```
+
+- Only `https://` and `wss://`, up to 10 names, written one by one: no `*.example.com`.
+- Your server has to let the page in: `Access-Control-Allow-Origin: *`. The page of a game has no address of its own.
+- People read the names before they play. A new one goes [through the review](../publishing.mdx) again.
+- Say in the description what goes there. Never send what somebody writes, nor who they are, without saying it.
+- Write the game so that it opens with no network: that is how many people will open it.
+
+To play with friends you need no server: that is what [rooms](together.mdx) are for.
+
+## Old phones
+
+The oldest phones that run Zwo have the web view of **Chrome 83** or **Safari 15.1**. A closed page there cannot run WebAssembly, so what is made of it (a 3D world of `@zwosocial/world`, Godot, Unity) needs **Chrome 97** or **iOS 16**: a world tells the person what to update. `zwo dev` and `zwo build` write JavaScript for those, but do not bring what the browser itself does not have: `Array.prototype.at`, `structuredClone` and `replaceAll` are from after it. The Studio runs in your Chrome, which is new, so try your game on a cheap phone too.
+
+**Next:** [making it run on that phone](performance.mdx).

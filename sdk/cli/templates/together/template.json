@@ -1,0 +1,7 @@
+{
+  "kind": "game",
+  "engine": "web",
+  "title": { "pt": "Com amigos, ao mesmo tempo", "en": "With friends, all at once" },
+  "about": { "pt": "Batata quente, de 2 a 8. Salas, quem vê, e movimento que chega liso aos outros.", "en": "Hot potato, for 2 to 8. Rooms, people who watch, and movement that reaches the others smoothly." },
+  "order": 4
+}

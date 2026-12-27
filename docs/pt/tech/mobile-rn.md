@@ -10,6 +10,28 @@
 
 ---
 
+## O que os criadores fazem
+
+`data/creations/` guarda o que está instalado, o que cada coisa pode e se corre ou não ([creators.md](../../tech/creators.md)). Nada de um criador se abre sem passar por `examine` ou `install` (`install.ts`), e nada se pergunta à pessoa sem ser por `grants.ts`, que responde a "isto pode fazer aquilo, aqui, agora".
+
+- Uma versão para as pessoas precisa de `EXPO_PUBLIC_CREATION_KEYS`: as chaves públicas do servidor, em base64, separadas por vírgulas. Sem ela só correm os nossos jogos. Uma versão de desenvolvimento sem ela pergunta ao servidor com que fala.
+- `modules/qr-scanner` lê um código com a câmara, no telemóvel e sem nenhum serviço: o leitor da Apple no iPhone, e CameraX com ZXing core (Apache-2.0) no Android. No browser, e sempre como saída, escreve-se o código.
+- O que se abre a partir de um computador, ou pela equipa para rever, fica por cima do que está instalado só em memória (`Installed.over`), guarda à parte o que escreve e vai-se com a página.
+
+## Filtros
+
+O que é um filtro, e o que o desenha, está em [creators.md](../../tech/creators.md), secção 9. Na app:
+
+- `data/lens/wardrobe.ts` conhece todos os filtros deste telemóvel: os que se fizeram nele, os nossos (`data/lens/house.ts`) e os da galeria. `ready(id)` deixa um pronto a desenhar.
+- O que alguém escolheu é um `Wear` (`data/lens/look.ts`): o filtro, onde estão os controlos, e uma semente. Vai com a foto ou com o vídeo, e escreve-se no ficheiro uma só vez, ao enviar (`data/lens/bake.ts`). O que a câmara filmou já o tem. Quando não se consegue escrever, não se envia nada: uma foto sem o filtro com que foi vista seria outra foto.
+- `components/lens/lens-strip.tsx` é a fila de filtros em todo o lado, `LensPhoto`, `LensStill` e `LensVideo` mostram o que fazem, e `LensCamera` é a única câmara da app.
+- Numa chamada ou num direto o filtro está em `data/lens/on-air.ts`, e `TrackLens` põe-no na câmara ao lado da sala, porque ambos continuam quando se sai da página.
+- Da primeira vez em cada versão da app, o módulo desenha uma imagem pequena, num ecrã e num vídeo, e olha para ela antes de lhe ser entregue a câmara. Onde isso falha, a câmara é a simples, e os filtros são só para fotos. Onde funciona mas a placa é lenta, está lá a câmara simples até se querer um filtro (`data/lens/who-draws.ts`). Sem filtro nenhum, a nossa não desenha nada a caminho do ecrã.
+- O que se está a filmar tem um só dono, `Film.kt` e `ZwoLensFilm.mm`, que o acaba uma vez, peça quem pedir. Também o acaba sozinho, quando a câmara se fecha, a app sai do ecrã, o telemóvel está quase cheio ou o ficheiro não se consegue escrever. A câmara é avisada sempre, com o ficheiro se o houver, e nunca com silêncio.
+- `data/lens/ledger.ts` é o livro de quem fechou a app. Tudo o que entrega à placa um filtro de outra pessoa escreve-o lá primeiro. Código novo que o faça passa também por `tryOn`.
+- `app/filter/[id].tsx` faz um com o dedo. `data/lens/develop.ts` tem as contas duas vezes, para a placa e para a tabela que se guarda, e um teste garante que dizem o mesmo.
+- No browser há filtros na câmara, nas fotos e nos diretos, e não nos vídeos.
+
 ## Chamadas
 
 Uma chamada sobrevive ao seu ecrã. `data/active-call.ts` é a chamada, `components/call/call-runner.tsx` corre-a a partir do layout raiz (sala, sessão de áudio, keep-alive e as regras de ninguém atender e de todos saírem), e o ecrã da chamada e a barra verde são duas vistas dela. O ecrã chega à sala através do `RoomContext.Provider`.
@@ -86,3 +108,14 @@ A correção está no código nativo, por isso precisa de nova build: `bunx expo
 Atenção: `setup` passa o áudio das chamadas para o módulo de áudio do LiveKit, o que afeta todas as chamadas. Verificar numa chamada real (nos dois sentidos, altifalante e auricular, segundo plano) antes de publicar.
 
 O que `setup` também faz, a verificar num dev build antes de publicar: troca as fábricas de codificador e descodificador de vídeo (simulcast), liga `enableMediaProjectionService` e cria o módulo de áudio em cada arranque do processo, incluindo os despertares por FCM sem chamada.
+
+## Receber de outras apps
+
+*Enviar para… › ZwoSocial* abre `/share`, a lista de *Reencaminhar* em forma de ecrã (`components/chat/forward-picker`, `screen`).
+
+- **Android.** O `app.json` declara `SEND` e `SEND_MULTIPLE` para qualquer tipo, e o `modules/shared-files` (Kotlin) copia o que chega para `cache/shared-in`, porque os endereços que a outra app entrega deixam de funcionar ao fim de algum tempo. Só são lidos endereços fornecidos por outra app: um caminho, ou um endereço nosso, podia indicar um ficheiro privado desta app. Com a app já aberta, o ecrã aparece logo e indica que ainda está a receber.
+- **iPhone.** Não há extensão de partilha, por isso o ZwoSocial não aparece na fila de ícones de apps. Aparece como *Abrir com* ou *Copiar para o ZwoSocial* num ficheiro (`CFBundleDocumentTypes`), e o ficheiro chega como endereço `file://` ao `app/+native-intent.tsx`. Ficheiros que chegam em três segundos são uma só partilha. Um pacote `.wastickers` continua a ir para as figurinhas. Várias fotografias de uma vez a partir da app Fotografias precisam da extensão, e a extensão precisa de um App Group, que este projeto não tem (`__tests__/app-config.test.ts`).
+- **O store.** O `data/incoming-share` guarda o que está à espera. É o único que recebe o que chega: uma conversa exportada do WhatsApp passa para o `data/incoming-imports` e abre `/whatsapp-import`. O ecrã é uma rota, por isso o que está à frente da app (início de sessão, bloqueio) está também à frente dele. O que uma execução anterior deixou em `cache/shared-in` é apagado quando a app abre.
+- **Enviar.** O `data/share-prepare` prepara cada ficheiro como o menu da própria conversa, uma fotografia sem o sítio onde foi tirada. O `data/share-send` põe-no na caixa de saída de cada conversa, e o `data/shared-upload` faz com que um só carregamento sirva todas: o mesmo ficheiro cifrado, com a chave selada para cada conversa.
+
+Altera código nativo: precisa de uma build nova e não vai por OTA.

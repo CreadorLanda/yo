@@ -36,7 +36,36 @@ export function landing(stories: readonly Told[], run: StoryRun, left: Record<st
  * can grow or shrink before it without anything on the glass moving. Null when
  * that one is no longer in the list.
  */
-export function placesFor(runs: readonly StoryRun[], at: { key: string; place: number }): number[] | null {
+export function placesFor(runs: readonly { key: string }[], at: { key: string; place: number }): number[] | null {
   const here = runs.findIndex((r) => r.key === at.key);
   return here < 0 ? null : runs.map((_, i) => at.place + i - here);
+}
+
+/** One person of the row of faces: the story to open, the first that was not seen, and whether all were. */
+export type StoryTeller<S> = { key: string; next: S; seen: boolean };
+
+/** One face for each person, those with something new first, each in the order that their first story came. */
+export function byAuthor<S extends Told>(stories: readonly S[]): StoryTeller<S>[] {
+  const all = new Map<string, StoryTeller<S>>();
+  for (const s of stories) {
+    const key = s.authorId ?? s.user;
+    const had = all.get(key);
+    if (!had) all.set(key, { key, next: s, seen: !!s.isViewed });
+    else if (had.seen && !s.isViewed) all.set(key, { key, next: s, seen: false });
+  }
+  const list = [...all.values()];
+  return [...list.filter((p) => !p.seen), ...list.filter((p) => p.seen)];
+}
+
+/**
+ * Two in a row. When one is over, the first has a whole row, so that no row ends
+ * in a hole; or the last, for a list that grows at its end, so that what is
+ * already on the screen does not move.
+ */
+export function inRows<S>(stories: readonly S[], alone: 'first' | 'last' = 'first'): S[][] {
+  const rows: S[][] = [];
+  let i = 0;
+  if (alone === 'first' && stories.length % 2) rows.push([stories[i++]]);
+  for (; i < stories.length; i += 2) rows.push(stories.slice(i, i + 2));
+  return rows;
 }

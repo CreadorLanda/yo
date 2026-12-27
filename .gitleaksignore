@@ -4,3 +4,6 @@
 # The name of a storage entry in the bowling game, not a credential (#722). The
 # constant was renamed; this entry only clears the commit that had it.
 5b603726aea8dbcd418b2bb15e0e72dc18027197:mobile/data/bowling/store.ts:generic-api-key:66
+# The RFC 6455 example Sec-WebSocket-Key in a handshake rejection test, not a
+# credential. The line is gone; this entry only clears the commit that had it.
+2d4114269aed45a6ff0cea82d797f4477d06e647:server/internal/modules/messages/ws_session_test.go:generic-api-key:53

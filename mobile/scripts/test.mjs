@@ -29,7 +29,8 @@ let passed = 0;
 
 const run = (file) =>
   new Promise((done) => {
-    execFile('bun', ['test', `./__tests__/${file}`], { timeout: 60_000, maxBuffer: 1 << 26 }, (error, out, err) => {
+    // Some tell thousands of stories by chance, and a busy computer is slow: only what never ends is stopped.
+    execFile('bun', ['test', '--timeout', '60000', `./__tests__/${file}`], { timeout: 240_000, maxBuffer: 1 << 26 }, (error, out, err) => {
       passed += Number(/^\s*(\d+) pass$/m.exec(out + err)?.[1] ?? 0);
       if (error) {
         failed.push(file);

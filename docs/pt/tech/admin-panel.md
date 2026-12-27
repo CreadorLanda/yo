@@ -8,8 +8,8 @@ O painel de administração da equipa ([CreadorLanda/ZwoAdminPainel](https://git
 
 | Papel | Pode |
 |---|---|
-| moderator | ver o resumo, as listas e o registo |
-| admin | também mudar a verificação, exceto o selo oficial |
+| moderator | ver o resumo, as listas, o registo e a revisão dos criadores |
+| admin | também mudar a verificação, exceto o selo oficial, e decidir sobre o que os criadores enviam |
 | owner | também dar ou tirar o selo oficial e escolher a equipa |
 
 Um owner não muda o próprio papel, e a equipa fica sempre com pelo menos um owner (`409 last_owner`).
@@ -38,6 +38,8 @@ A app lê o tipo na API: `verification` num utilizador (`/users/me`, `/users/by-
 | `GET /admin/channels` | `q`, `verification`, `limit`, `offset` | `{items, total}` com membros e dono |
 | `GET /admin/bots` | `q`, `verification`, `limit`, `offset` | `{items, total}` com dono |
 | `GET /admin/audit` | `limit`, `offset` | `{items, total}`, mais recentes primeiro |
+| `GET /admin/bot-requests` | `status` (`pending` por omissão, `approved`, `rejected`, `withdrawn`), `limit`, `offset` | `{items, total}`: bots que pedem o selo, primeiro os que esperam há mais tempo, com os dados do programador, contacto, permissões, comandos, grupos e recusas anteriores |
+| `POST /admin/bot-requests/:id/decision` | `{approve, checklist, reason?, verification?}`; admins | `204`; `409 request_not_pending`, `400 checklist_incomplete`, `400 reason_required` |
 | `PATCH /admin/{users,channels,bots}/:id/verification` | `{verification, note?}` | `204` |
 | `PATCH /admin/users/:id/staff-role` | `{role}` (`""` tira da equipa) | `204` |
 | `GET /admin/billing/prices` | | `{prices}` |
@@ -49,8 +51,33 @@ A app lê o tipo na API: `verification` num utilizador (`/users/me`, `/users/by-
 | `POST /admin/{users,channels,bots}/:id/payment-reference` | `{verification, months}` | `201 {payment, entity}`; `400 not_sold`, `503 payments_unavailable` |
 | `POST /admin/{users,channels,bots}/:id/payments` | `{verification, months, amount_minor, currency, reference?, note?}` | `201` o pagamento |
 | `POST /webhooks/proxypay` | pagamento da ProxyPay, assinado | `200`, `401` |
+| `GET /admin/creations/queue` | `state` (`review`, `sample`), `limit`, `offset` or `before` | `{items, total, next}`, os mais antigos primeiro |
+| `GET /admin/creations/versions/:build` | | manifesto, avisos, o que mudou, e um selo para a correr durante um dia |
+| `POST /admin/creations/versions/:build/decision` | `{approve, reason, checklist?}` | `204`; `400 reason_needed`, `409 wrong_state` se alguém chegou primeiro |
+| `POST /admin/creations/:id/off`, `…/on` | `{build?, reason}`, `{build?}` | `204` |
+| `POST /admin/creations/:id/featured` | `{featured}` | `204` |
+| `GET /admin/creations/reports` | `state` (`open`, `closed`), `limit`, `offset` or `before` | `{items, total, next}` |
+| `POST /admin/creations/reports/:id/close` | `{outcome: "nothing" \| "off" \| "strike", note}` | `204` |
+| `GET /admin/creations/answers` | `state` (`open`, `closed`), `limit`, `offset` or `before` | `{items, total, next}`: o que os criadores respondem |
+| `POST /admin/creations/answers/:id/close` | `{note}`, que o criador lê | `204`; `400 reason_needed`, `409 wrong_state` se alguém chegou primeiro |
+| `GET /admin/creators` | `q`, `limit`, `offset` | `{items, total}`, os que têm faltas primeiro |
+| `POST /admin/creators/:id/strike`, `…/close`, `…/open` | `{reason}` | `204` |
+| `GET`, `POST /admin/creators/guests`, `DELETE …/:user_id` | `{username}` | quem pode tornar-se criador enquanto `CREATORS_OPEN` é false |
 
 Cada mudança escreve uma linha em `admin_audit` na mesma transação: quem, o quê, em quê, de e para, e a nota.
+
+## O que os criadores enviam (#753, #754)
+
+Código: `server/internal/modules/creators` (`review.go`). As regras da revisão estão em [creators.md](../../tech/creators.md), secção 4.8 (em inglês).
+
+- **A fila.** `review` tem o que espera por uma pessoa: cada primeira versão, e cada uma que pede mais, muda de nome ou tem alguma coisa para ver que não estava lá. `sample` tem o que saiu só com as verificações automáticas, para ver depois. Tirar uma versão de qualquer uma é uma decisão só, e a segunda pessoa a decidir recebe `409 wrong_state`.
+- **Correr.** A resposta de uma versão traz um selo de teste, válido por um dia, e o endereço. A app de quem revê corre-a no mesmo isolamento que tudo o resto, com a consola e os fotogramas à mão.
+- **Um não** precisa de uma razão, e o criador lê-a palavra por palavra. Um não a uma amostra tira essa versão de todos os telemóveis, porque já saiu.
+- **Desligar** põe uma versão, ou tudo o que tem esse id, na lista assinada que os telemóveis pedem ao arrancar e de seis em seis horas. `on` volta atrás, e cada versão fica como estava. Os jogos da equipa não se desligam aqui: vêm com o servidor.
+- **Faltas.** A terceira fecha a conta: os computadores saem e o que ela fez é desligado. Abri-la outra vez devolve o que se desligou com ela, e deixa-a a uma falta de fechar.
+- **O que é do próprio.** Um admin não decide sobre o que ele mesmo fez. Um owner pode.
+
+Cada mudança escreve `creation_*` ou `creator_*` no mesmo `admin_audit`, com `target_type` `creation` ou `creator`. Uma criação não tem UUID, por isso `target_id` é feito a partir do id dela e `target_label` é o próprio id.
 
 ## Verificação paga
 
@@ -75,3 +102,9 @@ Sem `PROXYPAY_API_KEY`, as referências respondem `503 payments_unavailable` e o
 No back office da ProxyPay, apontar o aviso de pagamento para `https://<servidor da API>/api/webhooks/proxypay`.
 
 As chamadas à ProxyPay (`POST /reference_ids`, `PUT /references/{id}`, `DELETE /references/{id}`, `GET /payments`, `DELETE /payments/{id}`, o cabeçalho `Token` e o tipo `application/vnd.proxypay.v2+json`) seguem a API v2 da ProxyPay tal como as bibliotecas públicas a usam. Testar com uma conta sandbox antes de ir para produção.
+
+## Rever bots (#327)
+
+Aprovar exige todos os pontos da lista: `identity` (o programador é quem diz ser), `privacy_policy` (abre e é sobre este bot), `works` (o bot responde e faz o que diz), `scopes` (não pede mais do que precisa) e `no_confusion` (o nome e a foto não se fazem passar por outros). Recusar exige um `reason`, que o dono lê. O dono nunca sabe quem decidiu.
+
+A aprovação dá `verified`, ou o selo indicado em `verification`; um bot que já tem selo fica com ele e com a data em que acaba. Só um owner da equipa dá ou muda `official`. Um admin não decide sobre um bot seu. Cada decisão é uma linha `bot_request_approved` ou `bot_request_rejected` no registo, com a lista e o motivo.

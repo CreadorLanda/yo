@@ -18,5 +18,9 @@
   "item.label.SDKs": {
     "message": "SDKs",
     "description": "Navbar item with label SDKs"
+  },
+  "item.label.Creations": {
+    "message": "Criações",
+    "description": "Navbar item with label Creations"
   }
 }

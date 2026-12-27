@@ -1,0 +1,31 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>{{{ PRODUCT_NAME }}}</title>
+<style>
+body { margin: 0; overflow: hidden; background: #f6f8fe; touch-action: none; }
+canvas { display: block; position: fixed; top: 0; left: 0; width: 100%; height: 100%; outline: none; }
+@media (prefers-color-scheme: dark) { body { background: #0f0f17; } }
+</style>
+</head>
+<body>
+<canvas id="unity-canvas" tabindex="-1"></canvas>
+<script type="application/json" data-engine="unity">
+{
+  "config": {
+    "dataUrl": "Build/{{{ DATA_FILENAME }}}",
+    "frameworkUrl": "Build/{{{ FRAMEWORK_FILENAME }}}",
+    "codeUrl": "Build/{{{ CODE_FILENAME }}}",
+    "streamingAssetsUrl": "StreamingAssets",
+    "companyName": {{{ JSON.stringify(COMPANY_NAME) }}},
+    "productName": {{{ JSON.stringify(PRODUCT_NAME) }}},
+    "productVersion": {{{ JSON.stringify(PRODUCT_VERSION) }}}
+  }
+}
+</script>
+<script src="zwo-engine.js"></script>
+<script src="Build/{{{ LOADER_FILENAME }}}"></script>
+</body>
+</html>

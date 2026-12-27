@@ -144,7 +144,7 @@ export async function addFriend(p: { user_id: string }): Promise<boolean> {
 }
 
 /** Someone at the door, for the host to answer: in the list, or `loose` over the game. */
-export function Request({ table, asker, loose }: { table: PlayTable; asker: PlayTable['requests'][number]; loose?: boolean }) {
+export function Request({ table, asker, loose }: { table: { id: string }; asker: PlayTable['requests'][number]; loose?: boolean }) {
   const styles = useTableStyles(make);
   const c = useTable();
   const [busy, setBusy] = useState(false);
@@ -179,7 +179,7 @@ export function Request({ table, asker, loose }: { table: PlayTable; asker: Play
 
 const REASONS: PlayReportReason[] = ['nudity', 'abuse', 'minor', 'cheating', 'spam', 'other'];
 
-function ReportSheet({ table, person, visible, onClose }: { table: PlayTable; person: PlayPerson; visible: boolean; onClose: () => void }) {
+export function ReportSheet({ table, person, visible, onClose }: { table: { id: string }; person: PlayPerson; visible: boolean; onClose: () => void }) {
   const styles = useTableStyles(make);
   const c = useTable();
   const [busy, setBusy] = useState(false);
@@ -216,26 +216,9 @@ function ReportSheet({ table, person, visible, onClose }: { table: PlayTable; pe
 export function InviteSheet({ table, me, visible, onClose }: { table: PlayTable; me: string; visible: boolean; onClose: () => void }) {
   const styles = useTableStyles(make);
   const c = useTable();
-  const { chats } = useChats();
-  const [asked, setAsked] = useState<string[]>([]);
   const [sending, setSending] = useState<'contacts' | 'public' | null>(null);
   const [shared, setShared] = useState(false);
   const host = table.host_id === me;
-  const here = new Set(table.people.map((p) => p.user_id));
-  const friends = chats
-    .filter((c) => c.type === 'direct' && !c.is_self && !c.peer_is_bot && c.peer_user_id && c.status !== 'pending' && !here.has(c.peer_user_id))
-    .sort((a, b) => Number(!!b.peer_online) - Number(!!a.peer_online))
-    .slice(0, 30);
-
-  const invite = async (user: string) => {
-    setAsked((a) => [...a, user]);
-    try {
-      await inviteToTable(table.id, [user]);
-    } catch (e) {
-      setAsked((a) => a.filter((x) => x !== user));
-      fail(e);
-    }
-  };
   const share = async (visibility: 'contacts' | 'public') => {
     setSending(visibility);
     try {
@@ -297,6 +280,35 @@ export function InviteSheet({ table, me, visible, onClose }: { table: PlayTable;
         </View>
       ) : null}
 
+      <Friends table={table} />
+    </PlaySheet>
+  );
+}
+
+/** The people one talks to, to be called by name. Who is at the table is not among them. */
+export function Friends({ table, onInvited }: { table: { id: string; people: readonly { user_id: string }[] }; onInvited?: () => void }) {
+  const styles = useTableStyles(make);
+  const { chats } = useChats();
+  const [asked, setAsked] = useState<string[]>([]);
+  const here = new Set(table.people.map((p) => p.user_id));
+  const friends = chats
+    .filter((c) => c.type === 'direct' && !c.is_self && !c.peer_is_bot && c.peer_user_id && c.status !== 'pending' && !here.has(c.peer_user_id))
+    .sort((a, b) => Number(!!b.peer_online) - Number(!!a.peer_online))
+    .slice(0, 30);
+
+  const invite = async (user: string) => {
+    setAsked((a) => [...a, user]);
+    try {
+      await inviteToTable(table.id, [user]);
+      onInvited?.();
+    } catch (e) {
+      setAsked((a) => a.filter((x) => x !== user));
+      fail(e);
+    }
+  };
+
+  return (
+    <>
       <Text style={styles.heading}>{t('play.invite_friends')}</Text>
       {friends.length === 0 ? <Text style={[styles.sub, { marginTop: Spacing.sm }]}>{t('play.invite_none')}</Text> : null}
       {friends.map((c) => {
@@ -313,7 +325,7 @@ export function InviteSheet({ table, me, visible, onClose }: { table: PlayTable;
           </View>
         );
       })}
-    </PlaySheet>
+    </>
   );
 }
 

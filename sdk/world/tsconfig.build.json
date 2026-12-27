@@ -1,0 +1,23 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "emitDeclarationOnly": true,
+    "declaration": true,
+    "rootDir": "..",
+    "outDir": "dist/all",
+    "types": [
+      "node"
+    ],
+    "paths": {
+      "@zwosocial/games": [
+        "../games/dist/index.d.ts"
+      ]
+    },
+    "stripInternal": true
+  },
+  "include": [
+    "src"
+  ],
+  "exclude": []
+}

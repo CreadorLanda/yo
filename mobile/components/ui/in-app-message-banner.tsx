@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -9,6 +10,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { InboxPerson } from '@/components/inbox/person';
 import { Avatar } from '@/components/ui/avatar';
 import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text } from '@/components/ui/text';
@@ -61,6 +63,11 @@ export function InAppMessageBanner() {
 }
 
 function open(banner: Banner) {
+  if (banner.notice.app) {
+    dismissBanner();
+    router.push({ pathname: '/inbox/[id]', params: { id: banner.notice.chatId } });
+    return;
+  }
   const chat = getCachedChat(banner.notice.chatId);
   const isGroup = chat?.type === 'group';
   openMiniChat({
@@ -120,7 +127,11 @@ function BannerCard({ banner }: { banner: Banner }) {
         >
           <SheetGlass color={colors.surface} />
           <View style={styles.row}>
-            <Avatar uri={notice.senderAvatar} id={notice.senderId ?? notice.chatId} username={notice.senderName} size={40} />
+            {notice.app ? (
+              <InboxPerson id={notice.chatId} name={notice.senderName} app={notice.app} size={40} />
+            ) : (
+              <Avatar uri={notice.senderAvatar} id={notice.senderId ?? notice.chatId} username={notice.senderName} size={40} />
+            )}
             <View style={styles.text}>
               <View style={styles.titleRow}>
                 <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>

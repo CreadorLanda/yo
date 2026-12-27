@@ -57,6 +57,8 @@ type Layout struct {
 	// Audio is the item heard, or -1 for none.
 	Audio    int
 	Duration time.Duration
+	// Effect is drawn over all of it while it plays. Nil: none.
+	Effect *Effect
 }
 
 func finite(v ...float64) bool {
@@ -107,6 +109,9 @@ func (l Layout) Validate() error {
 			it.CropX+it.CropW > 1+eps || it.CropY+it.CropH > 1+eps {
 			return bad("crop")
 		}
+	}
+	if l.Effect != nil {
+		return l.Effect.validate(l.Duration)
 	}
 	return nil
 }
@@ -260,6 +265,13 @@ func (l Layout) args(work, out string, hdr []bool) ([]string, error) {
 	for i, it := range l.Items {
 		fmt.Fprintf(&g, "[%s][v%d]overlay=x=%s-w/2:y=%s-h/2[o%d];", last, i, num(it.CX), num(it.CY), i)
 		last = fmt.Sprintf("o%d", i)
+	}
+	if l.Effect != nil {
+		for _, sheet := range l.Effect.Sheets {
+			args = append(args, "-protocol_whitelist", "file", "-f", "image2", "-pattern_type", "none", "-c:v", "png", "-i", sheet)
+		}
+		g.WriteString(l.Effect.graph(last, "fx", inputs, l.Width, l.Height))
+		last = "fx"
 	}
 	fmt.Fprintf(&g, "[%s]setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709,format=yuv420p[out]", last)
 

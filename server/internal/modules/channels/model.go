@@ -75,7 +75,11 @@ type Post struct {
 	Text      string    `json:"text"`
 	PostType  PostType  `json:"post_type"`
 	MediaURL  string    `json:"media_url,omitempty"`
-	Views     int       `json:"views"`
+	// As the media was uploaded; absent when nobody said.
+	MediaWidth      int `json:"media_width,omitempty"`
+	MediaHeight     int `json:"media_height,omitempty"`
+	MediaDurationMS int `json:"media_duration_ms,omitempty"`
+	Views           int `json:"views"`
 	// CommentCount includes replies, so a post reads right before anyone
 	// opens its comments (#553).
 	CommentCount int             `json:"comment_count"`
@@ -84,6 +88,11 @@ type Post struct {
 	MyEmojis     []string        `json:"my_emojis,omitempty"`
 	Reactions    []React         `json:"reactions,omitempty"`
 	GamePayload  json.RawMessage `json:"game_payload,omitempty"`
+	// LinkPreview is the card of the post's link, once the author's phone built it.
+	LinkPreview json.RawMessage `json:"link_preview,omitempty"`
+	// CardPending is only in the news of a new post: its author's phone is
+	// reading the link, and the card follows in channel.post.card.
+	CardPending bool `json:"card_pending,omitempty"`
 }
 
 type React struct {
@@ -143,6 +152,8 @@ type CreatePostRequest struct {
 	PostType    PostType        `json:"post_type"`
 	MediaURL    string          `json:"media_url"`
 	GamePayload json.RawMessage `json:"game_payload"`
+	// CardPending says a link card is on its way. See Post.CardPending.
+	CardPending bool `json:"card_pending"`
 }
 
 type ReactRequest struct {

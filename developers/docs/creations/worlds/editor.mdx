@@ -1,0 +1,96 @@
+---
+description: 'The world editor of the Studio: look around, put pieces, shape and paint the ground, the light, your own models, and what it says is wrong.'
+title: Build with your hands
+---
+
+# Build with your hands
+
+Run `npx zwo dev` in the folder of your game, and press **World** at the top, or the key **U**. What you do here is saved at once in the file of the world (`src/ilha.world.json` in the island; [each template has its own](winning.mdx#begin-from-a-game-that-is-whole)), and the phones change while you build.
+
+## Look around
+
+| | With a mouse | With a trackpad |
+|---|---|---|
+| Turn around something | drag with the right button | two fingers |
+| Nearer, further | the wheel | pinch |
+| To the side | drag with the middle button, or hold the space bar and drag | Shift and two fingers |
+| Fly | **W A S D**, and **Q** and **E** for down and up | the same |
+
+**F** goes to what is chosen, and **Home** shows all of it.
+
+## Pieces
+
+The shelf on the left has more than a hundred pieces, in nine groups. Write in the box to find one: `tree`, `jump`, `house`.
+
+Drag a piece to where you want it, or click it and then click the place. With **Shift** you put many. **R** turns it. **Esc** lets go.
+
+Click a thing to choose it:
+
+- **Drag it** to move it. It stands by itself on what is under it.
+- **The arrows** move it one way at a time, **the ring** turns it, and **the square** makes it larger or smaller.
+- **On the card** you choose its colour and [what it does](doing.mdx).
+
+| Key | |
+|---|---|
+| **Ctrl C**, **Ctrl V**, **Ctrl D** | copy, paste, one more of the same |
+| **Delete** | takes it out |
+| **G** | puts together what is chosen, so that it moves as one. A double click goes inside |
+| **L** | locks it, and clicks go through it |
+| **N** | snaps to half a metre and 15 degrees, or does not |
+| **Ctrl Z** | takes back what you did |
+
+Drag over an empty place to choose everything in a box, or hold **Shift** and click one after the other.
+
+## How far a jump goes
+
+Everybody runs and jumps the same in every world: 1.6 m up, and 4.5 m far when they run. Choose a platform, and a line shows where one gets to from there. When it does not reach the next one, it says how much is missing.
+
+<Shot name="world-does" alt="A round platform chosen on the grass. The card says: Goes 3 m up in 3 s and comes back, waiting 0.5 s. A dotted line shows the way, and a green arch shows how far a jump goes from it." />
+
+## Ground
+
+Press **Ground**, or **2**. Now the mouse is a hand on clay.
+
+- **Raise**, **Lower**, **Smooth**, **Level**, **Ramp**, **Roughen**: hold the button and pass over the ground. The longer you stay, the more it changes. The wheel makes the hand larger.
+- **Paint**: twelve grounds, from grass to snow. Each has its own sound under the feet.
+- **Sow**: a wood, palms, a meadow. **Alt** takes away what grows there.
+- **Water**: how high the sea is, or none.
+- **Another place**: a new island, hills, a canyon, something flat, or a world in the sky. What you built stays.
+
+People walk up slopes of up to 48 degrees. **Ramp** shows the slope while you drag, in red when it is too much.
+
+<Shot name="world-ground" alt="The island with the panel Ground: the tools Raise, Lower, Smooth, Level, Ramp and Roughen, the grounds to paint with, and a new hill on the beach." />
+
+## Air
+
+Press **Air**, or **3**: morning, noon, sunset, night, storm, dream, and how much cloud, haze and wind. **Of the theme** is day for whoever uses the light app and night for whoever uses the dark one.
+
+<Shot name="world-air" alt="The same island at night, with a moon on the sea and the lights on. On the left are small pictures of each light: morning, noon, sunset, night, storm and dream." />
+
+## Rules
+
+Press **Rules**, or **4**, to choose who wins, how long a round lasts, lives, teams and the podium. [All of it, with no code](winning.mdx).
+
+## A model of yours
+
+Drop a `.glb` file on the world, from Blender or from a site that gives them away. It stays where you let it go, and on the shelf under **Yours**. In the file it is called `my.` and its name: `my.boat`.
+
+Use only what you made, or what its author lets you use, and say whose it is in the description. A model of over 1 MB takes long to open on mobile data.
+
+## What it says is wrong
+
+At the bottom it says **All is well**, or how many things there are to see: a platform nobody gets to, a door with no button, a start in the water. Click one to go there. Beside most of them is a button that puts it right.
+
+The small bar next to it says how much of a phone the world uses from where you are looking. When it is full, spread things out.
+
+## The file
+
+The file of the world, like `src/ilha.world.json`, has one thing on each line, and you may change it by hand or let an [AI agent](../agents.mdx) do it. The Studio sees the change at once.
+
+```json
+{ "id": "p01", "piece": "pad.round", "at": [4, 2, 0], "color": "main", "does": { "move": { "by": [0, 4, 0], "in": 3 } } }
+```
+
+`at` is in metres: to the side, up, and to the front. [Every field is in the reference](../reference/world.md).
+
+**Next:** [what things do](doing.mdx).

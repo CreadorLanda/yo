@@ -17,7 +17,7 @@
 const { withAndroidManifest, withEntitlementsPlist } = require('expo/config-plugins');
 
 // The prefixes in mobile/data/link-policy.ts, plus a (anonymous group invites).
-const PREFIXES = ['a', 'i', 'c', 'u', 'b', 'l', 'p', 's'];
+const PREFIXES = ['a', 'i', 'c', 'u', 'b', 'l', 'p', 's', 'z'];
 
 function host() {
   const h = (process.env.EXPO_PUBLIC_LINK_HOST || '').trim().toLowerCase();

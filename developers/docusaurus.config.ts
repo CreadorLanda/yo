@@ -1,12 +1,13 @@
 import type * as Preset from '@docusaurus/preset-classic';
 import type { Config } from '@docusaurus/types';
-import { themes as prismThemes } from 'prism-react-renderer';
 
-// The developer site for ZwoSocial bots (#330). Internal engineering notes
-// stay in docs/; this is what someone building a bot reads.
+import { dark, light } from './src/code-colors';
+
+// What somebody who makes something for Zwo reads: creations (#753) in one half,
+// bots (#330) in the other. Internal engineering notes stay in docs/.
 const config: Config = {
   title: 'ZwoSocial Developers',
-  tagline: 'Build bots for an end-to-end encrypted messenger',
+  tagline: 'Make things for an end-to-end encrypted messenger',
   favicon: 'img/favicon.svg',
   // GitHub Pages by default; set both to serve it from another host.
   url: process.env.DEVELOPERS_URL ?? 'https://creadorlanda.github.io',
@@ -18,7 +19,7 @@ const config: Config = {
   onBrokenLinks: 'throw',
   onBrokenAnchors: 'throw',
   // .md is plain CommonMark (JSON braces in examples stay text); .mdx is MDX.
-  markdown: { format: 'detect', hooks: { onBrokenMarkdownLinks: 'throw' } },
+  markdown: { format: 'detect', hooks: { onBrokenMarkdownLinks: 'throw', onBrokenMarkdownImages: 'throw' } },
 
   i18n: {
     defaultLocale: 'en',
@@ -56,25 +57,25 @@ const config: Config = {
 
   themeConfig: {
     colorMode: { respectPrefersColorScheme: true },
+    docs: { sidebar: { autoCollapseCategories: false } },
+    tableOfContents: { minHeadingLevel: 2, maxHeadingLevel: 3 },
     navbar: {
       title: 'ZwoSocial Developers',
       logo: { alt: 'ZwoSocial', src: 'img/favicon.svg' },
       items: [
-        { type: 'docSidebar', sidebarId: 'docs', position: 'left', label: 'Docs' },
-        { to: '/api/reference', label: 'API', position: 'left' },
-        { type: 'docsVersionDropdown', position: 'right' },
+        { type: 'docSidebar', sidebarId: 'creations', position: 'left', label: 'Creations' },
+        { type: 'docSidebar', sidebarId: 'docs', position: 'left', label: 'Bots' },
         { type: 'localeDropdown', position: 'right' },
         { href: 'https://github.com/CreadorLanda/yo/tree/dev/sdk', label: 'SDKs', position: 'right' },
       ],
     },
     footer: {
-      style: 'dark',
       links: [
         { label: 'llms.txt', href: 'pathname:///llms.txt' },
         { label: 'GitHub', href: 'https://github.com/CreadorLanda/yo' },
       ],
     },
-    prism: { theme: prismThemes.github, darkTheme: prismThemes.dracula, additionalLanguages: ['bash', 'json', 'go'] },
+    prism: { theme: light, darkTheme: dark, additionalLanguages: ['bash', 'json', 'go', 'csharp', 'gdscript'] },
   } satisfies Preset.ThemeConfig,
 };
 

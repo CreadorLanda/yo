@@ -1,0 +1,17 @@
+{
+  "format": "zwo.mod",
+  "version": 1,
+  "id": "{{id}}",
+  "kind": "filter",
+  "release": "1.0.0",
+  "name": "{{name}}",
+  "about": { "pt": "Uma faixa tecida à volta da foto.", "en": "A woven band around the photo." },
+  "category": "fun",
+  "icon": "icon.webp",
+  "screens": ["screens/after.jpg", "screens/before.jpg"],
+  "filter": "filter.json",
+  "permissions": [],
+  "network": [],
+  "age_rating": "4+",
+  "locales": ["pt", "en"]
+}

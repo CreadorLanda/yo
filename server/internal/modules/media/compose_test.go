@@ -3,7 +3,9 @@ package media
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -127,5 +129,91 @@ func TestComposeMakesOneVideoOfTheOwnersFiles(t *testing.T) {
 		t.Fatalf("no still for it: %v", err)
 	} else {
 		_ = f.Close()
+	}
+}
+
+func TestComposeDrawsAnEffectOfTheOwnersPictures(t *testing.T) {
+	tool := videoprep.Find("")
+	if !tool.Available() {
+		t.Skip("no ffmpeg on this machine")
+	}
+	url := os.Getenv("TEST_POSTGRES_URL")
+	if url == "" {
+		t.Skip("TEST_POSTGRES_URL not set")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	owner, stranger := seedAccessUser(t, pool), seedAccessUser(t, pool)
+
+	dir := t.TempDir()
+	svc := NewService(NewRepository(pool), t.TempDir(), 1<<20, 0).WithVideoPrep(tool)
+	up := func(who uuid.UUID, name, mime string, args ...string) uuid.UUID {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if b, err := exec.Command("ffmpeg", append(append([]string{"-nostdin", "-loglevel", "error", "-y", "-f", "lavfi", "-i"}, args...), path)...).CombinedOutput(); err != nil {
+			t.Skipf("cannot make test files here: %v %s", err, b)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		obj, err := svc.Upload(ctx, who, name, mime, bytes.NewReader(data), 0, nil, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return obj.ID
+	}
+	video := up(owner, "a.mp4", "video/mp4", "color=c=black:s=360x640:r=10:d=1", "-c:v", "libx264", "-pix_fmt", "yuv420p")
+	sheet := up(owner, "a.png", "image/png", "color=c=red:s=40x40", "-frames:v", "1")
+	photo := up(owner, "a.jpg", "image/jpeg", "color=c=red:s=40x40", "-frames:v", "1")
+	foreign := up(stranger, "b.png", "image/png", "color=c=red:s=40x40", "-frames:v", "1")
+	svc.WaitPrep()
+
+	// As the app sends it, so the names in the JSON are looked at too.
+	req := func(sheet uuid.UUID) ComposeRequest {
+		t.Helper()
+		var r ComposeRequest
+		if err := json.Unmarshal([]byte(`{"width":360,"height":640,"duration_ms":1000,"color":"#000000",
+			"items":[{"media_id":"`+video.String()+`","cx":180,"cy":320,"w":360,"h":640,"rotation":0,"radius":0,"crop":{"x":0,"y":0,"w":1,"h":1}}],
+			"effect":{"sheets":["`+sheet.String()+`"],"zoom":[[0,1],[400,1.5]],"focus":{"x":0.3,"y":0.42},"dim":[[0,0]],
+				"layers":[{"sheet":0,"x":0.25,"w":0.5,"h":0.2,"y":[[0,0.9],[400,0.4]],"crop":{"x":0,"y":0,"w":1,"h":1},"from_ms":0,"fade_ms":0}]}}`), &r); err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	if _, err := svc.StartCompose(ctx, owner, req(foreign)); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("somebody else's picture: got %v", err)
+	}
+	if _, err := svc.StartCompose(ctx, owner, req(photo)); !errors.Is(err, ErrUnsupported) {
+		t.Fatalf("a picture that cannot be see-through: got %v", err)
+	}
+	for name, change := range map[string]func(*ComposeEffect){
+		"no pictures":      func(e *ComposeEffect) { e.Sheets = nil },
+		"no camera":        func(e *ComposeEffect) { e.Zoom = nil },
+		"a time of ages":   func(e *ComposeEffect) { e.Layers[0].FromMs = math.MaxInt },
+		"a key ages ahead": func(e *ComposeEffect) { e.Zoom[1][0] = 1e300 },
+	} {
+		wrong := req(sheet)
+		change(wrong.Effect)
+		if _, err := svc.StartCompose(ctx, owner, wrong); !errors.Is(err, ErrComposeInvalid) {
+			t.Errorf("%s: got %v", name, err)
+		}
+	}
+
+	job, err := svc.StartCompose(ctx, owner, req(sheet))
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.WaitPrep()
+	got, err := svc.ComposeStatus(job.ID, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.State != ComposeDone || got.Media == nil || *got.Media.Width != 360 || *got.Media.Height != 640 {
+		t.Fatalf("job ended as %+v", got)
 	}
 }

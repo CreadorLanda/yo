@@ -39,6 +39,7 @@ export const MESSAGE_TYPES = [
   'call',
   'nudge',
   'wink',
+  'import_request',
 ] as const;
 
 export type MessageTypeName = (typeof MESSAGE_TYPES)[number];
@@ -53,6 +54,7 @@ export type PreviewIcon =
   | 'happy-outline'
   | 'information-circle-outline'
   | 'location-outline'
+  | 'logo-whatsapp'
   | 'lock-closed-outline'
   | 'musical-notes-outline'
   | 'person-outline'
@@ -110,6 +112,8 @@ export function previewShape(messageType: string | undefined): PreviewShape {
       return { kind: 'label', icon: 'phone-portrait-outline', key: 'chat.nudge_label' };
     case 'wink':
       return { kind: 'label', icon: 'sparkles-outline', key: 'chat.wink_label' };
+    case 'import_request':
+      return { kind: 'label', icon: 'logo-whatsapp', key: 'wa_import.ask_label' };
     case 'system':
       return { kind: 'label', icon: 'information-circle-outline', key: 'chat.system_label' };
     default: {

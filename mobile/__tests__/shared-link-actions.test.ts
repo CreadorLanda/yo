@@ -7,6 +7,8 @@ test('o dono abre a gestão; os outros conversam, salvo bot suspenso', () => {
   expect(botLinkAction({ owner_id: 'u1' }, 'u2')).toBe('chat');
   expect(botLinkAction({ owner_id: 'u1', suspended: true }, 'u2')).toBe('unavailable');
   expect(botLinkAction({ owner_id: 'u1' }, null)).toBe('chat');
+  // Whose it is is told to its owner alone.
+  expect(botLinkAction({}, 'u1')).toBe('chat');
 });
 
 test('um live que terminou não se pode ver', () => {

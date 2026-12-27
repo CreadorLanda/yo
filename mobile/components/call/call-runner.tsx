@@ -11,6 +11,7 @@ import { requestRecordingPermissionsAsync } from 'expo-audio';
 import { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
+import { TrackLens } from '@/components/lens/track-lens';
 import { cameraStep, endCall, patchCall, type ActiveCall } from '@/data/active-call';
 import { createCallRoom } from '@/components/call/call-room';
 import { callToken, type CallGrant } from '@/data/api/calls';
@@ -183,6 +184,7 @@ function ConnectedCall({ call, grant, media }: { call: ActiveCall; grant: CallGr
       onError={() => patchCall(chatId, { failure: t('call.failed_to_join') })}
     >
       <CallWatcher call={call} cameraAvailable={media.camera} />
+      <TrackLens />
     </LiveKitRoom>
   );
 }

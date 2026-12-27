@@ -32,8 +32,8 @@ O que o torna seguro:
 
 Só faz o que os admins do grupo permitem, e cada permissão é anunciada:
 
-- **"Deixar moderar membros"** deixa-o silenciar, remover, banir e apagar mensagens. Nunca age sobre admins nem moderadores, e é o servidor que o garante.
-- **"Deixar ler todas as mensagens"** é precisa para os filtros de conteúdo. Sem ela os filtros nunca correm, e o `/mod` di-lo.
+- **"Permitir moderar membros"** deixa-o silenciar, remover, banir e apagar mensagens. Nunca age sobre admins nem moderadores, e é o servidor que o garante.
+- **"Permitir ler todas as mensagens"** é precisa para os filtros de conteúdo. Sem ela os filtros nunca correm, e o `/mod` di-lo.
 
 Cada acção fica como aviso no grupo e na actividade de bots do grupo, e pode também ir para um registo de moderação noutra conversa. O conteúdo das mensagens nunca é guardado.
 

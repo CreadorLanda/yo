@@ -27,7 +27,7 @@ export type ZoomOpen = (pathname: string, params: Record<string, string>) => Pro
  * grow from, `radius` as round as that is, and go there with `open`. `key` is
  * what the page calls the thing, so that it can find its way back.
  */
-export function useZoomFrom(key: string, radius: number) {
+export function useZoomFrom(key: string, radius: number, how?: { web?: boolean }) {
   const ref = useSpot(key, radius);
   const screen = useScreenKey();
   const busy = useRef(false);
@@ -39,7 +39,7 @@ export function useZoomFrom(key: string, radius: number) {
     setTimeout(() => {
       busy.current = false;
     }, 700);
-    const zoom = await openDoor({ key, screen, r: radius, node: () => ref.current });
+    const zoom = await openDoor({ key, screen, r: radius, node: () => ref.current }, how);
     router.push({ pathname, params: zoom ? { ...params, zoom } : params } as Href);
   };
   return { ref, open };

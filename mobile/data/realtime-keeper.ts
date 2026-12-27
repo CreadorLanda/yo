@@ -15,7 +15,7 @@
  *  - starts a fresh socket when the app comes back from the background,
  *    because the old one cannot be trusted to have survived;
  *  - calls `onReconnect` each time a socket opens after the first, so the
- *    screen can fetch what it missed.
+ *    screen can fetch what it missed, and `onFirstOpen` on the first.
  *
  * Pure: the socket opener and the app-state source are passed in, so the
  * logic is testable without React Native.
@@ -57,6 +57,7 @@ export function keepRealtimeWith<E>(
   deps: RealtimeKeeperDeps<E>,
   onEvent: (ev: E) => void,
   onReconnect?: () => void,
+  onFirstOpen?: () => void,
 ): () => void {
   const setTimer = deps.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
   const clearTimer = deps.clearTimer ?? ((h: unknown) => clearTimeout(h as ReturnType<typeof setTimeout>));
@@ -109,6 +110,7 @@ export function keepRealtimeWith<E>(
           attempt = 0;
           openListeners.forEach((fn) => fn());
           if (everOpened) onReconnect?.();
+          else onFirstOpen?.();
           everOpened = true;
         };
       })

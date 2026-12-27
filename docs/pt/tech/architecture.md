@@ -78,6 +78,41 @@
 
 ---
 
+## Código de criadores
+
+Há pessoas que fazem mods, jogos web, mundos 3D, temas e filtros, e outras que os correm. A regra que segura tudo o resto é que
+nada disso corre com o que a app tem: cada tipo tem um lugar só dele, que só toca no que lhe dão
+([decisão 0003](../../decisions/0003-code-by-creators.md), contrato em [creators.md](./creators.md)).
+
+```
+ o computador deles                  servidor                            um telemóvel
+ ┌──────────────┐ ficheiros por hash ┌───────────────────────────┐    ┌──────────────────────────────┐
+ │ zwo (sdk/cli)│ ─────────────────▶ │ creators   envio, revisão, │    │ data/creations  o selo, as    │
+ │  o Studio    │                    │            galeria, testes │    │   permissões, as versões      │
+ │  zwo check ──┼─ mesmo código ───▶ │ platform/creations verifica│    │ data/mods      um motor       │
+ └──────────────┘                    │ platform/packstore guarda  │──▶ │   QuickJS cada (modules/      │
+                                     │ webgames   a página fechada│ selado│   zwo-engine)              │
+                                     │ play       mesas de jogos  │    │ data/web-games uma página     │
+                                     └───────────────────────────┘    │   fechada cada, salas LiveKit │
+                                                                      │ modules/zwo-lens  filtros     │
+                                                                      └──────────────────────────────┘
+```
+
+- **Uma versão é um selo**: uma lista de ficheiros com os seus hashes, assinada pelo servidor. Um telemóvel não corre nada cujos
+  ficheiros, assinatura ou idade não sejam os que lhe mostraram, e pára o que está na lista assinada do que foi desligado.
+- **A verificação é um só pacote de Go** (`internal/platform/creations`), que o servidor corre, e que o `zwo check` e o Studio
+  correm em WebAssembly.
+- **Os mods** correm em QuickJS, compilado para dentro da app, sem DOM. O que desenham é uma árvore, e quem a desenha é a app. **Os
+  jogos web** correm numa página sem origem, com uma política que só deixa sair para os sites do manifesto. **Os filtros** são
+  receitas e shaders para a placa gráfica. **Os temas** são dados.
+- **O que as pessoas partilham vai selado.** As ações de um mod vão em entradas que o servidor põe por ordem (`chat_shared`), e as
+  jogadas de um jogo pelo LiveKit, com uma chave que o servidor não tem.
+- **Ninguém fica a saber quem usa o quê.** Um criador vê um número.
+- A app e os kits têm o mesmo código onde têm de concordar: `sdk/games` e `sdk/mod` são a outra ponta de
+  `mobile/data/web-games` e `mobile/data/mods`, e o Studio é feito dos ficheiros da própria app.
+
+---
+
 ## Ciclo de vida de uma mensagem (texto, conversa nativa)
 
 1. Cliente A compõe a mensagem, cifra para cada dispositivo do destinatário, produz N envelopes ciphertext.
@@ -113,6 +148,8 @@ A versão antiga deste documento mostrava cinco serviços. Começamos com **um**
 
 ## Documentos relacionados
 
+- [Criações](./creators.md): mods, jogos web, temas e filtros, o contrato entre todas as partes.
+- [Mundos](./worlds.md): o kit para jogos 3D.
 - [Database](./database.md) — schema Postgres + Redis, SQLite no dispositivo.
 - [Backend (Go, MVC)](./backend-go.md) — layout do código e convenções.
 - [Armazenamento local](./local-storage.md) — SQLite + SQLCipher no dispositivo.

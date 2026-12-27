@@ -1,0 +1,25 @@
+{
+  "format": "zwo.world",
+  "version": 1,
+  "name": "Roda",
+  "sky": { "look": "noon", "clouds": 0.4, "haze": 0.2, "wind": 0.3 },
+  "starts": [{ "at": [0, 0.1, -1.5], "turn": 0 }],
+  "things": [
+    { "id": "de", "piece": "island.small", "at": [0, 0, -2.4], "size": 1.25, "guide":true },
+    { "id": "para", "piece": "island.small", "at": [0, 8, 24.4], "size": 1.25, "guide":true },
+    { "id": "v1", "piece": "island.small", "at": [0.48, 0.72, 2.4], "turn": 145, "size": 0.85, "tags": ["via", "atalho"], "with": { "ground": "red"} },
+    { "id": "v2", "piece": "island.small", "at": [2.4, 1.3, 4.6], "turn": 61, "size": 0.8, "tags": ["via"], "with": { "ground": "red"} },
+    { "id": "v3", "piece": "wheel.big", "at": [2, 4.1, 9.4], "tags": ["via"], "turn": 90, "color": "#9A6240", "does": { "spin": { "in": 13}} },
+    { "id": "v4", "piece": "island.small", "at": [4.4, 5.9, 9.8], "turn": 109, "size": 0.8, "tags": ["via"], "with": { "ground": "red"} },
+    { "id": "v5", "piece": "island.small", "at": [4, 6.4, 12.6], "turn": 185, "size": 0.8, "tags": ["via"], "with": { "ground": "red"} },
+    { "id": "v6", "piece": "island.small", "at": [1.6, 6.8, 14.4], "turn": 26, "size": 0.8, "tags": ["via"], "with": { "ground": "red"} },
+    { "id": "v7", "piece": "island.small", "at": [3.2, 7.2, 17.2], "turn": 296, "size": 0.8, "tags": ["via"], "with": { "ground": "red"} },
+    { "id": "v8", "piece": "island.small", "at": [1.2, 7.6, 19.9], "turn": 212, "size": 0.8, "tags": ["via"], "with": { "ground": "red"} },
+    { "id": "a1", "piece": "island.small", "at": [-2.8, 2, 5], "turn": 293, "size": 0.45, "tags": ["atalho"], "with": { "ground": "red"} },
+    { "id": "a2", "piece": "island.small", "at": [-2.57, 3.35, 8.8], "turn": 112, "size": 0.45, "tags": ["atalho"], "with": { "ground": "red"} },
+    { "id": "a3", "piece": "island.small", "at": [-2.99, 4.7, 12.6], "turn": 227, "size": 0.45, "tags": ["atalho"], "with": { "ground": "red"} },
+    { "id": "a4", "piece": "island.small", "at": [-2.87, 6, 16.4], "turn": 34, "size": 0.45, "tags": ["atalho"], "with": { "ground": "red"} },
+    { "id": "a5", "piece": "island.small", "at": [-2.55, 7.1, 20.2], "turn": 221, "size": 0.45, "tags": ["atalho"], "with": { "ground": "red"} },
+    { "id": "luz0", "piece": "lantern", "at": [4.7, 6.4, 13], "size": 0.8 }
+  ]
+}

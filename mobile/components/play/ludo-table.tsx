@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 import Animated, { Easing, FadeInDown, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 
 import { Drawing } from '@/components/play/drawing';
-import { litCorner, ludoBoard, ludoPiece } from '@/components/play/drawings/ludo';
+import { litCorner, ludoBoard, ludoPiece, LUDO_STANDS } from '@/components/play/drawings/ludo';
 import { Die } from '@/components/play/ludo-die';
 import { useTable, useTableStyles } from '@/components/play/table-theme';
 import { namesAt, useOneMove } from '@/components/play/table-moves';
@@ -17,6 +17,12 @@ import { withAlpha } from '@/data/theme-model';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { t } from '@/i18n';
 
+/** How wide a piece is drawn, to one square. It stands on its square, and its head is over the one behind. */
+const PIECE = 1.34;
+/** The light under a piece that may go, to one square. */
+const HALO = 1.42;
+/** The frame round the board, in points. */
+const FRAME = 5;
 /** A piece going home, in milliseconds. */
 const SLIDES = 420;
 
@@ -80,7 +86,7 @@ export function LudoTable({ view, me, people, turn, over, width, height, face, o
   });
   const board = ludoBoard({
     sides, pieces: view.seats[0].pieces.length,
-    look: { cell: withAlpha(c.text, c.dark ? 0.13 : 0.085), empty: withAlpha(c.text, c.dark ? 0.06 : 0.035), mark: withAlpha(c.text, 0.42), dark: c.dark },
+    look: { empty: c.tile, mark: withAlpha(PlayColors.ink, 0.42), dark: c.dark },
   });
 
   const title = my ? t('play.your_turn') : up ? t('play.turn_of', { name: nameOf(up) }) : '';
@@ -93,10 +99,13 @@ export function LudoTable({ view, me, people, turn, over, width, height, face, o
   return (
     <View style={[styles.table, { width, height }]}>
       <View style={{ width: size, height: size }}>
+        <View pointerEvents="none" style={[styles.frame, { borderRadius: cell * 0.5 }]} />
+        <View style={[styles.board, { borderRadius: cell * 0.34 }]}>
+          <Drawing svg={board} w={size} h={size} />
+        </View>
         {sides.map((force, i) =>
-          force ? <Lit key={force} testID={`ludo-lit-${i}`} on={!over && !!side && sideOf(side.color, mine) === i} at={litCorner(i, force, size, c.dark)} /> : null,
+          force ? <Lit key={force} testID={`ludo-lit-${i}`} on={!over && !!side && sideOf(side.color, mine) === i} at={litCorner(i, size)} /> : null,
         )}
-        <Drawing svg={board} w={size} h={size} />
         {/* A square is small for a finger: anywhere near a piece that may go is that piece. Read out, each is a button of its own. */}
         <Pressable
           testID="ludo-board"
@@ -132,8 +141,8 @@ export function LudoTable({ view, me, people, turn, over, width, height, face, o
           spots.some((s) => s.at !== LUDO_END && Math.hypot(s.x - to.x, s.y - to.y) < 0.5) ? (
             <View key={to.piece} testID="ludo-taken" pointerEvents="none" style={[styles.taken, { left: (to.x - 0.62) * cell, top: (to.y - 0.62) * cell, width: cell * 1.24, height: cell * 1.24, borderRadius: cell }]} />
           ) : (
-            <View key={to.piece} pointerEvents="none" style={[styles.goal, { left: (to.x - 0.48) * cell, top: (to.y - 0.48) * cell }]}>
-              <Drawing svg={ludoPiece(LUDO_FORCES[view.seats[seat].color])} w={cell * 0.96} h={cell * 0.96} />
+            <View key={to.piece} pointerEvents="none" style={[styles.goal, { left: (to.x - PIECE / 2) * cell, top: (to.y - PIECE * LUDO_STANDS) * cell }]}>
+              <Drawing svg={ludoPiece(LUDO_FORCES[view.seats[seat].color])} w={cell * PIECE} h={cell * PIECE} />
             </View>
           ),
         )}
@@ -148,7 +157,6 @@ export function LudoTable({ view, me, people, turn, over, width, height, face, o
               delay={!fresh ? 0 : moved ? falls : arrives}
               still={still}
               live={live.includes(s)}
-              ring={c.text}
               label={s.at === LUDO_HOME ? t('play.ludo_piece_home', { n: s.piece + 1 }) : t('play.ludo_piece_a11y', { n: s.piece + 1, count: LUDO_END - s.at })}
               onPress={() => go(s.piece)}
             />
@@ -207,7 +215,7 @@ function useLanded(seq: number, after: number): boolean {
 }
 
 /** One piece: it walks over each square on its way, and slides home when it is sent there. */
-function Piece({ spot, cell, walk, delay, still, live, ring, label, onPress }: {
+function Piece({ spot, cell, walk, delay, still, live, label, onPress }: {
   spot: LudoSpot;
   cell: number;
   walk: readonly Point[];
@@ -216,7 +224,6 @@ function Piece({ spot, cell, walk, delay, still, live, ring, label, onPress }: {
   still: boolean;
   /** It may be moved now. */
   live: boolean;
-  ring: string;
   label: string;
   onPress: () => void;
 }) {
@@ -224,7 +231,7 @@ function Piece({ spot, cell, walk, delay, still, live, ring, label, onPress }: {
   const [x, y, scale] = [useSharedValue(spot.x * cell), useSharedValue(spot.y * cell), useSharedValue(spot.scale)];
   const hop = useSharedValue(0);
   const lift = useSharedValue(0);
-  const size = cell * 0.96;
+  const size = cell * PIECE;
   const drawn = useRef(cell);
   useEffect(() => {
     const to = { x: spot.x * cell, y: spot.y * cell };
@@ -258,7 +265,7 @@ function Piece({ spot, cell, walk, delay, still, live, ring, label, onPress }: {
   const style = useAnimatedStyle(() => ({
     transform: [
       { translateX: x.value - size / 2 },
-      { translateY: y.value - size / 2 - hop.value * cell * 0.3 - lift.value * cell * 0.14 },
+      { translateY: y.value - size * LUDO_STANDS + size * (LUDO_STANDS - 0.5) * (1 - scale.value) - hop.value * cell * 0.3 - lift.value * cell * 0.14 },
       { scale: scale.value * (1 + hop.value * 0.12) * (live ? 1.12 : 1) },
     ],
   }));
@@ -267,7 +274,7 @@ function Piece({ spot, cell, walk, delay, still, live, ring, label, onPress }: {
     <Animated.View pointerEvents={live ? 'auto' : 'none'} style={[styles.piece, { width: size, height: size, zIndex: live ? 30 : walk.length ? 20 : 10 }, style]}>
       {live ? (
         <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label}>
-          <View pointerEvents="none" style={[styles.live, { borderRadius: size, borderColor: ring }]} />
+          <View pointerEvents="none" style={[styles.live, { borderRadius: size, left: (size - cell * HALO) / 2, width: cell * HALO, height: cell * HALO, top: size * LUDO_STANDS - cell * HALO * 0.52 }]} />
           {drawing}
         </Pressable>
       ) : (
@@ -307,7 +314,10 @@ const make = (c: TableColors) => StyleSheet.create({
   goal: { position: 'absolute', opacity: 0.45 },
   taken: { position: 'absolute', zIndex: 25, borderWidth: 2, borderStyle: 'dashed', borderColor: c.text },
   piece: { position: 'absolute', left: 0, top: 0 },
-  live: { position: 'absolute', top: -4, left: -3, right: -3, bottom: -3, borderWidth: 2 },
+  live: { position: 'absolute', borderWidth: 3.5, borderColor: PlayColors.gold, backgroundColor: withAlpha(PlayColors.cardPaper, 0.8), boxShadow: `0px 0px 0px 1.5px ${PlayColors.violetInk}` },
+  /** Wood, like the one it is played on at home. */
+  frame: { position: 'absolute', left: -FRAME, right: -FRAME, top: -FRAME, bottom: -FRAME, backgroundColor: PlayColors.ludo.frame, borderWidth: 1.5, borderColor: PlayColors.ludo.rim },
+  board: { ...StyleSheet.absoluteFillObject, overflow: 'hidden' },
   status: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingLeft: Spacing.md, paddingRight: Spacing.sm },
   words: { flex: 1 },
   title: { ...Typography.callout, color: c.soft },

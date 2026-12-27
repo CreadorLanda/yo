@@ -2,13 +2,16 @@ package middleware
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -126,4 +129,207 @@ func (r *RedisCounter) Incr(ctx context.Context, key string, window time.Duratio
 		return 0, err
 	}
 	return incr.Val(), nil
+}
+
+// GET /users/by-username/:username/keys consumes a one-time pre-key on every
+// success, so UserRateLimit (writes only) is not enough. Ceilings:
+//
+//   - 30 / minute per caller, for people they share no chat with: a client
+//     opening several chats stays under it; a script walking handles does not.
+//   - 600 / minute per caller, for people they share a chat with: the first
+//     message in a group seals its key to every member, one fetch each, and
+//     whoever is refused cannot read it.
+//   - 10 / 10 minutes per caller→target: a session setup needs one fetch;
+//     retries after a failed handshake still fit; draining one peer does not.
+//   - 40 / 10 minutes per target: phones and bots publish 40 one-time keys.
+//     A pair cap alone still lets many accounts drain that stock; this
+//     ceiling keeps a burst from emptying it before the device can refill.
+//     Nobody is refused past it, or a few accounts could keep everyone from
+//     writing to someone: they get the bundle without a one-time key.
+const (
+	keysFetchCallerMax    int64 = 30
+	keysFetchCallerWindow       = time.Minute
+	keysFetchKnownMax     int64 = 600
+	keysFetchPairMax      int64 = 10
+	keysFetchPairWindow         = 10 * time.Minute
+	keysFetchTargetMax    int64 = 40
+	keysFetchTargetWindow       = 10 * time.Minute
+
+	// Identity lookups do not consume OTKs, but they still answer "does this
+	// handle publish keys?". A looser per-caller bound is enough.
+	identityLookupCallerMax    int64 = 60
+	identityLookupCallerWindow       = time.Minute
+	identityLookupKnownMax     int64 = 600
+	identityLookupPairMax      int64 = 30
+	identityLookupPairWindow         = 10 * time.Minute
+)
+
+// KeysFetchLimiter bounds GET .../keys (and, with looser ceilings, identity).
+// Redis is the shared counter. If it is missing or errors, the same ceilings
+// are enforced in process memory: failing open would let a caller drain OTKs
+// while Redis is down, and taking the API down with Redis is worse.
+type KeysFetchLimiter struct {
+	redis WindowCounter
+	mem   *memoryWindowCounter
+
+	callerMax    int64
+	knownMax     int64
+	callerWindow time.Duration
+	pairMax      int64
+	pairWindow   time.Duration
+	targetMax    int64
+	targetWindow time.Duration
+	prefix       string
+}
+
+// NewKeysFetchLimiter is the GET /keys limiter. redis may be nil (tests,
+// or a process with no Redis): the memory fallback still enforces.
+func NewKeysFetchLimiter(redis WindowCounter) *KeysFetchLimiter {
+	return &KeysFetchLimiter{
+		redis:        redis,
+		mem:          newMemoryWindowCounter(),
+		callerMax:    keysFetchCallerMax,
+		knownMax:     keysFetchKnownMax,
+		callerWindow: keysFetchCallerWindow,
+		pairMax:      keysFetchPairMax,
+		pairWindow:   keysFetchPairWindow,
+		targetMax:    keysFetchTargetMax,
+		targetWindow: keysFetchTargetWindow,
+		prefix:       "rl:keys",
+	}
+}
+
+// NewIdentityLookupLimiter is the cheaper bound on GET /identity.
+func NewIdentityLookupLimiter(redis WindowCounter) *KeysFetchLimiter {
+	return &KeysFetchLimiter{
+		redis:        redis,
+		mem:          newMemoryWindowCounter(),
+		callerMax:    identityLookupCallerMax,
+		knownMax:     identityLookupKnownMax,
+		callerWindow: identityLookupCallerWindow,
+		pairMax:      identityLookupPairMax,
+		pairWindow:   identityLookupPairWindow,
+		prefix:       "rl:identity",
+	}
+}
+
+type lookupBucket struct {
+	key    string
+	max    int64
+	window time.Duration
+}
+
+// Check reports whether this caller has exhausted a keys/identity ceiling
+// for the named target. retryAfter is the remaining window of the limit
+// that tripped. The username is normalised so Alice and @alice share a pair.
+// known says that the two share a chat, which has a ceiling of its own.
+func (l *KeysFetchLimiter) Check(ctx context.Context, caller uuid.UUID, targetUsername string, known bool) (limited bool, retryAfter time.Duration) {
+	if l == nil {
+		return false, 0
+	}
+	who := lookupBucket{l.prefix + ":caller:" + caller.String(), l.callerMax, l.callerWindow}
+	if known {
+		who = lookupBucket{l.prefix + ":known:" + caller.String(), l.knownMax, l.callerWindow}
+	}
+	return l.over(ctx, who,
+		lookupBucket{l.prefix + ":pair:" + caller.String() + ":" + normalizeLookupHandle(targetUsername), l.pairMax, l.pairWindow})
+}
+
+// SpareOneTimeKeys counts one bundle about to be handed out, and reports
+// whether the target has had so many asked for that this one should go
+// without a one-time key. Only for a request that is allowed: one that is
+// refused must not count against the target.
+func (l *KeysFetchLimiter) SpareOneTimeKeys(ctx context.Context, targetUsername string) bool {
+	if l == nil || l.targetMax <= 0 {
+		return false
+	}
+	over, _ := l.over(ctx, lookupBucket{l.prefix + ":target:" + normalizeLookupHandle(targetUsername), l.targetMax, l.targetWindow})
+	return over
+}
+
+// over counts in each bucket in turn and stops at the first that is full, so
+// a request that is refused counts for nothing further on.
+func (l *KeysFetchLimiter) over(ctx context.Context, buckets ...lookupBucket) (bool, time.Duration) {
+	now := time.Now()
+	useMem := l.redis == nil
+	for _, b := range buckets {
+		n, windowStart, err := l.incr(ctx, b.key, b.window, now, useMem)
+		if err != nil && !useMem {
+			// Redis failed: finish this request, and the rest of it, in memory.
+			slog.Warn("keys fetch rate limit redis unavailable, using memory", "err", err)
+			useMem = true
+			n, windowStart, err = l.incr(ctx, b.key, b.window, now, true)
+		}
+		if err != nil {
+			// Memory refused (table full): deny rather than drain OTKs.
+			return true, b.window
+		}
+		if n > b.max {
+			return true, max(b.window-now.Sub(windowStart), time.Second)
+		}
+	}
+	return false, 0
+}
+
+func (l *KeysFetchLimiter) incr(ctx context.Context, key string, window time.Duration, now time.Time, memory bool) (int64, time.Time, error) {
+	bucket := now.Unix() / int64(window.Seconds())
+	full := key + ":" + strconv.FormatInt(bucket, 10)
+	start := time.Unix(bucket*int64(window.Seconds()), 0)
+	if memory {
+		n, err := l.mem.Incr(ctx, full, window)
+		return n, start, err
+	}
+	n, err := l.redis.Incr(ctx, full, window)
+	return n, start, err
+}
+
+func normalizeLookupHandle(raw string) string {
+	h := strings.ToLower(strings.TrimSpace(raw))
+	return strings.TrimPrefix(h, "@")
+}
+
+// maxTrackedWindows bounds the in-process fallback map. Past it, expired
+// entries are swept. If the table is still full the increment is refused:
+// dropping a live counter would reset a pair ceiling and reopen OTK drain.
+const maxTrackedWindows = 10000
+
+var errMemoryWindowsFull = errors.New("rate limit memory table full")
+
+type memoryWindow struct {
+	start  time.Time
+	window time.Duration
+	count  int64
+}
+
+type memoryWindowCounter struct {
+	mu   sync.Mutex
+	seen map[string]*memoryWindow
+	now  func() time.Time
+}
+
+func newMemoryWindowCounter() *memoryWindowCounter {
+	return &memoryWindowCounter{seen: map[string]*memoryWindow{}, now: time.Now}
+}
+
+func (m *memoryWindowCounter) Incr(_ context.Context, key string, window time.Duration) (int64, error) {
+	t := m.now()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.seen) >= maxTrackedWindows {
+		for k, w := range m.seen {
+			if t.Sub(w.start) >= w.window {
+				delete(m.seen, k)
+			}
+		}
+	}
+	w := m.seen[key]
+	if w == nil && len(m.seen) >= maxTrackedWindows {
+		return 0, errMemoryWindowsFull
+	}
+	if w == nil || t.Sub(w.start) >= w.window {
+		w = &memoryWindow{start: t, window: window}
+		m.seen[key] = w
+	}
+	w.count++
+	return w.count, nil
 }

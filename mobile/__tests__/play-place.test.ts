@@ -7,8 +7,9 @@ const never = async () => ({});
 // What the server says next, and who sat down.
 let answers: { can_run: boolean; can_sit: boolean; table: PlayTable | null }[] = [];
 const sat: string[] = [];
+const isWebTable = (t: { web?: unknown } | null | undefined) => !!t?.web;
 mock.module('@/data/api/play', () => ({
-  closeTable: never, getTable: never, heartbeatTable: never, joinTable: async (id: string) => (sat.push(id), { status: 'in' }), leaveTable: never, openAtPlace: never, placeGame: async () => (answers.length > 1 ? answers.shift() : answers[0]),
+  isWebTable, changeSeat: never, joinWebTable: async (id: string, watch: boolean) => (sat.push(`${id}${watch ? ' to watch' : ''}`), {}), closeTable: never, getTable: never, heartbeatTable: never, joinTable: async (id: string) => (sat.push(id), { status: 'in' }), leaveTable: never, openAtPlace: never, placeGame: async () => (answers.length > 1 ? answers.shift() : answers[0]),
 }));
 mock.module('@/data/api/client', () => ({ ApiError: class extends Error {} }));
 mock.module('@/data/auth-store', () => ({ getCurrentUser: () => ({ id: 'me' }) }));
@@ -83,6 +84,24 @@ describe('the game of a call or a live', () => {
     await refreshPlace('live', 'l9', true);
     expect(sat).toEqual(['t1']);
     release();
+  });
+
+  test('a game that runs in a page takes the place of the other, and everybody in a call is at its table', () => {
+    const page = (over: object) => ({ ...table({ id: 'w1', people: people('a', 'b') }), game: 'web:trumuno', web: { id: 'trumuno', build: 'x', name: 'Trumuno', seats: 2 }, ...over }) as never;
+    const house = withTable(call, table({ people: people('a') }));
+    const on = reducePlace(house, 'play.web.place', { kind: 'call', place_id: house.id, table_id: 'w1', table: page({}) });
+    expect([on.table, on.page?.id]).toEqual([null, 'w1']);
+    // The two seats are taken, and one more comes to watch. Whoever got up watches too.
+    expect(shouldSit(on, 'me')).toBe(true);
+    expect(shouldSit({ ...on, standing: true }, 'me')).toBe(true);
+    expect(shouldSit({ ...on, canSit: false }, 'me')).toBe(false);
+    expect(seatedAt(on, 'b')).toBe(true);
+    const later = reducePlace(on, 'play.table', { table: page({ version: 5 }) });
+    expect(later.page?.version).toBe(5);
+    expect(reducePlace(later, 'play.table', { table: page({ version: 4 }) }).page?.version).toBe(5);
+    const over = reducePlace(later, 'play.web.place', { kind: 'call', place_id: house.id, table_id: 'w1', table: null });
+    expect([over.table, over.page]).toEqual([null, null]);
+    expect(reducePlace(over, 'play.web.place', { kind: 'call', place_id: house.id, table_id: 'w1', table: page({ version: 6 }) }).page).toBeNull();
   });
 
   test('a reaction shows once, and only at its table', () => {

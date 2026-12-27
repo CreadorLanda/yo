@@ -1,5 +1,5 @@
 import type { ThemePack } from './theme-model';
-import { DEFAULT_LAYOUT, THEME_LAYOUT_RANGES } from './theme-model';
+import { DEFAULT_LAYOUT, GONE_SHAPES, THEME_LAYOUT_RANGES } from './theme-model';
 import { ICON_SETS, ICON_SLOTS } from './theme-icons';
 import { FONT_FAMILY_IDS } from './theme-fonts';
 import { isSafeThemeColor, parseThemeCss } from './theme-css';
@@ -131,6 +131,7 @@ function validateLayout(value: unknown, errors: string[]) {
     return;
   }
   for (const [key, item] of Object.entries(value)) {
+    if (GONE_SHAPES.includes(key)) continue;
     if (!(key in DEFAULT_LAYOUT)) {
       errors.push(`theme.layout.${key} is not supported`);
       continue;
@@ -221,7 +222,7 @@ export function createThemeDesign(theme: ThemePack): ThemeDesignDocument {
   return {
     format: THEME_FORMAT,
     version: THEME_FORMAT_VERSION,
-    theme: JSON.parse(JSON.stringify(theme)) as ThemePack,
+    theme: JSON.parse(JSON.stringify(theme, (key, value) => (GONE_SHAPES.includes(key) ? undefined : value))) as ThemePack,
     capabilities: {
       semanticTokens: true,
       chatChrome: true,

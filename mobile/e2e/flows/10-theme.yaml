@@ -1,0 +1,14 @@
+# A theme from the gallery: the whole app wears it for a while, and it is kept.
+appId: app.yo.messenger
+---
+- runFlow: { file: open.yaml, env: { WHERE: 'gallery/${ID}' } }
+- extendedWaitUntil: { visible: 'Try it on', timeout: 40000 }
+- takeScreenshot: 10-page
+- tapOn: 'Try it on'
+- extendedWaitUntil: { visible: 'Keep', timeout: 40000 }
+- takeScreenshot: 10-worn
+- tapOn: 'Keep'
+- runFlow: { file: open.yaml, env: { WHERE: 'chat/${CHAT}' } }
+- extendedWaitUntil: { visible: 'Message', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: 10-chat

@@ -1,4 +1,5 @@
-/* The app's brand ramp (mobile/constants/theme.ts): 600 in light, 400 in dark. */
+/* The portal in the colours, the corners and the calm of the app: mobile/constants/theme.ts and
+   docs/tech/design-system.md. One accent, the violet: 600 in light, 400 in dark. */
 :root {
   --ifm-color-primary: #5b3df5;
   --ifm-color-primary-dark: #4a2fd1;
@@ -7,10 +8,73 @@
   --ifm-color-primary-light: #7a5cff;
   --ifm-color-primary-lighter: #9680ff;
   --ifm-color-primary-lightest: #b3a2ff;
-  --ifm-code-font-size: 90%;
+
+  --ground: #f8f8fb;
+  --surface: #ffffff;
+  --muted: #f1f1f6;
+  --line: #e6e6ee;
+  --ink: #15151d;
+  --soft: #686879;
+  --tint: rgb(91 61 245 / 0.08);
+  --press: rgb(21 21 29 / 0.05);
+
+  --ifm-background-color: var(--ground);
+  --ifm-background-surface-color: var(--surface);
+  --ifm-font-color-base: #23232e;
+  --ifm-font-color-secondary: var(--soft);
+  --ifm-heading-color: var(--ink);
+  --ifm-heading-font-weight: 650;
+  --ifm-h1-font-size: 2.15rem;
+  --ifm-h2-font-size: 1.45rem;
+  --ifm-h3-font-size: 1.12rem;
+  --ifm-h4-font-size: 1rem;
+  --ifm-line-height-base: 1.65;
+  --ifm-leading: 1.1rem;
+  --ifm-spacing-horizontal: 1.25rem;
+
+  --ifm-code-font-size: 88%;
+  --ifm-code-background: var(--muted);
+  --ifm-code-border-radius: 6px;
+  --ifm-pre-border-radius: 14px;
+  --ifm-global-radius: 10px;
+  --ifm-global-shadow-lw: none;
+
+  --ifm-toc-border-color: transparent;
+  --ifm-hr-background-color: var(--line);
+  --ifm-hr-height: 1px;
+  --ifm-table-border-color: var(--line);
+  --ifm-table-stripe-background: transparent;
+  --ifm-table-head-background: transparent;
+  --ifm-table-cell-padding: 0.6rem 0.85rem;
+
+  --ifm-navbar-background-color: rgb(248 248 251 / 0.86);
+  --ifm-navbar-shadow: none;
+  --ifm-navbar-link-color: var(--soft);
+  --ifm-navbar-link-hover-color: var(--ink);
+  --ifm-menu-color: var(--soft);
+  --ifm-menu-color-background-active: var(--tint);
+  --ifm-menu-color-background-hover: var(--press);
+  --ifm-menu-link-padding-vertical: 0.34rem;
+  --ifm-menu-link-padding-horizontal: 0.7rem;
+  --ifm-footer-background-color: transparent;
+  --ifm-footer-link-color: var(--soft);
+  --ifm-footer-color: var(--soft);
+  --ifm-footer-padding-vertical: 1.75rem;
+
+  --docusaurus-highlighted-code-line-bg: var(--tint);
+  --search-local-highlight-color: var(--ifm-color-primary);
+  --search-local-modal-background: var(--surface);
+  --search-local-input-active-border-color: var(--ifm-color-primary);
 }
 
-[data-theme='dark'] {
+/* As exact as the rule of the theme that it goes over. */
+html[data-theme='dark'] {
+  --ifm-background-color: var(--ground);
+  --ifm-background-surface-color: var(--surface);
+  --ifm-toc-border-color: transparent;
+  --ifm-toc-link-color: var(--soft);
+  --ifm-table-stripe-background: transparent;
+  --ifm-hover-overlay: var(--press);
   --ifm-color-primary: #9680ff;
   --ifm-color-primary-dark: #7a5cff;
   --ifm-color-primary-darker: #5b3df5;
@@ -18,4 +82,277 @@
   --ifm-color-primary-light: #b3a2ff;
   --ifm-color-primary-lighter: #cec2ff;
   --ifm-color-primary-lightest: #e6e0ff;
+
+  --ground: #0e0f13;
+  --surface: #191a21;
+  --muted: #1c1d25;
+  --line: #2c2e38;
+  --ink: #f4f4f8;
+  --soft: #9a9ca8;
+  --tint: rgb(150 128 255 / 0.14);
+  --press: rgb(236 237 242 / 0.06);
+
+  --ifm-font-color-base: #d9dae2;
+  --ifm-navbar-background-color: rgb(14 15 19 / 0.86);
+  --search-local-hit-background: var(--muted);
+  --search-local-hit-color: var(--ink);
+}
+
+body {
+  -webkit-font-smoothing: antialiased;
+}
+::selection {
+  background: rgb(122 92 255 / 0.24);
+}
+:focus-visible {
+  outline: 2px solid var(--ifm-color-primary);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* The bar on top */
+.navbar {
+  height: 3.5rem;
+  padding: 0 1rem;
+  border-bottom: 1px solid var(--line);
+  backdrop-filter: saturate(1.4) blur(14px);
+}
+.navbar__logo {
+  height: 1.75rem;
+}
+.navbar__brand {
+  min-width: 0;
+}
+.navbar__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.navbar__link {
+  font-size: 0.94rem;
+}
+.navbar__link--active {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* The list of pages */
+.menu {
+  font-size: 0.92rem;
+  font-weight: 450;
+  padding: 1rem 0.75rem !important;
+}
+.menu__link--active:not(.menu__link--sublist) {
+  font-weight: 600;
+}
+.menu__list-item-collapsible .menu__link--sublist {
+  color: var(--ink);
+  font-weight: 600;
+}
+.theme-doc-sidebar-container {
+  border-right: 1px solid var(--line) !important;
+}
+.theme-doc-sidebar-menu > .theme-doc-sidebar-item-category {
+  margin-top: 0.75rem;
+}
+.menu__caret::before,
+.menu__link--sublist-caret::after {
+  background-size: 1.4rem;
+  opacity: 0.5;
+}
+
+/* Words */
+.markdown h1,
+.markdown h2,
+.markdown h3 {
+  letter-spacing: -0.018em;
+  text-wrap: balance;
+}
+.markdown h1:first-child {
+  --ifm-h1-font-size: 2.15rem;
+  margin-bottom: 0.9rem;
+}
+.markdown > h2 {
+  --ifm-h2-font-size: 1.45rem;
+  --ifm-h2-vertical-rhythm-top: 1.9;
+  --ifm-h2-vertical-rhythm-bottom: 0.55;
+}
+.markdown > h3 {
+  --ifm-h3-font-size: 1.12rem;
+  --ifm-h3-vertical-rhythm-top: 1.4;
+  --ifm-h3-vertical-rhythm-bottom: 0.4;
+}
+.markdown :is(p, li, td) a {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 32%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+}
+.markdown :is(p, li, td) a:hover {
+  text-decoration-color: currentColor;
+}
+.markdown li + li {
+  margin-top: 0.3rem;
+}
+code {
+  border: 0;
+  padding: 0.12em 0.36em;
+}
+.markdown a > code {
+  color: inherit;
+}
+kbd {
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  box-shadow: none;
+  background: var(--surface);
+  color: var(--ink);
+  font: 500 0.82em/1.4 var(--ifm-font-family-base);
+  padding: 0.08em 0.45em;
+}
+
+/* A block of code is a sheet of paper on the ground, like a card in the app. */
+.theme-code-block {
+  border: 1px solid var(--line);
+  box-shadow: none !important;
+}
+.theme-code-block pre {
+  line-height: 1.6;
+}
+[class*='codeBlockTitle'] {
+  border-bottom: 1px solid var(--line) !important;
+  color: var(--soft);
+  font-size: 0.82rem !important;
+  padding: 0.55rem 1rem !important;
+}
+
+/* Tables: only the lines that part one row from the next. */
+.markdown table {
+  display: table;
+  width: 100%;
+  font-size: 0.93rem;
+  line-height: 1.5;
+}
+.markdown table thead tr {
+  border-bottom: 1px solid var(--line);
+}
+.markdown table th {
+  color: var(--soft);
+  font-weight: 550;
+  font-size: 0.85rem;
+  text-align: left;
+}
+.markdown table :is(th, td) {
+  border: 0;
+  vertical-align: top;
+}
+.markdown table :is(th, td):first-child {
+  padding-left: 0;
+}
+.markdown table tbody tr + tr {
+  border-top: 1px solid var(--line);
+}
+.markdown table td code {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 700px) {
+  .markdown table {
+    display: block;
+    overflow-x: auto;
+  }
+  .markdown table td {
+    min-width: 8.5rem;
+  }
+}
+
+/* What is said apart */
+.alert {
+  --ifm-alert-border-left-width: 0;
+  --ifm-alert-shadow: none;
+  --ifm-alert-background-color: var(--muted);
+  --ifm-alert-foreground-color: var(--ifm-font-color-base);
+  border-radius: 14px;
+  padding: 0.9rem 1.1rem;
+}
+.alert a {
+  color: var(--ifm-color-primary);
+}
+.alert code {
+  background: var(--press);
+}
+[class*='admonitionHeading'] {
+  font-size: 0.9rem !important;
+  text-transform: none !important;
+  color: var(--ink);
+}
+[class*='admonitionIcon'] {
+  display: none !important;
+}
+
+/* Two or more ways of the same thing */
+.tabs {
+  gap: 0.25rem;
+  border: 0;
+  margin-bottom: 0.75rem;
+}
+.tabs__item {
+  padding: 0.35rem 0.85rem;
+  border: 0;
+  border-radius: 999px;
+  color: var(--soft);
+  font-size: 0.93rem;
+  font-weight: 550;
+}
+.tabs__item:hover {
+  background: var(--press);
+  border-radius: 999px;
+}
+.tabs__item--active {
+  background: var(--tint);
+  color: var(--ifm-color-primary);
+}
+
+/* Around the page */
+.breadcrumbs__link,
+.breadcrumbs__item--active .breadcrumbs__link {
+  background: none;
+  padding-inline: 0.25rem;
+  color: var(--soft);
+  font-size: 0.82rem;
+}
+.breadcrumbs__item:first-child svg {
+  width: 0.95rem;
+}
+.table-of-contents {
+  font-size: 0.84rem;
+}
+.table-of-contents__link--active {
+  color: var(--ifm-color-primary);
+  font-weight: 550;
+}
+.pagination-nav__link {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  transition: border-color 0.12s;
+}
+.pagination-nav__link:hover {
+  border-color: color-mix(in srgb, var(--ifm-color-primary) 50%, var(--line));
+}
+.footer {
+  border-top: 1px solid var(--line);
+  font-size: 0.88rem;
+}
+[class*='tocCollapsible'] {
+  background: var(--muted);
+  border-radius: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

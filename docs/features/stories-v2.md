@@ -114,6 +114,26 @@ Show what you're listening to:
 - Hold: Record video
 - Speed: 0.3x, 0.5x
 
+### Effects
+
+The sparkles button in the story and reel camera opens the effects. In each one a line of questions goes up the side of the picture and stops at one after another: the camera moves in, the picture darkens and an answer comes out at random. At the end a card shows them all together.
+
+| Effect | Questions |
+|--------|-------------|
+| My next life | Gender, age, height, weight, job, country, relationship, first letter |
+| My year | Lucky month, trip, achievement, relationship, money, word of the year |
+| My secret identity | Power, weakness, animal, element, era, mission |
+| My soulmate | First letter, age, height, job, star sign, meeting, month you meet |
+
+- Choosing one opens the front camera; it can be turned round. One tap records for as long as the effect takes, at most half a minute, and it stops on its own. The answers are new each time, and are not shown before they come out.
+- Nothing about the person is looked at: there is no face recognition, and the answers are only chance.
+- In the editor *Effects* takes it off and puts it back, and *Trim* cuts the effect together with the clip. The layout tool is there only without it.
+- A filter can be on at the same time, and can be changed while it records. It is in the picture, and the effect goes over it. In a browser there are no effects.
+
+The phone records what the lens sees with its filter, and without the effect. On a phone that is too weak to film through a filter, the filter goes on the clip as it is sent (`data/effect-render.ts`), so the effect is over it in both. A recording that ends early, because the app was left or the phone is full, is published with the effect up to there. The words are in `data/effect-words.ts`, what each effect asks in `data/effect-decks.ts`, the movement as plain numbers in `data/effect-motion.ts`, and the two see-through pictures it moves are drawn by `data/effect-sheets.ts`. The camera and the editor show those over the clip (`components/camera/effect-stage.tsx`), by the clock of whichever player shows it (`hooks/use-clip-clock.ts`), and on publishing the server draws the same pictures with the same numbers into the video (`POST /media/compose`, see `docs/tech/api.md`). A server that cannot do it answers so, and the button does not appear.
+
+A new effect is one more entry in `effect-decks.ts`, with its words in both languages.
+
 ### Editing
 
 | Feature | Description |
@@ -234,6 +254,16 @@ POST   /api/stories                       {..., "collab_id": "<id>"}
 Each part is an ordinary story with `collab_id` and a `collab` roster, so
 reactions, comments, polls and views work as on any story.
 
+### Who reacted and commented
+
+A reaction or a comment on your story reaches you as a notification and in the
+Activity tab, with the emoji that was used. Many people make one line and one
+notification (*Ana and 30 others reacted to your story*). It opens the story on
+its viewers, where whoever reacted comes first and one emoji can be picked out,
+or on its comments. When your stories end, one quiet entry says how they did.
+The button on someone else's story shows the emoji you used: a tap takes it
+back, a long press picks another.
+
 ### Resharing a mention (#655)
 
 When a story names you, in a mention sticker or as an @handle in its
@@ -244,7 +274,7 @@ editor on the same photo or video, with its caption ready to change. The
 story you publish is yours, with its own audience, and starts without the
 original's comments, reactions or views.
 
-- **The author decides.** *Let people I mention reshare* is on each story's
+- **The author decides.** *Allow people I mention to reshare* is on each story's
   share step, and its default is under *Settings → Privacy → Mention
   resharing*. Switched off, the people mentioned still see *You were
   mentioned…* but not the button, and the server refuses the reshare.

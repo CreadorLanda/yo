@@ -71,7 +71,7 @@ export class ApiClient implements KeyServer {
     return this.request<{ one_time_remaining: number }>('PUT', '/keys', body);
   }
   bundle(username: string) {
-    return this.request<PreKeyBundle>('GET', `/users/by-username/${encodeURIComponent(username)}/keys`);
+    return this.request<PreKeyBundle>('GET', `/users/by-username/${encodeURIComponent(username)}/keys?identity=signed`);
   }
   fetchSenderKeys(chatId: string) {
     return this.request<{ epoch: number; keys: SenderKeyEntry[] | null }>('GET', `/groups/${chatId}/sender-keys`);

@@ -3,21 +3,24 @@ import {
   createMaterialTopTabNavigator,
   type MaterialTopTabBarProps,
 } from '@react-navigation/material-top-tabs';
-import { router, withLayoutContext } from 'expo-router';
+import { router, withLayoutContext, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Animated, AppState, Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { Animated, AppState, Platform, Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { useEffect, useState } from 'react';
+import Reanimated, { useAnimatedStyle, useDerivedValue, withTiming } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/ui/avatar';
 import { AppIcon } from '@/components/ui/app-icon';
+import { AppleGlass, appleGlass } from '@/components/ui/apple-glass';
 import { GlassSurface } from '@/components/ui/glass-surface';
 import { LiquidBackdrop } from '@/components/ui/liquid-backdrop';
 import { pressTab } from '@/components/ui/tab-press';
 import { tabTrack } from '@/components/ui/tab-track';
 import { Text } from '@/components/ui/text';
-import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
-import { isLiquidLayout, withAlpha } from '@/data/theme-model';
+import { Radii, Shadows, Sizes, Spacing, Typography } from '@/constants/theme';
+import { useTitleGone } from '@/data/tab-scroll';
+import { isLiquidLayout, SCREEN_VEIL, withAlpha } from '@/data/theme-model';
 import { refreshActivity, useActivity } from '@/data/activity-store';
 import { useProfile } from '@/data/profile-store';
 import { refreshMissedCalls, useUnreadMissedCalls } from '@/data/call-missed-store';
@@ -95,6 +98,9 @@ export default function TabLayout() {
   // light mode is pale, and white status icons on it disappear.
   const statusStyle = headerFg === colors.text ? (isDark ? 'light' : 'dark') : 'light';
 
+  const [tab, setTab] = useState<string>('index');
+  const onPage = headerFg === colors.text;
+
   return (
     <SafeAreaView
       style={[styles.safe, { backgroundColor: liquid ? colors.background : headerBg }]}
@@ -112,6 +118,8 @@ export default function TabLayout() {
           dark={isDark}
         />
       ) : null}
+      {/* The colours of the ground stay, and give way to what is written over them. */}
+      {liquid ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: withAlpha(colors.background, SCREEN_VEIL) }]} /> : null}
 
       <View style={[styles.header, { backgroundColor: headerBg }]}>
         <View style={styles.brandRow}>
@@ -133,22 +141,23 @@ export default function TabLayout() {
               ]}
             />
           </Pressable>
-          <Text style={[styles.brand, { color: headerFg }]}>ZwoSocial</Text>
+          <SmallTitle tab={tab} color={headerFg} />
         </View>
-        {/* On liquid the actions sit in one glass capsule, the way the
-            system groups toolbar buttons over moving content. */}
-        <HeaderActions liquid={liquid}>
-          <Pressable hitSlop={8} style={styles.iconBtn} onPress={() => router.push('/search')} accessibilityLabel={t('common.search')}>
-            <AppIcon slot="search" size={22} color={headerFg} />
-          </Pressable>
-          <Pressable hitSlop={8} style={styles.iconBtn} onPress={() => router.push('/play')} accessibilityLabel={t('play.title')}>
+        <View style={styles.headerActions}>
+          {/* The chats have a field for it. */}
+          {tab === 'index' ? null : (
+            <HeaderButton onPage={onPage} to="/search" label={t('common.search')}>
+              <AppIcon slot="search" size={21} color={headerFg} />
+            </HeaderButton>
+          )}
+          <HeaderButton onPage={onPage} to="/play" label={t('play.title')}>
             <Ionicons name="game-controller-outline" size={23} color={headerFg} />
-          </Pressable>
-          <Pressable
-            hitSlop={8}
-            style={styles.iconBtn}
-            onPress={() => router.push('/calls')}
-            accessibilityLabel={
+          </HeaderButton>
+          <HeaderButton
+            onPage={onPage}
+            to="/calls"
+            count={unreadMissedCalls}
+            label={
               unreadMissedCalls > 0
                 ? t(unreadMissedCalls === 1 ? 'calls.unread_indicator_one' : 'calls.unread_indicator', {
                     count: unreadMissedCalls,
@@ -156,29 +165,16 @@ export default function TabLayout() {
                 : t('calls.title')
             }
           >
-            <View>
-              <AppIcon slot="calls" size={22} color={headerFg} />
-              {unreadMissedCalls > 0 ? (
-                <View style={[styles.missedBadge, { backgroundColor: colors.danger, borderColor: colors.surface }]}>
-                  <Text style={[styles.missedBadgeText, { color: colors.onPrimary }]}>
-                    {unreadMissedCalls > 9 ? '9+' : unreadMissedCalls}
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-          </Pressable>
-          <Pressable
-            hitSlop={8}
-            style={styles.iconBtn}
-            onPress={() => router.push('/settings')}
-            accessibilityLabel={t('settings.title')}
-          >
+            <AppIcon slot="calls" size={22} color={headerFg} />
+          </HeaderButton>
+          <HeaderButton onPage={onPage} to="/settings" label={t('settings.title')}>
             <AppIcon slot="settings" size={21} color={headerFg} />
-          </Pressable>
-        </HeaderActions>
+          </HeaderButton>
+        </View>
       </View>
 
       <MaterialTopTabs
+        screenListeners={{ state: (e) => { const s = (e.data as { state: { index: number; routes: { name: string }[] } }).state; setTab(s.routes[s.index].name); } }}
         tabBarPosition={tabsAtBottom ? 'bottom' : 'top'}
         // At the bottom the strip becomes a navigation bar: the swipeable
         // pager stays, but an underline in the gesture area is not how
@@ -222,28 +218,28 @@ export default function TabLayout() {
           name="index"
           options={{
             title: t('tabs.chats'),
-            tabBarIcon: ({ color }: { color: string }) => <AppIcon slot="chats" size={20} color={color} />,
+            tabBarIcon: ({ color, focused }: { color: string; focused: boolean }) => <AppIcon slot="chats" size={23} color={color} full={focused} />,
           }}
         />
         <MaterialTopTabs.Screen
           name="stories"
           options={{
             title: t('tabs.stories'),
-            tabBarIcon: ({ color }: { color: string }) => <AppIcon slot="stories" size={20} color={color} />,
+            tabBarIcon: ({ color, focused }: { color: string; focused: boolean }) => <AppIcon slot="stories" size={23} color={color} full={focused} />,
           }}
         />
         <MaterialTopTabs.Screen
           name="explore"
           options={{
             title: t('tabs.discover'),
-            tabBarIcon: ({ color }: { color: string }) => <AppIcon slot="discover" size={20} color={color} />,
+            tabBarIcon: ({ color, focused }: { color: string; focused: boolean }) => <AppIcon slot="discover" size={23} color={color} full={focused} />,
           }}
         />
         <MaterialTopTabs.Screen
           name="activity"
           options={{
             title: t('tabs.activity'),
-            tabBarIcon: ({ color }: { color: string }) => <ActivityTabIcon color={color} />,
+            tabBarIcon: ({ color, focused }: { color: string; focused: boolean }) => <ActivityTabIcon color={color} full={focused} />,
           }}
         />
       </MaterialTopTabs>
@@ -252,12 +248,12 @@ export default function TabLayout() {
 }
 
 /** The activity tab's bell, with how many entries are unread (#547). */
-function ActivityTabIcon({ color }: { color: string }) {
+function ActivityTabIcon({ color, full }: { color: string; full: boolean }) {
   const { colors } = useTheme();
   const { unread } = useActivity();
   return (
     <View>
-      <AppIcon slot="activity" size={20} color={color} />
+      <AppIcon slot="activity" size={23} color={color} full={full} />
       {unread > 0 ? (
         <View style={[styles.missedBadge, { backgroundColor: colors.danger, borderColor: colors.surface }]}>
           <Text style={[styles.missedBadgeText, { color: colors.onPrimary }]}>{unread > 9 ? '9+' : unread}</Text>
@@ -353,10 +349,11 @@ function BottomNavBar({
               <Text
                 style={[
                   styles.bottomLabel,
-                  { color: focused ? colors.text : colors.textSecondary },
+                  { color: colors.text },
                   focused && styles.bottomLabelActive,
                 ]}
                 numberOfLines={1}
+                maxFontSizeMultiplier={1.15}
               >
                 {label}
               </Text>
@@ -368,23 +365,39 @@ function BottomNavBar({
   );
 }
 
-function HeaderActions({ liquid, children }: { liquid: boolean; children: React.ReactNode }) {
-  const { colors } = useTheme();
-  // Only liquid gets glass here. Other glass themes frost the chat chrome,
-  // and a blurred rectangle behind three icons on a solid header is noise.
-  if (!liquid) return <View style={styles.headerActions}>{children}</View>;
+/**
+ * On the page itself (`onPage`) each button is a round of its own that stands off it: the glass of iOS 26 under
+ * Liquid, a lifted face elsewhere. On a painted header it lies on the paint.
+ */
+function HeaderButton({ onPage, to, label, count = 0, children }: { onPage: boolean; to: Href; label: string; count?: number; children: React.ReactNode }) {
+  const { colors, isDark, layout } = useTheme();
+  const glass = appleGlass && isLiquidLayout(layout);
+  const face = onPage && !glass && [Shadows.float, { backgroundColor: isDark ? colors.surfaceElevated : colors.surface }, isDark && { borderWidth: 1, borderColor: withAlpha(colors.text, 0.12) }];
   return (
-    <GlassSurface
-      color={colors.surface}
-      style={[
-        styles.headerActions,
-        styles.headerCapsule,
-        { borderColor: withAlpha(colors.text, 0.12) },
-      ]}
-    >
-      {children}
-    </GlassSurface>
+    <Pressable hitSlop={4} style={[styles.iconBtn, face]} onPress={() => router.push(to)} accessibilityLabel={label}>
+      {/* The icon lies in the glass, which feels the finger only on what it holds. */}
+      {glass ? <AppleGlass isInteractive style={styles.iconBtn}>{children}</AppleGlass> : children}
+      {/* The count reaches past the round, so it is not in the glass, which may cut it. */}
+      {count > 0 ? (
+        <View pointerEvents="none" style={[styles.missedBadge, styles.headerBadge, { backgroundColor: colors.danger, borderColor: colors.surface }]}>
+          <Text style={[styles.missedBadgeText, { color: colors.onPrimary }]}>{count > 9 ? '9+' : count}</Text>
+        </View>
+      ) : null}
+    </Pressable>
   );
+}
+
+/** The name of the tab in small, once the large one has gone up with the list. */
+function SmallTitle({ tab, color }: { tab: string; color: string }) {
+  const gone = useTitleGone(tab);
+  const name = { index: 'tabs.chats', stories: 'tabs.stories', explore: 'tabs.discover' }[tab];
+  const seen = useDerivedValue(() => withTiming(gone ? 1 : 0, { duration: 180 }));
+  const style = useAnimatedStyle(() => ({ opacity: seen.value, transform: [{ translateY: (1 - seen.value) * 8 }] }));
+  return name ? (
+    <Reanimated.View style={[styles.small, style]} pointerEvents="none" aria-hidden importantForAccessibility="no-hide-descendants">
+      <Text style={[styles.smallText, { color }]} numberOfLines={1}>{t(name)}</Text>
+    </Reanimated.View>
+  ) : null;
 }
 
 /**
@@ -404,7 +417,7 @@ function LiquidNavBar({
   showLabels,
   showIcons,
 }: MaterialTopTabBarProps & { showLabels: boolean; showIcons: boolean }) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const [width, setWidth] = useState(0);
 
@@ -417,11 +430,9 @@ function LiquidNavBar({
     <View
       style={[styles.liquidWrap, { paddingBottom: Math.max(insets.bottom, Spacing.md) }]}
       accessibilityRole="tablist"
+      pointerEvents="box-none"
     >
-      <GlassSurface
-        color={colors.surface}
-        style={[styles.capsule, { borderColor: withAlpha(colors.text, 0.12) }]}
-      >
+      <Capsule>
         <View
           style={styles.capsuleRow}
           onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}
@@ -433,8 +444,7 @@ function LiquidNavBar({
                 styles.liquidIndicator,
                 {
                   width: itemW,
-                  backgroundColor: withAlpha(colors.primary, 0.2),
-                  borderColor: withAlpha(colors.primary, 0.35),
+                  backgroundColor: withAlpha(colors.text, isDark ? 0.14 : 0.07),
                   transform: [
                     { translateX: position.interpolate({ inputRange: track.inputRange, outputRange: track.shift }) },
                     { scaleX: position.interpolate({ inputRange: track.inputRange, outputRange: track.stretch }) },
@@ -463,17 +473,18 @@ function LiquidNavBar({
                 {showIcons
                   ? options.tabBarIcon?.({
                       focused,
-                      color: focused ? colors.primary : colors.textSecondary,
+                      color: focused ? colors.primary : colors.text,
                     })
                   : null}
                 {showLabels ? (
                   <Text
                     style={[
                       styles.bottomLabel,
-                      { color: focused ? colors.text : colors.textSecondary },
+                      { color: colors.text },
                       focused && styles.bottomLabelActive,
                     ]}
                     numberOfLines={1}
+                  maxFontSizeMultiplier={1.15}
                   >
                     {label}
                   </Text>
@@ -482,6 +493,24 @@ function LiquidNavBar({
             );
           })}
         </View>
+      </Capsule>
+    </View>
+  );
+}
+
+/** The glass of the bar: that of iOS 26 where the phone has it, and our own elsewhere. */
+function Capsule({ children }: { children: React.ReactNode }) {
+  const { colors, isDark } = useTheme();
+  if (appleGlass) return <AppleGlass style={styles.capsule}>{children}</AppleGlass>;
+  return (
+    <View style={[styles.capsuleLift, Shadows.float]}>
+      <GlassSurface
+        color={isDark ? colors.surfaceElevated : colors.surface}
+        // Android draws no blur here, so there the colour does the work.
+        least={Platform.OS === 'android' ? 0.86 : 0.5}
+        style={[styles.capsule, styles.capsuleEdge, { borderColor: withAlpha(colors.text, 0.08) }]}
+      >
+        {children}
         {/* The lit rim along the top edge, what makes a translucent panel
             read as a thickness of glass instead of a tinted hole. */}
         <View
@@ -499,15 +528,18 @@ const styles = StyleSheet.create({
   safe: {
     flex: 1,
   },
+  // Over the tabs, so that what its buttons cast is not cut where it ends.
   header: {
+    zIndex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingLeft: Spacing.lg,
-    paddingRight: Spacing.sm,
-    height: 56,
+    paddingRight: Spacing.lg,
+    height: 60,
   },
   brandRow: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.md,
@@ -518,12 +550,12 @@ const styles = StyleSheet.create({
     borderRadius: Radii.pill,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  brand: {
-    ...Typography.h2,
-  },
+  small: { flexShrink: 1 },
+  smallText: { ...Typography.name },
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: Spacing.sm,
   },
   iconBtn: {
     width: Sizes.hitTarget,
@@ -544,6 +576,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 1.5,
   },
+  headerBadge: { top: 4, right: 2 },
   missedBadgeText: {
     ...Typography.micro,
     fontSize: 9,
@@ -587,26 +620,27 @@ const styles = StyleSheet.create({
   },
   bottomLabel: {
     ...Typography.micro,
-  },
-  bottomLabelActive: {
     fontWeight: '600',
   },
-
-  headerCapsule: {
-    borderRadius: Radii.pill,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: Spacing.xxs,
+  bottomLabelActive: {
+    fontWeight: '700',
   },
+
+  // Over the list, which goes by under it.
   liquidWrap: {
-    paddingHorizontal: Spacing.xl,
-    paddingTop: Spacing.sm,
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: Spacing.lg,
     backgroundColor: 'transparent',
   },
+  capsuleLift: { borderRadius: Radii.pill },
   capsule: {
     height: Sizes.tabBar,
     borderRadius: Radii.pill,
-    borderWidth: StyleSheet.hairlineWidth,
   },
+  capsuleEdge: { borderWidth: StyleSheet.hairlineWidth },
   capsuleRow: {
     flex: 1,
     flexDirection: 'row',
@@ -625,7 +659,6 @@ const styles = StyleSheet.create({
     bottom: CAPSULE_PAD,
     left: CAPSULE_PAD,
     borderRadius: Radii.pill,
-    borderWidth: StyleSheet.hairlineWidth,
   },
   liquidItem: {
     flex: 1,

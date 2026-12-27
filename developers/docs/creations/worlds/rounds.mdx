@@ -1,0 +1,113 @@
+---
+description: 'A whole game with rounds: the tide comes up, and the last one who is dry wins. What friends see, and how to try it with nobody around.'
+title: Rounds, and playing with friends
+---
+
+# Rounds, and playing with friends
+
+Friends are in every world that opens with `{ together: true }`, up to 8 playing at the same time, and others watching. **Winning needs no code:** [who wins, how long a round lasts, lives and teams](winning.mdx) are chosen in the editor. Code comes after that, for what happens around it. This page makes a whole game out of the island: **the tide**. The sea comes up, everybody runs for the hill, and the last one who is dry wins.
+
+```ts title="src/main.ts" project="tide" called="The tide"
+import { open } from '@zwosocial/world';
+import ilha from './ilha.world.json';
+
+const world = await open(ilha, { together: true });
+const round = world.rounds({ wins: { who: 'last' }, round: { least: 2, lasts: 100, rest: 6 } });
+
+round.on('count', () => world.water(0));
+round.on('start', () => {
+  world.title({ en: 'The tide is coming', pt: 'A maré vem aí' });
+  world.water(15, 80);
+});
+
+// Who falls in the water is out: the rules do that. This only tells the others.
+world.on('out', (who) => world.message({ pt: `${who.name} molhou-se`, en: `${who.name} got wet` }));
+round.on('end', (places) => places[0]?.play('dance'));
+```
+
+That is all of it. What each line gives you:
+
+| | |
+|---|---|
+| `wins`, `round` | The same words as in [the file](winning.mdx#the-other-sentences), and in place of what the file says. With `world.rounds()` alone, it is the round of the file |
+| `least: 2` | It waits for two people, and says so on the screen |
+| `round.on('count', …)` | Three, two, one begins: the sea goes down |
+| `round.on('start', …)` | People can move |
+| `world.water(15, 80)` | The sea goes to 15 metres in 80 seconds |
+| `world.on('out', …)` | Somebody is out. They fly after the others, and a touch goes to the next one |
+| `round.on('end', …)` | `places` is who won, in order. The podium comes by itself |
+
+Three more things that a script does, on top of the same rules:
+
+- **Points of your own.** `who.add('stars', 1)` gives them, `world.points('stars')` shows them in the corner, and `wins: { who: 'most', of: 'stars' }` makes them count.
+- **An end of your own.** `round.end([who])` ends it now, and that person won.
+- **A podium when you say.** `podium: false` in the rules, and `world.podium(places)` where you want it.
+
+## What is seen by everybody
+
+What a person does, a phone hears once: the phone of that person. What your code changes there, everybody sees. So the same line never runs twice, and nothing has to be sent.
+
+Keep what everybody has to agree on in the world or in a person, and not in a variable of yours:
+
+{/* with: import type { World } from '@zwosocial/world'; declare const world: World; */}
+
+```ts
+world.add('goals');                        // one more. Of two in the same moment, none is lost
+world.set('door', 'open');                 // the last one who says it is right
+world.get('goals');                        // 0 before anybody said anything
+world.on('value', 'goals', (n) => world.message({ pt: `${n} golos`, en: `${n} goals` }));
+
+world.me.set('team', 'blue');              // the same, of one person
+```
+
+`let goals = 0` would be another number on each phone. Whoever arrives in the middle of a game finds these values as they are.
+
+Two people who touch the same coin in the same moment: only one has it. One of the phones decides whose it is.
+
+## Who they are
+
+Each person has a character that they made once, in Zwo, and are that one in every world. You do nothing for it: it comes with the permission `profile.basic`, which the island already asks for. `who.portrait()` gives a small picture of their face, for an `<img>` of yours, and `who.look` dresses them in something else while they are in your game.
+
+## Trying it with nobody around
+
+The Studio puts two phones side by side, and **+** adds more, up to eight. They play in the same room. Press **W** on the keyboard for one of them to only watch, and **F** for one to lose its network and come back.
+
+To play by yourself while you build, write `least: 1`.
+
+## A test that plays for you
+
+A test opens the world with no screen, with as many people as you say, and a minute of playing takes a moment.
+
+```ts title="tests/ilha.test.ts" project="tide"
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { play } from '@zwosocial/world/testing';
+
+test('whoever stays on the beach is out, and the one on the hill wins', async () => {
+  const { phones: [yara, kiala], wait, until } = await play('src/main.ts', ['Yara', 'Kiala'], { lang: 'en' });
+
+  // Three, two, one.
+  await wait(5);
+  assert.ok(yara.read.includes('The tide is coming'));
+
+  yara.me.put([6, 15, 15]);
+  await until(() => kiala.me.isOut, 60);
+  await wait(1);
+  assert.ok(yara.read.includes('Kiala got wet'));
+  assert.ok(!yara.me.isOut);
+});
+```
+
+```sh
+npx zwo test
+```
+
+`phones` are the people. Each one can `go([4, 0])` or `go('drum')`, `jump()`, `press()`, `button('…')`, and lose the network with `falls(5)`. Look at `read` (the words on their screen), `heard` (sounds), `at`, `get('moedas')`, and at how they see somebody else: `kiala.sees('Yara').at`.
+
+## What a world with friends does not have
+
+- **No chat inside.** People have moves and a few phrases. The conversation that they came from is one touch away.
+- **No server of yours.** The phones agree among themselves, and one of them leads. If its owner leaves, another goes on from there.
+- **No strangers by default.** Whoever plays was invited, or came from the same chat.
+
+**Next:** [on your phone, on theirs, and out to everybody](../publishing.mdx).

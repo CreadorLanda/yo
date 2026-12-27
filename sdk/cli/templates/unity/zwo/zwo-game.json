@@ -1,0 +1,20 @@
+{
+  "format": "zwo.game",
+  "version": 1,
+  "id": "{{id}}",
+  "release": "1.0.0",
+  "name": "{{name}}",
+  "about": { "pt": "Fica no ringue até ao fim.", "en": "Stay in the ring until the end." },
+  "category": "party",
+  "icon": "icon.webp",
+  "entry": "index.html",
+  "engine": "unity",
+  "orientation": "any",
+  "cover": "cover.webp",
+  "players": { "min": 1, "max": 8 },
+  "leaderboards": [{ "id": "row", "name": { "pt": "Vitórias seguidas", "en": "Wins in a row" }, "order": "desc", "min": 0, "max": 1000 }],
+  "permissions": ["profile.basic", "rooms", "storage", "share", "leaderboard"],
+  "network": [],
+  "age_rating": "4+",
+  "locales": ["pt", "en"]
+}

@@ -16,15 +16,17 @@ import { Cheer } from '@/components/play/cheer';
 import { DuelTable, duelHeight, SideMark } from '@/components/play/duel-table';
 import { FaceTile, reactionText } from '@/components/play/face-tile';
 import { GameMark } from '@/components/play/game-art';
+import { lifeHeight, LifeMark, LifeTable } from '@/components/play/life-table';
 import { MakaCardView } from '@/components/play/maka-card';
 import { handHeight, MakaTable } from '@/components/play/maka-table';
 import { Floating, useTable, useTableStyles } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { PlayColors, Radii, Spacing, Typography } from '@/constants/theme';
-import type { BurroView, GameId, LudoView, MakaView, PlayMove, PlayPerson, PlayTable, SuecaView } from '@/data/api/play';
+import type { BurroView, GameId, LifeView, LudoView, MakaView, PlayMove, PlayPerson, PlayTable, SuecaView } from '@/data/api/play';
 import type { FaceMedia } from '@/data/play-media';
 import { useOffered } from '@/data/play-offered';
 import { faceGrid, facesOf, firstName, gameNameKey, gameWord, MAKA, outcomeFor, playersOf, readGameId, tilesAt } from '@/data/play-model';
+import { PANEL } from '@/data/play-life';
 import { suecaSides } from '@/data/play-sueca';
 import type { TableColors } from '@/data/play-theme';
 import { usePlayAhead } from '@/hooks/use-play-ahead';
@@ -100,6 +102,8 @@ export const isRound = (game: string) => game === 'burro' || game === 'sueca' ||
 /** What my cards take at the bottom of a table, for what floats above them. */
 export function handRoom(table: PlayTable, me: string, { width, space, wide }: { width: number; space: number; wide: boolean }): number {
   const on = table.status !== 'lobby' && !!table.match && !table.match.over;
+  // The wheel and the choices are there for whoever watches too.
+  if (on && table.game === 'life') return PANEL;
   if (!on || !playersOf(table).includes(me)) return 0;
   if (table.game === MAKA) return handHeight(Math.min(wide ? width * 0.66 : width, 640));
   if (!isRound(table.game)) return 0;
@@ -157,7 +161,7 @@ export function TableMain({
   const row = board && !wide;
   // During a game the faces get what the game leaves, up to a portrait each.
   const portrait = ((width - Spacing.md * 2 - GAP * (cells - 1)) / cells) * 1.35;
-  const wanted = over ? 112 : table.game === MAKA ? space * 0.36 : space - duelHeight(table.game, width);
+  const wanted = over ? 112 : table.game === MAKA ? space * 0.36 : space - (table.game === 'life' ? lifeHeight(width) : duelHeight(table.game, width));
   const rowHeight = Math.max(leastFaces, Math.min(wanted, portrait, 260));
   // A game gives them their room, and deals its cards towards them as it comes: there is no asking first.
   const faceRoom = useSize(board && !round ? { w: wide ? beside(width) : width, h: row ? rowHeight : space } : undefined);
@@ -188,6 +192,7 @@ export function TableMain({
     const side = seats.indexOf(p.user_id);
     const isTurn = match && !over && up;
     const hands = match && table.game === MAKA ? (match.view as MakaView) : null;
+    const car = match && 'cars' in match.view ? match.view.cars.find((v) => v.user_id === p.user_id) : undefined;
     const held = hands?.seats.find((s) => s.user_id === p.user_id);
     const said = reactions.filter((r) => r.userId === p.user_id).at(-1);
     // My own cards are in front of me, and at the end the result has everyone's place.
@@ -208,7 +213,7 @@ export function TableMain({
         reaction={said}
         note={inGame && side < 0 ? t('play.watching') : inGame ? undefined : noteOf?.(p)}
         onPress={onFace ? () => onFace(p) : undefined}
-        cornerLabel={dealt?.place || medal ? t('play.place_n', { n: dealt?.place || medal }) : held || dealt ? plural('play.cards', (held ?? dealt)!.cards) : chip ? t(chip) : undefined}
+        cornerLabel={dealt?.place || medal ? t('play.place_n', { n: dealt?.place || medal }) : held || dealt ? plural('play.cards', (held ?? dealt)!.cards) : chip ? t(chip) : car ? t('play.life_zimbos', { count: car.money }) : undefined}
         corner={
           held ? (
             <View style={[styles.held, lastOne(held) && { backgroundColor: c.gold }]}>
@@ -219,6 +224,8 @@ export function TableMain({
             <Medal place={medal} />
           ) : dealt ? (
             <Dealt seat={dealt} />
+          ) : car ? (
+            <LifeMark car={car} width={w} />
           ) : chip ? (
             // A small face keeps its room: who is across is my partner anyway.
             w < SMALL_FACE && chip === 'play.partner' ? undefined : (
@@ -303,6 +310,17 @@ export function TableMain({
                 width={Math.min(play.w, 640)}
                 height={play.h}
                 seatAt={seatAt}
+                onMove={onMove}
+              />
+            ) : 'cars' in match.view ? (
+              <LifeTable
+                view={match.view as LifeView}
+                me={me}
+                people={table.people}
+                turn={match.turn}
+                over={over}
+                width={play.w}
+                height={play.h}
                 onMove={onMove}
               />
             ) : (

@@ -1,0 +1,16 @@
+{
+  "format": "zwo.filter",
+  "version": 1,
+  "steps": [
+    {
+      "shader": "paper.sksl",
+      "images": {
+        "paper": "paper.png"
+      },
+      "with": {
+        "amount": 0.6
+      }
+    }
+  ],
+  "controls": []
+}

@@ -1,0 +1,21 @@
+# The camera of the app with a filter on, for three seconds: what it films is there to be shared. Only on an Android, whose emulator has a camera.
+# Where the engine of the filters does not open, the row is not there either, and this stops at it.
+appId: app.yo.messenger
+---
+- runFlow: { file: open.yaml, env: { WHERE: 'camera?mode=reel' } }
+- extendedWaitUntil: { visible: 'Filters', timeout: 40000 }
+- waitForAnimationToEnd: { timeout: 6000 }
+- takeScreenshot: 12-camera
+- tapOn: 'Filters'
+- extendedWaitUntil: { visible: 'Late sun', timeout: 40000 }
+- tapOn: 'Late sun'
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: 12-worn
+- tapOn: 'Start recording'
+- extendedWaitUntil: { visible: 'Stop', timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: 12-filming
+- tapOn: 'Stop'
+- extendedWaitUntil: { visible: 'Share', timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: 12-clip

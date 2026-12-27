@@ -10,7 +10,7 @@ import { api } from './client';
  * copy of the rules and nobody's hand is ever on someone else's phone.
  */
 
-export type GameId = typeof MAKA | 'burro' | 'sueca' | 'ludo' | 'chess' | 'checkers' | 'connect4';
+export type GameId = typeof MAKA | 'burro' | 'sueca' | 'ludo' | 'life' | 'chess' | 'checkers' | 'connect4';
 export type TableAccess = 'friends' | 'ask' | 'open';
 export type TableStatus = 'lobby' | 'playing' | 'finished';
 /** Where a game can happen besides a table of its own. */
@@ -29,6 +29,8 @@ export type PlayPerson = {
   ready: boolean;
   /** The viewer already has a chat with them. */
   friend: boolean;
+  /** Came only to watch, at a game that runs in a page. */
+  watching?: boolean;
 };
 
 export type PlayAsker = Pick<PlayPerson, 'user_id' | 'name' | 'username' | 'avatar'>;
@@ -240,8 +242,54 @@ export type LudoView = {
   standings?: string[];
 };
 
+/** A place on the road, in squares from the corner. `to`: where it goes on. */
+export type LifeSquare = { kind: string; x: number; y: number; to?: number[] };
+export type LifeCard = { id: string; n: number };
+export type LifeCar = {
+  user_id: string;
+  /** Which of the six cars. */
+  side: number;
+  at: number;
+  money: number;
+  debt: number;
+  career: string;
+  salary: number;
+  married: boolean;
+  kids: number;
+  /** Empty before there is one, `rent` for one who rents. */
+  house: string;
+  /** The order of arrival, from 1. */
+  retired?: number;
+  /** Once everybody is there: what the house sold for, and all of it together. */
+  sale?: number;
+  total?: number;
+};
+export type LifeNote = { kind: string; id?: string; n?: number };
+export type LifeEvent = {
+  seq: number;
+  kind: 'start' | 'turn' | 'repay' | 'left';
+  by?: string;
+  roll?: number;
+  /** The squares driven over, the one it began on first. */
+  path?: number[];
+  notes?: LifeNote[];
+  auto?: boolean;
+};
+export type LifeView = {
+  players: string[];
+  road: LifeSquare[];
+  cars: LifeCar[];
+  /** What whoever is up is choosing. Empty: they spin. */
+  ask: '' | 'path' | 'career' | 'marry' | 'lane' | 'house';
+  /** Only for who has to choose. */
+  options: LifeCard[];
+  can_spin: boolean;
+  can_repay: boolean;
+  event: LifeEvent;
+};
+
 export type PlayMatch = {
-  view: MakaView | BurroView | SuecaView | LudoView | ChessView | CheckersView | Connect4View;
+  view: MakaView | BurroView | SuecaView | LudoView | LifeView | ChessView | CheckersView | Connect4View;
   turn?: string;
   turn_started_at?: string;
   turn_deadline?: string;
@@ -284,7 +332,8 @@ export type PlayTable = {
   now: string;
 };
 
-export type PlayCan = 'in' | 'join' | 'ask' | 'pending' | 'declined' | 'full' | 'friends_only' | 'closed';
+/** `testing`: it is for a version under test, and this person is not in the test. */
+export type PlayCan = 'in' | 'join' | 'ask' | 'pending' | 'declined' | 'full' | 'testing' | 'friends_only' | 'closed';
 
 export type PlayCard = {
   id: string;
@@ -300,6 +349,12 @@ export type PlayCard = {
   friend: boolean;
   created_at: string;
 };
+
+/** The game of a table when it runs in a page (#770), as the table began with it. `channel` is of a version under test, and `by` who makes it. */
+export type WebOfTable = { id: string; build: string; name: string; seats: number; channel?: 'beta' | 'dev'; by?: string };
+/** A table for such a game. It never starts: whoever has a seat below its seats plays, and the others watch. */
+export type WebTable = Omit<PlayTable, 'game' | 'match' | 'options'> & { game: string; web: WebOfTable };
+export type WebTableCard = Omit<PlayCard, 'game'> & { game: string; web: WebOfTable };
 
 export type PlayGame = {
   id: GameId;
@@ -348,8 +403,10 @@ export type PlayRanking = {
 
 export type PlayHome = {
   games: PlayGame[];
-  tables: PlayCard[];
+  tables: (PlayCard | WebTableCard)[];
   settings: PlaySettings;
+  /** The founders who play here. Absent when there is none. */
+  founders?: string[];
   current?: string;
 };
 
@@ -359,7 +416,7 @@ export type PlayPlace = {
   id: string;
   can_run: boolean;
   can_sit: boolean;
-  table: PlayTable | null;
+  table: PlayTable | WebTable | null;
 };
 
 export type PlayMove = { type: string } & Record<string, unknown>;
@@ -369,7 +426,7 @@ const table = (id: string) => `/api/play/tables/${id}`;
 
 /** The games this server offers. One an installed app cannot draw may be held back. */
 export const offeredGames = () => api.get<{ games: string[] }>('/api/play/games');
-export const playHome = () => api.get<PlayHome>('/api/play/home');
+export const playHome = () => api.get<PlayHome>('/api/play/home?web=1');
 export const patchPlaySettings = (patch: Partial<PlaySettings>) =>
   api.patch<PlaySettings>('/api/play/settings', patch);
 export const setPlayFavorite = (game: GameId, on: boolean) =>
@@ -381,7 +438,8 @@ export const getRanking = (game: GameId, scope: RankScope) =>
 export const openTable = (body: { game: GameId; access: TableAccess; chat_id?: string }) =>
   api.post<PlayTable>('/api/play/tables', body);
 export const getTable = (id: string) => api.get<PlayTable>(table(id));
-export const getTableCard = (id: string) => api.get<PlayCard>(`${table(id)}/card`);
+/** Of any table, also one of a game that runs in a page. */
+export const getTableCard = (id: string) => api.get<PlayCard | WebTableCard>(`${table(id)}/card?web=1`);
 export const patchTable = (id: string, patch: { game?: GameId; access?: TableAccess; options?: TableOptions; seats?: string[] }) =>
   api.patch<void>(table(id), patch);
 export const joinTable = (id: string) =>
@@ -397,6 +455,11 @@ export const playMove = (id: string, move: PlayMove, signal?: AbortSignal) => ap
 export const reactAtTable = (id: string, reaction: string) => api.post<void>(`${table(id)}/react`, { reaction });
 export const tableMedia = (id: string) =>
   api.get<{ url: string; token: string; publish: boolean }>(`${table(id)}/media`);
+/** The voice of a game that is played in the messages of a chat. */
+export const chatVoice = (chat: string) => api.get<{ url: string; token: string; publish: boolean }>(`/api/play/chats/${encodeURIComponent(chat)}/voice`);
+/** All of a game of chess so far, answered with the founder's move in it when it was his turn. */
+export const playFounder = (name: string, game: { white: boolean; moves: string[] }) =>
+  api.post<{ moves: string[]; match: PlayMatch; thought_ms: number }>(`/api/play/founders/${name}`, game);
 export const answerRequest = (id: string, user: string, accept: boolean) =>
   api.post<void>(`${table(id)}/requests/${user}`, { accept });
 export const setPersonMedia = (id: string, user: string, on: boolean) =>
@@ -405,16 +468,35 @@ export const removePerson = (id: string, user: string) => api.del<void>(`${table
 export const reportPerson = (id: string, user: string, reason: PlayReportReason, note = '') =>
   api.post<void>(`${table(id)}/report`, { user_id: user, reason, note });
 
-export const placeGame = (kind: PlaceKind, id: string) => api.get<PlayPlace>(`/api/play/places/${kind}/${id}`);
-export const openAtPlace = (kind: PlaceKind, id: string, game: GameId) =>
-  api.post<PlayPlace>(`/api/play/places/${kind}/${id}`, { game });
+export const placeGame = (kind: PlaceKind, id: string) => api.get<PlayPlace>(`/api/play/places/${kind}/${id}?web=1`);
+/** `game`: one of ours, or `web:` and the id of one that runs in a page. */
+export const openAtPlace = (kind: PlaceKind, id: string, game: string, build?: string) =>
+  api.post<PlayPlace>(`/api/play/places/${kind}/${id}?web=1`, { game, build });
 /** Ends the game in a call or a live, for everyone in it. */
 export const closeTable = (id: string) => api.del<void>(table(id));
 
-export const chatTables = (chatId: string) => api.get<{ tables: PlayCard[] }>(`/api/play/chats/${chatId}`);
+/** Those of the games that run in a page too: this app says that it knows them (`web=1`). */
+export const chatTables = (chatId: string) => api.get<{ tables: (PlayCard | WebTableCard)[] }>(`/api/play/chats/${chatId}?web=1`);
 /** Sit at the chat's table for a game, or open one. `opened`: it was opened now, so the chat has yet to hear of it. */
 export const meetInChat = (chatId: string, game: GameId) =>
   api.post<PlayTable & { opened?: boolean }>(`/api/play/chats/${chatId}`, { game });
+
+// ── tables of games that run in a page ──
+const page = (id: string) => `web:${id}`;
+export const isWebTable = (t: object | null | undefined): t is { web: WebOfTable } => typeof (t as { web?: { id?: unknown } } | null | undefined)?.web?.id === 'string';
+
+/** `build`: the version on the screen, when it is not the one of the gallery. */
+export const openWebTable = (body: { id: string; build?: string; access: TableAccess; chat_id?: string }) =>
+  api.post<WebTable>('/api/play/tables', { game: page(body.id), build: body.build, access: body.access, chat_id: body.chat_id });
+export const meetAtWebGame = (chatId: string, id: string, build?: string) => api.post<WebTable & { opened?: boolean }>(`/api/play/chats/${chatId}`, { game: page(id), build });
+export const getWebTable = (id: string) => api.get<WebTable>(`${table(id)}?web=1`);
+export const getWebTableCard = (id: string) => api.get<WebTableCard>(`${table(id)}/card?web=1`);
+/** `watch`: without wanting a seat. */
+export const joinWebTable = (id: string, watch = false) => api.post<{ requested: boolean; table?: WebTable }>(`${table(id)}/join`, { watch });
+/** Play or only watch, and to whom the seat goes. Without a name, to whoever has waited longest. */
+export const changeSeat = (id: string, change: { play: boolean; to?: string }) => api.put<void>(`${table(id)}/seat`, change);
+/** Where the moves go: a room of its own or, in a call or a live, the one that is open. */
+export const tableWire = (id: string) => api.get<{ url?: string; token?: string; room?: string; place?: PlaceKind; seat: number | null }>(`${table(id)}/wire`);
 
 /** Look for someone, or keep looking. Sent again every few seconds. */
 export const findMatch = (game: GameId) =>

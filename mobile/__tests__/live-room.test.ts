@@ -1,7 +1,18 @@
 import { expect, test } from 'bun:test';
 
 import type { LiveComment } from '../data/api/lives';
-import { commentsSince, EMPTY_ROOM, MAX_COMMENTS, newestCommentId, reduceRoom, type RoomState } from '../data/live-room';
+import {
+  commentsSince,
+  dismissLiveInvite,
+  EMPTY_ROOM,
+  getLiveInvite,
+  handleLiveRoomEvent,
+  MAX_COMMENTS,
+  newestCommentId,
+  reduceRoom,
+  type RoomState,
+} from '../data/live-room';
+import { noteNotifChoices, resetNotifChoices } from '../data/notif-only';
 
 const open: RoomState = { ...EMPTY_ROOM, liveId: 'L' };
 const comment = (id: number): LiveComment => ({
@@ -98,4 +109,24 @@ test('someone reading older comments is told how many came since, arrivals aside
   // Arrivals are not comments, and one deleted meanwhile is not missed.
   expect(commentsSince([comment(1), { ...comment(-6), joined: true }, comment(3), comment(4)], from)).toBe(2);
   expect(newestCommentId([])).toBe(0);
+});
+
+test('an invitation to a live follows who may notify about lives', () => {
+  const live = { id: 'L9', host_id: 'ana', host_name: 'Ana', chat_id: 'g1' };
+  const invited = (extra: Record<string, unknown> = {}) => {
+    dismissLiveInvite();
+    handleLiveRoomEvent('me', 'live.invite', { live, ...extra });
+    return getLiveInvite() !== null;
+  };
+  const prefs = { user_id: 'me', messages: true, groups: true, calls: false, stories: true };
+  expect(invited()).toBe(true);
+  noteNotifChoices('me', { ...prefs, only: { lives: [{ kind: 'person', id: 'rui' }] } });
+  expect(invited()).toBe(false);
+  // Rui hosts it with Ana and is the one who asks.
+  expect(invited({ by: 'Rui', by_id: 'rui' })).toBe(true);
+  noteNotifChoices('me', { ...prefs, only: { lives: [{ kind: 'group', id: 'g1' }] } });
+  expect(invited()).toBe(true);
+  noteNotifChoices('me', { ...prefs, lives: false });
+  expect(invited()).toBe(false);
+  resetNotifChoices();
 });

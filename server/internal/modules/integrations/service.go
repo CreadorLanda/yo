@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/connectors"
 )
 
@@ -24,18 +25,38 @@ var (
 	ErrBotNotVerified   = errors.New("bot_not_verified")
 	ErrNotGranted       = errors.New("not_granted")
 	ErrActionNotAllowed = errors.New("action_not_allowed")
+	ErrUnknownEvent     = errors.New("unknown_event")
+	ErrTargetNeeded     = errors.New("target_needed")
+	ErrTooManyTargets   = errors.New("too_many_targets")
+	ErrPageNeeded       = errors.New("page_needed")
+	ErrNotFound         = errors.New("not_found")
+	ErrInvalidShare     = errors.New("invalid_share")
+	ErrTooManyShares    = errors.New("too_many_shares")
+	ErrInvalidText      = errors.New("invalid_text")
+	// ErrReplyUnknown is an answer that may be out: the app did not say.
+	ErrReplyUnknown = errors.New("reply_unknown")
+)
+
+const (
+	statusActive  = "active"
+	statusExpired = "expired"
 )
 
 type Service struct {
 	repo        *Repository
 	provider    connectors.Provider
 	callbackURL string
+
+	activity activityfeed.Recorder
+	once     Once
+	social   Social
+	kick     chan struct{}
 }
 
 // NewService: callbackURL is where the provider sends the person back, the
 // app's deep link.
 func NewService(repo *Repository, provider connectors.Provider, callbackURL string) *Service {
-	return &Service{repo: repo, provider: provider, callbackURL: callbackURL}
+	return &Service{repo: repo, provider: provider, callbackURL: callbackURL, kick: make(chan struct{}, 1)}
 }
 
 func appScheme(u string) bool {
@@ -70,6 +91,14 @@ func (s *Service) List(ctx context.Context, userID uuid.UUID) ([]ToolkitView, er
 	if err != nil {
 		return nil, err
 	}
+	events, err := s.repo.Events(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	social, err := s.repo.Social(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
 	byToolkit := map[string]connectionRow{}
 	for _, r := range rows {
 		byToolkit[r.Toolkit] = r
@@ -77,13 +106,18 @@ func (s *Service) List(ctx context.Context, userID uuid.UUID) ([]ToolkitView, er
 	out := make([]ToolkitView, 0, len(order))
 	for _, slug := range order {
 		t := catalog[slug]
-		v := ToolkitView{Slug: t.Slug, Name: t.Name, Available: s.provider.Configured(slug)}
-		if r, ok := byToolkit[slug]; ok && r.Status == "active" {
+		v := ToolkitView{Slug: t.Slug, Name: t.Name, Group: t.Group, Available: s.available(t), Events: s.eventViews(t, events[slug])}
+		if r, ok := byToolkit[slug]; ok && (r.Status == statusActive || r.Status == statusExpired) {
 			bots := grants[slug]
 			if bots == nil {
 				bots = []BotRef{}
 			}
 			v.Connection = &Connection{Status: r.Status, Account: r.AccountLabel, ConnectedAt: r.ConnectedAt, LastUsedAt: r.LastUsedAt, Bots: bots}
+		}
+		for _, r := range social {
+			if r.Toolkit == slug {
+				v.Social = s.socialView(r)
+			}
 		}
 		out = append(out, v)
 	}
@@ -95,13 +129,18 @@ func (s *Service) List(ctx context.Context, userID uuid.UUID) ([]ToolkitView, er
 // not one of the app's own schemes falls back to the configured one, so the
 // provider can never be told to redirect somewhere else.
 func (s *Service) Link(ctx context.Context, userID uuid.UUID, slug, callback string) (LinkResponse, error) {
-	if _, err := toolkit(slug); err != nil {
+	t, err := toolkit(slug)
+	if err != nil {
 		return LinkResponse{}, err
 	}
-	if !s.provider.Configured(slug) {
+	if !s.available(t) {
 		return LinkResponse{}, ErrUnavailable
 	}
-	if cur, err := s.repo.Get(ctx, userID, slug); err == nil && cur.Status == "active" {
+	cur, err := s.repo.Get(ctx, userID, slug)
+	if err != nil && !errors.Is(err, ErrNotConnected) {
+		return LinkResponse{}, err
+	}
+	if cur.Status == statusActive {
 		return LinkResponse{}, ErrAlreadyConnected
 	}
 	if !appScheme(callback) {
@@ -113,6 +152,12 @@ func (s *Service) Link(ctx context.Context, userID uuid.UUID, slug, callback str
 	}
 	if err := s.repo.SavePending(ctx, userID, slug, s.provider.Name(), link.AccountID); err != nil {
 		return LinkResponse{}, err
+	}
+	if cur.Status == statusExpired {
+		// What is left of the account that ended.
+		if err := s.provider.Unlink(ctx, cur.ProviderAccountID); err != nil {
+			log.Warn().Err(err).Str("toolkit", slug).Msg("expired account not removed")
+		}
 	}
 	return LinkResponse{URL: link.URL}, nil
 }
@@ -129,7 +174,7 @@ func (s *Service) Confirm(ctx context.Context, userID uuid.UUID, slug string) (T
 	if err != nil {
 		return ToolkitView{}, err
 	}
-	if cur.Status != "active" {
+	if cur.Status != statusActive {
 		acc, err := s.provider.Account(ctx, userRef(userID), cur.ProviderAccountID)
 		if errors.Is(err, connectors.ErrNotFound) {
 			_ = s.repo.Delete(ctx, userID, slug)
@@ -145,9 +190,18 @@ func (s *Service) Confirm(ctx context.Context, userID uuid.UUID, slug string) (T
 			_ = s.repo.Delete(ctx, userID, slug)
 			return ToolkitView{}, ErrLinkFailed
 		}
-		label := s.whoAmI(ctx, userID, t, cur.ProviderAccountID)
-		if err := s.repo.Activate(ctx, userID, slug, label); err != nil {
+		if t.social() {
+			if err := s.repo.StartSocial(ctx, userID, slug); err != nil {
+				return ToolkitView{}, err
+			}
+		}
+		label, ref := s.whoAmI(ctx, userID, t, cur.ProviderAccountID)
+		if err := s.repo.Activate(ctx, userID, slug, label, ref); err != nil {
 			return ToolkitView{}, err
+		}
+		s.startEvents(ctx, userID, t, cur)
+		if t.social() {
+			s.onlyPage(ctx, userID, t, cur.ProviderAccountID)
 		}
 	}
 	return s.one(ctx, userID, slug)
@@ -166,49 +220,22 @@ func (s *Service) one(ctx context.Context, userID uuid.UUID, slug string) (Toolk
 	return ToolkitView{}, ErrUnknownToolkit
 }
 
-// whoAmI names the account for the screen. A failure leaves it unnamed; it
-// does not undo the connection.
-func (s *Service) whoAmI(ctx context.Context, userID uuid.UUID, t Toolkit, accountID string) string {
+// whoAmI names the account for the screen, and for telling what the person did
+// from what others did. A failure leaves it unnamed; it does not undo the
+// connection.
+func (s *Service) whoAmI(ctx context.Context, userID uuid.UUID, t Toolkit, accountID string) (label, ref string) {
 	if t.WhoAmI == "" {
-		return ""
+		return "", ""
 	}
-	data, err := s.provider.Execute(ctx, userRef(userID), accountID, t.WhoAmI, nil)
+	raw, err := s.provider.Execute(ctx, userRef(userID), accountID, t.WhoAmI, t.WhoAmIArgs)
 	if err != nil {
 		log.Warn().Err(err).Str("toolkit", t.Slug).Msg("connected account not named")
-		return ""
+		return "", ""
 	}
-	return findString(data, t.Label)
-}
-
-// findString is the first string under key anywhere in a JSON value:
-// providers wrap answers differently, and only the name is wanted.
-func findString(raw json.RawMessage, key string) string {
-	var v any
-	if json.Unmarshal(raw, &v) != nil {
-		return ""
+	if len(t.Ref) > 0 {
+		ref = find(raw, t.Ref...)
 	}
-	var walk func(any) string
-	walk = func(v any) string {
-		switch x := v.(type) {
-		case map[string]any:
-			if s, ok := x[key].(string); ok && s != "" {
-				return s
-			}
-			for _, child := range x {
-				if s := walk(child); s != "" {
-					return s
-				}
-			}
-		case []any:
-			for _, child := range x {
-				if s := walk(child); s != "" {
-					return s
-				}
-			}
-		}
-		return ""
-	}
-	return walk(v)
+	return find(raw, t.Label...), ref
 }
 
 // Disconnect revokes the account at the provider and forgets it here, grants
@@ -220,6 +247,10 @@ func (s *Service) Disconnect(ctx context.Context, userID uuid.UUID, slug string)
 	cur, err := s.repo.Get(ctx, userID, slug)
 	if err != nil {
 		return err
+	}
+	s.stopEvents(ctx, userID, slug)
+	if err := s.repo.StopShares(ctx, userID, slug); err != nil {
+		return fmt.Errorf("stop shares: %w", err)
 	}
 	if err := s.provider.Unlink(ctx, cur.ProviderAccountID); err != nil {
 		return fmt.Errorf("unlink %s: %w", slug, err)
@@ -235,6 +266,7 @@ func (s *Service) DisconnectAll(ctx context.Context, userID uuid.UUID) error {
 		return err
 	}
 	for _, r := range rows {
+		s.stopEvents(ctx, userID, r.Toolkit)
 		if err := s.provider.Unlink(ctx, r.ProviderAccountID); err != nil {
 			log.Warn().Err(err).Str("toolkit", r.Toolkit).Msg("connected account not revoked on deletion")
 		}
@@ -251,7 +283,7 @@ func (s *Service) SetGrant(ctx context.Context, userID uuid.UUID, slug, botRef s
 	if err != nil {
 		return ToolkitView{}, err
 	}
-	if cur.Status != "active" {
+	if cur.Status != statusActive {
 		return ToolkitView{}, ErrNotConnected
 	}
 	botID, verified, err := s.repo.VerifiedBot(ctx, botRef)
@@ -276,7 +308,7 @@ func (s *Service) BotStatus(ctx context.Context, botID, userID uuid.UUID, slug s
 		return BotStatus{}, err
 	}
 	cur, err := s.repo.Get(ctx, userID, slug)
-	if errors.Is(err, ErrNotConnected) || (err == nil && cur.Status != "active") {
+	if errors.Is(err, ErrNotConnected) || (err == nil && cur.Status != statusActive) {
 		return BotStatus{}, nil
 	}
 	if err != nil {
@@ -315,7 +347,7 @@ func (s *Service) Execute(ctx context.Context, botID uuid.UUID, slug string, req
 	if err != nil {
 		return nil, err
 	}
-	if cur.Status != "active" {
+	if cur.Status != statusActive {
 		return nil, ErrNotConnected
 	}
 	granted, err := s.repo.Granted(ctx, req.UserID, slug, botID)

@@ -1,0 +1,6 @@
+{
+  "kind": "theme",
+  "title": { "pt": "Um tema", "en": "A theme" },
+  "about": { "pt": "As cores, as formas e o fundo das conversas, para o claro e para o escuro. Não se programa nada.", "en": "The colours, the shapes and what is behind the chats, for the light and for the dark. No programming." },
+  "order": 1
+}

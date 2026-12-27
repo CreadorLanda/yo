@@ -1,5 +1,5 @@
 diff --git a/android/src/main/java/com/oney/WebRTCModule/GetUserMediaImpl.java b/android/src/main/java/com/oney/WebRTCModule/GetUserMediaImpl.java
-index 7dd0515b39b5a036dbc97eb1a5d6818119e5afbf..c164364f038d92966755805cfe375c7113e4aeec 100644
+index 7dd0515..2da182e 100644
 --- a/android/src/main/java/com/oney/WebRTCModule/GetUserMediaImpl.java
 +++ b/android/src/main/java/com/oney/WebRTCModule/GetUserMediaImpl.java
 @@ -4,6 +4,8 @@ import android.app.Activity;
@@ -45,8 +45,20 @@ index 7dd0515b39b5a036dbc97eb1a5d6818119e5afbf..c164364f038d92966755805cfe375c71
                  }
              }
          });
+@@ -460,8 +475,9 @@ class GetUserMediaImpl {
+                                 .filter(Objects::nonNull)
+                                 .collect(Collectors.toList());
+ 
+-                VideoEffectProcessor videoEffectProcessor = new VideoEffectProcessor(processors, surfaceTextureHelper);
+-                videoSource.setVideoProcessor(videoEffectProcessor);
++                // With no effect there is no processor either: the frames go on as they come.
++                videoSource.setVideoProcessor(
++                        processors.isEmpty() ? null : new VideoEffectProcessor(processors, surfaceTextureHelper));
+ 
+             } else {
+                 videoSource.setVideoProcessor(null);
 diff --git a/android/src/main/java/com/oney/WebRTCModule/MediaProjectionService.java b/android/src/main/java/com/oney/WebRTCModule/MediaProjectionService.java
-index 26e188c45c5543a73e1a5cf29c5205e4b5b32a38..a5612c814c0e5a72519a35391be1e4d8f34be028 100644
+index 26e188c..a5612c8 100644
 --- a/android/src/main/java/com/oney/WebRTCModule/MediaProjectionService.java
 +++ b/android/src/main/java/com/oney/WebRTCModule/MediaProjectionService.java
 @@ -11,6 +11,7 @@ import android.os.IBinder;
@@ -114,3 +126,20 @@ index 26e188c45c5543a73e1a5cf29c5205e4b5b32a38..a5612c814c0e5a72519a35391be1e4d8
          return START_NOT_STICKY;
      }
  }
+diff --git a/android/src/main/java/com/oney/WebRTCModule/videoEffects/VideoEffectProcessor.java b/android/src/main/java/com/oney/WebRTCModule/videoEffects/VideoEffectProcessor.java
+index 925a840..011688d 100644
+--- a/android/src/main/java/com/oney/WebRTCModule/videoEffects/VideoEffectProcessor.java
++++ b/android/src/main/java/com/oney/WebRTCModule/videoEffects/VideoEffectProcessor.java
+@@ -40,6 +40,12 @@ public class VideoEffectProcessor implements VideoProcessor {
+      */
+     @Override
+     public void onFrameCaptured(VideoFrame frame) {
++        // The frame given back below is the one that came, and it would be released once too often.
++        if (this.videoFrameProcessors.isEmpty()) {
++            mSink.onFrame(frame);
++            return;
++        }
++
+         frame.retain();
+         VideoFrame outputFrame = frame;
+         for (VideoFrameProcessor processor : this.videoFrameProcessors) {

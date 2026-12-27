@@ -6,10 +6,13 @@ export {
   clearDeviceKeys,
   ensureKeysPublished,
   getIdentityPublic,
+  getPublishedIdentity,
   loadDeviceKeys,
   maybeRefillKeys,
   safetyNumber,
 } from './device-keys';
+export { verifySpkSignature } from './identity';
+export { acceptLiveEnvelope, clearLiveEnvelopes } from './replay';
 export {
   clearSession,
   clearSessionCache,
@@ -44,25 +47,27 @@ export { assertPRNG, installPRNG } from './prng';
 import { clearCallKeys } from './call-key-store';
 import { clearDeviceKeys } from './device-keys';
 import { clearGroupKeyCache } from './group-session';
-import { clearSessionCache } from './session';
+import { clearLiveEnvelopes } from './replay';
+import { clearAllSessions, clearSessionCache } from './session';
 import { clearPushKeys } from '@/data/push-keys';
 
 /**
  * Drop every scrap of E2EE state belonging to the account signing out.
  *
- * The identity key is the important one: left in place, the next account to
- * sign in on this device adopts it and publishes it as its own, so the two
- * accounts become indistinguishable to peers. Session records are namespaced
- * per account and stay behind harmlessly, but the in-memory cache is process
- * -wide and must be dropped explicitly.
+ * Explicit logout and a different account signing in both land here (via
+ * resetAllStores). Device keys, pairwise sessions and the in-memory caches
+ * go. A session the *server* ended (`dropEndedSession`) does not call this:
+ * the same person can come back and still open what is on the phone.
+ *
+ * The SQLCipher key and the secrets table are cleared by wipeLocalHistory,
+ * which resetAllStores runs immediately after this.
  */
 export async function clearE2EEState(): Promise<void> {
-  // Only the in-memory cache. The identity itself stays: it is namespaced per
-  // account, so no one else can pick it up, and destroying it would make every
-  // message a peer sends while this account is signed out permanently
-  // unreadable. Use clearDeviceKeys directly to erase an account for good.
   clearSessionCache();
   clearGroupKeyCache();
+  clearLiveEnvelopes();
   clearPushKeys();
   await clearCallKeys();
+  await clearAllSessions().catch(() => {});
+  await clearDeviceKeys().catch(() => {});
 }

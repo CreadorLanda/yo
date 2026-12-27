@@ -1,8 +1,10 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 
+import { homeCountry } from '@/data/home-country';
+import type { PhoneEntry } from '@/data/phone-number';
+
 export type RegistrationData = {
-  countryCode: string;
-  phoneNumber: string;
+  phone: PhoneEntry;
   email: string;
   otp: string;
   displayName: string;
@@ -13,9 +15,8 @@ export type RegistrationData = {
   notificationsGranted: boolean;
 };
 
-const initial: RegistrationData = {
-  countryCode: '+244',
-  phoneNumber: '',
+const initial = (): RegistrationData => ({
+  phone: { country: homeCountry(), number: '' },
   email: '',
   otp: '',
   displayName: '',
@@ -24,7 +25,7 @@ const initial: RegistrationData = {
   isDiscoverable: true,
   contactsGranted: false,
   notificationsGranted: false,
-};
+});
 
 type Ctx = {
   data: RegistrationData;

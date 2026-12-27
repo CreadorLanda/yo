@@ -2,16 +2,20 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import {
+  changeSeat,
   closeTable,
   getTable,
   heartbeatTable,
+  isWebTable,
   joinTable,
+  joinWebTable,
   leaveTable,
   openAtPlace,
   placeGame,
   type GameId,
   type PlayTable,
   type PlaceKind,
+  type WebTable,
 } from '@/data/api/play';
 import { ApiError } from '@/data/api/client';
 import { getCurrentUser } from '@/data/auth-store';
@@ -38,6 +42,8 @@ export type PlaceGame = {
   /** May take a seat. In a live, only people on stage. */
   canSit: boolean;
   table: PlayTable | null;
+  /** The same for a game that runs in a page (#770). There is only one game at a time, of one kind or the other. */
+  page: WebTable | null;
   /** Got up to watch: not seated again until they ask. */
   standing: boolean;
   /** Server clock minus this phone's, in milliseconds. */
@@ -49,28 +55,33 @@ export type PlaceGame = {
 
 /** Places at a table, players and those waiting their turn. */
 export const PLACE_SEATS = 6;
+/** The same where whoever does not play watches at the table: the game knows who they are. */
+const PAGE_SEATS = 16;
 
 export function emptyPlace(kind: PlaceKind, id: string): PlaceGame {
-  return { kind, id, canRun: false, canSit: false, table: null, standing: false, skew: 0, reactions: [] };
+  return { kind, id, canRun: false, canSit: false, table: null, page: null, standing: false, skew: 0, reactions: [] };
 }
 
+/** The game that is on, whatever kind it is of. */
+export const gameAt = (p: PlaceGame | null | undefined): PlayTable | WebTable | null => p?.table ?? p?.page ?? null;
+
 export const seatedAt = (p: PlaceGame | null, me: string | undefined): boolean =>
-  !!me && !!p?.table?.people.some((x) => x.user_id === me);
+  !!me && !!gameAt(p)?.people.some((x) => x.user_id === me);
 
 /** Take a newer picture of the table, or drop an older one. */
-export function withTable(p: PlaceGame, table: PlayTable | null, closed?: string): PlaceGame {
+export function withTable(p: PlaceGame, table: PlayTable | WebTable | null, closed?: string): PlaceGame {
+  const on = gameAt(p);
   if (!table) {
     // Closing one game says nothing about the next one.
-    if (closed && p.table && p.table.id !== closed) return p;
-    return { ...p, table: null, standing: false, reactions: [], gone: closed ?? p.table?.id ?? p.gone };
+    if (closed && on && on.id !== closed) return p;
+    return { ...p, table: null, page: null, standing: false, reactions: [], gone: closed ?? on?.id ?? p.gone };
   }
   if (table.id === p.gone) return p;
-  const same = p.table?.id === table.id;
-  const next = newerTable(p.table, table);
-  if (next !== table) return p;
+  const same = on?.id === table.id;
+  if (newerTable(on as PlayTable | null, table as PlayTable) !== table) return p;
   return {
     ...p,
-    table,
+    ...(isWebTable(table) ? { table: null, page: table } : { table, page: null }),
     standing: same && p.standing,
     reactions: same ? p.reactions : [],
     skew: Date.parse(table.now) - Date.now(),
@@ -81,13 +92,14 @@ export function withTable(p: PlaceGame, table: PlayTable | null, closed?: string
 export function reducePlace(p: PlaceGame, type: string, payload: unknown): PlaceGame {
   const e = (payload ?? {}) as Record<string, unknown>;
   switch (type) {
+    case 'play.web.place':
     case 'play.place': {
       if (e.kind !== p.kind || e.place_id !== p.id) return p;
-      return withTable(p, (e.table as PlayTable | null) ?? null, String(e.table_id ?? ''));
+      return withTable(p, (e.table as PlayTable | WebTable | null) ?? null, String(e.table_id ?? ''));
     }
     case 'play.table': {
-      const table = e.table as PlayTable | undefined;
-      return table && p.table?.id === table.id ? withTable(p, table) : p;
+      const table = e.table as PlayTable | WebTable | undefined;
+      return table && gameAt(p)?.id === table.id ? withTable(p, table) : p;
     }
     case 'play.reaction': {
       const id = String(e.id ?? '');
@@ -103,7 +115,10 @@ export function reducePlace(p: PlaceGame, type: string, payload: unknown): Place
 
 /** Should this phone take a seat by itself now. */
 export function shouldSit(p: PlaceGame, me: string | undefined): boolean {
-  return !!p.table && p.canSit && !p.standing && !seatedAt(p, me) && p.table.people.length < PLACE_SEATS;
+  const on = gameAt(p);
+  if (!on || !p.canSit || seatedAt(p, me)) return false;
+  // Whoever does not want to play watches one that runs in a page from the table too.
+  return p.page ? on.people.length < PAGE_SEATS : !p.standing && on.people.length < PLACE_SEATS;
 }
 
 // ── the places this phone is in ─────────────────────────────────────────────
@@ -117,7 +132,8 @@ const me = () => getCurrentUser()?.id;
 
 function set(h: Held, next: PlaceGame): void {
   if (h.game === next) return;
-  if (next.table) rememberPeople(next.table.people);
+  const on = gameAt(next);
+  if (on) rememberPeople(on.people);
   h.game = next;
   listeners.forEach((l) => l());
   void settle(h);
@@ -125,11 +141,11 @@ function set(h: Held, next: PlaceGame): void {
 
 /** Sit down when there is a game to sit at. */
 async function settle(h: Held): Promise<void> {
-  const table = h.game.table;
+  const table = gameAt(h.game);
   if (!table || h.joining || Date.now() < h.retryAt || h.busy() || !shouldSit(h.game, me())) return;
   h.joining = true;
   try {
-    const res = await joinTable(table.id);
+    const res = await (h.game.page ? joinWebTable(table.id, h.game.standing) : joinTable(table.id));
     h.joining = false;
     if (res.table) set(h, withTable(h.game, res.table));
   } catch {
@@ -142,30 +158,32 @@ async function settle(h: Held): Promise<void> {
 async function load(h: Held): Promise<void> {
   try {
     const p = await placeGame(h.game.kind, h.game.id);
-    const next = p.table ? withTable(h.game, p.table) : h.game.table ? withTable(h.game, null) : h.game;
+    const next = p.table ? withTable(h.game, p.table) : gameAt(h.game) ? withTable(h.game, null) : h.game;
     set(h, { ...next, canRun: p.can_run, canSit: p.can_sit });
   } catch (e) {
     // The call is not answered yet, or it is over: nothing to show.
-    if (e instanceof ApiError && e.status === 404 && h.game.table) set(h, withTable(h.game, null));
+    if (e instanceof ApiError && e.status === 404 && gameAt(h.game)) set(h, withTable(h.game, null));
   }
 }
 
 async function beat(h: Held): Promise<void> {
-  const table = h.game.table;
+  const table = gameAt(h.game);
   if (!table) return;
   if (seatedAt(h.game, me())) {
     try {
       const { version } = await heartbeatTable(table.id);
-      if (h.game.table?.id === table.id && version > h.game.table.version) await load(h);
+      const now = gameAt(h.game);
+      if (now?.id === table.id && version > now.version) await load(h);
     } catch (e) {
       if (e instanceof ApiError && e.status === 404) await load(h);
     }
     return;
   }
   void settle(h);
+  if (!h.game.table) return;
   // Only watching: nothing to report, but a turn that ended long ago without
   // news means an update was lost.
-  const left = turnLeft(table.match, Date.now() - 4000, h.game.skew);
+  const left = turnLeft(h.game.table.match, Date.now() - 4000, h.game.skew);
   if (left?.ms === 0) await load(h);
 }
 
@@ -190,7 +208,8 @@ export function holdPlace(kind: PlaceKind, id: string, busy: () => boolean): () 
     if (places.get(key) !== h) return;
     places.delete(key);
     listeners.forEach((l) => l());
-    if (h.game.table && seatedAt(h.game, me())) void leaveTable(h.game.table.id).catch(() => {});
+    const on = gameAt(h.game);
+    if (on && seatedAt(h.game, me())) void leaveTable(on.id).catch(() => {});
   };
 }
 
@@ -257,23 +276,35 @@ export function dropPlaceReaction(id: string): void {
 
 // ── what someone does ───────────────────────────────────────────────────────
 
-export async function startPlace(kind: PlaceKind, id: string, game: GameId): Promise<void> {
+/** The tables that were opened from this phone, which is the one that makes their keys. */
+const mine = new Set<string>();
+export const openedHere = (table: string): boolean => mine.has(table);
+
+/** `game`: one of ours, or `web:` and the id of one that runs in a page. */
+export async function startPlace(kind: PlaceKind, id: string, game: GameId | `web:${string}`, build?: string): Promise<void> {
   const h = places.get(keyOf(kind, id));
-  const p = await openAtPlace(kind, id, game);
+  const p = await openAtPlace(kind, id, game, build);
+  if (p.table && isWebTable(p.table)) mine.add((p.table as WebTable).id);
   if (h) set(h, { ...withTable(h.game, p.table), canRun: p.can_run, canSit: p.can_sit });
 }
 
 /** End the game for everyone, and go back to only talking. */
 export async function closePlace(p: PlaceGame): Promise<void> {
-  if (!p.table) return;
-  await closeTable(p.table.id);
+  const on = gameAt(p);
+  if (!on) return;
+  await closeTable(on.id);
   const h = places.get(keyOf(p.kind, p.id));
-  if (h) set(h, withTable(h.game, null, p.table.id));
+  if (h) set(h, withTable(h.game, null, on.id));
 }
 
 /** Give the seat to someone else and keep watching. */
 export async function standAtPlace(p: PlaceGame): Promise<void> {
   const h = places.get(keyOf(p.kind, p.id));
+  if (p.page && h) {
+    set(h, { ...h.game, standing: true });
+    await changeSeat(p.page.id, { play: false });
+    return;
+  }
   if (!p.table || !h) return;
   set(h, { ...h.game, standing: true });
   await leaveTable(p.table.id);
@@ -282,6 +313,11 @@ export async function standAtPlace(p: PlaceGame): Promise<void> {
 
 export async function sitAtPlace(p: PlaceGame): Promise<void> {
   const h = places.get(keyOf(p.kind, p.id));
+  if (p.page && h) {
+    set(h, { ...h.game, standing: false });
+    await changeSeat(p.page.id, { play: true });
+    return;
+  }
   if (!p.table || !h) return;
   const res = await joinTable(p.table.id);
   set(h, { ...(res.table ? withTable(h.game, res.table) : h.game), standing: false });
@@ -301,5 +337,6 @@ export async function rereadPlace(p: PlaceGame): Promise<void> {
 /** Forget everything, on sign-out. */
 export function resetPlaces(): void {
   places.clear();
+  mine.clear();
   listeners.forEach((l) => l());
 }

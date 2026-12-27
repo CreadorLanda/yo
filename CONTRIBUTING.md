@@ -52,6 +52,31 @@ to split, because there is no way to accept part of it.
   history here explains causes. Match it.
 - English, in commits and pull requests.
 
+## Working on what creators use
+
+`sdk/`, `mods/`, `games/` and `developers/` go together, and what others build stands on them.
+
+```sh
+# once: the packages, and the command line, which needs Go for the check of the server
+for p in sdk/mod sdk/games sdk/world sdk/cli; do (cd $p && bun install); done
+cd sdk/cli && node build.mjs
+
+node sdk/cli/dist/zwo.mjs new          # what you built, in place of `npx zwo`
+cd mods && bun install && bun run test # our mods, on phones in the terminal
+cd games && bun install && bun run dev # our web games
+cd developers && bun install && bun run start
+```
+
+- **What a creator uses only grows.** An export of `@zwosocial/*`, a field of a manifest or a rule of the check that goes away breaks
+  what somebody already published. [creators.md](./docs/tech/creators.md) is the contract: change it in the same pull request, with
+  its twin in `docs/pt/`.
+- **The same code on both sides.** The Studio is made of the app's own files, and the check is one Go package. Do not write a second
+  copy of either.
+- **The pages are tested.** Every block of code of the portal builds, and passes the check: `cd developers && bun run test`. Tables of
+  permissions, commands, checks and the reference come from the code: `bun run gen:made` and `bun run gen:reference`. Pictures are
+  taken from the real thing: `bun run pictures`.
+- **Both languages.** A page in `developers/docs/` has a twin in `developers/i18n/pt/`, and one in `docs/` has a twin in `docs/pt/`.
+
 ## The CLA
 
 ZwoSocial is [dual-licensed](./LICENSING.md): AGPL-3.0 for everyone, with a commercial

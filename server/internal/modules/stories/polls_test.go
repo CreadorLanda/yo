@@ -208,3 +208,38 @@ func TestSeveralPolls(t *testing.T) {
 		t.Fatalf("viewer votes = %+v / %v", viewers[0].PollVotes, viewers[0].PollVote)
 	}
 }
+
+// TestStickersOverMedia votes and answers on a photo and a video: a poll or
+// a question is a sticker on them, and the story keeps its file.
+func TestStickersOverMedia(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	svc := NewService(NewRepository(pool), nil)
+	author := createUser(t, pool, "sm_a_"+uuid.NewString()[:8])
+	voter := createUser(t, pool, "sm_v_"+uuid.NewString()[:8])
+
+	for _, kind := range []Kind{KindImage, KindVideo} {
+		st, err := svc.Create(ctx, author, CreateRequest{
+			Kind: kind, Visibility: VisPublic, MediaURL: "/api/media/" + uuid.NewString() + "/file",
+			Caption: `{"v":2,"text":"","stickers":[{"type":"poll","q":"A?","options":["x","y"]},{"type":"question","q":"Ask"}]}`,
+		})
+		if err != nil {
+			t.Fatalf("%s: Create: %v", kind, err)
+		}
+		if st.Kind != kind || st.MediaURL == "" || len(st.Polls) != 1 || st.Polls[0].Sticker != 0 {
+			t.Fatalf("%s: story = %+v", kind, st)
+		}
+		one := 1
+		got, err := svc.Vote(ctx, st.ID, voter, VoteRequest{Option: &one, Sticker: &st.Polls[0].Sticker})
+		if err != nil || got.Polls[0].Counts[1] != 1 {
+			t.Fatalf("%s: vote: %v %+v", kind, err, got.Polls)
+		}
+		if err := svc.AnswerQuestion(ctx, st.ID, voter, AnswerRequest{Sticker: &one, Body: "Here"}); err != nil {
+			t.Fatalf("%s: answer: %v", kind, err)
+		}
+		answers, err := svc.Answers(ctx, st.ID, author)
+		if err != nil || len(answers) != 1 || answers[0].Question != "Ask" {
+			t.Fatalf("%s: answers: %v %+v", kind, err, answers)
+		}
+	}
+}

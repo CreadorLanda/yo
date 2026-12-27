@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -138,6 +139,79 @@ func TestResumableUploadBelongsToItsOwnerAndIsLimited(t *testing.T) {
 	}
 	if _, err := svc.StartUpload(ctx, owner, "clip.mp4", "video/mp4", 100, nil, nil, nil); err != nil {
 		t.Fatalf("after cancelling one: %v", err)
+	}
+}
+
+// An upload left behind by an app that was closed never says it gave up. It
+// must not keep the person from sending anything else for a day.
+func TestAbandonedUploadsGiveWay(t *testing.T) {
+	svc, pool, owner := resumableSvc(t)
+	ctx := context.Background()
+	stranger := seedAccessUser(t, pool)
+	start := func(who uuid.UUID) (UploadSession, error) {
+		return svc.StartUpload(ctx, who, "clip.mp4", "video/mp4", 100, nil, nil, nil)
+	}
+	age := func(id uuid.UUID, by time.Duration) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `UPDATE media_uploads SET created_at = NOW() - $2::interval WHERE id = $1`, id, by.String()); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var mine []UploadSession
+	for range maxOpenUploads {
+		s, err := start(owner)
+		if err != nil {
+			t.Fatal(err)
+		}
+		mine = append(mine, s)
+	}
+	theirs, err := start(stranger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	age(theirs.ID, 2*uploadIdleAfter)
+
+	// All opened long ago, but only one is dead: the second had a block just
+	// now, the third is receiving one, and the rest were only just opened.
+	dead, sending, receiving := mine[0], mine[1], mine[2]
+	for _, s := range mine[:3] {
+		age(s.ID, 2*uploadIdleAfter)
+	}
+	for _, s := range mine[:2] {
+		if _, err := svc.AppendUpload(ctx, s.ID, owner, 0, bytes.NewReader([]byte("0123"))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := time.Now().Add(-2 * uploadIdleAfter)
+	if err := os.Chtimes(svc.partPath(dead.ID), old, old); err != nil {
+		t.Fatal(err)
+	}
+	mu := svc.uploadLock(receiving.ID)
+	mu.Lock()
+
+	if _, err := start(owner); err != nil {
+		t.Fatalf("start with an abandoned one = %v", err)
+	}
+	if _, err := svc.UploadStatus(ctx, dead.ID, owner); !errors.Is(err, ErrUploadNotFound) {
+		t.Fatalf("the abandoned one is still there: %v", err)
+	}
+	if _, err := os.Stat(svc.partPath(dead.ID)); !os.IsNotExist(err) {
+		t.Fatalf("its file is still there: %v", err)
+	}
+	// Everything alive is untouched, so the limit still holds.
+	if _, err := start(owner); !errors.Is(err, ErrTooManyUploads) {
+		t.Fatalf("beyond the limit = %v, want ErrTooManyUploads", err)
+	}
+	mu.Unlock()
+	if st, err := svc.UploadStatus(ctx, sending.ID, owner); err != nil || st.Offset != 4 {
+		t.Fatalf("one being sent = %+v, %v", st, err)
+	}
+	if _, err := svc.UploadStatus(ctx, receiving.ID, owner); err != nil {
+		t.Fatalf("one receiving a block = %v", err)
+	}
+	if _, err := svc.UploadStatus(ctx, theirs.ID, stranger); err != nil {
+		t.Fatalf("someone else's = %v", err)
 	}
 }
 

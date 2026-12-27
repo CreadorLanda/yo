@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import type { StoryReactionCount } from '@/data/story-reactions';
 
 import { api } from './client';
@@ -411,10 +412,11 @@ export function mapPolls(s: Pick<StoryDTO, 'poll' | 'polls'>): import('@/data/mo
   return s.poll ? [mapPoll(s.poll)] : undefined;
 }
 
-function relativeTime(iso: string): string {
+/** How long ago, in a word. */
+export function relativeTime(iso: string): string {
   const diff = Date.now() - new Date(iso).getTime();
   const m = Math.floor(diff / 60000);
-  if (m < 1) return 'Just now';
+  if (m < 1) return t('channel.just_now');
   if (m < 60) return `${m}m`;
   const h = Math.floor(m / 60);
   if (h < 24) return `${h}h`;
@@ -495,9 +497,9 @@ export function revealAnon(threadId: string) {
 
 // ── Comments ────────────────────────────────────────────────────────────────
 
-export type StoryCommentDTO = {
+/** A comment, on a story or on a post. */
+export type CommentDTO = {
   id: number;
-  story_id: string;
   /** Set on replies; always the top-level comment, never a reply to a reply. */
   parent_id?: number;
   body: string;
@@ -513,6 +515,8 @@ export type StoryCommentDTO = {
   reactions?: StoryReactionCount[];
   my_reactions?: string[];
 };
+
+export type StoryCommentDTO = CommentDTO & { story_id: string };
 
 export function listComments(storyId: string) {
   return api.get<StoryCommentDTO[]>(`/api/stories/${storyId}/comments`);

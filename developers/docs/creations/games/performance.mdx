@@ -1,0 +1,79 @@
+---
+description: 'What a cheap phone can do, how to feel it on your computer, and what to cut first: size, first picture, drawing, memory.'
+title: On a cheap phone
+---
+
+# On a cheap phone
+
+Most people who will play your game do not have the phone you think of. They have a cheap Android, mobile data that they pay by the megabyte, and little space. A game that runs there runs everywhere.
+
+## Feel it first
+
+In the Studio, open the tab **Frames**, and in **Slow phone** choose **4 times slower**, and then **6 times**. Play for a minute. Then press **N** until the network is **3G**, and open the game again.
+
+It needs the window that `zwo dev` opens, with Chrome or Edge.
+
+## The numbers
+
+These are the ones that you, your testers and whoever reviews are shown. Nobody refuses a game for being slow, but these are where people leave.
+
+| | Can be felt | Hard to use |
+|---|---|---|
+| Frames a second | below 50 | below 30 |
+| Until the first picture | over 5 s | over 12 s |
+| Memory | over 256 MB | over 512 MB |
+
+## Small to download
+
+The limit is 120 MB in 2,000 files. The good size is another: **less than 10 MB**, and on mobile data less than 3. `npx zwo build` says how much it weighs.
+
+1. **Pictures** in WebP, at the size they are drawn. A picture of 4000 pixels on a screen of 400 is a hundred times too much.
+2. **Sounds** in M4A or MP3, one channel, 96 kbps. Music that repeats every 30 seconds instead of three minutes.
+3. **Models** with [meshoptimizer](https://meshoptimizer.org) or Draco, and textures in KTX2.
+4. **Libraries**: import only what you use. `zwo build` leaves out what nobody calls.
+
+## The first picture soon
+
+Draw something with the first 200 KB, and bring the rest while people look at it:
+
+{/* with: import { zwo } from '@zwosocial/games'; declare const files: string[]; declare function load(file: string): Promise<void>; declare function begin(): void; */}
+
+```ts
+await zwo.ready();
+let done = 0;
+await Promise.all(files.map(async (file) => {
+  await load(file);
+  zwo.progress(++done / files.length);
+}));
+begin();
+zwo.painted();
+```
+
+The app shows your cover until `painted`, with how much is left.
+
+## Drawing
+
+- **Move by time, not by frame.** Some phones draw 60 a second, others 120, and others 40. Multiply by the seconds that went by.
+- **Draw at most two dots for each point.** `Math.min(devicePixelRatio, 2)`. At 3, it is more than twice the work, and nobody sees it.
+- **Make nothing in each frame.** Lists and objects made 60 times a second become a stop every now and then. Make them once, and use them again.
+- **On a canvas, no `shadowBlur` and no filters.** Draw the shadow once on a picture, and then draw the picture.
+- **In 3D, count the calls.** Up to 100 in each frame. Things that repeat go in one (`InstancedMesh`), and what stands still goes joined.
+- **One light with shadows.** The others painted.
+- **Stop when nobody is looking.** `zwo.on('pause', …)` and `zwo.paused`. A game that goes on under a call empties the battery.
+
+## A test that measures
+
+```ts title="tests/smooth.test.ts" project="mangoes" of="creations/games/sdk"
+import { expect, test } from 'zwo/test';
+
+test('it is smooth on a phone four times slower', async ({ play, wait }) => {
+  const [yara] = await play(1, { device: 'small', slow: 4 });
+  await wait(4000);
+  const { fps } = await yara.frames();
+  expect(fps).toBeGreaterThan(30);
+});
+```
+
+And then, on a real phone. If you have none that is cheap, somebody you know does: send it to them as [a tester](../testers.mdx), and `npx zwo errors` tells you how it went.
+
+**Next:** [the Studio](../studio.mdx).

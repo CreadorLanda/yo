@@ -90,8 +90,8 @@ test('who counts as people in a group: not its bots, and nothing until they have
   expect(peopleIn([{}, { isBot: true }, {}])).toBe(2);
 });
 
-test('the two games sent as messages are offered only to whoever may write', async () => {
-  expect(await Bun.file('components/chat/chat-games.tsx').text()).toContain('truths: canWrite, bowling: canWrite');
+test('bowling, played in messages, is offered only to whoever may write', async () => {
+  expect(await Bun.file('components/chat/chat-games.tsx').text()).toContain('bowling: canWrite');
 });
 
 const all = [MAKA, 'chess', 'checkers', 'connect4', 'truths'] as const;
@@ -155,4 +155,23 @@ test('with the list open every game has its pieces, those further down too', () 
   expect(isTileOut({ ...tile, ay: 700, top: 860 })).toBe(true);
   expect(isTileOut({ ...tile, up: false, ay: 700, top: 860 })).toBe(true);
   expect(isTileOut({ ...tile, up: false, ay: 90, top: 860 })).toBe(false);
+});
+
+test('Kota is in the list once the server offers it, after the card games', () => {
+  const at = (offered: readonly string[]) => ids(foldsFor({ people: 5, tables: [], me: 'a', truths: false, offered: offered as never }));
+  expect(at([MAKA, 'life', 'sueca', 'chess'])).toEqual([MAKA, 'sueca', 'life', 'chess']);
+  expect(at([MAKA, 'chess'])).toEqual([MAKA, 'chess']);
+});
+
+test('two truths and a lie is offered nowhere for now', async () => {
+  expect(ids(foldsFor({ people: 5, tables: [], me: 'a', bowling: true }))).not.toContain('truths');
+  for (const file of ['components/chat/chat-games.tsx', 'components/play/games-button.tsx', 'app/call/[id].tsx']) {
+    expect(await Bun.file(file).text(), file).not.toMatch(/truths/i);
+  }
+  expect(await Bun.file('app/channel/[id].tsx').text()).not.toContain("key: 'game'");
+});
+
+test('the Games screen has every game of a chat: those in a page, and bowling', async () => {
+  const home = await Bun.file('app/play/index.tsx').text();
+  for (const part of ['<WebPoster', 'game="bowling"', '<Poster']) expect(home).toContain(part);
 });

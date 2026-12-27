@@ -18,4 +18,4 @@ export async function getDB(): Promise<never> {
   throw new Error(REASON);
 }
 
-export async function closeDB(): Promise<void> {}
+export async function destroyDB(): Promise<void> {}

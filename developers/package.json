@@ -8,7 +8,14 @@
     "start": "bun run gen:api && bun run gen:llms && docusaurus start",
     "build": "bun run gen:api && bun run gen:llms && bun run check:mirror && docusaurus build",
     "serve": "docusaurus serve",
-    "gen:llms": "bun scripts/gen-llms.ts"
+    "gen:made": "bun scripts/gen-made.ts",
+    "gen:reference": "bun scripts/gen-reference.ts",
+    "check:reference": "bun scripts/gen-reference.ts --check",
+    "check:made": "bun scripts/gen-made.ts --check",
+    "gen:llms": "bun scripts/gen-llms.ts",
+    "test": "bun scripts/test-code.ts",
+    "pictures": "bun scripts/pictures.ts",
+    "check:pictures": "bun scripts/pictures.ts --check"
   },
   "dependencies": {
     "@docusaurus/core": "^3",

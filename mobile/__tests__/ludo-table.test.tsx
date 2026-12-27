@@ -18,14 +18,16 @@ mock.module('react-native', () => ({
   View: 'View', Pressable: 'Pressable', ScrollView: 'ScrollView',
   Platform: { OS: 'android', select: (o: Record<string, unknown>) => o.default },
   StyleSheet: { create: (s: unknown) => s, absoluteFill: {}, absoluteFillObject: {} },
+  useWindowDimensions: () => ({ width: 390, height: 844, scale: 2, fontScale: 1 }),
 }));
+mock.module('react-native-svg', () => ({ default: 'Svg', G: 'G', Path: 'Path' }));
 mock.module('react-native-reanimated', () => ({
-  default: { View: 'Moving' }, LinearTransition: plain, FadeIn: plain, FadeInDown: plain, FadeOut: plain, ZoomIn: plain,
+  default: { View: 'Moving', createAnimatedComponent: (c: unknown) => c }, LinearTransition: plain, FadeIn: plain, FadeInDown: plain, FadeOut: plain, ZoomIn: plain,
   Easing: { out: () => 0, in: () => 0, inOut: () => 0, cubic: 0, quad: 0, linear: 0, back: () => 0 },
-  useSharedValue: shared, useAnimatedStyle: () => ({}), cancelAnimation: () => {},
+  useSharedValue: shared, useAnimatedStyle: () => ({}), useAnimatedProps: () => ({}), useDerivedValue: () => ({ value: {} }), cancelAnimation: () => {},
   withTiming: same, withSpring: same, withRepeat: same, withSequence: same, withDelay: (_: number, v: unknown) => ({ later: v }),
 }));
-mock.module('expo-haptics', () => ({ impactAsync: async () => {}, ImpactFeedbackStyle: { Light: 'light' } }));
+mock.module('expo-haptics', () => ({ impactAsync: async () => {}, ImpactFeedbackStyle: { Light: 'light', Heavy: 'heavy' } }));
 mock.module('../components/play/drawing', () => ({ Drawing: 'Drawing', useDrawingId: () => 'z' }));
 mock.module('../components/play/table-theme', () => ({ useTable: () => ({ dark: false, text: '#1C1922', line: '#CCCCCC' }), useTableStyles: (make: (c: object) => unknown) => make({}) }));
 mock.module('../components/ui/text', () => ({ Text: 'Text' }));
@@ -33,6 +35,7 @@ mock.module('../components/ui/avatar', () => ({ Avatar: 'Avatar' }));
 mock.module('@expo/vector-icons/Ionicons', () => ({ default: 'Icon' }));
 mock.module('../hooks/use-reduce-motion', () => ({ useReduceMotion: () => still }));
 mock.module('../i18n', () => ({ t: (k: string, o?: object) => (o ? `${k} ${Object.values(o).join(' ')}` : k) }));
+const { LUDO_FALLS } = await import('../data/play-ludo');
 const { LudoTable } = await import('../components/play/ludo-table');
 const { LudoResult } = await import('../components/play/ludo-result');
 const { Die } = await import('../components/play/ludo-die');
@@ -192,7 +195,7 @@ test('while the die falls, what it says is not given away', async () => {
   const root = show(view({ can_roll: true }));
   show(view({ ply: 13, event: { seq: 21, kind: 'roll', by: 'me', die: 3, from: 0, to: 0 } }), 'b');
   expect(words(root)).not.toContain('play.ludo_none_you 3');
-  await act(async () => { await new Promise((r) => setTimeout(r, 700)); });
+  await act(async () => { await new Promise((r) => setTimeout(r, LUDO_FALLS + 180)); });
   expect(words(root)).toContain('play.ludo_none_you 3');
   expect(words(root)).toContain('play.turn_of B');
 });
@@ -204,7 +207,7 @@ test('the turn passes on, and the next throw is mine, only once the die has land
   show(view({ ply: 13, can_roll: true, event: { seq: 21, kind: 'roll', by: 'b', die: 3, from: 0, to: 0 } }), 'me');
   expect(up()).toEqual(['b']);
   expect(button(root, 'play.ludo_throw')!.props.disabled).toBe(true);
-  await act(async () => { await new Promise((r) => setTimeout(r, 700)); });
+  await act(async () => { await new Promise((r) => setTimeout(r, LUDO_FALLS + 180)); });
   expect(up()).toEqual(['me']);
   expect(button(root, 'play.ludo_throw')!.props.disabled).toBe(false);
 });
@@ -216,7 +219,7 @@ test('who throws again waits for their own piece, and a place is given once it i
   v.seats[0] = { ...v.seats[0], place: 1 };
   const place = () => all(root, 'Face').find((n) => n.props.who === 'me')!.props.place;
   show(v);
-  await wait(560);
+  await wait(LUDO_FALLS + 40);
   expect(button(root, 'play.ludo_throw')!.props.disabled).toBe(true);
   expect(place()).toBe(0);
   await wait(200);
@@ -258,7 +261,7 @@ test('the last throw is seen before the result', async () => {
   see(at({}, false));
   see(at({ event: roll }, true));
   expect(end()).toEqual(['playing', false]);
-  await wait(1300);
+  await wait(LUDO_FALLS + 780);
   expect(end()).toEqual(['finished', true]);
   // Someone leaving, less motion and any other game end at once.
   see(at({}, false));

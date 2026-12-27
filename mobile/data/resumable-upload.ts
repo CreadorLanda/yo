@@ -2,7 +2,7 @@ import { File } from 'expo-file-system';
 
 import { api } from '@/data/api/client';
 import type { MediaObject, UploadOpts } from '@/data/api/media';
-import { MAX_ATTEMPTS, judgeChunk, nextChunkLength, retryDelayMs, shouldResume } from '@/data/resumable-plan';
+import { MAX_ATTEMPTS, judgeChunk, nextChunkLength, passes, retryDelayMs, shouldResume, turns } from '@/data/resumable-plan';
 
 /**
  * Send a large local file in blocks, continuing after any break (#535).
@@ -11,6 +11,31 @@ import { MAX_ATTEMPTS, judgeChunk, nextChunkLength, retryDelayMs, shouldResume }
  * caller falls back to the single request it always used.
  */
 type Session = { id: string; offset: number; size_bytes: number; chunk_bytes: number };
+
+/**
+ * A long video goes out as several stories at once, and the server only lets
+ * a person have a few uploads open: the rest wait here for their turn.
+ */
+const inTurn = turns(2);
+
+/**
+ * Uploads given up on that the server has not been told about, because the
+ * link that broke them was still down. Each one left there counts against
+ * the person until it does.
+ */
+const leftovers = new Set<string>();
+
+const statusOf = (e: unknown) => (e as { status?: number } | null)?.status ?? 0;
+
+async function cancel(id: string): Promise<void> {
+  leftovers.add(id);
+  try {
+    await api.del(`/api/media/uploads/${id}`);
+    leftovers.delete(id);
+  } catch (e) {
+    if (statusOf(e) === 404) leftovers.delete(id);
+  }
+}
 
 /**
  * Blocks for a large local file; null for anything that goes in one request
@@ -31,31 +56,55 @@ export async function uploadIfLarge(
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export async function uploadResumable(
+export function uploadResumable(
   opts: UploadOpts & { name: string; type: string },
   size: number,
   onProgress?: (sent: number, total: number) => void,
 ): Promise<MediaObject | null> {
-  let session: Session;
-  try {
-    session = await api.post<Session>('/api/media/uploads', {
-      filename: opts.name,
-      content_type: opts.type,
-      size_bytes: size,
-      width: opts.width,
-      height: opts.height,
-      duration_ms: opts.durationMs,
-    });
-  } catch (e) {
-    const status = (e as { status?: number }).status;
-    if (status === 404 || status === 405) return null;
-    throw e;
-  }
+  return inTurn(async () => {
+    await Promise.all([...leftovers].map(cancel));
+    let session: Session;
+    try {
+      session = await api.post<Session>('/api/media/uploads', {
+        filename: opts.name,
+        content_type: opts.type,
+        size_bytes: size,
+        width: opts.width,
+        height: opts.height,
+        duration_ms: opts.durationMs,
+      });
+    } catch (e) {
+      const status = statusOf(e);
+      // 429: uploads left open by an app that was closed halfway. In one
+      // request the file needs no place among them.
+      if (status === 404 || status === 405 || status === 429) return null;
+      throw e;
+    }
+    try {
+      await sendBlocks(opts.uri, size, session, onProgress);
+      return await finish(session.id);
+    } catch (e) {
+      void cancel(session.id);
+      throw e;
+    }
+  });
+}
 
-  const handle = new File(opts.uri).open();
+async function sendBlocks(
+  uri: string,
+  size: number,
+  session: Session,
+  onProgress?: (sent: number, total: number) => void,
+): Promise<void> {
+  const handle = new File(uri).open();
   try {
     let offset = session.offset;
     let attempt = 0;
+    /** Where the server is; only getting further makes up for a failure. */
+    const goTo = (next: number) => {
+      if (next > offset) attempt = 0;
+      offset = next;
+    };
     while (offset < size) {
       handle.offset = offset;
       const length = nextChunkLength(offset, size, session.chunk_bytes);
@@ -76,22 +125,16 @@ export async function uploadResumable(
       }
 
       const verdict = judgeChunk(status, body, length, offset);
-      if (verdict.kind === 'ok' || verdict.kind === 'resync') {
-        attempt = verdict.kind === 'ok' ? 0 : attempt;
-        offset = verdict.offset;
+      if ((verdict.kind === 'ok' || verdict.kind === 'resync') && verdict.offset !== offset) {
+        goTo(verdict.offset);
         onProgress?.(offset, size);
         continue;
       }
-      if (verdict.kind === 'fatal' || ++attempt >= MAX_ATTEMPTS) {
-        // Ask once where it got, so a retry later has the truth; give up now.
-        void api.del(`/api/media/uploads/${session.id}`).catch(() => undefined);
-        throw new Error('upload_failed');
-      }
+      if (verdict.kind === 'fatal' || ++attempt >= MAX_ATTEMPTS) throw new Error('upload_failed');
       await sleep(retryDelayMs(attempt - 1));
       // After a break, the server's offset is the truth, not ours.
       try {
-        const st = await api.get<Session>(`/api/media/uploads/${session.id}`);
-        offset = st.offset;
+        goTo((await api.get<Session>(`/api/media/uploads/${session.id}`)).offset);
       } catch {
         /* still down: the next block's answer will tell */
       }
@@ -99,5 +142,16 @@ export async function uploadResumable(
   } finally {
     handle.close();
   }
-  return api.post<MediaObject>(`/api/media/uploads/${session.id}/complete`);
+}
+
+/** The whole file is there: a break now is no reason to send it again. */
+async function finish(id: string): Promise<MediaObject> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await api.post<MediaObject>(`/api/media/uploads/${id}/complete`);
+    } catch (e) {
+      if (!passes(statusOf(e)) || attempt + 1 >= MAX_ATTEMPTS) throw e;
+      await sleep(retryDelayMs(attempt));
+    }
+  }
 }

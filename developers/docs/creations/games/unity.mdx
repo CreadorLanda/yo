@@ -1,0 +1,99 @@
+---
+description: 'A Unity game in Zwo: the package, the window with one button, who plays, rooms, boards, and what a web build needs.'
+title: Unity
+---
+
+# Unity
+
+For Unity 2021.3 and newer, with the **Web** (WebGL) build module, which the Unity Hub adds in *Installs, Add modules*. All of Zwo is one class, `ZwoGames`, and it works with Play in the editor.
+
+:::note
+The package compiles against Unity's own assemblies, its code runs in tests, and its page runs in a real Chrome. It has not been tried inside a Unity editor yet. If something there is not as it says here, [tell us](https://github.com/CreadorLanda/yo/issues).
+:::
+
+<Tabs>
+<TabItem value="new" label="From a finished game">
+
+```sh
+npx zwo new unity
+```
+
+A game of spinning tops, for one or for eight. Add the folder in the Unity Hub, open it, and press Play. Then open **Window, Zwo** and press **Run in Zwo Studio**.
+
+</TabItem>
+<TabItem value="mine" label="In a game of yours">
+
+1. In **Window, Package Manager, +, Add package from git URL**, paste:
+
+   ```text
+   https://github.com/CreadorLanda/yo.git?path=/sdk/unity
+   ```
+
+2. Open **Window, Zwo** and press **Get this project ready**. It sets the web build up, and makes a folder `zwo/` beside `Assets/` with what your game is, its icon and its cover.
+3. Press **Run in Zwo Studio**.
+
+</TabItem>
+</Tabs>
+
+The first build for the web takes Unity several minutes. The ones after it are much faster.
+
+## The person
+
+```csharp
+using Zwo;
+
+ZwoGames.Player(me => Debug.Log(me.Name));        // with a function that hears the answer
+var me = await ZwoGames.PlayerAsync();             // or waiting for it
+```
+
+Whatever takes a moment has both. `ZwoGames.Theme` has their colours: `Main`, `OnMain`, `Pop`, `Ground`, `Card`, `Ink`, `Dim`. In a canvas, put an empty object with the component **Zwo, Safe Area**, and your buttons inside it.
+
+## Keep, share, boards
+
+```csharp
+var level = ZwoGames.Storage.Get("level", 1);
+ZwoGames.Storage.Set("level", level + 1);
+
+ZwoGames.SubmitScore(1200);
+await ZwoGames.ShareAsync("Race", "31.4 s", new { seconds = 31.4 });   // the person sees the card first
+float seconds = ZwoGames.Start.Data["seconds"];                        // what a friend's card brought
+```
+
+`PlayerPrefs` and files are gone when the game closes. What has to stay goes in `ZwoGames.Storage`. Mark your own classes with `[System.Serializable]`.
+
+## With friends
+
+```csharp
+async void Start()
+{
+    var room = await ZwoGames.JoinRoomAsync();     // null when the person said no
+    if (room == null) return;
+    room.OnMessage += (from, data) => Debug.Log(from.Name);
+}
+
+void Update()
+{
+    if (ZwoGames.Room == null) return;
+    ZwoGames.Room.Me.Set("at", transform.position);
+    foreach (var player in ZwoGames.Room.Players)
+        if (!player.IsMe) BodyOf(player).position = player.Smooth("at", Vector3.zero);
+}
+```
+
+It is [the same room](together.mdx) as in JavaScript: `Set` for what stays, `Send` for what happens once, `IsHost`, `Seconds`, `Random` and `Turns`. In the editor you are alone in it. The Studio has up to eight phones.
+
+## Where it runs
+
+**iOS 16**, or **Android System WebView 97**, which the Play Store updates by itself. On anything older, the person reads what to update.
+
+Compression, threads and data caching stay off: a closed page has none of them, and the server keeps a compressed copy. **Get this project ready** sets all of it.
+
+## Send it
+
+```sh
+unity -batchmode -quit -projectPath . -executeMethod Zwo.Editor.ZwoBuild.FromTerminal
+npx zwo check
+npx zwo submit
+```
+
+**Next:** [making it run on a cheap phone](performance.mdx).

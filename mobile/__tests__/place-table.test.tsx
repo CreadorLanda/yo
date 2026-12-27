@@ -21,6 +21,7 @@ mock.module('../components/play/table-view', () => ({
   TableMain: ({ space }: { space: number }) => (given.push(space), null),
 }));
 mock.module('../components/play/table-theme', () => ({ useTable: () => ({}), useTableStyles: (make: (c: object) => unknown) => make({}) }));
+mock.module('../components/web-games/place', () => ({ WebPlace: 'WebPlace' }));
 mock.module('../components/ui/text', () => ({ Text: 'Text' }));
 mock.module('../data/api/play', () => ({ reactAtTable: async () => {}, startGame: async () => {} }));
 mock.module('../data/api/client', () => ({ ApiError: class extends Error {} }));
@@ -33,7 +34,7 @@ const { PlaceTable } = await import('../components/play/place-table');
 
 const place = (status: string, over?: boolean) =>
   ({ canRun: true, canSit: true, skew: 0, reactions: [], table: { id: 't', game: 'sueca', status, people: [], min_players: 4, match: over === undefined ? null : { turn: 'me', over } } }) as unknown as PlaceGame;
-const at = (p: PlaceGame) => <PlaceTable place={p} me="me" media={{}} />;
+const at = (p: PlaceGame) => <PlaceTable place={p} me="me" media={{}} room={null} />;
 let made: ReturnType<typeof create> | null = null;
 afterEach(() => { act(() => made?.unmount()); made = null; given = []; });
 
@@ -50,4 +51,11 @@ test('a match that begins has the height the lobby took under it, from the first
   act(() => made!.update(at(place('lobby', true))));
   act(() => foot().props.onLayout({ nativeEvent: { layout: { height: 200 } } }));
   expect(given.at(-1)).toBe(640 - 44 - 200);
+});
+
+test('a game that runs in a page has a place of its own, and not the table of the others', () => {
+  const page = { id: 'w', web: { id: 'trumuno', build: 'b', name: 'Trumuno', seats: 2 }, people: [] };
+  act(() => { made = create(at({ ...place('lobby'), table: null, page } as unknown as PlaceGame), { createNodeMock: () => null }); });
+  expect(made!.root.findByType('WebPlace' as never).props.table).toBe(page);
+  expect(given).toEqual([]);
 });

@@ -110,3 +110,29 @@ O Ludo joga-se de muitas maneiras. Estas foram as escolhidas, e cada uma está n
 **Tempo.** 20 segundos para lançar e 20 para escolher. Depois a mesa faz as duas coisas pela pessoa: manda alguém para casa se puder, senão põe uma peça no centro, senão tira uma de casa, senão mexe a que vai mais à frente. A terceira vez seguida assim tira a pessoa da partida.
 
 **Sair.** Sair da mesa, ou 45 segundos sem sinal da app, é sair da partida: as peças saem do tabuleiro e a pessoa fica no fim da classificação. Se só ficar uma a jogar, a partida acaba ali e ganha quem chegou primeiro ou, se ninguém chegou, essa pessoa.
+
+## Kota
+
+Duas a seis pessoas, cada uma com o seu carro, da infância ao fim da estrada (#728). O id é `life`. O dinheiro, os zimbos, é só do jogo.
+
+1. Todos começam com 100 e escolhem estudar, que custa 150 e dá carreiras mais bem pagas, ou trabalhar já.
+2. Na sua vez gira-se a roleta de 1 a 10, que o servidor sorteia, e o carro anda essas casas. Cada dia de pagamento por onde passa paga o salário.
+3. Ninguém passa por cima das paragens: o fim dos estudos, o casamento, a divisão da estrada (família ou carreira) e a casa. Ali escolhe-se.
+4. Quem não tem dinheiro que chegue recebe empréstimos de 50 do banco. Em cada dia de pagamento paga um décimo do que deve, e pode devolver 50 antes de girar.
+5. Quem chega ao fim espera pelos outros, com um prémio de 50, 30 ou 10 para os três primeiros. Depois vende-se a casa, somam-se 40 por passageiro, tira-se a dívida, e ganha quem tiver mais.
+
+**Tempo.** 30 segundos por vez. Depois o servidor gira e escolhe o mais seguro. À terceira vez seguida a pessoa sai.
+
+**Sair.** O carro sai da estrada e os outros continuam. Se só ficar uma pessoa, ganha.
+
+## Hélio, no xadrez
+
+Um dos founders do Zwo, jogado pelo Stockfish. Entra-se por *Jogar com um dos founders*, no topo de *Jogar* e ao escolher xadrez. O elo dele é "???", joga pela bandeira do Zwo e responde em cerca de um décimo de segundo.
+
+- **O servidor** confirma a partida desde o início com as nossas regras e pede a jogada ao Stockfish, que é um programa à parte (GPL-3). Instala-se com `apt install stockfish`; a imagem Docker já o traz. Sem ele, o Hélio não aparece. `STOCKFISH_PATH` diz onde está, se não for no sítio do costume.
+- **O telemóvel** guarda a partida: quem sai a meio volta a ela. Não há relógio, não conta para o ranking e o Hélio não é uma conta.
+- **O que ele diz** está em `play.helio_…` e escolhe-se em `data/helio.ts`: fala do que aconteceu (uma peça, um xeque, o fim) e, sem nada disso, de três em três jogadas. É a única voz da app que trata por tu, porque é uma personagem.
+
+## Voz
+
+As mesas têm voz e vídeo. Os jogos que correm nas mensagens de uma conversa, o bowling e o *Verdade ou mentira*, têm voz: quem abre o jogo ouve os outros, e fala quando liga o microfone. Numa chamada ou numa live usa-se a voz que já lá está.

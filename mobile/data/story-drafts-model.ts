@@ -1,3 +1,4 @@
+import { readWear } from '@/data/lens/look';
 import type { StoryPublishInput } from './story-store';
 
 /**
@@ -39,7 +40,7 @@ export function removeDraft(list: StoryDraft[], id: string): StoryDraft[] {
 
 /** Media files a list refers to, so the ones nothing points at can be deleted. */
 export function draftMediaUris(list: StoryDraft[]): string[] {
-  return list.flatMap((d) => [d.input.localMediaUri, d.input.music?.uri, ...(d.input.render?.sources ?? []).map((s) => s.uri)].filter(
+  return list.flatMap((d) => [d.input.localMediaUri, d.input.music?.uri, d.input.shareOut?.overlayUri, ...(d.input.render?.sources ?? []).map((s) => s.uri)].filter(
       (u): u is string => !!u,
     ),
   );
@@ -64,10 +65,16 @@ export function parseDrafts(raw: unknown): StoryDraft[] {
       mediaExt: typeof d.mediaExt === 'string' ? d.mediaExt : undefined,
       musicExt: typeof d.musicExt === 'string' ? d.musicExt : undefined,
       partExts: Array.isArray(d.partExts) ? d.partExts.map(String) : undefined,
-      input: input as unknown as StoryPublishInput,
+      input: { ...(input as unknown as StoryPublishInput), ...(input.film ? { film: readFilm(input.film) } : {}) },
     });
   }
   return out.sort((a, b) => b.savedAt - a.savedAt).slice(0, MAX_STORY_DRAFTS);
+}
+
+/** The filter that a video saved for later goes out with. */
+function readFilm(raw: unknown): StoryPublishInput['film'] {
+  const wear = readWear((raw as { wear?: unknown }).wear);
+  return wear ? { wear } : undefined;
 }
 
 export function newDraftId(now = Date.now()): string {

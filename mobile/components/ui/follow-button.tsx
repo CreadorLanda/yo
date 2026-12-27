@@ -7,11 +7,7 @@ import { toggleFollow, useIsFollowing } from '@/data/channel-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
-/** Compact follower count: 48200 -> "48.2K". */
-export function formatCount(n: number): string {
-  if (n >= 1000) return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}K`;
-  return String(n);
-}
+export { formatCount } from '@/data/format-count';
 
 /** Follow / Following toggle for a Discover channel. `wide` for full-width use. */
 export function FollowButton({ id, wide }: { id: string; wide?: boolean }) {

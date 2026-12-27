@@ -1,0 +1,12 @@
+{
+  "format": "zwo.filter",
+  "version": 1,
+  "steps": [
+    { "shader": "prism.sksl", "with": { "amount": "$strength", "reach": "$reach" } }
+  ],
+  "controls": [
+    { "id": "strength", "name": { "pt": "Força", "en": "Strength" }, "min": 0, "max": 1, "start": 0.7 },
+    { "id": "reach", "name": { "pt": "Alcance", "en": "Reach" }, "min": 0.05, "max": 0.4, "start": 0.2 }
+  ],
+  "thumbnail": "screens/after.jpg"
+}

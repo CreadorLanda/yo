@@ -1,0 +1,19 @@
+{
+  "kind": "game",
+  "engine": "three",
+  "title": {
+    "pt": "Percurso 3D",
+    "en": "3D obstacle course"
+  },
+  "about": {
+    "pt": "Ilhas no céu, plataformas que se mexem, martelos e uma mola. Ganha quem chega primeiro à meta.",
+    "en": "Islands in the sky, pads that move, hammers and a spring. Who gets to the finish first wins."
+  },
+  "order": 0.1,
+  "base": "world",
+  "without": [
+    "src/ilha.world.json",
+    "tests/ilha.test.ts"
+  ],
+  "world": "src/percurso.world.json"
+}

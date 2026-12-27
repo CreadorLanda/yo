@@ -312,3 +312,26 @@ interface StoryPrivacy {
   allow_screenshots: boolean;
 }
 ```
+
+---
+
+## 6. Posts e Reels
+
+Fotografias, vídeos e reels que ficam no perfil até serem eliminados. Aparecem
+no perfil de quem os publicou e, para quem os pode ver, nos dados da conversa
+com essa pessoa.
+
+| Escolha | Opções |
+|---------|--------|
+| **Quem pode ver** | Os meus contactos, os meus contactos exceto…, partilhar só com…, público, amigos chegados. A mesma lista de um story, escolhida ao publicar |
+| **Comentários** | Ligados ou desligados, com ou sem comentários anónimos, legíveis por quem vê o post ou só por quem o publicou |
+| **Reações** | Ligadas ou desligadas. Até dois emojis por pessoa, no post e em cada comentário |
+
+Os comentários e as reações podem ser ligados e desligados depois de publicar,
+no menu do post; quem o pode ver não muda. Quem publicou vê quem reagiu e pode
+remover qualquer comentário. O ícone em cada publicação do próprio perfil indica
+para quem ela é.
+
+As reações e os comentários chegam ao separador Atividade, numa linha por post
+("Ana e mais 3 pessoas reagiram à sua publicação"), e em notificações agrupadas.
+Em **Definições › Notificações** é possível receber menos.

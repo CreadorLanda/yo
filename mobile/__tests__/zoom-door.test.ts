@@ -55,6 +55,16 @@ test('a pill is no rounder than a circle', async () => {
   expect(doorOf(id)?.from?.r).toBe(22);
 });
 
+test('in a browser it is where it is seen, in a list that is drawn upside down too', async () => {
+  os = 'web';
+  // There `measure` adds up where the parents are, and knows nothing of a list turned over.
+  const card = { ...node(180, 90, 160, 240), measureInWindow: (cb: (...a: number[]) => void) => cb(180, 470, 160, 240) };
+  put('card', 'chat', card);
+  const id = await openDoor({ key: 'tile', screen: 'chat', r: 8, node: () => card }, { web: true });
+  expect(doorOf(id)?.from).toMatchObject({ x: 180, y: 470, w: 160, h: 240 });
+  expect(await findSpot(id, ['card'])).toMatchObject({ x: 180, y: 470 });
+});
+
 test('not to one out of sight, nor to one on another screen', async () => {
   const id = await openDoor({ key: 's1', screen: 'feed', r: 8, node: () => node(10, 10) });
   put('s2', 'feed', node(900, 10));

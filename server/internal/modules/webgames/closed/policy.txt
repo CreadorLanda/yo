@@ -1,0 +1,27 @@
+# What the page of a game may do: a Content-Security-Policy, one rule a line.
+#
+#   {dir}    the folder of its files: host and path
+#   {guard}  the hash of guard.js
+#   {apps}   who may show it inside a page of their own
+#
+# The server sends this with every file of a game (policy.go), and the tests in
+# /games hold a hostile page to the same lines in a real browser.
+
+# An origin that is nobody's: no storage, no cookies, nothing of the page around it.
+sandbox allow-scripts
+
+# Everything it loads or calls is in its own folder. That also leaves out the
+# rest of our host, which it shares with the API.
+default-src 'none'
+script-src {dir} {guard} 'wasm-unsafe-eval'
+style-src {dir} 'unsafe-inline'
+img-src {dir} data: blob:
+media-src {dir} blob:
+font-src {dir} data:
+worker-src {dir} blob:
+connect-src {dir}
+frame-src 'none'
+form-action 'none'
+base-uri 'none'
+
+frame-ancestors {apps}

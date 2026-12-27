@@ -1,0 +1,21 @@
+{
+  "name": "{{id}}",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "zwo dev",
+    "check": "zwo check",
+    "test": "zwo test",
+    "types": "tsc"
+  },
+  "dependencies": {
+    "@zwosocial/games": "^1.0.0",
+    "@zwosocial/world": "^1.0.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.188.0",
+    "typescript": "~5.9.2",
+    "zwo": "^1.0.0"
+  }
+}

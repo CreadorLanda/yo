@@ -45,19 +45,25 @@ func (r *Room) SetPublish(ctx context.Context, room, identity string, publish, a
 	if err != nil {
 		return err
 	}
-	perm := &lk.ParticipantPermission{
-		CanSubscribe:   true,
-		CanPublish:     publish,
-		CanPublishData: true,
+	return r.permit(ctx, room, identity, Role{Publish: publish, Subscribe: true, Data: true, AudioOnly: audioOnly})
+}
+
+// SetRole changes all that someone already in the room may do, the data channel
+// included: in the room of a game, whoever loses the seat no longer sends.
+func (r *Room) SetRole(ctx context.Context, room, identity string, role Role) error {
+	ctx, err := r.admin(ctx, room)
+	if err != nil {
+		return err
 	}
-	if audioOnly {
+	return r.permit(ctx, room, identity, role)
+}
+
+func (r *Room) permit(ctx context.Context, room, identity string, role Role) error {
+	perm := &lk.ParticipantPermission{CanSubscribe: role.Subscribe, CanPublish: role.Publish, CanPublishData: role.Data}
+	if role.AudioOnly {
 		perm.CanPublishSources = audioSources
 	}
-	_, err = r.client.UpdateParticipant(ctx, &lk.UpdateParticipantRequest{
-		Room:       room,
-		Identity:   identity,
-		Permission: perm,
-	})
+	_, err := r.client.UpdateParticipant(ctx, &lk.UpdateParticipantRequest{Room: room, Identity: identity, Permission: perm})
 	return ignoreNotFound(err)
 }
 

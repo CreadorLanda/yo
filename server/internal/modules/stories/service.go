@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/audience"
 	platformreactions "github.com/CreadorLanda/zwosocial/server/internal/platform/reactions"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -30,7 +32,7 @@ var (
 	// starts before zero, or sits on a voice story, which has a sound of its own.
 	ErrInvalidMusic = errors.New("invalid_music")
 	// ErrInvalidAudience is an "only share with" list that is empty, given
-	// without visibility custom, or a list over MaxAudienceList.
+	// without visibility custom, or a list over audience.MaxList.
 	ErrInvalidAudience = errors.New("invalid_story_audience")
 )
 
@@ -41,35 +43,11 @@ var (
 const MaxStorySeconds = 300
 
 func requestedAudience(author uuid.UUID, vis Visibility, req CreateRequest) (Audience, error) {
-	if len(req.OnlyShareWith) > MaxAudienceList || len(req.HideFrom) > MaxAudienceList {
-		return Audience{}, ErrInvalidAudience
-	}
-	hide := uniqueOthers(author, req.HideFrom, nil)
-	hidden := make(map[uuid.UUID]bool, len(hide))
-	for _, id := range hide {
-		hidden[id] = true
-	}
-	allow := uniqueOthers(author, req.OnlyShareWith, hidden)
-	if vis == VisCustom && len(allow) == 0 && len(req.OnlyShareWith) == 0 {
-		return Audience{}, ErrInvalidAudience
-	}
-	if vis != VisCustom && len(req.OnlyShareWith) > 0 {
+	allow, hide, ok := audience.Lists(author, vis == VisCustom, req.OnlyShareWith, req.HideFrom)
+	if !ok {
 		return Audience{}, ErrInvalidAudience
 	}
 	return Audience{Allow: allow, Hide: hide}, nil
-}
-
-func uniqueOthers(author uuid.UUID, in []uuid.UUID, skip map[uuid.UUID]bool) []uuid.UUID {
-	seen := map[uuid.UUID]bool{}
-	out := make([]uuid.UUID, 0, len(in))
-	for _, id := range in {
-		if id == uuid.Nil || id == author || seen[id] || skip[id] {
-			continue
-		}
-		seen[id] = true
-		out = append(out, id)
-	}
-	return out
 }
 
 type Service struct {
@@ -77,6 +55,8 @@ type Service struct {
 	chats    DirectChatOpener
 	push     Notifier
 	activity activityfeed.Recorder
+	// telling keeps what is told about one person on one story in order.
+	telling [32]sync.Mutex
 
 	broadcaster Broadcaster
 	locales     Locales
@@ -496,7 +476,8 @@ func (s *Service) Delete(ctx context.Context, id, author uuid.UUID) error {
 // keeps the numbers it draws the server's numbers rather than its own guess
 // at what its tap did.
 func (s *Service) React(ctx context.Context, id, user uuid.UUID, req ReactRequest) (Story, error) {
-	if _, err := s.Get(ctx, id, user); err != nil {
+	story, err := s.Get(ctx, id, user)
+	if err != nil {
 		return Story{}, err
 	}
 	emojis, err := requestedReactions(req)
@@ -505,6 +486,10 @@ func (s *Service) React(ctx context.Context, id, user uuid.UUID, req ReactReques
 	}
 	if err := s.repo.SetReactions(ctx, id, user, emojis); err != nil {
 		return Story{}, err
+	}
+	// Off the request, like a comment's.
+	if !story.IsOwn && s.activity != nil {
+		go s.reactionActivity(context.WithoutCancel(ctx), id, user)
 	}
 	return s.Get(ctx, id, user)
 }

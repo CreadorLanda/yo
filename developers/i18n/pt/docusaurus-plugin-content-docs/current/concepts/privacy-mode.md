@@ -11,7 +11,7 @@ Um bot entra num grupo em **modo privado**. Nesse modo, o bot nunca consegue abr
 
 ## Leitura total
 
-Um admin do grupo pode dar `messages.read.all`, a que a app chama "Deixar ler todas as mensagens". O grupo inteiro é avisado e a época de chaves do grupo avança:
+Um admin do grupo pode dar `messages.read.all`, a que a app chama "Permitir ler todas as mensagens". O grupo inteiro é avisado e a época de chaves do grupo avança:
 
 - o bot só recebe chaves a partir daí, nunca o histórico;
 - retirar a leitura total, ou remover o bot, avança a época outra vez, e o bot deixa de conseguir ler.

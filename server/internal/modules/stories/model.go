@@ -27,10 +27,6 @@ const (
 	VisCustom Visibility = "custom"
 )
 
-// MaxAudienceList bounds each of a story's two lists. A list longer than
-// this is not a choice someone made by hand.
-const MaxAudienceList = 1000
-
 // Audience is who a story is limited to and who it is hidden from.
 type Audience struct {
 	Allow []uuid.UUID

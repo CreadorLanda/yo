@@ -43,6 +43,13 @@ type User struct {
 	// I mention add it to their status" (#655). A publish may still say
 	// otherwise.
 	StoryMentionReshare bool `json:"story_mention_reshare"`
+	// Look is what their character looks like in the 3D games, as they made it.
+	// Empty until they do. Served to them alone: to others it goes through a
+	// game, said by their own phone.
+	Look string `json:"look,omitempty"`
+	// LookTurn goes up by one each time the character changes, so that a phone
+	// that was away does not put an old one over a newer one.
+	LookTurn int64 `json:"look_turn,omitempty"`
 }
 
 const GhostModeDuration = 2 * time.Hour
@@ -92,6 +99,12 @@ type PatchRequest struct {
 	GhostMode          *bool       `json:"ghost_mode,omitempty"`
 	// StoryMentionReshare changes the default for new stories only.
 	StoryMentionReshare *bool `json:"story_mention_reshare,omitempty"`
+	// Look is their character. Empty takes it away, and they are again the one
+	// that comes out of their id.
+	Look *string `json:"look,omitempty"`
+	// LookTurn is the turn that this change takes: one more than the last that the
+	// phone knows of. Left out, by apps from before there were turns, it is the next one.
+	LookTurn *int64 `json:"look_turn,omitempty"`
 }
 
 type AvailabilityResponse struct {

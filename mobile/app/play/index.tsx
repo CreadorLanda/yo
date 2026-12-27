@@ -9,19 +9,24 @@ import { playError, useStrangerRules } from '@/components/play/consent';
 import { GameMark } from '@/components/play/game-art';
 import { GameTile } from '@/components/play/game-tile';
 import { useTable } from '@/components/play/table-theme';
-import { NewTableSheet } from '@/components/play/new-table-sheet';
+import { BowlingSheet } from '@/components/game/bowling/bowling-sheet';
+import { WebPoster } from '@/components/web-games/poster';
+import { FounderRow, NewTableSheet } from '@/components/play/new-table-sheet';
 import { Avatar } from '@/components/ui/avatar';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 import { Text } from '@/components/ui/text';
 import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import { ApiError } from '@/data/api/client';
-import type { GameId, PlayCard, PlayGame, PlaySettings } from '@/data/api/play';
-import { foldLineKey, SHARES_UNTIL, TILE_GAP } from '@/data/play-list';
+import { isWebTable, type GameId, type PlayCard, type PlayGame, type PlaySettings, type WebTableCard } from '@/data/api/play';
+import { HELIO } from '@/data/helio';
+import { foldLineKey, foldNameKey, SHARES_UNTIL, TILE_GAP } from '@/data/play-list';
 import { doorKey, forTwo, GAME_PLAYERS, gameNameKey, gameWord } from '@/data/play-model';
 import { useOffered } from '@/data/play-offered';
 import { changePlaySettings, getPlay, refreshPlayHome, sitDown, toggleFavorite, usePlay } from '@/data/play-store';
 import { showToast } from '@/data/toast-store';
+import { loadWebGames, useWebGames } from '@/data/web-games/store';
+import { cardDoor, seated } from '@/data/web-games/table-look';
 import { useSettledPage } from '@/hooks/use-settled-page';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
@@ -37,6 +42,7 @@ export default function PlayHomeScreen() {
   const { fontScale } = useWindowDimensions();
   const { home, homeFailed } = usePlay();
   const [picked, setPicked] = useState<GameId | null>(null);
+  const [bowling, setBowling] = useState(false);
   const [alerts, setAlerts] = useState(false);
   const [pulling, setPulling] = useState(false);
   const { guard, sheet } = useStrangerRules();
@@ -50,6 +56,7 @@ export default function PlayHomeScreen() {
   );
 
   const offered = useOffered();
+  const webGames = useWebGames();
   const games: Record<string, PlayGame> = Object.fromEntries(
     offered.map((id) => [
       id,
@@ -115,7 +122,7 @@ export default function PlayHomeScreen() {
             tintColor={colors.primary}
             onRefresh={() => {
               setPulling(true);
-              void refreshPlayHome().finally(() => setPulling(false));
+              void Promise.all([refreshPlayHome(), loadWebGames({ now: true })]).finally(() => setPulling(false));
             }}
           />
         }
@@ -132,10 +139,25 @@ export default function PlayHomeScreen() {
           </Pressable>
         ) : null}
 
+        {home?.founders?.includes(HELIO) ? (
+          <View style={styles.founder}>
+            <FounderRow onPress={() => router.push('/play/helio')} />
+          </View>
+        ) : null}
+
         <View style={styles.posters}>
+          {webGames?.map((game) => <WebPoster key={game.id} game={game} height={POSTER} style={share} />)}
           {offered.map((id) => (
             <Poster key={id} game={games[id]} style={share} onPress={() => setPicked(id)} onBell={() => void favorite(id)} />
           ))}
+          <Pressable
+            onPress={() => setBowling(true)}
+            style={({ pressed }) => [share, pressed && { opacity: 0.9 }]}
+            accessibilityRole="button"
+            accessibilityLabel={`${t(foldNameKey('bowling'))}. ${t(foldLineKey('bowling'))}`}
+          >
+            <GameTile game="bowling" height={POSTER} line={t(foldLineKey('bowling'))} />
+          </Pressable>
         </View>
 
         <View style={styles.section}>
@@ -192,11 +214,15 @@ export default function PlayHomeScreen() {
       </ScrollView>
 
       <NewTableSheet game={picked ? games[picked] : null} onClose={() => setPicked(null)} />
+      <BowlingSheet visible={bowling} onClose={() => setBowling(false)} />
       <AlertsSheet visible={alerts} settings={home?.settings} onClose={() => setAlerts(false)} />
       {sheet}
     </SafeAreaView>
   );
 }
+
+/** Every game has a tile of this height. */
+const POSTER = 172;
 
 /** A game on its tile: its pieces, its name, and what it is or who is playing it now. */
 function Poster({ game, style, onPress, onBell }: { game: PlayGame; style: StyleProp<ViewStyle>; onPress: () => void; onBell: () => void }) {
@@ -213,7 +239,7 @@ function Poster({ game, style, onPress, onBell }: { game: PlayGame; style: Style
         accessibilityRole="button"
         accessibilityLabel={`${name}. ${line}. ${t(`play.about_${gameWord(game.id)}`)}`}
       >
-        <GameTile game={game.id} height={172} line={line} />
+        <GameTile game={game.id} height={POSTER} line={line} />
       </Pressable>
       <Pressable
         onPress={onBell}
@@ -228,13 +254,19 @@ function Poster({ game, style, onPress, onBell }: { game: PlayGame; style: Style
   );
 }
 
-function TableRow({ card, guard }: { card: PlayCard; guard: ReturnType<typeof useStrangerRules>['guard'] }) {
+function TableRow({ card, guard }: { card: PlayCard | WebTableCard; guard: ReturnType<typeof useStrangerRules>['guard'] }) {
   const { colors } = useTheme();
   const [busy, setBusy] = useState(false);
   const host = card.people.find((p) => p.user_id === card.host_id) ?? card.people[0];
+  const page = isWebTable(card) ? (card as WebTableCard) : null;
   const open = card.can === 'join' || card.can === 'in';
   const act = () =>
     guard(async () => {
+      // Its own page asks what there is to ask, and says why when it does not open.
+      if (page) {
+        router.push({ pathname: '/games/web/[id]', params: { id: page.web.id, table: page.id } });
+        return;
+      }
       if (!open && card.can !== 'ask') {
         router.push(`/play/${card.id}`);
         return;
@@ -247,6 +279,7 @@ function TableRow({ card, guard }: { card: PlayCard; guard: ReturnType<typeof us
         setBusy(false);
       }
     }, card);
+  const at = page ? { count: seated(page), max: page.web.seats } : { count: card.people.length, max: card.max_people };
   return (
     <View style={styles.row}>
       <View style={[styles.faces, { width: 44 + 20 * (Math.min(3, card.people.length) - 1) }]}>
@@ -261,7 +294,7 @@ function TableRow({ card, guard }: { card: PlayCard; guard: ReturnType<typeof us
           {t('play.table_of', { name: host?.name || host?.username || '' })}
         </Text>
         <Text style={[Typography.caption, { color: colors.textSecondary }]} numberOfLines={1}>
-          {t(gameNameKey(card.game))} · {t('play.at_table', { count: card.people.length, max: card.max_people })}
+          {page?.web.name ?? t(gameNameKey(card.game))} · {t('play.at_table', at)}
           {card.status === 'playing' ? ` · ${t('play.playing_now')}` : ''}
         </Text>
       </View>
@@ -276,7 +309,7 @@ function TableRow({ card, guard }: { card: PlayCard; guard: ReturnType<typeof us
         accessibilityRole="button"
       >
         <Text style={[Typography.label, { color: open ? colors.onPrimary : colors.text }]}>
-          {t(doorKey(card))}
+          {t(page && cardDoor(page) === 'watch' ? 'webgames.watch' : doorKey(card))}
         </Text>
       </Pressable>
     </View>
@@ -318,6 +351,7 @@ const styles = StyleSheet.create({
   title: { flex: 1 },
   body: { width: '100%', maxWidth: 640, alignSelf: 'center', paddingHorizontal: Spacing.lg, paddingBottom: Spacing.xxxl },
   resume: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, borderRadius: Radii.lg, paddingHorizontal: Spacing.lg, minHeight: Sizes.control, marginBottom: Spacing.md },
+  founder: { marginBottom: Spacing.md },
   // The same tiles as in the list a chat opens.
   posters: { flexDirection: 'row', flexWrap: 'wrap', gap: TILE_GAP },
   half: { flexBasis: '45%', flexGrow: 1 },

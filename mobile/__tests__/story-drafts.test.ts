@@ -153,7 +153,7 @@ mock.module('./auth-store', () => ({
 
 const queued: {
   input: { localMediaUri?: string | null };
-  onPublished?: () => void;
+  onPublished?: (shared: Promise<void>) => void;
   onFailed?: (id: string) => void;
 }[] = [];
 const removedLocal: string[] = [];
@@ -161,7 +161,7 @@ const storyStoreMock = {
   removeStoryLocal: (id: string) => {
     removedLocal.push(id);
   },
-  queueStoryPublish: (input: { localMediaUri?: string | null }, opts?: { onPublished?: () => void }) => {
+  queueStoryPublish: (input: { localMediaUri?: string | null }, opts?: { onPublished?: (shared: Promise<void>) => void; onFailed?: (id: string) => void }) => {
     queued.push({ input, onPublished: opts?.onPublished, onFailed: opts?.onFailed });
     return 'pending';
   },
@@ -215,7 +215,7 @@ test('posting keeps the draft until the server confirms, then removes it', async
   expect(drafts.getStoryDrafts()).toHaveLength(1);
 
   // Server confirmed: now it goes, media included.
-  queued[0].onPublished!();
+  queued[0].onPublished!(Promise.resolve());
   await tick();
   await tick();
   expect(drafts.getStoryDrafts()).toHaveLength(0);
@@ -244,7 +244,7 @@ test('a second tap while posting does not post it twice', async () => {
   expect(await first).toBe('started');
   expect(queued.length).toBe(before + 1);
   // Confirmed: it is gone and the guard is released.
-  queued[queued.length - 1].onPublished!();
+  queued[queued.length - 1].onPublished!(Promise.resolve());
   await tick();
   await tick();
   expect(drafts.getStoryDrafts().some((d) => d.id === saved!.id)).toBe(false);
@@ -300,16 +300,90 @@ test('a story still to be put together keeps every file, sealed, and one of them
   drafts.resetStoryDrafts();
   await drafts.bootstrapStoryDrafts();
   expect(await drafts.postStoryDraft(saved!.id)).toBe('started');
-  const job = queued[queued.length - 1] as unknown as { input: { render: typeof render }; onPublished: () => void };
+  const job = queued[queued.length - 1] as unknown as { input: { render: typeof render }; onPublished: (shared: Promise<void>) => void };
   const [clip, still] = job.input.render.sources;
   expect(clip.uri).toEndWith('.mp4');
   expect([...disk.get(clip.uri)!]).toEqual([...PHOTO]);
   expect([...disk.get(still.uri)!]).toEqual([9, 9, 9]);
-  job.onPublished();
+  job.onPublished(Promise.resolve());
   await tick();
   await tick();
   expect(mine()).toEqual([]);
   expect(disk.has(clip.uri) || disk.has(still.uri)).toBe(false);
+});
+
+test('a story filmed with an effect keeps its pictures and its numbers for later', async () => {
+  disk.set('file:///cache/me.mp4', PHOTO);
+  disk.set('file:///cache/line.png', new Uint8Array([1, 2]));
+  disk.set('file:///cache/parts.png', new Uint8Array([3, 4]));
+  const render = {
+    width: 720,
+    height: 1280,
+    duration_ms: 4000,
+    items: [],
+    effect: { layers: [], zoom: [[0, 1]] as [number, number][], focus: { x: 0.2, y: 0.4 }, dim: [[0, 0]] as [number, number][] },
+    sources: [
+      { uri: 'file:///cache/me.mp4', kind: 'video' as const, durationMs: 4000 },
+      { uri: 'file:///cache/line.png', kind: 'sheet' as const },
+      { uri: 'file:///cache/parts.png', kind: 'sheet' as const },
+    ],
+  };
+  const saved = await drafts.saveStoryDraft({ kind: 'video', caption: 'x', localMediaUri: 'file:///cache/me.mp4', render });
+  // The phone empties its cache whenever it needs the room.
+  for (const { uri } of render.sources) disk.delete(uri);
+  drafts.resetStoryDrafts();
+  await drafts.bootstrapStoryDrafts();
+  expect(await drafts.postStoryDraft(saved!.id)).toBe('started');
+  const job = queued[queued.length - 1] as unknown as { input: { render: typeof render }; onPublished: (shared: Promise<void>) => void };
+  const { effect, sources } = job.input.render;
+  expect(effect).toEqual(render.effect);
+  expect(sources.map((s) => s.kind)).toEqual(['video', 'sheet', 'sheet']);
+  expect(sources.slice(1).every((s) => s.uri.endsWith('.png'))).toBe(true);
+  expect(sources.map((s) => [...disk.get(s.uri)!])).toEqual([[...PHOTO], [1, 2], [3, 4]]);
+  job.onPublished(Promise.resolve());
+  await tick();
+  await tick();
+});
+
+test('the picture of its words for other apps is sealed too, and outlives the post here', async () => {
+  disk.set('file:///cache/e.jpg', PHOTO);
+  disk.set('file:///cache/words.png', new Uint8Array([7, 7, 7]));
+  const saved = await drafts.saveStoryDraft({
+    kind: 'image', caption: 'e', localMediaUri: 'file:///cache/e.jpg', shareOut: { apps: ['instagram'], overlayUri: 'file:///cache/words.png' },
+  });
+  const mine = () => [...disk.keys()].filter((u) => u.includes('/doc/story-drafts/') && u.includes(saved!.id));
+  expect(mine()).toHaveLength(2);
+  expect([...disk.get(saved!.input.shareOut!.overlayUri!)!]).not.toEqual([7, 7, 7]);
+  drafts.resetStoryDrafts();
+  await drafts.bootstrapStoryDrafts();
+
+  const post = async () => {
+    expect(await drafts.postStoryDraft(saved!.id)).toBe('started');
+    const job = queued[queued.length - 1] as unknown as {
+      input: { shareOut: { apps: string[]; overlayUri: string } };
+      onPublished: (shared: Promise<void>) => void;
+      onFailed: (id: string) => void;
+    };
+    expect(job.input.shareOut.apps).toEqual(['instagram']);
+    expect([...disk.get(job.input.shareOut.overlayUri)!]).toEqual([7, 7, 7]);
+    return job;
+  };
+  // It did not get here: nothing is left behind, and it can be posted again.
+  const lost = await post();
+  lost.onFailed('pending_e');
+  expect(disk.has(lost.input.shareOut.overlayUri)).toBe(false);
+
+  const job = await post();
+  let sent = () => {};
+  job.onPublished(new Promise<void>((r) => (sent = r)));
+  await tick();
+  await tick();
+  // Posted here and the draft gone, but the other app still needs it.
+  expect(mine()).toEqual([]);
+  expect(disk.has(job.input.shareOut.overlayUri)).toBe(true);
+  sent();
+  await tick();
+  expect(disk.has(job.input.shareOut.overlayUri)).toBe(false);
 });
 
 test('a write that fails on the move keeps the old list intact', async () => {

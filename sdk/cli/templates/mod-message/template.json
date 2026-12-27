@@ -1,0 +1,6 @@
+{
+  "kind": "mod",
+  "title": { "pt": "Uma mensagem", "en": "A message" },
+  "about": { "pt": "Um tipo de mensagem teu: como se desenha, e o que acontece quando chega.", "en": "A type of message of yours: how it is drawn, and what happens when it comes." },
+  "order": 1
+}

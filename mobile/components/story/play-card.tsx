@@ -5,7 +5,7 @@ import { GameCard } from '@/components/play/game-card';
 import { DarkTable, useTable } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
-import { getTableCard, type PlayCard } from '@/data/api/play';
+import { getTableCard, isWebTable, type PlayCard } from '@/data/api/play';
 import { doorKey, GAME_PLAYERS, gameNameKey, readGameId } from '@/data/play-model';
 import { t } from '@/i18n';
 
@@ -31,7 +31,7 @@ function Card({ tableId, game, onOpen }: Props) {
   useEffect(() => {
     let live = true;
     getTableCard(tableId)
-      .then((found) => live && setCard(found))
+      .then((found) => live && (isWebTable(found) ? setGone(true) : setCard(found)))
       .catch(() => live && setGone(true));
     return () => {
       live = false;

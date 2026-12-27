@@ -1,0 +1,6 @@
+The physics of @zwosocial/world is a build of Rapier 0.34.0 and Parry 0.29.0, by Dimforge
+(https://rapier.rs), under the Apache License 2.0, which is in LICENSE-APACHE.
+
+They were not changed. What is ours is src/lib.rs, which asks of them only what a world needs.
+Inside them are nalgebra and simba (Apache License 2.0, Dimforge), and small libraries under
+MIT or Apache License 2.0, listed with their versions in Cargo.lock.

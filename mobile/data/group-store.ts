@@ -7,6 +7,7 @@ import {
   type GroupDTO,
   type GroupPermissionsDTO,
 } from '@/data/api/groups';
+import { getCurrentUser } from './auth-store';
 import { GROUPS, type GroupInfo, type GroupMember } from './mock';
 
 /**
@@ -128,6 +129,12 @@ export function useGroup(id: string | undefined): GroupInfo | undefined {
 
 export function getGroupLocal(id: string): GroupInfo | undefined {
   return groups[id];
+}
+
+/** Whether this account runs the group. False while the group is not known here. */
+export function isGroupAdmin(group: GroupInfo | undefined): boolean {
+  const me = getCurrentUser()?.id;
+  return !!me && !!group?.members?.some((m) => m.id === me && m.role === 'admin');
 }
 
 /** Drop cached groups on sign-out — they belong to the account, not the device. */

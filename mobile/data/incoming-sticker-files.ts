@@ -1,7 +1,8 @@
 /**
  * Sticker files the system hands to the app: "Open in" from Files, Safari or a
- * sticker app on an iPhone (#586). The router sees the file URL as a path; the
- * native-intent hook turns it into the import screen and leaves the file here.
+ * sticker app on an iPhone (#586). A pack comes straight here; a picture or a
+ * .zip may be something to send, so the share screen asks and leaves it here
+ * when the person wants stickers of it. The import screen takes them.
  */
 const IMPORTABLE = /\.(wastickers|zip|webp|png|jpe?g)(\?.*)?$/i;
 
@@ -9,6 +10,11 @@ const IMPORTABLE = /\.(wastickers|zip|webp|png|jpe?g)(\?.*)?$/i;
 export function isStickerFileUrl(url: string): boolean {
   if (!/^file:\/\//i.test(url)) return false;
   return IMPORTABLE.test(safeDecode(url));
+}
+
+/** Made only of stickers, whatever else it could be: there is nobody to send it to. */
+export function isStickerPackUrl(url: string): boolean {
+  return /^file:\/\//i.test(url) && /\.wastickers(\?.*)?$/i.test(safeDecode(url));
 }
 
 function safeDecode(s: string): string {

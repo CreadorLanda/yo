@@ -7,6 +7,7 @@ import type { Message } from '@/data/mock';
 mock.module('../data/api/client', () => ({ api: {}, getBaseUrl: () => 'http://server' }));
 mock.module('../data/file-bytes', () => ({ deleteTempFile: () => {}, readFileBytes: async () => new Uint8Array(), writeTempFile: async () => '' }));
 mock.module('../data/crypto/media-crypto', () => ({ generateMediaKey: () => key, encryptMediaBytes: (b: unknown) => b }));
+mock.module('../i18n', () => ({ t: (k: string) => k }));
 const { waitingBubble, landed } = await import('../data/waiting-bubble');
 const { encodeTextBody } = await import('../data/link-preview');
 
@@ -40,7 +41,27 @@ test('when it lands, what the bubble says stays, even if it says nothing', () =>
   expect(landed(sealed, undefined)).toEqual(sealed);
 });
 
+test('a link card does not go from the screen as the message lands', () => {
+  const linkPreview = { url: 'https://example.com/a', title: 'Exemplo', site: 'Example' };
+  const sealed = msg({ id: '9', text: '…' });
+  expect(landed(sealed, msg({ text: linkPreview.url, linkPreview }))).toMatchObject({ id: '9', text: linkPreview.url, linkPreview });
+  // One still being made keeps its place, on the way and once it is there.
+  const waits = waitingBubble(send({ text: encodeTextBody(linkPreview.url, null, null, undefined, undefined, true) }));
+  expect(waits).toEqual({ text: linkPreview.url, linkWait: true });
+  expect(landed(sealed, msg(waits)).linkWait).toBe(true);
+});
+
 test('and a file is from then on the one on the server', () => {
   const it = landed(msg({ id: '9', text: '…' }), msg({ media: { type: 'image', uri: job.uri, gif: true, width: 320 } }), { url: FILE, key, sizeBytes: 9 });
   expect(it.media).toEqual({ type: 'image', uri: `http://server${FILE}`, gif: true, width: 320, key, sizeBytes: 9 });
+});
+
+test('a reply to an imported message waits with its quote, and keeps it once it lands', () => {
+  const quoted = { text: 'vens?', ref: 'wa:abc:7' };
+  const words = waitingBubble(send({ text: encodeTextBody('sim', null, null, [], undefined, false, null, quoted) }));
+  expect(words).toMatchObject({ text: 'sim', quoted, replyTo: { id: 'wa:abc:7', text: 'vens?' } });
+  const job = { kind: 'image' as const, uri: 'file:///a.jpg', mimeType: 'image/jpeg', caption: '', quoted };
+  expect(waitingBubble(send({ text: '', job }))).toMatchObject({ quoted, replyTo: { text: 'vens?' } });
+  const sent = landed({ id: '9', text: '', fromMe: true, timestamp: '' }, { id: 't', fromMe: true, timestamp: '', ...words });
+  expect(sent).toMatchObject({ id: '9', quoted, replyTo: { text: 'vens?' } });
 });

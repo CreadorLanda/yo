@@ -404,7 +404,7 @@ func (s *Service) RequestPinResetByEmail(ctx context.Context, email string) (str
 		if err := s.emailSender.Send(ctx, email, code); err != nil {
 			return "", fmt.Errorf("%w: send pin reset code: %v", ErrVerificationDeliveryUnavailable, err)
 		}
-	} else if !s.allowDevCodes {
+	} else if !s.codesInAnswers() {
 		return "", ErrVerificationDeliveryUnavailable
 	}
 	return code, nil

@@ -19,6 +19,9 @@ type fakeStore struct {
 	targets  map[uuid.UUID]Verification
 	applied  []AuditRecord
 	lastList ListQuery
+
+	requests  map[uuid.UUID]RequestTarget
+	decisions []Decision
 }
 
 func newFake() *fakeStore {
@@ -63,6 +66,21 @@ func (f *fakeStore) UserRole(_ context.Context, id uuid.UUID) (string, Role, err
 }
 func (f *fakeStore) ApplyVerification(_ context.Context, _ TargetType, id uuid.UUID, v Verification, rec AuditRecord) error {
 	f.targets[id] = v
+	f.applied = append(f.applied, rec)
+	return nil
+}
+func (f *fakeStore) ListBotRequests(context.Context, string, int, int) (Page[BotRequest], error) {
+	return Page[BotRequest]{}, nil
+}
+func (f *fakeStore) BotRequestTarget(_ context.Context, id uuid.UUID) (RequestTarget, error) {
+	t, ok := f.requests[id]
+	if !ok {
+		return RequestTarget{}, ErrNotFound
+	}
+	return t, nil
+}
+func (f *fakeStore) ApplyBotDecision(_ context.Context, _ uuid.UUID, d Decision, rec AuditRecord) error {
+	f.decisions = append(f.decisions, d)
 	f.applied = append(f.applied, rec)
 	return nil
 }

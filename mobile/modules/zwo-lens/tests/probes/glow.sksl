@@ -1,0 +1,10 @@
+uniform shader image;
+uniform float2 size;
+uniform float3 colour;
+uniform float amount;
+
+half4 main(float2 at) {
+  half4 c = image.eval(at);
+  float d = length(at / size - float2(0.2, 0.1));
+  return half4(c.rgb + half3(colour * amount * exp(-d * 3.0)) * c.a, c.a);
+}

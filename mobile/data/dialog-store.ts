@@ -134,11 +134,13 @@ export function appPrompt(
     keyboard?: 'default' | 'number-pad';
     submitLabel?: string;
     cancelLabel?: string;
+    /** Closed without an answer: the way out, the back button, a tap outside. */
+    onCancel?: () => void;
     extraButton?: DialogButton;
     onSubmit: (value: string) => boolean | Promise<boolean>;
   },
 ): void {
-  const buttons: DialogButton[] = [{ text: opts.cancelLabel ?? t('common.cancel'), style: 'cancel' }];
+  const buttons: DialogButton[] = [{ text: opts.cancelLabel ?? t('common.cancel'), style: 'cancel', onPress: opts.onCancel }];
   if (opts.extraButton) buttons.push(opts.extraButton);
   push({
     title,

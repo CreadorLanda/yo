@@ -1,0 +1,114 @@
+{
+  "coming": [
+    720,
+    840
+  ],
+  "draw": [
+    720,
+    800
+  ],
+  "invite": [
+    720,
+    800
+  ],
+  "mangoes": [
+    720,
+    1120
+  ],
+  "split": [
+    720,
+    1280
+  ],
+  "studio-filter": [
+    1920,
+    1140
+  ],
+  "studio-game": [
+    1920,
+    1140
+  ],
+  "studio-mod": [
+    1920,
+    1140
+  ],
+  "studio-theme": [
+    1920,
+    1140
+  ],
+  "ui-button": [
+    600,
+    476
+  ],
+  "ui-button-busy": [
+    600,
+    260
+  ],
+  "ui-card": [
+    600,
+    302
+  ],
+  "ui-choices": [
+    600,
+    500
+  ],
+  "ui-colors": [
+    600,
+    572
+  ],
+  "ui-image": [
+    600,
+    472
+  ],
+  "ui-input": [
+    600,
+    716
+  ],
+  "ui-text": [
+    600,
+    320
+  ],
+  "ui-waiting": [
+    600,
+    152
+  ],
+  "world-air": [
+    1920,
+    1140
+  ],
+  "world-begins": [
+    1920,
+    1140
+  ],
+  "world-card": [
+    1920,
+    1140
+  ],
+  "world-does": [
+    1920,
+    1140
+  ],
+  "world-first": [
+    1920,
+    1140
+  ],
+  "world-ground": [
+    1920,
+    1140
+  ],
+  "world-more": [
+    1275,
+    840
+  ],
+  "world-rules": [
+    1920,
+    1140
+  ],
+  "world-rules-more": [
+    1140,
+    1140
+  ],
+  "world-rules-none": [
+    1920,
+    1140
+  ]
+}

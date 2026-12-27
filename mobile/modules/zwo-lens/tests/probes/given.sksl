@@ -1,0 +1,12 @@
+uniform shader image;
+uniform float2 size;
+uniform float time;
+uniform float seed;
+uniform float2 touch;
+
+half4 main(float2 at) {
+  half4 c = image.eval(at);
+  float d = distance(at / size, touch);
+  float wave = 0.5 + 0.5 * sin(d * 20.0 - time * 3.0 + seed * 6.0);
+  return half4(mix(c.rgb, half3(wave) * c.a, 0.25), c.a);
+}

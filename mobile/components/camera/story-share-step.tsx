@@ -1,20 +1,28 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { SlideInRight, SlideOutRight } from 'react-native-reanimated';
 
+import {
+  audienceLabel,
+  AudiencePicker,
+  CommentToggles,
+  ShareDivider,
+  ShareSection,
+  ToggleRow,
+  useReachesSomeone,
+  type CommentRules,
+  type SharedWith,
+} from '@/components/camera/audience-picker';
+import { LensStill } from '@/components/lens/lens-still';
 import { SlideThumb } from '@/components/post/slide-thumb';
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
-import { CloseFriendsSheet } from '@/components/story/close-friends-sheet';
 import { PanelGround, usePanel, usePanelStyles, type PanelColors } from '@/components/story/story-panel';
-import { PeoplePicker, type PickablePerson } from '@/components/ui/people-picker';
 import { Text } from '@/components/ui/text';
-import { PlayColors, Radii, Sizes, Spacing, Typography } from '@/constants/theme';
+import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
+import { isBare, type Wear } from '@/data/lens/look';
 import type { MomentVisibility } from '@/data/api/stories';
 import { momentAudiences, momentReach, momentRequest, type MomentAudience } from '@/data/moment-audience';
-import { refreshCloseFriends, useCloseFriends } from '@/data/close-friends-store';
-import type { StoryVisibility } from '@/data/mock';
 import { inkOn } from '@/data/ink-on';
 import { t } from '@/i18n';
 
@@ -23,59 +31,19 @@ import { t } from '@/i18n';
  * own after the editor, the way WhatsApp's status flow does it. On the editor
  * these filled half the canvas.
  */
-export type StoryShareOptions = {
-  audience: StoryVisibility;
+export type StoryShareOptions = SharedWith & CommentRules & {
   ttlHours: number;
   anonymous: boolean;
-  allowComments: boolean;
-  allowAnonReplies: boolean;
-  /** Only you read the comments. */
-  commentsPrivate: boolean;
   /** Keep it on the profile as a moment after it expires. */
   keepMoment: boolean;
   /** What was picked; momentReach says who that is on this story. */
   momentAudience: MomentVisibility;
-  /** With audience custom, the only people who get the story. */
-  onlyShareWith: PickablePerson[];
-  /** Never get the story, whatever the audience, nor see it as a moment. */
-  hideFrom: PickablePerson[];
   /** The people the story mentions may add it to their own status (#655). */
   allowMentionReshare: boolean;
 };
 
 /** Must stay inside the server's 1..72 bound (StoryTTLMinHours..Max). */
 export const TTL_CHOICES = [1, 3, 6, 12, 24, 36, 48, 72] as const;
-
-/**
- * One choice of who sees the story. "Except" is My contacts with a hide list:
- * one filter at a time, as in WhatsApp, so the two lists never mix.
- */
-type AudienceChoice = StoryVisibility | 'except';
-
-const AUDIENCES: { id: AudienceChoice; icon: keyof typeof Ionicons.glyphMap; title: string; hint: string }[] = [
-  { id: 'contacts', icon: 'people', title: 'stories.privacy_contacts', hint: 'stories.privacy_contacts_hint' },
-  { id: 'except', icon: 'eye-off-outline', title: 'stories.privacy_except', hint: 'stories.privacy_except_hint' },
-  { id: 'custom', icon: 'person-add-outline', title: 'stories.privacy_custom', hint: 'stories.privacy_custom_hint' },
-  { id: 'public', icon: 'globe-outline', title: 'stories.privacy_public', hint: 'stories.privacy_public_hint' },
-  { id: 'close', icon: 'star', title: 'stories.privacy_close', hint: 'stories.privacy_close_hint' },
-];
-
-function choiceOf(o: Pick<StoryShareOptions, 'audience' | 'hideFrom'>): AudienceChoice {
-  return o.audience === 'contacts' && o.hideFrom.length > 0 ? 'except' : o.audience;
-}
-
-export function audienceIcon(o: Pick<StoryShareOptions, 'audience' | 'hideFrom'>): keyof typeof Ionicons.glyphMap {
-  const id = choiceOf(o);
-  return (AUDIENCES.find((x) => x.id === id) ?? AUDIENCES[0]).icon;
-}
-
-/** "Ana, Rui and 3 more": who is on a list, short enough for one line. */
-function namesOf(people: PickablePerson[]): string {
-  if (people.length === 0) return '';
-  const shown = people.slice(0, 2).map((p) => p.name || p.username);
-  const rest = people.length - shown.length;
-  return rest > 0 ? t('stories.audience_names_more', { names: shown.join(', '), count: rest }) : shown.join(', ');
-}
 
 const MOMENT_AUDIENCES: Record<MomentAudience, { icon: keyof typeof Ionicons.glyphMap; label: string }> = {
   public: { icon: 'globe-outline', label: 'stories.moments_audience_public' },
@@ -92,17 +60,7 @@ export function ttlLabel(h: number): string {
 
 /** "Os meus contactos · 24h", for the pill on the editor. */
 export function shareSummary(o: StoryShareOptions): string {
-  const choice = choiceOf(o);
-  const who = AUDIENCES.find((a) => a.id === choice) ?? AUDIENCES[0];
-  const label =
-    choice === 'except'
-      ? t('stories.audience_except_count', { count: o.hideFrom.length })
-      : choice !== 'custom'
-        ? t(who.title)
-        : o.onlyShareWith.length === 1
-          ? t('stories.audience_custom_one', { name: o.onlyShareWith[0].name || o.onlyShareWith[0].username })
-          : t('stories.audience_custom_count', { count: o.onlyShareWith.length });
-  return `${label} · ${ttlLabel(o.ttlHours)}`;
+  return `${audienceLabel(o)} · ${ttlLabel(o.ttlHours)}`;
 }
 
 /** A moment would name the author of an anonymous story; the server refuses it. */
@@ -118,8 +76,10 @@ export function StoryShareStep({
   onSaveDraft,
   reshareOf,
   namesAuthor,
+  alsoTo,
   previewUri,
   previewKind = 'image',
+  previewWear,
   previewAccent,
   previewWords,
 }: {
@@ -136,10 +96,14 @@ export function StoryShareStep({
   reshareOf?: string;
   /** Something on the story says whose it is, so it cannot be anonymous. */
   namesAuthor?: boolean;
+  /** Where else it goes. An anonymous story goes nowhere: it would say whose it is. */
+  alsoTo?: React.ReactNode;
   /** The photo or video frame being shared; absent for a plain text story. */
   previewUri?: string | null;
   /** A video's thumbnail is its first frame, taken on the device. */
   previewKind?: 'image' | 'video';
+  /** The filter that is still to be written into it. */
+  previewWear?: Wear;
   previewAccent: string;
   /** The words of a story that is only text: its colour alone said nothing. */
   previewWords?: string;
@@ -150,20 +114,7 @@ export function StoryShareStep({
   const moment = keepsMoment(options);
   const momentChoices = momentAudiences(options.audience).map((who) => ({ id: momentRequest(who), ...MOMENT_AUDIENCES[who] }));
   const momentPicked = momentRequest(momentReach(options.audience, options.momentAudience));
-  // Which list the people picker is editing, if it is open.
-  const [picking, setPicking] = useState<'only' | 'hide' | null>(null);
-  const [editingClose, setEditingClose] = useState(false);
-  const closeFriends = useCloseFriends();
-  useEffect(() => {
-    void refreshCloseFriends();
-  }, []);
-  const closeCount = closeFriends?.friends.length;
-  // "Only share with" or a close-friends list with nobody on it would share
-  // with no one.
-  const canShare =
-    (options.audience !== 'custom' || options.onlyShareWith.length > 0) &&
-    (options.audience !== 'close' || closeCount !== 0);
-  const choice = choiceOf(options);
+  const canShare = useReachesSomeone(options);
 
   return (
     <Animated.View entering={SlideInRight.duration(240)} exiting={SlideOutRight.duration(200)} style={styles.root}>
@@ -182,7 +133,11 @@ export function StoryShareStep({
           <View style={styles.preview}>
             <View style={[styles.thumb, { backgroundColor: previewAccent }]}>
               {previewUri ? (
-                <SlideThumb uri={previewUri} kind={previewKind} style={StyleSheet.absoluteFill} />
+                previewWear && !isBare(previewWear) ? (
+                  <LensStill uri={previewUri} kind={previewKind} wear={previewWear} style={StyleSheet.absoluteFill} />
+                ) : (
+                  <SlideThumb uri={previewUri} kind={previewKind} style={StyleSheet.absoluteFill} />
+                )
               ) : previewWords ? (
                 <Text style={[styles.thumbWords, { color: inkOn(previewAccent) }]} numberOfLines={5} maxFontSizeMultiplier={1}>
                   {previewWords}
@@ -195,67 +150,7 @@ export function StoryShareStep({
             </View>
           </View>
 
-          <Section title={t('stories.who_sees')}>
-            {AUDIENCES.map((a, i) => {
-              const active = choice === a.id;
-              const people = a.id === 'custom' ? options.onlyShareWith : a.id === 'except' ? options.hideFrom : [];
-              return (
-                <View key={a.id}>
-                  {i > 0 ? <View style={styles.divider} /> : null}
-                  <Pressable
-                    onPress={() => {
-                      // The two lists are choosing people: the picker opens,
-                      // and the audience changes once someone is on the list.
-                      if (a.id === 'custom') setPicking('only');
-                      else if (a.id === 'except') setPicking('hide');
-                      else {
-                        set({ audience: a.id, onlyShareWith: [], hideFrom: [] });
-                        // Close friends opens the list when it is already
-                        // chosen, or when there is nobody on it yet.
-                        if (a.id === 'close' && (active || closeCount === 0)) setEditingClose(true);
-                      }
-                    }}
-                    style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected: active }}
-                  >
-                    <View
-                      style={[
-                        styles.rowIcon,
-                        active && {
-                          backgroundColor:
-                            a.id === 'close' && closeFriends ? closeFriends.color : c.main,
-                        },
-                      ]}
-                    >
-                      <Ionicons
-                        name={a.icon}
-                        size={17}
-                        color={!active ? c.text : a.id === 'close' && closeFriends ? inkOn(closeFriends.color, 3) : c.mainInk}
-                      />
-                    </View>
-                    <View style={styles.rowText}>
-                      <Text style={styles.rowTitle}>{t(a.title)}</Text>
-                      <Text style={styles.rowHint} numberOfLines={2}>
-                        {active && people.length > 0
-                          ? namesOf(people)
-                          : a.id === 'close' && closeCount != null
-                            ? closeCount === 1
-                              ? t('stories.close_count_one')
-                              : t('stories.close_count', { count: closeCount })
-                            : t(a.hint)}
-                      </Text>
-                    </View>
-                    <Ionicons
-                      name={active ? 'radio-button-on' : 'radio-button-off'}
-                      size={22}
-                      color={active ? c.focus : c.soft}
-                    />
-                  </Pressable>
-                </View>
-              );
-            })}
-          </Section>
+          <AudiencePicker title={t('stories.who_sees')} value={options} onChange={set} />
 
           {reshareOf != null ? (
             <View style={styles.reshareNote}>
@@ -268,8 +163,10 @@ export function StoryShareStep({
             </View>
           ) : null}
 
+          {options.anonymous ? null : alsoTo}
+
           {reshareOf != null ? null : (
-          <Section title={t('stories.moments_section')}>
+          <ShareSection title={t('stories.moments_section')}>
             <ToggleRow
               icon="albums-outline"
               title={t('stories.moments_keep')}
@@ -303,10 +200,10 @@ export function StoryShareStep({
                 })}
               </View>
             ) : null}
-          </Section>
+          </ShareSection>
           )}
 
-          <Section title={t('stories.duration_label')}>
+          <ShareSection title={t('stories.duration_label')}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.ttlRow}>
               {TTL_CHOICES.map((h) => {
                 const active = options.ttlHours === h;
@@ -325,9 +222,9 @@ export function StoryShareStep({
                 );
               })}
             </ScrollView>
-          </Section>
+          </ShareSection>
 
-          <Section title={t('stories.more_options')}>
+          <ShareSection title={t('stories.more_options')}>
             {reshareOf != null ? null : (
               <>
                 <ToggleRow
@@ -338,7 +235,7 @@ export function StoryShareStep({
                   disabled={namesAuthor}
                   onChange={(v) => set({ anonymous: v })}
                 />
-                <View style={styles.divider} />
+                <ShareDivider />
                 {/* An anonymous story is never reshared: it would say whose it is. */}
                 {options.anonymous ? null : (
                   <>
@@ -349,39 +246,13 @@ export function StoryShareStep({
                       value={options.allowMentionReshare}
                       onChange={(v) => set({ allowMentionReshare: v })}
                     />
-                    <View style={styles.divider} />
+                    <ShareDivider />
                   </>
                 )}
               </>
             )}
-            <ToggleRow
-              icon="chatbubbles-outline"
-              title={t('stories.allow_comments')}
-              hint={t('stories.allow_comments_hint')}
-              value={options.allowComments}
-              onChange={(v) => set({ allowComments: v })}
-            />
-            {options.allowComments ? (
-              <>
-                <View style={styles.divider} />
-                <ToggleRow
-                  icon="person-outline"
-                  title={t('stories.allow_anon_replies')}
-                  hint={t('stories.allow_anon_replies_hint')}
-                  value={options.allowAnonReplies}
-                  onChange={(v) => set({ allowAnonReplies: v })}
-                />
-                <View style={styles.divider} />
-                <ToggleRow
-                  icon="lock-closed-outline"
-                  title={t('stories.private_comments')}
-                  hint={t('stories.private_comments_hint')}
-                  value={options.commentsPrivate}
-                  onChange={(v) => set({ commentsPrivate: v })}
-                />
-              </>
-            ) : null}
-          </Section>
+            <CommentToggles hint={t('stories.allow_comments_hint')} value={options} onChange={set} />
+          </ShareSection>
         </ScrollView>
 
         <View style={styles.footer}>
@@ -411,77 +282,7 @@ export function StoryShareStep({
           ) : null}
         </View>
       </ScreenSafeArea>
-
-      <CloseFriendsSheet visible={editingClose} onClose={() => setEditingClose(false)} />
-
-      <PeoplePicker
-        visible={picking != null}
-        title={picking === 'hide' ? t('stories.privacy_except') : t('stories.privacy_custom')}
-        confirmLabel={t('common.done')}
-        initialPicked={picking === 'hide' ? options.hideFrom : options.onlyShareWith}
-        onClose={() => setPicking(null)}
-        onConfirm={(people) => {
-          // Picking one list empties the other: only one filter at a time.
-          if (people.length > 0) {
-            if (picking === 'hide') set({ audience: 'contacts', hideFrom: people, onlyShareWith: [] });
-            else set({ audience: 'custom', onlyShareWith: people, hideFrom: [] });
-          }
-          setPicking(null);
-        }}
-      />
     </Animated.View>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  const styles = usePanelStyles(make);
-  return (
-    <View style={styles.section}>
-      <Text style={styles.sectionTitle}>{title}</Text>
-      <View style={styles.card}>{children}</View>
-    </View>
-  );
-}
-
-function ToggleRow({
-  icon,
-  title,
-  hint,
-  value,
-  disabled,
-  onChange,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  title: string;
-  hint: string;
-  value: boolean;
-  disabled?: boolean;
-  onChange: (v: boolean) => void;
-}) {
-  const c = usePanel();
-  const styles = usePanelStyles(make);
-  return (
-    <Pressable
-      onPress={() => !disabled && onChange(!value)}
-      style={({ pressed }) => [styles.row, pressed && !disabled && styles.rowPressed, disabled && styles.rowDisabled]}
-      accessibilityRole="switch"
-      accessibilityState={{ checked: value, disabled }}
-    >
-      <View style={styles.rowIcon}>
-        <Ionicons name={icon} size={17} color={c.text} />
-      </View>
-      <View style={styles.rowText}>
-        <Text style={styles.rowTitle}>{title}</Text>
-        <Text style={styles.rowHint}>{hint}</Text>
-      </View>
-      <Switch
-        value={value}
-        disabled={disabled}
-        onValueChange={onChange}
-        trackColor={{ false: c.line, true: c.main }}
-        thumbColor={PlayColors.paper}
-      />
-    </Pressable>
   );
 }
 
@@ -504,37 +305,6 @@ const make = (c: PanelColors) => StyleSheet.create({
   previewText: { flex: 1, gap: 2 },
   previewTitle: { ...Typography.h3, color: c.text },
   previewHint: { ...Typography.callout, color: c.soft },
-  section: { gap: Spacing.sm },
-  sectionTitle: {
-    ...Typography.label,
-    color: c.soft,
-    paddingHorizontal: Spacing.xs,
-  },
-  card: {
-    borderRadius: Radii.xl,
-    backgroundColor: c.pane,
-    overflow: 'hidden',
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.md,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.md,
-  },
-  rowPressed: { backgroundColor: c.quiet },
-  rowDisabled: { opacity: 0.5 },
-  rowIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: Radii.pill,
-    backgroundColor: c.quiet,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  rowText: { flex: 1, gap: 2 },
-  rowTitle: { ...Typography.bodyStrong, color: c.text },
-  rowHint: { ...Typography.caption, color: c.soft },
   reshareNote: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -545,7 +315,6 @@ const make = (c: PanelColors) => StyleSheet.create({
     backgroundColor: c.pane,
   },
   reshareNoteText: { ...Typography.caption, color: c.soft, flex: 1 },
-  divider: { height: StyleSheet.hairlineWidth, backgroundColor: c.line, marginLeft: 34 + Spacing.md * 2 },
   segment: {
     flexDirection: 'row',
     marginHorizontal: Spacing.md,

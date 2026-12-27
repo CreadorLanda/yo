@@ -18,7 +18,7 @@ Numa conversa directa, a resposta vai cifrada par a par. Num grupo, vai cifrada 
 
 ## Chaves e armazenamento
 
-No primeiro arranque, o SDK cria uma identidade X25519, uma pre-key assinada e 40 chaves de uso único, e publica-as com `PUT /keys`. Quando restam menos de 10, publica mais 40.
+No primeiro arranque, o SDK cria uma identidade X25519, uma chave de assinatura Ed25519, uma pre-key assinada e 40 chaves de uso único, e publica-as com `PUT /keys`. O `identity_key` publicado é X25519 || Ed25519; a assinatura da SPK é Ed25519 e é verificada antes do handshake. Quando restam menos de 10, publica mais 40.
 
 Chaves, sessões, chaves de grupo e o id do último evento tratado ficam num só armazenamento. Por omissão é o ficheiro `.zwosocial-bot.json`, escrito de forma atómica e com modo 0600. Os dois SDKs usam o mesmo formato.
 

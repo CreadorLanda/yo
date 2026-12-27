@@ -1,0 +1,15 @@
+# A place in the app, by its address. An iPhone asks first whether it may open it.
+appId: app.yo.messenger
+---
+- openLink: zwosocial://${WHERE}
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      - extendedWaitUntil: { visible: 'Open in .*', timeout: 15000, optional: true }
+      # One that was not answered in time may still be under this one.
+      - repeat:
+          times: 3
+          while: { visible: 'Open in .*' }
+          commands:
+            - tapOn: { text: 'Open', optional: true }
+            - waitForAnimationToEnd: { timeout: 2000 }

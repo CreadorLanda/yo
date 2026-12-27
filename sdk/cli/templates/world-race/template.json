@@ -1,0 +1,19 @@
+{
+  "kind": "game",
+  "engine": "three",
+  "title": {
+    "pt": "Corrida 3D",
+    "en": "3D race"
+  },
+  "about": {
+    "pt": "Oito buggies e meio quilómetro de estrada num desfiladeiro ao fim da tarde.",
+    "en": "Eight buggies and half a kilometre of road in a canyon at sunset."
+  },
+  "order": 0.3,
+  "base": "world",
+  "without": [
+    "src/ilha.world.json",
+    "tests/ilha.test.ts"
+  ],
+  "world": "src/corrida.world.json"
+}

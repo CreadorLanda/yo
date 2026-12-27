@@ -70,6 +70,15 @@ rather than described as finished here.
 
 ---
 
+## Make something for it
+
+People make mods, web games, 3D worlds, themes and filters for ZwoSocial, and bots. `npx zwo new` starts from one that already runs,
+opens it on two phones on your screen, and sends it to the gallery when you say so. No server of yours, and nothing of theirs that a
+person did not say yes to. [The guide](https://creadorlanda.github.io/yo/) begins with an island in 3D that takes five minutes; what an
+agent has to know is in [sdk/CREATORS.md](./sdk/CREATORS.md).
+
+---
+
 ## Quick start
 
 Requires [Bun](https://bun.sh), [Go 1.26+](https://go.dev), and Docker.
@@ -103,9 +112,12 @@ The app needs a development build, not Expo Go — it uses native modules
 yo/
 ├── mobile/          React Native + Expo app
 ├── server/          Go API, WebSocket hub, push worker, migrations, deploy
-├── sdk/             Bot SDKs (TypeScript, Go)
+├── sdk/             What others build with: the command `zwo` and its Studio, the kits for
+│                    mods, games and 3D worlds, Godot, Unity, and the bot SDKs
+├── mods/            Mods of the team, made with those kits
+├── games/           Web games of the team
 ├── official-bots/   Bots ZwoSocial runs itself, built on the SDK
-├── developers/      Developer portal for bots and the API (Docusaurus, EN and PT)
+├── developers/      Developer portal: creations, bots and the API (Docusaurus, EN and PT)
 ├── docs/            Architecture, security, design system (docs/pt mirrors it)
 ├── scripts/         Local dev and VPS helpers
 └── assets/

@@ -1,0 +1,165 @@
+---
+description: 'Salas para até oito telemóveis sem servidor teu: o que se diz, o que todos guardam, turnos, um relógio, e o que acontece quando uma rede cai.'
+title: Jogar com amigos
+---
+
+# Jogar com amigos
+
+Uma sala são até oito telemóveis, e mais pessoas a ver. Não tens servidor: os telemóveis falam uns com os outros, em mensagens seladas, através do nosso, e ninguém pelo meio as lê.
+
+```sh
+npx zwo new together
+npx zwo new turns
+```
+
+O primeiro é toda a gente ao mesmo tempo (batata quente), e o segundo é um a seguir ao outro (ouri, para dois). Os dois são jogos acabados.
+
+## Um jogo em trinta linhas
+
+O ecrã fica verde para toda a gente no mesmo momento, e quem tocar primeiro ganha um ponto.
+
+```ts title="src/main.ts" project="green" called="Verde"
+import { zwo, type Room } from '@zwosocial/games';
+
+await zwo.ready();
+document.body.innerHTML = '<h1 style="padding:40vh 24px 0;text-align:center"></h1>';
+const words = document.querySelector('h1')!;
+const room = await zwo.rooms.join();
+
+if (room) play(room);
+else words.textContent = zwo.pt ? 'Este joga-se com amigos.' : 'This one is played with friends.';
+zwo.painted();
+
+function play(room: Room) {
+  const begin = () => {
+    // Um telemóvel diz quando, no relógio que é igual para todos.
+    room.set('winner');
+    room.set('green', room.time() + 2000 + Math.random() * 3000);
+  };
+  if (room.isHost && !room.get('green', 0)) begin();
+  room.on('host', () => room.isHost && begin());
+
+  addEventListener('pointerdown', () => {
+    if (room.me.watching || room.get('winner') || room.time() < room.get('green', Infinity)) return;
+    room.set('winner', room.me.id);
+    room.me.set('points', room.me.get('points', 0) + 1);
+    setTimeout(() => room.isHost ? begin() : room.send('again'), 2000);
+  });
+  room.on('message', (_, what) => what === 'again' && room.isHost && begin());
+
+  const draw = () => {
+    requestAnimationFrame(draw);
+    const winner = room.players.find((p) => p.id === room.get('winner'));
+    const green = room.time() >= room.get('green', Infinity);
+    document.body.style.background = winner ? winner.color : green ? '#2FA84F' : zwo.theme.card;
+    words.textContent = winner ? winner.name : room.players.map((p) => `${p.name} ${p.get('points', 0)}`).join('  ·  ');
+  };
+  draw();
+}
+```
+
+```json title="public/zwo-game.json" project="green"
+"permissions": ["profile.basic", "rooms"],
+"players": { "min": 2, "max": 8 },
+"leaderboards": []
+```
+
+O Studio abre-o em dois telemóveis, sentados à mesma mesa. **+** põe mais.
+
+## Três maneiras de dizer alguma coisa
+
+{/* with everywhere: import { zwo, type Room, type Player } from '@zwosocial/games'; declare const room: Room; declare function draw(color: string, name: string, x: number, y: number): void; declare let x: number; declare let y: number; declare let angle: number; */}
+
+**Uma coisa tua, que toda a gente vê.** Onde estás, como estás. Em cada imagem, se quiseres: só a última viaja.
+
+```ts
+room.me.set('at', [x, y]);
+for (const player of room.players) {
+  const [px, py] = room.smooth(player, 'at', [0, 0]);
+  draw(player.color, player.name, px, py);
+}
+```
+
+`player.get('at')` salta de um valor para o seguinte, à medida que chegam. `room.smooth` vai de um ao outro, e é isso que desenhas.
+
+**Uma coisa da sala**, igual para todos, e que lá está para quem vier depois:
+
+```ts
+room.set('ronda', room.get('ronda', 0) + 1);
+room.on('state', (key, value, by) => console.log(key, value, by?.name));
+```
+
+Vale a última que foi escrita. Por isso conta num só telemóvel, ou deixa cada pessoa contar as suas.
+
+**Uma coisa que acontece uma vez:**
+
+```ts
+room.send({ tiro: [x, y, angle] });
+room.on('message', (from, data) => console.log(from.name, data));
+```
+
+O que vem dos outros foi escrito noutro telemóvel. Olha para isso antes de o usares: uma pessoa pode mudar o jogo dela.
+
+## Para que não seja preciso dizer nada a ninguém
+
+```ts
+room.time();              // milissegundos, iguais para todos
+room.random('ronda 3');   // a mesma sorte em todos os telemóveis
+room.isHost;              // um telemóvel, para o que só um pode decidir
+```
+
+A maior parte do que enviarias não é precisa. "Começa daqui a três segundos" é uma hora na sala. As cartas da ronda são `room.random`. Quando o anfitrião se vai embora há outro, e `host` di-lo (`null` enquanto não houver ninguém sentado): é por isso que o que importa está em `room.set`, e não numa variável do anfitrião.
+
+## Turnos
+
+```ts
+const turns = room.turns();
+if (turns.isMine) {
+  room.set('tabuleiro', ['x', '', '']);
+  turns.next();
+}
+room.on('turn', (player) => console.log(player?.name));
+```
+
+`next()` salta por cima de quem se foi embora.
+
+## As pessoas caem
+
+Num telemóvel a rede cai num túnel, uma chamada põe-se à frente do jogo, alguém abre outra app. Ao fim de cinco segundos estão ausentes, e o lugar fica guardado 45.
+
+- **`player.away`**: caiu-lhe a rede, ou está a ver outra coisa. Mostra essa pessoa mais apagada, e continua. Se era o anfitrião, passa a ser outro.
+- **`leave`**: foi-se embora de vez.
+- **`back`**: eras tu. O que perdeste vem sozinho. Com `missed: true` perderam-se algumas mensagens, e o que está na sala é que vale.
+- **`end`**: a sala acabou para ti, e `why` diz porquê.
+- **`room.me.watching`**: veio só ver. O que ela puser não vai a lado nenhum.
+
+No Studio, carrega em **F** para um telemóvel cair dez segundos, e em **N** para mudar a rede: boa, 3G, má, nenhuma. Fá-lo antes de mandares o teu jogo a alguém.
+
+## Números
+
+| | |
+|---|---|
+| Lugares | 8, e 16 pessoas ao todo |
+| `room.set` | 64 KB para a sala inteira, 16 KB cada uma |
+| `room.me.set` | 8 KB de cada pessoa |
+| `room.send` | 16 KB cada uma, 60 por segundo |
+
+O que passa disto fica de fora, e a consola di-lo.
+
+## Dois telemóveis num teste
+
+```ts title="tests/green.test.ts" project="green"
+import { expect, test } from 'zwo/test';
+
+test('quem toca primeiro ganha o ponto, e os dois veem-no', async ({ play }) => {
+  const [yara, kiluanji] = await play(2, { lang: 'pt' });
+  await yara.see(() => document.body.style.background === 'rgb(47, 168, 79)', { within: 10_000 });
+  await yara.tap('50%', '50%');
+  // Antes há dois nomes e os pontos deles. Agora só há o de quem ganhou.
+  await kiluanji.see(() => document.querySelector('h1')!.textContent === 'Yara');
+  const { mine } = (await kiluanji.room())!;
+  expect(Object.values(mine)).toContain({ points: 1 });
+});
+```
+
+**A seguir:** [tabelas, progresso e cartões](boards.mdx).

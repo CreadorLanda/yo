@@ -35,6 +35,9 @@ const (
 	// The app re-registers its push token on every launch, so a token not
 	// refreshed in six months belongs to a phone that is gone.
 	PushTokenStale = 180 * 24 * time.Hour
+	// What the mods of a chat share is state, and not its history: whoever was away
+	// for half a year begins from how things are now.
+	SharedRetention = 180 * 24 * time.Hour
 )
 
 type Repository struct{ db *pgxpool.Pool }
@@ -65,6 +68,7 @@ var rules = []rule{
 		   OR (consumed_at IS NOT NULL AND consumed_at < NOW() - $1::interval)`, ChallengeGrace},
 	{"activity_items", `DELETE FROM activity_items WHERE created_at < NOW() - $1::interval`, ActivityRetention},
 	{"push_devices", `DELETE FROM push_devices WHERE updated_at < NOW() - $1::interval`, PushTokenStale},
+	{"chat_shared", `DELETE FROM chat_shared WHERE created_at < NOW() - $1::interval`, SharedRetention},
 }
 
 // Purge runs every rule. One failing rule does not stop the others: the error

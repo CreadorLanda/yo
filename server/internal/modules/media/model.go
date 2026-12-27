@@ -18,8 +18,9 @@ const (
 
 // Object is a stored media blob owned by a user.
 type Object struct {
-	ID           uuid.UUID `json:"id"`
-	OwnerID      uuid.UUID `json:"owner_id"`
+	ID uuid.UUID `json:"id"`
+	// OwnerID and OriginalName are for whoever sent it, see seenBy.
+	OwnerID      uuid.UUID `json:"owner_id,omitzero"`
 	Kind         Kind      `json:"kind"`
 	MimeType     string    `json:"mime_type"`
 	SizeBytes    int64     `json:"size_bytes"`
@@ -30,6 +31,16 @@ type Object struct {
 	// URL is the path clients use to fetch the bytes (same-origin API).
 	URL       string    `json:"url"`
 	CreatedAt time.Time `json:"created_at"`
+}
+
+// seenBy leaves out whose file it is and what it was called on their phone, for
+// anybody else. Being let see a picture is not being told who sent it: a creator goes
+// by one without saying which account they are.
+func (o Object) seenBy(user uuid.UUID) Object {
+	if o.OwnerID != user {
+		o.OwnerID, o.OriginalName = uuid.Nil, ""
+	}
+	return o
 }
 
 type objectRow struct {

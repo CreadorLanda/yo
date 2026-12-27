@@ -7,9 +7,8 @@ import { CameraCapture } from '@/components/camera/camera-capture';
 import { PostComposer } from '@/components/camera/post-composer';
 import { StoryComposer } from '@/components/camera/story-composer';
 import { CameraColors } from '@/constants/theme';
-import { bakeFilter } from '@/data/bake-filter';
-import { parseCameraMode, POST_MAX_ITEMS, type CameraMode, type CapturedItem } from '@/data/camera-modes';
-import type { FilterId } from '@/data/photo-filters';
+import { parseCameraMode, POST_MAX_ITEMS, readMore, type CameraMode, type CapturedItem } from '@/data/camera-modes';
+import type { Wear } from '@/data/lens/look';
 import { readRankParam } from '@/data/play-ranking';
 
 /**
@@ -17,9 +16,12 @@ import { readRankParam } from '@/data/play-ranking';
  *
  *   /camera                       a story, the default
  *   /camera?mode=post|reel|live   open on another mode
+ *   /camera?filter=<id>           open with a filter on
  *   /camera?forwardText=…&forwardMedia=…&forwardKind=video
  *                                 a message forwarded to a story: straight
  *                                 to the story editor, no lens
+ *   …&forwardMs=…&forwardMore=[…] shared from another app: how long the video
+ *                                 is, and the rest of what came with it
  *
  * One pipeline: capture, then the composer for whatever was captured. There
  * is no second camera screen for posts, reels or lives. The capture view
@@ -27,7 +29,7 @@ import { readRankParam } from '@/data/play-ranking';
  * to shoot again does not rebuild the camera.
  */
 type Composing =
-  | { kind: 'story'; item: CapturedItem | null; filter: FilterId; caption: string; forwarded?: boolean }
+  | { kind: 'story'; item: CapturedItem | null; more?: CapturedItem[]; caption: string; forwarded?: boolean }
   | { kind: 'post' }
   | { kind: 'reel'; item: CapturedItem };
 
@@ -38,6 +40,8 @@ export default function CameraScreen() {
     forwardText?: string;
     forwardMedia?: string;
     forwardKind?: string;
+    forwardMs?: string;
+    forwardMore?: string;
     forwarded?: string;
     /** An answer to one of your questions, to share as a sticker. */
     answerQ?: string;
@@ -50,6 +54,8 @@ export default function CameraScreen() {
     /** Adding a story you were mentioned in to your own (#655), and whose it is. */
     reshareId?: string;
     reshareName?: string;
+    /** A filter to open with: one just brought from the gallery, made here, or on the computer of whoever makes it. */
+    filter?: string;
   }>();
 
   // A forward arrives with its content already chosen, so it starts in the
@@ -68,9 +74,14 @@ export default function CameraScreen() {
       ? {
           kind: 'story',
           item: params.forwardMedia
-            ? { uri: params.forwardMedia, kind: params.forwardKind === 'video' ? 'video' : 'image', fromLibrary: true }
+            ? {
+                uri: params.forwardMedia,
+                kind: params.forwardKind === 'video' ? 'video' : 'image',
+                durationMs: Number(params.forwardMs) || undefined,
+                fromLibrary: true,
+              }
             : null,
-          filter: 'none',
+          more: readMore(params.forwardMore),
           caption: params.forwardText ?? '',
           forwarded: params.forwarded === '1',
         }
@@ -97,26 +108,24 @@ export default function CameraScreen() {
     setTray((current) => [...current, ...items].slice(0, POST_MAX_ITEMS));
   };
 
-  const onCapture = async (item: CapturedItem, filter: FilterId) => {
+  const onCapture = async (item: CapturedItem) => {
     if (mode === 'story') {
-      // The story editor can still change the filter, so it is handed over
-      // rather than written into the file here.
-      setComposing({ kind: 'story', item, filter, caption: '' });
+      // The story editor can still change the filter, so it goes along with the
+      // photo and is written into it on the way out.
+      setComposing({ kind: 'story', item, caption: '' });
       return;
     }
     if (mode === 'reel') {
       setComposing({ kind: 'reel', item });
       return;
     }
-    // A post has no editor: what the viewfinder showed is what goes in the
-    // carousel, so the filter is baked now.
-    const uri = item.kind === 'image' ? await bakeFilter(item.uri, filter) : item.uri;
-    addToTray([{ ...item, uri }]);
+    // The composer of a post changes it too, so it goes along here as well.
+    addToTray([item]);
   };
 
   const onLibrary = (items: CapturedItem[]) => {
     if (mode === 'story') {
-      setComposing({ kind: 'story', item: items[0], filter: 'none', caption: '' });
+      setComposing({ kind: 'story', item: items[0], caption: '' });
     } else if (mode === 'reel') {
       setComposing({ kind: 'reel', item: items[0] });
     } else {
@@ -130,23 +139,34 @@ export default function CameraScreen() {
     setTray((current) => current.filter((_, i) => i !== index));
   };
 
+  const wearInTray = (index: number, wear: Wear) => {
+    setTray((current) => current.map((item, i) => (i === index ? { ...item, wear } : item)));
+  };
+  const wearOnReel = (_: number, wear: Wear) => {
+    setComposing((now) => (now?.kind === 'reel' ? { ...now, item: { ...now.item, wear } } : now));
+  };
+
   return (
     <View style={styles.root}>
       <StatusBar style="light" />
       {forwarded ? null : (
-        <CameraCapture
-          active={!composing}
-          mode={mode}
-          onModeChange={setMode}
-          tray={tray}
-          onCapture={onCapture}
-          onLibrary={onLibrary}
-          onStoryText={() => setComposing({ kind: 'story', item: null, filter: 'none', caption: '' })}
-          onTrayRemove={removeFromTray}
-          onTrayNext={() => setComposing({ kind: 'post' })}
-          liveTitle={params.title}
-          onClose={() => router.back()}
-        />
+        // Under a composer it is still there, and is neither seen nor read out.
+        <View style={styles.capture} aria-hidden={!!composing} accessibilityElementsHidden={!!composing} importantForAccessibility={composing ? 'no-hide-descendants' : 'auto'}>
+          <CameraCapture
+            active={!composing}
+            mode={mode}
+            onModeChange={setMode}
+            tray={tray}
+            onCapture={onCapture}
+            onLibrary={onLibrary}
+            onStoryText={() => setComposing({ kind: 'story', item: null, caption: '' })}
+            onTrayRemove={removeFromTray}
+            onTrayNext={() => setComposing({ kind: 'post' })}
+            liveTitle={params.title}
+            initialFilter={params.filter}
+            onClose={() => router.back()}
+          />
+        </View>
       )}
 
       {composing ? (
@@ -156,7 +176,7 @@ export default function CameraScreen() {
               // A new capture is a new story: nothing typed on the last one carries over.
               key={composing.item?.uri ?? 'text'}
               item={composing.item}
-              initialFilter={composing.filter}
+              more={composing.more}
               initialCaption={composing.caption}
               initialForwarded={composing.forwarded}
               initialAnswer={sharedAnswer}
@@ -166,9 +186,9 @@ export default function CameraScreen() {
               onDiscard={leaveComposer}
             />
           ) : composing.kind === 'reel' ? (
-            <PostComposer kind="reel" items={[composing.item]} onRemove={() => {}} onBack={leaveComposer} />
+            <PostComposer kind="reel" items={[composing.item]} onRemove={() => {}} onWear={wearOnReel} onBack={leaveComposer} />
           ) : (
-            <PostComposer kind="post" items={tray} onRemove={removeFromTray} onBack={leaveComposer} />
+            <PostComposer kind="post" items={tray} onRemove={removeFromTray} onWear={wearInTray} onBack={leaveComposer} />
           )}
         </View>
       ) : null}
@@ -178,5 +198,6 @@ export default function CameraScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: CameraColors.stage },
+  capture: { flex: 1 },
   composer: { ...StyleSheet.absoluteFillObject, backgroundColor: CameraColors.stage },
 });

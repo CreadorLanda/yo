@@ -1,0 +1,8 @@
+/* Every --zwo-… comes from the app: the colours of whoever plays, how big they like letters, and what the phone takes from each side. */
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--zwo-ground); color: var(--zwo-ink); font: 700 calc(19px * var(--zwo-letters)) / 1.2 system-ui, sans-serif; text-align: center; -webkit-user-select: none; user-select: none; }
+canvas { position: fixed; top: 0; left: 0; width: 100%; height: 100%; touch-action: none; }
+#news { position: fixed; top: calc(var(--zwo-top) + 14px); left: 16px; right: 16px; margin: 0; pointer-events: none; }
+button { position: fixed; bottom: calc(var(--zwo-bottom) + 16px); left: 50%; transform: translateX(-50%); min-height: 52px; padding: 0 26px; border: 0; border-radius: 26px; font: inherit; white-space: nowrap; background: var(--zwo-main); color: var(--zwo-on-main); touch-action: manipulation; }
+button:active { opacity: .8; }
+button:focus-visible { outline: 3px solid var(--zwo-ink); outline-offset: 3px; }
+[hidden] { display: none; }

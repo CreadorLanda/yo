@@ -1,0 +1,12 @@
+{
+  "kind": "filter",
+  "title": {
+    "pt": "Um filtro com um shader",
+    "en": "A filter with a shader"
+  },
+  "about": {
+    "pt": "Um pequeno programa que corre em cada ponto: as luzes abrem-se em arco-íris e seguem o dedo.",
+    "en": "A small program that runs for each point: the lights open into a rainbow and follow the finger."
+  },
+  "order": 2
+}

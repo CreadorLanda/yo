@@ -120,7 +120,7 @@ func (c *Client) UploadKeys(ctx context.Context, body UploadKeysRequest) (int, e
 
 func (c *Client) Bundle(ctx context.Context, username string) (PreKeyBundle, error) {
 	var b PreKeyBundle
-	return b, c.do(ctx, http.MethodGet, "/users/by-username/"+url.PathEscape(username)+"/keys", nil, &b)
+	return b, c.do(ctx, http.MethodGet, "/users/by-username/"+url.PathEscape(username)+"/keys?identity=signed", nil, &b)
 }
 
 func (c *Client) FetchSenderKeys(ctx context.Context, chatID string) (int, []SenderKeyEntry, error) {

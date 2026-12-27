@@ -22,8 +22,9 @@
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSFaceIDUsageDescription": "ZwoSocial uses Face ID so only you can unlock the app and your locked chats.",
-        "NSCameraUsageDescription": "ZwoSocial uses the camera so you can take photos and record video for your stories and chats.",
+        "NSCameraUsageDescription": "ZwoSocial uses the camera so you can take photos and record video for your stories and chats, and read the codes you point it at.",
         "NSMicrophoneUsageDescription": "ZwoSocial uses the microphone so your videos and voice notes have sound.",
+        "NSCalendarsUsageDescription": "ZwoSocial opens your calendar so you can add a group event to it.",
         "NSAppleMusicUsageDescription": "ZwoSocial opens your music library so you can put a song on a story.",
         "NSPhotoLibraryUsageDescription": "ZwoSocial accesses your photos so you can share them in chats and stories.",
         "UIBackgroundModes": [
@@ -43,8 +44,21 @@
               "public.png",
               "public.jpeg"
             ]
+          },
+          {
+            "CFBundleTypeName": "File to send",
+            "CFBundleTypeRole": "Viewer",
+            "LSHandlerRank": "Alternate",
+            "LSItemContentTypes": [
+              "public.image",
+              "public.movie",
+              "public.audio",
+              "public.data",
+              "public.content"
+            ]
           }
         ],
+        "LSSupportsOpeningDocumentsInPlace": false,
         "UTImportedTypeDeclarations": [
           {
             "UTTypeIdentifier": "app.zwosocial.wastickers",
@@ -90,7 +104,19 @@
         "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
         "android.permission.READ_MEDIA_IMAGES"
       ],
-      "googleServicesFile": "./google-services.json"
+      "googleServicesFile": "./google-services.json",
+      "intentFilters": [
+        {
+          "action": "SEND",
+          "category": ["DEFAULT"],
+          "data": [{ "mimeType": "*/*" }]
+        },
+        {
+          "action": "SEND_MULTIPLE",
+          "category": ["DEFAULT"],
+          "data": [{ "mimeType": "*/*" }]
+        }
+      ]
     },
     "web": {
       "output": "single",
@@ -125,7 +151,7 @@
         "expo-image-picker",
         {
           "photosPermission": "ZwoSocial accesses your photos so you can share them in chats.",
-          "cameraPermission": "ZwoSocial accesses your camera so you can take and record photos and videos to share."
+          "cameraPermission": "ZwoSocial accesses your camera so you can take and record photos and videos to share, and read the codes you point it at."
         }
       ],
       "expo-audio",

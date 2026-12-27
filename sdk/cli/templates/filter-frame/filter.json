@@ -1,0 +1,13 @@
+{
+  "format": "zwo.filter",
+  "version": 1,
+  "steps": [
+    { "matrix": [1.06,0.02,0,0,0.01, 0.01,1.01,0.01,0,0, 0,0.02,0.92,0,0, 0,0,0,1,0], "with": { "amount": "$strength" } },
+    { "shader": "frame.sksl", "images": { "band": "band.png" }, "with": { "high": "$high" } }
+  ],
+  "controls": [
+    { "id": "strength", "name": { "pt": "Calor", "en": "Warmth" }, "min": 0, "max": 1, "start": 0.8 },
+    { "id": "high", "name": { "pt": "Faixa", "en": "Band" }, "min": 0.05, "max": 0.16, "start": 0.1 }
+  ],
+  "thumbnail": "screens/after.jpg"
+}

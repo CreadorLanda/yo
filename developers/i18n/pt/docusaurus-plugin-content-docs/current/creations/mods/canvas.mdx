@@ -1,0 +1,156 @@
+---
+description: 'Um jogo pequeno dentro da conversa, com Canvas: desenhar muitas vezes por segundo, o dedo, imagens e sons, e o que o mantém suave.'
+title: Um jogo com Canvas
+---
+
+# Um jogo com Canvas
+
+`Canvas` é o desenho da web que toda a gente conhece (`fillRect`, `arc`, `drawImage`…), feito pela placa gráfica do telemóvel. Serve para jogos pequenos: cartas, um tabuleiro, alguma coisa que cai. Para um mundo inteiro, faz [um jogo web](../games/sdk.mdx).
+
+```sh
+npx zwo new mod-game
+```
+
+Um jogo completo: caem mangas, o dedo leva o cesto, e acaba quando uma chega ao chão.
+
+```tsx title="src/main.tsx" project="mangoes" called="Mangas"
+import { chat, type Chat } from '@zwosocial/mod/chat';
+import { Canvas } from '@zwosocial/mod/game';
+import { Button, close, haptic, t, Text, useRef, useState, View } from '@zwosocial/mod/ui';
+
+const TITULO = { pt: 'Mangas', en: 'Mangoes' };
+type Manga = { x: number; y: number; pressa: number };
+const novo = () => ({ cesto: 180, mangas: [] as Manga[], proxima: 0, apanhadas: 0 });
+
+function Jogo({ para }: { para: Chat }) {
+  // O que se mexe vive aqui, e não em useState: muda sessenta vezes por segundo.
+  const jogo = useRef(novo());
+  const [ronda, setRonda] = useState(0);
+  const [acabou, setAcabou] = useState(false);
+  const { apanhadas } = jogo.current;
+
+  const outraVez = () => {
+    jogo.current = novo();
+    setAcabou(false);
+    setRonda(ronda + 1);
+  };
+  const envia = async () => {
+    await para.send(t({ pt: `Apanhei ${apanhadas} mangas. E tu?`, en: `I caught ${apanhadas} mangoes. And you?` }));
+    close();
+  };
+
+  return (
+    <View style={{ flex: 1 }}>
+      <Canvas
+        key={ronda}
+        paused={acabou}
+        label={t(TITULO)}
+        style={{ flex: 1 }}
+        onTouch={({ x }) => { jogo.current.cesto = x; }}
+        onFrame={(c, { dt, time, width, height }) => {
+          const j = jogo.current;
+          const chao = height - 70;
+
+          // Mais uma, cada vez mais cedo e mais depressa.
+          if (!acabou && time > j.proxima) {
+            j.mangas.push({ x: 30 + Math.random() * (width - 60), y: -20, pressa: 150 + time * 5 });
+            j.proxima = time + Math.max(0.35, 1.1 - time / 50);
+          }
+          if (!acabou) j.mangas = j.mangas.filter((m) => {
+            m.y += m.pressa * dt;
+            if (m.y > chao && Math.abs(m.x - j.cesto) < 48) {
+              j.apanhadas++;
+              haptic();
+              return false;
+            }
+            if (m.y > height) setAcabou(true);
+            return true;
+          });
+
+          for (const m of j.mangas) {
+            c.fillStyle = '#F2A33A';
+            c.beginPath();
+            c.ellipse(m.x, m.y, 13, 17, 0.4, 0, Math.PI * 2);
+            c.fill();
+            c.fillStyle = '#3E8E4F';
+            c.beginPath();
+            c.ellipse(m.x + 8, m.y - 18, 8, 3.5, -0.6, 0, Math.PI * 2);
+            c.fill();
+          }
+          c.fillStyle = 'primary';
+          c.beginPath();
+          c.roundRect(j.cesto - 44, chao, 88, 34, 14);
+          c.fill();
+          c.fillStyle = 'text';
+          c.font = 'bold 40px sans-serif';
+          c.textAlign = 'center';
+          c.fillText(String(j.apanhadas), width / 2, 60);
+        }}
+      />
+      {acabou ? (
+        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 20, gap: 12, background: 'background' }}>
+          <Text kind="title" align="center">{t({ pt: `${apanhadas} mangas`, en: `${apanhadas} mangoes` })}</Text>
+          <Button kind="main" icon="send" label={t({ pt: 'Enviar para a conversa', en: 'Send to the chat' })} onPress={envia} />
+          <Button label={t({ pt: 'Outra vez', en: 'Again' })} onPress={outraVez} />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+chat.composer.addButton({
+  icon: 'basket',
+  label: TITULO,
+  onPress: ({ chat: aqui }) => aqui.openScreen(() => <Jogo para={aqui} />, { title: t(TITULO) }),
+});
+```
+
+```json title="public/zwo-mod.json" project="mangoes"
+"category": "games",
+"permissions": ["message.send"]
+```
+
+<Phone name="mangoes" alt="Um ecrã com o título “Mangas”: caem três mangas cor de laranja com uma folha verde, um cesto violeta espera em baixo, e em cima está o número das que foram apanhadas." />
+
+## O que `onFrame` recebe
+
+| | |
+|---|---|
+| `c` | Onde desenhas. Começa vazio em cada imagem, por isso desenha tudo de cada vez |
+| `dt` | Segundos desde a imagem anterior. Move as coisas por `pressa * dt`, e andam ao mesmo passo num telemóvel lento e num rápido |
+| `time` | Segundos desde a primeira |
+| `width`, `height` | O espaço que há, em pontos. É outro em cada telemóvel |
+
+As cores são as do tema (`'primary'`, `'text/20'`), `#rrggbb` ou `rgba(…)`. As letras são as da app: de `font`, só contam o tamanho e o peso. `setShadow` dá uma sombra suave. Há gradientes, recortes, e as misturas que os jogos pequenos usam. [Está tudo na referência](../reference/mod.md#context2d).
+
+## O dedo
+
+`onTouch` recebe `kind` (`down`, `move`, `up` ou `cancel`), onde está nos mesmos pontos do desenho, e `id`, que é 0 para o primeiro dedo e 1 para o segundo.
+
+## Imagens e sons
+
+```tsx
+import { Canvas, image, sound } from '@zwosocial/mod/game';
+
+const papagaio = image('kite.webp');
+const corda = sound('pluck.m4a');
+
+const Papagaio = () => (
+  <Canvas
+    style={{ width: '100%', aspectRatio: 1 }}
+    onFrame={(c, { time, width }) => c.drawImage(papagaio, width / 2 - 40, 60 + Math.sin(time * 2) * 20, 80, 80)}
+    onTouch={({ kind }) => { if (kind === 'down') corda.play({ rate: 0.9 + Math.random() * 0.2 }); }}
+  />
+);
+```
+
+Ficam em `public/resources/`, com `"resources": "resources/"` no `zwo-mod.json`. Carrega-os uma vez, fora do componente. Para os sons usa M4A ou MP3: um iPhone não toca OGG.
+
+## Para ser sempre suave
+
+- **Fica quieto quando nada se mexe.** `paused` pára o desenho e poupa a bateria. Um tabuleiro precisa disto: desliga-o quando uma peça se mexe, e volta a ligá-lo quando ela chega. Enquanto está parado, desenha-se mais uma vez de cada vez que o componente se desenha: é por isso que o jogo de cima vê se `acabou` antes de mexer seja no que for.
+- **Desenha imagens, e não muitos pedacinhos.** Um desenho tem até 131 072 números e 20 000 letras. A consola diz quando o fim de um ficou de fora.
+- **Tens 120 ms para cada imagem, e devias gastar menos de 8.** O Studio mostra quanto demora cada uma, e num telemóvel barato é cinco vezes mais do que no teu computador.
+- **Não contes com todas as imagens.** Um telemóvel ocupado salta algumas, e `dt` diz quanto tempo passou.
+
+**A seguir:** [faz dele um jogo da conversa toda](shared.mdx), ou [efeitos, sons e o que o telemóvel faz](phone.mdx).

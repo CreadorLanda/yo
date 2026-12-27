@@ -111,6 +111,7 @@ func (w *Worker) receiptLoop(ctx context.Context) {
 }
 
 func (w *Worker) loop(ctx context.Context) {
+	lanes := w.startLanes(ctx)
 	for {
 		select {
 		case <-ctx.Done():
@@ -133,7 +134,12 @@ func (w *Worker) loop(ctx context.Context) {
 		if len(res) < 2 {
 			continue
 		}
-		w.handle(ctx, res[1])
+		select {
+		case lanes[laneOf(res[1])] <- res[1]:
+		case <-ctx.Done():
+			w.putBack(res[1])
+			return
+		}
 	}
 }
 
@@ -155,6 +161,8 @@ func (w *Worker) handle(ctx context.Context, raw string) {
 		log.Warn().Err(err).Msg("list tokens")
 		return
 	}
+	retrying := len(job.Tokens) > 0
+	tokens = onlyTokens(tokens, job.Tokens)
 	if len(tokens) == 0 {
 		log.Debug().Str("user", job.UserID).Msg("push skipped: no devices")
 		return
@@ -162,7 +170,7 @@ func (w *Worker) handle(ctx context.Context, raw string) {
 
 	// An iPhone that rings through CallKit gets the VoIP push, and not also a
 	// banner for the same call (#402).
-	if job.VoipOnly || isIncomingCall(job) {
+	if !retrying && (job.VoipOnly || isIncomingCall(job)) {
 		tokens = w.ringVoip(ctx, uid, job, tokens)
 	}
 	if job.VoipOnly {
@@ -181,7 +189,7 @@ func (w *Worker) handle(ctx context.Context, raw string) {
 		Int("other", len(other)).
 		Msg("push deliver")
 
-	var invalid []string
+	var invalid, missed []string
 
 	if w.expo != nil && len(expoToks) > 0 {
 		// An encrypted message reaches the server with no text, and an iPhone
@@ -197,6 +205,7 @@ func (w *Worker) handle(ctx context.Context, raw string) {
 			inv, err := w.expo.Deliver(ctx, job, rest)
 			if err != nil {
 				log.Warn().Err(err).Msg("expo push failed")
+				missed = append(missed, missedTokens(err)...)
 			}
 			invalid = append(invalid, inv...)
 		}
@@ -204,6 +213,7 @@ func (w *Worker) handle(ctx context.Context, raw string) {
 			inv, err := w.expo.Deliver(ctx, withGenericBody(job), phone)
 			if err != nil {
 				log.Warn().Err(err).Msg("expo push (ios) failed")
+				missed = append(missed, missedTokens(err)...)
 			}
 			invalid = append(invalid, inv...)
 		}
@@ -213,13 +223,16 @@ func (w *Worker) handle(ctx context.Context, raw string) {
 		inv, err := w.fcm.Deliver(ctx, job, fcmToks)
 		if err != nil {
 			log.Warn().Err(err).Msg("fcm push failed")
+			missed = append(missed, missedTokens(err)...)
 		}
 		invalid = append(invalid, inv...)
 	} else if len(fcmToks) > 0 {
 		log.Debug().Int("n", len(fcmToks)).Msg("fcm tokens present but fcm not configured")
 	}
 
-	if w.webhookURL != "" {
+	w.retry(ctx, job, missed)
+
+	if w.webhookURL != "" && !retrying {
 		if err := w.postWebhook(ctx, job, tokens); err != nil {
 			log.Warn().Err(err).Msg("push webhook failed")
 		}

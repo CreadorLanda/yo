@@ -1,0 +1,6 @@
+{
+  "kind": "mod",
+  "title": { "pt": "Um comando", "en": "A command" },
+  "about": { "pt": "Escreve-se /dado 2d6 e os dados rolam para toda a gente.", "en": "Somebody writes /dado 2d6 and the dice roll for everybody." },
+  "order": 2
+}

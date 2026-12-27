@@ -93,7 +93,7 @@ Profile pictures — done.
 
 ## Integrated games
 
-Two truths and a lie, played in a chat. See the games docs.
+Two truths and a lie, played in a chat. Nothing in the app offers it for now; games already in a conversation stay readable. See the games docs.
 
 **3D bowling** (`/games/bowling`, opened from the GAMES list, a chat's details
 or its invite): 2 to 6 people from the chat take turns, ten frames each, on a

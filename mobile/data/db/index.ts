@@ -1,6 +1,6 @@
 import { open, isSQLCipher, type DB } from '@op-engineering/op-sqlite';
 
-import { getDatabaseKey } from './key';
+import { clearDatabaseKey, getDatabaseKey } from './key';
 import { MIGRATIONS } from './schema';
 import { splitStatements } from './split';
 
@@ -27,6 +27,7 @@ const DB_NAME = 'socialize.db';
 
 let db: DB | null = null;
 let opening: Promise<DB> | null = null;
+let leaving: Promise<void> | null = null;
 
 /**
  * Why the local database is unavailable, if it is.
@@ -45,6 +46,8 @@ export function dbFailure(): string | null {
 }
 
 export async function getDB(): Promise<DB> {
+  // One opened while the old is being deleted would be made with its key.
+  if (leaving) await leaving.catch(() => {});
   if (db) return db;
   if (opening) return opening;
 
@@ -107,14 +110,27 @@ async function migrate(handle: DB): Promise<void> {
   }
 }
 
-/** Close and forget the handle — used on logout before wiping the file. */
-export async function closeDB(): Promise<void> {
-  try {
-    db?.close();
-  } catch {
-    /* already closed */
-  }
-  db = null;
+/**
+ * Delete the database and the key that opens it, on logout.
+ *
+ * Deleted by the library, which knows where it keeps the file: `databases/`
+ * on Android and `Library/` on iOS, not the documents folder. The key goes
+ * after the file and only if that went well. A new key over the old file opens
+ * nothing, and with the device keys in here the app could no longer read or
+ * send a message until it was reinstalled.
+ */
+export function destroyDB(): Promise<void> {
+  leaving ??= (async () => {
+    await opening?.catch(() => {});
+    const handle = db ?? open({ name: DB_NAME, encryptionKey: await getDatabaseKey() });
+    // Whatever comes of it, that handle is spent.
+    db = null;
+    handle.delete();
+    await clearDatabaseKey();
+  })().finally(() => {
+    leaving = null;
+  });
+  return leaving;
 }
 
 export { DB_NAME };

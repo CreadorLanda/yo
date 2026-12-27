@@ -72,6 +72,41 @@
 
 ---
 
+## Code by creators
+
+People make mods, web games, 3D worlds, themes and filters, and others run them. The rule that holds everything else is that
+none of it runs with what the app has: each kind has a place of its own, that can touch only what it is given
+([decision 0003](../decisions/0003-code-by-creators.md), contract in [creators.md](./creators.md)).
+
+```
+ their computer                      server                              a phone
+ ┌──────────────┐  files by hash  ┌──────────────────────────────┐    ┌──────────────────────────────┐
+ │ zwo (sdk/cli)│ ──────────────▶ │ creators   upload, review,   │    │ data/creations  the seal, the │
+ │  the Studio  │                 │            gallery, testers  │    │   permissions, updates        │
+ │  zwo check ──┼─ same code ───▶ │ platform/creations the check │    │ data/mods      one QuickJS    │
+ └──────────────┘                 │ platform/packstore files     │──▶ │   engine each (modules/       │
+                                  │ webgames   the closed page   │ sealed│   zwo-engine)              │
+                                  │ play       tables for games  │    │ data/web-games one closed     │
+                                  └──────────────────────────────┘    │   page each, rooms on LiveKit │
+                                                                      │ modules/zwo-lens  filters     │
+                                                                      └──────────────────────────────┘
+```
+
+- **A version is a seal**: a list of files with their hashes, signed by the server. A phone runs nothing whose files, signature
+  or age are not the ones it was shown, and stops what is on the signed list of what was switched off.
+- **The check is one Go package** (`internal/platform/creations`), which the server runs, and which `zwo check` and the Studio run
+  as WebAssembly.
+- **Mods** run in QuickJS, compiled into the app, with no DOM. What they draw is a tree that the app draws. **Web games** run in a
+  page with no origin and a policy that lets out only the hosts of their manifest. **Filters** are recipes and shaders for the
+  graphics card. **Themes** are data.
+- **What people share goes sealed.** The actions of a mod go as entries that the server puts in order (`chat_shared`), and the
+  moves of a game through LiveKit, with a key that the server does not have.
+- **Nobody learns who uses what.** A creator sees a number.
+- The app and the kits have the same code where they must agree: `sdk/games` and `sdk/mod` are the other end of
+  `mobile/data/web-games` and `mobile/data/mods`, and the Studio is made of the app's own files.
+
+---
+
 ## Request lifecycle (text message, native chat)
 
 1. Client A composes a message, encrypts to each recipient device with TweetNaCl, produces N ciphertext envelopes.
@@ -111,4 +146,6 @@ The earlier draft of this document showed five services. We start with **one** G
 - [Backend (Go, MVC)](./backend-go.md) — code layout and conventions.
 - [Local storage](./local-storage.md) — on-device SQLite + SQLCipher.
 - [Services & branches](./services-and-branches.md) — feature → branch → issue map.
+- [Creations](./creators.md): mods, web games, themes and filters, the contract between all the parts.
+- [Worlds](./worlds.md): the kit for 3D games.
 - [Encryption](../security/encryption.md) — Signal Protocol, at-rest, in-transit.

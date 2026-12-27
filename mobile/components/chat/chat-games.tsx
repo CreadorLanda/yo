@@ -19,6 +19,8 @@ import { useOffered } from '@/data/play-offered';
 import { goToGame } from '@/data/play-meet';
 import type { GameKind } from '@/data/play-theme';
 import { showToast } from '@/data/toast-store';
+import { useGalleryDoor } from '@/data/creations/gallery';
+import { loadWebGames, useWebGames } from '@/data/web-games/store';
 import { useStableCallback } from '@/hooks/use-stable-callback';
 
 /**
@@ -48,7 +50,7 @@ export function useThreadWatch(): ThreadWatch {
   return useMemo(() => ({ bubble, onScroll, now }), [bubble, onScroll]);
 }
 
-export type ChatGamesHandle = { open: () => void };
+export type ChatGamesHandle = { open: () => void; leave: () => void };
 
 type Props = {
   ref?: React.Ref<ChatGamesHandle>;
@@ -70,7 +72,6 @@ type Props = {
   over: SharedValue<number>;
   /** Tells the chat, which knows who may write in it, that someone sat down. */
   tell: (game: GameId, opened: boolean) => void;
-  onTruths: () => void;
   onBowling: () => void;
   onOpenChange: (open: boolean) => void;
 };
@@ -80,7 +81,7 @@ type Props = {
  * group, or what comes down from the icon one to one. A tap on a game sits you
  * at the chat's table for it, or opens it and tells the chat.
  */
-export function ChatGames({ ref, chatId, door, headerH, people, canWrite, watch, newest, searching, selecting, pill, icon, iconX, over, tell, onTruths, onBowling, onOpenChange }: Props) {
+export function ChatGames({ ref, chatId, door, headerH, people, canWrite, watch, newest, searching, selecting, pill, icon, iconX, over, tell, onBowling, onOpenChange }: Props) {
   const me = useCurrentUser()?.id;
   const window = useWindowDimensions();
   const safeBottom = useSafeAreaInsets().bottom;
@@ -95,12 +96,20 @@ export function ChatGames({ ref, chatId, door, headerH, people, canWrite, watch,
   // Asked for only while the cloth is out: the corner itself says nothing of the tables.
   const [shown, setShown] = useState(false);
   const tables = useChatTables(shown ? chatId : undefined);
-  // Bowling and two truths and a lie are played in messages.
+  // Bowling is played in messages.
   const offered = useOffered();
   const folds = useMemo(
-    () => foldsFor({ people, tables, me: me ?? '', truths: canWrite, bowling: canWrite, offered }),
+    () => foldsFor({ people, tables, me: me ?? '', bowling: canWrite, offered }),
     [people, tables, me, canWrite, offered],
   );
+
+  // Ours, in a page of their own (#753). Kept from the last time, and asked for once the cloth is out.
+  const webGames = useWebGames();
+  const gallery = useGalleryDoor();
+  const web = useMemo(() => (webGames?.length || gallery ? { games: webGames ?? [], chatId, door: gallery } : undefined), [webGames, chatId, gallery]);
+  useEffect(() => {
+    if (shown) void loadWebGames();
+  }, [shown]);
 
   // It hangs out of sight until what is under it has been looked at.
   const area = useRef<View>(null);
@@ -143,14 +152,13 @@ export function ChatGames({ ref, chatId, door, headerH, people, canWrite, watch,
   const call = useActiveCall();
   const inCall = call?.chatId === chatId ? call.mode : null;
   const elsewhere = inCall ? () => router.push(`/call/${chatId}?mode=${inCall}&games=1`) : undefined;
-  useImperativeHandle(ref, () => ({ open: () => corner.current?.open() }));
+  useImperativeHandle(ref, () => ({ open: () => corner.current?.open(), leave: () => corner.current?.leave() }));
 
   const pick = (id: GameKind) =>
     void once(async () => {
       if (!isTableGame(id)) {
         corner.current?.leave();
         if (id === 'bowling') onBowling();
-        else onTruths();
         return;
       }
       setBusy(id);
@@ -186,6 +194,7 @@ export function ChatGames({ ref, chatId, door, headerH, people, canWrite, watch,
         safeBottom={safeBottom}
         busy={busy}
         onPick={pick}
+        web={web}
         onOpenChange={(open) => {
           if (open) closeKeyboard();
           onOpenChange(open);

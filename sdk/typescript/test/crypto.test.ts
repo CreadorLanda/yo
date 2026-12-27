@@ -53,10 +53,10 @@ test('a first message sets up the session; answers flow both ways', async () => 
   const reply = await bot.encrypt('ana-id', 'Reminder set');
   expect(await ana.decrypt('bot-id', reply)).toBe('Reminder set');
 
-  // Later messages, and the same message twice (history reloads), still open.
+  // Later messages still open. Replaying the first envelope is refused.
   const second = await ana.encrypt('bot-id', 'thanks');
   expect(await bot.decrypt('ana-id', second)).toBe('thanks');
-  expect(await bot.decrypt('ana-id', first)).toBe('/remind what:water');
+  await expect(bot.decrypt('ana-id', first)).rejects.toBeInstanceOf(DecryptError);
 });
 
 test('the handshake repeats until the peer answers, then stops', async () => {

@@ -175,39 +175,55 @@ func (r *Repository) ListIOSTokens(ctx context.Context, userID uuid.UUID) (map[s
 	return out, rows.Err()
 }
 
-func (r *Repository) GetPrefs(ctx context.Context, userID uuid.UUID) (Prefs, error) {
-	const q = `
-		SELECT user_id, messages, groups, calls, stories, lives
-		FROM notification_prefs WHERE user_id = $1
-	`
+// prefsCols reads a pause that is over as none, by the database's clock.
+const prefsCols = `user_id, messages, groups, calls, stories, lives, channels, games,
+	CASE WHEN paused_until > NOW() THEN paused_until END`
+
+func scanPrefs(row pgx.Row) (Prefs, error) {
 	var p Prefs
-	err := r.db.QueryRow(ctx, q, userID).Scan(
-		&p.UserID, &p.Messages, &p.Groups, &p.Calls, &p.Stories, &p.Lives,
-	)
+	err := row.Scan(&p.UserID, &p.Messages, &p.Groups, &p.Calls, &p.Stories, &p.Lives, &p.Channels, &p.Games, &p.PausedUntil)
+	if p.PausedUntil != nil {
+		utc := p.PausedUntil.UTC()
+		p.PausedUntil = &utc
+	}
+	return p, err
+}
+
+func (r *Repository) GetPrefs(ctx context.Context, userID uuid.UUID) (Prefs, error) {
+	p, err := scanPrefs(r.db.QueryRow(ctx, `SELECT `+prefsCols+` FROM notification_prefs WHERE user_id = $1`, userID))
 	if err != nil {
 		return Prefs{}, err
 	}
 	return p, nil
 }
 
+// UpsertPrefs saves the switches. A pause is left as it is: see SetPause.
 func (r *Repository) UpsertPrefs(ctx context.Context, p Prefs) (Prefs, error) {
 	const q = `
-		INSERT INTO notification_prefs (user_id, messages, groups, calls, stories, lives, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, NOW())
+		INSERT INTO notification_prefs (user_id, messages, groups, calls, stories, lives, channels, games, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())
 		ON CONFLICT (user_id) DO UPDATE
 		SET messages = EXCLUDED.messages,
 		    groups = EXCLUDED.groups,
 		    calls = EXCLUDED.calls,
 		    stories = EXCLUDED.stories,
 		    lives = EXCLUDED.lives,
+		    channels = EXCLUDED.channels,
+		    games = EXCLUDED.games,
 		    updated_at = NOW()
-		RETURNING user_id, messages, groups, calls, stories, lives
-	`
-	var out Prefs
-	err := r.db.QueryRow(ctx, q, p.UserID, p.Messages, p.Groups, p.Calls, p.Stories, p.Lives).Scan(
-		&out.UserID, &out.Messages, &out.Groups, &out.Calls, &out.Stories, &out.Lives,
-	)
-	return out, err
+		RETURNING ` + prefsCols
+	return scanPrefs(r.db.QueryRow(ctx, q, p.UserID, p.Messages, p.Groups, p.Calls, p.Stories, p.Lives, p.Channels, p.Games))
+}
+
+// SetPause pauses every notification for some seconds from now, or ends the
+// pause with 0. The row must exist: see EnsurePrefs.
+func (r *Repository) SetPause(ctx context.Context, userID uuid.UUID, seconds int) (Prefs, error) {
+	return scanPrefs(r.db.QueryRow(ctx, `
+		UPDATE notification_prefs
+		SET paused_until = CASE WHEN $2::int > 0 THEN NOW() + make_interval(secs => $2::int) END,
+		    updated_at = NOW()
+		WHERE user_id = $1
+		RETURNING `+prefsCols, userID, seconds))
 }
 
 // EnsurePrefs returns prefs, creating defaults if missing.
@@ -223,9 +239,11 @@ func (r *Repository) EnsurePrefs(ctx context.Context, userID uuid.UUID) (Prefs, 
 		UserID:   userID,
 		Messages: true,
 		Groups:   true,
-		Calls:    false,
+		Calls:    true,
 		Stories:  true,
 		Lives:    true,
+		Channels: true,
+		Games:    true,
 	})
 }
 

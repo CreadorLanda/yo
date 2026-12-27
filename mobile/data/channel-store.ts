@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 
 import {
   addPostComment as apiAddComment,
@@ -21,8 +21,11 @@ import {
   type ChannelPostDTO,
   type CommentEditDTO,
   type CommentEventDTO,
+  type PostCardEventDTO,
   type PostViewsDTO,
 } from '@/data/api/channels';
+import { cardOf, postCard } from '@/data/channel-card';
+import { addMissingCards, addPostCard } from '@/data/channel-card-send';
 import {
   countComments,
   insertComment,
@@ -38,6 +41,7 @@ import {
   type ChannelPost,
 } from './mock';
 import type { GameMessagePayload } from '@/data/game';
+import { firstLink } from '@/data/link-preview';
 import { comparePostsNewestFirst } from './channel-post-order';
 
 export { comparePostsNewestFirst } from './channel-post-order';
@@ -203,7 +207,9 @@ export function mergeChannelPost(channelId: string, dto: ChannelPostDTO): void {
   const mapped = mapPostDTO(dto);
   channels = channels.map((c) => {
     if (c.id !== channelId) return c;
-    const posts = [mapped, ...c.posts.filter((p) => p.id !== mapped.id)];
+    // The news of my own post can get here after its card.
+    const card = mapped.linkPreview ?? c.posts.find((p) => p.id === mapped.id)?.linkPreview;
+    const posts = [card ? { ...mapped, linkPreview: card } : mapped, ...c.posts.filter((p) => p.id !== mapped.id)];
     posts.sort(comparePostsNewestFirst);
     return { ...c, posts };
   });
@@ -292,6 +298,13 @@ export function useIsFollowing(id: string): boolean {
 
 export function useFollowedCount(): number {
   return useSyncExternalStore(subscribe, () => followed.size);
+}
+
+/** The channels this account hears from: those it follows, and its own. */
+export function useMyChannels(): ManagedChannel[] {
+  const all = useSyncExternalStore(subscribe, () => channels);
+  const mine = useSyncExternalStore(subscribe, () => followed);
+  return useMemo(() => all.filter((c) => mine.has(c.id) || c.isOwned), [all, mine]);
 }
 
 // ── Channels ────────────────────────────────────────────────────────────────
@@ -488,68 +501,20 @@ export async function publishChannelPost(
     media_url: mediaUrl,
     game_payload: input.gamePayload,
   });
-  const mapped = mapPostDTO(dto);
-  mergeChannelPost(channelId, dto);
-  return mapped;
+  postSent(channelId, dto);
+  return mapPostDTO(dto);
 }
 
-export function addChannelPost(
-  channelId: string,
-  textOrInput: string | AddPostInput,
-): ChannelPost | undefined {
-  const channel = channels.find((c) => c.id === channelId);
-  if (!channel || !canPublish(channel)) return undefined;
+/** A post of mine is in the channel: it shows, and the card of its link follows. */
+export function postSent(channelId: string, dto: ChannelPostDTO): void {
+  mergeChannelPost(channelId, dto);
+  makePostCard(channelId, mapPostDTO(dto));
+}
 
-  const input: AddPostInput =
-    typeof textOrInput === 'string' ? { text: textOrInput } : textOrInput;
-
-  const post: ChannelPost = {
-    id: `p_${Date.now().toString(36)}`,
-    text: input.text.trim(),
-    timestamp: 'now',
-    views: 1,
-    reactions: [],
-    comments: [],
-    type: input.type ?? (input.mediaUri ? 'image' : 'text'),
-    mediaUri: input.mediaUri,
-    gameKind: input.gameKind,
-    gamePayload: input.gamePayload,
-  };
-
-  channels = channels.map((c) =>
-    c.id === channelId ? { ...c, posts: [post, ...c.posts] } : c,
-  );
+/** Out of the channel, here only. */
+export function takeOutPost(channelId: string, postId: string): void {
+  channels = channels.map((c) => (c.id === channelId ? { ...c, posts: c.posts.filter((p) => p.id !== postId) } : c));
   emit();
-
-  if (isUUID(channelId)) {
-    // Prefer relative media path for the API when given a full URL.
-    let mediaUrl = post.mediaUri;
-    if (mediaUrl?.includes('/api/media/')) {
-      const idx = mediaUrl.indexOf('/api/media/');
-      mediaUrl = mediaUrl.slice(idx);
-    }
-    apiCreatePost(channelId, {
-      text: post.text,
-      post_type: post.type,
-      media_url: mediaUrl,
-      game_payload: post.gamePayload,
-    })
-      .then((dto) => {
-        const mapped = mapPostDTO(dto);
-        channels = channels.map((c) => {
-          if (c.id !== channelId) return c;
-          return {
-            ...c,
-            // The realtime echo of this post can land first; keep one copy.
-            posts: [mapped, ...c.posts.filter((p) => p.id !== post.id && p.id !== mapped.id)],
-          };
-        });
-        emit();
-      })
-      .catch(() => {});
-  }
-
-  return post;
 }
 
 /** Optimistic reaction replacement; persists for UUID posts. */
@@ -623,7 +588,8 @@ export async function loadPostComments(
   }
 }
 
-function updateStorePost(
+/** Change a post, here only. */
+export function updateStorePost(
   channelId: string,
   postId: string,
   update: (post: ChannelPost) => ChannelPost,
@@ -732,6 +698,37 @@ export function applyCommentEdit(channelId: string, edit: CommentEditDTO): void 
       ? { ...p, comments: updateCommentText(p.comments, edit.id, edit.text, edit.edited_at) }
       : p,
   );
+}
+
+// ── Link cards ──────────────────────────────────────────────────────────────
+
+/** The card takes its place on the post; without one, the place goes. */
+function showPostCard(channelId: string, postId: string, card: ChannelPost['linkPreview'] | null): void {
+  updateStorePost(channelId, postId, ({ linkWait: _, ...p }) => (card ? { ...p, linkPreview: card } : p));
+}
+
+/** The card of a post just written here. */
+function makePostCard(channelId: string, post: Pick<ChannelPost, 'id' | 'text' | 'type' | 'linkPreview'>): void {
+  if (post.type !== 'game' && !cardOf(post)) void addPostCard(post.id, post.text, (card) => showPostCard(channelId, post.id, card));
+}
+
+/** A post edited here: the card of the link its new words have. */
+export function postEdited(channelId: string, post: ChannelPost, text: string): void {
+  makePostCard(channelId, { ...post, text });
+}
+
+/** And of my posts that were left without one. */
+export function makeMissingCards(channelId: string, me: string): void {
+  addMissingCards(getChannel(channelId)?.posts ?? [], me, (postId, card) => showPostCard(channelId, postId, card));
+}
+
+/** Realtime `channel.post.card`: the author's phone added the card of a post, or says that there is none. */
+export function applyPostCard(channelId: string, event: PostCardEventDTO): void {
+  const card = postCard(event.link_preview) ?? null;
+  const post = getChannel(channelId)?.posts.find((p) => p.id === event.post_id);
+  // Mine is here already, with the picture this phone made. One for another
+  // link is of an edit this phone has not seen: it comes with the new words.
+  if (post && (!card || (card.url === firstLink(post.text) && post.linkPreview?.url !== card.url))) showPostCard(channelId, event.post_id, card);
 }
 
 /** Realtime `channel.post.views`: new counts for posts someone just saw. */
