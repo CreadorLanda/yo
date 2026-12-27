@@ -6,7 +6,7 @@ import { GRADES, guess, Keeper, MOST } from './grade';
 import { setAir, SUN } from './air';
 import { Body } from './car';
 import { MAKES, RALLY, type Make } from './shape';
-import { GRID, Race, STEP, type Gear, type Heard, type Steer } from './drive';
+import { GRID, LOCK, Race, STEP, turned, type Gear, type Heard, type Steer } from './drive';
 import { Dust, Marks } from './dust';
 import { Friends, PATIENCE } from './friends';
 import { bring, fetched, halved, WHO, type Files } from './files';
@@ -364,8 +364,6 @@ async function open() {
     zwo.storage.set('by', by);
     showBy();
   });
-  /** How far the wheel goes to each side, in degrees. */
-  const LOCK = 135;
   let angle = 0,
     grip: { id: number; last: number } | null = null,
     side = 0;
@@ -481,12 +479,11 @@ async function open() {
       fast = clamp(race.me.fwd / 40);
     if (!grip) {
       // Arrows turn the same wheel, slower the faster it goes. Let go, it comes back by itself.
-      if (turn) angle = clamp(angle + turn * dt * (Math.sign(angle) === -turn ? 620 : 330 - 130 * fast), -LOCK, LOCK);
+      if (turn) angle = clamp(angle + turn * dt * (Math.sign(angle) === -turn ? 4.6 : 2.45 - 0.97 * fast) * LOCK, -LOCK, LOCK);
       else angle *= Math.exp(-dt * (7 + 5 * fast));
       if (Math.abs(angle) < 0.2) angle = 0;
     }
-    const v = angle / LOCK;
-    want.turn = Math.sign(v) * Math.abs(v) ** 1.2;
+    want.turn = turned(angle);
     wheel.style.setProperty('--turn', angle.toFixed(1));
     for (const id of ['gas', 'brake'] as const) {
       const key = id === 'gas' ? keys.has('ArrowUp') || keys.has('KeyW') : keys.has('ArrowDown') || keys.has('KeyS') || keys.has('Space'),

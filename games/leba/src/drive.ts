@@ -11,6 +11,10 @@ export const WALL = 5.35;
 export type Gear = 'P' | 'R' | 'N' | 'D';
 /** What hands and feet want: the wheel from -1 to 1, the pedals from 0 to 1, and where the lever is. */
 export type Steer = { turn: number; brake: number; gas: number; gear: Gear };
+/** How far the wheel goes to each side, in degrees: no further than a thumb goes round without letting go. */
+export const LOCK = 60;
+/** What the wheel asks for at this angle, from -1 to 1: gentle about the middle, to keep a straight line at speed. */
+export const turned = (angle: number) => Math.sign(angle) * Math.min(1, Math.abs(angle) / LOCK) ** 1.4;
 export type Heard = { kind: 'hit'; hard: number; side: number } | { kind: 'touch'; hard: number } | { kind: 'stuck' } | { kind: 'go' } | { kind: 'done'; place: number } | { kind: 'passed'; place: number };
 
 export class Car {
@@ -73,7 +77,7 @@ export class Car {
     // From one way to the other only when it hardly moves: before that the lever waits.
     if (want.gear !== this.gear && (want.gear === 'N' || Math.abs(v) < 2.2 || (want.gear === 'D' && v > 0) || (want.gear === 'R' && v < 0))) this.gear = want.gear;
     this.gas = want.gas;
-    this.steer = damp(this.steer, want.turn, 11, dt);
+    this.steer = damp(this.steer, want.turn, 18, dt);
     this.rough = smooth(EDGE - 0.75, EDGE + 0.35, Math.abs(this.off));
     const grip = this.make.grip * (1 - 0.42 * this.rough * this.make.soft);
     // ---- along: the engine pulls less the faster it goes, the hill helps
@@ -94,7 +98,7 @@ export class Car {
       loose = 1 + 0.22 * want.brake,
       most = Math.min(2.3, (grip * loose) / quick, quick * 0.30) * smooth(0, 1.2, Math.abs(v)) * (v < 0 ? -1 : 1);
     const spin = this.steer * most;
-    this.spin = damp(this.spin, spin, 9 - 3.5 * this.slide, dt);
+    this.spin = damp(this.spin, spin, 12 - 5 * this.slide, dt);
     this.yaw += this.spin * dt;
     // What it was doing goes on while it turns: that is the slide.
     const c = Math.cos(this.spin * dt),

@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { Car, Driver, Race, STEP, WALL, type Heard, type Steer } from '../src/drive';
+import { Car, Driver, LOCK, Race, STEP, turned, WALL, type Heard, type Steer } from '../src/drive';
 import { MAKES, RALLY } from '../src/shape';
-import { Way } from '../src/way';
+import { clamp, Way } from '../src/way';
 
 const way = new Way(JSON.parse(readFileSync(new URL('../assets/way.json', import.meta.url), 'utf8')));
 const D = (o: Partial<Steer> = {}): Steer => ({ turn: 0, brake: 0, gas: 1, gear: 'D', ...o });
@@ -149,4 +149,31 @@ test('from the plateau to the plain, the whole of it', () => {
   console.log('whole', race.me.finished.toFixed(0), 'place', race.me.place);
   expect(race.me.finished).toBeGreaterThan(400);
   expect(race.me.finished).toBeLessThan(1400);
+});
+
+test('a thumb is enough for the wheel: it goes 55 degrees round, is a little late, and still takes the bends', () => {
+  for (const id of ['car', 'van', 'hatch']) {
+    const c = new Car(way, 840, 0, 0, MAKES.find((m) => m.id === id)!),
+      d = new Driver(c, 0.45, 2),
+      late: number[] = [];
+    let hits = 0,
+      angle = 0,
+      t = 0;
+    for (; c.s < way.courses[0].to && t < 400; t += STEP) {
+      const w = { ...d.think([c], 1) };
+      if (w.gear === 'D') {
+        late.push(Math.sign(w.turn) * Math.abs(w.turn) ** (1 / 1.4) * LOCK);
+        const to = clamp(late.length > 0.15 / STEP ? late.shift()! : 0, -55, 55);
+        angle += clamp(to - angle, -450 * STEP, 450 * STEP);
+        w.turn = turned(angle);
+      }
+      c.step(w, STEP, (e) => e.kind === 'hit' && hits++);
+    }
+    expect(t).toBeLessThan(200);
+    // With a wheel that went 135 degrees round, it was more than forty.
+    expect(hits).toBeLessThan(8);
+  }
+  expect(turned(LOCK)).toBe(1);
+  expect(turned(-LOCK * 2)).toBe(-1);
+  expect(turned(5)).toBeLessThan(0.05);
 });
