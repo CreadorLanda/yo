@@ -12,7 +12,7 @@ import { verifySpkSignature } from '@/data/crypto/identity';
 const FLOWS = join(import.meta.dir, '../e2e/flows');
 
 /** Words that are not the app's: what we fill in, what the system says, and what a creation of the proof says. */
-const NOT_OURS = new Set([
+const NOT_OURS = new Set(['/abanar', 
   'Allow', 'Open', '201 555 0123|912 345 678', 'Open in .*', 'alexlanda', '.*via Wave.*', '.*Shakes the chat.*', '.*You shook the chat.*', 'Pairs.*',
   'How many pairs are on the table\\?', 'It is your turn', '8', 'Desk is in', 'Late sun', 'Photo taken.*', 'Strength', '.*Switched off by us.*',
 ]);
