@@ -15,9 +15,12 @@ const near = (a: number, b: number) => {
   const d = b - a;
   return d - Math.round(d / TAU) * TAU;
 };
-export const FIRST_FOE = 3,
-  KEEPER = 6,
-  WATCH = 7;
+/** So many of each side can be drawn: whoever shoots and these mates, and these defenders. */
+export const MATES = 3,
+  FOES = 5;
+export const FIRST_FOE = MATES + 1,
+  KEEPER = FIRST_FOE + FOES,
+  WATCH = KEEPER + 1;
 const seat = (b: Body) => (b.kind === 'keeper' ? KEEPER : b.kind === 'foe' ? FIRST_FOE - 1 + b.n : b.n);
 
 export type Joy = { t: number; style: number; hero: number; from: Vector3; spin: number; fell: boolean };

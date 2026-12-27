@@ -13,7 +13,7 @@ import {
   WebGLRenderer,
 } from 'three';
 import { mix } from '../../sdk/color';
-import { Acting } from './act';
+import { Acting, FOES, MATES } from './act';
 import { Cast, type Hair, type Wear } from './cast';
 import { Film } from './film';
 import { Fx } from './fx';
@@ -57,17 +57,17 @@ export class View {
     this.goal = new Goal(look);
     this.world.bake(gl, look, [this.goal.frame]);
     const mine = (i: number): Wear => ({
-      skin: [0, 2, 1][i],
+      skin: [0, 2, 1, 3][i],
       hair: HAIRS[i],
       shirt: look.main,
       shorts: look.paper,
       shoe: i === 2 ? null : look.paper,
-      number: [10, 7, 9][i],
+      number: [10, 7, 9, 8][i],
       digits: look.main[0] > 0.8 ? look.ink : look.paper,
     });
     const foe = (i: number): Wear => ({
-      skin: [1, 4, 3][i],
-      hair: HAIRS[3 + i],
+      skin: [1, 4, 3, 2, 0][i],
+      hair: HAIRS[(3 + i) % 7],
       shirt: look.foe,
       shorts: look.foeTrim,
       shoe: i === 1 ? null : look.foeTrim,
@@ -85,12 +85,8 @@ export class View {
       size: 0.88 + 0.03 * (i % 3),
     });
     this.cast = new Cast(look, [
-      mine(0),
-      mine(1),
-      mine(2),
-      foe(0),
-      foe(1),
-      foe(2),
+      ...Array.from({ length: MATES + 1 }, (_, i) => mine(i)),
+      ...Array.from({ length: FOES }, (_, i) => foe(i)),
       { ...foe(2), skin: 0, hair: 'shaved', shirt: look.gold, digits: look.ink, number: 1 },
       ...this.world.seats.map((_, i) => fan(i)),
     ]);

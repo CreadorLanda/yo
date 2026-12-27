@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { PerspectiveCamera, Vector3 } from 'three';
 import { thread } from '../src/cover';
+import { FOES, MATES } from '../src/act';
 import { LEVELS } from '../src/levels';
 import { Match, type Level, type Said } from '../src/match';
 import { SHOT } from '../src/aim';
@@ -14,7 +15,8 @@ const SHOTS: Shot[] = [18, 24].flatMap((s) =>
 );
 /** Some plays ask for a shot at one precise place. */
 const extra = (l: Level): Shot[] => [
-  ...(l.tyre ? [-2, 0, 2].flatMap((b) => [20, 24].map((s): Shot => [l.tyre![0], l.tyre![1], b, s])) : []),
+  // One that swings is met where it will be.
+  ...(l.tyre ? (l.swing ? [-1, -0.75, -0.4, 0, 0.4, 0.75, 1] : [0]).flatMap((k) => [-2, 0, 2].flatMap((b) => [20, 24].map((s): Shot => [l.tyre![0] + k * (l.swing ?? 0), l.tyre![1], b, s]))) : []),
   ...(l.aims.includes('post') ? [2.42, 2.38, -2.42, -2.38].flatMap((x) => [-2, 0, 2].map((b): Shot => [x, 0.9, b, 24])) : []),
 ];
 
@@ -41,6 +43,30 @@ function shoot(l: Level, [x, y, bend, speed]: Shot, wait = 0) {
   run(() => !!end);
   return { m, end, caps: caps as boolean[] | null };
 }
+
+test('everybody who is in a play is drawn: nobody stops a ball without being seen', () => {
+  for (const l of LEVELS) {
+    expect(l.foes?.length ?? 0, `play ${l.id}`).toBeLessThanOrEqual(FOES);
+    expect(l.mates?.length ?? 0, `play ${l.id}`).toBeLessThanOrEqual(MATES);
+  }
+});
+
+test('the tyre that swings comes to both sides and stays inside the goal, and a giant stops what goes over the others', () => {
+  for (const l of LEVELS.filter((one) => one.swing)) {
+    const m = new Match(l);
+    let [least, most] = [9, -9];
+    for (let i = 0; i < 1200; i++) {
+      m.step(1 / 120);
+      least = Math.min(least, m.tyre!.x);
+      most = Math.max(most, m.tyre!.x);
+    }
+    expect(most - least, `play ${l.id}`).toBeGreaterThan(l.swing! * 1.9);
+    expect(Math.max(-least, most), `play ${l.id}`).toBeLessThan(2.5 - 0.62);
+  }
+  const over = (tall: number) => shoot({ ...LEVELS[0], id: 1, foes: [{ at: [0.2, 8], tall }] }, [-0.24, 1.9, 0, 17]).end;
+  expect(over(0.7)).toBe('goal');
+  expect(over(1.36)).toBe('blocked');
+});
 
 test('every play has a goal in it, and none of the later ones gives it away', () => {
   for (const l of LEVELS) {
