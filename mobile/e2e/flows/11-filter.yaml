@@ -28,7 +28,8 @@ appId: app.yo.messenger
 - waitForAnimationToEnd: { timeout: 6000 }
 - takeScreenshot: 11-photo
 - swipe: { from: 'Music', direction: LEFT }
-- tapOn: 'Filters'
+# By its name in the code: the camera under it has a button with the same words, which an Android gives here though it is hidden.
+- tapOn: { id: 'story-tool-filter' }
 - extendedWaitUntil: { visible: '${NAME}, by .*', timeout: 40000 }
 - waitForAnimationToEnd: { timeout: 6000 }
 - takeScreenshot: 11-row
