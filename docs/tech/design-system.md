@@ -301,17 +301,16 @@ With `wallpaperAnimation: 'liquid'` **and** `glassChrome: true`
   stays. Never fade it, or a parent of it, to an opacity of 0: the system stops
   drawing it. Glass does not go on glass.
 
-**The Stories tab** has two parts. `StoryFaces` is one face for each person
-(`Sizes.storyFace`), with a wide ring in the colours of the theme while there
-is something new and a thin line once it was seen; a close-friends story keeps
-the colour of its list. Under it, `StoryTile` is one picture for each person too,
-however many stories they have: the first one not seen, with a bar at the top for
-each there is, dim once it was seen. They go from
-edge to edge, two in a row, with no margin, corner or card. When their number is
-odd the first has a row to itself, so that no row ends in a hole.
-Posts and reels are not a feed: they come after the stories as `PostTile`, in the
-same rows (there the odd one is the last, since the list grows at its end), and
-open as a story does, one picture at a time from edge to edge.
+**The Stories tab** opens with a horizontal row of circles in `StoryFaces`.
+Each person appears once. The wide ring in the theme colours marks unseen
+stories. It becomes a thin line once the stories have been seen. Close friends
+keep the colour of their list. Only ordinary stories advance on a timer.
+
+Below the circles, posts and reels from the last 24 hours use the same
+`PostCard` as on the profile. Scroll vertically between posts and swipe
+horizontally through the media in one post. A counter shows the current
+position in a carousel. Reels show playback controls and comments.
+Only one visible video plays at a time.
 
 The official **ZwoSocial Liquid** pack (`official-liquid`) turns it on. Its
 opaque surfaces stay opaque (sheets and dialogs use them); translucency lives
@@ -441,7 +440,7 @@ The component that knows which one it is wraps the rest in `LiveGround`. Hanging
 
 ## 5.3 Camera colours
 
-`CameraColors` in `constants/theme.ts`. The camera, the story editor's tools and the story and post viewers are dark whatever the app's theme is: their chrome sits on a picture.
+`CameraColors` in `constants/theme.ts`. The camera, the story editor's tools and the story viewer are dark whatever the app's theme is: their chrome sits on a picture.
 
 **What has no picture under it follows the theme.** Where a story, a post or a live is set up (who sees it, for how long, the close-friends list), and every sheet that opens over a story to be read (views, answers, comments, all the reactions, a mention, the anonymous inbox), is a screen of the app like any other. The pieces are in `components/story/story-panel.tsx`: `PanelGround` for a full screen, `PanelGlass` as the first child of a sheet, and `usePanel()` / `usePanelStyles(make)` for the colours, which are the ones of a game table (§5.5) and read at 4.5:1 in every theme. `components/live/live-setup-form.tsx` is used both ways, so it takes its colours from `useLiveLook()`. Over a colour someone picked, like the ring of a close-friends list, `inkOn(color)` (`data/ink-on.ts`) says whether to write in white or dark. `__tests__/story-panel.test.ts` keeps fixed colours out of these files.
 

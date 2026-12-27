@@ -81,7 +81,7 @@ export function PostComposer({
     allowComments: true,
     allowAnonReplies: false,
     commentsPrivate: false,
-    allowReactions: true,
+    allowReactions: kind !== 'reel',
   });
   const change = (patch: Partial<PostPolicy>) => setPolicy((cur) => ({ ...cur, ...patch }));
   const canShare = useReachesSomeone(people);
@@ -236,17 +236,29 @@ export function PostComposer({
 
               <View style={styles.choices}>
                 <AudiencePicker title={t('posts.audience_label')} value={people} onChange={setPeople} />
-                <ShareSection title={t('posts.interaction')}>
-                  <CommentToggles hint={t('posts.allow_comments_hint')} value={policy} onChange={change} />
-                  <ShareDivider />
-                  <ToggleRow
-                    icon="heart-outline"
-                    title={t('posts.allow_reactions')}
-                    hint={t('posts.allow_reactions_hint')}
-                    value={policy.allowReactions}
-                    onChange={(v) => change({ allowReactions: v })}
-                  />
-                </ShareSection>
+                {kind === 'reel' ? (
+                  <ShareSection title={t('stories.comments')}>
+                    <ToggleRow
+                      icon="chatbubbles-outline"
+                      title={t('stories.allow_comments')}
+                      hint={t('posts.allow_comments_hint')}
+                      value={policy.allowComments}
+                      onChange={(allowComments) => change({ allowComments })}
+                    />
+                  </ShareSection>
+                ) : (
+                  <ShareSection title={t('posts.interaction')}>
+                    <CommentToggles hint={t('posts.allow_comments_hint')} value={policy} onChange={change} />
+                    <ShareDivider />
+                    <ToggleRow
+                      icon="heart-outline"
+                      title={t('posts.allow_reactions')}
+                      hint={t('posts.allow_reactions_hint')}
+                      value={policy.allowReactions}
+                      onChange={(v) => change({ allowReactions: v })}
+                    />
+                  </ShareSection>
+                )}
                 <AlsoTo to={to} notes={[people.audience !== 'public' && t('connections.also_everyone')]} />
               </View>
             </View>
