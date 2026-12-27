@@ -96,7 +96,7 @@ func TestCreatorsGame(t *testing.T) {
 	if page.Code != 200 || !strings.Contains(page.Body.String(), "RTCPeerConnection") || strings.Contains(page.Body.String(), "securitypolicyviolation") {
 		t.Fatalf("%d %s", page.Code, page.Body)
 	}
-	for _, part := range []string{"sandbox allow-scripts", "connect-src api.example" + dir + " https://api.exemplo.ao wss://api.exemplo.ao;", "frame-ancestors https://app.example", "default-src 'none'"} {
+	for _, part := range []string{"sandbox allow-scripts", "connect-src https://api.example" + dir + " https://api.exemplo.ao wss://api.exemplo.ao;", "frame-ancestors https://app.example", "default-src 'none'"} {
 		if !strings.Contains(csp, part) {
 			t.Errorf("%q is not in %s", part, csp)
 		}

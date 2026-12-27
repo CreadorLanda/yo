@@ -1,6 +1,6 @@
 import * as ScreenCapture from 'expo-screen-capture';
 import { useEffect, useState } from 'react';
-import { AppState, StyleSheet, View, type AppStateStatus } from 'react-native';
+import { AppState, Platform, StyleSheet, View, type AppStateStatus } from 'react-native';
 
 import { useAppLockPrefs } from '@/data/app-lock';
 import { useTheme } from '@/hooks/use-theme';
@@ -12,9 +12,10 @@ import { useTheme } from '@/hooks/use-theme';
  *
  *  - **Screenshots and screen recording.** `expo-screen-capture` sets
  *    `FLAG_SECURE` on Android, which blocks both and, as a side effect,
- *    blanks the thumbnail the task switcher keeps. On iOS there is no
- *    equivalent — the OS deliberately does not let an app block a
- *    screenshot — so this half is Android-only, and honestly so.
+ *    blanks the thumbnail the task switcher keeps. On iOS the same call puts
+ *    the whole app inside a password field, and every screenshot the person
+ *    takes of their own app comes out black. The lock is there for whoever
+ *    picks up the phone, not for them, so this half is Android-only.
  *  - **The app-switcher preview.** iOS photographs the screen as the app
  *    leaves it, and that photograph is what appears in the switcher: the
  *    chat list, legible, on a locked app. Nothing prevents the snapshot, so
@@ -36,6 +37,7 @@ export function ScreenPrivacy() {
   }, []);
 
   useEffect(() => {
+    if (Platform.OS !== 'android') return;
     if (prefs.enabled) {
       ScreenCapture.preventScreenCaptureAsync().catch(() => {});
     } else {
