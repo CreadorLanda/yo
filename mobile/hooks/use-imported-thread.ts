@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { ChatSearchFilter } from '@/data/chat-search';
 import { importedBefore, searchImported, type ImportedRow } from '@/data/db/imports';
@@ -8,6 +8,10 @@ import { endNotice, importSearch, loadedSince, toMessage, type Faces } from '@/d
 
 const PAGE = 60;
 const FOUND_AT_MOST = 200;
+
+/** What was read of the imports named in `key`, newest first. */
+type Shown = { key: string; rows: ImportedRow[]; done: boolean };
+const NOTHING: Shown = { key: '', rows: [], done: true };
 
 /**
  * The imported messages a thread shows now (#771), oldest first.
@@ -28,53 +32,61 @@ export function useImportedThread({
 }) {
   const { list } = useImports();
   const version = useImportsVersion();
-  const [rows, setRows] = useState<ImportedRow[]>([]);
-  const [done, setDone] = useState(false);
-  const busy = useRef(false);
   const key = ids.join();
-  const latest = useRef({ rows, done, key });
-  useLayoutEffect(() => {
-    latest.current = { rows, done, key };
-  });
+  const [{ rows, done }, setShown] = useState<Shown>(NOTHING);
+  /** What was read last, known at once and not only when it is on screen. */
+  const held = useRef<Shown>(NOTHING);
+  /** One read at a time: two of them would bring the same page twice. */
+  const busy = useRef(false);
+  /** The end of the list was reached during a read, and the list does not say so again. */
+  const wanted = useRef(false);
+  /** A read from the start makes one that began before it worthless. */
+  const turn = useRef(0);
 
   const more = useCallback(async () => {
-    if (busy.current || latest.current.done || !key) return;
-    busy.current = true;
-    const asked = key;
-    try {
-      const last = latest.current.rows[latest.current.rows.length - 1];
-      const page = await importedBefore(asked.split(','), last ? { at: last.at, importId: last.importId, seq: last.seq } : null, PAGE);
-      if (latest.current.key !== asked) return;
-      if (page.length < PAGE) setDone(true);
-      if (page.length) setRows((prev) => [...prev, ...page]);
-    } catch {
-      // No local database: there is nothing of this kind to show.
-    } finally {
-      busy.current = false;
+    if (!key || (held.current.key === key && held.current.done)) return;
+    if (busy.current) {
+      wanted.current = true;
+      return;
     }
+    busy.current = true;
+    const mine = turn.current;
+    const { rows: have } = held.current;
+    const last = have[have.length - 1];
+    const page = await importedBefore(key.split(','), last ? { at: last.at, importId: last.importId, seq: last.seq } : null, PAGE).catch(
+      // No local database: there is nothing of this kind to show.
+      () => null,
+    );
+    if (turn.current !== mine) return;
+    busy.current = false;
+    if (page) setShown((held.current = { key, rows: [...have, ...page], done: page.length < PAGE }));
+    wanted.current = false;
   }, [key]);
 
   // Another chat, an import that came or went, a photo that arrived: read
   // again as much as was on screen.
   useEffect(() => {
-    let live = true;
-    const want = Math.max(PAGE, latest.current.rows.length);
+    const mine = ++turn.current;
+    const same = held.current.key === key;
+    // A page this one interrupts is still to be read.
+    wanted.current = same && (wanted.current || busy.current);
+    busy.current = !!key;
     if (!key) {
-      setRows([]);
-      setDone(true);
+      setShown((held.current = NOTHING));
       return;
     }
+    const want = Math.max(PAGE, held.current.rows.length);
     importedBefore(key.split(','), null, want)
       .then((page) => {
-        if (!live) return;
-        setRows(page);
-        setDone(page.length < want);
+        if (turn.current === mine) setShown((held.current = { key, rows: page, done: page.length < want }));
       })
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [key, version]);
+      .catch(() => {})
+      .finally(() => {
+        if (turn.current !== mine) return;
+        busy.current = false;
+        if (wanted.current) void more();
+      });
+  }, [key, version, more]);
 
   // Enough to reach back as far as the rest of the thread does.
   const reached = rows.length ? rows[rows.length - 1].at : -Infinity;
