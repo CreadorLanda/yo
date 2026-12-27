@@ -179,7 +179,7 @@ go(0, 5.4, U + 16.6, { wide: 1.4 });
 export const END = U + 15.6 + FROM;
 
 // ---- the final: three floors of loose tin, one over the other, and whoever is left on them has won
-export const ARENA = { at: [84, HIGH + 14, 74 + FROM] as V3, side: 9, each: 2.55, floors: 3, down: 4.2 };
+export const ARENA = { at: [84, HIGH + 14, 50 + FROM] as V3, side: 9, each: 2.55, floors: 3, down: 4.2 };
 /** The sheets of a floor, by where they are: `folha044` is the middle one of the highest. */
 export const sheetAt = (floor: number, i: number, j: number) => `folha${floor}${i}${j}`;
 for (let f = 0; f < ARENA.floors; f++)

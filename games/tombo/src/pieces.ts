@@ -17,6 +17,8 @@ export const PASSED = piece('play', 'my.passagem', ['Passagem', 'Passage'], 'pas
 /** One sheet of tin that nobody nailed, in a colour of its own. */
 export const LOOSE = piece('play', 'my.chapa', ['Chapa solta', 'Loose tin'], 'chapa tin', [2.5, 0.2, 2.5], { color: 'coral' }, (c) => {
   tin(c, 2.5, 2.5, 0, 5, 0, 0.78);
+  // Seen from the floor below, too.
+  c.add(sheet((u, v) => [(u - 0.5) * 2.5, -0.085, (v - 0.5) * 2.5] as V3, 1, 1), { color: tone(CEMENT, -0.12), tint: 0.6, open: 0.6 });
   for (const s of [-1, 1]) c.add(slab(2.4, 0.1, 0.12, 0.02).at(0, -0.14, s * 0.9), KIT.wood);
   c.box([2.5, 0.22, 2.5], [0, -0.12, 0], { round: 0.02 });
 });
