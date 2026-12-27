@@ -216,6 +216,8 @@ export const PlayColors = {
   // The donkey of Burro.
   donkey: { coat: '#8E8798', shade: '#6F687B', muzzle: '#F1E9E4', inner: '#E9B7B9', line: '#1B1026' },
   /** A pin and a ball, where they are drawn flat. */
+  /** The side of the die that the light does not reach. */
+  dieShade: '#BBAEC9',
   pin: { body: '#FFFCF6', shade: '#DED3E4', band: '#FF3D73', line: '#1B1026' },
   ball: { body: '#FFB90F', shade: '#DB8E00', band: '#FFFCF6', mark: '#1B1026', line: '#1B1026' },
   // Kota's cars, the blue and white vans that carry people in Luanda: one blue

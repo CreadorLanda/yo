@@ -118,7 +118,7 @@ export function sentHome(seats: readonly LudoSeat[], seat: number, to: number): 
 }
 
 /** How long the die takes to fall, and a piece to go over one square, in milliseconds. */
-export const LUDO_FALLS = 520;
+export const LUDO_FALLS = 1460;
 export const LUDO_STEP = 125;
 /** How long it takes to show what happened, until the piece is where it goes. */
 export function ludoLasts({ kind, piece, from, to }: LudoView['event']): number {
