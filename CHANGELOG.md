@@ -40,7 +40,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
-- Jogo novo, Leba: um rali a descer a Serra da Leba ao fim da tarde, com cinco carros. Joga-se com o telemóvel deitado, com volante ou setas, acelerador, travão e caixa P-R-N-D. Quem bater de frente tem de recuar para sair
 - Burro: o 7 passa a ser a segunda carta mais forte, só abaixo do ás. Compra-se uma carta de cada vez, também quem já tem carta para jogar, sem o tempo parar. As cartas das vazas vão para o lixo e não voltam: quando o monte acaba, apanha-se a mesa
 - Maka: quem tem cartas iguais de cores diferentes pode jogá-las juntas, se quiser. A última diz a cor e os efeitos somam-se
 - Trumuno: quem está à baliza já não cai sempre nas curvas muito abertas. Corre com a bola até ao poste, apoia nele os dois pés e voa para o outro lado, em câmara lenta. Uma bola rasteira, uma curva mais suave ou uma que volte a entrar junto do mesmo poste ainda o batem

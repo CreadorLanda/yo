@@ -22,11 +22,11 @@ import { guarded, headers } from '../tools/closed.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const TYPES = { js: 'text/javascript', html: 'text/html; charset=utf-8', json: 'application/json', webp: 'image/webp' };
-/** What a finger does first in each game: it pulls the line of the kite, it draws a shot, it goes ahead, and it touches the button that begins the race. */
+/** What a finger does first in each game: it pulls the line of the kite, it draws a shot, and it goes ahead. */
 const line = (from, to) => Array.from({ length: 9 }, (_, i) => ({ x: 180, y: from + ((to - from) * i) / 8 }));
-const STROKE = { papagaio: line(400, 530), trumuno: line(500, 270), kalandula: line(560, 500).map((p) => ({ ...p, x: 90 })), leba: line(222, 216).map((p) => ({ ...p, x: 109 })) };
-/** These wait for a touch after a pause. A world with friends in it does not wait: its river rises for them all. */
-const WAITS = new Set(['papagaio', 'trumuno', 'leba']);
+const STROKE = { papagaio: line(400, 530), trumuno: line(500, 270), kalandula: line(560, 500).map((p) => ({ ...p, x: 90 })) };
+/** These two wait for a touch after a pause. A world with friends in it does not wait: its river rises for them all. */
+const WAITS = new Set(['papagaio', 'trumuno']);
 const HELLO = { theme: { dark: false, main: '#5B3DF5' }, insets: [48, 0, 0, 0], name: 'Nzinga', lang: 'pt', calm: false, store: {} };
 const APPS = {
   'before rooms': { ...HELLO, share: true },

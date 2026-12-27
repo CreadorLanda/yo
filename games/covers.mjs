@@ -6,10 +6,9 @@
  *
  * A picture is made by the game itself, so it always looks like what opens. The
  * app picks the one closest to the person's theme (mobile/data/web-games/model.ts):
- * twelve hues, 30 degrees apart, and one for a theme without colour. A game that
- * is the same in all of them says so in its manifest, with one name, and has one.
+ * twelve hues, 30 degrees apart, and one for a theme without colour.
  */
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { GAMES } from './build.mjs';
 import { serve } from './dev.mjs';
@@ -39,9 +38,8 @@ try {
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir);
     let all = 0;
-    const one = !JSON.parse(readFileSync(path.join(import.meta.dirname, id, 'zwo-game.json'), 'utf8')).cover.includes('{');
-    for (const dark of one ? [true] : [false, true])
-      for (const [name, rgb] of one ? HUES.slice(0, 1) : [...HUES, ['n', dark ? [1, 1, 1] : [0.09, 0.09, 0.09]]]) {
+    for (const dark of [false, true])
+      for (const [name, rgb] of [...HUES, ['n', dark ? [1, 1, 1] : [0.09, 0.09, 0.09]]]) {
         const page = await chrome.page({ width: 390, height: 845, scale: 2 });
         await page.go(`${site.url}?cover&theme=${dark ? 'dark' : 'light'}&color=${hex(rgb)}`);
         const url = await page.run(
@@ -60,7 +58,7 @@ try {
         );
         const bytes = Buffer.from(url.slice(url.indexOf(',') + 1), 'base64');
         all += bytes.length;
-        writeFileSync(path.join(dir, one ? 'cover.webp' : `cover-${name}-${dark ? 'dark' : 'light'}.webp`), bytes);
+        writeFileSync(path.join(dir, `cover-${name}-${dark ? 'dark' : 'light'}.webp`), bytes);
         await page.close();
       }
     if (posed) {

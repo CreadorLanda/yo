@@ -145,16 +145,11 @@ func TestOurOwn(t *testing.T) {
 	var ids []string
 	for _, g := range lib.Games() {
 		ids = append(ids, g.ID)
-		most := 3 << 20
-		if g.ID == "leba" {
-			// Scanned rocks, trees and a car seen from close. It is brought once, and kept.
-			most = 9 << 20
-		}
-		if g.Size > most {
+		if g.Size > 3<<20 {
 			t.Errorf("%s is %d bytes: it is downloaded on a phone's data", g.ID, g.Size)
 		}
 	}
-	if strings.Join(ids, " ") != "kalandula leba papagaio trumuno" {
+	if strings.Join(ids, " ") != "kalandula papagaio trumuno" {
 		t.Errorf("%v", ids)
 	}
 	if _, err := json.Marshal(lib.Games()); err != nil {
