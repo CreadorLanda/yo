@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- Conversas: a cor ou a fotografia escolhida como papel de parede de uma conversa volta a aparecer nela. Estava a ver-se sempre a do tema
 - Bowling no iPhone: a pista aparecia ampliada, com metade fora do ecrã. Volta a ocupar o ecrã inteiro
 - Os posts e os reels publicados voltam a aparecer: a grelha tinha saído do perfil quando chegaram os Momentos, e só se chegava a eles por um link. Estão no perfil de quem publica e, para quem os pode ver, nos dados da conversa com essa pessoa
 - A fotografia de quem publicou um post segue a escolha de privacidade dessa pessoa, como no resto da app
