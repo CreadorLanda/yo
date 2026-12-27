@@ -76,16 +76,3 @@ export function together<S extends Told>(stories: readonly S[]): S[] {
   }
   return [...all.values()].flat();
 }
-
-/**
- * Two in a row. When one is over, the first has a whole row, so that no row ends
- * in a hole; or the last, for a list that grows at its end, so that what is
- * already on the screen does not move.
- */
-export function inRows<S>(stories: readonly S[], alone: 'first' | 'last' = 'first'): S[][] {
-  const rows: S[][] = [];
-  let i = 0;
-  if (alone === 'first' && stories.length % 2) rows.push([stories[i++]]);
-  for (; i < stories.length; i += 2) rows.push(stories.slice(i, i + 2));
-  return rows;
-}

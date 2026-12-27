@@ -1,30 +1,26 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { useEffect, useMemo } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useIsFocused } from '@react-navigation/native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, AppState, FlatList, Pressable, StyleSheet, View, type ViewToken } from 'react-native';
 
-import { PostTile } from '@/components/post/post-tile';
+import { PostCard } from '@/components/post/post-card';
 import { StoryFaces } from '@/components/story/story-faces';
-import { StoryTile } from '@/components/story/story-tile';
 import { TabTitle, useTabRoom } from '@/components/ui/tab-title';
 import { Text } from '@/components/ui/text';
 import { Radii, Shadows, Sizes, Spacing, Typography } from '@/constants/theme';
 import { useCurrentUser } from '@/data/auth-store';
 import { refreshCollabs, usePendingCollabInvites } from '@/data/collab-store';
 import { refreshRunningLives, useRunningLives } from '@/data/live-store';
-import type { Story } from '@/data/mock';
 import { FEED, loadMorePosts, refreshPosts, usePosts, type Post } from '@/data/post-store';
-import { byAuthor, inRows, type StoryTeller } from '@/data/story-pages';
+import { storyPosts } from '@/data/story-posts';
 import { bootstrapStories, refreshStories, useStories, useStoriesLoading } from '@/data/story-store';
 import { tabScrolled } from '@/data/tab-scroll';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
-/** The line of the page that shows between two pictures. */
-const LINE = 2;
-/** The page: whoever has stories, one picture each, and after them the posts and reels, in the same rows. */
-type Row = { key: string; tellers: StoryTeller<Story>[] } | { key: string; posts: Post[] };
+const SEEN = { viewAreaCoveragePercentThreshold: 45 };
 
 export default function StoriesScreen() {
   const { colors, canvas } = useTheme();
@@ -40,39 +36,57 @@ export default function StoriesScreen() {
     if (!meId) return;
     bootstrapStories().catch(() => {});
     refreshRunningLives().catch(() => {});
-    void refreshPosts(FEED);
     // For the invite badge; the realtime event keeps it current after this.
     refreshCollabs().catch(() => {});
   }, [meId]);
 
   const mine = useMemo(() => stories.filter((s) => s.isOwn), [stories]);
   const others = useMemo(() => stories.filter((s) => !s.isOwn), [stories]);
-  const { posts, more, loading: loadingPosts } = usePosts(FEED);
-  const rows = useMemo<Row[]>(
-    () => [
-      ...inRows(byAuthor(others)).map((row) => ({ key: row[0].key, tellers: row })),
-      ...inRows(posts, 'last').map((row) => ({ key: `post:${row[0].id}`, posts: row })),
-    ],
-    [others, posts],
-  );
+  const { posts, more, loading: loadingPosts, error } = usePosts(FEED);
+  const focused = useIsFocused();
+  const [foreground, setForeground] = useState(AppState.currentState !== 'background');
+  const [now, setNow] = useState(Date.now);
+  const { recent, nextExpiry, reachedEnd } = useMemo(() => storyPosts(posts, now), [posts, now]);
+  const [playing, setPlaying] = useState<string | null>(null);
+  const onSeen = useCallback(({ viewableItems }: { viewableItems: ViewToken<Post>[] }) => {
+    setPlaying(viewableItems.find(({ item }) => item.slides.some((s) => s.kind === 'video'))?.item.id ?? null);
+  }, []);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => setForeground(state === 'active'));
+    return () => subscription.remove();
+  }, []);
+
+  useEffect(() => {
+    if (!focused || !foreground || !meId) return;
+    setNow(Date.now());
+    void refreshPosts(FEED);
+  }, [focused, foreground, meId]);
+
+  useEffect(() => {
+    if (!nextExpiry || !focused || !foreground) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.max(0, nextExpiry - Date.now()));
+    return () => clearTimeout(timer);
+  }, [nextExpiry, focused, foreground]);
 
   const room = useTabRoom();
-  const { width } = useWindowDimensions();
-  const half = (width - LINE) / 2;
-  const boxOf = (inRow: number) => (inRow === 1 ? { width, height: width * 1.1, lead: true } : { width: half, height: half * 1.5 });
+  const active = focused && foreground ? playing : null;
   return (
     <View style={styles.scene}>
       <View style={[styles.safe, { backgroundColor: canvas }]}>
         <FlatList
-          data={rows}
-          keyExtractor={(row) => row.key}
-          onEndReached={() => void loadMorePosts(FEED)}
+          data={recent}
+          keyExtractor={(post) => post.id}
+          viewabilityConfig={SEEN}
+          onViewableItemsChanged={onSeen}
+          extraData={active}
+          onEndReached={more && !reachedEnd ? () => void loadMorePosts(FEED) : undefined}
           onEndReachedThreshold={1}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.list}
           onScroll={(e) => tabScrolled('stories', e.nativeEvent.contentOffset.y)}
           scrollEventThrottle={32}
-          refreshing={loading}
+          refreshing={loading || (loadingPosts && !recent.length)}
           onRefresh={() => {
             refreshStories().catch(() => {});
             refreshRunningLives().catch(() => {});
@@ -105,19 +119,20 @@ export default function StoriesScreen() {
               <StoryFaces mine={mine} others={others} lives={lives} />
             </View>
           }
-          renderItem={({ item }) => (
-            <View style={styles.row}>
-              {'posts' in item
-                ? item.posts.map((post) => <PostTile key={post.id} post={post} {...boxOf(item.posts.length)} />)
-                : item.tellers.map((teller) => <StoryTile key={teller.key} teller={teller} {...boxOf(item.tellers.length)} />)}
-            </View>
-          )}
+          renderItem={({ item }) => <PostCard post={item} active={item.id === active} />}
           ListFooterComponent={more && loadingPosts ? <ActivityIndicator color={colors.textMuted} style={styles.more} /> : null}
           ListEmptyComponent={
-            <View style={styles.empty}>
-              <Text style={[styles.emptyTitle, { color: colors.text }]}>{t('stories.none_title')}</Text>
-              <Text style={[styles.emptyBody, { color: colors.textSecondary }]}>{t('stories.none_body')}</Text>
-            </View>
+            loading || loadingPosts ? null : error ? (
+              <Pressable style={styles.empty} accessibilityRole="button" onPress={() => void refreshPosts(FEED)}>
+                <Text style={[styles.emptyBody, { color: colors.textSecondary }]}>{t('posts.load_failed')}</Text>
+                <Text style={[Typography.bodyStrong, { color: colors.primary }]}>{t('posts.retry')}</Text>
+              </Pressable>
+            ) : (
+              <View style={styles.empty}>
+                <Text style={[styles.emptyTitle, { color: colors.text }]}>{t('posts.no_recent')}</Text>
+                <Text style={[styles.emptyBody, { color: colors.textSecondary }]}>{t('posts.recent_hint')}</Text>
+              </View>
+            )
           }
         />
 
@@ -163,7 +178,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   collabBadgeText: { ...Typography.micro, fontSize: 10, lineHeight: 12, fontWeight: '700' },
-  row: { flexDirection: 'row', gap: LINE, marginBottom: LINE },
   more: { paddingVertical: Spacing.xl },
   empty: { alignItems: 'center', paddingHorizontal: Spacing.xxl, paddingTop: Spacing.xxxl * 2, gap: Spacing.sm },
   emptyTitle: { ...Typography.h2, textAlign: 'center' },
