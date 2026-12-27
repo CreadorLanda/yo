@@ -4,7 +4,7 @@
   "id": "{{id}}",
   "release": "1.0.0",
   "name": "{{name}}",
-  "about": { "pt": "Chega primeiro ao fim dos montes.", "en": "Be first at the end of the hills." },
+  "about": { "pt": "Chegue primeiro ao fim dos montes.", "en": "Be first at the end of the hills." },
   "category": "racing",
   "icon": "icon.webp",
   "entry": "index.html",

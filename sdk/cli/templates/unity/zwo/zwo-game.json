@@ -4,7 +4,7 @@
   "id": "{{id}}",
   "release": "1.0.0",
   "name": "{{name}}",
-  "about": { "pt": "Fica no ringue até ao fim.", "en": "Stay in the ring until the end." },
+  "about": { "pt": "Fique no ringue até ao fim.", "en": "Stay in the ring until the end." },
   "category": "party",
   "icon": "icon.webp",
   "entry": "index.html",

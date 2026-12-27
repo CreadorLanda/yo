@@ -4,7 +4,7 @@
   "id": "{{id}}",
   "release": "1.0.0",
   "name": "{{name}}",
-  "about": { "pt": "Semeia, e fica com o que apanhares.", "en": "Sow, and keep what you catch." },
+  "about": { "pt": "Semeie, e fique com o que apanhar.", "en": "Sow, and keep what you catch." },
   "category": "puzzle",
   "icon": "icon.webp",
   "entry": "index.html",
