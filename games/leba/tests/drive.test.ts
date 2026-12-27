@@ -1,0 +1,97 @@
+import { expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { CAR, Car, Driver, Race, STEP, WALL, type Heard, type Steer } from '../src/drive';
+import { Way } from '../src/way';
+
+const way = new Way(JSON.parse(readFileSync(new URL('../assets/way.json', import.meta.url), 'utf8')));
+const D = (o: Partial<Steer> = {}): Steer => ({ turn: 0, brake: 0, gas: 1, gear: 'D', ...o });
+const run = (c: Car, w: Steer, seconds: number, tell?: (e: Heard) => void) => {
+  for (let i = 0; i < seconds / STEP; i++) c.step(w, STEP, tell);
+  return c;
+};
+
+test('in D it goes, in N and P it does not, and in R it goes back', () => {
+  expect(run(new Car(way, 40, 0), D(), 3).fwd).toBeGreaterThan(15);
+  expect(Math.abs(run(new Car(way, 40, 0), D({ gear: 'P' }), 3).fwd)).toBeLessThan(0.1);
+  expect(run(new Car(way, 40, 0), D({ gear: 'N' }), 1).fwd).toBeLessThan(2);
+  const back = run(new Car(way, 60, 0), D({ gear: 'R' }), 3);
+  expect(back.fwd).toBeLessThan(-4);
+  expect(back.s).toBeLessThan(56);
+});
+
+test('the brake stops it and does not send it back', () => {
+  const c = run(new Car(way, 40, 0), D(), 3);
+  run(c, D({ gas: 0, brake: 1 }), 4);
+  expect(Math.abs(c.fwd)).toBeLessThan(0.05);
+});
+
+test('the lever waits: from forward to back only when it hardly moves', () => {
+  const c = run(new Car(way, 40, 0), D(), 3);
+  c.step(D({ gear: 'R' }), STEP);
+  expect(c.gear).toBe('D');
+});
+
+test('nose into the rock it stays there, and only R takes it out', () => {
+  const heard: string[] = [],
+    c = new Car(way, 120, 0);
+  c.fwd = 16;
+  c.yaw += 1.15;
+  run(c, D(), 1.5, (e) => heard.push(e.kind));
+  expect(heard).toContain('stuck');
+  const s = c.s;
+  run(c, D(), 2);
+  expect(Math.abs(c.s - s)).toBeLessThan(4);
+  expect(Math.abs(c.fwd)).toBeLessThan(2.5);
+  const off = Math.abs(c.off);
+  run(c, D({ gear: 'R' }), 1.6);
+  expect(Math.abs(c.off)).toBeLessThan(off - 1.5);
+});
+
+test('nobody ever leaves the road, whatever they do', () => {
+  let seed = 3;
+  const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let k = 0; k < 12; k++) {
+    const c = new Car(way, 40 + k * 230, 0);
+    for (let i = 0; i < 40; i++) {
+      run(c, D({ turn: r() * 2 - 1, gas: r(), brake: r() < 0.2 ? r() : 0, gear: r() < 0.15 ? 'R' : 'D' }), 0.4);
+      expect(Math.abs(c.off) + CAR.half * 0.95).toBeLessThan(WALL + 0.3);
+      expect(Number.isFinite(c.x + c.z + c.yaw + c.fwd)).toBe(true);
+    }
+  }
+});
+
+test('flat out and hands off, the first hairpin is not taken', () => {
+  const c = new Car(way, 40, 0);
+  let hits = 0;
+  run(c, D(), 25, (e) => e.kind === 'hit' && hits++);
+  expect(hits).toBeGreaterThan(0);
+});
+
+test('the others get down, in a time that can be beaten, and from the worst to the best', () => {
+  const times = [0.1, 0.5, 0.95].map((skill) => {
+    const c = new Car(way, 40, 0),
+      d = new Driver(c, skill, 1);
+    let t = 0;
+    while (c.s < way.long - 120 && t < 400) {
+      c.step(d.think([c], 1), STEP);
+      t += STEP;
+    }
+    return t;
+  });
+  console.log('seconds', times.map((t) => t.toFixed(1)).join(' '));
+  expect(times[0]).toBeLessThan(260);
+  expect(times[2]).toBeLessThan(times[0]);
+  expect(times[2]).toBeGreaterThan(60);
+});
+
+test('a whole race: everybody has a place, and the end is told once', () => {
+  const heard: Heard[] = [],
+    race = new Race(way, (e) => heard.push(e), 0.4),
+    hands = new Driver(race.me, 0.7, 5);
+  race.go();
+  for (let i = 0; i < 300 / STEP && !race.me.finished; i++) race.step({ ...hands.think(race.cars, 1) });
+  expect(race.me.finished).toBeGreaterThan(60);
+  expect([...race.cars].map((c) => c.place).sort()).toEqual([1, 2, 3, 4, 5]);
+  expect(heard.filter((e) => e.kind === 'done')).toHaveLength(1);
+  console.log('me', race.me.finished.toFixed(1), 'place', race.me.place);
+});

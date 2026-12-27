@@ -14,7 +14,7 @@ const out = path.join(here, '../server/internal/modules/webgames/content');
 const check = process.argv.includes('--check');
 const stale = [];
 
-export const GAMES = ['papagaio', 'trumuno', 'kalandula'];
+export const GAMES = ['papagaio', 'trumuno', 'kalandula', 'leba'];
 /** A page of the house that is no game: the mirror where a person makes their character. */
 export const PAGES = ['espelho'];
 
@@ -63,6 +63,9 @@ export async function pack(id, dev = false, entry = 'src/main.ts') {
     const alone = await build({ ...how, entryPoints: [path.join(here, '../sdk/games/src/alone.ts')], format: 'esm' });
     files['alone.js'] = Buffer.from(alone.outputFiles[0].contents);
   }
+  // Models and pictures that a game brings as they are.
+  const assets = path.join(dir, 'assets');
+  if (existsSync(assets)) for (const f of readdirSync(assets)) files[f] = readFileSync(path.join(assets, f));
   const covers = path.join(dir, 'covers');
   if (existsSync(covers)) for (const f of readdirSync(covers)) files[f] = readFileSync(path.join(covers, f));
   return { manifest, files };
