@@ -122,7 +122,7 @@ import {
   useIsFollowing,
 } from '@/data/channel-store';
 import { type ChannelComment, type ChannelPost } from '@/data/mock';
-import { GAME_ID, MAX_ROUNDS, newSeed, parseGamePayload, type GameMessagePayload } from '@/data/game';
+import { parseGamePayload, type GameMessagePayload } from '@/data/game';
 import { GameRoom, type GamePlayer } from '@/components/game/game-room';
 import { MAX_REACTIONS_PER_ITEM } from '@/data/reactions';
 import { getCurrentUser } from '@/data/auth-store';
@@ -869,20 +869,10 @@ export default function ChannelScreen() {
     );
   };
 
-  const attach = (what: 'gallery' | 'game' | 'live' | 'voice') => {
+  const attach = (what: 'gallery' | 'live' | 'voice') => {
     if (what === 'gallery') return void fromLibrary();
     setAttaching(false);
     const text = postDraft.trim();
-    if (what === 'game') {
-      if (!meId) return;
-      void publishChannelPost(followId, {
-        text: text || t('channel_post.default_game'),
-        type: 'game',
-        gameKind: 'two_truths',
-        gamePayload: { kind: 'game', game: GAME_ID, action: 'start', seed: newSeed(), maxRounds: MAX_ROUNDS, playerId: meId, playerIds: [meId] },
-      }).then(() => setPostDraft(''), mutationFailed);
-      return;
-    }
     // The post is the announcement; the next screen is the broadcast.
     publish({ text: text || t(what === 'live' ? 'channel_post.default_live' : 'channel_post.default_voice'), type: what }, []);
     setPostDraft('');
@@ -1112,7 +1102,6 @@ export default function ChannelScreen() {
                       { key: 'gallery', icon: 'images', label: t('channel_post.gallery'), color: '#EC4899' },
                       { key: 'live', icon: 'radio', label: t('channel_post.kind_live'), color: colors.danger },
                       { key: 'voice', icon: 'mic', label: t('channel_post.kind_voice'), color: '#8B5CF6' },
-                      { key: 'game', icon: 'game-controller', label: t('channel_post.kind_game'), color: '#22C55E' },
                     ]}
                     onPick={attach}
                   />

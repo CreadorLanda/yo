@@ -153,6 +153,31 @@ func (r *Repository) Get(ctx context.Context, id, viewer uuid.UUID) (row, error)
 // ListByAuthor is one page of an author's grid as the viewer sees it, newest
 // first.
 func (r *Repository) ListByAuthor(ctx context.Context, viewer uuid.UUID, q ListQuery) ([]row, error) {
+	return r.list(ctx, `p.author_id = $1`, q.Author, viewer, q)
+}
+
+// Feed is one page of what the viewer and the people they know have published,
+// newest first. A public post of somebody they never spoke to is on that
+// person's profile, not here: unlike a story it does not go away, and the feed
+// would be everybody's. One for close friends or for chosen people is here
+// with no conversation, since its author picked the viewer.
+func (r *Repository) Feed(ctx context.Context, viewer uuid.UUID, q ListQuery) ([]row, error) {
+	return r.list(ctx, `(
+		p.author_id = $1
+		OR p.visibility IN ('close', 'custom')
+		OR p.author_id IN (
+			SELECT theirs.user_id
+			FROM chat_participants mine
+			JOIN chats c ON c.id = mine.chat_id AND c.type = 'direct' AND c.status = 'active'
+			JOIN chat_participants theirs ON theirs.chat_id = mine.chat_id
+			WHERE mine.user_id = $1
+		)
+	)`, viewer, viewer, q)
+}
+
+// list is a page of the posts of `who`, a condition on p with $1 in it, that
+// the viewer may see.
+func (r *Repository) list(ctx context.Context, who string, whose, viewer uuid.UUID, q ListQuery) ([]row, error) {
 	var before *time.Time
 	if !q.Before.IsZero() {
 		before = &q.Before
@@ -161,12 +186,12 @@ func (r *Repository) ListByAuthor(ctx context.Context, viewer uuid.UUID, q ListQ
 		SELECT `+postColumns+`
 		FROM posts p
 		JOIN users u ON u.id = p.author_id
-		WHERE p.author_id = $1 AND `+audience.Post("p", "$2")+`
+		WHERE `+who+` AND `+audience.Post("p", "$2")+`
 		  AND ($3::text = '' OR p.kind = $3::text)
 		  AND ($4::timestamptz IS NULL OR p.created_at < $4)
 		ORDER BY p.created_at DESC, p.id DESC
 		LIMIT $5
-	`, q.Author, viewer, string(q.Kind), before, q.Limit)
+	`, whose, viewer, string(q.Kind), before, q.Limit)
 	if err != nil {
 		return nil, fmt.Errorf("list posts: %w", err)
 	}

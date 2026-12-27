@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AppState, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeOut } from 'react-native-reanimated';
 
+import { GameLoading } from '@/components/play/game-loading';
 import { TableButton } from '@/components/play/bits';
 import { playError } from '@/components/play/consent';
 import { FaceTile } from '@/components/play/face-tile';
@@ -166,6 +167,7 @@ function Playing({ game, chatId, w, h }: { game: WebGame; chatId?: string; w: nu
       {line.painted && !line.trouble ? null : (
         <Animated.View exiting={FadeOut.duration(240)} style={StyleSheet.absoluteFill}>
           {w > 0 && h > 0 ? <CoverPiece game={game} line={game.line} w={w} h={h} cut={0.2} /> : null}
+          {line.trouble ? null : <GameLoading name={game.name} bottom={Spacing.lg} />}
           {line.trouble ? (
             <View style={[styles.trouble, { backgroundColor: c.sheet }]}>
               <Text style={[Typography.callout, styles.center, { color: c.text }]}>{t(`webgames.${line.trouble}_body`, { name: game.name })}</Text>

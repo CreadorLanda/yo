@@ -72,7 +72,6 @@ type Props = {
   over: SharedValue<number>;
   /** Tells the chat, which knows who may write in it, that someone sat down. */
   tell: (game: GameId, opened: boolean) => void;
-  onTruths: () => void;
   onBowling: () => void;
   onOpenChange: (open: boolean) => void;
 };
@@ -82,7 +81,7 @@ type Props = {
  * group, or what comes down from the icon one to one. A tap on a game sits you
  * at the chat's table for it, or opens it and tells the chat.
  */
-export function ChatGames({ ref, chatId, door, headerH, people, canWrite, watch, newest, searching, selecting, pill, icon, iconX, over, tell, onTruths, onBowling, onOpenChange }: Props) {
+export function ChatGames({ ref, chatId, door, headerH, people, canWrite, watch, newest, searching, selecting, pill, icon, iconX, over, tell, onBowling, onOpenChange }: Props) {
   const me = useCurrentUser()?.id;
   const window = useWindowDimensions();
   const safeBottom = useSafeAreaInsets().bottom;
@@ -97,10 +96,10 @@ export function ChatGames({ ref, chatId, door, headerH, people, canWrite, watch,
   // Asked for only while the cloth is out: the corner itself says nothing of the tables.
   const [shown, setShown] = useState(false);
   const tables = useChatTables(shown ? chatId : undefined);
-  // Bowling and two truths and a lie are played in messages.
+  // Bowling is played in messages.
   const offered = useOffered();
   const folds = useMemo(
-    () => foldsFor({ people, tables, me: me ?? '', truths: canWrite, bowling: canWrite, offered }),
+    () => foldsFor({ people, tables, me: me ?? '', bowling: canWrite, offered }),
     [people, tables, me, canWrite, offered],
   );
 
@@ -160,7 +159,6 @@ export function ChatGames({ ref, chatId, door, headerH, people, canWrite, watch,
       if (!isTableGame(id)) {
         corner.current?.leave();
         if (id === 'bowling') onBowling();
-        else onTruths();
         return;
       }
       setBusy(id);

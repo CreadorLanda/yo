@@ -184,7 +184,7 @@ type newPost struct {
 	Policy      Policy
 }
 
-// ListQuery is one page of one author's grid.
+// ListQuery is one page of one author's grid, or of the feed, which has no Author.
 type ListQuery struct {
 	Author uuid.UUID
 	// Empty means both kinds.

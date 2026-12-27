@@ -475,7 +475,6 @@ export default function CallScreen() {
         visible={choosing}
         button={gamesButton}
         people={Object.keys(faces).length}
-        truths={false}
         place="call"
         onClose={() => setPicking(false)}
         onPage={(game) => {

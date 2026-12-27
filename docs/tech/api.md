@@ -756,6 +756,14 @@ One page of one author's grid, newest first. `author` is a user id or `me`
 60. Posts the caller may not see are left out; a block in either direction
 hides all of them.
 
+#### GET /posts/feed?kind=&before=&limit=
+
+What the Stories tab shows under the stories: the posts and reels of the caller
+and of the people they know, newest first, paged as above. People they know
+have an active direct chat with them; a `close` or `custom` post that includes
+the caller is there too. A `public` post of anyone else is only on that
+person's profile. A server from before this answers `400`.
+
 #### GET /posts/:id
 
 One post. `404 post_not_found` when it does not exist or the caller may not

@@ -506,7 +506,6 @@ export function LiveStage({
           button={gamesButton}
           // Whoever watches may ask for the stage once a game is open.
           people={tiles.length + viewers}
-          truths={false}
           place="live"
           onClose={() => setPicking(false)}
           onPage={(game) => {

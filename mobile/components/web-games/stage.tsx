@@ -14,6 +14,7 @@ import { TestMark } from '@/components/creations/test-mark';
 import { clamp, coverFrame, letGo } from '@/components/motion/zoom';
 import { useZoomStage, type Stage } from '@/components/motion/zoom-stage';
 import { TableButton } from '@/components/play/bits';
+import { GameLoading } from '@/components/play/game-loading';
 import { Request } from '@/components/play/table-sheets';
 import { Floating, useTable } from '@/components/play/table-theme';
 import { AboutGame } from '@/components/web-games/about-sheet';
@@ -213,6 +214,7 @@ export function WebGameStage({ game, opened, door, at, chat, enter, onVersion, o
             ) : null}
             {/* Somebody who waits comes before a word about oneself. */}
             {line.draws && shown && !side.table?.requests.length ? <MeetCharacter game={game.id} name={game.name} /> : null}
+            {waited ? <GameLoading name={game.name} bottom={safe.bottom + Spacing.xxl} /> : null}
             {line.trouble ? (
               <TroubleCard name={game.name} by={game.by} trouble={line.trouble} alone={!chat} bottom={safe.bottom} onAgain={line.again} onClose={close} onTell={onTell} />
             ) : null}
