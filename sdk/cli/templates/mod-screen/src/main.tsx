@@ -15,7 +15,7 @@ function Page() {
         {people.map((p) => (
           <Row key={p.id}>
             <Avatar of={p} size={32} />
-            <Text style={{ flex: 1 }} lines={1}>{p.id === here.me?.id ? t({ pt: 'Tu', en: 'You' }) : p.name}</Text>
+            <Text style={{ flex: 1 }} lines={1}>{p.id === here.me?.id ? t({ pt: 'Você', en: 'You' }) : p.name}</Text>
             <Text weight="bold" color={p.cents < 0 ? 'danger' : p.cents > 0 ? 'success' : 'textSecondary'}>{show(p.cents)}</Text>
           </Row>
         ))}
@@ -28,7 +28,7 @@ function Page() {
         render={(c) => <Line cost={c} mine={c.by === here.me?.id} />}
         empty={<Text align="center" color="textSecondary" style={{ flex: 1, padding: 32 }}>{t({ pt: 'Ainda ninguém pagou nada.', en: 'Nobody has paid for anything yet.' })}</Text>}
       />
-      <Button kind="main" icon="add" label={t({ pt: 'Paguei uma coisa', en: 'I paid for something' })} onPress={() => openSheet(() => <Add />, { title: t({ pt: 'O que pagaste', en: 'What you paid for' }) })} />
+      <Button kind="main" icon="add" label={t({ pt: 'Paguei uma coisa', en: 'I paid for something' })} onPress={() => openSheet(() => <Add />, { title: t({ pt: 'O que pagou', en: 'What you paid for' }) })} />
     </View>
   );
 }
@@ -59,7 +59,7 @@ function Add() {
   return (
     <View style={{ gap: 16 }}>
       <Input label={t({ pt: 'O quê', en: 'What' })} placeholder={t({ pt: 'Pão e fiambre', en: 'Bread and ham' })} value={what} onChange={setWhat} max={40} autoFocus />
-      <Input label={t({ pt: 'Quanto', en: 'How much' })} placeholder="1500" kind="decimal" value={amount} onChange={setAmount} error={amount && !cents ? t({ pt: 'Escreve um valor, como 1500 ou 12,50', en: 'Write an amount, like 1500 or 12.50' }) : undefined} />
+      <Input label={t({ pt: 'Quanto', en: 'How much' })} placeholder="1500" kind="decimal" value={amount} onChange={setAmount} error={amount && !cents ? t({ pt: 'Escreva um valor, como 1500 ou 12,50', en: 'Write an amount, like 1500 or 12.50' }) : undefined} />
       <Button kind="main" label={t({ pt: 'Juntar', en: 'Add' })} disabled={!what.trim() || !cents} onPress={add} />
     </View>
   );

@@ -9,9 +9,12 @@ type TabNavigation = {
  *
  * The bar can still be touched under a page that is coming in over it. Going to
  * a tab from there would take that page away half way in, without asking it.
+ * Says whether the press was followed.
  */
-export function pressTab(navigation: TabNavigation, route: { key: string; name: string }, focused: boolean) {
-  if (navigation.getParent()?.isFocused() === false) return;
+export function pressTab(navigation: TabNavigation, route: { key: string; name: string }, focused: boolean): boolean {
+  if (navigation.getParent()?.isFocused() === false) return false;
   const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-  if (!focused && !event.defaultPrevented) navigation.navigate(route.name);
+  if (event.defaultPrevented) return false;
+  if (!focused) navigation.navigate(route.name);
+  return true;
 }

@@ -4,7 +4,7 @@
   "id": "{{id}}",
   "release": "1.0.0",
   "name": "{{name}}",
-  "about": { "pt": "Passa a batata antes que rebente.", "en": "Pass the potato before it bursts." },
+  "about": { "pt": "Passe a batata antes que rebente.", "en": "Pass the potato before it bursts." },
   "category": "party",
   "icon": "icon.webp",
   "entry": "index.html",

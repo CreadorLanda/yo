@@ -1,0 +1,9 @@
+# A finger goes slowly along the bar at the bottom. What the glass does on the way is in the pictures that run.mjs takes meanwhile.
+appId: app.yo.messenger
+---
+- extendedWaitUntil: { visible: 'Chats', timeout: 30000 }
+- takeScreenshot: 15-bar-before
+- swipe: { start: '15%,93%', end: '85%,93%', duration: 9000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: 15-bar-after
+- tapOn: 'Chats'

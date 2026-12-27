@@ -151,6 +151,13 @@ function falls() {
     console.log(`::group::${file}\n${JSON.stringify({ why: it.exception, end: it.termination, said: it.asi })}\n${frames(it.lastExceptionBacktrace)}\n--\n${frames(it.threads?.find((t) => t.triggered)?.frames)}\n::endgroup::`);
   }
 }
+/** The bar of an iPhone while a finger goes along it: the look of the glass is only there on the way. */
+function glides() {
+  if (kind === 'android') return;
+  const many = spawn('sh', ['-c', `for i in $(seq -w 1 90); do xcrun simctl io booted screenshot ${out}/15-way-$i.png >/dev/null 2>&1; sleep 0.6; done`], { detached: true });
+  flow('15-bar');
+  process.kill(-many.pid);
+}
 /** Opened once by itself: when an app falls right there, that is better known now than after three tries of everything else. */
 async function opens() {
   if (kind === 'android') return;
@@ -248,6 +255,7 @@ let bad = 0;
 try {
   await opens();
   flow('01-sign-in');
+  glides();
   flow('13-bowling');
   flow('14-character');
   reopened();
