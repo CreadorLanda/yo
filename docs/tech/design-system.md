@@ -509,7 +509,7 @@ A colour only moves in lightness, never in hue, and by the least that reaches it
 | Token | Use |
 |-------|-----|
 | `flat` | One flat colour for each game, under white letters: only for a message that an app without these games shows |
-| `force`, `chessmen`, `cap`, `sewn`, `pin`, `ball`, `van`, `shell` | The games' own drawings, the same in the list and at the table: the four forces (flower, sun, leaf, moon) of Maka's cards and Ludo's pieces, the chess pieces, bottle caps, shirt buttons, a pin and a ball, Kota's vans and its shell of money |
+| `force`, `chessmen`, `cap`, `sewn`, `pin`, `ball`, `van`, `shell` | The games' own drawings, the same in the list and at the table: the four forces (flower, sun, leaf, moon) of Maka's cards and of where each colour comes out at Ludo, the chess pieces, bottle caps, shirt buttons, a pin and a ball, Kota's vans and its shell of money |
 | `deck`, `donkey` | The French cards of Burro and Sueca and their people, and the donkey of Burro |
 | `gold`, `goldInk`, `cardPaper`, `clothShade` | The house gold and its ink, what cards are printed on, the shadow of the list as it is pulled |
 | `paper`, `ink` | A light ground for a board, and what is printed on it |
@@ -535,6 +535,8 @@ The lane is the same table as the others: clean, in the colours of the theme in 
 | The panel behind the pins | `backFrom` and `backTo`, the back of our cards |
 | The arrows and the foul line | `soft` |
 | The ball | `main`, with one band in `cardPaper` |
+
+The board of Ludo is an object of its own, like that of chess: the full colours of `force` in the corners, white squares with a firm line (`ludo` in `PlayColors`) and a frame of wood, the same in every theme and only a little dimmer in the dark. Its pieces are four animals (a rooster, a lion, an elephant, a frog), told apart by their outline and not only by colour. Its die crosses the whole screen (`data/die-roll.ts`) and comes back to its place with what fell.
 
 A card of Maka has a moment of its own on the whole table ([`maka-moment.tsx`](../../mobile/components/play/maka-moment.tsx)), as strong as what it does: a number throws a few slivers, a +4 floods the table. It lies over the table, takes no touch, delays no move, is gone in under two seconds and gives way to the next one. With reduced motion there is only the stamp on whoever it is done to. On an iPhone, never make a Skia canvas larger with a `scale` in its style to save pixels: its picture is made larger twice.
 
