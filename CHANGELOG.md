@@ -39,6 +39,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+- Burro: o 7 passa a ser a segunda carta mais forte, só abaixo do ás. Compra-se uma carta de cada vez, também quem já tem carta para jogar, sem o tempo parar. As cartas das vazas vão para o lixo e não voltam: quando o monte acaba, apanha-se a mesa
+- Maka: quem tem cartas iguais de cores diferentes pode jogá-las juntas, se quiser. A última diz a cor e os efeitos somam-se
 - Trumuno: quem está à baliza já não cai sempre nas curvas muito abertas. Corre com a bola até ao poste, apoia nele os dois pés e voa para o outro lado, em câmara lenta. Uma bola rasteira, uma curva mais suave ou uma que volte a entrar junto do mesmo poste ainda o batem
 - Trumuno com mais 21 jogadas, 41 ao todo, e com novidades: adversários que correm para a bola a cada toque, um pneu que passeia pela trave, defesas gigantes que só se contornam, miúdos por cima de quem se passa, quem corra a defender e jogadas de quatro toques. Quem já tinha acabado as primeiras 20 continua logo na 21
 - Bloquear a app com Face ID, Touch ID ou impressão digital num só toque, em *Definições*, sem criar um código. O código do telemóvel também a abre, para quando a cara ou o dedo não são reconhecidos

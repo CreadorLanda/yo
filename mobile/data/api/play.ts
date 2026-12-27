@@ -80,12 +80,16 @@ export type MakaEvent = {
   target?: string;
   count?: number;
   card?: MakaCard;
+  /** All of them, when equal ones went down together: `card` is the last. */
+  cards?: MakaCard[];
   auto?: boolean;
 };
 export type MakaView = {
   seats: { user_id: string; cards: number; called: boolean }[];
   hand: MakaCard[];
   playable: number[];
+  /** Equal cards may go down together. A server from before it says nothing. */
+  sets?: boolean;
   can_draw: boolean;
   can_pass: boolean;
   can_call: boolean;
@@ -107,14 +111,14 @@ export type PlayedCard = { by: string; card: FrenchCard };
 
 export type BurroEvent = {
   seq: number;
-  /** `take`: they drew all there was, still could not follow, and picked up the trick. */
+  /** `take`: they drew with no stock left, and picked up the trick. */
   kind: 'deal' | 'play' | 'draw' | 'take' | 'give' | 'left';
   by?: string;
   target?: string;
   card?: FrenchCard;
   /** How many cards were drawn, also on the way to one played late. Those picked up from the table are not in it. */
   count?: number;
-  /** The cards of past tricks went back to the stock. */
+  /** The cards of past tricks went back to the stock: only a server from before they stopped doing it. */
   shuffled?: boolean;
   /** Their time ran out, and the table did it for them. */
   auto?: boolean;
@@ -138,6 +142,8 @@ export type BurroView = {
   can_draw: boolean;
   /** Nothing is left to draw: a draw picks up the cards on the table. */
   must_take: boolean;
+  /** They can follow, and may draw first all the same: from the stock, or the table when there is none. */
+  may_draw?: boolean;
   can_give: boolean;
   /** Who may be given the lead, while it is being given. */
   left?: string;

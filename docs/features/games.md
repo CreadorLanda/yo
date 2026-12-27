@@ -4,14 +4,14 @@ The routes, the events and the table itself are in the [API](../tech/api.md#12-g
 
 ## Burro
 
-Fifty-two cards without jokers, two to six people. Highest to lowest: ace, king, queen, jack, 10, 9, 8, 7, 6, 5, 4, 3, 2. No card does anything special.
+Fifty-two cards without jokers, two to six people. Highest to lowest: ace, 7, king, queen, jack, 10, 9, 8, 6, 5, 4, 3, 2. Only the ace beats the 7. No card does anything special.
 
 1. Six cards each. The host may choose from 3 to 8 before the game (`options.hand`).
 2. Someone chosen at random leads the first trick, with any card. Its suit is the one to follow.
-3. Everyone still in the game plays one card of that suit. Whoever has none draws until one comes. Another suit is never accepted.
-4. Whoever has none and finds none left in the stock **picks up the table**: they keep what they drew and every card of the trick, which ends there. Whoever had played the highest card leads the next one.
+3. Everyone still in the game plays one card of that suit. Another suit is never accepted. Whoever has none draws, one card at a time, until one comes. Whoever has one, or has found one, may draw more before playing too: nobody has to. The time of the turn does not stop while they draw.
+4. Once the stock runs out, drawing is **picking up the table**: the person gets every card of the trick, which ends there. Whoever has none of the suit has no other way out; whoever has one may choose to. Whoever had played the highest card leads the next one.
 5. The highest card takes the trick and leads the next one. The cards go to the discard.
-6. When the stock runs out, the cards of past tricks are shuffled into a new one. Never those of the trick on the table. Once somebody has picked up the table, they stay out for the rest of the game.
+6. The discard never becomes a stock again: that is why the stock runs out.
 7. Whoever runs out of cards is out, and the order they go out in is the result. The last one holding cards is the **Burro**.
 8. **Dê mão**: whoever has the highest card of a trick, and it was their last one, says who leads the next, the neighbour on their left or on their right. People who are already out are skipped. It only moves the lead: play keeps going the same way round.
 
@@ -20,7 +20,7 @@ Fifty-two cards without jokers, two to six people. Highest to lowest: ace, king,
 | `phase` | Who is up may | Goes to |
 |---|---|---|
 | `lead` | Play any card | `follow`, `over` |
-| `follow` | Play a card of the suit or, without one, draw | `follow`, `lead`, `give`, `over` |
+| `follow` | Play a card of the suit or draw | `follow`, `lead`, `give`, `over` |
 | `give` | Give the lead to the left or to the right | `lead` |
 | `over` | Nothing: one person is left with cards | |
 
@@ -28,19 +28,13 @@ Every move carries the turn it is for (`ply`). The same one arriving twice count
 
 A person is sent their own hand and, of the others, only how many cards they have. The stock and the discard are two numbers. What somebody drew is never said.
 
-Picking up the table is the same move as drawing (`draw`): only by drawing does anyone find out that there was none. The event is then `take`, and `last_trick.taker` says who has the cards. When there is no stock and no past trick to come back, the view says so to whoever is up (`must_take`). With cards in the stock and none of the suit, it does not.
+Picking up the table is the same move as drawing (`draw`): it is what a draw does once the stock is gone. The event is then `take`, and `last_trick.taker` says who has the cards. The view tells whoever is up what they may do: `can_draw` is having no other way out, `may_draw` is being able to draw with a card to play, `must_take` is having only the table left.
 
 ### Waiting for a decision
 
 The rules do not cover these. What the server does today is provisional, kept in one place, and marked in the code.
 
-**After picking up the table.** That whoever finds no card picks up the table is a rule; what comes next is not said, and this is what was chosen. Whoever had the highest card leads, as in any other trick. And past tricks stop coming back to the stock, because if they always did many games would never end: whoever picks up the table then holds the cards of the suit that the others lack, and the same thing happens over and over. In simulated games of two to six people, up to 3000 turns:
-
-| Rule | Games that never end |
-|---|---|
-| Past tricks always come back to the stock | 2% to 49% playing at random, up to 68% always playing the highest |
-| They stop coming back once somebody has picked up the table (what is built) | 0% playing at random, under 0.1% always playing the lowest, under 1% always playing the highest |
-| Whoever picked up the table leads the next trick | 2% to 60% |
+**After picking up the table.** That the table is picked up is a rule; who leads next is not said, and whoever had the highest card was chosen, as in any other trick. In 300 simulated games of two to six people, playing at random, always the highest or always the lowest, every one ends.
 
 **Time.** 25 seconds a turn. After that the server plays for them: the lowest card allowed, drawing first if it has to, and the lead goes to the right in *dê mão*. The third turn in a row like that takes the person out of the game.
 

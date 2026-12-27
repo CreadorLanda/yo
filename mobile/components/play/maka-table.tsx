@@ -15,7 +15,7 @@ import { Springs, Times } from '@/constants/motion';
 import { PlayColors, Radii, Spacing, Typography } from '@/constants/theme';
 import type { PlayMove, PlayPerson, MakaCard, MakaColor, MakaView } from '@/data/api/play';
 import type { Box } from '@/data/play-cards';
-import { firstName, handLayout, MAKA, sortHand } from '@/data/play-model';
+import { equals, firstName, handLayout, MAKA, setsOf, sortHand } from '@/data/play-model';
 import type { TableColors } from '@/data/play-theme';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { t } from '@/i18n';
@@ -58,13 +58,13 @@ export function MakaTable({
   const still = useReduceMotion();
   const [picking, setPicking] = useState<number | null>(null);
   /** Played and not yet confirmed: out of the hand at once. */
-  const [sent, setSent] = useState<number | null>(null);
+  const [sent, setSent] = useState<number[]>([]);
   /** A card asked for and not here yet. */
   const [asking, setAsking] = useState(false);
   /** Where the card I played last was let go. */
-  const [left, setLeft] = useState<Let & { id: number }>();
+  const [left, setLeft] = useState<Let & { id: number; asked?: boolean }>();
   const mine = turn === me && !over;
-  const hand = useMemo(() => sortHand(view.hand.filter((c) => c.id !== sent)), [view.hand, sent]);
+  const hand = useMemo(() => sortHand(view.hand.filter((c) => !sent.includes(c.id))), [view.hand, sent]);
   const playing = view.seats.some((s) => s.user_id === me);
   // After the end, what is left in the hand gives way to the result.
   const showHand = playing && (!over || height >= MIDDLE + handHeight(width));
@@ -78,18 +78,22 @@ export function MakaTable({
   if (seq !== view.event.seq) {
     setSeq(view.event.seq);
     setPicking(null);
-    setSent(null);
+    setSent([]);
   }
+  /** It does not go down at once: a colour, or how many, has to be chosen. */
+  const asks = (card: MakaCard) => !card.color || (!!view.sets && equals(view.hand, card.id).length > 0);
 
-  const play = async (card: MakaCard, color?: MakaColor) => {
+  const play = async ([card, ...more]: MakaCard[], color?: MakaColor) => {
     setPicking(null);
-    setSent(card.id);
-    if (!(await onMove({ type: 'play', card: card.id, ...(color ? { color } : {}) }))) setSent(null);
+    setSent([card, ...more].map((c) => c.id));
+    // It is the last of them that is seen to land.
+    if (more.length) setLeft((l) => l && { ...l, id: more[more.length - 1].id });
+    if (!(await onMove({ type: 'play', card: card.id, ...(more.length ? { more: more.map((c) => c.id) } : {}), ...(color ? { color } : {}) }))) setSent([]);
   };
   const tap = (card: MakaCard, at: Let) => {
     if (!mine || !view.playable.includes(card.id)) return;
-    setLeft({ id: card.id, ...at });
-    if (card.color) void play(card);
+    setLeft({ id: card.id, ...at, asked: asks(card) });
+    if (!asks(card)) void play([card]);
     else setPicking(picking === card.id ? null : card.id);
   };
   const draw = async () => {
@@ -118,8 +122,8 @@ export function MakaTable({
 
   // ── where the newest card on the pile came from ──
   const e = view.event;
-  /** My hand brings a card there by itself, unless a colour had to be chosen first. */
-  const lands = !still && e.by === me && left && left.id === view.top.id && view.top.color ? left.at + TRICK.flies : undefined;
+  /** My hand brings a card there by itself, unless something had to be chosen first. */
+  const lands = !still && e.by === me && left && left.id === view.top.id && !left.asked ? left.at + TRICK.flies : undefined;
   const from = (() => {
     if (e.kind === 'deal') return { x: deck.x - center.x, y: deck.y - center.y, scale: small / pile };
     if (e.by === me && left && left.id === view.top.id) return { x: left.x - center.x, y: handTop + left.y - center.y, scale: handCard(width) / pile };
@@ -219,7 +223,9 @@ export function MakaTable({
           </Came>
           <Text style={styles.sideText} numberOfLines={1}>{t(`play.force_${view.color}`)}</Text>
         </View>
-        {picked ? <Picker width={width} height={room} still={still} onPick={(color) => void play(picked, color)} /> : <EventLine view={view} me={me} nameOf={nameOf} />}
+        {picked?.color ? <SetPicker card={picked} ways={setsOf(view.hand, picked.id, view.playable)} width={width} height={room} still={still} onPick={(cards) => void play(cards)} />
+          : picked ? <Picker width={width} height={room} still={still} onPick={(color) => void play([picked], color)} />
+          : <EventLine view={view} me={me} nameOf={nameOf} />}
       </Animated.View>
 
       {over ? null : (
@@ -247,6 +253,7 @@ export function MakaTable({
             late={late}
             deck={still ? undefined : { x: deck.x, y: deck.y - handTop, width: small }}
             to={still ? undefined : { x: center.x, y: center.y - handTop, scale: pile / handCard(width), turn: 0 }}
+            asks={asks}
             onPlay={tap}
           />
         </Animated.View>
@@ -297,6 +304,48 @@ function Picker({ width, height, still, onPick }: { width: number; height: numbe
   );
 }
 
+/** Only the one that was touched, or all its equals with it: one way for each colour that can end on top. */
+function SetPicker({ card, ways, width, height, still, onPick }: { card: MakaCard; ways: MakaCard[][]; width: number; height: number; still: boolean; onPick: (cards: MakaCard[]) => void }) {
+  const styles = useTableStyles(make);
+  const c = useTable();
+  const all = [[card], ...ways];
+  // Those under the last one show a corner each.
+  const PEEK = 0.26;
+  const size = Math.min(52, (height - 86) / 1.5, ((width - Spacing.md * 2) / all.length - Spacing.sm * 2 - Spacing.xs) / (1 + PEEK * (Math.max(...all.map((w) => w.length)) - 1)));
+  return (
+    <View style={[styles.picker, { height }]}>
+      <Text style={styles.pickTitle}>{t('play.set_title')}</Text>
+      <View style={styles.pickRow}>
+        {all.map((cards, i) => {
+          const last = cards[cards.length - 1];
+          const name = i ? t('play.set_all', { count: cards.length }) : t('play.set_one');
+          const force = t(`play.force_${last.color}`);
+          return (
+            <Came key={i} still={still} after={i * Times.step * 1.5}>
+              <Pressable
+                onPress={() => onPick(cards)}
+                style={({ pressed }) => [styles.pick, pressed && { backgroundColor: c.quiet, transform: [{ scale: 0.94 }] }]}
+                accessibilityRole="button"
+                accessibilityLabel={`${name}, ${force}`}
+              >
+                <View style={styles.fanned}>
+                  {cards.map((one, n) => (
+                    <View key={one.id} style={n ? { marginLeft: -size * (1 - PEEK) } : undefined}>
+                      <MakaCardView card={one} width={size} />
+                    </View>
+                  ))}
+                </View>
+                <Text style={styles.setName}>{name}</Text>
+                <Text style={styles.pickName}>{force}</Text>
+              </Pressable>
+            </Came>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
 function EventLine({ view, me, nameOf }: { view: MakaView; me: string; nameOf: (id?: string) => string }) {
   const styles = useTableStyles(make);
   const e = view.event;
@@ -319,7 +368,8 @@ function EventLine({ view, me, nameOf }: { view: MakaView; me: string; nameOf: (
           return target ? t('play.ev_plus_you', { count: e.count }) : t('play.ev_plus', { name: nameOf(e.target), count: e.count });
         if (e.card?.value === 'skip' || (e.card?.value === 'reverse' && e.target))
           return target ? t('play.ev_skip_you') : t('play.ev_skip', { name: nameOf(e.target) });
-        if (e.card?.value === 'reverse') return t('play.ev_reverse');
+        if (e.card?.value === 'reverse' && (e.cards?.length ?? 1) % 2) return t('play.ev_reverse');
+        if (e.cards) return by ? t('play.ev_set_you', { count: e.cards.length }) : t('play.ev_set', { name: nameOf(e.by), count: e.cards.length });
         return '';
       default:
         return '';
@@ -371,6 +421,7 @@ function Hand({
   late,
   deck,
   to,
+  asks,
   onPlay,
 }: {
   hand: MakaCard[];
@@ -378,7 +429,7 @@ function Hand({
   playable: number[] | null;
   width: number;
   drew?: number;
-  /** The one waiting for a colour. */
+  /** The one waiting for something to be chosen. */
   picking: number | null;
   /** They have just been dealt: every one of them is new. */
   dealt: boolean;
@@ -388,6 +439,8 @@ function Hand({
   deck?: { x: number; y: number; width: number };
   /** Where the pile is, for the one I play. Absent when nothing is to move. */
   to?: Lies;
+  /** Whether something has to be chosen before it goes. */
+  asks: (card: MakaCard) => boolean;
   onPlay: (card: MakaCard, at: Let) => void;
 }) {
   const styles = useTableStyles(make);
@@ -433,11 +486,11 @@ function Hand({
             tilt={tilt}
             sideways={scrolls}
             away={away}
-            to={to && c.color ? { ...to, turn: tiltOf(c.id) } : undefined}
+            to={to && !asks(c) ? { ...to, turn: tiltOf(c.id) } : undefined}
             shift={scrolls ? scrolled : undefined}
             onThrow={(p) => {
-              if (to && c.color) send(item);
-              // One that waits for its colour is home by the time it has it, and sets off from there.
+              if (to && !asks(c)) send(item);
+              // One that waits is home by the time it is chosen, and sets off from there.
               onPlay(c, { at: p.at, x: left + card / 2 - (scrolls ? scrolled.value : 0), y: top - LIFT + tall / 2 });
             }}
           >
@@ -490,6 +543,8 @@ const make = (c: TableColors) => StyleSheet.create({
   eventText: { ...Typography.callout, color: c.text },
   picker: { alignItems: 'center', justifyContent: 'center', gap: Spacing.md },
   pickTitle: { ...Typography.h3, color: c.text },
+  fanned: { flexDirection: 'row' },
+  setName: { ...Typography.caption, fontWeight: '700', color: c.text },
   pickRow: { flexDirection: 'row', gap: Spacing.xs },
   pick: { alignItems: 'center', gap: Spacing.xs, padding: Spacing.sm, borderRadius: Radii.lg },
   pickName: { ...Typography.micro, color: c.text },

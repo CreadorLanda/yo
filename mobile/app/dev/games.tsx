@@ -39,6 +39,7 @@ import { setLocale, t } from '@/i18n';
  *   /dev/games?scene=table&game=chess
  *   /dev/games?scene=table&game=burro&n=5&phase=give&cards=14
  *   /dev/games?scene=table&game=burro&n=4&phase=takes
+ *   /dev/games?scene=table&game=burro&n=4&phase=may&cards=7
  *   /dev/games?scene=table&game=sueca&phase=shown&cards=7
  *   /dev/games?scene=table&game=life&ask=house
  *   /dev/games?scene=table&game=ludo&phase=choose&n=3
@@ -288,7 +289,7 @@ function AtBurro({ over, n, phase, cards, w, h, top, bottom }: { over: boolean; 
   const view: BurroView = {
     seats: people.map((p, i) => ({ user_id: p.user_id, cards: places[i] ? 0 : [hand.length, 3, 1, 12, 5, 2][i], place: over ? (order.indexOf(p.user_id) + 1) % n : places[i], gone: phase === 'late' && !i })),
     hand, phase: over ? 'over' : lead ? (phase as 'lead' | 'give') : 'follow', ply: 9, suit: lead ? '' : suit, trick, stock: over ? 9 : take ? 0 : 17, discard: 8,
-    playable: draw || none ? [] : hand.filter((c) => lead || c.suit === suit).map((c) => c.id), can_draw: draw, must_take: take, can_give: phase === 'give', left: people[n - 1].user_id, right: 'n',
+    playable: draw || none ? [] : hand.filter((c) => lead || c.suit === suit).map((c) => c.id), can_draw: draw, must_take: take, may_draw: phase === 'may', can_give: phase === 'give', left: people[n - 1].user_id, right: 'n',
     event: { seq: 12, kind: phase === 'deal' ? 'deal' : 'play', by: 'n' }, standings: over ? order : undefined, burro: over ? order[n - 1] : undefined,
     ...(took && taker ? {
       hand: taker === 'me' ? [...hand, card(17), ...trick.map((p) => p.card)] : hand,

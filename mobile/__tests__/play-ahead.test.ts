@@ -145,6 +145,21 @@ describe('Maka', () => {
     expect(four.match!.turn).toBe('rui');
   });
 
+  test('equal cards together: the last says the colour, and what they do adds up', () => {
+    const set = (value: string, more: number[], who?: string[]) =>
+      foresee(maka([card(7, value, 'r'), card(8, value, 'b'), card(9, value, 'y'), card(10, '1', 'g'), card(11, '4', 'g')], {}, who), 'me', { type: 'play', card: 7, more }, NOW)!;
+    const four = ['me', 'ana', 'rui', 'eva'];
+    const plus = set('+2', [9, 8], four);
+    expect(seen<MakaView>(plus)).toMatchObject({ top: { id: 8 }, color: 'b', deck_size: 34, event: { target: 'ana', count: 6, card: { id: 8 } } });
+    expect(seen<MakaView>(plus).hand.map((c) => c.id)).toEqual([10, 11]);
+    expect(seen<MakaView>(plus).event.cards).toHaveLength(3);
+    expect(plus.match!.turn).toBe('rui');
+    // As the server counts them: `TestMakaSets`.
+    expect([set('skip', [8], four).match!.turn, set('skip', [8, 9]).match!.turn, set('skip', [8], ['me', 'ana']).match!.turn]).toEqual(['eva', 'me', 'me']);
+    expect([set('reverse', [8], four).match!.turn, set('reverse', [8, 9], four).match!.turn]).toEqual(['ana', 'eva']);
+    expect(foresee(maka([card(7, '2', 'r'), ...rest]), 'me', { type: 'play', card: 7, more: [8] }, NOW)).toBeNull();
+  });
+
   test('the last card is left for the server to end the game with', () => {
     const v = seen<MakaView>(play([card(7, '9', 'r')], 7));
     expect(v.hand).toEqual([]);
