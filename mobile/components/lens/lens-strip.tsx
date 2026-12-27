@@ -16,7 +16,7 @@ import { useStableCallback } from '@/hooks/use-stable-callback';
 import { useTheme } from '@/hooks/use-theme';
 import { getLocale, t } from '@/i18n';
 
-type Cell = { kind: 'none' } | { kind: 'look'; look: Look } | { kind: 'make' } | { kind: 'more' };
+type Cell = { kind: 'none' } | { kind: 'look'; look: Look } | { kind: 'more' };
 
 const RING = 3;
 const CELL = TILE.width + 2 * RING;
@@ -26,8 +26,8 @@ const GAP = Spacing.sm;
  * The filters, each on the picture it would go on. Choosing from a word or from a
  * coloured square means guessing how it falls on a face, and the guess is usually
  * wrong. Ours come first, then those that somebody brought from the gallery, and
- * at the end a way to make one, and a way to find more where there is a gallery
- * and this person may go in.
+ * at the end a way to find more where there is a gallery and this person may go in.
+ * There is no way to make one from here for now: `/filter/new` waits for its door.
  */
 export function LensStrip({
   still,
@@ -45,7 +45,7 @@ export function LensStrip({
   onControls: () => void;
   /** Over the camera and its editors, or over a page of the app. */
   ground?: 'stage' | 'page';
-  /** Whether it ends with the ways to make one and to find more. Not over a page that would stay in front of where they lead. */
+  /** Whether it ends with the way to find more. Not over a page that would stay in front of where they lead. */
   doors?: boolean;
 }) {
   const { colors } = useTheme();
@@ -55,7 +55,7 @@ export function LensStrip({
   const gallery = useGalleryDoor();
   const list = useRef<FlatList<Cell>>(null);
   const [wide, setWide] = useState(0);
-  const cells: Cell[] = [{ kind: 'none' }, ...looks.map((look): Cell => ({ kind: 'look', look })), ...(doors ? [{ kind: 'make' } as const] : []), ...(doors && gallery ? [{ kind: 'more' } as const] : [])];
+  const cells: Cell[] = [{ kind: 'none' }, ...looks.map((look): Cell => ({ kind: 'look', look })), ...(doors && gallery ? [{ kind: 'more' } as const] : [])];
   const at = wear.id === NO_FILTER ? 0 : 1 + looks.findIndex((l) => l.id === wear.id);
   const ink = ground === 'stage' ? CameraColors.onStage : colors.text;
   const soft = ground === 'stage' ? CameraColors.onStageMuted : colors.textSecondary;
@@ -67,8 +67,8 @@ export function LensStrip({
 
   const touch = useStableCallback((cell: Cell, held: boolean) => {
     void Haptics.selectionAsync().catch(() => {});
-    if (cell.kind === 'make' || cell.kind === 'more') {
-      router.push((cell.kind === 'make' ? '/filter/new' : { pathname: '/gallery', params: { kind: 'filter' } }) as Href);
+    if (cell.kind === 'more') {
+      router.push({ pathname: '/gallery', params: { kind: 'filter' } } as Href);
       return;
     }
     const id = cell.kind === 'look' ? cell.look.id : NO_FILTER;
@@ -115,7 +115,7 @@ export function LensStrip({
 
 function nameOf(cell: Cell, lang: string): string {
   if (cell.kind === 'look') return said(cell.look.name, lang);
-  return t(cell.kind === 'none' ? 'lens.none' : cell.kind === 'make' ? 'lens.make' : 'lens.more');
+  return t(cell.kind === 'none' ? 'lens.none' : 'lens.more');
 }
 
 const Tile = memo(function Tile({
@@ -140,7 +140,7 @@ const Tile = memo(function Tile({
   onTouch: (cell: Cell, held: boolean) => void;
 }) {
   const by = cell.kind === 'look' ? cell.look.by : undefined;
-  const way = cell.kind === 'make' || cell.kind === 'more';
+  const way = cell.kind === 'more';
   return (
     <Pressable
       onPress={() => onTouch(cell, false)}
@@ -155,7 +155,7 @@ const Tile = memo(function Tile({
       <View style={[styles.ring, { borderColor: on ? ring : 'transparent' }]}>
         <View style={[styles.picture, { backgroundColor: ground }]}>
           {uri ? <Image source={uri} style={StyleSheet.absoluteFill} contentFit="cover" transition={120} accessible={false} /> : null}
-          {way ? <Ionicons name={cell.kind === 'make' ? 'add' : 'sparkles-outline'} size={24} color={glyph} /> : null}
+          {way ? <Ionicons name="sparkles-outline" size={24} color={glyph} /> : null}
           {on && cell.kind === 'look' ? (
             <View style={styles.options}>
               <Ionicons name="options" size={13} color={CameraColors.onStage} />

@@ -3763,9 +3763,9 @@ useEffect(() => {
   );
 
   /**
-   * Opened straight from the room, via `?game=1`.
+   * Opened straight from the Games screen, via `?game=bowling`.
    *
-   * The game runs on this screen's message stream, so the room cannot host it
+   * The game runs on this screen's message stream, so that screen cannot host it
    * — it would need a second, unsynchronised copy. It sends people here
    * instead.
    *
@@ -3783,17 +3783,16 @@ useEffect(() => {
       router.push({ pathname: '/games/web/[id]', params: { id: openGame.slice(4), chat: id, ...(gameTable ? { table: gameTable } : {}) } });
       return;
     }
-    if ((openGame !== '1' && openGame !== BOWLING_ID) || gameRouteHandled.current) return;
+    if (openGame !== BOWLING_ID || gameRouteHandled.current) return;
     if (gamePlayers.length >= 2) {
       gameRouteHandled.current = true;
-      if (openGame === BOWLING_ID) router.push(`/games/bowling?chat=${id}`);
-      else setGameOpen(true);
+      router.push(`/games/bowling?chat=${id}`);
       return;
     }
     if (!apiChatInfo) return; // chat not loaded yet
     if (isGroup && !group) return; // members still arriving
     gameRouteHandled.current = true;
-    appAlert(t(openGame === BOWLING_ID ? 'bowling.title' : 'game.title'), t('game.need_two'));
+    appAlert(t('bowling.title'), t('game.need_two'));
   }, [id, openGame, gameTable, gamePlayers.length, apiChatInfo, isGroup, group]);
 
   const sendGame = (payload: GameMessagePayload) => {
@@ -5059,7 +5058,6 @@ useEffect(() => {
           iconX={gamesIconX}
           over={gamesOver}
           tell={tellOfTable}
-          onTruths={() => handlePlayGame()}
           onBowling={() => router.push(`/games/bowling?chat=${id}`)}
           onOpenChange={(open) => {
             setGamesOut(open);

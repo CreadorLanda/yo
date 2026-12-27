@@ -48,13 +48,13 @@ export function peopleIn(members: readonly { isBot?: boolean }[] | undefined): n
   return members?.length ? members.filter((m) => !m.isBot).length : undefined;
 }
 
-export function foldsFor({ people, tables, me, truths, bowling = false, offered = RELEASED }: {
+export function foldsFor({ people, tables, me, truths = false, bowling = false, offered = RELEASED }: {
   /** How many are in the chat or in the call, you included. While that is unknown, nobody is said to be missing. */
   people: number | undefined;
   tables: readonly PlayCard[];
   me: string | undefined;
-  /** Two truths and a lie is played here. */
-  truths: boolean;
+  /** Two truths and a lie is played here. Nowhere for now: what was played stays in its messages. */
+  truths?: boolean;
   /** Bowling is played here: in a chat, never over a call or a live. */
   bowling?: boolean;
   /** The table games there are to start (`useOffered`). */

@@ -43,7 +43,8 @@ type Layout = { rows: Laid[][]; w: number; picture: number; lines: number; words
 /** More of them than this and the games of the house would be out of sight. */
 const MOST = 6;
 
-const aboutOf = (game: WebGame) => game.about[getLocale() === 'pt' ? 'pt' : 'en'];
+/** What a game is, in the language of the app. */
+export const aboutOf = (game: WebGame) => game.about[getLocale() === 'pt' ? 'pt' : 'en'];
 
 /** How the web games lie at the top of the list: covers side by side, all of one size. */
 export function shelfOf({ games, door = false, width, columns, space, fontScale }: { games: readonly WebGame[]; door?: boolean; width: number; columns: number; space: number; fontScale: number }): Layout {

@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Não lançado]
 
+### 🗑️ Removed (Removido)
+
+- *Verdade ou mentira* deixa de ser oferecido nas conversas, nas chamadas e nos canais. Os jogos que já estão numa conversa continuam a poder ser lidos
+- O botão *Criar* no fim da fila de filtros da câmara, por enquanto
+
 ### 🐛 Fixed (Corrigido)
 
 - Bowling no iPhone: a pista aparecia ampliada, com metade fora do ecrã. Volta a ocupar o ecrã inteiro
@@ -27,6 +32,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Voz no bowling e no *Verdade ou mentira*, os dois jogos que ainda não a tinham
 - Criadores: `zwo check` lê também os tipos do projeto e diz a linha onde um nome está mal escrito, e o portal tem uma página para quem vem do Roblox
 - Maka com efeitos na mesa inteira: um +2 ou um +4 cai com força, abala a mesa e voa até quem o leva; quem perde a vez vê o sinal chegar; uma cor nova enche a mesa, com as quatro forças a rodar à volta da carta; mudar o sentido mostra-se em grande; e *Maka!* aparece a toda a largura. Com *Reduzir movimento* fica só o carimbo
+- Separador Stories: os posts e os reels das pessoas que conhece, e os seus, aparecem por baixo dos stories, cada um com o seu desenho. O post é um cartão com as fotografias para passar e a legenda; o reel é um vídeo ao alto, que toca sem som quando está à vista
+- Ecrã *Jogar*: tem agora todos os jogos, também os que só se encontravam dentro de uma conversa (Kalandula, Papagaio, Trumuno e Bowling 3D). No Bowling treina-se a solo ou escolhe-se a conversa para uma partida
+- Jogos 3D: enquanto o jogo abre, o ecrã diz "A abrir…" com o nome dele
 - Stories com mais presença: uma fila de caras grandes, uma por pessoa, com um anel nas cores do tema enquanto há algo novo, e por baixo os stories de ponta a ponta do ecrã. Saem o cartão tracejado, o *Pulso de hoje* e a lista *Já vistos*: o que já foi visto passa para o fim
 - iOS 26: a barra de baixo e os botões de cima passam a ser do Liquid Glass do próprio sistema, no tema Liquid. Nos outros telemóveis ficam como estavam. Só numa build nova, porque traz código nativo
 - Servidor: `AUTH_TEST_CODES_UNTIL` mantém os códigos de entrada na resposta até uma data, no máximo 14 dias à frente, para um servidor de testes que ainda não envia SMS. Acaba sozinho nessa data

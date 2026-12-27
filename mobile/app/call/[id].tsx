@@ -24,7 +24,6 @@ import {
   RoundControl,
   type Corner,
 } from '@/components/call/call-ui';
-import { CallGameSheet } from '@/components/call/call-game';
 import { GroupStage } from '@/components/call/group-stage';
 import { LiveBackdrop, LiveGround, Shade, useLiveLook } from '@/components/live/live-parts';
 import { playError } from '@/components/play/consent';
@@ -45,7 +44,6 @@ import {
 } from '@/data/active-call';
 import { inviteToCall } from '@/data/api/calls';
 import { dockSizes } from '@/data/call-grid';
-import { getGameBridge } from '@/data/game-bridge';
 import { useChat } from '@/data/chat-store';
 import { useGroup } from '@/data/group-store';
 import { cancelRing, dismissIncoming, endCallEverywhere } from '@/data/incoming-call';
@@ -220,29 +218,15 @@ function CallStage({
   const seconds = useCallSeconds(connectedAt);
   const connected = !!connectedAt;
   const [adding, setAdding] = useState(false);
-  const [gameOpen, setGameOpen] = useState(false);
 
   // Maka, chess and the others: for everyone in the call, over its own video.
   const [picking, setPicking] = useState(false);
   const gamesButton = useRef<View>(null);
   const faces = useRoomFaces(room);
   const pickGame = (game: GameKind) => {
-    if (!isTableGame(game)) return openTruths();
+    if (!isTableGame(game)) return;
     setPicking(false);
     void startPlace('call', chatId, game).catch((e) => showToast(playError(e), 'error'));
-  };
-
-  // Two truths is for two: both people must be in the call, and it is offered
-  // only then. Group calls are one-to-one only for now (the game's turn order
-  // and chat are per conversation, and a call's guest list is not the chat's).
-  const canPlayTruths = !isGroup && connected && others.length === 1;
-  const openTruths = () => {
-    setPicking(false);
-    // The chat underneath holds the game's messages. Without it (a call
-    // answered from a notification) open the chat: the call keeps running and
-    // the green bar leads back.
-    if (getGameBridge(chatId)) setGameOpen(true);
-    else router.push(`/chat/${chatId}?game=1`);
   };
 
   // Looks: who fills the screen, where the small picture rests, whether the
@@ -473,7 +457,6 @@ function CallStage({
       visible={choosing}
       button={gamesButton}
       people={participants.length}
-      truths={canPlayTruths}
       place="call"
       onPick={pickGame}
       onClose={() => setPicking(false)}
@@ -584,12 +567,6 @@ function CallStage({
     <View style={styles.screen}>
       <StatusBar style={look.dark ? 'light' : 'dark'} />
       <LiveBackdrop />
-      <CallGameSheet
-        chatId={chatId}
-        visible={gameOpen}
-        onClose={() => setGameOpen(false)}
-        peerPresent={others.length === 1}
-      />
 
       {/* The picture. Everything else floats over it. */}
       <Pressable
