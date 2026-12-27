@@ -10,6 +10,8 @@ const { shell, van } = await import('../components/play/drawings/life');
 const { bowlingBall, bowlingPin } = await import('../components/play/drawings/pins');
 const { helioBust, zwoFlag } = await import('../components/play/drawings/helio');
 const { band } = await import('../components/play/drawings/band');
+const { dieFace, ludoPiece } = await import('../components/play/drawings/ludo');
+const { svgReads } = await import('../data/svg-reads');
 const { pose } = await import('../components/play/drawings/pose');
 
 const FORCES = ['r', 'y', 'g', 'b'] as const;
@@ -35,31 +37,24 @@ const all = (id: string): [string, string][] => [
   ...deck,
   ...SUITS.map((s): [string, string] => [`suit ${s}`, suitMark(s)]),
   ['donkey', donkey()],
+  ...FORCES.map((f): [string, string] => [`ludo ${f}`, ludoPiece(f)]),
+  ...[1, 2, 3, 4, 5, 6].map((n): [string, string] => [`die ${n}`, dieFace(n)]),
   ...[60, 178, 390, 1440].map((w): [string, string] => [`band ${w}`, band(w, '#a391ff')]),
 ];
 const SUITS = ['h', 'd', 's', 'c'] as const;
 const deck: [string, string][] = SUITS.flatMap((suit) => Array.from({ length: 13 }, (_, i): [string, string] => [`${suit} ${i + 2}`, frenchCard({ suit, rank: i + 2 })]));
 const ids = (svg: string) => [...svg.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
 
-function tagsClose(svg: string): boolean {
-  const open: string[] = [];
-  for (const [, end, tag, , self] of svg.matchAll(/<(\/?)([a-zA-Z]+)((?:[^">]|"[^"]*")*?)(\/?)>/g)) {
-    if (end) {
-      if (open.pop() !== tag) return false;
-    } else if (!self) open.push(tag);
-  }
-  return open.length === 0;
-}
-
 test('every drawing is SVG that a phone can draw', () => {
   const drawings = all('x');
-  expect(drawings.length).toBe(4 * 13 + 2 + 1 + 4 + 8 + 12 + 4 + 2 + 2 + 7 + 52 + 4 + 1 + 4 + 2);
+  expect(drawings.length).toBe(4 * 13 + 2 + 1 + 4 + 8 + 12 + 4 + 2 + 2 + 7 + 52 + 4 + 1 + 4 + 2 + 4 + 6);
   for (const [name, svg] of drawings) {
     expect(svg, name).toStartWith('<svg ');
     // react-native-svg skips these, or draws them otherwise than a browser.
     expect(svg, name).not.toMatch(/<(filter|mask|style|foreignObject)|class=|var\(|currentColor|paint-order/);
     expect(svg, name).not.toMatch(/NaN|undefined|null|Infinity/);
-    expect(tagsClose(svg), name).toBe(true);
+    // Skia takes the whole app down with one that it cannot read.
+    expect(svgReads(svg), name).toBe(true);
     // Letters are outlines: painted as pictures, these have no typeface to write with.
     expect(svg, name).not.toContain('<text');
     // What is cut by a shape finds that shape.
@@ -134,4 +129,11 @@ test('the pieces of a game are few, in the middle, and inside what holds them', 
       expect(Math.abs((l + r) / 2 - w / 2), where).toBeLessThan(w * 0.06);
     }
   }
+});
+
+test('a drawing that Skia cannot read is told from one that it can', () => {
+  const svg = (inside: string) => `<svg viewBox="0 0 1 1">${inside}</svg>`;
+  for (const good of ['', '<g><path d="M0 0"/></g>', '<path d="M0 0" stroke="#000" stroke-width="2" />', "<path d='M0 0'></path>"]) expect(svgReads(svg(good)), good).toBe(true);
+  for (const bad of ['<path stroke-width="4" stroke-width="3"/>', '<g>', '</g>', '<path d=M0/>', '<path d="M0 0"', '<g></svg>']) expect(svgReads(svg(bad)), bad).toBe(false);
+  expect(svgReads('')).toBe(false);
 });
