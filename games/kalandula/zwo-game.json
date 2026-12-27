@@ -2,7 +2,7 @@
   "format": "zwo.game",
   "version": 1,
   "id": "kalandula",
-  "release": "1.0.0",
+  "release": "1.1.0",
   "name": "Kalandula",
   "about": { "pt": "O rio sobe. Suba mais depressa.", "en": "The river rises. Climb faster." },
   "category": "action",

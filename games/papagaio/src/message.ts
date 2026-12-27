@@ -3,11 +3,11 @@ import type { Flight } from './flight';
 import type { Rival } from './game';
 import { WIDE } from './wind';
 
-export type Flown = { v: 1; seed: number; m: number; bows: number; path: string };
+export type Flown = { v: 2; seed: number; m: number; bows: number; path: string };
 
 /** The way the kite went, one point every 20 metres, 600 of them at most. */
 export const pack = (f: Pick<Flight, 'bows' | 'path'>, top: number, seed: number): Flown => ({
-  v: 1,
+  v: 2,
   seed,
   m: Math.round(top),
   bows: f.bows,
@@ -24,7 +24,7 @@ export const pack = (f: Pick<Flight, 'bows' | 'path'>, top: number, seed: number
 /** What came with the message that opened the game. Anyone can write one, so nothing in it is taken for granted. */
 export function unpack(d: unknown, name: string): { rival: Rival; seed: number } | null {
   const f = d as Partial<Flown> | null | undefined;
-  if (!f || f.v !== 1 || !Number.isFinite(f.seed) || !Number.isFinite(f.m) || typeof f.path !== 'string' || f.path.length > 900) return null;
+  if (!f || f.v !== 2 || !Number.isFinite(f.seed) || !Number.isFinite(f.m) || typeof f.path !== 'string' || f.path.length > 900) return null;
   let raw: string;
   try {
     raw = atob(f.path);

@@ -66,18 +66,15 @@ export function step(f: Flight, tell?: (e: Event) => void) {
   f.held = clamp(1 - (off - 0.55) / 0.5, 0, 1);
 
   // Out of the wind the line falls loose, faster the higher it is; back in it, it tightens.
-  const patience = 1.45 - 0.7 * clamp(f.m / 2600, 0, 1);
-  f.loose = clamp(f.loose + (inside ? -STEP / 0.55 : STEP / patience), 0, 1);
+  const patience = 1.25 - 0.7 * clamp(f.m / 2200, 0, 1);
+  f.loose = clamp(f.loose + (inside ? -STEP / 0.8 : STEP / patience), 0, 1);
 
-  const lift = wind.lift(f.m) * (inside ? 0.86 + 0.24 * f.held : 0.52 - 0.5 * f.loose);
+  const lift = wind.lift(f.m) * (inside ? 0.86 + 0.24 * f.held : 0.42 - 0.42 * f.loose);
   f.up += (lift - f.up) * (1 - Math.exp(-STEP * 5));
   f.m += f.up * STEP;
   f.t += STEP;
 
-  // The wind takes the kite along its turns, and the finger with it.
-  const drift = (wind.middle(f.m) - before) * wind.carry(f.m) * (inside ? 1 : 0.35);
-  f.want = clamp(f.want + drift, EDGE, WIDE - EDGE);
-  f.x += drift;
+  // The wind turns by itself, and only the hand goes after it.
   const a = 150 * (f.want - f.x) - 22 * f.vx;
   f.vx += a * STEP;
   f.x = clamp(f.x + f.vx * STEP, EDGE - 8, WIDE - EDGE + 8);
@@ -91,7 +88,7 @@ export function step(f: Flight, tell?: (e: Event) => void) {
     if (Math.hypot(f.x - b.x, dy) < 36) {
       f.bows++;
       f.next++;
-      f.loose = Math.max(0, f.loose - 0.25);
+      f.loose = Math.max(0, f.loose - 0.2);
       tell?.({ kind: 'bow', id: b.id, x: b.x, m: b.m });
     } else if (dy > 34) f.next++;
     else break;

@@ -46,8 +46,8 @@ export function flickToThrow(
   const release = Math.atan2(velocityX, -velocityY);
   return {
     x: clampAim(x),
-    angle: clamp(stroke * 0.49, -MAX_ANGLE, MAX_ANGLE),
+    angle: clamp(stroke * 0.6, -MAX_ANGLE, MAX_ANGLE),
     power: MAX_POWER * (1 - Math.exp((velocityY + MIN_FLICK) / FLICK_SCALE)),
-    hook: clamp((release - stroke) * 1.6, -MAX_HOOK, MAX_HOOK),
+    hook: clamp((release - stroke) * 1.9, -MAX_HOOK, MAX_HOOK),
   };
 }

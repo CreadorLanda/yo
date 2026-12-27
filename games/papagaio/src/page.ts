@@ -77,7 +77,7 @@ async function open() {
   const from = zwo.start?.from || (zwo.pt ? 'Alguém' : 'Someone'),
     brought = unpack(zwo.start?.data, from);
   let seed = brought?.seed ?? Number((DEV && q.get('seed')) || Math.floor(Math.random() * 2 ** 31)),
-    best = zwo.storage.get('best', 0),
+    best = zwo.storage.get('top', 0),
     first = best === 0;
   const sound = new Sound();
   sound.off = DEV && (still || q.has('mute'));
@@ -150,7 +150,7 @@ async function open() {
       record = m > best;
     if (record) {
       best = m;
-      zwo.storage.set('best', best);
+      zwo.storage.set('top', best);
     }
     // In whole metres, as they are shown: the same in the air and here.
     const by = r ? m - Math.round(r.m) : 0;

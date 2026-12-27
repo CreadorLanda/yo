@@ -36,9 +36,10 @@ test('a better hand flies higher, and nobody falls at once', () => {
   const none = middle(SEEDS.map((s) => fly(s, null).best));
   const first = middle(SEEDS.map((s) => fly(s, FIRST).best));
   const good = middle(SEEDS.map((s) => fly(s, GOOD).best));
-  expect(first).toBeGreaterThan(300);
-  expect(good).toBeGreaterThan(first * 1.6);
-  expect(none).toBeLessThan(good * 0.6);
+  // Half of what it was at first, when whoever left the phone alone got to 600 metres.
+  expect(first).toBeWithin(180, 420);
+  expect(good).toBeWithin(first * 2.5, 1500);
+  expect(none).toBeLessThan(good * 0.35);
 });
 
 test('the same seed is the same wind, for two people hours apart', () => {
@@ -68,7 +69,7 @@ test('nothing in a message is taken for granted', () => {
     'x',
     [],
     {},
-    { ...good, v: 2 },
+    { ...good, v: 1 },
     { ...good, seed: 'a' },
     { ...good, m: NaN },
     { ...good, path: 5 },
