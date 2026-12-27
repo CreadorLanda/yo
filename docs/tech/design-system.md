@@ -307,6 +307,10 @@ is something new and a thin line once it was seen; a close-friends story keeps
 the colour of its list. Under it, `StoryTile` shows the stories themselves from
 edge to edge, two in a row, with no margin, corner or card. When their number is
 odd the first has a row to itself, so that no row ends in a hole.
+Posts and reels are not a feed. A new one is among the stories as `PostTile`, in
+the same rows and by when it was made, for as long as its author chose, and is
+on the profile alone after that. It opens as it does from there: the carousel,
+with what people left on it below.
 
 The official **ZwoSocial Liquid** pack (`official-liquid`) turns it on. Its
 opaque surfaces stay opaque (sheets and dialogs use them); translucency lives

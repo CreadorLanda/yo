@@ -11,6 +11,7 @@ import {
   createPost,
   deletePost,
   getPost,
+  listFeed,
   listPosts,
   patchPostSettings,
   setPostReactions,
@@ -29,8 +30,9 @@ import { showToast } from './toast-store';
 /**
  * Posts and reels: the grid on each profile, and the one that is open.
  *
- * One list per author, keyed by user id or `me`. What changes on a post, a
- * reaction or a setting, changes wherever it is shown.
+ * One list per author, keyed by user id or `me`, and one of everybody I know,
+ * `FEED`, for the Stories tab, where a post is for as long as its author chose.
+ * What changes on a post, a reaction or a setting, changes wherever it is shown.
  *
  * Publishing works the way stories do. The composer closes at once, a tile
  * appears in the grid marked as uploading, and the upload carries on behind
@@ -64,7 +66,10 @@ export type Post = PostPolicy & {
   visibility: PostVisibility;
   slides: PostSlide[];
   createdAt: string;
+  /** Until when it is also among the stories, in ms. */
+  storiesUntil: number;
   isOwn: boolean;
+  authorId?: string;
   authorName: string;
   authorUsername: string;
   authorAvatar: string;
@@ -86,6 +91,8 @@ export type PostPublishInput = {
   /** Ids of the people it is only for, or is hidden from. */
   onlyShareWith: string[];
   hideFrom: string[];
+  /** How long it is also among the stories. */
+  storiesHours: number;
   policy: PostPolicy;
   items: CapturedItem[];
   authorName: string;
@@ -94,6 +101,13 @@ export type PostPublishInput = {
   /** Other apps it goes to once it is posted here (#337). */
   shareOut?: ShareOut;
 };
+
+const HOUR = 3_600_000;
+/** What a post is given when nobody says how long. */
+export const STORIES_HOURS = 24;
+
+/** Still among the stories, or never sent: one that failed waits there to be tried again. */
+export const isInStories = (p: Pick<Post, 'storiesUntil' | 'uploadStatus'>, now: number) => !!p.uploadStatus || p.storiesUntil > now;
 
 export type PostsState = {
   posts: Post[];
@@ -105,6 +119,10 @@ export type PostsState = {
 };
 
 const PAGE = 30;
+/** What I and the people I know have among the stories. */
+export const FEED = 'feed';
+/** Where a post of mine is shown. */
+const MINE = ['me', FEED];
 const EMPTY: PostsState = { posts: [], loading: false, loaded: false, error: false, more: false };
 const byAuthor = new Map<string, PostsState>();
 /** Opened from a link or a notification, and in no list here. */
@@ -124,7 +142,7 @@ function subscribe(l: () => void) {
   return () => listeners.delete(l);
 }
 
-/** `me`, or someone's id. */
+/** `me`, someone's id, or `FEED`. */
 export function usePosts(author: string): PostsState {
   return useSyncExternalStore(subscribe, () => get(author));
 }
@@ -184,7 +202,9 @@ export function mapPostDTO(dto: PostDTO): Post {
       durationMs: m.duration_ms,
     })),
     createdAt: dto.created_at,
+    storiesUntil: Date.parse(dto.stories_until ?? '') || Date.parse(dto.created_at) + STORIES_HOURS * HOUR,
     isOwn: dto.is_own,
+    authorId: dto.author_id,
     authorName: dto.author_name ?? '',
     authorUsername: dto.author_username ?? '',
     authorAvatar: dto.author_avatar ?? '',
@@ -201,19 +221,23 @@ export function mapPostDTO(dto: PostDTO): Post {
   };
 }
 
-/** The newest page of someone's grid. */
+const ask = (author: string, page: { before?: string; limit: number }) => (author === FEED ? listFeed(page) : listPosts({ author, ...page }));
+
+/** The newest page of someone's grid, or of the feed. */
 export async function refreshPosts(author: string): Promise<void> {
   if (get(author).loading) return;
   set(author, { loading: true, error: false });
   try {
-    const list = await listPosts({ author, limit: PAGE });
+    const list = await ask(author, { limit: PAGE });
     // Tiles on their way up, or stuck, which the server knows nothing of. Read
     // after the await: a publish may have started meanwhile, and its tile must
     // not be dropped by a list fetched before it existed.
     const pending = get(author).posts.filter((p) => p.uploadStatus);
     set(author, { posts: [...pending, ...list.map(mapPostDTO)], loading: false, loaded: true, more: list.length === PAGE });
-  } catch {
-    set(author, { loading: false, loaded: true, error: true });
+  } catch (e) {
+    // A server from before the feed: there is none, and nothing failed.
+    const none = author === FEED && e instanceof ApiError && (e.status === 400 || e.status === 404);
+    set(author, { loading: false, loaded: true, error: !none });
   }
 }
 
@@ -221,9 +245,11 @@ export async function loadMorePosts(author: string): Promise<void> {
   const { posts, loading, more } = get(author);
   const last = posts.filter((p) => !p.uploadStatus).at(-1);
   if (loading || !more || !last) return;
+  // An older server goes on into what has left the stories.
+  if (author === FEED && !isInStories(last, Date.now())) return;
   set(author, { loading: true });
   try {
-    const list = await listPosts({ author, before: last.createdAt, limit: PAGE });
+    const list = await ask(author, { before: last.createdAt, limit: PAGE });
     const have = new Set(get(author).posts.map((p) => p.id));
     set(author, {
       posts: [...get(author).posts, ...list.map(mapPostDTO).filter((p) => !have.has(p.id))],
@@ -336,6 +362,7 @@ export function queuePostPublish(input: PostPublishInput): string {
       durationMs: item.durationMs,
     })),
     createdAt: new Date().toISOString(),
+    storiesUntil: Date.now() + input.storiesHours * HOUR,
     isOwn: true,
     authorName: input.authorName,
     authorUsername: input.authorUsername,
@@ -348,7 +375,7 @@ export function queuePostPublish(input: PostPublishInput): string {
     myReactions: [],
     uploadStatus: 'uploading',
   };
-  set('me', { posts: [optimistic, ...get('me').posts] });
+  for (const list of MINE) set(list, { posts: [optimistic, ...get(list).posts] });
   showToast(t(input.kind === 'reel' ? 'posts.sending_reel' : 'posts.sending_post'), 'info', 0);
   void runPublish(localId, input);
   return localId;
@@ -417,6 +444,7 @@ async function runPublish(localId: string, input: PostPublishInput): Promise<voi
       media_ids: mediaIds,
       only_share_with: input.onlyShareWith.length > 0 ? input.onlyShareWith : undefined,
       hide_from: input.hideFrom.length > 0 ? input.hideFrom : undefined,
+      stories_hours: input.storiesHours,
       ...policyDTO(input.policy),
     });
     const mapped = mapPostDTO(dto);
@@ -425,7 +453,7 @@ async function runPublish(localId: string, input: PostPublishInput): Promise<voi
     // where that copy is another video, the one with the effect in it.
     mapped.slides = mapped.slides.map((slide, i) => ({ ...slide, uri: drawnInto.has(i) ? slide.uri : (input.items[i]?.uri ?? slide.uri) }));
     failedJobs.delete(localId);
-    set('me', { posts: [mapped, ...get('me').posts.filter((p) => p.id !== localId && p.id !== mapped.id)] });
+    for (const list of MINE) set(list, { posts: [mapped, ...get(list).posts.filter((p) => p.id !== localId && p.id !== mapped.id)] });
     showToast(t(input.kind === 'reel' ? 'posts.posted_reel' : 'posts.posted_post'), 'success', 2600);
     if (input.shareOut) void shareOut(input.shareOut, { kind: input.kind, caption: input.caption, mediaIds });
   } catch (e) {

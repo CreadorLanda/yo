@@ -37,6 +37,10 @@ const (
 	// DefaultPageSize and MaxPageSize bound one page of a profile grid.
 	DefaultPageSize = 30
 	MaxPageSize     = 60
+	// How long a post is among the stories, in hours: the same choices as a story.
+	StoriesMinHours     = 1
+	StoriesDefaultHours = 24
+	StoriesMaxHours     = 72
 )
 
 // Media is one slide.
@@ -64,6 +68,8 @@ type Post struct {
 	Media     []Media   `json:"media"`
 	IsOwn     bool      `json:"is_own"`
 	CreatedAt time.Time `json:"created_at"`
+	// Until when it is also among the stories. It stays on the profile after.
+	StoriesUntil time.Time `json:"stories_until"`
 
 	Policy
 	// How many people it is only for, and how many it is hidden from. For its
@@ -170,6 +176,9 @@ type CreateRequest struct {
 	OnlyShareWith []uuid.UUID `json:"only_share_with"`
 	// HideFrom never see it, whatever its visibility.
 	HideFrom []uuid.UUID `json:"hide_from"`
+	// StoriesHours is how long it is among the stories, clamped to
+	// [StoriesMinHours, StoriesMaxHours]; 0 means the default.
+	StoriesHours int `json:"stories_hours"`
 	PolicyRequest
 }
 
@@ -180,8 +189,9 @@ type newPost struct {
 	Visibility Visibility
 	Media      []uuid.UUID
 	// Allow and Hide are its two lists.
-	Allow, Hide []uuid.UUID
-	Policy      Policy
+	Allow, Hide  []uuid.UUID
+	Policy       Policy
+	StoriesHours int
 }
 
 // ListQuery is one page of one author's grid, or of the feed, which has no Author.

@@ -253,3 +253,18 @@ func TestDeleteSomeoneElsesPostReadsAsMissing(t *testing.T) {
 		t.Fatalf("author delete: %v", err)
 	}
 }
+
+func TestHowLongAPostIsAmongTheStories(t *testing.T) {
+	for asked, want := range map[int]int{0: 24, 1: 1, 48: 48, 72: 72, 500: 72, -3: 1} {
+		f := newFake()
+		svc := &Service{repo: f}
+		if _, err := svc.Create(context.Background(), uuid.New(), CreateRequest{
+			Kind: KindPost, MediaIDs: []uuid.UUID{f.media("image")}, StoriesHours: asked,
+		}); err != nil {
+			t.Fatalf("create with %d hours: %v", asked, err)
+		}
+		if f.last.StoriesHours != want {
+			t.Errorf("%d hours asked, %d given, want %d", asked, f.last.StoriesHours, want)
+		}
+	}
+}

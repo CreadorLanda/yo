@@ -102,6 +102,8 @@ Quem o vê, tal como num story:
 
 No máximo 1000 pessoas em cada lista; quem publica é retirado das duas. O público escolhe-se ao publicar e não muda depois. Um bloqueio em qualquer sentido esconde o post, digam as listas o que disserem. `400 invalid_post_audience` se `custom` vier sem ninguém, se `only_share_with` vier sem `custom` ou se uma lista passar do limite.
 
+`stories_hours` é quanto tempo está também entre os stories: de 1 a 72, ajustado a esses limites, e 24 quando não vem. Depois disso continua no perfil. O post devolvido diz até quando em `stories_until`.
+
 O que as pessoas podem fazer, cada um booleano:
 
 | Campo | Por omissão | Significado |
@@ -117,7 +119,7 @@ O post devolvido traz estes quatro campos e ainda `comment_count` (os comentári
 Uma página da grelha de um autor, do mais recente para o mais antigo. `author` é um id ou `me` (por omissão). Posts que quem pede não pode ver ficam de fora; um bloqueio em qualquer sentido esconde todos.
 
 ### GET /posts/feed?kind=&before=&limit=
-Para as versões instaladas da app que mostram posts por baixo dos stories; a app já não o pede, e os posts estão só no perfil. Os posts e os reels de quem pede e das pessoas que conhece, do mais recente para o mais antigo, com as mesmas páginas. Conhecer é ter uma conversa direta ativa; um post `close` ou `custom` que inclua quem pede também aparece. Um post `public` de outra pessoa está só no perfil dela. Um servidor anterior responde `400`.
+O que o separador Stories mostra entre os stories: os posts e os reels de quem pede e das pessoas que conhece cujo `stories_until` ainda não passou, do mais recente para o mais antigo, com as mesmas páginas. Conhecer é ter uma conversa direta ativa; um post `close` ou `custom` que inclua quem pede também aparece. Um post `public` de outra pessoa está só no perfil dela. Um servidor anterior responde `400`.
 
 ### GET /posts/:id
 Um post. `404 post_not_found` se não existir ou não puder ser visto.

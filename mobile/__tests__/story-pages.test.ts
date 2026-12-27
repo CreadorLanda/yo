@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { byAuthor, inRows, landing, placesFor, runsOf } from '../data/story-pages';
+import { byAuthor, inRows, landing, onThePage, placesFor, runsOf } from '../data/story-pages';
 
 const s = (id: string, authorId: string, isViewed = false) => ({ id, authorId, user: authorId, isViewed });
 const feed = [s('a1', 'ana', true), s('a2', 'ana'), s('a3', 'ana'), s('b1', 'bia', true), s('b2', 'bia', true), s('c1', 'caio')];
@@ -56,4 +56,12 @@ test('no row of stories ends in a hole', () => {
   expect(inRows([1])).toEqual([[1]]);
   expect(inRows([1, 2])).toEqual([[1, 2]]);
   expect(inRows([1, 2, 3, 4, 5])).toEqual([[1], [2, 3], [4, 5]]);
+});
+
+test('a post is among the stories by when it was made, before those that were seen', () => {
+  const story = (id: string, createdAt: string, isViewed = false) => ({ id, createdAt, isViewed });
+  const names = (stories: ReturnType<typeof story>[], posts: { id: string; createdAt: string }[]) => onThePage(stories, posts).map((x) => ('post' in x ? `post ${x.post.id}` : x.story.id));
+  const all = [story('old', '2026-12-27T08:00:00Z'), story('seen', '2026-12-27T11:00:00Z', true), story('new', '2026-12-27T10:00:00Z')];
+  expect(names(all, [{ id: 'p', createdAt: '2026-12-27T09:00:00Z' }])).toEqual(['new', 'post p', 'old', 'seen']);
+  expect(names(all, [])).toEqual(['old', 'new', 'seen']);
 });
