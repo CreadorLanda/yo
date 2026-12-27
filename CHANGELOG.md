@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- Jogos: o Leba e o Tombo abrem no iPhone, tal como qualquer jogo de criador que vá buscar ficheiros seus
+- No iPhone, com o bloqueio da app ligado, as capturas de ecrã deixam de sair pretas
 - O separador Stories volta a mostrar um círculo por pessoa, sem grelha. Os stories de cada pessoa passam seguidos.
 - Figurinhas: *Adicionar às favoritas* guarda a figurinha nas Favoritas, onde aparece logo, em vez de marcar só a mensagem. A mesma figurinha, enviada por outra pessoa, já não se repete lá
 - Quem recebeu um selo depois de entrar na conta passa a vê-lo no seu próprio perfil e nas Definições

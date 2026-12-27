@@ -104,6 +104,14 @@ func (c *Controller) File(g *gin.Context) {
 			g.Status(http.StatusBadRequest)
 			return
 		}
+		// The rules have to say https too. A page of a game has no origin, and without the word WebKit
+		// (every iPhone) has nothing to compare with: it brought nothing that a game asked for with fetch.
+		if g.Request.TLS != nil || g.GetHeader("X-Forwarded-Proto") == "https" {
+			at = "https://" + at
+		} else {
+			// Over https this one allows https as well.
+			at = "http://" + at
+		}
 	}
 	dir := at + "/g/" + id + "/" + folder + "/"
 	if data, ok := c.lib.find(id, folder, name); ok {
