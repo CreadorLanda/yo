@@ -21,6 +21,8 @@ let reacted: string[][] = [];
 let settings: Record<string, unknown>[] = [];
 let asked: { author?: string; before?: string }[] = [];
 let toasts: string[] = [];
+/** What the server says to whoever asks for the feed. */
+let noFeed: Error | null = null;
 const give = <T>(r: T | Error): T => {
   if (r instanceof Error) throw r;
   return r;
@@ -54,6 +56,11 @@ mock.module('@/data/api/posts', () => ({
   listPosts: async (o: { author: string; before?: string; limit: number }) => {
     asked.push(o);
     const all = page[o.author] ?? [];
+    return all.filter((p) => !o.before || p.created_at < o.before).slice(0, o.limit);
+  },
+  listFeed: async (o: { before?: string; limit: number }) => {
+    if (noFeed) throw noFeed;
+    const all = page.feed ?? [];
     return all.filter((p) => !o.before || p.created_at < o.before).slice(0, o.limit);
   },
   getPost: async (id: string) => give(onGet(id)),
@@ -106,6 +113,7 @@ beforeEach(() => {
   settings = [];
   asked = [];
   toasts = [];
+  noFeed = null;
   onGet = (id) => dto(id);
   onReact = async (id, emojis) => dto(id, { my_reactions: emojis, reactions: emojis.map((emoji) => ({ emoji, count: 1 })) });
   onSettings = () => dto('a');
@@ -133,6 +141,29 @@ describe('one grid for each person', () => {
   test('a server from before offers neither comments nor reactions', () => {
     const old = store.mapPostDTO({ id: 'o', author_id: 'x', kind: 'post', caption: '', visibility: 'public', media: [], is_own: false, created_at: '' });
     expect([old.allowComments, old.allowReactions, old.commentCount, old.reactions]).toEqual([false, false, 0, []]);
+  });
+});
+
+describe('what the people I know have published', () => {
+  test('is a list of its own, and what is left on a post shows in both', async () => {
+    page = { feed: [dto('b', { is_own: false }), dto('a')], me: [dto('a')] };
+    await Promise.all([store.refreshPosts(store.FEED), store.refreshPosts('me')]);
+    expect([ids(store.FEED), ids('me')]).toEqual([['b', 'a'], ['a']]);
+    await store.reactToPost('a', '🔥');
+    expect([store.FEED, 'me'].map((l) => grid(l).posts.find((p) => p.id === 'a')!.myReactions)).toEqual([['🔥'], ['🔥']]);
+    await store.removeMyPost('a');
+    expect([ids(store.FEED), ids('me')]).toEqual([['b'], []]);
+  });
+
+  test('a server from before it has none, and that is not a failure', async () => {
+    for (const status of [400, 404]) {
+      noFeed = new ApiError(status, 'invalid_id');
+      await store.refreshPosts(store.FEED);
+      expect(grid(store.FEED)).toMatchObject({ posts: [], loaded: true, error: false });
+    }
+    noFeed = new Error('offline');
+    await store.refreshPosts(store.FEED);
+    expect(grid(store.FEED).error).toBe(true);
   });
 });
 
@@ -165,6 +196,12 @@ describe('publishing', () => {
       allow_reactions: false,
     });
     expect(created[0].only_share_with).toBeUndefined();
+  });
+
+  test('is seen at once on my profile and in the Stories tab, and once in each when it is out', async () => {
+    await sent({});
+    for (let i = 0; i < 50 && ids('me')[0] !== 'new'; i++) await Bun.sleep(1);
+    expect([ids('me'), ids(store.FEED)]).toEqual([['new'], ['new']]);
   });
 
   test('a post for chosen people names them', async () => {

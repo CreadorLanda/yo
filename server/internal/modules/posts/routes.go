@@ -6,6 +6,7 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	g := rg.Group("/posts")
 	g.POST("", c.PostCreate)
 	g.GET("", c.GetList)
+	g.GET("/feed", c.GetFeed)
 	g.GET("/:id", c.GetOne)
 	g.DELETE("/:id", c.Delete)
 	g.PATCH("/:id/settings", c.PatchSettings)

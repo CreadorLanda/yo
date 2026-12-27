@@ -1,9 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { useEffect, useMemo } from 'react';
-import { FlatList, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useIsFocused } from '@react-navigation/native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, useWindowDimensions, View, type ViewToken } from 'react-native';
 
+import { PostCard } from '@/components/post/post-card';
 import { StoryFaces } from '@/components/story/story-faces';
 import { StoryTile } from '@/components/story/story-tile';
 import { TabTitle, useTabRoom } from '@/components/ui/tab-title';
@@ -12,6 +14,8 @@ import { Radii, Shadows, Sizes, Spacing, Typography } from '@/constants/theme';
 import { useCurrentUser } from '@/data/auth-store';
 import { refreshCollabs, usePendingCollabInvites } from '@/data/collab-store';
 import { refreshRunningLives, useRunningLives } from '@/data/live-store';
+import type { Story } from '@/data/mock';
+import { FEED, loadMorePosts, refreshPosts, usePosts, type Post } from '@/data/post-store';
 import { inRows } from '@/data/story-pages';
 import { bootstrapStories, refreshStories, useStories, useStoriesLoading } from '@/data/story-store';
 import { tabScrolled } from '@/data/tab-scroll';
@@ -20,6 +24,11 @@ import { t } from '@/i18n';
 
 /** The line of the page that shows between two pictures. */
 const LINE = 2;
+/** A reel plays once this much of it is on the screen. */
+const SEEN = { itemVisiblePercentThreshold: 60 };
+
+/** The page: the stories in rows of pictures, and under them the posts and reels, one at a time. */
+type Row = { key: string; stories: Story[] } | { key: string; title: true } | { key: string; post: Post };
 
 export default function StoriesScreen() {
   const { colors, canvas } = useTheme();
@@ -35,13 +44,30 @@ export default function StoriesScreen() {
     if (!meId) return;
     bootstrapStories().catch(() => {});
     refreshRunningLives().catch(() => {});
+    void refreshPosts(FEED);
     // For the invite badge; the realtime event keeps it current after this.
     refreshCollabs().catch(() => {});
   }, [meId]);
 
   const mine = useMemo(() => stories.filter((s) => s.isOwn), [stories]);
   const others = useMemo(() => stories.filter((s) => !s.isOwn), [stories]);
-  const rows = useMemo(() => inRows([...others.filter((s) => !s.isViewed), ...others.filter((s) => s.isViewed)]), [others]);
+  const { posts, more, loading: loadingPosts } = usePosts(FEED);
+  const rows = useMemo<Row[]>(
+    () => [
+      ...inRows([...others.filter((s) => !s.isViewed), ...others.filter((s) => s.isViewed)]).map((row) => ({ key: row[0].id, stories: row })),
+      ...(posts.length ? [{ key: 'posts', title: true } as const] : []),
+      ...posts.map((post) => ({ key: `post:${post.id}`, post })),
+    ],
+    [others, posts],
+  );
+
+  // One reel plays at a time, the first of those in view, and none while another tab or page is in front.
+  const focused = useIsFocused();
+  const [playing, setPlaying] = useState<string | null>(null);
+  const onSeen = useCallback(({ viewableItems }: { viewableItems: ViewToken<Row>[] }) => {
+    const reel = viewableItems.find(({ item }) => 'post' in item && item.post.kind === 'reel');
+    setPlaying(reel?.item.key ?? null);
+  }, []);
 
   const room = useTabRoom();
   const { width } = useWindowDimensions();
@@ -51,7 +77,12 @@ export default function StoriesScreen() {
       <View style={[styles.safe, { backgroundColor: canvas }]}>
         <FlatList
           data={rows}
-          keyExtractor={(row) => row[0].id}
+          keyExtractor={(row) => row.key}
+          viewabilityConfig={SEEN}
+          onViewableItemsChanged={onSeen}
+          extraData={focused ? playing : null}
+          onEndReached={() => void loadMorePosts(FEED)}
+          onEndReachedThreshold={1}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.list}
           onScroll={(e) => tabScrolled('stories', e.nativeEvent.contentOffset.y)}
@@ -60,6 +91,7 @@ export default function StoriesScreen() {
           onRefresh={() => {
             refreshStories().catch(() => {});
             refreshRunningLives().catch(() => {});
+            void refreshPosts(FEED);
           }}
           ListHeaderComponent={
             <View style={styles.headerBlock}>
@@ -88,15 +120,22 @@ export default function StoriesScreen() {
               <StoryFaces mine={mine} others={others} lives={lives} />
             </View>
           }
-          renderItem={({ item: row }) => (
-            <View style={styles.row}>
-              {row.length === 1 ? (
-                <StoryTile key={row[0].id} story={row[0]} width={width} height={width * 1.1} lead />
-              ) : (
-                row.map((story) => <StoryTile key={story.id} story={story} width={half} height={half * 1.5} />)
-              )}
-            </View>
-          )}
+          renderItem={({ item }) =>
+            'post' in item ? (
+              <PostCard post={item.post} width={width} playing={focused && playing === item.key} />
+            ) : 'title' in item ? (
+              <Text style={[styles.section, { color: colors.text }]} accessibilityRole="header">{t('stories.posts_title')}</Text>
+            ) : (
+              <View style={styles.row}>
+                {item.stories.length === 1 ? (
+                  <StoryTile key={item.stories[0].id} story={item.stories[0]} width={width} height={width * 1.1} lead />
+                ) : (
+                  item.stories.map((story) => <StoryTile key={story.id} story={story} width={half} height={half * 1.5} />)
+                )}
+              </View>
+            )
+          }
+          ListFooterComponent={more && loadingPosts ? <ActivityIndicator color={colors.textMuted} style={styles.more} /> : null}
           ListEmptyComponent={
             <View style={styles.empty}>
               <Text style={[styles.emptyTitle, { color: colors.text }]}>{t('stories.none_title')}</Text>
@@ -148,6 +187,8 @@ const styles = StyleSheet.create({
   },
   collabBadgeText: { ...Typography.micro, fontSize: 10, lineHeight: 12, fontWeight: '700' },
   row: { flexDirection: 'row', gap: LINE, marginBottom: LINE },
+  section: { ...Typography.h3, paddingHorizontal: Spacing.lg, paddingTop: Spacing.xl, paddingBottom: Spacing.md },
+  more: { paddingVertical: Spacing.xl },
   empty: { alignItems: 'center', paddingHorizontal: Spacing.xxl, paddingTop: Spacing.xxxl * 2, gap: Spacing.sm },
   emptyTitle: { ...Typography.h2, textAlign: 'center' },
   emptyBody: { ...Typography.body, textAlign: 'center' },

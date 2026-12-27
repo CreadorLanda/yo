@@ -116,6 +116,9 @@ O post devolvido traz estes quatro campos e ainda `comment_count` (os comentári
 ### GET /posts?author=&kind=&before=&limit=
 Uma página da grelha de um autor, do mais recente para o mais antigo. `author` é um id ou `me` (por omissão). Posts que quem pede não pode ver ficam de fora; um bloqueio em qualquer sentido esconde todos.
 
+### GET /posts/feed?kind=&before=&limit=
+O que o separador Stories mostra por baixo dos stories: os posts e os reels de quem pede e das pessoas que conhece, do mais recente para o mais antigo, com as mesmas páginas. Conhecer é ter uma conversa direta ativa; um post `close` ou `custom` que inclua quem pede também aparece. Um post `public` de outra pessoa está só no perfil dela. Um servidor anterior responde `400`.
+
 ### GET /posts/:id
 Um post. `404 post_not_found` se não existir ou não puder ser visto.
 
