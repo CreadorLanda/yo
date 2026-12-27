@@ -22,7 +22,7 @@ import { Radii, Shadows, Sizes, Spacing, Typography } from '@/constants/theme';
 import { useTitleGone } from '@/data/tab-scroll';
 import { isLiquidLayout, SCREEN_VEIL, withAlpha } from '@/data/theme-model';
 import { refreshActivity, useActivity } from '@/data/activity-store';
-import { useProfile } from '@/data/profile-store';
+import { refreshOwnBadge, useProfile } from '@/data/profile-store';
 import { refreshMissedCalls, useUnreadMissedCalls } from '@/data/call-missed-store';
 import { useCurrentUser } from '@/data/auth-store';
 import { subscribeToCallEnded } from '@/data/incoming-call';
@@ -43,6 +43,7 @@ export default function TabLayout() {
     void refreshMissedCalls(user.id);
     // The activity tab's badge has to be right before anyone opens it (#547).
     void refreshActivity();
+    void refreshOwnBadge();
     const unsubscribeFromCallEnded = subscribeToCallEnded(() => {
       void refreshMissedCalls(user.id);
     });
@@ -50,6 +51,7 @@ export default function TabLayout() {
       if (state === 'active') {
         void refreshMissedCalls(user.id);
         void refreshActivity();
+        void refreshOwnBadge();
       }
     });
     return () => {

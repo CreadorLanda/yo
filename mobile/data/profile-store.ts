@@ -6,8 +6,8 @@
  */
 
 import { uploadMedia } from './api/media';
-import { patchMe, type UserPatch } from './api/users';
-import { setUser, useCurrentUser } from './auth-store';
+import { me, patchMe, type UserPatch } from './api/users';
+import { getCurrentUser, setUser, useCurrentUser } from './auth-store';
 import { setOwnStoriesAvatarLocal } from './story-store';
 
 export function useProfile() {
@@ -24,6 +24,22 @@ export function useProfile() {
     // reasonably have typed it into a browser, or given it to a friend.
     link: user?.username ? `@${user.username}` : '',
   };
+}
+
+/**
+ * The person's own badge, asked for again. The account on this phone is the one from when they signed in, and a badge is
+ * given later, by somebody else: everybody saw it but them. Only the badge is taken, so that nothing being edited is undone.
+ */
+export async function refreshOwnBadge(): Promise<void> {
+  const before = getCurrentUser();
+  if (!before) return;
+  try {
+    const { id, verification } = await me();
+    const now = getCurrentUser();
+    if (now?.id === id && now.verification !== verification) await setUser({ ...now, verification });
+  } catch {
+    /* no network: it is asked for the next time */
+  }
 }
 
 export async function updateProfile(patch: {
