@@ -24,6 +24,9 @@ let device = [];
 if (kind === 'android') {
   // Whoever asks for less movement has a ground that stands still, and an emulator with no card has its processor back.
   for (const what of ['window_animation_scale', 'transition_animation_scale', 'animator_duration_scale']) sh('adb', ['shell', 'settings', 'put', 'global', what, '0']);
+  // A quarter of the points, on a screen of the same size: with every one of them, a world in 3D leaves nothing for the tool that taps.
+  sh('adb', ['shell', 'wm', 'size', '540x1200']);
+  sh('adb', ['shell', 'wm', 'density', '210']);
   fresh();
   sh('adb', ['reverse', 'tcp:8080', 'tcp:8080']);
 } else {
@@ -88,7 +91,19 @@ const someone = () => {
   return { PHONE: number, NAME: 'Yara Neto', USERNAME: `yara_${number.slice(-6)}` };
 };
 let person = someone();
-/** One flow, from the outside. An emulator with no graphics card is slow, and now and then too slow: it is tried twice. */
+/** Closed and opened again, on its first screen. A 3D game that stays open leaves nothing of a phone with no graphics card for the tool that taps, and it does not even start. */
+function reopened() {
+  if (kind === 'android') {
+    spawnSync('adb', ['shell', 'am', 'force-stop', 'app.yo.messenger']);
+    spawnSync('adb', ['shell', 'monkey', '-p', 'app.yo.messenger', '-c', 'android.intent.category.LAUNCHER', '1']);
+  } else {
+    spawnSync('xcrun', ['simctl', 'terminate', 'booted', 'app.yo.messenger']);
+    spawnSync('xcrun', ['simctl', 'launch', 'booted', 'app.yo.messenger']);
+  }
+  // A link that comes before the app is in goes to the first screen, and not where it says.
+  spawnSync('sleep', ['30']);
+}
+/** One flow, from the outside. An emulator with no graphics card is slow, and now and then too slow: it is tried again. */
 function flow(name, given = {}) {
   const file = path.join(flows, `${name}.yaml`);
   const run = () => {
@@ -103,8 +118,13 @@ function flow(name, given = {}) {
   if (name === '01-sign-in') {
     person = someone();
     fresh();
-  }
+  } else reopened();
   if (run()) return console.log(`ok   ${name}, the second time`);
+  // On an iPhone what Apple puts in the app for whoever taps falls now and then, and takes the app with it.
+  if (kind !== 'android') {
+    if (name !== '01-sign-in') reopened();
+    if (run()) return console.log(`ok   ${name}, the third time`);
+  }
   throw new Error(name);
 }
 function snap(name) {
@@ -199,8 +219,11 @@ async function making() {
   flow('05-install', { ID: 'zwo.pares' });
   flow('07-canvas', { CHAT: chat });
   flow('08-game', { ID: 'ao.exemplo.kites' });
+  reopened();
   flow('08-game', { ID: 'trumuno' });
+  reopened();
   flow('08-game', { ID: 'ao.exemplo.isle' });
+  reopened();
   flow('10-theme', { ID: 'ao.exemplo.tint', CHAT: chat });
 
   // `NAME` is that of the person in every other flow, and here it is that of the filter.
@@ -226,6 +249,8 @@ try {
   await opens();
   flow('01-sign-in');
   flow('13-bowling');
+  flow('14-character');
+  reopened();
   await making();
 } catch (e) {
   bad = 1;

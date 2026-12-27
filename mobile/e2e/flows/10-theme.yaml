@@ -3,6 +3,7 @@ appId: app.yo.messenger
 ---
 - runFlow: { file: open.yaml, env: { WHERE: 'gallery/${ID}' } }
 - extendedWaitUntil: { visible: 'Try it on', timeout: 40000 }
+- waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: 10-page
 - tapOn: 'Try it on'
 - extendedWaitUntil: { visible: 'Keep', timeout: 40000 }

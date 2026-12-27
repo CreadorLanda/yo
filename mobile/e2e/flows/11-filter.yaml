@@ -4,6 +4,7 @@ appId: app.yo.messenger
 - addMedia: ['../../assets/lens-samples/friends.jpg']
 - runFlow: { file: open.yaml, env: { WHERE: 'gallery/${ID}' } }
 - extendedWaitUntil: { visible: 'Install|Use', timeout: 40000 }
+- waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: 11-page
 # When this runs for the second time it is here already.
 - runFlow: { when: { visible: 'Install' }, commands: [tapOn: 'Install'] }

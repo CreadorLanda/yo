@@ -33,6 +33,7 @@ export class Quality {
   private from: { sharp: number; detail: Detail; ms: number } | null = null;
   private rest = 0;
   private looks = 0;
+  private away = 0;
   readonly least: number;
 
   constructor(
@@ -46,11 +47,12 @@ export class Quality {
 
   /** Another picture came so many ms after the last one. Says whether anything changed. */
   frame(ms: number): boolean {
-    // A page that was put aside is not a slow one.
-    if (ms > 400) return false;
+    // A page that was put aside is not a slow one. That is one long picture, and one after another is a phone that cannot.
+    this.away = ms > 400 ? this.away + 1 : 0;
+    if (ms > 2500 || this.away === 1 || this.away === 2) return false;
     this.times.push(ms);
     this.sum += ms;
-    if (this.times.length < LOOK && (this.times.length < 9 || this.sum < LONG)) return false;
+    if (this.times.length < LOOK && (this.times.length < 9 || this.sum < LONG) && this.sum < LONG * 3) return false;
     // The one in the middle: a pause now and then does not move it.
     const middle = this.times.sort((a, b) => a - b)[this.times.length >> 1];
     this.times = [];

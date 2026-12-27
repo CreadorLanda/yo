@@ -14,7 +14,7 @@ import { OngoingCallBar } from '@/components/call/ongoing-call-bar';
 import { AppToast } from '@/components/ui/app-toast';
 import { InAppMessageBanner } from '@/components/ui/in-app-message-banner';
 import { MiniChatHost } from '@/components/chat/mini-chat';
-import { storyRoute } from '@/components/motion/zoom-route';
+import { overRoute, storyRoute } from '@/components/motion/zoom-route';
 import { TAP_AWAY } from '@/components/ui/keyboard-away';
 import { BelowOfflineBanner, OfflineBanner } from '@/components/ui/offline-banner';
 import { refreshBackupIfDue } from '@/data/key-backup-store';
@@ -308,20 +308,19 @@ function App() {
             />
             <Stack.Screen
               name="report/[id]"
-              options={{ headerShown: false, presentation: 'modal', animation: 'slide_from_bottom' }}
+              options={{ ...overRoute(Platform.OS), animation: 'slide_from_bottom' }}
             />
             <Stack.Screen name="channel/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="channel-info/[id]" options={{ headerShown: false }} />
             <Stack.Screen
               name="channel/create"
               options={{
-                headerShown: false,
-                presentation: 'modal',
+                ...overRoute(Platform.OS),
                 animation: 'slide_from_bottom',
               }}
             />
             <Stack.Screen name="channel/settings/[id]" options={{ headerShown: false }} />
-            <Stack.Screen name="search" options={{ headerShown: false, presentation: 'modal' }} />
+            <Stack.Screen name="search" options={{ ...overRoute(Platform.OS) }} />
             <Stack.Screen name="profile" options={{ headerShown: false }} />
             <Stack.Screen name="u/[username]" options={{ headerShown: false }} />
             <Stack.Screen name="channel-link/[id]" options={{ headerShown: false }} />
@@ -356,8 +355,7 @@ function App() {
             <Stack.Screen
               name="group/create"
               options={{
-                headerShown: false,
-                presentation: 'modal',
+                ...overRoute(Platform.OS),
                 animation: 'slide_from_bottom',
               }}
             />
@@ -368,8 +366,7 @@ function App() {
             <Stack.Screen
               name="camera"
               options={{
-                headerShown: false,
-                presentation: 'fullScreenModal',
+                ...overRoute(Platform.OS, true),
                 animation: 'slide_from_bottom',
                 contentStyle: { backgroundColor: '#050609' },
               }}
@@ -384,8 +381,7 @@ function App() {
             <Stack.Screen
               name="call/[id]"
               options={{
-                headerShown: false,
-                presentation: 'fullScreenModal',
+                ...overRoute(Platform.OS, true),
                 contentStyle: { backgroundColor: '#050609' },
               }}
             />
@@ -410,7 +406,7 @@ function App() {
               options={({ route }) => ({ ...storyRoute(Platform.OS, (route.params as { zoom?: string } | undefined)?.zoom), gestureEnabled: false })}
             />
             {/* It turns with a finger from side to side, so there is no back swipe. */}
-            <Stack.Screen name="character" options={{ headerShown: false, gestureEnabled: false, presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="character" options={{ ...overRoute(Platform.OS, true), gestureEnabled: false, animation: 'slide_from_bottom' }} />
             <Stack.Screen name="gallery/index" options={{ headerShown: false }} />
             {/* It grows out of its picture, over the list it was in. */}
             <Stack.Screen
@@ -418,7 +414,7 @@ function App() {
               options={({ route }) => ({ ...storyRoute(Platform.OS, (route.params as { zoom?: string } | undefined)?.zoom), gestureEnabled: false })}
             />
             <Stack.Screen name="gallery/by/[handle]" options={{ headerShown: false }} />
-            <Stack.Screen name="gallery/report/[id]" options={{ headerShown: false, presentation: 'modal', animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="gallery/report/[id]" options={{ ...overRoute(Platform.OS), animation: 'slide_from_bottom' }} />
             <Stack.Screen name="gallery/mine/index" options={{ headerShown: false }} />
             <Stack.Screen name="gallery/mine/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="developer/index" options={{ headerShown: false }} />
@@ -426,7 +422,7 @@ function App() {
             <Stack.Screen name="developer/login/[code]" options={{ headerShown: false }} />
             <Stack.Screen name="developer/computers" options={{ headerShown: false }} />
             <Stack.Screen name="developer/me" options={{ headerShown: false }} />
-            <Stack.Screen name="developer/scan" options={{ headerShown: false, presentation: 'modal', animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="developer/scan" options={{ ...overRoute(Platform.OS), animation: 'slide_from_bottom' }} />
             {/* A game has the whole screen, and its own way out. */}
             <Stack.Screen name="developer/preview/[session]" options={{ headerShown: false, gestureEnabled: false }} />
             <Stack.Screen name="developer/made/[id]/index" options={{ headerShown: false }} />
@@ -470,8 +466,7 @@ function App() {
             <Stack.Screen
               name="themes/create"
               options={{
-                headerShown: false,
-                presentation: 'modal',
+                ...overRoute(Platform.OS),
                 animation: 'slide_from_bottom',
               }}
             />
