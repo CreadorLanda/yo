@@ -1,7 +1,7 @@
 /**
- * Kalandula on a phone whose web view is too old for a 3D world. The rules of a closed page let WebAssembly run by a word that is
+ * Kalandula and Leba on a phone whose web view is too old for them. The rules of a closed page let WebAssembly run by a word that is
  * known since Chrome 97 and Safari 16, so the rules are given here without it, and without the two things of three.js that came
- * after 2020. It has to say what to update, in both languages and with large letters, and go on as every game does. And the
+ * after 2020. Each has to say what to update, in both languages and with large letters, and go on as every game does. And the
  * mirror, which needs no physics, has to be drawn.
  *
  *   node tests/old.mjs
@@ -16,6 +16,8 @@ const HELLO = { theme: { dark: false, main: '#5B3DF5' }, insets: [24, 0, 0, 0], 
 const PHONES = [
   ['kalandula', 'pt', 'Mozilla/5.0 (Linux; Android 11; wv) AppleWebKit/537.36 Chrome/83.0.4103.106 Mobile Safari/537.36', /Atualiza o Android System WebView na Play Store/],
   ['kalandula', 'en', 'Mozilla/5.0 (iPhone; CPU iPhone OS 15_1 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148', /Update iOS in Settings/],
+  ['leba', 'pt', 'Mozilla/5.0 (Linux; Android 11; wv) AppleWebKit/537.36 Chrome/83.0.4103.106 Mobile Safari/537.36', /Atualize o Android System WebView na Play Store/],
+  ['leba', 'en', 'Mozilla/5.0 (iPhone; CPU iPhone OS 15_1 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148', /Update iOS in Settings/],
   ['espelho', 'pt', 'Mozilla/5.0 (Linux; Android 11; wv) AppleWebKit/537.36 Chrome/83.0.4103.106 Mobile Safari/537.36', null],
 ];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

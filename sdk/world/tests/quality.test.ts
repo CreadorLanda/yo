@@ -74,3 +74,7 @@ test('6: a world that waits for somebody finds its time where it was', () => {
   ms += 1000;
   expect(time.now()).toBe(4);
 });
+test('one that takes three seconds for each picture gets less, and is not taken for one that was put aside', () => {
+  const q = run(new Quality(1.5), (s, d) => 1500 + 1000 * s + d * 300, 60);
+  expect(q.sharp).toBeLessThan(1.2);
+});

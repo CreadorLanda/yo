@@ -178,11 +178,11 @@ try {
 
   // ---- our own games, and what the app is told of who spoke
   // Twice: the first one finds the graphics of the phone still asleep.
-  // The rules of a closed page let WebAssembly run from 97 on. Before it a 3D world says what to update, and nothing else is wrong.
+  // The rules of a closed page let WebAssembly run from 97 on. Before it a game that needs it says what to update, and nothing else is wrong.
   const old = Number(/(\d+)\.\d+\.\d+/.exec(web ?? '')?.[1] ?? 999) < 97;
   for (const id of [...GAMES, ...GAMES]) {
     const from = phone.lines.length;
-    const words = old && id === 'kalandula';
+    const words = old && (id === 'kalandula' || id === 'leba');
     tell('open', { url: page(id), hello });
     const here = await phone.until(/^said .*"here"/, 30000, from);
     must(here?.includes('origin=null top=true'), `${id} speaks, and has no origin (${here?.slice(0, 40) ?? 'nothing was heard'})`);
@@ -198,7 +198,7 @@ try {
       const at = phone.lines.length;
       tell('js', { code: 'document.querySelector("[role=alert]")?.textContent' });
       const said = await phone.until(/^js /, 10000, at);
-      must(/Atualiza o Android System WebView/.test(said ?? ''), `${id} says what to update on an old web view (${said?.slice(0, 160)})`);
+      must(/Atualiz[ae] o Android System WebView/.test(said ?? ''), `${id} says what to update on an old web view (${said?.slice(0, 160)})`);
     } else must(seen.colours > 60, `${id} is on the screen, in ${seen.colours} colours`);
     // Three letters a point, to be put together again by whoever wants to see what was there.
     if (seen.colours <= 60 && !words) {
@@ -221,7 +221,10 @@ try {
     if (i === 11) must(opened === 12, `twelve games opened, one over the other (${opened})`);
   }
 
-  // ---- a game that hangs, and one that dies
+  // ---- a game that hangs, and one that dies: a light one, for it is the app that is looked at here
+  const light = phone.lines.length;
+  tell('open', { url: page('papagaio'), hello });
+  await phone.until(/^said .*"painted"/, PAINTS, light);
   for (const [how, code] of [
     ['hangs', () => tell('js', { code: 'setTimeout(()=>{while(true);},50)' })],
     ['loses its process', () => tell('crash')],

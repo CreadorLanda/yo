@@ -1,0 +1,124 @@
+// Everything that is brought before the race: the models, the pictures and the road.
+import { TextureLoader, type Mesh, type Object3D, type Texture } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import type { WayFile } from './way';
+
+export type Skin = { c: Texture; n: Texture };
+/** Sixteen bytes for each point: where it is, how it faces, and what is known of the light there. */
+export type Land = { point: ArrayBuffer; index: Uint32Array; things: Float32Array };
+export type Files = {
+  way: WayFile;
+  land: Land;
+  skins: Record<string, Skin>;
+  marks: Texture;
+  plants: Texture;
+  sky: Texture;
+  air: Texture;
+  liveries: Texture[];
+  models: Mesh[];
+  car: Record<string, Object3D>;
+};
+const SKINS = ['rock', 'earth', 'sand', 'road', 'bark', 'cliff-a', 'cliff-b', 'boulder-a', 'boulder-b', 'boulder-c'];
+export const WHO = ['zwo', 'bengo', 'cunene', 'namibe', 'bengo'];
+
+/** The land as blender/pack.mjs made it small: how many points, corners and things there are, how long each is packed, and then the three. */
+async function opened(b: ArrayBuffer): Promise<Land> {
+  await MeshoptDecoder.ready;
+  const [points, corners, count, ...long] = new Uint32Array(b, 0, 6);
+  let at = 24;
+  const part = (k: number) => new Uint8Array(b, (at += k ? long[k - 1] : 0), long[k]);
+  const point = new Uint8Array(points * 16),
+    index = new Uint8Array(corners * 4),
+    things = new Uint8Array(count * 32);
+  MeshoptDecoder.decodeVertexBuffer(point, points, 16, part(0));
+  MeshoptDecoder.decodeIndexBuffer(index, corners, 4, part(1));
+  MeshoptDecoder.decodeVertexBuffer(things, count, 32, part(2));
+  return { point: point.buffer, index: new Uint32Array(index.buffer), things: new Float32Array(things.buffer) };
+}
+
+// Where WebAssembly may not run it cannot be got ready, and page.ts says so: nobody waits for it here.
+void MeshoptDecoder.ready.catch(() => {});
+/** Pictures at half the size, a quarter of the memory: for a small phone, said before anything is brought. */
+let half = false;
+export const halved = () => void (half = true);
+/** The road and the plants stay whole: they are what is looked at, and what is cut out. */
+async function picture(name: string): Promise<Texture> {
+  const t = await pictures.loadAsync(`${name}.webp`),
+    { width, height } = t.image as HTMLImageElement;
+  if (!half || width < 1024 || /^(road|plants|marks)/.test(name)) return t;
+  const c = document.createElement('canvas');
+  c.width = width / 2;
+  c.height = height / 2;
+  c.getContext('2d')!.drawImage(t.image as HTMLImageElement, 0, 0, c.width, c.height);
+  (t as Texture<unknown>).image = c;
+  return t;
+}
+const pictures = new TextureLoader(),
+  gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+async function raw(name: string): Promise<Response> {
+  const r = await fetch(name);
+  if (!r.ok) throw new Error(`${name}: ${r.status}`);
+  return r;
+}
+const model = async (name: string) => (await gltf.parseAsync(await (await raw(name)).arrayBuffer(), '')).scene;
+
+/** The parts of a car, by name: whole, light, its wheels, and what turns with a handlebar if it has one. */
+export async function parts(id: string): Promise<Record<string, Object3D>> {
+  const from = await model(`${id}.glb`),
+    out: Record<string, Object3D> = {};
+  from.updateMatrixWorld(true);
+  for (const name of ['car', 'far', 'wheel', 'wheel-far', 'fork']) {
+    const o = from.getObjectByName(name);
+    if (o) out[name] = o;
+    else if (name !== 'fork') throw new Error(`${id}: no ${name}`);
+  }
+  return out;
+}
+/** One car of the garage and its paint. Only the one that is chosen is brought. */
+export async function fetched(id: string): Promise<{ parts: Record<string, Object3D>; livery: Texture }> {
+  const [p, livery] = await Promise.all([parts(id), picture(`car-${id}`)]);
+  return { parts: p, livery };
+}
+
+export async function bring(tell: (part: number) => void): Promise<Files> {
+  let got = 0,
+    all = 0;
+  const count = <T>(p: Promise<T>, weight = 1): Promise<T> => {
+    all += weight;
+    return p.then((v) => {
+      got += weight;
+      tell(got / all);
+      return v;
+    });
+  };
+  const pic = (name: string, weight = 1) => count(picture(name), weight);
+  const skins: Record<string, Skin> = {};
+  const [way, land, marks, plants, sky, air, grown, car, ...liveries] = await Promise.all([
+    count(raw('way.json').then((r) => r.json() as Promise<WayFile>)),
+    count(raw('land.bin').then((r) => r.arrayBuffer()).then(opened), 4),
+    pic('marks'),
+    pic('plants', 2),
+    pic('sky'),
+    pic('air'),
+    count(model('grow.glb'), 3),
+    count(parts('car'), 6),
+    ...[...new Set(WHO)].map((w) => pic(`car-${w}`)),
+    ...SKINS.map(async (s) => {
+      const [c, n] = await Promise.all([pic(`${s}-c`), pic(`${s}-n`)]);
+      skins[s] = { c, n };
+      return c;
+    }),
+  ]);
+  const models: Mesh[] = [];
+  grown.updateMatrixWorld(true);
+  grown.traverse((o) => {
+    const m = o as Mesh;
+    if (!m.isMesh) return;
+    // Packed models carry their size in the node: here it goes into the points.
+    m.geometry.applyMatrix4(m.matrixWorld);
+    m.name = m.name || m.parent!.name;
+    models.push(m);
+  });
+  return { way, land, skins, marks, plants, sky, air, liveries: liveries.slice(0, new Set(WHO).size), models, car };
+}

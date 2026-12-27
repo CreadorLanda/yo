@@ -57,7 +57,8 @@ jobs:
   # game under test says.
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # `line` plays each game twice on a processor that also draws it, and Leba is a whole mountain.
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
