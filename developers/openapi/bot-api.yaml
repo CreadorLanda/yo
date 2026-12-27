@@ -11,7 +11,7 @@ info:
     cifrados ponta a ponta (`soc1.` par a par, `soc1g.` de grupo); texto
     simples é recusado. Os SDKs tratam da cifra.
 servers:
-  - url: https://yo.alexandrelanda.com/api/bot/v1
+  - url: https://api.zwosocial.com/api/bot/v1
 security:
   - botToken: []
 

@@ -12,9 +12,10 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { dirname, join, posix } from 'node:path';
 
 import sidebars from '../sidebars';
+import { baseUrl, url } from '../site';
 
 const root = join(import.meta.dir, '..');
-const site = (process.env.DEVELOPERS_URL ?? 'https://creadorlanda.github.io') + (process.env.DEVELOPERS_BASE_URL ?? '/yo/');
+const site = url + baseUrl;
 
 type Item = string | { type: string; label: string; items: Item[] };
 type Section = { label: string; ids: string[] };
@@ -55,7 +56,7 @@ function page(id: string) {
   const description = /^---\n[\s\S]*?^description: (.+)$[\s\S]*?\n---\n/m.exec(raw)?.[1];
   if (!description) throw new Error(`${id} needs a description in its front matter`);
   const text = raw.replace(/^---\n[\s\S]*?\n---\n/, '').replace(/<!--[\s\S]*?-->\n?/g, '');
-  const body = id.startsWith('creations/') ? plain(text, id) : text.trim();
+  const body = plain(text, id);
   const title = (/^# (.+)$/m.exec(body)?.[1] ?? id).replaceAll('`', '');
   const summary = description.replace(/^'(.*)'$/, '$1').replace(/''/g, "'");
   return { id, title, summary, body };
@@ -93,7 +94,7 @@ const HALVES = [
     about: [
       'Bots are participants with their own device keys: the server only carries ciphertext and the bot decrypts on its own machine. The TypeScript SDK (`@zwosocial/bot`) and the Go SDK (`github.com/CreadorLanda/yo/sdk/go`) do the encryption, so a bot is a few handlers.',
       '',
-      '- Base URL `https://yo.alexandrelanda.com`; the Bot API is under `/api/bot/v1`, authenticated with `Authorization: Bot zsb_…`.',
+      '- Base URL `https://api.zwosocial.com`; the Bot API is under `/api/bot/v1`, authenticated with `Authorization: Bot zsb_…`.',
       '- In groups a bot runs in privacy mode: it only receives commands, mentions, replies and clicks addressed to it. Full read (`messages.read.all`) is granted by an admin and announced to the group.',
       '- Never send plaintext: every message is a `soc1.` (pairwise) or `soc1g.` (group) envelope. Use the SDK.',
       '- Keep the token and the store file (`.zwosocial-bot.json`, holds the keys) secret; never log them or message contents.',

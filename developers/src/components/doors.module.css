@@ -1,72 +1,175 @@
+.home {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 0 1rem 3.5rem;
+}
+.hero {
+  display: grid;
+  grid-template-columns: 1.18fr 1fr;
+  align-items: center;
+  padding: 2.4rem 0 2.8rem;
+}
+.art { width: 110%; max-width: none; height: auto; margin-inline-start: -3% }
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  color: var(--ifm-color-primary);
+  font-weight: 700;
+  font-size: .76rem;
+  text-transform: uppercase;
+  letter-spacing: .105em;
+}
+.home .hero h1 {
+  margin: 1.05rem 0;
+  font-size: clamp(2.1rem, 4.1vw, 3.55rem);
+  font-weight: 780;
+  line-height: 1.13;
+  letter-spacing: -.045em;
+  word-spacing: .045em;
+}
+.hero h1 span {color: var(--ifm-color-primary)}
+.home .hero p {
+  max-width: 31rem;
+  margin-bottom: 1.7rem;
+  font-size: 1.12rem;
+  line-height: 1.6;
+  color: var(--soft);
+}
+.search {
+  display: flex;
+  max-width: 29rem;
+  gap: .8rem;
+  align-items: center;
+  color: var(--soft);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  padding: .38rem .4rem .38rem 1rem;
+  border-radius: 14px;
+  box-shadow: 0 2px 3px rgb(34 24 66 / 4%), 0 6px 20px rgb(34 24 66 / 4%);
+}
+.search:focus-within {border-color: var(--ifm-color-primary); box-shadow: 0 0 0 3px var(--tint)}
+.search input {
+  width: 0;
+  flex: 1;
+  border: none;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  outline: none;
+}
+.search input::placeholder {color: var(--soft)}
+.home button {
+  display: grid;
+  place-items: center;
+  border: none;
+  cursor: pointer;
+  border-radius: 9px;
+  width: 2.45rem;
+  height: 2.45rem;
+  background: none;
+  color: var(--soft);
+}
+.search button {background: var(--ifm-color-primary); color: var(--surface)}
+.search button:hover {background: var(--ifm-color-primary-dark)}
 .doors {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
-  gap: 1rem;
-  margin: 2rem 0;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.5rem;
 }
 .door {
-  position: relative;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  padding: 1.4rem 1.5rem;
+  padding: 1.8rem 2rem;
   border: 1px solid var(--line);
   border-radius: 20px;
   background: var(--surface);
-  transition: border-color 0.12s;
+  box-shadow: 0 3px 6px rgb(30 22 52 / 2%);
 }
-.door:hover {
-  border-color: color-mix(in srgb, var(--ifm-color-primary) 50%, var(--line));
-}
-.name {
-  margin: 0 0 0.35rem;
-  font-size: 1.3rem;
-}
-.name a {
-  color: var(--ink);
-  text-decoration: none;
-}
-/* The whole card is the link, and the small ones inside it are over it. */
-.name a::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: 20px;
-}
-.name a:focus-visible {
-  outline: none;
-}
-.name a:focus-visible::after {
-  outline: 2px solid var(--ifm-color-primary);
-  outline-offset: 2px;
-}
-.about {
-  margin: 0;
-  color: var(--soft);
-}
-.more {
+.home h2 {
+  font-size: 1.52rem;
+  margin: 0 0 1rem;
+  letter-spacing: -.035em;
+  font-weight: 750;
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  margin: 1.1rem 0 0;
-  padding: 0;
-  list-style: none;
+  align-items: center;
+  gap: .85rem;
 }
-.more li,
-.more li + li {
-  margin: 0;
-}
-.more li a {
-  position: relative;
-  display: block;
-  padding: 0.22rem 0.75rem;
-  border-radius: 999px;
-  background: var(--muted);
-  color: var(--ink);
-  font-size: 0.9rem;
-  font-weight: 550;
-  text-decoration: none;
-}
-.more li a:hover {
-  background: var(--tint);
+.badge {
+  display: grid;
+  place-items: center;
+  width: 2.85rem;
+  height: 2.85rem;
+  border-radius: 13px;
   color: var(--ifm-color-primary);
+  background: var(--tint);
+}
+.door:nth-child(2) .badge {color: var(--bot-ink); background: var(--bot-tint)}
+.home h2 a { color: var(--ink) }
+.home a:hover { color: var(--ifm-color-primary); text-decoration: none }
+.door p {color: var(--soft); margin: 0 0 1.35rem; line-height: 1.65 }
+.command {
+  display: flex;
+  gap: .65rem;
+  position: relative;
+  align-items: center;
+  margin-top: auto;
+  padding: .2rem .3rem .2rem 1rem;
+  border-radius: 10px;
+  background: var(--ground);
+  color: var(--ifm-color-primary);
+  font-family: var(--ifm-font-family-monospace);
+}
+.command code {flex: 1; color: var(--ink); background: transparent; font-size: .88rem; padding: 0; overflow-wrap: anywhere}
+.command button:hover {background: var(--press); color: var(--ink)}
+.command [role='status']:not(:empty) {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  color: var(--surface);
+  background: var(--ink);
+  padding: .3rem .7rem;
+  font: 600 .85rem var(--ifm-font-family-base);
+  border-radius: 8px;
+}
+.links {display: flex; gap: .75rem 1.65rem; flex-wrap: wrap; margin-top: 1.4rem}
+.links a {display: inline-flex; align-items: center; gap: .45rem; font-size: .92rem; font-weight: 680}
+.links a + a {color: var(--soft); font-weight: 550}
+.links a:hover {text-decoration: underline; text-underline-offset: .25rem}
+.explore { margin-top: 2.8rem }
+.home .explore h2 { font-size: 1.24rem }
+.explore > div {display: grid; grid-template-columns: 1fr 1fr; gap: 0 2.5rem}
+.explore a {
+  display: flex;
+  align-items: center;
+  padding: .95rem 0;
+  gap: .8rem;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+  font-size: .95rem;
+  font-weight: 600;
+}
+.explore svg {color: var(--ifm-color-primary)}
+.explore svg:last-child {margin-left: auto; color: var(--soft)}
+@media (max-width: 996px) {
+  .home {padding-inline: .25rem}
+  .hero {grid-template-columns: 1.4fr 1fr}
+  .door {padding: 1.3rem}
+  .art {width: 105%; margin-left: 0}
+}
+@media (max-width: 740px) {
+  .home {padding: 0 0 1.5rem}
+  .hero {padding: 1.65rem 0 2rem; display: block; position: relative}
+  .home .hero h1 {font-size: clamp(2rem, 7.8vw, 3rem)}
+  .home .hero p {font-size: 1rem; margin-bottom: 1.1rem}
+  .art {display: none}
+  .doors, .explore > div {grid-template-columns: minmax(0, 1fr)}
+  .doors {gap: 1rem}
+  .command {padding-left: .65rem; gap: .35rem}
+  .command code {font-size: .8rem}
+  .home h2 {font-size: 1.3rem}
+  .links {column-gap: 1rem}
+  .links a {font-size: .88rem}
+  .explore {margin-top: 2rem}
 }

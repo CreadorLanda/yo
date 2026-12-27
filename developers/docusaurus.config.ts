@@ -1,17 +1,17 @@
 import type * as Preset from '@docusaurus/preset-classic';
 import type { Config } from '@docusaurus/types';
 
+import { url, baseUrl } from './site';
 import { dark, light } from './src/code-colors';
 
 // What somebody who makes something for Zwo reads: creations (#753) in one half,
 // bots (#330) in the other. Internal engineering notes stay in docs/.
 const config: Config = {
-  title: 'ZwoSocial Developers',
-  tagline: 'Make things for an end-to-end encrypted messenger',
+  title: 'ZwoSocial Docs',
+  tagline: 'Guides and API references for ZwoSocial mods, bots and creations',
   favicon: 'img/favicon.svg',
-  // GitHub Pages by default; set both to serve it from another host.
-  url: process.env.DEVELOPERS_URL ?? 'https://creadorlanda.github.io',
-  baseUrl: process.env.DEVELOPERS_BASE_URL ?? '/yo/',
+  url,
+  baseUrl,
   organizationName: 'CreadorLanda',
   projectName: 'yo',
   trailingSlash: false,
@@ -60,13 +60,15 @@ const config: Config = {
     docs: { sidebar: { autoCollapseCategories: false } },
     tableOfContents: { minHeadingLevel: 2, maxHeadingLevel: 3 },
     navbar: {
-      title: 'ZwoSocial Developers',
+      title: 'ZwoSocial Docs',
       logo: { alt: 'ZwoSocial', src: 'img/favicon.svg' },
       items: [
-        { type: 'docSidebar', sidebarId: 'creations', position: 'left', label: 'Creations' },
-        { type: 'docSidebar', sidebarId: 'docs', position: 'left', label: 'Bots' },
+        { to: '/mods', label: 'Mods', activeBaseRegex: '/(mods|creations/(mods|reference/mod))(/|$)' },
+        { to: '/bots', label: 'Bots', activeBaseRegex: '/(bots|concepts|guides|sdks|safety|changelog)(/|$)' },
+        { to: '/creations/quick-start', label: 'Creations', activeBaseRegex: '/creations/(?!mods/|reference/mod$)' },
+        { to: '/api/reference', label: 'API', activeBasePath: '/api' },
         { type: 'localeDropdown', position: 'right' },
-        { href: 'https://github.com/CreadorLanda/yo/tree/dev/sdk', label: 'SDKs', position: 'right' },
+        { href: 'https://github.com/CreadorLanda/yo/tree/dev/sdk', label: 'GitHub', position: 'right' },
       ],
     },
     footer: {

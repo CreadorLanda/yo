@@ -7,7 +7,7 @@ You are writing a bot for ZwoSocial, an end-to-end encrypted messenger. Follow t
 1. **Use an SDK.** Never call the Bot API by hand to send messages: every message must be encrypted (`soc1.` or `soc1g.` envelopes), and the SDKs do that.
    - TypeScript: `bun add @zwosocial/bot`
    - Go: `go get github.com/CreadorLanda/yo/sdk/go`
-2. **Configure from the environment.** Read `BOT_TOKEN` and `API_URL` (default `https://yo.alexandrelanda.com`). Never hard-code the token.
+2. **Configure from the environment.** Read `BOT_TOKEN` and `API_URL` (default `https://api.zwosocial.com`). Never hard-code the token.
 3. **Register commands** with `setCommands` before starting. Each command has a `name` (`a-z0-9_-`, at most 32 characters), a `description` (at most 100 characters), an optional `description_pt`, and `options`. Option types are `string`, `number`, `user`, `datetime` (RFC 3339) and `choice`; required options come first.
 4. **Write handlers:**
    - `command(name)` for slash commands, with options already parsed in `ctx.command.options`;
@@ -23,7 +23,7 @@ You are writing a bot for ZwoSocial, an end-to-end encrypted messenger. Follow t
 ```ts
 import { Bot } from '@zwosocial/bot';
 
-const bot = new Bot({ token: process.env.BOT_TOKEN!, apiUrl: process.env.API_URL ?? 'https://yo.alexandrelanda.com' });
+const bot = new Bot({ token: process.env.BOT_TOKEN!, apiUrl: process.env.API_URL ?? 'https://api.zwosocial.com' });
 
 await bot.setCommands([
   { name: 'ping', description: 'Check the bot is alive', description_pt: 'Ver se o bot está vivo', options: [] },
@@ -65,7 +65,7 @@ import (
 func main() {
 	api := os.Getenv("API_URL")
 	if api == "" {
-		api = "https://yo.alexandrelanda.com"
+		api = "https://api.zwosocial.com"
 	}
 	bot := zwosocial.New(os.Getenv("BOT_TOKEN"), api, nil)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
