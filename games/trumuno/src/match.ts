@@ -22,10 +22,13 @@ export type Level = {
   hint?: [pt: string, en: string];
   ball: Spot;
   mates?: { at: Spot; run?: Spot }[];
-  foes?: { at: Spot; walk?: Spot }[];
+  /** `tall`: next to the others, which are 1. `quick`: how fast it walks, next to the others. */
+  foes?: { at: Spot; walk?: Spot; tall?: number; quick?: number }[];
   goats?: { at: Spot; walk: Spot }[];
   /** Where in the goal the tyre hangs: across, and up. */
   tyre?: [x: number, y: number];
+  /** How far to each side the tyre goes, along the bar. */
+  swing?: number;
   /** How good the keeper is, from 0 to 1. None if left out. */
   keeper?: number;
   /** How big the keeper is, next to the others: arms and jump go with it. */
@@ -48,6 +51,8 @@ export type Body = {
   jump: { t: number; at: number; h: number } | null;
   dive: Dive | null;
   size: number;
+  /** How fast a defender walks, next to the others. */
+  quick: number;
   seed: number;
   /** Where it was one step ago: slow motion is drawn between the two. */
   was: Vector3;
@@ -136,7 +141,8 @@ export class Match {
       t: 0,
       jump: null,
       dive: null,
-      size: kind === 'keeper' ? (level.tall ?? 1) : 1,
+      size: kind === 'keeper' ? (level.tall ?? 1) : kind === 'foe' ? (level.foes![n - 1].tall ?? 1) : 1,
+      quick: kind === 'foe' ? (level.foes![n - 1].quick ?? 1) : 1,
       seed: n * 1.7 + level.id,
       was: new Vector3(x, 0, z),
     });
@@ -235,6 +241,7 @@ export class Match {
     this.ball.was.copy(this.ball.p);
     for (const o of this.bodies) o.was.copy(o.at);
     for (const o of this.bodies) this.move(o, dt);
+    this.hang();
     for (const g of this.goats) {
       g.was.copy(g.at);
       this.graze(g, dt);
@@ -256,6 +263,11 @@ export class Match {
         this.tell({ kind: 'strike' });
       }
     } else if (this.phase === 'fly' || this.phase === 'after') this.fly(dt);
+  }
+
+  /** From side to side along the bar, and still once it was hit or the ball went by. */
+  private hang() {
+    if (this.tyre && this.level.swing && !this.tyre.hits && this.phase !== 'after') this.tyre.x = this.level.tyre![0] + this.level.swing * Math.sin(this.time * 1.15);
   }
 
   /** Goes from one side to the other, and stops at each to think about it. */
@@ -302,8 +314,8 @@ export class Match {
         const go = Math.min(best, reach, 0.62);
         o.to = o.at.clone().add(V.set(W.x - o.at.x, 0, W.z - o.at.z).setLength(best > 0.05 ? go : 0));
         o.home.copy(o.at);
-        if (W.y > 1.05 && W.y < 2.35) o.jump = { t: 0, at: when, h: 0.42 };
-        if (W.y < 2.4) {
+        if (W.y > 1.05 * o.size && W.y < 2.35 * o.size) o.jump = { t: 0, at: when, h: 0.42 * o.size };
+        if (W.y < 2.4 * o.size) {
           o.state = 'block';
           o.t = 0;
         }
@@ -427,9 +439,9 @@ export class Match {
       const dx = b.p.x - o.at.x,
         dz = b.p.z - o.at.z,
         l = Math.hypot(dx, dz),
-        m = 0.21 + R,
+        m = 0.21 * o.size + R,
         y = b.p.y - o.at.y;
-      if (l < m && y > 0 && y < 1.62) {
+      if (l < m && y > 0 && y < 1.62 * o.size) {
         this.bump(dx / (l || 1), 0.12, dz / (l || 1), m - l, 0.34, 'block');
         if (this.phase === 'fly') {
           this.tell({ kind: 'block', n: o.n });
@@ -613,7 +625,7 @@ export class Match {
           l = d.length();
         if (o.t > 0.24 && l > 0.02) o.at.addScaledVector(d.normalize(), Math.min(l, 2.1 * dt));
       } else if (o.to && o.state === 'ready' && this.phase !== 'after') {
-        const u = 0.5 - 0.5 * Math.cos(this.time * 1.25 + o.seed);
+        const u = 0.5 - 0.5 * Math.cos(this.time * 1.25 * o.quick + o.seed);
         o.at.lerpVectors(o.home, o.to, u);
       }
     } else if (o.state === 'stand' && this.phase !== 'strike') this.face(o, o === this.me ? W.set(0, 0, 0) : b.p, 1 - Math.exp(-dt * 6));
