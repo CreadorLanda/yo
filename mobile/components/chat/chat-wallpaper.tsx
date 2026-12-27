@@ -1,12 +1,35 @@
 import { Image } from 'expo-image';
+import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AnimatedWallpaper } from '@/components/chat/animated-wallpaper';
+import { useChatPrefs } from '@/data/chat-prefs';
+import type { ChatChrome, ThemeLayout } from '@/data/theme-model';
 import { useTheme } from '@/hooks/use-theme';
 
-/** What is behind a conversation: the theme's colour, its photo, its movement. */
-export function ChatWallpaper() {
-  const { colors, chat: chrome, layout, isDark } = useTheme();
+/**
+ * The theme as one chat wears it: the wallpaper chosen for that chat takes the
+ * place of the theme's. The photo too: a colour that was chosen is not under it.
+ */
+export function useChatWears(chatId?: string): { chrome: ChatChrome; layout: ThemeLayout } {
+  const { chat, layout } = useTheme();
+  const { wallpaper } = useChatPrefs(chatId);
+  return useMemo(
+    () =>
+      wallpaper
+        ? {
+            chrome: { ...chat, wallpaper: wallpaper.color ?? chat.wallpaper, wallpaperImage: wallpaper.imageUri ?? '' },
+            layout: { ...layout, wallpaperDim: wallpaper.dim, wallpaperBlur: wallpaper.blur, wallpaperAnimation: wallpaper.animation },
+          }
+        : { chrome: chat, layout },
+    [wallpaper, chat, layout],
+  );
+}
+
+/** What is behind a conversation: its colour, its photo, its movement. Those of the theme, unless `chatId` has others. */
+export function ChatWallpaper({ chatId }: { chatId?: string }) {
+  const { colors, isDark } = useTheme();
+  const { chrome, layout } = useChatWears(chatId);
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: chrome.wallpaper || colors.surfaceMuted }]}>
       {chrome.wallpaperImage ? (

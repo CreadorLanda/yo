@@ -47,7 +47,7 @@ import { wrapSelection } from '@/data/formatting';
 import { AttachmentBubble } from '@/components/chat/attachment-bubbles';
 import { MediaContent, PICTURE_FRAME, pictureCorners, useBubbleStyle } from '@/components/chat/bubble-box';
 import { BubbleRow, type MenuTarget, type ReactionEntry } from '@/components/chat/bubble-row';
-import { ChatWallpaper } from '@/components/chat/chat-wallpaper';
+import { ChatWallpaper, useChatWears } from '@/components/chat/chat-wallpaper';
 import { DayPill } from '@/components/chat/day-pill';
 import { FocusMenu, type MenuItem } from '@/components/chat/focus-menu';
 import { COMPOSER_ROWS, COMPOSER_WEB, Frost } from '@/components/chat/frost';
@@ -911,26 +911,8 @@ useEffect(() => {
     setComposerCursor(end);
   };
   const [sheetPerson, setSheetPerson] = useState<Mentionable | null>(null);
-  const { colors, isDark, chat: themeChrome, layout: themeLayout } = useTheme();
-  const chrome = useMemo(() => {
-    const wallpaper = chatPrefs.wallpaper;
-    if (!wallpaper) return themeChrome;
-    return {
-      ...themeChrome,
-      wallpaper: wallpaper.color ?? themeChrome.wallpaper,
-      wallpaperImage: wallpaper.imageUri ?? '',
-    };
-  }, [chatPrefs.wallpaper, themeChrome]);
-  const layout = useMemo(() => {
-    const wallpaper = chatPrefs.wallpaper;
-    if (!wallpaper) return themeLayout;
-    return {
-      ...themeLayout,
-      wallpaperDim: wallpaper.dim,
-      wallpaperBlur: wallpaper.blur,
-      wallpaperAnimation: wallpaper.animation,
-    };
-  }, [chatPrefs.wallpaper, themeLayout]);
+  const { colors, isDark } = useTheme();
+  const { chrome, layout } = useChatWears(id);
 
   const bar = useMemo(() => barOf(chrome, colors, layout), [chrome, colors, layout]);
   const sends = useMemo(() => sendOf(chrome, colors, layout), [chrome, colors, layout]);
@@ -4562,7 +4544,7 @@ useEffect(() => {
         }
         accessibilityElementsHidden={gamesOut}
         importantForAccessibility={gamesOut ? 'no-hide-descendants' : 'auto'}
-        backdrop={<ChatWallpaper />}
+        backdrop={<ChatWallpaper chatId={id} />}
       >
         <AwayOnTap dock={dock} top={headerH} bottom={composerH} style={styles.thread}>
           {searchMode ? null : <SealedMessagesBanner count={sealedCount} top={headerH} beside={door === 'corner'} />}
