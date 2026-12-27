@@ -36,7 +36,8 @@ const LOOK = 45,
 /** Of 60 a second one takes 16.7 ms. A phone that saves its battery shows 30, and drawing less does not change that. */
 const SLOW = 20.5,
   SAVING = 36,
-  CRAWL = 150;
+  CRAWL = 150,
+  AWAY = 4000;
 /** Less has to be worth this much of the time. */
 const WORTH = 0.85;
 /** Looks to wait before trying again what did not help. */
@@ -49,6 +50,7 @@ export class Keeper {
   private slow = 0;
   private fast = 0;
   private rest = 0;
+  private long = 0;
   private down: { at: number; ms: number; tries: number } | null = null;
   private up: { at: number; ms: number } | null = null;
 
@@ -68,6 +70,12 @@ export class Keeper {
 
   /** Another picture, and how long after the one before. `calm`: nobody is driving, so that a change is not felt. Says whether `at` changed. */
   frame(ms: number, calm: boolean): boolean {
+    // One so long is no picture, but a pause, or another app. One after another are pictures, on a phone that can hardly draw them.
+    this.long = ms > AWAY ? this.long + 1 : 0;
+    if (this.long === 1) {
+      this.forget();
+      return false;
+    }
     this.times.push(ms);
     this.all += ms;
     const n = this.times.length;

@@ -36,6 +36,15 @@ test('one that crawls is not kept waiting', () => {
   expect(k.at).toBe(0);
 });
 
+test('one that takes five seconds for each picture gets less too, and one that was put aside for a while does not', () => {
+  const k = new Keeper(2);
+  for (let i = 0; i < 9; i++) k.frame(5000, true);
+  expect(k.at).toBe(0);
+  const j = new Keeper(3, 3);
+  for (let i = 0; i < 400; i++) j.frame(i % 50 ? 16.7 : 60_000, true);
+  expect(j.at).toBe(3);
+});
+
 test('one that saves its battery keeps its picture: less would not make it any faster', () => {
   const k = new Keeper(3);
   run(k, [4, 6, 8, 10, 14], 30, 30);

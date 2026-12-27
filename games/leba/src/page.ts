@@ -1056,9 +1056,7 @@ async function open() {
       sized = size;
       fit();
     }
-    // Back from a pause, or from another app: that was no picture.
-    if (ms > 4000) keeper.forget();
-    else if (wish < 0 && keeper.frame(ms, /menu|end/.test(root.dataset.at!))) {
+    if (wish < 0 && keeper.frame(ms, /menu|end/.test(root.dataset.at!))) {
       zwo.storage.set('bore', { at: keeper.at, most: keeper.most, on: Date.now() });
       fit();
     }

@@ -221,7 +221,10 @@ try {
     if (i === 11) must(opened === 12, `twelve games opened, one over the other (${opened})`);
   }
 
-  // ---- a game that hangs, and one that dies
+  // ---- a game that hangs, and one that dies: a light one, for it is the app that is looked at here
+  const light = phone.lines.length;
+  tell('open', { url: page('papagaio'), hello });
+  await phone.until(/^said .*"painted"/, PAINTS, light);
   for (const [how, code] of [
     ['hangs', () => tell('js', { code: 'setTimeout(()=>{while(true);},50)' })],
     ['loses its process', () => tell('crash')],
