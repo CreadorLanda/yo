@@ -68,6 +68,57 @@ test('the tyre that swings comes to both sides and stays inside the goal, and a 
   expect(over(1.36)).toBe('blocked');
 });
 
+test('those who go after the ball come nearer at each touch, wait for whoever takes their time, and take it from who keeps it', () => {
+  const l = LEVELS.find((one) => one.foes?.some((f) => f.hunts))!;
+  const end: string[] = [];
+  const m = new Match(l, (e) => void (e.kind === 'miss' && end.push(e.why)));
+  const far = () => Math.min(...m.bodies.filter((b) => b.kind === 'foe').map((b) => b.at.distanceTo(m.ball.p)));
+  const pass = (n: number) => {
+    m.play(settle(makePath(m.ball.p, m.soon(m.mates().find((o) => o.n === n)!, 0.75, new Vector3()).setY(R), arc(0.4), 14, 'pass', n)));
+    for (let i = 0; i < 900 && (m.phase as string) !== 'aim' && m.phase !== 'after'; i++) m.step(1 / 120);
+    for (let i = 0; i < 120; i++) m.step(1 / 120);
+  };
+  const first = far();
+  for (let i = 0; i < 1200; i++) m.step(1 / 120);
+  expect(far()).toBeCloseTo(first, 5);
+  pass(1);
+  const near = far();
+  expect(near).toBeLessThan(first - 4);
+  // Out of breath, they stay where they are for as long as somebody draws.
+  for (let i = 0; i < 3600; i++) m.step(1 / 120);
+  expect(far()).toBeCloseTo(near, 5);
+  expect(end).toEqual([]);
+  pass(0);
+  if (!end.length) pass(1);
+  expect(end).toEqual(['stolen']);
+});
+
+test('a slow pass gets to whoever is free as well as a quick one, among those who go after the ball', () => {
+  const l = LEVELS.find((one) => one.foes?.some((f) => f.hunts))!;
+  for (const speed of [11.5, 14, 17]) {
+    let there = 0;
+    const bends = [-1.5, -1, -0.5, 0, 0.5, 1, 1.5];
+    for (const bend of bends) {
+      let end = '';
+      const m = new Match(l, (e) => void (e.kind === 'miss' && (end = e.why)));
+      for (const [n, a] of [
+        [1, 0.3],
+        [2, bend],
+      ]) {
+        const o = m.mates().find((one) => one.n === n);
+        if (end || !o) break;
+        const to = o.at.clone();
+        for (let i = 0; i < 4; i++) m.soon(o, Math.hypot(to.x - m.ball.p.x, to.z - m.ball.p.z) / speed, to);
+        m.play(settle(makePath(m.ball.p, to.setY(R), arc(a), speed, 'pass', n)));
+        for (let i = 0; i < 900 && (m.phase as string) !== 'aim' && !end; i++) m.step(1 / 120);
+        for (let i = 0; i < 120 && !end; i++) m.step(1 / 120);
+      }
+      if (!end && m.passes === 2) there++;
+    }
+    expect(there / bends.length, `at ${speed}`).toBeGreaterThan(0.5);
+  }
+});
+
 test('every play has a goal in it, and none of the later ones gives it away', () => {
   for (const l of LEVELS) {
     const shots = [...SHOTS, ...extra(l)];

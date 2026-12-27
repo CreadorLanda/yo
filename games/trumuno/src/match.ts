@@ -11,6 +11,8 @@ export const TYRE = { r: 0.5, t: 0.12 };
 const WALL = { z: -4.45, h: 1.3 };
 
 export type Spot = [x: number, z: number];
+/** Those who go after the ball: how fast, for how long at each touch, and from how near they take it. As long for a slow pass as for a quick one: whoever draws with care does not lose by it. */
+const HUNT = { pace: 3.7, run: 0.95, takes: 0.9 };
 /** From the middle of a keeper to the hands, stretched out. */
 const ARMS = 0.92;
 
@@ -22,8 +24,11 @@ export type Level = {
   hint?: [pt: string, en: string];
   ball: Spot;
   mates?: { at: Spot; run?: Spot }[];
-  /** `tall`: next to the others, which are 1. `quick`: how fast it walks, next to the others. */
-  foes?: { at: Spot; walk?: Spot; tall?: number; quick?: number }[];
+  /**
+   * `tall`: next to the others, which are 1. `quick`: how fast it walks, next to the others. `hunts`: runs for the ball
+   * each time that it is played, and takes it from whoever keeps it too near.
+   */
+  foes?: { at: Spot; walk?: Spot; tall?: number; quick?: number; hunts?: boolean }[];
   goats?: { at: Spot; walk: Spot }[];
   /** Where in the goal the tyre hangs: across, and up. */
   tyre?: [x: number, y: number];
@@ -53,6 +58,8 @@ export type Body = {
   size: number;
   /** How fast a defender walks, next to the others. */
   quick: number;
+  /** For how much longer it runs after the ball, in seconds. Null for those who never do. */
+  hunt: number | null;
   seed: number;
   /** Where it was one step ago: slow motion is drawn between the two. */
   was: Vector3;
@@ -69,7 +76,7 @@ export type Said =
   | { kind: 'goat' }
   | { kind: 'tyre' }
   | { kind: 'goal'; caps: boolean[] }
-  | { kind: 'miss'; why: 'saved' | 'blocked' | 'wide' | 'over' | 'post' | 'lost' | 'short' | 'goat' };
+  | { kind: 'miss'; why: 'saved' | 'blocked' | 'wide' | 'over' | 'post' | 'lost' | 'short' | 'goat' | 'stolen' };
 
 /** A line to draw at a step, or how to make it from where the ball is by then. */
 export type Cue = { at: number; path: Path | ((from: Vector3) => Path) };
@@ -143,6 +150,7 @@ export class Match {
       dive: null,
       size: kind === 'keeper' ? (level.tall ?? 1) : kind === 'foe' ? (level.foes![n - 1].tall ?? 1) : 1,
       quick: kind === 'foe' ? (level.foes![n - 1].quick ?? 1) : 1,
+      hunt: kind === 'foe' && level.foes![n - 1].hunts ? 0 : null,
       seed: n * 1.7 + level.id,
       was: new Vector3(x, 0, z),
     });
@@ -296,6 +304,7 @@ export class Match {
         this.set(o, 'run');
       }
       if (o.kind !== 'foe') continue;
+      if (o.hunt !== null) o.hunt = HUNT.run;
       // Each defender sees where the ball will pass, and does what there is time for.
       let best = 9,
         bs = 0;
@@ -542,7 +551,8 @@ export class Match {
     for (const o of this.bodies) this.set(o, o.kind === 'me' || o.kind === 'mate' ? 'joy' : 'sorry');
   }
   private lose(why: Extract<Said, { kind: 'miss' }>['why']) {
-    if (this.phase !== 'fly') return;
+    // The ball is taken from whoever is still aiming.
+    if (this.phase !== 'fly' && !(why === 'stolen' && this.phase === 'aim')) return;
     this.phase = 'after';
     this.t = 0;
     if (this.ball.mode === 'path') {
@@ -618,6 +628,10 @@ export class Match {
       }
       return;
     }
+    if (o.kind === 'foe' && o.hunt && o.state !== 'block' && this.phase !== 'after') {
+      this.chase(o, dt);
+      return;
+    }
     if (o.kind === 'foe') {
       this.face(o, b.p, 1 - Math.exp(-dt * 8));
       if (o.state === 'block' && o.to) {
@@ -629,6 +643,32 @@ export class Match {
         o.at.lerpVectors(o.home, o.to, u);
       }
     } else if (o.state === 'stand' && this.phase !== 'strike') this.face(o, o === this.me ? W.set(0, 0, 0) : b.p, 1 - Math.exp(-dt * 6));
+  }
+
+  /** To where the ball was played, each a little to a side of the others. It stops when it is out of breath, or has the ball. */
+  private chase(o: Body, dt: number) {
+    o.hunt = Math.max(0, o.hunt! - dt);
+    const b = this.ball,
+      to = this.path?.kind === 'pass' && this.phase === 'fly' ? this.path.b : b.p,
+      side = ((o.n % 3) - 1) * 0.55,
+      d = V.set(to.x + side - o.at.x, 0, to.z - 0.5 - o.at.z),
+      l = d.length();
+    if (this.phase === 'aim' && Math.hypot(b.p.x - o.at.x, b.p.z - o.at.z) < HUNT.takes) {
+      o.hunt = 0;
+      this.set(o, 'ready');
+      b.mode = 'free';
+      b.v.set((o.at.x - b.p.x) * 2.4, 1.1, 5.2);
+      this.lose('stolen');
+      return;
+    }
+    o.pace = lerp(o.pace, HUNT.pace, 1 - Math.exp(-dt * 7));
+    if (l > 0.05) o.at.addScaledVector(d.normalize(), Math.min(l, o.pace * dt));
+    this.face(o, to, 1 - Math.exp(-dt * 12));
+    if (!o.hunt || l <= 0.05) {
+      o.pace = 0;
+      this.set(o, 'ready');
+    } else this.set(o, 'run');
+    o.home.copy(o.at);
   }
 
   /** The keeper reads the ball as it comes: straight on from where it goes now. A bend fools the eye. */
