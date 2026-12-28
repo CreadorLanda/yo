@@ -1,3 +1,5 @@
+import type { SignupStep } from './signup-steps';
+
 /**
  * Moving between the signed-out and signed-in halves of the app.
  *
@@ -14,17 +16,20 @@
 export type StackRouter = {
   canDismiss: () => boolean;
   dismissAll: () => void;
-  replace: (href: '/(tabs)' | '/onboarding') => void;
+  replace: (href: Landing) => void;
 };
+type Landing = '/(tabs)' | '/onboarding' | `/auth/${SignupStep}`;
 
 export function createStackNavigation(router: StackRouter) {
-  const land = (href: '/(tabs)' | '/onboarding') => {
+  const land = (href: Landing) => {
     if (router.canDismiss()) router.dismissAll();
     router.replace(href);
   };
   return {
     /** Signed in: the chat list becomes the bottom of the stack. */
     enterApp: () => land('/(tabs)'),
+    /** Signed in, with a sign-up to finish: nothing of the app is under it. */
+    enterSignup: (step: SignupStep) => land(`/auth/${step}`),
     /** Signed out: the welcome screen becomes the bottom of the stack. */
     leaveToOnboarding: () => land('/onboarding'),
   };

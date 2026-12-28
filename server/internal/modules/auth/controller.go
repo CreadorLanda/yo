@@ -67,7 +67,7 @@ func (c *Controller) PostVerify(ctx *gin.Context) {
 		resp["tokens"] = result.Tokens
 	}
 	if req.Email != "" && !result.PinRequired {
-		verification := gin.H{"sent": true}
+		verification := gin.H{"sent": result.EmailSent}
 		if c.devCodes() && result.EmailCode != "" {
 			verification["dev_code"] = result.EmailCode
 		}
@@ -100,16 +100,16 @@ func (c *Controller) PostPinVerify(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
 		return
 	}
-	tokens, user, emailCode, err := c.svc.VerifyPINLogin(ctx.Request.Context(), req)
+	result, err := c.svc.VerifyPINLogin(ctx.Request.Context(), req)
 	if err != nil {
 		writeAuthError(ctx, err)
 		return
 	}
-	resp := gin.H{"pin_required": false, "user": user, "tokens": tokens}
-	if emailCode != "" {
+	resp := gin.H{"pin_required": false, "user": result.User, "tokens": result.Tokens}
+	if result.EmailSent {
 		verification := gin.H{"sent": true}
 		if c.devCodes() {
-			verification["dev_code"] = emailCode
+			verification["dev_code"] = result.EmailCode
 		}
 		resp["email_verification"] = verification
 	}

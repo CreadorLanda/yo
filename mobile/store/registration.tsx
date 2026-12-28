@@ -11,8 +11,6 @@ export type RegistrationData = {
   avatarUri: string | null;
   username: string;
   isDiscoverable: boolean;
-  contactsGranted: boolean;
-  notificationsGranted: boolean;
 };
 
 const initial = (): RegistrationData => ({
@@ -23,8 +21,6 @@ const initial = (): RegistrationData => ({
   avatarUri: null,
   username: '',
   isDiscoverable: true,
-  contactsGranted: false,
-  notificationsGranted: false,
 });
 
 type Ctx = {

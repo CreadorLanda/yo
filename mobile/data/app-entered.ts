@@ -30,8 +30,11 @@ export function markAppEntered(): void {
   for (const work of ready) work();
 }
 
-/** Signed out: what waited was for the account that is gone. */
-export function markAppLeft(): void {
+/**
+ * Signed out: what waited was for the account that is gone. `keep`: they are the
+ * same person, with a sign-up to finish first.
+ */
+export function markAppLeft({ keep = false } = {}): void {
   entered = false;
-  waiting = [];
+  if (!keep) waiting = [];
 }

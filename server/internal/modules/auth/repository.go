@@ -45,29 +45,43 @@ func NewRepository(db *pgxpool.Pool) *Repository {
 // UserByPhoneHash returns the user by hashed phone, or pgx.ErrNoRows.
 func (r *Repository) UserByPhoneHash(ctx context.Context, hash []byte) (*User, error) {
 	const q = `
-		SELECT id, username, display_name, created_at, email, email_verified_at, pending_email
+		SELECT id, username, display_name, created_at, email, email_verified_at, pending_email, username_pending
 		FROM users
 		WHERE phone_hash = $1
 	`
 	row := r.db.QueryRow(ctx, q, hash)
 	var u User
-	if err := row.Scan(&u.ID, &u.Username, &u.DisplayName, &u.CreatedAt, &u.Email, &u.EmailVerifiedAt, &u.PendingEmail); err != nil {
+	if err := row.Scan(&u.ID, &u.Username, &u.DisplayName, &u.CreatedAt, &u.Email, &u.EmailVerifiedAt, &u.PendingEmail, &u.UsernamePending); err != nil {
 		return nil, err
 	}
 	return &u, nil
 }
 
-// CreateUser inserts a fresh user, returning the populated row.
+// EmailTaken reports whether an account other than the one of this phone has
+// the address.
+func (r *Repository) EmailTaken(ctx context.Context, email string, phoneHash []byte) (bool, error) {
+	var taken bool
+	err := r.db.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM users
+			WHERE LOWER(email) = LOWER($1) AND phone_hash IS DISTINCT FROM $2
+		)
+	`, email, phoneHash).Scan(&taken)
+	return taken, err
+}
+
+// CreateUser inserts a fresh user, returning the populated row. The name is
+// not one that they chose, and stays marked so until they do.
 func (r *Repository) CreateUser(ctx context.Context, phoneHash []byte, username, displayName, email string) (*User, error) {
 	id := uuid.New()
 	const q = `
-		INSERT INTO users (id, phone_hash, username, display_name, email)
-		VALUES ($1, $2, $3, $4, NULLIF($5, ''))
-		RETURNING id, username, display_name, created_at, email, email_verified_at, pending_email
+		INSERT INTO users (id, phone_hash, username, display_name, email, username_pending)
+		VALUES ($1, $2, $3, $4, NULLIF($5, ''), TRUE)
+		RETURNING id, username, display_name, created_at, email, email_verified_at, pending_email, username_pending
 	`
 	row := r.db.QueryRow(ctx, q, id, phoneHash, username, displayName, email)
 	var u User
-	if err := row.Scan(&u.ID, &u.Username, &u.DisplayName, &u.CreatedAt, &u.Email, &u.EmailVerifiedAt, &u.PendingEmail); err != nil {
+	if err := row.Scan(&u.ID, &u.Username, &u.DisplayName, &u.CreatedAt, &u.Email, &u.EmailVerifiedAt, &u.PendingEmail, &u.UsernamePending); err != nil {
 		return nil, err
 	}
 	return &u, nil
@@ -75,11 +89,11 @@ func (r *Repository) CreateUser(ctx context.Context, phoneHash []byte, username,
 
 func (r *Repository) UserByID(ctx context.Context, id uuid.UUID) (*User, error) {
 	row := r.db.QueryRow(ctx, `
-		SELECT id, username, display_name, created_at, email, email_verified_at, pending_email
+		SELECT id, username, display_name, created_at, email, email_verified_at, pending_email, username_pending
 		FROM users WHERE id = $1
 	`, id)
 	var u User
-	if err := row.Scan(&u.ID, &u.Username, &u.DisplayName, &u.CreatedAt, &u.Email, &u.EmailVerifiedAt, &u.PendingEmail); err != nil {
+	if err := row.Scan(&u.ID, &u.Username, &u.DisplayName, &u.CreatedAt, &u.Email, &u.EmailVerifiedAt, &u.PendingEmail, &u.UsernamePending); err != nil {
 		return nil, err
 	}
 	return &u, nil
@@ -177,8 +191,8 @@ func (r *Repository) VerifyEmail(ctx context.Context, userID uuid.UUID, codeHash
 	if err := tx.QueryRow(ctx, `
 		UPDATE users SET email = $2, pending_email = NULL, email_verified_at = $3, updated_at = NOW()
 		WHERE id = $1
-		RETURNING id, username, display_name, created_at, email, email_verified_at, pending_email
-	`, userID, email, now).Scan(&u.ID, &u.Username, &u.DisplayName, &u.CreatedAt, &u.Email, &u.EmailVerifiedAt, &u.PendingEmail); err != nil {
+		RETURNING id, username, display_name, created_at, email, email_verified_at, pending_email, username_pending
+	`, userID, email, now).Scan(&u.ID, &u.Username, &u.DisplayName, &u.CreatedAt, &u.Email, &u.EmailVerifiedAt, &u.PendingEmail, &u.UsernamePending); err != nil {
 		if isUniqueViolation(err) {
 			return nil, ErrCredentialConflict
 		}

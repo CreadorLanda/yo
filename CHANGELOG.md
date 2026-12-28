@@ -18,6 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- Registo: quem fecha a app a meio continua no passo em que estava. Antes entrava direto, com uma conta sem nome. As contas que ficaram assim são convidadas a escolher o seu, e já podem receber a primeira mensagem (#813)
+- Registo: o último passo vem com as duas opções ligadas. Quem seguia sem lhes tocar não aparecia na pesquisa nem recebia avisos de mensagens. A quem já tem conta e ficou com elas desligadas, a app pergunta uma vez se as quer ligar (#813)
+- PIN da conta esquecido: é possível escolher um novo com um código enviado por email, também num telemóvel novo, antes de entrar (#813)
+- Registo: cada erro diz a causa certa. Um email que já é de outra conta deixa de gastar o código, e várias pessoas na mesma rede deixam de se bloquear umas às outras (#813)
+- Definições: a opção *Conta pública* pode ser mudada depois do registo. Quem já tem uma conversa com uma conta privada volta a ver o seu perfil (#813)
 - Conversas: deixam de faltar mensagens a meio depois de muito tempo sem rede. Quem já tem buracos numa conversa recupera-os ao subir nela (#812)
 - Mensagens: quem troca de telemóvel ou volta a instalar a app passa logo a ler e a ser lido nos grupos e nas conversas a dois. Antes, as mensagens podiam ficar fechadas até alguém entrar ou sair do grupo, ou abrir a conversa (#812)
 - Grupos: uma mensagem deixa de ficar presa no relógio depois de alguém entrar ou sair (#814)

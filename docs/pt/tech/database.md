@@ -26,6 +26,7 @@ CREATE TABLE users (
   phone_hash      BYTEA UNIQUE NOT NULL,         -- hash do telefone, nunca em claro
   username        VARCHAR(50) UNIQUE NOT NULL,
   username_public BOOLEAN NOT NULL DEFAULT TRUE,
+  username_pending BOOLEAN NOT NULL DEFAULT FALSE, -- o nome foi feito pelo servidor; falta a pessoa escolher um
   display_name    VARCHAR(100) NOT NULL,
   bio             TEXT,
   avatar_uri      TEXT,

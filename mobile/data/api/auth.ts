@@ -25,6 +25,8 @@ export type ApiUser = {
   avatar_uri?: string;
   username_public: boolean;
   created_at: string;
+  /** The name was made by the server, and they still have to choose one. Absent once they did. */
+  username_pending?: boolean;
   /** Privacy. Served on /users/me. */
   last_seen_visibility?: 'everyone' | 'contacts' | 'nobody';
   photo_visibility?: 'everyone' | 'contacts' | 'nobody';

@@ -13,6 +13,7 @@ import { authPinSet, authPinStatus, authReauthStart } from '@/data/api/auth';
 import { ApiError } from '@/data/api/client';
 import { getSessionPhone } from '@/data/auth-store';
 import { appAlert, appPrompt } from '@/data/dialog-store';
+import { useSignupStep } from '@/data/signup';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
@@ -30,6 +31,7 @@ export default function AccountPinSetupScreen() {
   const [busy, setBusy] = useState(false);
   const [statusChecked, setStatusChecked] = useState(false);
   const navigatedRef = useRef(false);
+  useSignupStep('pin');
 
   const goNext = () => {
     if (navigatedRef.current) return;

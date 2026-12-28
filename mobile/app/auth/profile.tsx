@@ -21,6 +21,7 @@ import { setUser } from '@/data/auth-store';
 import { bakeWear } from '@/data/lens/bake';
 import { BARE, isBare, type Wear } from '@/data/lens/look';
 import { updateProfile } from '@/data/profile-store';
+import { useSignupStep } from '@/data/signup';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 import { useRegistration } from '@/store/registration';
@@ -34,6 +35,7 @@ export default function ProfileScreen() {
   const [busy, setBusy] = useState(false);
   const { colors } = useTheme();
 
+  useSignupStep('profile');
   const isValid = useMemo(() => name.trim().length >= 2, [name]);
 
   /**
