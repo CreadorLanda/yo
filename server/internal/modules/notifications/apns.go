@@ -164,9 +164,10 @@ func voipOutcome(status int, reason string) VoIPOutcome {
 }
 
 // voipKeep is how long Apple holds a ring for a phone it cannot reach at that
-// moment, a little less than the 45 seconds the caller waits. With nothing kept,
-// a phone changing networks or waking up missed the call altogether (#810).
-const voipKeep = 40 * time.Second
+// moment. With nothing kept, a phone changing networks missed the call altogether
+// (#810). Kept for long, it rings for a call that is over: if the caller gives up
+// meanwhile, "it ended" finds no phone either, and is not kept (see voipExpires).
+const voipKeep = 10 * time.Second
 
 // voipExpires is the apns-expiration of a VoIP push. "It ended" is never kept:
 // a phone that did not ring would have to flash a call only to end it.

@@ -121,8 +121,8 @@ func TestACallReachesAnIPhoneByOneWayOrTheOther(t *testing.T) {
 			}
 			if len(p.voip) > 0 {
 				kept, _ := strconv.ParseInt(p.voip[0].Get("apns-expiration"), 10, 64)
-				if left := time.Until(time.Unix(kept, 0)); left < 30*time.Second || left > 45*time.Second {
-					t.Fatalf("Apple keeps the ring for %v, want most of the 45 s the caller waits", left)
+				if left := time.Until(time.Unix(kept, 0)); left < 5*time.Second || left > 10*time.Second {
+					t.Fatalf("Apple keeps the ring for %v, want about 10 s: longer, it may ring for a call that is over", left)
 				}
 			}
 		})
