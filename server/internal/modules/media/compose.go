@@ -70,6 +70,15 @@ type ComposeRequest struct {
 	Items []ComposeItem `json:"items"`
 	// Effect is drawn over all of it while it plays. Absent: none.
 	Effect *ComposeEffect `json:"effect"`
+	// Clips makes one video of takes, one after the other, in place of all of
+	// the above but the size.
+	Clips []ComposeClip `json:"clips"`
+}
+
+// ComposeClip is one take of a video filmed in parts, and how fast it plays.
+type ComposeClip struct {
+	MediaID uuid.UUID `json:"media_id"`
+	Speed   float64   `json:"speed"`
 }
 
 // ComposeTrack is a value over time: pairs of milliseconds and value.
@@ -235,12 +244,54 @@ func (s *Service) layoutFor(ctx context.Context, owner uuid.UUID, req ComposeReq
 	return l, nil
 }
 
+// reelFor is the takes of a video filmed in parts, with the files behind them.
+func (s *Service) reelFor(ctx context.Context, owner uuid.UUID, req ComposeRequest) (videoprep.Reel, error) {
+	r := videoprep.Reel{Width: req.Width, Height: req.Height}
+	if len(req.Clips) > videoprep.MaxClips || len(req.Items) > 0 || req.Effect != nil {
+		return r, ErrComposeInvalid
+	}
+	for _, c := range req.Clips {
+		row, path, err := s.ownFile(ctx, owner, c.MediaID)
+		if err != nil {
+			return r, err
+		}
+		if row.MimeType != "video/mp4" && row.MimeType != "video/quicktime" {
+			return r, ErrUnsupported
+		}
+		r.Clips = append(r.Clips, videoprep.Clip{Path: path, Speed: c.Speed})
+	}
+	if err := r.Validate(); err != nil {
+		return r, fmt.Errorf("%w: %w", ErrComposeInvalid, err)
+	}
+	return r, nil
+}
+
+// maker writes the finished video at out and says how long it is.
+type maker struct {
+	width, height int
+	name          string
+	make          func(ctx context.Context, work, out string) (time.Duration, error)
+}
+
+func (s *Service) makerFor(ctx context.Context, owner uuid.UUID, req ComposeRequest) (maker, error) {
+	if len(req.Clips) > 0 {
+		r, err := s.reelFor(ctx, owner, req)
+		return maker{r.Width, r.Height, "reel.mp4", func(ctx context.Context, work, out string) (time.Duration, error) {
+			return s.prep.Join(ctx, r, work, out)
+		}}, err
+	}
+	l, err := s.layoutFor(ctx, owner, req)
+	return maker{l.Width, l.Height, "story.mp4", func(ctx context.Context, work, out string) (time.Duration, error) {
+		return l.Duration, s.prep.Compose(ctx, l, work, out)
+	}}, err
+}
+
 // StartCompose checks the request and queues it.
 func (s *Service) StartCompose(ctx context.Context, owner uuid.UUID, req ComposeRequest) (ComposeJob, error) {
 	if !s.CanCompose() {
 		return ComposeJob{}, ErrComposeUnavailable
 	}
-	l, err := s.layoutFor(ctx, owner, req)
+	m, err := s.makerFor(ctx, owner, req)
 	if err != nil {
 		return ComposeJob{}, err
 	}
@@ -275,7 +326,7 @@ func (s *Service) StartCompose(ctx context.Context, owner uuid.UUID, req Compose
 		s.composeSem <- struct{}{}
 		defer func() { <-s.composeSem }()
 		s.setCompose(job, ComposeWorking, nil)
-		obj, err := s.compose(context.Background(), owner, l)
+		obj, err := s.compose(context.Background(), owner, m)
 		if err != nil {
 			log.Warn().Err(err).Str("job", job.ID.String()).Msg("media: compose")
 			s.setCompose(job, ComposeFailed, nil)
@@ -307,7 +358,7 @@ func (s *Service) ComposeStatus(id, owner uuid.UUID) (ComposeJob, error) {
 }
 
 // compose makes the video and stores it as if the person had uploaded it.
-func (s *Service) compose(ctx context.Context, owner uuid.UUID, l videoprep.Layout) (Object, error) {
+func (s *Service) compose(ctx context.Context, owner uuid.UUID, m maker) (Object, error) {
 	if err := os.MkdirAll(s.userDir(owner), 0o750); err != nil {
 		return Object{}, fmt.Errorf("mkdir: %w", err)
 	}
@@ -319,15 +370,16 @@ func (s *Service) compose(ctx context.Context, owner uuid.UUID, l videoprep.Layo
 
 	rel := filepath.ToSlash(filepath.Join(owner.String(), uuid.New().String()+".mp4"))
 	abs := filepath.Join(s.rootDir, filepath.FromSlash(rel))
-	if err := s.prep.Compose(ctx, l, work, abs); err != nil {
+	long, err := m.make(ctx, work, abs)
+	if err != nil {
 		return Object{}, err
 	}
 	st, err := os.Stat(abs)
 	if err != nil {
 		return Object{}, fmt.Errorf("compose stat: %w", err)
 	}
-	ms := int(l.Duration.Milliseconds())
-	row, err := s.repo.Insert(ctx, owner, KindVideo, "video/mp4", st.Size(), rel, "story.mp4", &l.Width, &l.Height, &ms)
+	ms := int(long.Milliseconds())
+	row, err := s.repo.Insert(ctx, owner, KindVideo, "video/mp4", st.Size(), rel, m.name, &m.width, &m.height, &ms)
 	if err != nil {
 		_ = os.Remove(abs)
 		return Object{}, err

@@ -44,6 +44,10 @@ mock.module('@/data/effect-render', () => ({
   effectRender: async (clip: { uri: string }, effect: { id: string }, { wear }: { wear?: { id: string } }) => `${clip.uri}${named(wear)}+${effect.id}`,
 }));
 mock.module('@/data/story-render', () => ({
+  renderReel: async (parts: { uri: string; speed: number }[]) => {
+    went.push(parts.map((p) => `${p.uri}@${p.speed}`).join(' '));
+    return { id: `m${went.length}` };
+  },
   renderStory: async (made: string) => {
     went.push(made);
     return { id: `m${went.length}` };
@@ -238,6 +242,24 @@ describe('publishing', () => {
     });
     expect(went).toEqual(['a.jpg+zwo/filme', 'b.mp4+zwo/filme', 'c.mp4+zwo/filme+my_year', 'd.mp4+my_year', 'e.mp4']);
     expect(body.media_ids).toEqual(['m1', 'm2', 'm3', 'm4', 'm5']);
+  });
+
+  test('a reel in parts is made into one video first, and it is that one that is posted', async () => {
+    const parts = [
+      { uri: 'a.mp4', durationMs: 3000, speed: 1 as const },
+      { uri: 'b.mp4', durationMs: 6000, speed: 3 as const },
+    ];
+    store.queuePostPublish({
+      kind: 'reel', caption: '', visibility: 'contacts', onlyShareWith: [], hideFrom: [], storiesHours: 24,
+      policy: { allowComments: true, allowAnonReplies: false, commentsPrivate: false, allowReactions: false },
+      items: [{ uri: 'a.mp4', kind: 'video', durationMs: 5000, parts }],
+      authorName: '', authorUsername: '', authorAvatar: '',
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(went).toEqual(['a.mp4@1 b.mp4@3']);
+    expect(created[0].media_ids).toEqual(['m1']);
+    // The first part is not the reel: what is shown is what the server made.
+    expect(grid('me').posts[0].slides[0].uri).not.toBe('a.mp4');
   });
 
   test('the tile on its way says it too', () => {

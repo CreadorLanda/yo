@@ -626,7 +626,7 @@ With `ffmpeg` installed (`FFMPEG_PATH`, else the PATH) the server, in the backgr
 
 One shrunk video over a blurred background, or up to six photos and videos in a grid or scattered, become a single video on the server. Stories with only photos are put together on the phone and never come here.
 
-`GET /media/compose` answers `{available, effects}`: `false` without `ffmpeg`, and the app then offers no layouts for videos and no effects in the camera. `effects` is missing from a server older than them. The files go up first as ordinary uploads (`video/mp4`, `video/quicktime` or `image/jpeg`, the caller's own). `POST /media/compose` then says where each one goes:
+`GET /media/compose` answers `{available, effects, clips}`: `false` without `ffmpeg`, and the app then offers no layouts for videos and no effects in the camera. `effects` and `clips` are missing from a server older than them. The files go up first as ordinary uploads (`video/mp4`, `video/quicktime` or `image/jpeg`, the caller's own). `POST /media/compose` then says where each one goes:
 
 ```json
 {
@@ -658,6 +658,14 @@ Sizes are canvas pixels, `cx`/`cy` the middle of the item, `rotation` degrees cl
 ```
 
 `sheets` are one to four `image/png` files of the caller's own, see-through, at most 24 megapixels each. A layer is a part of one of them (`crop`), its place (`x`, `w`, `h` and `y`) as fractions of the frame, seen from `from_ms` on and fading in over `fade_ms`. `y`, `zoom` and `dim` change over time: pairs of milliseconds and value, eased from one to the next and still before the first and after the last. `zoom` (1 to 3) moves in on `focus`, layers included, and `dim` (0 to 1) darkens the picture under them. At most 24 layers, 64 pairs for each value and two minutes of video.
+
+A video filmed in parts (a reel of the camera) is asked for with `clips` in place of the layout. They play one after the other, each filling the frame:
+
+```json
+{"width": 720, "height": 1280, "clips": [{"media_id": "…", "speed": 1}, {"media_id": "…", "speed": 3}]}
+```
+
+`speed` goes from 0.25 (slow motion) to 4, and voices keep their pitch. Up to 30 clips (`video/mp4` or `video/quicktime`) and three minutes once at their speeds. `items` and `effect` cannot go with them. A clip without sound is silent and the rest is still heard.
 
 The answer is `202 {id, state}`, and `GET /media/compose/:id` tells how it goes: `queued`, `working`, `done` with the finished `media` object, or `failed`. One is made at a time. Jobs are the caller's alone, live in memory for 30 minutes after they end and are lost on a restart (`404 media_compose_not_found`: ask again). Other errors: `400 media_compose_invalid`, `404 media_not_found` for a file that is not the caller's, `429 media_compose_busy`, `501 media_compose_unavailable`. The result carries no metadata from the originals, such as where they were filmed, and one range and matrix of colour (BT.709, limited); clips filmed in HDR are converted.
 

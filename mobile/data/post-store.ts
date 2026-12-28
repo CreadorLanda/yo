@@ -24,7 +24,7 @@ import type { CapturedItem } from './camera-modes';
 import { effectRender } from './effect-render';
 import { shareOut, type ShareOut } from './share-out';
 import { applyMyReactions, tapReaction, type StoryReactionCount } from './story-reactions';
-import { renderStory } from './story-render';
+import { renderReel, renderStory } from './story-render';
 import { showToast } from './toast-store';
 
 /**
@@ -419,6 +419,11 @@ async function runPublish(localId: string, input: PostPublishInput): Promise<voi
         drawnInto.add(i);
         continue;
       }
+      if (asked.parts) {
+        mediaIds.push((await renderReel(asked.parts)).id);
+        drawnInto.add(i);
+        continue;
+      }
       const item = await dressed(asked);
       if (item !== asked) {
         // Its filter is on it from here on: on the tile, and should it have to be sent again.
@@ -448,7 +453,7 @@ async function runPublish(localId: string, input: PostPublishInput): Promise<voi
     const mapped = mapPostDTO(dto);
     // Keep showing the local files: they are already on the device, and the
     // server copies would have to be downloaded to show the same picture. Not
-    // where that copy is another video, the one with the effect in it.
+    // where that copy is another video, with the effect or all of the parts in it.
     mapped.slides = mapped.slides.map((slide, i) => ({ ...slide, uri: drawnInto.has(i) ? slide.uri : (input.items[i]?.uri ?? slide.uri) }));
     failedJobs.delete(localId);
     for (const list of MINE) set(list, { posts: [mapped, ...get(list).posts.filter((p) => p.id !== localId && p.id !== mapped.id)] });
