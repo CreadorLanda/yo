@@ -396,6 +396,7 @@ func (s *Service) TokenFor(ctx context.Context, chatID, userID uuid.UUID, ring b
 	room := chatID.String()
 	if haveCall {
 		room = callID.String()
+		s.away.comes(callID, userID, time.Now())
 	}
 
 	at := auth.NewAccessToken(s.cfg.APIKey, s.cfg.APISecret).

@@ -272,6 +272,11 @@ function CallWatcher({ call, cameraAvailable, tellsLeft }: { call: ActiveCall; c
         endCall();
         if (lost) appAlert(t('call.lost_title'), t('call.lost_body'));
       },
+      onMoved: () => {
+        if (!mine()) return;
+        setInCall(null);
+        dropCall();
+      },
     });
     const offLeft = onCallLeft((chat, who) => chat === chatId && watch.left(who));
     // The other one called again while this phone was still coming back to the

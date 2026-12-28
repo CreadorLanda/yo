@@ -75,7 +75,7 @@ export default function PermissionsScreen() {
         // The switches below keep what was chosen, not whether a token came. One
         // that fails to come now comes the next time the app opens, and with the
         // switches off by then calls would never ring again (#810).
-        await registerPushWithServer();
+        await registerPushWithServer().catch(() => null);
       }
       // Left off, the phone still keeps the place it was given after the code:
       // it is also what rings it for a call (#810), and the switches below

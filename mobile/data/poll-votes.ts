@@ -52,6 +52,8 @@ export function createVoter(does: {
       for (;;) {
         const sent = vote.poll;
         const tally = await does.send(messageId, sent.options.filter((o) => o.voted).map((o) => o.id));
+        // This one is there, and is what to go back to if the next is refused.
+        vote.before = tallied(sent, tally.counts, tally.mine);
         if (vote.poll !== sent) continue;
         does.show(messageId, (poll) => tallied(poll, tally.counts, tally.mine));
         return;

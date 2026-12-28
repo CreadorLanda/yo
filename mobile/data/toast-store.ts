@@ -13,6 +13,8 @@ export type ToastItem = {
   tone: ToastTone;
   /** Auto-dismiss ms; 0 = sticky until replaced. */
   durationMs: number;
+  /** The story whose failure it tells, which can be tried again from here. */
+  failedStory?: string;
 };
 
 let current: ToastItem | null = null;
@@ -36,13 +38,14 @@ export function showToast(
   message: string,
   tone: ToastTone = 'info',
   durationMs = 2800,
+  failedStory?: string,
 ): string {
   if (hideTimer) {
     clearTimeout(hideTimer);
     hideTimer = null;
   }
   const id = `t_${Date.now().toString(36)}`;
-  current = { id, message, tone, durationMs };
+  current = { id, message, tone, durationMs, failedStory };
   emit();
   if (durationMs > 0) {
     hideTimer = setTimeout(() => {

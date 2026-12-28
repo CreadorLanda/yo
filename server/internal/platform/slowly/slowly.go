@@ -6,6 +6,7 @@
 package slowly
 
 import (
+	"io"
 	"net/http"
 	"time"
 )
@@ -27,11 +28,44 @@ func Sending(w http.ResponseWriter, size int64) {
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(needs(size)))
 }
 
-// Receiving waits for whoever uploads size bytes, and then for the answer:
-// its two minutes too are counted from when the request began.
-func Receiving(w http.ResponseWriter, size int64) {
+// Idle is the most that an upload may go without a byte. What it says of its size
+// is only believed while it comes.
+var Idle = time.Minute
+
+// Receiving waits for whoever uploads size bytes, and then for the answer: its two
+// minutes too are counted from when the request began. The body is read through
+// what it gives back.
+func Receiving(w http.ResponseWriter, body io.ReadCloser, size int64) io.ReadCloser {
 	until := time.Now().Add(needs(size))
 	c := http.NewResponseController(w)
-	_ = c.SetReadDeadline(until)
 	_ = c.SetWriteDeadline(until.Add(time.Minute))
+	b := &coming{ReadCloser: body, c: c, until: until}
+	b.wait()
+	return b
+}
+
+type coming struct {
+	io.ReadCloser
+	c     *http.ResponseController
+	until time.Time
+}
+
+func (b *coming) wait() {
+	next := time.Now().Add(Idle)
+	if next.After(b.until) {
+		next = b.until
+	}
+	_ = b.c.SetReadDeadline(next)
+}
+
+func (b *coming) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if err == io.EOF {
+		// All here. The server goes on listening for a phone that leaves, and
+		// running out of time there would cancel the work on the file.
+		_ = b.c.SetReadDeadline(b.until.Add(time.Minute))
+	} else if n > 0 {
+		b.wait()
+	}
+	return n, err
 }

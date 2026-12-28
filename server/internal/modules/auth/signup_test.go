@@ -142,3 +142,32 @@ func TestTheAccountsThatStoppedHalfwayAreFound(t *testing.T) {
 		t.Fatalf("%q was chosen", name)
 	}
 }
+
+// The code of one's own phone is not a way to ask who has an account.
+func TestACodeGoesPastOnlyAFewTakenEmails(t *testing.T) {
+	router, _, pool := pinTestRouter(t)
+	taken := uniqueTestEmail("taken-often")
+	if _, err := pool.Exec(context.Background(), `UPDATE users SET email = $2, email_verified_at = NOW() WHERE id = $1`, createTestUser(t, pool), taken); err != nil {
+		t.Fatal(err)
+	}
+	phone := uniqueTestPhone()
+	code := startOTP(t, router, phone)
+	ask := func(email string) int {
+		return doJSON(t, router, http.MethodPost, "/api/auth/verify", "", VerifyRequest{Phone: phone, Code: code, Device: "one", Platform: "android", Email: email}).Code
+	}
+	for i := range maxEmailsTaken {
+		if got := ask(taken); got != http.StatusConflict {
+			t.Fatalf("taken address %d = %d", i+1, got)
+		}
+	}
+	if got := ask(""); got != http.StatusUnauthorized {
+		t.Fatalf("the code is still good after %d addresses: %d", maxEmailsTaken, got)
+	}
+	code = startOTP(t, router, phone)
+	if got := ask(taken); got != http.StatusConflict {
+		t.Fatalf("a new code = %d", got)
+	}
+	if got := ask(""); got != http.StatusOK {
+		t.Fatalf("a new code begins with none counted: %d", got)
+	}
+}

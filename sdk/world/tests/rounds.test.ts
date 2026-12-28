@@ -196,3 +196,21 @@ test('whoever comes later and only watches does not end the round of somebody wh
   expect(seen.rounds[1].state).toBe('playing');
   expect(late.game.me.isOut).toBe(false);
 });
+
+test('with time put on it, one arrives with a time and not with a place, which somebody after may still take', async () => {
+  const ends: string[][] = [];
+  const { phones: [yara, kiala], wait, until } = await play(async ({ open }: { open: (f: unknown, h: object) => Promise<World> }) => {
+    const world = await open(file([{ id: 'f', piece: 'gate.finish', at: [0, 0, 14] }]), { together: true });
+    const race = world.rounds({ least: 2, count: 1, lasts: 60, rest: 30 });
+    world.on('finish', (who) => race.arrive(who, who.name === 'Kiala' ? 30 : 0));
+    race.on('end', (places) => ends.push(places.map((p) => p.name)));
+  }, ['Yara', 'Kiala'], { network: { delay: 50 } });
+  await wait(1.5);
+  kiala.go([0, 18]);
+  await wait(1.5);
+  yara.go([0, 18]);
+  await until(() => ends.length > 0, 14, 'The end');
+  expect(ends[0]).toEqual(['Yara', 'Kiala']);
+  expect(yara.read).toContain('1.º');
+  expect(kiala.read).not.toContain('1.º');
+});

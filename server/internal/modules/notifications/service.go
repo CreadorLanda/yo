@@ -165,9 +165,22 @@ func (s *Service) GetPrefs(ctx context.Context, userID uuid.UUID) (Prefs, error)
 	return p, err
 }
 
+// fromOldSignup knows the last step of the sign-up of the apps from before #810,
+// and nothing else sends these four off at once, and only these. Its switch speaks
+// of messages: it does not turn the calls off without saying so. Those apps are
+// still installed, and are what is in the stores until the next build.
+func (r PatchPrefsRequest) fromOldSignup() bool {
+	off := func(v *bool) bool { return v != nil && !*v }
+	return off(r.Messages) && off(r.Groups) && off(r.Calls) && off(r.Stories) &&
+		r.Lives == nil && r.Channels == nil && r.Games == nil && r.PauseSeconds == nil
+}
+
 func (s *Service) PatchPrefs(ctx context.Context, userID uuid.UUID, req PatchPrefsRequest) (Prefs, error) {
 	if req.PauseSeconds != nil && (*req.PauseSeconds < 0 || *req.PauseSeconds > maxPauseSeconds) {
 		return Prefs{}, ErrInvalidPause
+	}
+	if req.fromOldSignup() {
+		req.Calls = nil
 	}
 	cur, err := s.repo.EnsurePrefs(ctx, userID)
 	if err != nil {

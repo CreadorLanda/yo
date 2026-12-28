@@ -326,9 +326,11 @@ function CallStage({
       // No routing control on this device: the call keeps its default.
     }
   }, []);
+  // Said again once somebody is heard: the library sets the iPhone's audio its own
+  // way when the first sound begins.
   useEffect(() => {
     void route(speakerOn, speakerAsked);
-  }, [route, speakerOn, speakerAsked]);
+  }, [route, speakerOn, speakerAsked, connected]);
 
   const toggleSpeaker = async () => {
     // They may have been put on since the call began.

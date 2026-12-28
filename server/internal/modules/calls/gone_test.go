@@ -233,3 +233,30 @@ func TestHangingUpTellsThoseWhoGoOn(t *testing.T) {
 		t.Fatal("told somebody that the last one left")
 	}
 }
+
+// Out for most of the time allowed, and given the key to come back in: they are on
+// their way, and not gone.
+func TestSomebodyComingBackIsNotTakenOut(t *testing.T) {
+	svc, ringer, room, chat, ids := talking(t, 2)
+	now := time.Now()
+	room.only(ids[1])
+	pass(t, svc, now, -44*time.Second)
+	if _, err := svc.TokenFor(context.Background(), chat, ids[0], false, "voice"); err != nil {
+		t.Fatal(err)
+	}
+	pass(t, svc, now, 10*time.Second)
+	if len(ringer.left) != 0 {
+		t.Fatal("taken out on the way in")
+	}
+	// The other one calling again does not close it either, however old the call is.
+	before(t, svc, chat, time.Hour)
+	was, _ := running(t, svc, chat)
+	call(t, svc, chat, ids[1])
+	if is, on := running(t, svc, chat); !on || is != was {
+		t.Fatal("the call was closed around somebody who was coming back")
+	}
+	pass(t, svc, now, time.Minute)
+	if len(ringer.left) != 1 {
+		t.Fatal("they never came, and are still in it")
+	}
+}

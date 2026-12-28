@@ -25,6 +25,8 @@ const (
 	arriving = 20 * time.Second
 	// ringsFor is a little more than a phone rings.
 	ringsFor = time.Minute
+	// askFor is the most that one look at every open call takes.
+	askFor = 20 * time.Second
 )
 
 // WithRoom wires the SFU. Separate from NewService so existing call sites and
@@ -52,6 +54,28 @@ type OpenCall struct {
 type missing struct {
 	mu    sync.Mutex
 	since map[[2]uuid.UUID]time.Time
+	// came is when each was last given the key to the room, which is a moment
+	// before they are in it: also of somebody who comes back.
+	came map[[2]uuid.UUID]time.Time
+}
+
+func (m *missing) comes(call, user uuid.UUID, now time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.came == nil {
+		m.came = map[[2]uuid.UUID]time.Time{}
+	}
+	m.came[[2]uuid.UUID{call, user}] = now
+}
+
+// arrived is when somebody came to a call, or came back to it.
+func (m *missing) arrived(call, user uuid.UUID, joined time.Time) time.Time {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if last := m.came[[2]uuid.UUID{call, user}]; last.After(joined) {
+		return last
+	}
+	return joined
 }
 
 // DropGone takes out of their calls the people who are no longer there.
@@ -69,10 +93,23 @@ func (s *Service) DropGone(ctx context.Context, now time.Time) error {
 		return err
 	}
 	s.away.mu.Lock()
-	defer s.away.mu.Unlock()
+	was := s.away.since
+	for k, at := range s.away.came {
+		if now.Sub(at) >= awayFor {
+			delete(s.away.came, k)
+		}
+	}
+	s.away.mu.Unlock()
 	away := map[[2]uuid.UUID]time.Time{}
+	// One time for all of them: with many calls on and an SFU that does not
+	// answer, each one's own would hold the sweep for minutes.
+	asking, cancel := context.WithTimeout(ctx, askFor)
+	defer cancel()
 	for _, c := range open {
-		present, err := s.room.Present(ctx, c.ID.String())
+		if asking.Err() != nil {
+			break
+		}
+		present, err := s.room.Present(asking, c.ID.String())
 		if err != nil {
 			// The SFU not answering says nothing about anybody: their time
 			// starts again rather than ending every call there is.
@@ -83,10 +120,11 @@ func (s *Service) DropGone(ctx context.Context, now time.Time) error {
 				continue
 			}
 			k := [2]uuid.UUID{c.ID, p.User}
-			since, known := s.away.since[k]
+			since, known := was[k]
 			if !known {
 				since = now
 			}
+			since = s.away.arrived(c.ID, p.User, since)
 			if now.Sub(since) >= awayFor {
 				err := s.leave(ctx, c.Chat, c.ID, p.User)
 				if err == nil {
@@ -97,7 +135,9 @@ func (s *Service) DropGone(ctx context.Context, now time.Time) error {
 			away[k] = since
 		}
 	}
+	s.away.mu.Lock()
 	s.away.since = away
+	s.away.mu.Unlock()
 	return nil
 }
 
@@ -125,7 +165,7 @@ func (s *Service) closeIfOver(ctx context.Context, callID, caller uuid.UUID, now
 		if p.User == caller {
 			continue
 		}
-		if present[p.User.String()] || now.Sub(p.Joined) < arriving {
+		if present[p.User.String()] || now.Sub(s.away.arrived(callID, p.User, p.Joined)) < arriving {
 			return
 		}
 		others = append(others, p.User)

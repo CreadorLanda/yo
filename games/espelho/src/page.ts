@@ -100,7 +100,14 @@ async function open() {
 
   // ---- the lists
 
-  let part: Part = PARTS[0];
+  /**
+   * An app from before the question hands what is answered to every game, also
+   * those of other creators, and the answer says that they never get it. Only
+   * the ones that keep it say whether the character is new.
+   */
+  const asksWho = !start || typeof start.fresh === 'boolean';
+  const parts = asksWho ? PARTS : PARTS.map((p) => ({ ...p, lists: p.lists.filter((l) => l.id !== 'gender') }));
+  let part: Part = parts[0];
   const mark = () => {
     for (const p of picks) {
       const on = chosen(look, p.list) === p.n;
@@ -153,7 +160,7 @@ async function open() {
     }
     mirror.closer(part.near);
   };
-  PARTS.forEach((p, i) => {
+  parts.forEach((p, i) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.dataset.id = p.id;
@@ -165,8 +172,8 @@ async function open() {
       const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
       if (!by) return;
       e.preventDefault();
-      const to = (i + by + PARTS.length) % PARTS.length;
-      show(PARTS[to]);
+      const to = (i + by + parts.length) % parts.length;
+      show(parts[to]);
       (tabs.children[to] as HTMLElement).focus();
     };
     tabs.append(b);
@@ -203,7 +210,7 @@ async function open() {
   $('why').textContent = say.why;
   /** Whoever goes back to before they answered is asked again. */
   const asks = () => {
-    const wants = !look.gender;
+    const wants = asksWho && !look.gender;
     document.body.classList.toggle('asks', wants);
     ask.hidden = !wants;
   };
@@ -213,7 +220,7 @@ async function open() {
     b.textContent = GENDERS[n][lang];
     b.onclick = () => {
       change(said(look, n, start?.fresh === true), PARTS[0]);
-      show(PARTS[0]);
+      show(parts[0]);
       tabs.querySelector<HTMLElement>('[aria-selected=true]')?.focus({ preventScroll: true });
     };
     $('answers').append(b);
@@ -310,7 +317,7 @@ async function open() {
   });
   asks();
   fit();
-  show(PARTS[Math.max(0, PARTS.findIndex((p) => p.id === (DEV && new URLSearchParams(location.search).get('part'))))]);
+  show(parts[Math.max(0, parts.findIndex((p) => p.id === (DEV && new URLSearchParams(location.search).get('part'))))]);
   if (!before.length) mirror.closer(WHOLE.near);
 
   let last = performance.now();

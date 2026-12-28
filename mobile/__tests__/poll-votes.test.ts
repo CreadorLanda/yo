@@ -77,3 +77,23 @@ test('one that is refused goes back to how it was, is said, and can be tried aga
   void vote('1', screen, 'c');
   expect(sent.at(-1)).toEqual(['c']);
 });
+
+test('a vote that arrived stays when the one after it is refused', async () => {
+  let n = 0;
+  let shown = poll(false);
+  let letGo = () => {};
+  const press = createVoter({
+    send: async () => {
+      if (++n === 2) throw new Error('refused');
+      await new Promise<void>((done) => (letGo = done));
+      return { counts: { a: 1, b: 0 }, mine: ['a'] };
+    },
+    show: (_, change) => void (shown = change(shown)),
+    refused: () => {},
+  });
+  const first = press('m', shown, 'a');
+  await press('m', shown, 'b');
+  letGo();
+  await first;
+  expect(chosen(shown)).toEqual(['a']);
+});

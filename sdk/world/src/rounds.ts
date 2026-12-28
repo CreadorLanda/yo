@@ -124,8 +124,11 @@ export class WorldRounds implements Rounds {
       p.home_();
     }
   }
+  /** The round in which time was put on mine: its place is known only at the end. */
+  private waits = -1;
   arrive(who: Person, late = 0) {
     if (this.now.s !== 'playing' || this.list.some((a) => a.id === who.id)) return;
+    if (late > 0 && who.id === this.game.me.id) this.waits = this.now.n;
     this.game.shared.set(`${this.key}.${who.id}`, [this.now.n, Math.round((this.game.time + Math.max(0, Number.isFinite(late) ? late : 0)) * 1000) / 1000]);
   }
   end(places?: readonly Person[]) {
@@ -424,7 +427,10 @@ export class WorldRounds implements Rounds {
       const mine = this.list.findIndex((a) => a.id === game.me.id);
       if (mine >= 0 && this.arrived !== now.n) {
         this.arrived = now.n;
-        face.title(placeOf(mine + 1, game.pt), this.rules ? clockOf(this.list[mine].at - now.at) : '', 2);
+        const took = clockOf(this.list[mine].at - now.at);
+        // With time put on it, whoever arrives after may still be before.
+        if (this.waits === now.n) face.title(took, game.pt ? 'Tempo com a penalização' : 'Time with the penalty', 2);
+        else face.title(placeOf(mine + 1, game.pt), this.rules ? took : '', 2);
       }
     }
   }

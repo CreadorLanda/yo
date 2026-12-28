@@ -32,11 +32,12 @@ export function AppToast() {
   const insets = useSafeAreaInsets();
   const onTabs = (useSegments() as string[])[0] === '(tabs)';
 
-  const failed = stories.find((s) => s.isOwn && s.uploadStatus === 'failed');
-
   if (!toast) return null;
 
-  const canRetry = toast.tone === 'error' && !!failed;
+  // Only on the toast that says that this one failed: under any other error, one
+  // press would publish something from days ago.
+  const failed = toast.failedStory ? stories.find((s) => s.id === toast.failedStory && s.uploadStatus === 'failed') : undefined;
+  const canRetry = !!failed;
   // Zero means it stays until the job behind it ends: something is running.
   const running = toast.tone === 'info' && toast.durationMs === 0;
   const below = onTabs ? (layout.tabBarPosition === 'bottom' ? Sizes.tabBar + Spacing.lg : Spacing.sm) : COMPOSER;

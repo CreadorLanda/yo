@@ -11,7 +11,8 @@ import { t } from '@/i18n';
  * days ago, and whoever wrote it may not want it any more.
  */
 export async function resumePublishing(): Promise<void> {
-  const left = [await restoreStories(), await restorePosts(), await restoreChannelPosts()].reduce((sum, n) => sum + n, 0);
+  // First: what is found to have arrived may still be on its way to other apps, with its files.
   await sweepOnItsWay();
+  const left = [await restoreStories(), await restorePosts(), await restoreChannelPosts()].reduce((sum, n) => sum + n, 0);
   if (left > 0) showToast(t(left === 1 ? 'posts.left_one' : 'posts.left_many', { count: left }), 'error', 6000);
 }

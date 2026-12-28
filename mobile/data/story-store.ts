@@ -512,9 +512,13 @@ function arrived(localId: string, input: StoryPublishInput, story: Story, shared
   showToast(postedLabel(input), 'success', 2600);
 }
 
+/** Changes when somebody signs out. */
+let session = 0;
+
 /** `first`: it was never tried. Another try asks before if the one before it arrived, and only its answer was lost. */
 async function runPublish(localId: string, input: StoryPublishInput, first = false): Promise<void> {
   const name = input.clientId ?? localId;
+  const mine = session;
   try {
     if (!first || input.clientId) {
       const there = await sentStory(name).catch((e: unknown) => (e instanceof ApiError && !isOver(e) ? null : Promise.reject(e)));
@@ -581,7 +585,10 @@ async function runPublish(localId: string, input: StoryPublishInput, first = fal
       musicUrl = up.url;
     }
 
+    // Signed out meanwhile: it would go out as whoever is in now.
+    if (mine !== session) return;
     const dto = await createStory({ ...storyRequest(input, mediaUrl, musicUrl), client_id: name });
+    if (mine !== session) return;
     if (dto.moment_visibility) void refreshMoments('me');
 
     const mapped = mapStoryDTO(dto);
@@ -594,10 +601,12 @@ async function runPublish(localId: string, input: StoryPublishInput, first = fal
 
     arrived(localId, input, mapped, input.shareOut ? shareOut(input.shareOut, { kind: 'story', mediaIds: mediaId ? [mediaId] : [] }) : Promise.resolve());
   } catch (e) {
+    if (mine !== session) return;
     if (isOver(e)) {
       const hooks = publishedHooks.get(localId);
       removeStoryLocal(localId);
       hooks?.onPublished?.(Promise.resolve());
+      showToast(postedLabel(input), 'success', 2600);
       return;
     }
     const detail =
@@ -613,6 +622,7 @@ async function runPublish(localId: string, input: StoryPublishInput, first = fal
       detail ? `${t('stories.post_failed')}: ${detail}` : t('stories.post_failed'),
       'error',
       4200,
+      localId,
     );
     try {
       publishedHooks.get(localId)?.onFailed?.(localId);
@@ -631,6 +641,7 @@ async function runPublish(localId: string, input: StoryPublishInput, first = fal
  * for whoever was signed in when they were fetched.
  */
 export function resetStoryStore(): void {
+  session += 1;
   feed = [];
   booted = false;
   loading = false;

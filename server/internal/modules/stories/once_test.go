@@ -54,3 +54,19 @@ func TestTheSameStoryTwiceIsOne(t *testing.T) {
 		t.Fatalf("an old one = %v", err)
 	}
 }
+
+// Its comments are private from the moment it exists, and not a moment after.
+func TestAStoryIsBornWithPrivateComments(t *testing.T) {
+	db := testDB(t)
+	ctx := context.Background()
+	svc := NewService(NewRepository(db), nil)
+	yes := true
+	st, err := svc.Create(ctx, createUser(t, db, "private"), CreateRequest{Kind: KindText, Caption: "hello", CommentsPrivate: &yes})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var private bool
+	if err := db.QueryRow(ctx, `SELECT comments_private FROM stories WHERE id = $1`, st.ID).Scan(&private); err != nil || !private {
+		t.Fatalf("private %v, %v", private, err)
+	}
+}

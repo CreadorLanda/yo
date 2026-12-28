@@ -232,3 +232,19 @@ func TestTheChosenHaveNames(t *testing.T) {
 		t.Errorf("names = %q, want those the person can see", got)
 	}
 }
+
+// The last step of an older app turns the calls off with the messages, and says
+// nothing of it. Whoever turns them off by themselves keeps them off (#810).
+func TestTheSignUpOfAnOlderAppLeavesTheCallsOn(t *testing.T) {
+	ctx := context.Background()
+	pool := devicesDB(t)
+	svc := NewService(NewRepository(pool), nil)
+	me, off := mkDeviceUser(t, pool), false
+	p, err := svc.PatchPrefs(ctx, me, PatchPrefsRequest{Messages: &off, Groups: &off, Calls: &off, Stories: &off})
+	if err != nil || !p.Calls || p.Messages || p.Groups || p.Stories {
+		t.Fatalf("%+v, %v", p, err)
+	}
+	if p, err = svc.PatchPrefs(ctx, me, PatchPrefsRequest{Calls: &off}); err != nil || p.Calls {
+		t.Fatalf("%+v, %v", p, err)
+	}
+}
