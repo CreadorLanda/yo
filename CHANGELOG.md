@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- Modo de programador: *Aprender a fazer* abre o portal, em docs.zwosocial.com, na língua da app
 - Jogos a dois numa chamada ou num live: se a pessoa escolhida não vier, já é possível escolher outra
 - Bowling: a jogada das outras pessoas vê-se em direto, com a mira e cada bola. Antes, só aparecia no fim da vez
 - iPhone: o som de um jogo e o fim de uma mensagem de voz deixam de interferir com a chamada
