@@ -27,6 +27,8 @@ import { CHANNEL_CATEGORIES, type Channel, type ChannelCategory } from '@/data/m
 import { TabTitle, useTabRoom } from '@/components/ui/tab-title';
 import { tabScrolled } from '@/data/tab-scroll';
 import { useTheme } from '@/hooks/use-theme';
+import { Tips, tipSpot } from '@/components/guide/tips';
+import { guideUsed } from '@/data/guide-store';
 import { t } from '@/i18n';
 
 const { width: SCREEN_W } = Dimensions.get('window');
@@ -256,7 +258,9 @@ export default function DiscoverScreen() {
         />
 
         <Pressable
+          ref={tipSpot('channel')}
           onPress={() => {
+            guideUsed('channel');
             Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
             router.push('/channel/create');
           }}
@@ -274,6 +278,7 @@ export default function DiscoverScreen() {
           <Ionicons name="add" size={28} color={colors.onPrimary} />
         </Pressable>
       </View>
+      <Tips screen="explore" />
     </View>
   );
 }

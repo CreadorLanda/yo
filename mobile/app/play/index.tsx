@@ -29,6 +29,7 @@ import { loadWebGames, useWebGames } from '@/data/web-games/store';
 import { cardDoor, seated } from '@/data/web-games/table-look';
 import { useSettledPage } from '@/hooks/use-settled-page';
 import { useTheme } from '@/hooks/use-theme';
+import { Tips, tipSpot } from '@/components/guide/tips';
 import { t } from '@/i18n';
 
 /**
@@ -146,6 +147,7 @@ export default function PlayHomeScreen() {
         ) : null}
 
         <View style={styles.posters}>
+          <View ref={tipSpot('games')} collapsable={false} pointerEvents="none" style={[styles.firstPoster, { width: share === styles.half ? '48.5%' : '100%' }]} />
           {webGames?.map((game) => <WebPoster key={game.id} game={game} height={POSTER} style={share} />)}
           {offered.map((id) => (
             <Poster key={id} game={games[id]} style={share} onPress={() => setPicked(id)} onBell={() => void favorite(id)} />
@@ -217,6 +219,7 @@ export default function PlayHomeScreen() {
       <BowlingSheet visible={bowling} onClose={() => setBowling(false)} />
       <AlertsSheet visible={alerts} settings={home?.settings} onClose={() => setAlerts(false)} />
       {sheet}
+      <Tips screen="play" busy={!!picked || bowling || alerts} />
     </SafeAreaView>
   );
 }
@@ -353,6 +356,8 @@ const styles = StyleSheet.create({
   resume: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, borderRadius: Radii.lg, paddingHorizontal: Spacing.lg, minHeight: Sizes.control, marginBottom: Spacing.md },
   founder: { marginBottom: Spacing.md },
   // The same tiles as in the list a chat opens.
+  /** Where the first game is, for the tip that speaks of it. */
+  firstPoster: { position: 'absolute', top: 0, left: 0, height: POSTER },
   posters: { flexDirection: 'row', flexWrap: 'wrap', gap: TILE_GAP },
   half: { flexBasis: '45%', flexGrow: 1 },
   whole: { flexBasis: '100%' },

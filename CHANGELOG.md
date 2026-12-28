@@ -64,6 +64,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+- Dicas nos ecrãs: na primeira vez em cada um, uma frase curta aponta para o botão certo. Nunca aparecem numa chamada, num live ou num jogo, cada uma aparece uma só vez por conta, e podem ser desligadas de imediato (#816)
+- *Primeiros passos*, nas conversas de uma conta nova: fotografia, um amigo, a primeira mensagem, a cópia das chaves e um jogo. Cada linha leva ao sítio e fica marcada sozinha (#816)
+- *Como funciona*, em Definições › Ajuda: os guias por tema, para ler quando for preciso, e o botão das dicas (#816)
 - Reels gravados por partes: parar, virar a câmara e continuar, com cada parte à sua velocidade, de 0,3x a 3x, e a última pode ser apagada (#719)
 - Jogo novo, Leba: um rali a descer a Serra da Leba verdadeira ao fim da tarde, só os ganchos (4 km) ou a serra toda, do planalto à planície (25 km). Joga-se com o telemóvel deitado, com volante ou setas, acelerador, travão e caixa P-R-N-D. A garagem tem dez veículos, cada um com a sua condução, da kupapata ao candongueiro. Corre-se a sós, em duelo ou com até quatro amigos na mesma sala. Os gráficos ajustam-se sozinhos a cada telemóvel, do mais modesto ao mais potente, e também podem ser escolhidos no menu. Quem bater de frente tem de recuar para sair
 - Jogo novo, Tombo: uma corrida por cima dos telhados de um bairro, a sós ou com até sete amigos na mesma sala. Corre-se, salta-se, mergulha-se e cai-se. Passam os mais rápidos, e na final, sobre chapas soltas, ganha o último de pé. Cada pessoa é um kandengue, um boneco de pano feito a partir do boneco que já tem no Zwo, e os lugares vazios são ocupados por jogadores automáticos

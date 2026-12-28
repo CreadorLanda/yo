@@ -41,3 +41,6 @@ appId: app.yo.messenger
 - tapOn: 'Skip'
 - extendedWaitUntil: { visible: 'Chats', timeout: 30000 }
 - takeScreenshot: 02-chats
+# The tips come up over the screens, and the other flows go on without them.
+- extendedWaitUntil: { visible: 'Do not show more tips', timeout: 15000 }
+- tapOn: 'Do not show more tips'
