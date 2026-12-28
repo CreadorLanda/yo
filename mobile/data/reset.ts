@@ -15,6 +15,7 @@ import { resetChannelOutbox } from '@/data/channel-outbox';
 import { resetInboxOutbox } from './inbox-outbox';
 import { resetLives } from './live-store';
 import { leaveMedia } from './play-media';
+import { resetRival } from '@/data/opponent';
 import { resetPlay } from './play-store';
 import { resetMentionStore } from './mention-store';
 import { resetNotifChoices } from './notif-only';
@@ -99,6 +100,7 @@ export async function resetAllStores(): Promise<void> {
     ['web game table', resetWebTable],
     ['web games', resetWebGames],
     ['character', resetCharacter],
+    ['who to play against', resetRival],
     ['faces', resetFaces],
     ['mods', resetMods],
     ['creations', resetCreations],

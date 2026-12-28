@@ -233,7 +233,7 @@ We say this aloud so it doesn't surprise anyone:
 
 - **Metadata.** The server sees who messages whom and when. Sealed-sender style mitigations are tracked as a follow-up.
 - **When a group event is.** Its start, end, time zone, repetition and reminder, and each person's answer, are in the clear so the server can remind people (#336). What the event is about is encrypted.
-- **Group call media.** Group calls currently omit LiveKit E2EE. The SFU can access call audio and video; the app now labels this on the call screen.
+- **Group calls with an older app in them.** A group call is encrypted end to end: one phone makes the key and each of the others gets it sealed with the session of messages between the two (`data/call-group-key`). When somebody cannot have it, because their app is from before this or a locked iPhone cannot read its sessions, everybody goes on without one, the SFU can access the audio and video, and the call screen says so. The key lasts as long as the call: whoever leaves could open what was recorded of it after, though they get no more of it.
 - **A compromised device while unlocked.** Anyone holding the unlocked phone can read everything; SQLCipher cannot defend against that.
 - **Server-side data at rest.** Push tokens are plaintext. The server's `MESSAGE_KEY` is an environment secret, not a KMS/Vault-managed key, and the server can read data protected only by it. Host disk encryption and encrypted backups have not been verified.
 - **Media outside encrypted chat uploads.** The server stores uploaded bytes as received; only files encrypted on the client before upload remain unreadable to it.

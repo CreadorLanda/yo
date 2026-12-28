@@ -19,9 +19,9 @@ import { installed } from '@/data/creations/installed';
 import { isHouse } from '@/data/creations/model';
 import { appAlert } from '@/data/dialog-store';
 import type { FaceMedia } from '@/data/play-media';
-import { closePlace, openedHere, sitAtPlace, standAtPlace, type PlaceGame } from '@/data/play-place';
+import { changeRival, closePlace, openedHere, rivalsOf, sitAtPlace, standAtPlace, type PlaceGame } from '@/data/play-place';
 import { showToast } from '@/data/toast-store';
-import { dropWebTable, startWebTable, updateWebTable, useAtWebTable } from '@/data/web-games/at-table';
+import { restWebTable, startWebTable, updateWebTable, useAtWebTable } from '@/data/web-games/at-table';
 import type { WebGame } from '@/data/web-games/model';
 import { loadWebGames } from '@/data/web-games/store';
 import { gameOfTable } from '@/data/web-games/table-game';
@@ -80,7 +80,7 @@ export function WebPlace({ place, table, me, media, room, leastFaces = 76, onMyF
   useEffect(() => {
     if (!room) return;
     startWebTable(first, { opened: openedHere(first.id), room });
-    return dropWebTable;
+    return () => restWebTable(first.id);
   }, [first, room]);
   useEffect(() => updateWebTable(table), [table]);
 
@@ -98,6 +98,7 @@ export function WebPlace({ place, table, me, media, room, leastFaces = 76, onMyF
     ]);
   };
   const face = Math.min(leastFaces, 110);
+  const rivals = rivalsOf(place);
   return (
     <View style={styles.fill} ref={ref} onLayout={onLayout}>
       <View style={styles.bar}>
@@ -105,8 +106,13 @@ export function WebPlace({ place, table, me, media, room, leastFaces = 76, onMyF
           <Text style={[Typography.h2, { color: c.text }]} numberOfLines={1} accessibilityRole="header">{web.name}</Text>
           {plays ? null : <Text style={[Typography.caption, { color: c.soft }]}>{t('play.watching')}</Text>}
         </View>
-        {place.canSit && !plays && freeSeat(table) ? <TableButton small tone="main" label={t('webgames.take_seat')} onPress={() => void sitAtPlace(place).catch(fail)} /> : null}
+        {place.canSit && !plays && freeSeat(table) && (!table.players?.length || table.players.includes(me)) ? <TableButton small tone="main" label={t('webgames.take_seat')} onPress={() => void sitAtPlace(place).catch(fail)} /> : null}
         {plays && !place.canRun ? <TableButton small label={t('webgames.only_watch')} onPress={() => void standAtPlace(place).catch(fail)} /> : null}
+        {rivals.length ? (
+          <Pressable onPress={() => void changeRival(place, rivals).catch(fail)} hitSlop={6} style={({ pressed }) => [styles.close, { backgroundColor: c.pane }, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={t('play.rival_change')}>
+            <Ionicons name="swap-horizontal" size={20} color={c.text} />
+          </Pressable>
+        ) : null}
         {place.canRun ? (
           <Pressable onPress={close} hitSlop={6} style={({ pressed }) => [styles.close, { backgroundColor: c.pane }, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={t('play.close_game')}>
             <Ionicons name="close" size={20} color={c.text} />

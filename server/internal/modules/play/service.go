@@ -266,7 +266,7 @@ func (s *Service) Open(ctx context.Context, user uuid.UUID, game string, access 
 
 // OpenBuild is the same for one version of a game that runs in a page: the one on
 // the screen of who opens it.
-func (s *Service) OpenBuild(ctx context.Context, user uuid.UUID, game, build string, access Access, chat *uuid.UUID) (TableView, error) {
+func (s *Service) OpenBuild(ctx context.Context, user uuid.UUID, game, build string, access Access, chat *uuid.UUID, players ...uuid.UUID) (TableView, error) {
 	web, err := s.openWeb(ctx, user, game, build)
 	if err != nil {
 		return TableView{}, err
@@ -288,10 +288,16 @@ func (s *Service) OpenBuild(ctx context.Context, user uuid.UUID, game, build str
 			return TableView{}, ErrInvalid
 		}
 	}
+	t := Table{HostID: user, Game: game, Web: web, Access: access, Origin: OriginTable, Status: StatusLobby, ChatID: chat}
+	if len(players) > 0 && !slices.Contains(players, user) {
+		return TableView{}, ErrInvalid
+	}
+	if t.Players, err = t.chosen(players); err != nil {
+		return TableView{}, err
+	}
 	if err := s.leaveOthers(ctx, user, uuid.Nil); err != nil {
 		return TableView{}, err
 	}
-	t := Table{HostID: user, Game: game, Web: web, Access: access, Origin: OriginTable, Status: StatusLobby, ChatID: chat}
 	id, err := s.repo.Create(ctx, t, []Person{{UserID: user, MediaOK: true}})
 	if err != nil {
 		return TableView{}, err
@@ -439,6 +445,7 @@ func (s *Service) join(ctx context.Context, id, user uuid.UUID, watching bool) (
 			return nil
 		}
 		tt.sit(user, !stranger)
+		tt.putPlayers()
 		return s.arrived(ctx, tt, user)
 	})
 	if err != nil {
@@ -652,6 +659,10 @@ func (s *Service) Patch(ctx context.Context, id, host uuid.UUID, p TablePatch) e
 			}
 			// The old result and the old options belong to the old game.
 			tt.T.Game, tt.T.Status, tt.T.State, tt.T.Options = *game, StatusLobby, nil, nil
+			// And so do the two that were chosen for it, where more can play or fewer.
+			if _, err := tt.T.chosen(tt.T.Players); err != nil {
+				tt.T.Players = nil
+			}
 		}
 		if len(p.Options) > 0 {
 			if tt.T.Status == StatusPlaying {
@@ -689,6 +700,8 @@ func (s *Service) Patch(ctx context.Context, id, host uuid.UUID, p TablePatch) e
 				return ErrInvalid
 			}
 			tt.arrange(order)
+			// Whoever puts people in their places by hand has chosen anew.
+			tt.T.Players = nil
 		}
 		return nil
 	})
@@ -746,6 +759,12 @@ func (s *Service) Start(ctx context.Context, id, user uuid.UUID) error {
 			// It goes on by itself once there are enough people.
 			return ErrNotEnough
 		}
+		for _, id := range tt.T.Players {
+			if tt.find(id) == nil {
+				return ErrNotEnough
+			}
+		}
+		tt.putPlayers()
 		players := make([]uuid.UUID, 0, len(tt.People))
 		for i := range tt.People {
 			tt.People[i].Ready = false
@@ -901,7 +920,7 @@ func (s *Service) settle(ctx context.Context, tt *TableTx) error {
 	}
 	// With people waiting to play, one who lost gives up the seat and goes to
 	// the back of the line.
-	if _, hi := rules.Seats(); len(tt.People) > hi && st.Winner != "" {
+	if _, hi := rules.Seats(); len(tt.People) > hi && st.Winner != "" && len(tt.T.Players) == 0 {
 		for i := range tt.People[:hi] {
 			if !won(tt.People[i]) {
 				tt.People[i].Seat = tt.lastSeat() + 1
@@ -1239,7 +1258,7 @@ func (s *Service) draw(t Table, people []Person, user uuid.UUID) (TableView, err
 	v := TableView{
 		ID: t.ID, HostID: t.HostID, Game: t.Game, Access: t.Access, Origin: t.Origin, Status: t.Status,
 		Version: t.Version, People: people, Requests: []Asker{}, Now: s.now(), FromChat: t.ofChat(),
-		MediaOpen: mayPublish(t, people, user), Web: t.Web,
+		MediaOpen: mayPublish(t, people, user), Web: t.Web, Players: t.Players,
 	}
 	v.MinPlayers, v.MaxPlayers = rules.Seats()
 	if v.Options, err = options(t, t.Options); err != nil {

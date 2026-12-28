@@ -51,7 +51,7 @@ import { refreshRunningLives, useLiveViewers } from '@/data/live-store';
 import { availableMedia } from '@/data/media-devices';
 import { isTableGame } from '@/data/play-list';
 import { useRoomFaces } from '@/data/play-media';
-import { gameAt, refreshPlace, startPlace, usePlace, usePlaceKeeper } from '@/data/play-place';
+import { gameAt, refreshPlace, rivalsIn, startPlace, usePlace, usePlaceKeeper } from '@/data/play-place';
 import { buildToOpen } from '@/data/web-games/table-game';
 import { playingElsewhere } from '@/data/play-store';
 import { showToast } from '@/data/toast-store';
@@ -725,11 +725,11 @@ export default function LiveScreen() {
         onClose={() => setPicking(false)}
         onPage={(game) => {
           setPicking(false);
-          void startPlace('live', liveId, `web:${game.id}`, buildToOpen(game)).catch((e) => showToast(playError(e), 'error'));
+          void startPlace('live', liveId, `web:${game.id}`, { build: buildToOpen(game), seats: game.seats, rivals: rivalsIn(mediaRoom) }).catch((e) => showToast(playError(e), 'error'));
         }}
         onPick={(game) => {
           setPicking(false);
-          if (isTableGame(game)) void startPlace('live', liveId, game).catch((e) => showToast(playError(e), 'error'));
+          if (isTableGame(game)) void startPlace('live', liveId, game, { rivals: rivalsIn(mediaRoom) }).catch((e) => showToast(playError(e), 'error'));
         }}
       />
 

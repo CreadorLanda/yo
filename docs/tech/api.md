@@ -1220,15 +1220,16 @@ Up to 6 people at a table with voice and video, playing `uno` (Maka, 2 to 4; the
 | POST | `/play/tables/:id/invite` `{user_ids}` | Up to 30 friends. Invitations are to people: a `chat_id` answers `400 invalid_request` |
 | GET | `/play/tables/:id/wire` | Of a game that runs in a page: where its moves go, LiveKit `{url, token, room, seat}`, or `{place, seat}` in a call or a live |
 | PUT | `/play/tables/:id/seat` `{play, to?}` | Of the same: play, only watch, or give the seat to somebody |
+| PUT | `/play/tables/:id/players` `{players}` | Who plays from now on, of the people at the table: as many as the game takes. Empty, whoever comes first. Whoever runs the table, and not in the middle of a match |
 | POST | `/play/tables/:id/start`, `/move`, `/react`, `/leave` | Leaving a running game loses it, except in Sueca, where the table plays the hand out for whoever left |
 | POST | `/play/tables/:id/heartbeat` | Every 15 s, answers `{version}`; 45 s of silence loses the seat |
 | GET | `/play/tables/:id/media` | LiveKit `{url, token, publish}` |
 | PUT | `/play/tables/:id/people/:uid/media` `{on}` | Let someone be seen and heard, or stop it |
 | DELETE | `/play/tables/:id/people/:uid` | The host removes someone, who cannot come back |
 | POST | `/play/tables/:id/report` `{user_id, reason, note?}` | `nudity`, `abuse`, `minor`, `cheating`, `spam` or `other` |
-| GET, POST | `/play/places/:kind/:id` `{game}` | The game in a call (`kind` `call`, `id` the chat) or a live (`live`): `{kind, id, can_run, can_sit, table}`. POST opens one, or answers with the one already open |
+| GET, POST | `/play/places/:kind/:id` `{game, players?}` | The game in a call (`kind` `call`, `id` the chat) or a live (`live`): `{kind, id, can_run, can_sit, table}`. POST opens one, or answers with the one already open. With `players` only those have a seat, whoever asks among them, and the others watch |
 | DELETE | `/play/tables/:id` | Close the game of a call or a live for everyone |
-| GET, POST | `/play/chats/:id` `{game}` | The tables open in a chat, `{tables}`. POST sits down at the chat's table for that game, or opens one, and answers the table with `opened`: true when it was opened now, which is when the app sends the chat a `game` message |
+| GET, POST | `/play/chats/:id` `{game, players?}` | The tables open in a chat, `{tables}`. POST sits down at the chat's table for that game, or opens one, and answers the table with `opened`: true when it was opened now, which is when the app sends the chat a `game` message |
 | GET | `/play/chats/:id/voice` | `{url, token, publish}` for the voice of a game played in the messages of a chat (bowling, Two truths), for whoever is in it. Sound only, encrypted to the server and not end to end. `404` with a block in a direct chat, `503 media_disabled` without LiveKit |
 | POST | `/play/founders/helio` `{white, moves}` | A game of chess against Hélio. `moves` is the whole game, as `e2e4`. Answers `{moves, match, thought_ms}`, with his move in it when it was his turn. Nothing is stored and nothing counts for the ranking. `400` when the game cannot be, `503 founder_away` without Stockfish. `founders` in `/play/home` says whether he is there |
 

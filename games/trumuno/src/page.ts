@@ -882,6 +882,25 @@ async function open() {
     if (began > HELD && !room!.me.watching) room!.set('duel', played(duel, 0));
   };
   const tellLines = () => room?.me.set('try', { n: showing, lines: pack(level, 0, m.drawn).lines });
+  /**
+   * Whoever opened the page anew, back from the chat, goes on with their own try
+   * from where it was: the lines they had drawn, and the time they had left.
+   */
+  const goOn = () => {
+    const was = room!.me.get<{ n: number; lines: unknown }>('try'),
+      lines = was?.n === showing ? readLines(was.lines) : null,
+      at = room!.me.get<number>('tick', -1),
+      to = Math.floor(at / FAR) === showing ? Math.floor(at - showing * FAR) : (lines?.at(-1)?.t ?? 0),
+      left = room!.me.get<number | null>('left', null);
+    if (!lines) return;
+    if (typeof left === 'number' && left >= 0 && left <= AIMS) aimed = AIMS - left;
+    if (!lines.length) return;
+    m.script = cues(lines);
+    quiet = true;
+    while (m.ticks < to && m.ticks < 72000) m.step(STEP);
+    quiet = false;
+    if (root.dataset.at === 'aim' && m.phase !== 'aim') setAt('fly');
+  };
   /** The next try, on every phone. */
   const turn = () => {
     const id = turnOf(duel!)!,
@@ -900,7 +919,12 @@ async function open() {
       'cut',
     );
     mode = mine ? 'mine' : 'theirs';
-    if (mine) tellLines();
+    // Whoever only watches has nobody to dress.
+    if (room!.me.watching) body(false);
+    if (mine) {
+      goOn();
+      tellLines();
+    }
     else setAt('watch');
     pill(mine ? say.mine : say.turn(nameOf(id)), 1900);
     if (mine) zwo.haptic('light');

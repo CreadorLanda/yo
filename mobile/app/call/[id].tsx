@@ -144,6 +144,7 @@ export default function CallScreen() {
         chatId={id!}
         mode={call.mode}
         e2eeKey={call.e2eeKey}
+        securing={call.securing}
         isGroup={call.isGroup}
         title={call.peerName}
         connectedAt={call.connectedAt}
@@ -172,6 +173,7 @@ function CallStage({
   chatId,
   mode,
   e2eeKey,
+  securing,
   isGroup,
   title,
   connectedAt,
@@ -184,6 +186,7 @@ function CallStage({
   chatId: string;
   mode: CallMode;
   e2eeKey: string | null;
+  securing: boolean;
   isGroup: boolean;
   title: string;
   connectedAt: number | null;
@@ -230,10 +233,11 @@ function CallStage({
   const [picking, setPicking] = useState(false);
   const gamesButton = useRef<View>(null);
   const faces = useRoomFaces(room);
+  const rivals = others.map((p) => ({ id: p.identity, name: p.name || p.identity, avatar: photoOf(p.identity) }));
   const pickGame = (game: GameKind) => {
     if (!isTableGame(game)) return;
     setPicking(false);
-    void startPlace('call', chatId, game).catch((e) => showToast(playError(e), 'error'));
+    void startPlace('call', chatId, game, { rivals }).catch((e) => showToast(playError(e), 'error'));
   };
 
   // Looks: who fills the screen, where the small picture rests, whether the
@@ -287,7 +291,7 @@ function CallStage({
   const remoteTiles = cameraTiles.filter((tr) => !tr.participant.isLocal);
   const localVideoOn = !!localTile && hasVideo(localTile);
 
-  const callSecurity = getCallSecurityState(isGroup, e2eeKey);
+  const callSecurity = getCallSecurityState(isGroup, e2eeKey, securing);
   useEffect(() => {
     if (!localVideoOn && swapped) setSwapped(false);
   }, [localVideoOn, swapped]);
@@ -365,7 +369,8 @@ function CallStage({
     // the SFU could read the streams, which is exactly what the key exists to
     // prevent. Doing that quietly, with the lock still showing, would be the
     // worst of the options.
-    if (e2eeKey) {
+    // A group gives its key to whoever comes.
+    if (e2eeKey && !isGroup) {
       appAlert(t('call.drop_e2ee_title'), t('call.drop_e2ee_body'), [
         { text: t('common.cancel'), style: 'cancel' },
         {
@@ -416,7 +421,7 @@ function CallStage({
   const grid = video && remoteTiles.length > 1;
   const peerSpeaking = !!others[0]?.isSpeaking;
   // Known once the room exists: before that, no key only means not asked yet.
-  const warnUnencrypted = !!room && callSecurity !== 'encrypted';
+  const warnUnencrypted = !!room && callSecurity !== 'encrypted' && callSecurity !== 'securing';
   const headerH = warnUnencrypted ? 150 : 96;
   // A camera filling the screen, whoever's: white on a shade. Otherwise the
   // call is a screen of the app, on the theme's ground.
@@ -486,7 +491,7 @@ function CallStage({
       onClose={() => setPicking(false)}
       onPage={(game) => {
         setPicking(false);
-        void startPlace('call', chatId, `web:${game.id}`, buildToOpen(game)).catch((e) => showToast(playError(e), 'error'));
+        void startPlace('call', chatId, `web:${game.id}`, { build: buildToOpen(game), seats: game.seats, rivals }).catch((e) => showToast(playError(e), 'error'));
       }}
     />
     <PeoplePicker
@@ -504,6 +509,7 @@ function CallStage({
   // the board between them.
   if (place && gameAt(place)) {
     const safe = callSecurity === 'encrypted' && !!e2eeKey;
+    const soon = callSecurity === 'securing';
     return (
       <Under sheets={sheets} covered={choosing}>
       <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
@@ -524,6 +530,8 @@ function CallStage({
             onPress={() =>
               safe
                 ? appAlert(t('call.encrypted'), callKeyFingerprint(e2eeKey))
+                : soon
+                ? appAlert(t('call.securing'), t('call.securing_body'))
                 : appAlert(
                     t(callSecurity === 'group-unencrypted' ? 'call.group_not_e2ee_title' : 'call.not_e2ee_title'),
                     t('call.not_e2ee_body'),
@@ -535,13 +543,13 @@ function CallStage({
             <View style={styles.gameStatus}>
               <Text style={[styles.gameTimer, { color: table.soft }]}>{status}</Text>
               <Ionicons
-                name={safe ? 'lock-closed' : 'warning-outline'}
+                name={safe || soon ? 'lock-closed' : 'warning-outline'}
                 size={12}
-                color={safe ? table.soft : Palette.semantic.warning}
+                color={safe || soon ? table.soft : Palette.semantic.warning}
               />
               {safe ? null : (
                 <Text style={[styles.gameTimer, { color: table.soft, flexShrink: 1 }]} numberOfLines={1}>
-                  {t(callSecurity === 'group-unencrypted' ? 'call.group_not_e2ee_title' : 'call.not_e2ee_title')}
+                  {t(soon ? 'call.securing' : callSecurity === 'group-unencrypted' ? 'call.group_not_e2ee_title' : 'call.not_e2ee_title')}
                 </Text>
               )}
             </View>

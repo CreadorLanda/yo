@@ -20,6 +20,7 @@ import { BelowOfflineBanner, OfflineBanner } from '@/components/ui/offline-banne
 import { refreshBackupIfDue } from '@/data/key-backup-store';
 import { IntroHost } from '@/components/intro/intro-host';
 import { BadgeSheetHost } from '@/components/ui/badge-sheet-host';
+import { RivalSheet } from '@/components/play/rival-sheet';
 import { DialogHost } from '@/components/ui/dialog-host';
 import { IncomingCallHost } from '@/components/ui/incoming-call';
 import { LiveInviteHost } from '@/components/ui/live-invite';
@@ -512,6 +513,8 @@ function App() {
           )}
           {/* One dialog host for the whole app — see data/dialog-store. */}
           <DialogHost />
+          {/* Against whom, at a game for two. */}
+          <RivalSheet />
           {/* What a verification badge means, from a tap on any badge. */}
           <BadgeSheetHost />
           {/* The welcome, and what is new. */}

@@ -17,6 +17,7 @@ import { useChatTables } from '@/data/play-chat';
 import { foldsFor, isTableGame } from '@/data/play-list';
 import { useOffered } from '@/data/play-offered';
 import { goToGame } from '@/data/play-meet';
+import { rivalsOfChat } from '@/data/group-store';
 import type { GameKind } from '@/data/play-theme';
 import { showToast } from '@/data/toast-store';
 import { useGalleryDoor } from '@/data/creations/gallery';
@@ -163,7 +164,7 @@ export function ChatGames({ ref, chatId, door, headerH, people, canWrite, watch,
       }
       setBusy(id);
       try {
-        await goToGame({ chatId, game: id, seat: folds.find((f) => f.id === id)?.table?.id, tell });
+        await goToGame({ chatId, game: id, seat: folds.find((f) => f.id === id)?.table?.id, tell, rivals: rivalsOfChat(chatId) });
         corner.current?.leave();
       } catch (e) {
         showToast(playError(e), 'error');
