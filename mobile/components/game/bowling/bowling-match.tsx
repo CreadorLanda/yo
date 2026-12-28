@@ -61,23 +61,29 @@ export function BowlingMatch({ bridge, onPractice }: { bridge: GameBridge; onPra
 
   // ── Watching: turns are shown in order, from the latest one on arrival.
   const latest = match.turns[match.turns.length - 1]?.turn ?? 0;
-  const [view, setView] = useState({ gameId: match.gameId, from: latest, ball: 0 });
-  if (view.gameId !== match.gameId) setView({ gameId: match.gameId, from: latest, ball: 0 });
-  const seenOf = (turn: number) => (turn === view.from ? view.ball : 0);
-  const nextIndex = match.turns.findIndex((turn) => turn.turn >= view.from && turn.playerId !== meId && seenOf(turn.turn) < turn.balls.length);
+  const [view, setView] = useState({ gameId: match.gameId, from: latest, by: '', ball: 0 });
+  if (view.gameId !== match.gameId) setView({ gameId: match.gameId, from: latest, by: '', ball: 0 });
+  // By person too: when somebody leaves in the middle, the next one plays a turn with the same number.
+  const seenOf = (turn: number, by: string) => (turn === view.from && by === view.by ? view.ball : 0);
+  const nextIndex = match.turns.findIndex((turn) => turn.turn >= view.from && turn.playerId !== meId && seenOf(turn.turn, turn.playerId) < turn.balls.length);
   const past = nextIndex >= 0 ? match.turns[nextIndex] : null;
 
   // ── The turn that somebody plays right now, before its message comes.
   const { room } = voice;
   const { gameId, currentId } = match;
   const [heard, setHeard] = useState<{ gameId: string; from: string; live: Live } | null>(null);
+  const hear = useStableCallback((from: string, live: Live) => {
+    // Only whoever plays the turn that this phone is at. The next one may already be
+    // playing where the message of this turn came sooner: it is said again, and taking
+    // it now would leave the ball that is rolling here with nobody to go on for.
+    if (from !== match.currentId || live.turn !== match.turn) return;
+    // What says where the ball is held may come after the ball that was thrown.
+    setHeard((was) => (was?.gameId === gameId && was.from === from && was.live.turn === live.turn && live.balls.length < was.live.balls.length ? was : { gameId, from, live }));
+  });
   useEffect(() => {
     if (!room || !gameId) return;
-    return hearLive(room, gameId, (from, live) =>
-      // What says where the ball is held may come after the ball that was thrown.
-      setHeard((was) => (was?.gameId === gameId && was.from === from && (live.turn < was.live.turn || (live.turn === was.live.turn && live.balls.length < was.live.balls.length)) ? was : { gameId, from, live })),
-    );
-  }, [room, gameId]);
+    return hearLive(room, gameId, hear);
+  }, [room, gameId, hear]);
   const live =
     !past && match.phase === 'playing' && currentId && currentId !== meId && heard?.gameId === gameId && heard.from === currentId && heard.live.turn === match.turn && match.turn >= view.from
       ? heard.live
@@ -86,7 +92,7 @@ export function BowlingMatch({ bridge, onPractice }: { bridge: GameBridge; onPra
   const fits = live && currentId ? playBalls(match.rolls[match.playerIds.indexOf(currentId)], live.balls) : null;
   const playing = live && fits ? { turn: live.turn, playerId: currentId!, balls: live.balls } : null;
   const watching = past ?? playing;
-  const seenBalls = watching ? seenOf(watching.turn) : 0;
+  const seenBalls = watching ? seenOf(watching.turn, watching.playerId) : 0;
   const rolls = past ? rollsBefore(match, nextIndex) : match.rolls;
 
   // ── Throwing: the balls of my frame until its message is in the chat.
@@ -131,7 +137,7 @@ export function BowlingMatch({ bridge, onPractice }: { bridge: GameBridge; onPra
   const advanceWatch = () => {
     if (!watching) return;
     // The last one of a turn that is on is not the end of it: more may come, and its message does.
-    setView({ gameId: match.gameId, from: watching.turn, ball: seenBalls + 1 });
+    setView({ gameId: match.gameId, from: watching.turn, by: watching.playerId, ball: seenBalls + 1 });
   };
 
   /** The turn already sent from here: it goes once, whoever gets to it first. */
@@ -211,7 +217,7 @@ export function BowlingMatch({ bridge, onPractice }: { bridge: GameBridge; onPra
     if (!watching) return;
     outcome.current = null;
     setCallout(null);
-    setView({ gameId: match.gameId, from: watching.turn + 1, ball: 0 });
+    setView({ gameId: match.gameId, from: watching.turn + 1, by: '', ball: 0 });
   };
 
   // ── Someone who stopped playing.

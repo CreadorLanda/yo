@@ -455,3 +455,48 @@ test('a minha mira e a minha bola chegam aos outros, e ninguém sem a partida as
   until(now + 10);
   air = null;
 });
+
+/** Two people before me: what the second does may come here before the message of the first. */
+const three = ['ana', 'rui', 'me'];
+const turnOf = (playerId: string, turn: number, balls: Ball[], played: number[][]): MatchEvent => ({ action: 'turn', gameId: 'G', playerId, turn, balls, board: { playerIds: three, rolls: played, out: [] } });
+
+test('quem joga a seguir não prende a bola que ainda rola aqui', async () => {
+  clean();
+  onAir();
+  const [one, two] = [{ ...X, down: 1 }, { ...X, down: 2 }];
+  const match = await openMatch(start([], three), []);
+  until(3000);
+  says('ana', { turn: 0, balls: [one], aim: 0 });
+  until(3400);
+  // O Rui já recebeu a vez da Ana. Este telemóvel ainda não.
+  says('rui', { turn: 1, balls: [], aim: 0.2 });
+  until(16000);
+  const ana = turnOf('ana', 0, [one, two], [[], [], []]);
+  match.show(start([ana], three));
+  until(30000);
+  match.show(start([ana, turnOf('rui', 1, [one, two], [[1, 1], [], []])], three));
+  until(64000);
+  expect(rolls()).toBe(4);
+  expect(stage.title).toBe('bowling.your_turn');
+  expect(flick()).toBe(true);
+  match.close();
+  until(now + 10);
+});
+
+test('quando alguém sai a meio, a primeira bola de quem joga a seguir vê-se', async () => {
+  clean();
+  onAir();
+  const one = { ...X, down: 1 };
+  const match = await openMatch(start([], three), []);
+  says('ana', { turn: 0, balls: [one], aim: 0 });
+  until(16000);
+  expect(rolls()).toBe(1);
+  match.show(start([{ action: 'leave', gameId: 'G', playerId: 'ana' }], three));
+  until(18000);
+  says('rui', { turn: 0, balls: [one], aim: 0 });
+  until(32000);
+  expect(rolls()).toBe(2);
+  match.close();
+  until(now + 10);
+  air = null;
+});

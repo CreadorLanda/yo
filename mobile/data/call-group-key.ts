@@ -54,10 +54,17 @@ export function secureGroupCall(
   let using: string | null = null;
   let sure = false;
   let saidAt = -Infinity;
+  /** What the call was last told, so that it is told once. */
+  let told = '';
   /** Which key each one said that they have. */
   const kids = new Map<string, string>();
   /** Since when somebody here has another one, or none. */
   const apart = new Map<string, number>();
+  const tell = (state: GroupCallState, key: string | null) => {
+    if (told === `${state} ${key}`) return;
+    told = `${state} ${key}`;
+    changed(state, key);
+  };
   const here = () => [...room.remoteParticipants.keys()];
   const publish = (topic: string, text: string, to?: string) =>
     void room.localParticipant
@@ -97,7 +104,7 @@ export function secureGroupCall(
     if (clear) return;
     clear = true;
     say();
-    changed('clear', null);
+    tell('clear', null);
     hush();
   };
   /** Once with no key, what the others still send with one is noise. It comes again when they stop. */
@@ -128,7 +135,7 @@ export function secureGroupCall(
     // Whoever comes later is waited for with the call as it is: nobody else can hear it meanwhile.
     if (using && (sure || !apart.size)) {
       sure = true;
-      changed('encrypted', bytesToB64url(keeper.key!.key));
+      tell('encrypted', bytesToB64url(keeper.key!.key));
     }
   };
 
@@ -165,13 +172,18 @@ export function secureGroupCall(
     }
     if (topic !== PROOF_TOPIC) return;
     const said = toText(payload);
+    let answers = false;
     if (said === WAITS) kids.delete(from.identity);
     else if (said.startsWith(HAS)) {
       const kid = said.slice(HAS.length, HAS.length + 20);
+      // Whoever has just come may not have been listening when I said which one I
+      // have, and I say it again only while I miss somebody: they are answered, once.
+      answers = kids.get(from.identity) !== kid;
       kids.set(from.identity, kid);
       if (kid === using) keeper.spoke(from.identity, kid);
       else keeper.strange(from.identity, kid);
     } else return goClear();
+    if (answers) say();
     look();
   };
 
@@ -179,11 +191,13 @@ export function secureGroupCall(
     .on(RoomEvent.Connected, onConnected)
     .on(RoomEvent.Reconnected, onConnected)
     .on(RoomEvent.ParticipantConnected, onArrival)
+    // Now they hear what is said to them.
+    .on(RoomEvent.ParticipantActive, say)
     .on(RoomEvent.ParticipantDisconnected, onLeft)
     .on(RoomEvent.TrackPublished, check)
     .on(RoomEvent.TrackSubscribed, check)
     .on(RoomEvent.DataReceived, onData);
-  changed('securing', null);
+  tell('securing', null);
   if (room.state === 'connected') onConnected();
   const timer = setInterval(() => {
     if (clear || room.state !== 'connected') return;
@@ -197,6 +211,7 @@ export function secureGroupCall(
       .off(RoomEvent.Connected, onConnected)
       .off(RoomEvent.Reconnected, onConnected)
       .off(RoomEvent.ParticipantConnected, onArrival)
+      .off(RoomEvent.ParticipantActive, say)
       .off(RoomEvent.ParticipantDisconnected, onLeft)
       .off(RoomEvent.TrackPublished, check)
       .off(RoomEvent.TrackSubscribed, check)
