@@ -71,7 +71,9 @@ function frame() {
   post(now + FRAME, 'ui', frame);
 }
 
-mock.module('../hooks/use-chat-voice', () => ({ useChatVoice: () => ({ talks: () => false, open: () => false }) }));
+let air: import('node:events').EventEmitter | null = null;
+const wired: { bytes: Uint8Array; sure: boolean }[] = [];
+mock.module('../hooks/use-chat-voice', () => ({ useChatVoice: () => ({ talks: () => false, open: () => false, room: air }) }));
 mock.module('react-native-reanimated', () => ({
   useSharedValue: (init: unknown) => {
     const made = React.useRef<{ value: unknown } | null>(null);
@@ -82,6 +84,7 @@ mock.module('react-native-reanimated', () => ({
     return made.current;
   },
   useDerivedValue: (f: unknown) => ({ f }),
+  withTiming: (v: unknown) => v,
   runOnJS: (f: (...a: unknown[]) => void) => (...a: unknown[]) => post(now + 0.5, 'js', () => f(...a)),
   useFrameCallback: (cb: Loop['cb'], auto: boolean) => {
     const made = React.useRef<{ id: number; isActive: boolean; setActive: (on: boolean) => void } | null>(null);
@@ -145,6 +148,7 @@ for (const [file, names] of Object.entries({
   'ui/avatar': ['Avatar'], 'ui/text': ['Text'], 'game/bowling/score-sheet': ['ScoreSheet'], 'game/bowling/seats': ['Seats'], 'game/bowling/lane-unavailable': ['LaneUnavailable'],
 }))
   mock.module(`../components/${file}`, () => Object.fromEntries(names.map((n) => [n, () => null])));
+mock.module('../data/crypto/prng', () => ({}));
 mock.module('../data/dialog-store', () => ({ appAlert: () => {} }));
 type Stage = { lane: React.ReactNode; card?: React.ReactNode; footer?: React.ReactNode; title?: string; callout?: { text: string } | null };
 let stage = {} as Stage;
@@ -349,4 +353,150 @@ test('a vez leva a mesa como está, e não como estava quando a bola saiu', asyn
   expect((sent[0] as { board: { out: string[] } }).board.out).toEqual(['rui']);
   match.close();
   until(now + 10);
+});
+
+// ── In direct: what somebody else does on the lane, before their message ─────
+const { openLive, sealLive } = await import('../data/bowling/live');
+const { EventEmitter } = await import('node:events');
+const onAir = () => {
+  wired.length = 0;
+  air = Object.assign(new EventEmitter(), {
+    localParticipant: { publishData: async (bytes: Uint8Array, o: { reliable: boolean }) => void wired.push({ bytes, sure: o.reliable }) },
+  });
+};
+const says = (from: string, live: { turn: number; balls: Ball[]; aim: number }, gameId = 'G') =>
+  inJS(() => void air!.emit('dataReceived', sealLive(gameId, live), { identity: from }, 0, 'zwo.bowling'));
+const rolls = () => heard.filter(([, s]) => s === 'roll').length;
+
+test('a bola de outra pessoa rola logo que ela a larga, e não volta a rolar com a mensagem', async () => {
+  clean();
+  onAir();
+  const one = { ...X, down: 1 };
+  const two = { ...X, down: 2 };
+  const match = await openMatch(start([], ['ana', 'me']), []);
+  until(3000);
+  says('ana', { turn: 0, balls: [], aim: 0.3 });
+  until(3400);
+  expect(rolls()).toBe(0);
+  says('ana', { turn: 0, balls: [one], aim: 0 });
+  until(3600);
+  expect(rolls()).toBe(1);
+  // Dita outra vez, e a mira de antes que chega tarde, não a deitam outra vez.
+  says('ana', { turn: 0, balls: [one], aim: 0 });
+  says('ana', { turn: 0, balls: [], aim: 0.2 });
+  until(16000);
+  expect(rolls()).toBe(1);
+  says('ana', { turn: 0, balls: [one, two], aim: 0 });
+  until(30000);
+  expect(rolls()).toBe(2);
+  match.show(start([{ action: 'turn', gameId: 'G', playerId: 'ana', turn: 0, balls: [one, two], board: { playerIds: ['ana', 'me'], rolls: [[], []], out: [] } }], ['ana', 'me']));
+  until(34000);
+  expect(rolls()).toBe(2);
+  expect(stage.title).toBe('bowling.your_turn');
+  expect(flick()).toBe(true);
+  match.close();
+  until(now + 10);
+});
+
+test('quem chega a meio vê a que falta, e uma mensagem que se adianta não repete a que já se viu', async () => {
+  clean();
+  onAir();
+  const one = { ...X, down: 1 };
+  const two = { ...X, down: 2 };
+  const match = await openMatch(start([], ['ana', 'me']), []);
+  says('ana', { turn: 0, balls: [one], aim: 0 });
+  until(16000);
+  expect(rolls()).toBe(1);
+  match.show(start([{ action: 'turn', gameId: 'G', playerId: 'ana', turn: 0, balls: [one, two], board: { playerIds: ['ana', 'me'], rolls: [[], []], out: [] } }], ['ana', 'me']));
+  until(32000);
+  expect(rolls()).toBe(2);
+  match.close();
+  until(now + 10);
+});
+
+test('só conta o que diz quem está a jogar, desta partida', async () => {
+  clean();
+  onAir();
+  const one = { ...X, down: 1 };
+  const match = await openMatch(start([], ['ana', 'me', 'rui']), []);
+  until(3000);
+  says('rui', { turn: 0, balls: [one], aim: 0 });
+  says('ana', { turn: 0, balls: [one], aim: 0 }, 'H');
+  says('ana', { turn: 4, balls: [one], aim: 0 });
+  // Dois pinos que já não estavam de pé.
+  says('ana', { turn: 0, balls: [one, one], aim: 0 });
+  until(8000);
+  expect(rolls()).toBe(0);
+  match.close();
+  until(now + 10);
+});
+
+test('a minha mira e a minha bola chegam aos outros, e ninguém sem a partida as lê', async () => {
+  clean();
+  onAir();
+  const match = await openMatch(start(), []);
+  until(3000);
+  const pan = hands.pan as unknown as Record<string, (e?: object) => void>;
+  post(now, 'ui', () => {
+    pan._onBegin();
+    pan._onUpdate({ translationX: 20, translationY: 0 });
+  });
+  until(3200);
+  const last = () => openLive('G', wired.at(-1)!.bytes);
+  expect(last()).toMatchObject({ turn: 0, balls: [] });
+  expect(last()!.aim).toBeGreaterThan(0);
+  expect(openLive('H', wired.at(-1)!.bytes)).toBeNull();
+  expect(Buffer.from(wired.at(-1)!.bytes).toString('latin1')).not.toContain('turn');
+  post(now + 100, 'ui', () => flick(0.01));
+  until(6000);
+  const thrown = wired.filter((w) => openLive('G', w.bytes)!.balls.length === 1);
+  expect(thrown[0].sure).toBe(true);
+  match.close();
+  until(now + 10);
+  air = null;
+});
+
+/** Two people before me: what the second does may come here before the message of the first. */
+const three = ['ana', 'rui', 'me'];
+const turnOf = (playerId: string, turn: number, balls: Ball[], played: number[][]): MatchEvent => ({ action: 'turn', gameId: 'G', playerId, turn, balls, board: { playerIds: three, rolls: played, out: [] } });
+
+test('quem joga a seguir não prende a bola que ainda rola aqui', async () => {
+  clean();
+  onAir();
+  const [one, two] = [{ ...X, down: 1 }, { ...X, down: 2 }];
+  const match = await openMatch(start([], three), []);
+  until(3000);
+  says('ana', { turn: 0, balls: [one], aim: 0 });
+  until(3400);
+  // O Rui já recebeu a vez da Ana. Este telemóvel ainda não.
+  says('rui', { turn: 1, balls: [], aim: 0.2 });
+  until(16000);
+  const ana = turnOf('ana', 0, [one, two], [[], [], []]);
+  match.show(start([ana], three));
+  until(30000);
+  match.show(start([ana, turnOf('rui', 1, [one, two], [[1, 1], [], []])], three));
+  until(64000);
+  expect(rolls()).toBe(4);
+  expect(stage.title).toBe('bowling.your_turn');
+  expect(flick()).toBe(true);
+  match.close();
+  until(now + 10);
+});
+
+test('quando alguém sai a meio, a primeira bola de quem joga a seguir vê-se', async () => {
+  clean();
+  onAir();
+  const one = { ...X, down: 1 };
+  const match = await openMatch(start([], three), []);
+  says('ana', { turn: 0, balls: [one], aim: 0 });
+  until(16000);
+  expect(rolls()).toBe(1);
+  match.show(start([{ action: 'leave', gameId: 'G', playerId: 'ana' }], three));
+  until(18000);
+  says('rui', { turn: 0, balls: [one], aim: 0 });
+  until(32000);
+  expect(rolls()).toBe(2);
+  match.close();
+  until(now + 10);
+  air = null;
 });

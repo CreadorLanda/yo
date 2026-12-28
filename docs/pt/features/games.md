@@ -105,6 +105,32 @@ O Ludo joga-se de muitas maneiras. Estas foram as escolhidas, e cada uma está n
 
 **Sair.** Sair da mesa, ou 45 segundos sem sinal da app, é sair da partida: as peças saem do tabuleiro e a pessoa fica no fim da classificação. Se só ficar uma a jogar, a partida acaba ali e ganha quem chegou primeiro ou, se ninguém chegou, essa pessoa.
 
+## Não te irrites
+
+Duas a quatro pessoas, três rolhas cada uma e dois dados, pelas regras de Angola. O id é `irrites`. Ganha quem levar primeiro as suas três à meta; as outras continuam pelos lugares, até restar uma. O tabuleiro tem a forma do do Ludo, com as mesmas oito casas seguras, e as regras são outras. O motor está em `engine/irrites.go`, com um teste para cada regra.
+
+1. **Dados.** Cada dado joga-se por si: um por rolha, ou os dois na mesma. Um par lança outra vez os dois; um único 6 lança mais um. Não há limite.
+2. **Saída.** Uma rolha sai com um 6 num dado; a soma não conta. O primeiro 6 de cada pessoa tira duas. Se uma rolha de outra pessoa já tiver chegado à casa de partida dela, ou passado por lá, em qualquer altura da partida, tira só uma. Quando o primeiro é um 6-6, saem duas e uma anda 6. Depois disso cada 6 tira uma, e um 6-6 pode tirar duas.
+3. **Casa de partida.** Uma rolha de fora convive ali com uma da casa. Se a pessoa da casa tirar outra, a de fora volta à base, sem bónus.
+4. **Matar.** Cair numa casa aberta onde estão rolhas de outra pessoa manda-as para a base e dá 20 casas por cada uma. Não há barreiras: duas juntas não fecham o caminho, e morrem as duas.
+5. **Meta.** Só com o número certo, e dá 10 casas.
+6. **Bónus.** Anda-se logo, antes dos dados que faltam, com uma só rolha à escolha, que não pode estar na base. Matar com ele dá outro. Se nenhuma rolha o puder andar inteiro, perde-se.
+7. **Passar.** Quem tem jogada não a pode passar, e ninguém é obrigado a matar.
+
+Quando só há uma jogada possível, faz-se sozinha. O mesmo acontece com dois dados e uma só rolha, se a ordem não mudar nada.
+
+| `phase` | Quem está na vez pode | Passa a |
+|---|---|---|
+| `roll` | Lançar `throw` dados | `roll`, `move`, `over` |
+| `move` | Escolher uma de `moves`: a rolha (`piece`) e o dado ou o bónus (`n`), com o sítio onde acaba e quem manda para a base | `roll`, `move`, `over` |
+| `over` | Nada | |
+
+`event` conta a jogada pela ordem em que aconteceu: os dados, cada passo (`steps`), os bónus perdidos (`lost`) e quantos dados se lançam a seguir (`again`).
+
+O tempo e a saída da mesa são como no Ludo: 20 segundos para cada escolha, e depois a mesa joga a vez inteira pela pessoa.
+
+A mesa é um pano, com as casas e os números riscados a carvão. A contagem vai de 1 a 13 e recomeça em cada casa de partida; o corredor de cada cor conta de 1 a 5. As rolhas têm uma faixa de triângulos inspirada no samakaka e um símbolo por cor: palanca negra, sol, batuque e embondeiro.
+
 ## Kota
 
 Duas a seis pessoas, cada uma com o seu carro, da infância ao fim da estrada (#728). O id é `life`. O dinheiro, os zimbos, é só do jogo.
@@ -130,3 +156,5 @@ Um dos fundadores do Zwo, jogado pelo Stockfish. Entra-se por *Jogar com um dos 
 ## Voz
 
 As mesas têm voz e vídeo. Os jogos que correm nas mensagens de uma conversa, o bowling e o *Verdade ou mentira*, têm voz: quem abre o jogo ouve os outros, e fala quando liga o microfone. Numa chamada ou numa live usa-se a voz que já lá está.
+
+No bowling, as outras pessoas veem cada bola no momento em que é lançada e, antes disso, onde está a ser segurada. Isto passa pela sala da voz, ou pela da chamada da mesma conversa, fechado com uma chave feita do nome da partida, que só viaja nas mensagens cifradas. É só para ver: o que conta é a mensagem enviada no fim da vez. Sem essa sala, como numa live, a vez vê-se quando a mensagem chega.

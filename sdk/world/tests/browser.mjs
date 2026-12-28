@@ -308,6 +308,10 @@ try {
   })();
   must(paused[0] === paused[1] && paused[2] > paused[1], `nothing is drawn while the app is away (${paused})`);
   // Whoever is out watches the others: there is nothing for their thumbs, and they read when they play.
+  // A third one plays too: with two, one of them out is the end of the round, and there is nothing to wait for.
+  const third = () => void (window.third = world.bot({ id: 'zita', name: 'Zita', at: [6, 0, 6], plays: true }));
+  await on(0, third);
+  await on(1, third);
   await on(0, () => void world.rounds({ least: 1, count: 0, rest: null }));
   const watching = await on(1, async () => {
     const round = world.rounds({ least: 1, count: 0, rest: null });
@@ -320,6 +324,7 @@ try {
     for (let i = 0; i < 600 && document.querySelector('.zw-out'); i++) await new Promise((r) => setTimeout(r, 50));
     return [...out, seen('.zw-jump')];
   });
+  for (const n of [0, 1]) await on(n, () => window.third.leave());
   must(/^A ver \S+ Entra na próxima ronda$/.test(watching[0]) && !watching[1] && !watching[2] && watching[3], `who watches reads when they play, with no stick and no jump (${watching})`);
 
   await page.run(() => app.say(0, { say: 'theme', hello: { theme: { dark: true, main: '#2E9E6B' }, insets: [48, 0, 0, 0] } }));

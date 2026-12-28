@@ -332,10 +332,13 @@ export async function changeRival(p: PlaceGame, rivals: readonly Rival[]): Promi
   if (rival) await choosePlayers(on.id, playersWith(mine, rival) ?? []);
 }
 
-/** Who may be changed for whom: a game for two, this person in it, and somebody who watches. */
+/** Who may be changed for whom: a game for two, this person in it, and somebody who watches, or a chosen one who is not there. */
 export function rivalsOf(p: PlaceGame): Rival[] {
   const on = gameAt(p);
-  if (!on || on.max_players !== 2 || !p.canRun || on.people.length < 3 || on.status === 'playing') return [];
+  if (!on || on.max_players !== 2 || !p.canRun || on.status === 'playing') return [];
+  // The seat is kept for whoever was chosen. When they do not come, the only other person here may have it.
+  const missing = !!on.players?.some((id) => !on.people.some((x) => x.user_id === id));
+  if (on.people.length < (missing ? 2 : 3)) return [];
   // Whoever opened it decides, and whoever plays once that one is gone.
   const i = on.people.findIndex((x) => x.user_id === me());
   if (i < 0 || i > 1 || (on.host_id !== me() && on.people.some((x) => x.user_id === on.host_id))) return [];

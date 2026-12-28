@@ -34,6 +34,7 @@ const MAY_KNOW = [
   'server/migrations/0109_play_ludo.',
   'server/migrations/0145_play_life.',
   'server/migrations/0138_play_web.',
+  'server/migrations/0152_play_irrites.',
 ];
 
 test("no game carries someone else's name", async () => {

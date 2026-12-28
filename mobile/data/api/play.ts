@@ -10,7 +10,7 @@ import { api } from './client';
  * copy of the rules and nobody's hand is ever on someone else's phone.
  */
 
-export type GameId = typeof MAKA | 'burro' | 'sueca' | 'ludo' | 'life' | 'chess' | 'checkers' | 'connect4';
+export type GameId = typeof MAKA | 'burro' | 'sueca' | 'ludo' | 'irrites' | 'life' | 'chess' | 'checkers' | 'connect4';
 export type TableAccess = 'friends' | 'ask' | 'open';
 export type TableStatus = 'lobby' | 'playing' | 'finished';
 /** Where a game can happen besides a table of its own. */
@@ -248,6 +248,52 @@ export type LudoView = {
   standings?: string[];
 };
 
+/** A move there is to make at Não te irrites, with all that it does. */
+export type IrritesMove = {
+  piece: number;
+  /** The die, or the squares of the bonus. */
+  n: number;
+  from: number;
+  to: number;
+  /** The second piece that comes out with the first six. */
+  also?: number;
+  /** Who is sent back to base. */
+  sent?: { by: string; piece: number; from: number }[];
+};
+export type IrritesStep = IrritesMove & { bonus?: boolean };
+export type IrritesEvent = {
+  seq: number;
+  kind: 'start' | 'roll' | 'move' | 'left';
+  by?: string;
+  /** What fell, in a `roll`. */
+  dice?: number[];
+  /** What was moved, in its order. A `roll` has those that nobody had to choose. */
+  steps?: IrritesStep[];
+  /** Each bonus that no piece could go. */
+  lost?: number[];
+  /** How many dice the same person throws now. */
+  again?: number;
+  auto?: boolean;
+};
+export type IrritesView = {
+  /** In playing order. */
+  seats: LudoSeat[];
+  phase: 'roll' | 'move' | 'over';
+  ply: number;
+  /** How many dice are thrown next. */
+  throw: number;
+  /** What fell last, and what of it is still to be played. */
+  dice: number[];
+  left: number[];
+  /** The bonus being played now, 0 when none is. */
+  bonus: number;
+  can_roll: boolean;
+  /** What I may do now. Of the pieces on one square, one. */
+  moves: IrritesMove[];
+  event: IrritesEvent;
+  standings?: string[];
+};
+
 /** A place on the road, in squares from the corner. `to`: where it goes on. */
 export type LifeSquare = { kind: string; x: number; y: number; to?: number[] };
 export type LifeCard = { id: string; n: number };
@@ -295,7 +341,7 @@ export type LifeView = {
 };
 
 export type PlayMatch = {
-  view: MakaView | BurroView | SuecaView | LudoView | LifeView | ChessView | CheckersView | Connect4View;
+  view: MakaView | BurroView | SuecaView | LudoView | IrritesView | LifeView | ChessView | CheckersView | Connect4View;
   turn?: string;
   turn_started_at?: string;
   turn_deadline?: string;

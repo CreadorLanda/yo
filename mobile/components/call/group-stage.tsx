@@ -86,8 +86,10 @@ export function GroupStage({
   const grid = callGrid(ordered.length, area.w, area.h, GAP);
 
   // One at a time: the window is one, whoever has it.
-  const seen = main && showsVideo(main) && !main.participant.isLocal ? main : windowOf(ordered.filter(showsVideo));
+  const [held, setHeld] = useState<string>();
+  const seen = main && showsVideo(main) && !main.participant.isLocal ? main : windowOf(ordered.filter(showsVideo), held);
   const out = seen ? identityOf(seen) : undefined;
+  if (out !== held) setHeld(out);
 
   return (
     <LiveGround picture={false}>

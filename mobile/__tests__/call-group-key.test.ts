@@ -24,14 +24,14 @@ const run = async (ms: number) => {
 
 /** A room and who is in it. `old`: an app from before, which has no key in a group and says so. */
 function sfu(can: (from: string, to: string) => boolean = () => true) {
-  const all = new Map<string, { room: EventEmitter & { state: string; remoteParticipants: Map<string, { trackPublications: Map<string, Track> }> }; track: () => Track }>();
+  const all = new Map<string, { room: EventEmitter & { state: string; remoteParticipants: Map<string, { trackPublications: Map<string, Track> }> }; track: () => Track; deafUntil: number }>();
   const passed: string[] = [];
   const text = (b: Uint8Array) => String.fromCharCode(...b);
   const send = (from: string, bytes: Uint8Array, o: { topic?: string; destinationIdentities?: string[] }) => {
     passed.push(text(bytes));
-    for (const [id, p] of all) if (id !== from && p.room.state === 'connected' && all.get(from)?.room.state === 'connected' && (!o.destinationIdentities || o.destinationIdentities.includes(id))) queueMicrotask(() => p.room.emit('dataReceived', bytes, { identity: from }, 0, o.topic));
+    for (const [id, p] of all) if (id !== from && p.room.state === 'connected' && all.get(from)?.room.state === 'connected' && (!o.destinationIdentities || o.destinationIdentities.includes(id))) queueMicrotask(() => t < p.deafUntil ? undefined : p.room.emit('dataReceived', bytes, { identity: from }, 0, o.topic));
   };
-  const enter = (id: string, encrypted: () => boolean) => {
+  const enter = (id: string, encrypted: () => boolean, deaf: number) => {
     const pub = (): Track => ({ isEncrypted: encrypted(), isDesired: true, setSubscribed(on) { this.isDesired = on; } });
     const room = Object.assign(new EventEmitter(), {
       state: 'connected',
@@ -39,7 +39,7 @@ function sfu(can: (from: string, to: string) => boolean = () => true) {
       localParticipant: { publishData: async (b: Uint8Array, o: object) => send(id, b, o) },
     });
     for (const p of all.values()) p.room.remoteParticipants.set(id, { trackPublications: new Map([['mic', pub()]]) });
-    all.set(id, { room, track: pub });
+    all.set(id, { room, track: pub, deafUntil: t + deaf });
     return { room, came: () => [...all].forEach(([who, p]) => who !== id && p.room.emit('participantConnected', { identity: id })) };
   };
   return {
@@ -51,15 +51,17 @@ function sfu(can: (from: string, to: string) => boolean = () => true) {
         p.room.emit('participantDisconnected', { identity: id });
       }
     },
-    joins(id: string) {
+    /** `deaf`: how long until they hear what is said, as one who has just come. `slow`: how long it takes to seal. */
+    joins(id: string, { deaf = 0, slow = 0 } = {}) {
       let encrypts = true;
-      const { room, came } = enter(id, () => encrypts);
-      const it = { state: 'securing' as GroupCallState, key: null as string | null, uses: 'mine alone', states: [] as string[], room, stop: () => {} };
+      const { room, came } = enter(id, () => encrypts, deaf);
+      const it = { state: 'securing' as GroupCallState, key: null as string | null, uses: 'mine alone', states: [] as string[], told: 0, room, stop: () => {} };
       it.stop = secureGroupCall(room as unknown as Room, {
         call: 'c1',
         me: id,
         sealTo: async (who, words) => {
           if (!can(id, who)) throw new Error('no session');
+          if (slow) await new Promise((done) => setTimeout(done, slow));
           return `sealed for ${who} by ${id}:${btoa(words)}`;
         },
         openFrom: async (who, box) => {
@@ -70,6 +72,7 @@ function sfu(can: (from: string, to: string) => boolean = () => true) {
         use: (key) => void (it.uses = key),
         changed: (state, key) => {
           Object.assign(it, { state, key });
+          it.told += 1;
           if (it.states.at(-1) !== state) it.states.push(state);
           if (state === 'clear') {
             encrypts = false;
@@ -187,4 +190,28 @@ test('hanging up leaves nothing listening', () => {
   const ana = sfu().joins('ana');
   ana.stop();
   expect(ana.room.eventNames()).toEqual([]);
+});
+
+test('whoever comes and does not hear at once is not taken for somebody without the key', async () => {
+  for (const deaf of [0, 100, 300, 500, 700, 1500]) {
+    const w = sfu();
+    const ana = w.joins('ana', { slow: 300 });
+    await run(1500);
+    const bia = w.joins('bia', { deaf, slow: 300 });
+    await run(GIVES_UP + 5000);
+    same(ana, bia);
+    for (const p of [ana, bia]) p.stop();
+  }
+});
+
+test('the call is told of a change, and not at every beat', async () => {
+  const w = sfu();
+  const [ana, bia] = [w.joins('ana'), w.joins('bia')];
+  await run(12_000);
+  same(ana, bia);
+  const [told, said] = [ana.told, w.passed.length];
+  await run(20_000);
+  expect(ana.told).toBe(told);
+  // Nor do two that have it go on answering each other.
+  expect(w.passed.length).toBe(said);
 });

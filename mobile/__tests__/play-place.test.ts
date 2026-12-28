@@ -160,6 +160,11 @@ describe('against whom', () => {
     const p = { ...call, page: web } as unknown as typeof call;
     expect(rivalsOf(p).map((r) => r.id)).toEqual(['landa', 'bia']);
     expect(rivalsOf({ ...p, canRun: false })).toEqual([]);
+    // Whoever was chosen did not come: the one who is here may have the seat.
+    const two = { ...web, people: people('me', 'landa') };
+    expect(rivalsOf({ ...p, page: two } as unknown as typeof call)).toEqual([]);
+    expect(rivalsOf({ ...p, page: { ...two, players: ['me', 'landa'] } } as unknown as typeof call)).toEqual([]);
+    expect(rivalsOf({ ...p, page: { ...two, players: ['me', 'bia'] } } as unknown as typeof call).map((r) => r.id)).toEqual(['landa']);
     expect(rivalsOf({ ...p, page: { ...web, host_id: 'landa' } } as unknown as typeof call)).toEqual([]);
     chose.length = 0;
     const going = changeRival(p, rivalsOf(p));
