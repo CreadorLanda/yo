@@ -14,3 +14,8 @@ test('the last step of the sign-up leaves the calls alone, whatever its switch s
   expect(saved).toContain('messages: notifications');
   expect(saved).not.toContain('calls');
 });
+
+test('leaving the notifications off does not take the phone away from the calls (#810)', async () => {
+  const screen = await Bun.file(new URL('../app/auth/permissions.tsx', import.meta.url)).text();
+  expect(screen).not.toContain('unregisterPushWithServer');
+});

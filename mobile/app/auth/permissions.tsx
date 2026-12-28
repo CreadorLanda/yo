@@ -11,7 +11,7 @@ import { Radii, Spacing, Typography } from '@/constants/theme';
 import { appAlert } from '@/data/dialog-store';
 import { enterApp } from '@/data/navigation';
 import { apiSaveOnboardingChoices, patchNotifPrefs } from '@/data/api/notifications';
-import { registerPushWithServer, unregisterPushWithServer } from '@/data/push';
+import { registerPushWithServer } from '@/data/push';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 import { useRegistration } from '@/store/registration';
@@ -57,9 +57,10 @@ export default function PermissionsScreen() {
         // that fails to come now comes the next time the app opens, and with the
         // switches off by then calls would never ring again (#810).
         await registerPushWithServer();
-      } else {
-        await unregisterPushWithServer().catch(() => {});
       }
+      // Left off, the phone still keeps the place it was given after the code:
+      // it is also what rings it for a call (#810), and the switches below
+      // already hold the messages back.
       await apiSaveOnboardingChoices({
         contacts_visible: contacts,
       });
