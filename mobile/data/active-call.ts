@@ -26,6 +26,8 @@ export type ActiveCall<Room extends Disconnectable = Disconnectable> = {
   room: Room | null;
   /** The media key, or null when the SFU can read the streams. */
   e2eeKey: string | null;
+  /** With several people: the key is on its way, and nothing that can be read is sent meanwhile. */
+  securing: boolean;
   isGroup: boolean;
   peerName: string;
   /** When someone else joined. Joining the room alone is not being connected. */
@@ -77,6 +79,7 @@ export function beginCall(input: { chatId: string; mode: CallMode; incoming: boo
     onScreen: true,
     room: null,
     e2eeKey: null,
+    securing: false,
     isGroup: false,
     peerName: '',
     connectedAt: null,

@@ -130,7 +130,7 @@ func (s *Service) OpenAt(ctx context.Context, kind Origin, ref, user uuid.UUID, 
 }
 
 // OpenBuildAt is the same for one version of a game that runs in a page.
-func (s *Service) OpenBuildAt(ctx context.Context, kind Origin, ref, user uuid.UUID, game, build string) (PlaceView, error) {
+func (s *Service) OpenBuildAt(ctx context.Context, kind Origin, ref, user uuid.UUID, game, build string, players ...uuid.UUID) (PlaceView, error) {
 	web, err := s.openWeb(ctx, user, game, build)
 	if err != nil {
 		return PlaceView{}, err
@@ -145,10 +145,17 @@ func (s *Service) OpenBuildAt(ctx context.Context, kind Origin, ref, user uuid.U
 	if err := s.leaveOthers(ctx, user, uuid.Nil); err != nil {
 		return PlaceView{}, err
 	}
-	id, err := s.repo.Create(ctx, Table{
+	t := Table{
 		HostID: user, Game: game, Web: web, Access: AccessFriends, Origin: kind, Status: StatusLobby,
 		ChatID: p.ChatID, PlaceID: &p.ID,
-	}, []Person{{UserID: user, MediaOK: true}})
+	}
+	if len(players) > 0 && !slices.Contains(players, user) {
+		return PlaceView{}, ErrInvalid
+	}
+	if t.Players, err = t.chosen(players); err != nil {
+		return PlaceView{}, err
+	}
+	id, err := s.repo.Create(ctx, t, []Person{{UserID: user, MediaOK: true}})
 	if err != nil && !errors.Is(err, errPlaceTaken) {
 		return PlaceView{}, err
 	}
@@ -185,6 +192,7 @@ func (s *Service) joinAt(ctx context.Context, t Table, user uuid.UUID, watching 
 			return nil
 		}
 		tt.sit(user, true)
+		tt.putPlayers()
 		return s.arrived(ctx, tt, user)
 	})
 	if err != nil {
@@ -354,7 +362,7 @@ func (s *Service) Meet(ctx context.Context, chat, user uuid.UUID, game string) (
 
 // MeetBuild is the same for one version of a game that runs in a page. Whoever has
 // the one of the gallery does not end up at a table of the test, nor the other way.
-func (s *Service) MeetBuild(ctx context.Context, chat, user uuid.UUID, game, build string) (v TableView, opened bool, err error) {
+func (s *Service) MeetBuild(ctx context.Context, chat, user uuid.UUID, game, build string, players ...uuid.UUID) (v TableView, opened bool, err error) {
 	web, err := s.openWeb(ctx, user, game, build)
 	if err != nil {
 		return TableView{}, false, err
@@ -374,6 +382,10 @@ func (s *Service) MeetBuild(ctx context.Context, chat, user uuid.UUID, game, bui
 		if t.Game != game || web != nil && t.Web.Channel != web.Channel || web != nil && web.Channel != "" && t.Web.Build != web.Build {
 			continue
 		}
+		// One that is for others would only be watched, and whoever chose wants that very match.
+		if len(players) > 0 && !sameOnes(t.Players, players) || !t.mayPlay(user) {
+			continue
+		}
 		r, err := s.Join(ctx, t.ID, user)
 		if err == nil && r.Table != nil {
 			return *r.Table, false, nil
@@ -383,7 +395,7 @@ func (s *Service) MeetBuild(ctx context.Context, chat, user uuid.UUID, game, bui
 			return TableView{}, false, err
 		}
 	}
-	v, err = s.OpenBuild(ctx, user, game, build, AccessFriends, &chat)
+	v, err = s.OpenBuild(ctx, user, game, build, AccessFriends, &chat, players...)
 	return v, err == nil, err
 }
 

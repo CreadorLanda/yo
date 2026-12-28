@@ -108,7 +108,10 @@ type Table struct {
 	// Options is what the host chose for the game, nil for the usual one.
 	Options json.RawMessage
 	// Web is the game when it runs in a page, nil when its rules are here.
-	Web       *Web
+	Web *Web
+	// Players are the ones who play, in their seats, when somebody chose them. The
+	// others at the table watch. Empty when the seats are for whoever comes first.
+	Players   []uuid.UUID
 	Version   int64
 	Deadline  *time.Time
 	CreatedAt time.Time
@@ -183,6 +186,8 @@ type TableView struct {
 	// Web is there when the game runs in a page. The people whose seat is below
 	// its seats play, and the others watch.
 	Web *Web `json:"web,omitempty"`
+	// Players are who was chosen to play. Absent when nobody chose.
+	Players []uuid.UUID `json:"players,omitempty"`
 	// CanRun: may choose the game and start it.
 	CanRun bool `json:"can_run"`
 	// MediaOpen: this person may send voice and video now.

@@ -143,3 +143,9 @@ export function resetGroupStore(): void {
   booted = false;
   emit();
 }
+
+/** The others in a group, for a game that only one of them can be in with this person. Nobody one to one. */
+export function rivalsOfChat(chatId: string): { id: string; name: string; avatar?: string }[] {
+  const me = getCurrentUser()?.id;
+  return (getGroupLocal(chatId)?.members ?? []).flatMap((m) => (m.id === me ? [] : [{ id: m.id, name: m.name, avatar: m.avatarUri }]));
+}

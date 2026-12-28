@@ -88,7 +88,7 @@ func (c *Controller) PostTable(ctx *gin.Context) {
 	if req.Access == "" {
 		req.Access = AccessFriends
 	}
-	t, err := c.svc.OpenBuild(ctx.Request.Context(), middleware.UserIDFrom(ctx), req.Game, req.Build, req.Access, req.ChatID)
+	t, err := c.svc.OpenBuild(ctx.Request.Context(), middleware.UserIDFrom(ctx), req.Game, req.Build, req.Access, req.ChatID, req.Players...)
 	reply(ctx, t, err)
 }
 
@@ -120,13 +120,16 @@ type gameRequest struct {
 	Game string `json:"game" binding:"required"`
 	// Build is the version on the screen of who asks. Without it, the one in the gallery.
 	Build string `json:"build" binding:"max=64"`
+	// Players are who plays, whoever asks among them, when they chose. Without it,
+	// whoever comes first.
+	Players []uuid.UUID `json:"players" binding:"max=8"`
 }
 
 func (c *Controller) PostPlace(ctx *gin.Context) {
 	withTable(ctx, func(id, user uuid.UUID) {
 		var req gameRequest
 		if bind(ctx, &req) {
-			p, err := c.svc.OpenBuildAt(ctx.Request.Context(), Origin(ctx.Param("kind")), id, user, req.Game, req.Build)
+			p, err := c.svc.OpenBuildAt(ctx.Request.Context(), Origin(ctx.Param("kind")), id, user, req.Game, req.Build, req.Players...)
 			reply(ctx, p, err)
 		}
 	})
@@ -146,7 +149,7 @@ func (c *Controller) PostChat(ctx *gin.Context) {
 	withTable(ctx, func(id, user uuid.UUID) {
 		var req gameRequest
 		if bind(ctx, &req) {
-			t, opened, err := c.svc.MeetBuild(ctx.Request.Context(), id, user, req.Game, req.Build)
+			t, opened, err := c.svc.MeetBuild(ctx.Request.Context(), id, user, req.Game, req.Build, req.Players...)
 			reply(ctx, struct {
 				TableView
 				Opened bool `json:"opened"`
@@ -193,6 +196,18 @@ func (c *Controller) PostJoin(ctx *gin.Context) {
 }
 
 // PutSeat is playing or only watching, at a table of a game that runs in a page.
+// PutPlayers: who plays from now on. An empty list gives the seats to whoever comes.
+func (c *Controller) PutPlayers(ctx *gin.Context) {
+	withTable(ctx, func(id, user uuid.UUID) {
+		var req struct {
+			Players []uuid.UUID `json:"players" binding:"max=8"`
+		}
+		if bind(ctx, &req) {
+			done(ctx, c.svc.Choose(ctx.Request.Context(), id, user, req.Players))
+		}
+	})
+}
+
 func (c *Controller) PutSeat(ctx *gin.Context) {
 	withTable(ctx, func(id, user uuid.UUID) {
 		var req SeatChange

@@ -13,9 +13,10 @@ mock.module('expo-haptics', () => ({ ImpactFeedbackStyle: {}, NotificationFeedba
 mock.module('../components/play/consent', () => ({ useStrangerRules: () => ({ guard: async (f: () => unknown) => f(), sheet: null }) }));
 mock.module('../components/web-games/table-sheets', () => ({ TableInvite: () => null, TablePeople: () => null, WithWhom: (p: typeof whom) => ((whom = p), null) }));
 mock.module('../data/api/client', () => ({ ApiError: class extends Error {}, getBaseUrl: () => '' }));
-mock.module('../data/api/play', () => ({ getWebTableCard() {}, meetAtWebGame() {}, openWebTable() {} }));
+mock.module('../data/api/play', () => ({ inviteToTable: async () => {}, getWebTableCard() {}, meetAtWebGame() {}, openWebTable() {} }));
 mock.module('../data/auth-store', () => ({ useCurrentUser: () => ({ id: 'me' }), getCurrentUser: () => ({ id: 'me' }) }));
 mock.module('../data/character/store', () => ({ onMyLook: () => () => {}, myLook: () => undefined }));
+mock.module('../data/group-store', () => ({ rivalsOfChat: () => [] }));
 mock.module('../data/play-chat', () => ({ useChatWebTables: () => null }));
 mock.module('../data/play-media', () => ({ joinMedia() {}, leaveMedia() {}, setTableMic() {}, silenceTable() {}, usePlayMedia: () => ({ faces: {} }) }));
 mock.module('../data/play-people', () => ({ whoIs: () => ({}) }));

@@ -27,7 +27,7 @@ mock.module('../data/api/play', () => ({ reactAtTable: async () => {}, startGame
 mock.module('../data/api/client', () => ({ ApiError: class extends Error {} }));
 mock.module('../data/dialog-store', () => ({ appAlert: () => {} }));
 mock.module('../data/play-send', () => ({ sendMove: async () => {} }));
-mock.module('../data/play-place', () => ({ closePlace: async () => {}, dropPlaceReaction: () => {}, PLACE_SEATS: 6, rereadPlace: async () => {}, seatedAt: () => true, sitAtPlace: async () => {}, standAtPlace: async () => {} }));
+mock.module('../data/play-place', () => ({ changeRival: async () => {}, rivalsOf: () => [], closePlace: async () => {}, dropPlaceReaction: () => {}, PLACE_SEATS: 6, rereadPlace: async () => {}, seatedAt: () => true, sitAtPlace: async () => {}, standAtPlace: async () => {} }));
 mock.module('../data/toast-store', () => ({ showToast: () => {} }));
 mock.module('../i18n', () => ({ t: (k: string) => k }));
 const { PlaceTable } = await import('../components/play/place-table');

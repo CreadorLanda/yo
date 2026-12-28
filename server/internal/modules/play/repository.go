@@ -62,7 +62,7 @@ func apart(a, b string) string {
 }
 
 const tableColumns = `t.id, t.host_id, t.game, t.access, t.origin, t.chat_id, t.place_id, t.status, t.state, t.options,
-	t.version, t.deadline, t.created_at, t.closed_at, t.web_build, t.web_name, t.web_seats, t.web_channel, t.web_by`
+	t.version, t.deadline, t.created_at, t.closed_at, t.web_build, t.web_name, t.web_seats, t.web_channel, t.web_by, t.players`
 
 func scanTable(row pgx.Row) (Table, error) {
 	var t Table
@@ -70,7 +70,7 @@ func scanTable(row pgx.Row) (Table, error) {
 	var seats *int
 	var channel, by string
 	err := row.Scan(&t.ID, &t.HostID, &t.Game, &t.Access, &t.Origin, &t.ChatID, &t.PlaceID, &t.Status, &t.State, &t.Options,
-		&t.Version, &t.Deadline, &t.CreatedAt, &t.ClosedAt, &build, &name, &seats, &channel, &by)
+		&t.Version, &t.Deadline, &t.CreatedAt, &t.ClosedAt, &build, &name, &seats, &channel, &by, &t.Players)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Table{}, ErrNoTable
 	}
@@ -323,10 +323,10 @@ func (tt *TableTx) save(ctx context.Context, conn *pgx.Conn) error {
 	b := &pgx.Batch{}
 	b.Queue(`
 		UPDATE play_tables SET host_id = $2, game = $3, access = $4, status = $5, state = $6::jsonb,
-		       version = $7, deadline = $8, closed_at = $9, options = $10::jsonb
+		       version = $7, deadline = $8, closed_at = $9, options = $10::jsonb, players = $11::text::uuid[]
 		WHERE id = $1`,
 		tt.T.ID, tt.T.HostID, tt.T.Game, tt.T.Access, tt.T.Status, jsonOrNil(tt.T.State),
-		tt.T.Version, tt.T.Deadline, tt.T.ClosedAt, jsonOrNil(tt.T.Options))
+		tt.T.Version, tt.T.Deadline, tt.T.ClosedAt, jsonOrNil(tt.T.Options), uuidList(tt.T.Players))
 	for _, p := range tt.People {
 		if was, ok := tt.kept[p.UserID]; ok && was == p {
 			continue
@@ -360,6 +360,16 @@ func (tt *TableTx) save(ctx context.Context, conn *pgx.Conn) error {
 		return fmt.Errorf("save table: %w", err)
 	}
 	return nil
+}
+
+// uuidList is some ids as Postgres writes a list, which goes as text whatever way
+// the pool sends its queries.
+func uuidList(ids []uuid.UUID) string {
+	all := make([]string, len(ids))
+	for i, id := range ids {
+		all[i] = id.String()
+	}
+	return "{" + strings.Join(all, ",") + "}"
 }
 
 func (tt *TableTx) find(user uuid.UUID) *Person {
@@ -484,11 +494,11 @@ func create(ctx context.Context, tx pgx.Tx, t Table, people []Person) (uuid.UUID
 		build, name, seats, channel, by = t.Web.Build, t.Web.Name, t.Web.Seats, t.Web.Channel, t.Web.By
 	}
 	err := tx.QueryRow(ctx, `
-		INSERT INTO play_tables (host_id, game, access, origin, chat_id, place_id, status, state, deadline, web_build, web_name, web_seats, web_channel, web_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11, $12, $13, $14)
+		INSERT INTO play_tables (host_id, game, access, origin, chat_id, place_id, status, state, deadline, web_build, web_name, web_seats, web_channel, web_by, players)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11, $12, $13, $14, $15::text::uuid[])
 		ON CONFLICT (place_id) WHERE closed_at IS NULL AND place_id IS NOT NULL DO NOTHING
 		RETURNING id`,
-		t.HostID, t.Game, t.Access, t.Origin, t.ChatID, t.PlaceID, t.Status, jsonOrNil(t.State), t.Deadline, build, name, seats, channel, by).Scan(&id)
+		t.HostID, t.Game, t.Access, t.Origin, t.ChatID, t.PlaceID, t.Status, jsonOrNil(t.State), t.Deadline, build, name, seats, channel, by, uuidList(t.Players)).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return uuid.Nil, errPlaceTaken
 	}

@@ -28,6 +28,8 @@ import { getCurrentUser } from '@/data/auth-store';
 import { useChat } from '@/data/chat-store';
 import { getCallSecurityState } from '@/data/call-security';
 import { watchCallEncryption } from '@/data/call-encryption';
+import { secureGroupCall } from '@/data/call-group-key';
+import { callSeals, keyOfNobody } from '@/data/crypto/call-seal';
 import { watchAlone, type AloneWatch } from '@/data/call-alone';
 import { onCallDeclined, onCallLeft, RING_TIMEOUT_MS, setInCall } from '@/data/incoming-call';
 import { listChats } from '@/data/api/messages';
@@ -35,7 +37,7 @@ import { callKeyFingerprint, callKeyFor } from '@/data/crypto/call-key';
 import { appAlert } from '@/data/dialog-store';
 import { isTableGame } from '@/data/play-list';
 import { useRoomFaces } from '@/data/play-media';
-import { gameAt, startPlace, usePlace, usePlaceKeeper } from '@/data/play-place';
+import { gameAt, rivalsIn, startPlace, usePlace, usePlaceKeeper } from '@/data/play-place';
 import { buildToOpen } from '@/data/web-games/table-game';
 import { playingElsewhere } from '@/data/play-store';
 import { showToast } from '@/data/toast-store';
@@ -79,6 +81,7 @@ export default function CallScreen() {
 
   const [state, setState] = useState<'joining' | 'waiting' | 'connected' | 'failed'>('joining');
   const [e2eeKey, setE2eeKey] = useState<string | null>(null);
+  const [securing, setSecuring] = useState(false);
   const [isGroup, setIsGroup] = useState(false);
   const [micOn, setMicOn] = useState(true);
   const [camOn, setCamOn] = useState(false);
@@ -181,8 +184,8 @@ export default function CallScreen() {
         const grant = await callToken(id, { ring: incoming !== '1', mode: callMode });
         if (cancelled) return;
 
-        // Same rule as the native screen: a pairwise chat derives the media
-        // key from its E2EE session, a group runs without the extra layer.
+        // Same rule as the native screen: a pairwise chat derives the media key
+        // from its E2EE session, and several people are given one in the room.
         const chat = (await listChats()).find((c) => c.id === id);
         if (cancelled) return;
         let key: string | null = null;
@@ -190,15 +193,19 @@ export default function CallScreen() {
           key = await callKeyFor(id, chat.peer_user_id);
           if (cancelled) return;
         }
+        const several = !chat || chat.type === 'group';
         setE2eeKey(key);
+        setSecuring(several);
         setIsGroup(chat?.type === 'group');
 
         // The key has to be on the provider before connecting, or the first
         // frames would go out in the clear.
         let e2ee: RoomOptions['e2ee'];
-        if (key) {
+        let use: (next: string) => void = () => {};
+        if (key || several) {
           const keyProvider = new ExternalE2EEKeyProvider();
-          await keyProvider.setKey(key);
+          await keyProvider.setKey(key ?? keyOfNobody());
+          use = (next) => void keyProvider.setKey(next).catch(() => {});
           e2ee = { keyProvider, worker: new Worker(E2EE_WORKER) };
         }
         const room = new Room({ adaptiveStream: true, dynacast: true, e2ee });
@@ -207,12 +214,27 @@ export default function CallScreen() {
         // The other side may not have the key: then neither uses it, and both
         // screens say so (see data/call-encryption).
         let inUse = key;
-        stopWatching = watchCallEncryption(room, {
+        const stopUsing = () => void room.setE2EEEnabled(false).catch(() => {});
+        // Before it connects: the first sound goes out as soon as it does.
+        if (several) await room.setE2EEEnabled(true);
+        stopWatching = several
+          ? secureGroupCall(room, {
+              call: grant.room,
+              me: grant.identity,
+              ...callSeals(id),
+              use,
+              changed: (now, is) => {
+                setSecuring(now === 'securing');
+                setE2eeKey(is);
+                if (now === 'clear') stopUsing();
+              },
+            })
+          : watchCallEncryption(room, {
           key: () => inUse,
           drop: () => {
             inUse = null;
             setE2eeKey(null);
-            void room.setE2EEEnabled(false).catch(() => {});
+            stopUsing();
           },
         });
         await room.connect(grant.url, grant.token);
@@ -371,7 +393,7 @@ export default function CallScreen() {
     );
   }
 
-  const security = getCallSecurityState(isGroup, e2eeKey);
+  const security = getCallSecurityState(isGroup, e2eeKey, securing);
   const clock = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
   const status = waiting
     ? t('call.reconnecting')
@@ -457,7 +479,7 @@ export default function CallScreen() {
         </div>
       ) : null}
 
-      {security !== 'encrypted' && state !== 'joining' ? (
+      {security !== 'encrypted' && security !== 'securing' && state !== 'joining' ? (
         <div className="zwo-warn" role="alert" onClick={(e) => e.stopPropagation()}>
           <Ionicons name="warning-outline" size={16} color="#F59E0B" />
           <div>
@@ -500,11 +522,11 @@ export default function CallScreen() {
         onClose={() => setPicking(false)}
         onPage={(game) => {
           setPicking(false);
-          void startPlace('call', id, `web:${game.id}`, buildToOpen(game)).catch((e) => showToast(playError(e), 'error'));
+          void startPlace('call', id, `web:${game.id}`, { build: buildToOpen(game), seats: game.seats, rivals: rivalsIn(connectedRoom) }).catch((e) => showToast(playError(e), 'error'));
         }}
         onPick={(game) => {
           setPicking(false);
-          if (isTableGame(game)) void startPlace('call', id, game).catch((e) => showToast(playError(e), 'error'));
+          if (isTableGame(game)) void startPlace('call', id, game, { rivals: rivalsIn(connectedRoom) }).catch((e) => showToast(playError(e), 'error'));
         }}
       />
     </LiveGround>

@@ -182,7 +182,7 @@ func (tt *TableTx) fillSeats() {
 		if slices.ContainsFunc(tt.People, func(p Person) bool { return p.Seat == seat }) {
 			continue
 		}
-		next := slices.IndexFunc(tt.People, func(p Person) bool { return !tt.T.plays(p) && !p.Watching })
+		next := slices.IndexFunc(tt.People, func(p Person) bool { return !tt.T.plays(p) && !p.Watching && tt.T.mayPlay(p.UserID) })
 		if next < 0 {
 			break
 		}
@@ -221,6 +221,9 @@ func (s *Service) Sit(ctx context.Context, id, user uuid.UUID, c SeatChange) err
 			return ErrNotAtTable
 		}
 		if c.Play {
+			if !tt.T.mayPlay(user) {
+				return ErrForbidden
+			}
 			me.Watching = false
 			tt.fillSeats()
 			return nil
@@ -235,6 +238,9 @@ func (s *Service) Sit(ctx context.Context, id, user uuid.UUID, c SeatChange) err
 			}
 			to.Watching = false
 			to.Seat, me.Seat = me.Seat, to.Seat
+			if i := slices.Index(tt.T.Players, user); i >= 0 {
+				tt.T.Players[i] = *c.To
+			}
 		} else if tt.T.plays(*me) {
 			me.Seat = tt.afterSeats()
 		}

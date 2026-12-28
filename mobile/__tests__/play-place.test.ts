@@ -3,13 +3,15 @@ import { describe, expect, mock, test } from 'bun:test';
 import type { PlayTable } from '../data/api/play';
 
 mock.module('react-native', () => ({ AppState: { addEventListener: () => ({ remove: () => {} }), currentState: 'active' } }));
+const began: unknown[][] = [];
 const never = async () => ({});
 // What the server says next, and who sat down.
 let answers: { can_run: boolean; can_sit: boolean; table: PlayTable | null }[] = [];
 const sat: string[] = [];
+const chose: [string, string[]][] = [];
 const isWebTable = (t: { web?: unknown } | null | undefined) => !!t?.web;
 mock.module('@/data/api/play', () => ({
-  isWebTable, changeSeat: never, joinWebTable: async (id: string, watch: boolean) => (sat.push(`${id}${watch ? ' to watch' : ''}`), {}), closeTable: never, getTable: never, heartbeatTable: never, joinTable: async (id: string) => (sat.push(id), { status: 'in' }), leaveTable: never, openAtPlace: never, placeGame: async () => (answers.length > 1 ? answers.shift() : answers[0]),
+  isWebTable, choosePlayers: async (id: string, ids: string[]) => void chose.push([id, ids]), changeSeat: never, joinWebTable: async (id: string, watch: boolean) => (sat.push(`${id}${watch ? ' to watch' : ''}`), {}), closeTable: never, getTable: never, heartbeatTable: never, joinTable: async (id: string) => (sat.push(id), { status: 'in' }), leaveTable: never, openAtPlace: async (...all: unknown[]) => (began.push(all), { table: null }), placeGame: async () => (answers.length > 1 ? answers.shift() : answers[0]),
 }));
 mock.module('@/data/api/client', () => ({ ApiError: class extends Error {} }));
 mock.module('@/data/auth-store', () => ({ getCurrentUser: () => ({ id: 'me' }) }));
@@ -111,5 +113,58 @@ describe('the game of a call or a live', () => {
     expect(once.reactions).toHaveLength(1);
     expect(reducePlace(once, 'play.reaction', r)).toBe(once);
     expect(reducePlace(on, 'play.reaction', { ...r, id: 'r2', table_id: 'tx' })).toBe(on);
+  });
+});
+
+describe('against whom', () => {
+  const rivals = [{ id: 'landa', name: 'Landa' }, { id: 'bia', name: 'Bia' }];
+  const { askRival, playersWith, rivalAsked } = require('../data/opponent') as typeof import('../data/opponent');
+  const { startPlace, changeRival, rivalsOf } = require('../data/play-place') as typeof import('../data/play-place');
+  /** What the sheet on the screen has to answer with. */
+  const sheet = async () => {
+    await Promise.resolve();
+    return rivalAsked()!;
+  };
+
+  test('with two others in the call it is asked, and only those two sit', async () => {
+    began.length = 0;
+    const going = startPlace('call', 'c', 'web:trumuno', { seats: 2, rivals });
+    (await sheet()).answer(['bia']);
+    await going;
+    expect(began).toEqual([['call', 'c', 'web:trumuno', undefined, ['me', 'bia']]]);
+  });
+
+  test('whoever thinks better of it opens nothing, and whoever does not mind leaves it to whoever comes', async () => {
+    began.length = 0;
+    let going = startPlace('call', 'c', 'chess', { rivals });
+    (await sheet()).answer(null);
+    await going;
+    expect(began).toEqual([]);
+    going = startPlace('call', 'c', 'chess', { rivals });
+    (await sheet()).answer([]);
+    await going;
+    expect(began).toEqual([['call', 'c', 'chess', undefined, undefined]]);
+  });
+
+  test('nobody is asked about a game for many, nor with one other person', async () => {
+    began.length = 0;
+    await startPlace('call', 'c', 'web:leba', { seats: 8, rivals });
+    await startPlace('call', 'c', 'chess', { rivals: rivals.slice(0, 1) });
+    expect(began.map((b) => b[4])).toEqual([undefined, undefined]);
+    expect(playersWith('me', [])).toBeUndefined();
+    expect(await askRival([])).toEqual([]);
+  });
+
+  test('another opponent, from among those who watch', async () => {
+    const web = { ...table({ host_id: 'me', max_players: 2, status: 'lobby', people: people('me', 'landa', 'bia') }), web: { id: 'trumuno', seats: 2 } };
+    const p = { ...call, page: web } as unknown as typeof call;
+    expect(rivalsOf(p).map((r) => r.id)).toEqual(['landa', 'bia']);
+    expect(rivalsOf({ ...p, canRun: false })).toEqual([]);
+    expect(rivalsOf({ ...p, page: { ...web, host_id: 'landa' } } as unknown as typeof call)).toEqual([]);
+    chose.length = 0;
+    const going = changeRival(p, rivalsOf(p));
+    (await sheet()).answer(['bia']);
+    await going;
+    expect(chose).toEqual([['t1', ['me', 'bia']]]);
   });
 });

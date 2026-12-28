@@ -245,7 +245,7 @@ Dizemos em voz alta para ninguém ser apanhado de surpresa:
 
 - **Metadados.** O servidor vê quem fala com quem e quando. Mitigações estilo sealed-sender estão no seguimento.
 - **Quando é um evento de grupo.** O início, o fim, o fuso horário, a repetição, o lembrete e a resposta de cada pessoa vão às claras, para o servidor poder lembrar (#336). De que se trata o evento vai cifrado.
-- **Média das chamadas de grupo.** As chamadas de grupo ainda não usam E2EE do LiveKit. O SFU pode aceder ao áudio e vídeo; a app agora avisa disso no ecrã da chamada.
+- **Chamadas de grupo com uma app antiga.** Uma chamada de grupo é cifrada de ponta a ponta: um telemóvel faz a chave e cada um dos outros recebe-a selada com a sessão de mensagens entre os dois (`data/call-group-key`). Quando alguém não a pode ter, porque a sua app é anterior a isto ou porque um iPhone bloqueado não consegue ler as sessões, todos seguem sem ela, o SFU pode aceder ao áudio e vídeo, e o ecrã da chamada avisa. A chave dura o tempo da chamada: quem sai conseguiria abrir uma gravação do que veio depois, embora já não receba nada.
 - **Um dispositivo comprometido enquanto desbloqueado.** Quem tem o telefone desbloqueado pode ler tudo; SQLCipher não defende disso.
 - **Dados em repouso no servidor.** Tokens push estão em texto simples. O `MESSAGE_KEY` do servidor é um segredo de ambiente, não uma chave gerida por KMS/Vault, e o servidor consegue ler dados protegidos apenas por ela. A encriptação de disco do host e os backups cifrados não foram verificados.
 - **Média fora de uploads de chat cifrados.** O servidor guarda os bytes recebidos; só ficheiros cifrados no cliente antes do upload ficam ilegíveis para o servidor.

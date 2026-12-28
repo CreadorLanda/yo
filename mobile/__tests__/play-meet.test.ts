@@ -2,6 +2,7 @@ import { beforeEach, expect, mock, test } from 'bun:test';
 import { MAKA } from '../data/play-model';
 
 const calls: string[] = [];
+const bodies: unknown[] = [];
 /** What each address answers: a value, or an error to throw. */
 let answers: Record<string, unknown> = {};
 const answer = async (method: string, path: string) => {
@@ -11,7 +12,7 @@ const answer = async (method: string, path: string) => {
   return found;
 };
 mock.module('@/data/api/client', () => ({
-  api: { post: (path: string) => answer('POST', path), get: (path: string) => answer('GET', path) },
+  api: { post: (path: string, body?: unknown) => (bodies.push(body), answer('POST', path)), get: (path: string) => answer('GET', path) },
   ApiError: class extends Error {},
 }));
 const went: string[] = [];
@@ -19,6 +20,7 @@ mock.module('expo-router', () => ({ router: { push: (path: string) => went.push(
 const shown: string[] = [];
 mock.module('@/data/play-store', () => ({ showTable: (t: { id: string }) => shown.push(t.id) }));
 
+mock.module('@/data/auth-store', () => ({ getCurrentUser: () => ({ id: 'me' }) }));
 const { goToGame } = await import('../data/play-meet');
 
 const told: [string, boolean][] = [];
@@ -72,4 +74,16 @@ test('the list and the card go the same way, and the chat decides who may tell',
   }
   const chat = await Bun.file('app/chat/[id].tsx').text();
   expect(chat).toContain('sendsCard({ opened, canWrite: canCompose, gameAllowed })');
+});
+
+test('in a group the opponent is chosen, and is called to the table', async () => {
+  const { rivalAsked } = await import('../data/opponent');
+  answers = { [MEET]: { id: 't9', opened: true }, '/api/play/tables/t9/invite': {} };
+  bodies.length = 0;
+  const going = goToGame({ chatId: 'c1', game: 'chess', tell, rivals: [{ id: 'landa', name: 'Landa' }, { id: 'bia', name: 'Bia' }] });
+  await Promise.resolve();
+  rivalAsked()!.answer(['landa']);
+  await going;
+  expect(bodies).toEqual([{ game: 'chess', players: ['me', 'landa'] }, { user_ids: ['landa'] }]);
+  expect(went).toEqual(['/play/t9']);
 });

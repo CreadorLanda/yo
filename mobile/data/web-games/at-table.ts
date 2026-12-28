@@ -11,6 +11,7 @@ import { decryptFromPeer, encryptForPeerOrFail, isEnvelope } from '@/data/crypto
 import { refreshChatTables } from '@/data/play-chat';
 import { personIn } from '@/data/mods/ids';
 import { rememberPeople, whoIs } from '@/data/play-people';
+import { onPlaces, pageHere } from '@/data/play-place';
 import { alsoAt } from '@/data/play-store';
 import { joinEvents } from '@/data/web-games/bridge';
 import { ownLine, sharedLine, type LineEars } from '@/data/web-games/line';
@@ -41,7 +42,8 @@ const BEAT = 15_000;
 const REACH = 3000;
 
 let state: AtWebTable = NOWHERE;
-type At = { id: string; session: Session; own: boolean; rough: ReturnType<typeof roughLine>; meter: ReturnType<typeof roomMeter>; stop: () => void };
+/** `resting`: its screen is not there, and the call or the live goes on. */
+type At = { id: string; session: Session; own: boolean; room?: Room; resting: boolean; rough: ReturnType<typeof roughLine>; meter: ReturnType<typeof roomMeter>; stop: () => void };
 let at: At | null = null;
 let game: ((events: readonly RoomEvent[]) => void) | null = null;
 let asleep = false;
@@ -79,9 +81,10 @@ async function reachable(): Promise<boolean> {
  * table is in a call or a live, and the moves go over what is open there.
  */
 export function startWebTable(table: WebTable, { opened = false, room }: { opened?: boolean; room?: Room } = {}): void {
-  if (at?.id === table.id && !state.ended) {
-    at.session.update(table);
-    set({ table });
+  if (at?.id === table.id && at.room === room && !state.ended) {
+    at.resting = false;
+    nap();
+    update(table);
     return;
   }
   stop();
@@ -150,10 +153,24 @@ export function startWebTable(table: WebTable, { opened = false, room }: { opene
   };
   // And their character may be made anew over the game itself.
   const unwatch = [onInstalled(again), onMyLook(again), onDraws(again)];
+  // The game is of the call or the live, and not of its screen: it ends when they
+  // do, or when the table is no longer there.
+  if (room) {
+    unwatch.push(
+      onPlaces(() => {
+        if (at?.id !== table.id) return;
+        const now = pageHere(table.id);
+        if (now) update(now);
+        else dropWebTable();
+      }),
+    );
+  }
   at = {
     id: table.id,
     session,
     own: !room,
+    room,
+    resting: false,
     rough,
     meter,
     stop: () => {
@@ -182,6 +199,19 @@ function update(table: WebTable): void {
   rememberPeople(table.people);
   at.session.update(table);
   set({ table });
+}
+
+/** What is seen of it sleeps, and wakes: the game that nobody looks at, and the one that has no screen. */
+const nap = () => at?.session.sleep(asleep || at.resting);
+
+/**
+ * The screen of the call or the live went away, to a chat or anywhere else. The room
+ * stays as it is on this phone: whoever comes back goes on from there.
+ */
+export function restWebTable(id: string): void {
+  if (at?.id !== id) return;
+  at.resting = true;
+  nap();
 }
 
 /** In a call or a live, the table as it is known there. */
@@ -259,13 +289,13 @@ export function gameInRoom(hear: (events: readonly RoomEvent[]) => void) {
     sleep: (yes: boolean) => {
       if (game !== hear) return;
       asleep = yes;
-      at?.session.sleep(yes);
+      nap();
     },
     gone: () => {
       if (game !== hear) return;
       game = null;
       asleep = false;
-      at?.session.sleep(false);
+      nap();
     },
   };
 }

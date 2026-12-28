@@ -8,6 +8,7 @@ import { useCurrentUser } from '@/data/auth-store';
 import { useChatTables } from '@/data/play-chat';
 import { tableFor } from '@/data/play-list';
 import { goToGame } from '@/data/play-meet';
+import { rivalsOfChat } from '@/data/group-store';
 import { doorKey, firstName, GAME_PLAYERS, gameNameKey, gameWord } from '@/data/play-model';
 import { showToast } from '@/data/toast-store';
 import { t } from '@/i18n';
@@ -51,7 +52,7 @@ export function ChatGameCard({ chatId, game, tell, onLongPress }: Props) {
     if (!chatId) return;
     setBusy(true);
     try {
-      await goToGame({ chatId, game, seat: table?.id, tell });
+      await goToGame({ chatId, game, seat: table?.id, tell, rivals: rivalsOfChat(chatId) });
     } catch (e) {
       showToast(playError(e), 'error');
     } finally {

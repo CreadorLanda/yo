@@ -20,6 +20,9 @@ import { watchAlone } from '@/data/call-alone';
 import { ApiError } from '@/data/api/client';
 import { listChats } from '@/data/api/messages';
 import { watchCallEncryption } from '@/data/call-encryption';
+import { secureGroupCall } from '@/data/call-group-key';
+import { getCurrentUser } from '@/data/auth-store';
+import { callSeals, keyOfNobody } from '@/data/crypto/call-seal';
 import { callKeyFor } from '@/data/crypto/call-key';
 import { appAlert } from '@/data/dialog-store';
 import { onCallDeclined, onCallLeft, onCallOver, RING_TIMEOUT_MS, setInCall } from '@/data/incoming-call';
@@ -79,9 +82,10 @@ export function CallRunner({ call }: { call: ActiveCall }) {
         setMedia(devices);
 
         // The media key is derived from the pairwise session, so both sides
-        // arrive at the same bytes without anything being transmitted. A
-        // group has no single pairwise session; those calls run without the
-        // extra layer until the key is derived from the group's sender key.
+        // arrive at the same bytes without anything being transmitted. With
+        // several people one phone makes it and gives it to the others, once
+        // they are in the room (data/call-group-key). Somebody who was called
+        // into it does not have the chat, and is one of them.
         const chat = (await listChats({}, { whileLocked: true })).find((c) => c.id === chatId);
         if (cancelled) return;
         let e2eeKey: string | null = null;
@@ -89,12 +93,12 @@ export function CallRunner({ call }: { call: ActiveCall }) {
           e2eeKey = await callKeyFor(chatId, chat.peer_user_id);
           if (cancelled) return;
         }
-        // Don't connect the media room until the call type and encryption
-        // state are known. Otherwise a group call briefly starts without
-        // showing that the SFU can access its streams.
+        // Don't connect the media room until the call type is known: with it
+        // comes under what the first sound goes out.
         const isGroup = chat?.type === 'group';
         patchCall(chatId, {
           e2eeKey,
+          securing: isGroup || !chat,
           isGroup,
           // A room is heard, not held to the ear, and goes by its own name.
           ...(isGroup ? { speaker: true, peerName: chat?.title ?? '' } : {}),
@@ -159,8 +163,9 @@ export function CallRunner({ call }: { call: ActiveCall }) {
 
 /** The room itself. Mounted once the key is known, because it is made with it. */
 function ConnectedCall({ call, grant, media }: { call: ActiveCall; grant: CallGrant; media: AvailableMedia }) {
-  const { chatId, e2eeKey } = call;
-  const [made] = useState(() => createCallRoom(e2eeKey));
+  const { chatId, e2eeKey, securing } = call;
+  const [several] = useState(securing);
+  const [made] = useState(() => createCallRoom(several ? keyOfNobody() : e2eeKey));
   const { room } = made;
   const [prepared, setPrepared] = useState(false);
 
@@ -181,12 +186,22 @@ function ConnectedCall({ call, grant, media }: { call: ActiveCall; grant: CallGr
   const key = useRef(e2eeKey);
   useEffect(() => {
     key.current = e2eeKey;
-    if (!e2eeKey && room.isE2EEEnabled) void room.setE2EEEnabled(false).catch(() => {});
-  }, [e2eeKey, room]);
+    if (!e2eeKey && !securing && room.isE2EEEnabled) void room.setE2EEEnabled(false).catch(() => {});
+  }, [e2eeKey, securing, room]);
   useEffect(() => {
+    const me = getCurrentUser()?.id ?? grant.identity;
+    if (several) {
+      return secureGroupCall(room, {
+        call: grant.room,
+        me,
+        ...callSeals(chatId),
+        use: made.use,
+        changed: (state, now) => patchCall(chatId, { securing: state === 'securing', e2eeKey: now }),
+      });
+    }
     const drop = () => patchCall(chatId, { e2eeKey: null });
     return watchCallEncryption(room, { key: () => key.current, drop });
-  }, [chatId, room]);
+  }, [chatId, room, several, made, grant.room, grant.identity]);
 
   return (
     <LiveKitRoom
