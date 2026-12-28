@@ -25,6 +25,7 @@ export {
   deriveSharedSecret,
   E2EEUnavailable,
   establishSessionAsInitiator,
+  forgetIdentityChecks,
   isEnvelope,
   loadSession,
 } from './session';

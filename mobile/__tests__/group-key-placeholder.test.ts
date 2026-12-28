@@ -37,6 +37,7 @@ mock.module('@/data/crypto/session', () => ({
   encryptForPeerOrFail: async () => 'soc1.x.y',
   renewUnprovenSession: async () => false,
   forgetIdentityCheck: () => {},
+  forgetIdentityChecks: () => {},
   keepUpWithAll: async () => ({ changed: new Set(), lost: new Set() }),
 }));
 

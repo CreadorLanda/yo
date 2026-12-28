@@ -12,11 +12,20 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/users"
 )
 
-type heardHub struct{ told [][]uuid.UUID }
+type heardHub struct {
+	told   [][]uuid.UUID
+	groups map[string][]uuid.UUID
+}
 
-func (h *heardHub) PublishJSON(ids []uuid.UUID, typ, _ string, _ any) {
-	if typ == "keys.changed" {
+func (h *heardHub) PublishJSON(ids []uuid.UUID, typ, chat string, _ any) {
+	switch typ {
+	case "keys.changed":
 		h.told = append(h.told, ids)
+	case "group.members.changed":
+		if h.groups == nil {
+			h.groups = map[string][]uuid.UUID{}
+		}
+		h.groups[chat] = ids
 	}
 }
 
@@ -72,6 +81,9 @@ func TestAnotherPhoneBeginsANewEpochInItsGroups(t *testing.T) {
 	step("the first keys", phone, testUpload(1, 1, 1), true)
 	if got := hub.told[0]; len(got) != 2 || !slices.Contains(got, bia) || !slices.Contains(got, caio) {
 		t.Fatalf("told %v, want the people of their chats", got)
+	}
+	if got := hub.groups; len(got) != 1 || len(got[mine.String()]) != 2 {
+		t.Fatalf("groups told %v, want the one of theirs", got)
 	}
 	step("the app opens again", phone, testUpload(1, 1, 1), false)
 	signed := testUpload(1, 2, 1)
@@ -130,5 +142,62 @@ func TestIdentitiesOfManyAtOnce(t *testing.T) {
 		if _, err := svc.Identities(ctx, who["ana"], make([]uuid.UUID, n)); err != ErrInvalidPayload {
 			t.Errorf("%d people: %v", n, err)
 		}
+	}
+}
+
+// Somebody who goes back and forth between two sets of keys does not keep their
+// groups from writing.
+func TestNobodyChangesPhonesAllTheTime(t *testing.T) {
+	pool := testDB(t)
+	svc := NewService(NewRepository(pool), users.NewRepository(pool))
+	ana, phone := createTestDevice(t, pool)
+	group := chatOf(t, pool, "group", ana)
+	refused := 0
+	for i := range 40 {
+		switch _, err := svc.Upload(context.Background(), ana, phone, testUpload(byte(1+i%2), 1)); err {
+		case nil:
+		case ErrTooManyPhones:
+			refused++
+		default:
+			t.Fatal(err)
+		}
+	}
+	if n := epoch(t, pool, group); refused < 10 || n > 10 {
+		t.Fatalf("refused %d of 40, and the group is in epoch %d", refused, n)
+	}
+	// The one they have still tops up.
+	var last int
+	if err := pool.QueryRow(context.Background(), `SELECT get_byte(public_key, 0) FROM identity_keys WHERE user_id = $1`, ana).Scan(&last); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Upload(context.Background(), ana, phone, testUpload(byte(last), 2, 1)); err != nil {
+		t.Fatalf("the same phone: %v", err)
+	}
+}
+
+// A bot in privacy mode holds no key of the group: one that lost its own on a
+// restart is no reason for everybody to make theirs again.
+func TestABotThatReadsNothingChangesNoEpoch(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	svc := NewService(NewRepository(pool), users.NewRepository(pool))
+	owner, _ := createTestDevice(t, pool)
+	bot, device := createTestDevice(t, pool)
+	if _, err := pool.Exec(ctx, `UPDATE users SET kind = 'bot' WHERE id = $1`, bot); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO bots (user_id, owner_id, device_id) VALUES ($1, $2, $3)`, bot, owner, device); err != nil {
+		t.Fatal(err)
+	}
+	private, full := chatOf(t, pool, "group", owner, bot), chatOf(t, pool, "group", owner, bot)
+	for chat, scopes := range map[uuid.UUID][]string{private: {"messages.write"}, full: {"messages.read.all"}} {
+		if _, err := pool.Exec(ctx, `INSERT INTO bot_installations (bot_id, chat_id, scopes, installed_by) VALUES ($1, $2, $3, $4)`, bot, chat, scopes, owner); err != nil {
+			t.Fatal(err)
+		}
+	}
+	was := [2]int{epoch(t, pool, private), epoch(t, pool, full)}
+	mustUpload(t, svc, bot, device, testUpload(5, 1), 0)
+	if got, want := [2]int{epoch(t, pool, private), epoch(t, pool, full)}, [2]int{was[0], was[1] + 1}; got != want {
+		t.Fatalf("epochs %v, want %v", got, want)
 	}
 }

@@ -187,5 +187,11 @@ test('mudança de identity key do par activa o aviso', async () => {
   const rotated = party();
   identityNow = rotated.published;
   expect(await session.ensurePeerIdentityCurrent(bia, 'bia')).toBe(true);
-  expect(await session.loadSession(bia)).toBeNull();
+  // The bundle is still of the other identity: nothing is sealed until the two agree.
+  const before = keys[bia];
+  await expect(session.encryptForPeerOrFail(bia, 'x', { peerUsername: 'bia' })).rejects.toThrow('e2ee_unavailable');
+  keys[bia] = rotated;
+  await session.encryptForPeerOrFail(bia, 'x', { peerUsername: 'bia' });
+  expect((await session.loadSession(bia))?.peerIdentityPublic).toBe(rotated.published);
+  keys[bia] = before;
 });

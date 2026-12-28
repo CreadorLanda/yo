@@ -43,6 +43,8 @@ let epoch = 1;
 /** A server from before knows nothing of many identities at once. */
 let old = false;
 let offline = false;
+/** A name that is somebody else's now. */
+let taken: Record<string, string> = {};
 let asked = { one: 0, many: 0 };
 
 mock.module('expo-secure-store', () => ({
@@ -80,8 +82,9 @@ mock.module('@/data/api/client', () => ({ ApiError }));
 mock.module('@/data/api/keys', () => ({
   MOST_IDENTITIES: 500,
   bundleForUsername: async (username: string) => {
-    const id = idOf(username);
+    const id = taken[username] ?? idOf(username);
     return {
+      user_id: id,
       identity_key: published[id],
       signed_pre_key: { key_id: 1, public_key: b64(phones[id].spk.publicKey), signature: bundleSignature[id] },
       one_time_pre_key: null,
@@ -90,7 +93,8 @@ mock.module('@/data/api/keys', () => ({
   identityForUsername: async (username: string) => {
     asked.one += 1;
     if (offline) throw new TypeError('Network request failed');
-    return { identity_key: published[idOf(username)] };
+    const id = taken[username] ?? idOf(username);
+    return { user_id: id, identity_key: published[id] };
   },
   identitiesOf: async (ids: string[]) => {
     asked.many += 1;
@@ -181,6 +185,7 @@ beforeEach(async () => {
   bundleSignature = {};
   epoch = 1;
   old = offline = false;
+  taken = {};
   for (const id of [ana, bia, caio]) install(id);
   // They know each other: every session was answered.
   for (const [a, b] of [[ana, bia], [ana, caio], [bia, caio]]) {
@@ -306,4 +311,132 @@ test('without a network the session stays, and the next one asks', async () => {
   await session.encryptForPeerOrFail(bia, 'x', { peerUsername: 'bia' });
   expect(asked.one).toBe(2);
   expect(await hears(bia, ana, box)).toBe('sem rede');
+});
+
+// What a review of all this found.
+
+const counterOf = (box: string) => JSON.parse(Buffer.from(box.split('.')[1], 'base64url').toString()).n as number;
+
+test('a key request answered while writing uses no counter twice', async () => {
+  await as(ana);
+  const e = await group.groupEpoch(GROUP);
+  const boxes: string[] = [];
+  const answering = group.answerKeyRequest(GROUP, bia);
+  for (let i = 0; i < 5; i++) boxes.push(await group.encryptForGroup(GROUP, 'm' + i, members, e));
+  await answering;
+  for (let i = 5; i < 8; i++) boxes.push(await group.encryptForGroup(GROUP, 'm' + i, members, e));
+  const ns = boxes.map(counterOf);
+  expect(new Set(ns).size).toBe(ns.length);
+});
+
+test('a key request does not take back that the keys changed', async () => {
+  newPhone(bia);
+  await writes(ana, 'aqui');
+  await as(ana);
+  expect((await session.loadSession(bia))?.identityChanged).toBe(true);
+  await group.answerKeyRequest(GROUP, bia);
+  expect(await session.ensurePeerIdentityCurrent(bia, 'bia')).toBe(true);
+});
+
+test('reading what the old phone said does not leave the new one without a session', async () => {
+  const before = await says(bia, ana, 'antes');
+  newPhone(bia);
+  await writes(ana, 'aqui');           // follows, seals in the group
+  await hears(ana, bia, before);       // an unread message of the old phone
+  const box = await says(ana, bia, 'directa');
+  expect(await hears(bia, ana, box)).toBe('directa');
+});
+
+test('nor in a group', async () => {
+  const before = await says(bia, ana, 'antes');
+  newPhone(bia);
+  await says(ana, bia, 'da notificação');   // sent; bia has not opened that chat
+  await hears(ana, bia, before);
+  const box = await writes(ana, 'grupo');
+  expect(await reads(bia, box)).toBe('grupo');
+});
+
+test('a first key that comes again opens nothing twice', async () => {
+  const one = await writes(bia, 'do primeiro');
+  await as(ana);
+  expect(await group.decryptFromGroup(GROUP, one)).toBe('do primeiro');
+  const env1 = senderKeys.find((k) => k.user_id === bia && k.to === ana)!;
+  newPhone(bia, false);
+  const two = await writes(bia, 'do segundo');
+  await as(ana);
+  await group.syncGroupKeys(GROUP);
+  expect(await group.decryptFromGroup(GROUP, two)).toBe('do segundo');
+  expect(await group.decryptFromGroup(GROUP, one)).toBeNull();
+  senderKeys = senderKeys.filter((k) => !(k.user_id === bia && k.to === ana));
+  senderKeys.push(env1);
+  await group.syncGroupKeys(GROUP);
+  expect(await group.decryptFromGroup(GROUP, one)).toBeNull();
+});
+
+test('nor is anything new refused for it', async () => {
+  let last = '';
+  for (let i = 0; i < 70; i++) last = await writes(bia, 'x' + i);
+  await as(ana);
+  expect(await group.decryptFromGroup(GROUP, last)).toBe('x69');
+  const env1 = senderKeys.find((k) => k.user_id === bia && k.to === ana)!;
+  newPhone(bia, false);
+  const two = await writes(bia, 'do segundo');
+  const three = await writes(bia, 'terceiro');
+  await as(ana);
+  await group.syncGroupKeys(GROUP);
+  expect(await group.decryptFromGroup(GROUP, two)).toBe('do segundo');
+  senderKeys = senderKeys.filter((k) => !(k.user_id === bia && k.to === ana));
+  senderKeys.push(env1);
+  await group.syncGroupKeys(GROUP);
+  expect(await group.decryptFromGroup(GROUP, three)).toBe('terceiro');
+});
+
+test('the chat is opened while a message is being sealed', async () => {
+  newPhone(bia);
+  await as(ana);
+  const [box] = await Promise.all([
+    session.encryptForPeerOrFail(bia, 'um', { peerUsername: 'bia' }),
+    session.ensurePeerIdentityCurrent(bia, 'bia'),
+  ]);
+  expect(await hears(bia, ana, box)).toBe('um');
+  const answer = await says(bia, ana, 'resposta');
+  expect(await hears(ana, bia, answer)).toBe('resposta');
+});
+
+test('what was missed is asked about again with the new epoch', async () => {
+  await as(ana);
+  await session.encryptForPeerOrFail(bia, 'x', { peerUsername: 'bia' });
+  newPhone(bia);
+  current = ana; group.invalidateGroupEpoch(GROUP); // socket was closed; learned by stale_group_epoch
+  const box = await group.encryptForGroup(GROUP, 'aqui', members, await group.groupEpoch(GROUP));
+  expect(await reads(bia, box)).toBe('aqui');
+});
+
+test('the chat is opened first, and what the old phone said still opens', async () => {
+  const before = await says(bia, ana, 'antes');
+  newPhone(bia);
+  await as(ana);
+  expect(await session.ensurePeerIdentityCurrent(bia, 'bia')).toBe(true);
+  expect(await hears(ana, bia, before)).toBe('antes');
+});
+
+test('somebody else has their name now: nothing is sealed for the wrong person', async () => {
+  taken = { bia: caio };
+  const box = await says(ana, bia, 'só para a Bia');
+  expect(await hears(bia, ana, box)).toBe('só para a Bia');
+  await as(ana);
+  await session.clearSession(bia);
+  await expect(session.encryptForPeerOrFail(bia, 'x', { peerUsername: 'bia' })).rejects.toThrow('peer_unknown');
+});
+
+test('the server cannot give another identity in the bundle without a word', async () => {
+  await as(ana);
+  await session.clearSession(bia);
+  await session.encryptForPeerOrFail(bia, 'x', { peerUsername: 'bia' });
+  const real = published[bia];
+  phones[bia] = phone();
+  [published[bia], bundleSignature[bia]] = [phones[bia].published, phones[bia].signature];
+  expect(await session.renewUnprovenSession(bia, async () => 'bia')).toBe(true);
+  expect(real).not.toBe(published[bia]);
+  expect(await session.ensurePeerIdentityCurrent(bia, 'bia')).toBe(true);
 });

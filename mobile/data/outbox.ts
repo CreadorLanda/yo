@@ -17,6 +17,7 @@ import {
   E2EEUnavailable,
   encryptForGroup,
   encryptForPeerOrFail,
+  forgetIdentityChecks,
   ensureKeysPublished,
   groupEpoch,
   invalidateGroupEpoch,
@@ -469,6 +470,8 @@ export function ensureOutboxRunning(): void {
   // The socket opening again is the app's own sign that the network is back,
   // so waiting messages go out then instead of at the end of their backoff.
   onRealtimeOpen(() => {
+    // Whoever changed phones while the socket was closed is not known of here.
+    forgetIdentityChecks();
     for (const timer of retryTimers.values()) clearTimeout(timer);
     retryTimers.clear();
     drainAll();

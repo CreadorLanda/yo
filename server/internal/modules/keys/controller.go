@@ -100,6 +100,8 @@ func writeErr(ctx *gin.Context, err error) {
 		ctx.JSON(http.StatusNotFound, gin.H{"error": "user_not_found"})
 	case errors.Is(err, ErrNoBundle):
 		ctx.JSON(http.StatusNotFound, gin.H{"error": "bundle_unavailable"})
+	case errors.Is(err, ErrTooManyPhones):
+		ctx.JSON(http.StatusTooManyRequests, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrInvalidPayload):
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_payload"})
 	default:

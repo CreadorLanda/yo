@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 
+	"github.com/CreadorLanda/zwosocial/server/internal/middleware"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/users"
 )
 
@@ -17,12 +18,15 @@ var (
 	ErrNoBundle       = errors.New("bundle_unavailable")
 	ErrInvalidPayload = errors.New("invalid_payload")
 	ErrUserNotFound   = errors.New("user_not_found")
+	ErrTooManyPhones  = errors.New("rate_limited")
 )
 
 type Service struct {
 	repo  *Repository
 	users *users.Repository
 	hub   Broadcaster
+	// changes counts the other phones of each person.
+	changes *middleware.KeysFetchLimiter
 }
 
 // Broadcaster reaches people over the websocket. The hub is one.
@@ -38,7 +42,13 @@ func (s *Service) WithBroadcaster(b Broadcaster) *Service {
 }
 
 func NewService(repo *Repository, usersRepo *users.Repository) *Service {
-	return &Service{repo: repo, users: usersRepo}
+	return &Service{repo: repo, users: usersRepo, changes: middleware.NewIdentityChangeLimiter(nil)}
+}
+
+// WithChangeLimiter shares the count of other phones with the other processes.
+func (s *Service) WithChangeLimiter(l *middleware.KeysFetchLimiter) *Service {
+	s.changes = l
+	return s
 }
 
 // Upload writes the device's published key material. OTKs are appended
@@ -66,17 +76,40 @@ func (s *Service) Upload(ctx context.Context, userID, deviceID uuid.UUID, in Upl
 	}
 
 	signed := SignedPreKeyRow{KeyID: in.SignedPreKey.KeyID, PublicKey: spkPub, Signature: spkSig}
+	// Each other phone puts all the groups of this person in another epoch, and
+	// everybody in them makes a key again. Done over and over it would leave nobody
+	// time to write.
+	if s.changes != nil {
+		another, err := s.repo.IsAnother(ctx, userID, deviceID, identity)
+		if err != nil {
+			return UploadResponse{}, err
+		}
+		if another {
+			if over, _ := s.changes.Check(ctx, userID, "", false); over {
+				return UploadResponse{}, ErrTooManyPhones
+			}
+		}
+	}
 	n, another, err := s.repo.SaveKeys(ctx, userID, deviceID, identity, signed, rows)
 	if err != nil {
 		return UploadResponse{}, fmt.Errorf("save keys: %w", err)
 	}
-	if another && s.hub != nil {
+	if another.Phone && s.hub != nil {
 		// What is sealed for them from now on has to be for the new phone. Whoever
 		// is not told asks before they write, so a failure here loses nothing.
 		if peers, err := s.repo.Peers(ctx, userID); err != nil {
 			log.Warn().Err(err).Msg("keys: nobody told of somebody's new keys")
 		} else if len(peers) > 0 {
 			s.hub.PublishJSON(peers, "keys.changed", "", map[string]string{"user_id": userID.String()})
+		}
+		// An app from before knows nothing of `keys.changed`, and this makes it look
+		// at the epoch again in the group that is open.
+		if people, err := s.repo.PeopleOf(ctx, another.Groups); err != nil {
+			log.Warn().Err(err).Msg("keys: groups not told of their new epoch")
+		} else {
+			for group, ids := range people {
+				s.hub.PublishJSON(ids, "group.members.changed", group.String(), map[string]string{"group_id": group.String()})
+			}
 		}
 	}
 	return UploadResponse{OneTimeRemaining: n}, nil

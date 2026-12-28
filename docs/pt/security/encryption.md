@@ -60,7 +60,9 @@ abre para ninguém (#812).
 
 - **O servidor repara.** Quando um telemóvel publica uma identidade que não tinha,
   os grupos da pessoa passam a uma época nova, e todos voltam a criar e a
-  distribuir uma chave. As pessoas das suas conversas recebem `keys.changed`.
+  distribuir uma chave. As pessoas das suas conversas recebem `keys.changed`. Uma
+  conta pode fazê-lo oito vezes por hora, e um bot em modo de privacidade não muda
+  nenhuma época.
 - **Quem envia pergunta.** Antes de cifrar para alguém, a app confirma que essa
   pessoa ainda publica a identidade da sessão, no máximo uma vez a cada cinco
   minutos, e de novo depois de `keys.changed`. Se não publica, cria uma sessão

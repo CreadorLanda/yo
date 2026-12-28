@@ -368,6 +368,8 @@ async function newInitiatorSession(peerUserId: string, peerUsername: string): Pr
   }
 
   const bundle: PreKeyBundle = await bundleForUsername(peerUsername);
+  // They go by another name now, and somebody else by this one.
+  if (isSomebodyElse(bundle, peerUserId)) throw new Error('session_missing');
   // An app from before the signed identity. Told apart from a signature that
   // does not verify: this one goes away when they update.
   if (!parsePublishedIdentity(bundle.identity_key)) throw new Error('peer_outdated');
@@ -718,8 +720,10 @@ async function decryptFromPeerLocked(
 
   // Opening proves the peer holds this root, so our own handshake has landed
   // and no longer needs repeating on every message we send.
+  // Only the root in use, and only from them: something from their old phone opens
+  // with an older one, and says nothing of whether the new phone has this.
   let dirty = false;
-  if (session.handshake) {
+  if (session.handshake && openedWith === session.rootKey && header.ik !== (await getIdentityPublic())) {
     session.handshake = undefined;
     dirty = true;
   }
@@ -761,7 +765,9 @@ export async function ensurePeerIdentityCurrent(
 
   let current: string;
   try {
-    current = (await identityForUsername(peerUsername)).identity_key;
+    const now = await identityForUsername(peerUsername);
+    if (isSomebodyElse(now, peerUserId)) return false;
+    current = now.identity_key;
   } catch {
     // Offline, or the peer has published nothing yet. Keeping the session is
     // the safer default: discarding it on a network blip would force a
@@ -769,9 +775,11 @@ export async function ensurePeerIdentityCurrent(
     return false;
   }
 
-  checkedAt.set(sessionKey(peerUserId), Date.now());
-  if (!identitiesMatch(current, session.peerIdentityPublic)) {
-    await clearSession(peerUserId);
+  try {
+    // Keeps the old roots: what they sent from the old phone may not be read yet.
+    await follow(peerUserId, peerUsername, current);
+  } catch {
+    // Other keys, and no session with them yet. The next message tries again.
     return true;
   }
   return withPeerSendLock(peerUserId, async (assertActive) => {
@@ -796,6 +804,14 @@ const CHECK_EVERY_MS = 5 * 60_000;
 
 const isChecked = (peerUserId: string) => Date.now() - (checkedAt.get(sessionKey(peerUserId)) ?? -Infinity) < CHECK_EVERY_MS;
 
+/** Something may have been missed: the socket was closed, or a group is in another epoch. */
+export function forgetIdentityChecks(): void {
+  checkedAt.clear();
+}
+
+/** Whether an answer about a username is of another account than the one meant. */
+const isSomebodyElse = (answer: { user_id?: string }, peerUserId: string) => !!answer.user_id && answer.user_id !== peerUserId;
+
 /** Somebody has other keys now, as far as the server says: ask before sealing for them again. */
 export function forgetIdentityCheck(peerUserId: string): void {
   checkedAt.delete(sessionKey(peerUserId));
@@ -816,7 +832,9 @@ async function keepUpWith(peerUserId: string, peerUsername: string): Promise<voi
   if (isChecked(peerUserId) || !(await loadSession(peerUserId))) return;
   let current: string;
   try {
-    current = (await identityForUsername(peerUsername)).identity_key;
+    const now = await identityForUsername(peerUsername);
+    if (isSomebodyElse(now, peerUserId)) return;
+    current = now.identity_key;
   } catch {
     return;
   }
@@ -865,7 +883,11 @@ async function follow(peerUserId: string, peerUsername: string, current: string)
     const old = await loadSession(peerUserId);
     const changed = !!old && !identitiesMatch(current, old.peerIdentityPublic);
     if (changed) {
+      // Until there is a session with the new ones, every message asks again.
+      checkedAt.delete(sessionKey(peerUserId));
       const fresh = await newInitiatorSession(peerUserId, peerUsername);
+      // The two answers are of two people, or of two moments. Neither is believed.
+      if (!identitiesMatch(current, fresh.peerIdentityPublic)) throw new Error('identity_moved');
       assertActive();
       await saveSession({
         ...fresh,
@@ -918,6 +940,9 @@ export async function renewUnprovenSession(
     assertActive();
     await saveSession({
       ...fresh,
+      // Said when the chat is next opened. A request for a key must not take it back,
+      // nor may the server give another identity here without a word.
+      ...(old.identityChanged || !identitiesMatch(fresh.peerIdentityPublic, old.peerIdentityPublic) ? { identityChanged: true } : {}),
       pastRoots: [old.rootKey, ...(old.pastRoots ?? [])].slice(0, PAST_ROOT_RETAIN),
     });
     return true;

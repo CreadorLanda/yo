@@ -57,7 +57,8 @@ unless they restore a backup. What is sealed for the old ones opens for nobody
 
 - **The server notices.** When a phone publishes an identity it did not have
   before, the person's groups go on to a new epoch, so everybody makes and hands
-  out a key again. The people of their chats hear `keys.changed`.
+  out a key again. The people of their chats hear `keys.changed`. One account can
+  do this eight times an hour, and a bot in privacy mode moves no epoch.
 - **The sender asks.** Before sealing for somebody, the app checks that they
   still publish the identity its session is for, at most once in five minutes,
   and again after `keys.changed`. If not, it makes a new session, keeps the old

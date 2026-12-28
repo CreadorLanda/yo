@@ -18,6 +18,7 @@ import {
   decryptFromPeer,
   encryptForPeerOrFail,
   forgetIdentityCheck,
+  forgetIdentityChecks,
   keepUpWithAll,
   messageKey,
   nonceFromCounter,
@@ -62,6 +63,8 @@ type GroupKeyRecord = {
   from?: string;
   /** Keys the same member had before in this epoch, newest first. */
   old?: string[];
+  /** The first of them. What was seen of its messages is kept without its name. */
+  first?: string;
 };
 
 type GroupEnvelopeHeader = {
@@ -128,6 +131,8 @@ export function clearGroupKeyCache(): void {
  */
 export function invalidateGroupEpoch(chatId: string): void {
   epochCache.delete(chatId);
+  // Another epoch may be somebody's new phone, and what tells of that may have been missed.
+  forgetIdentityChecks();
 }
 
 /**
@@ -314,8 +319,7 @@ export async function answerKeyRequest(chatId: string, requesterId: string): Pro
   if (!me || requesterId === me) return;
   try {
     const epoch = await groupEpoch(chatId);
-    const rec = await loadKey(chatId, me, epoch);
-    if (!rec) return;
+    if (!(await loadKey(chatId, me, epoch))) return;
     const username = (await getGroup(chatId)).members?.find((m) => m.user_id === requesterId)?.username;
     // The key we sealed did not open for them. They may have other keys now, or
     // never have answered under our session: sealing it again the same way would
@@ -323,7 +327,12 @@ export async function answerKeyRequest(chatId: string, requesterId: string): Pro
     forgetIdentityCheck(requesterId);
     const { changed } = await keepUpWithAll([{ user_id: requesterId, username }]);
     if (!changed.size) await renewUnprovenSession(requesterId, async () => username).catch(() => false);
-    await withSendLock(chatId, () => deliverToMissing(chatId, me, rec, [{ user_id: requesterId, username }], true));
+    await withSendLock(chatId, async () => {
+      // Read again: a message sent meanwhile moved its counter on, and writing back
+      // the one from before would seal two messages with the same nonce.
+      const now = await loadKey(chatId, me, epoch);
+      if (now) await deliverToMissing(chatId, me, now, [{ user_id: requesterId, username }], true);
+    });
   } catch {
     // Best effort: they ask again, or get it at our next send.
   }
@@ -341,9 +350,10 @@ export async function offerOwnKey(
   if (!me) return;
   try {
     const epoch = await groupEpoch(chatId);
-    const rec = await loadKey(chatId, me, epoch);
-    if (!rec) return;
-    await withSendLock(chatId, () => deliverToMissing(chatId, me, rec, members));
+    await withSendLock(chatId, async () => {
+      const rec = await loadKey(chatId, me, epoch);
+      if (rec) await deliverToMissing(chatId, me, rec, members);
+    });
   } catch {
     // Next open tries again.
   }
@@ -419,7 +429,7 @@ export async function encryptForGroup(
       // The group went on to another epoch while this phone was not listening. Asked
       // again it was the same old one, and the message stayed on its clock (#814).
       if ((err as { cause?: { code?: unknown } } | null)?.cause?.code !== 'stale_key_epoch') throw err;
-      epochCache.delete(chatId);
+      invalidateGroupEpoch(chatId);
       at = await groupEpoch(chatId);
       if (at === epoch) throw err;
       rec = await ownKey(chatId, at, members);
@@ -471,7 +481,8 @@ export async function syncGroupKeys(chatId: string): Promise<number> {
       continue;
     }
     const old = have ? [have.key, ...(have.old ?? [])].filter((o) => o !== key).slice(0, OLD_KEYS) : [];
-    await saveKey(k.user_id, { chatId, epoch: k.epoch, key, sendN: 0, from, ...(old.length ? { old } : {}) });
+    const first = have ? (have.first ?? have.key) : key;
+    await saveKey(k.user_id, { chatId, epoch: k.epoch, key, sendN: 0, from, ...(old.length ? { old, first } : {}) });
   }
   return res.epoch;
 }
@@ -518,7 +529,7 @@ export async function decryptFromGroup(
   }
   if (!opened) return null;
   // Counters begin again with each key, and so does what was seen of them.
-  const first = rec.old?.at(-1) ?? rec.key;
+  const first = rec.first ?? rec.key;
   const scope = `group.${chatId}.${header.s}.${header.e}`;
   const fresh = await firstOpening(key === first ? scope : `${scope}.${envelopeFingerprint(b64urlToBytes(key)).slice(0, 12)}`, header.n, body);
   if (!fresh && !opts?.history) return null;

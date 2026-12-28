@@ -222,7 +222,8 @@ func New(cfg config.Config) (*Server, error) {
 	})
 
 	keysRepo := keys.NewRepository(pg)
-	keysSvc := keys.NewService(keysRepo, usersRepo)
+	keysSvc := keys.NewService(keysRepo, usersRepo).
+		WithChangeLimiter(middleware.NewIdentityChangeLimiter(middleware.NewRedisCounter(rdb)))
 	keysCtl := keys.NewController(keysSvc).
 		WithFetchLimiter(middleware.NewKeysFetchLimiter(middleware.NewRedisCounter(rdb))).
 		WithIdentityLimiter(middleware.NewIdentityLookupLimiter(middleware.NewRedisCounter(rdb)))
