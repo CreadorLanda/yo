@@ -146,6 +146,7 @@ export default function CallScreen() {
         isGroup={call.isGroup}
         title={call.peerName}
         connectedAt={call.connectedAt}
+        waiting={call.waiting}
         speakerOn={call.speaker}
         askedForGames={games === '1'}
         onDropE2EE={() => patchCall(id!, { e2eeKey: null })}
@@ -172,6 +173,7 @@ function CallStage({
   isGroup,
   title,
   connectedAt,
+  waiting,
   speakerOn,
   askedForGames,
   onDropE2EE,
@@ -182,6 +184,7 @@ function CallStage({
   isGroup: boolean;
   title: string;
   connectedAt: number | null;
+  waiting: boolean;
   speakerOn: boolean;
   askedForGames: boolean;
   /**
@@ -372,11 +375,13 @@ function CallStage({
 
   const peerName =
     others.length === 0
-      ? (!connected && !isGroup && (title || chat?.title)) || t('call.waiting_for_others')
+      ? ((!connected || waiting) && !isGroup && (title || chat?.title)) || t('call.waiting_for_others')
       : others.length === 1
         ? others[0].name || others[0].identity
         : t('call.participants', { count: others.length + 1 });
-  const status = connected
+  const status = waiting
+    ? t('call.reconnecting')
+    : connected
     ? formatCallDuration(seconds)
     : room?.state === 'connected'
       ? mode === 'video'

@@ -16,6 +16,7 @@ import (
 
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/webgames/closed"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/creations"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/slowly"
 )
 
 // Config comes from the deployment.
@@ -195,8 +196,6 @@ func (c *Controller) send(g *gin.Context, rules closed.Rules, dir, name, encodin
 		h.Set("Content-Encoding", encoding)
 		h.Set("Content-Length", strconv.FormatInt(size, 10))
 	}
-	// The server gives every answer two minutes, and a big file on a slow phone needs more.
-	const slowest = 24 << 10 // bytes a second
-	_ = http.NewResponseController(g.Writer).SetWriteDeadline(time.Now().Add(2*time.Minute + time.Duration(size/slowest)*time.Second))
+	slowly.Sending(g.Writer, size)
 	http.ServeContent(g.Writer, g.Request, "", time.Time{}, body)
 }

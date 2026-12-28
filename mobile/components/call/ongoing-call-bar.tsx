@@ -27,7 +27,9 @@ export function OngoingCallBar() {
 
   if (!call || call.onScreen || call.failure) return null;
 
-  const when = call.connectedAt
+  const when = call.waiting
+    ? t('call.reconnecting')
+    : call.connectedAt
     ? formatCallDuration(seconds)
     : call.room
       ? t('call.calling')

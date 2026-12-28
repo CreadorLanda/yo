@@ -93,6 +93,8 @@ A resposta é `202 {id, state}`, e `GET /media/compose/:id` diz como vai: `queue
 
 #### Uploads retomáveis (#535)
 
+O servidor dá dois minutos a cada pedido e a cada resposta. Um ficheiro tem mais, conforme o tamanho: um segundo por cada 24 KB, até duas horas, nos dois sentidos.
+
 Um ficheiro grande vai em blocos que continuam depois de uma quebra. `POST /media/uploads` `{filename, content_type, size_bytes, width?, height?, duration_ms?}` abre uma sessão (recusada logo com `413` se o ficheiro nunca seria aceite, `429` com 6 sessões abertas; nesse limite, as que não recebem um byte há 10 minutos dão primeiro o lugar, para que uma app fechada a meio não bloqueie quem a usa) e responde `{id, offset: 0, size_bytes, chunk_bytes}` (8 MiB). `PUT /media/uploads/:id?offset=N` com o bloco em bruto no corpo acrescenta-o exatamente em `N`: `200 {offset}` se correu bem, `409 {offset}` se o servidor está noutro ponto (por isso um bloco cuja resposta se perdeu pode ser reenviado sem problema), `400 {offset}` se o bloco ficou a meio (o que chegou fica). `GET /media/uploads/:id` diz até onde chegou. `POST /media/uploads/:id/complete` entrega o ficheiro ao upload normal (mesma verificação de tipo, limite de tamanho, registo e expiração) e responde o objeto de media, `409` se faltarem bytes. `DELETE /media/uploads/:id` cancela. As sessões são só de quem as abriu (o id de outra pessoa dá `404`), duram 24 horas e são limpas com o resto da media.
 
 Limites: `MEDIA_MAX_BYTES` (25 MiB) para tudo, `MEDIA_MAX_VIDEO_BYTES` (150 MiB) para ficheiros de vídeo. Os anexos cifrados dos chats são bytes opacos, por isso ficam no primeiro. A app usa blocos para ficheiros acima de 6 MiB e volta ao pedido único num servidor sem estas rotas.
@@ -252,6 +254,8 @@ Devolve `204`. O `url` tem de ser `http(s)` e o `title` é obrigatório. A `imag
 O post passa a ter `link_preview` com os mesmos campos. Os seguidores recebem o evento `channel.post.card`, `{post_id, link_preview}`, em que `link_preview` é `null` quando não há cartão.
 
 `POST /channels/:id/posts` aceita `card_pending: true` quando vem um cartão a seguir. Não fica guardado: só aparece nessa resposta e no evento `channel.post.new`, para as apps guardarem o lugar do cartão.
+
+O ficheiro em `media_url`, quando foi enviado por quem publica, fica guardado enquanto houver post. Quando o post é apagado vai com ele, a não ser que outra coisa ainda o mostre.
 
 ### Pré-visualizar um link de canal (#349)
 
@@ -529,6 +533,7 @@ Pelo websocket, todos com `{type, chat_id}`:
 
 - `call.declined` vai para quem liga quando todos os que chamou disseram que não (`POST /chats/:id/call/decline`), para o telemóvel parar logo de chamar. Não é enviado enquanto alguém ainda está a ser chamado, nem quando já há duas pessoas a falar.
 - `call.ended` vai para os telemóveis ainda a tocar quando a chamada acaba, e para quem a recusou ou saiu antes, cuja conversa ainda oferece entrar. Um Android com a app fechada recebe-o num push silencioso só com dados, com a chave de colapso do toque, para substituir um toque que ainda não tenha sido entregue.
+- `call.left` `{chat_id, user_id}` vai para quem continua quando alguém desliga, ou está fora da sala há 45 segundos. O SFU só diz que a pessoa não está lá, e isso é também o que se vê quando a ligação cai: sem este evento, a app espera 30 segundos por ela. A resposta do token traz `tells_left: true` quando o servidor o envia.
 
 Quando uma chamada acaba sem ninguém ter atendido, quem ainda estava a ser chamado recebe um push: o nome de quem ligou, "Chamada perdida" ou "Videochamada perdida" na sua língua, categoria `calls`, dados `type: "call.missed"` e `chat_id`. Tocar nele abre a conversa.
 

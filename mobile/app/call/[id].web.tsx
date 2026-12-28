@@ -28,7 +28,8 @@ import { getCurrentUser } from '@/data/auth-store';
 import { useChat } from '@/data/chat-store';
 import { getCallSecurityState } from '@/data/call-security';
 import { watchCallEncryption } from '@/data/call-encryption';
-import { onCallDeclined, RING_TIMEOUT_MS, setInCall } from '@/data/incoming-call';
+import { watchAlone, type AloneWatch } from '@/data/call-alone';
+import { onCallDeclined, onCallLeft, RING_TIMEOUT_MS, setInCall } from '@/data/incoming-call';
 import { listChats } from '@/data/api/messages';
 import { callKeyFingerprint, callKeyFor } from '@/data/crypto/call-key';
 import { appAlert } from '@/data/dialog-store';
@@ -82,6 +83,7 @@ export default function CallScreen() {
   const [micOn, setMicOn] = useState(true);
   const [camOn, setCamOn] = useState(false);
   const [seconds, setSeconds] = useState(0);
+  const [waiting, setWaiting] = useState(false);
   const startedAt = useRef<number | null>(null);
 
   // A game in the call: same people, same video, a board between them.
@@ -122,6 +124,8 @@ export default function CallScreen() {
     if (!id) return;
     let cancelled = false;
     let stopWatching = () => {};
+    let alone: AloneWatch | null = null;
+    const offLeft = onCallLeft((chat, who) => chat === id && alone?.left(who));
     // Remote media goes into the page as ordinary <video>/<audio> elements.
     const attach = (track: Track) => {
       if (!remoteEl.current) return;
@@ -139,7 +143,17 @@ export default function CallScreen() {
       if (track.kind === Track.Kind.Video) setRemoteVideo(false);
     };
 
-    const wire = (room: Room) => {
+    const wire = (room: Room, tellsLeft: boolean) => {
+      // Somebody whose connection fell is waited for, as on the phone.
+      alone = watchAlone(room, {
+        tellsLeft,
+        onWaiting: setWaiting,
+        onOver: (lost) => {
+          if (cancelled || reported.current) return;
+          hangUp();
+          if (lost) appAlert(t('call.lost_title'), t('call.lost_body'));
+        },
+      });
       room
         .on(RoomEvent.TrackSubscribed, (track) => attach(track))
         .on(RoomEvent.TrackUnsubscribed, (track) => detach(track))
@@ -148,11 +162,9 @@ export default function CallScreen() {
           if (startedAt.current === null) startedAt.current = Date.now();
           setState('connected');
         })
-        .on(RoomEvent.ParticipantDisconnected, () => {
-          if (room.remoteParticipants.size === 0) hangUp();
-        })
         .on(RoomEvent.Disconnected, () => {
-          if (!cancelled) hangUp();
+          // Once somebody was in it, `alone` says what it was.
+          if (!cancelled && startedAt.current === null) hangUp();
         });
     };
 
@@ -185,7 +197,7 @@ export default function CallScreen() {
         }
         const room = new Room({ adaptiveStream: true, dynacast: true, e2ee });
         roomRef.current = room;
-        wire(room);
+        wire(room, !!grant.tells_left);
         // The other side may not have the key: then neither uses it, and both
         // screens say so (see data/call-encryption).
         let inUse = key;
@@ -226,6 +238,8 @@ export default function CallScreen() {
     return () => {
       cancelled = true;
       stopWatching();
+      offLeft();
+      alone?.stop();
       reportLeaving();
       void roomRef.current?.disconnect();
     };
@@ -353,8 +367,9 @@ export default function CallScreen() {
 
   const security = getCallSecurityState(isGroup, e2eeKey);
   const clock = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
-  const status =
-    state === 'connected'
+  const status = waiting
+    ? t('call.reconnecting')
+    : state === 'connected'
       ? clock
       : state === 'joining'
         ? t('call.connecting')

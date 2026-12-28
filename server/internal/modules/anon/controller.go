@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/middleware"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/slowly"
 )
 
 type Controller struct {
@@ -276,5 +277,8 @@ func (c *Controller) GetMedia(ctx *gin.Context) {
 	ctx.Header("Content-Type", mimeType)
 	// Short and private: the message expires, and so should any cached copy.
 	ctx.Header("Cache-Control", "private, max-age=3600")
+	if st, err := f.Stat(); err == nil {
+		slowly.Sending(ctx.Writer, st.Size())
+	}
 	http.ServeContent(ctx.Writer, ctx.Request, "", modTime, f)
 }
