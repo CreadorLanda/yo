@@ -36,6 +36,16 @@ func (c *Controller) PostCreate(ctx *gin.Context) {
 	ctx.JSON(http.StatusCreated, post)
 }
 
+// GetSent — GET /posts/sent/:client. Whether what a phone published arrived.
+func (c *Controller) GetSent(ctx *gin.Context) {
+	post, err := c.svc.Sent(ctx.Request.Context(), middleware.UserIDFrom(ctx), ctx.Param("client"))
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, post)
+}
+
 // GetList is one author's grid: GET /posts?author=<id|me>&kind=&before=&limit=.
 //
 // `author` defaults to the caller. `before` is the created_at of the last

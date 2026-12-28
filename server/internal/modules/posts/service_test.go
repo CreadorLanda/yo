@@ -53,6 +53,10 @@ func (f *fakeStore) Insert(_ context.Context, author uuid.UUID, p newPost) (uuid
 	return id, nil
 }
 
+func (f *fakeStore) Named(context.Context, uuid.UUID, string) (uuid.UUID, error) {
+	return uuid.Nil, pgx.ErrNoRows
+}
+
 func (f *fakeStore) SetPolicy(context.Context, uuid.UUID, uuid.UUID, PolicyRequest) error {
 	return pgx.ErrNoRows
 }

@@ -1,4 +1,5 @@
 import {
+  AndroidAudioTypePresets,
   AudioSession,
   LiveKitRoom,
   registerGlobals,
@@ -26,12 +27,17 @@ import { availableMedia, type AvailableMedia } from '@/data/media-devices';
 import { usePlaceKeeper } from '@/data/play-place';
 import { playingElsewhere } from '@/data/play-store';
 import { shouldPreviewWhileRinging } from '@/data/ringing-preview';
+import { preferred } from '@/data/call-output';
 import { t } from '@/i18n';
 import { startCallKeepAlive, stopCallKeepAlive } from '@/modules/call-keepalive';
 
 // WebRTC needs its globals installed before any of it is touched. Done at
 // module load: a re-render must not register them again.
 registerGlobals();
+
+/** What a call prefers to be heard from, on Android. An iPhone is told by the screen of the call. */
+const hearFrom = (speaker: boolean): Promise<void> =>
+  AudioSession.configureAudio({ android: { preferredOutputList: preferred(speaker), audioTypeOptions: AndroidAudioTypePresets.communication } }).catch(() => {});
 
 /**
  * Runs a call for as long as it lasts, whatever is on screen.
@@ -127,15 +133,23 @@ export function CallRunner({ call }: { call: ActiveCall }) {
   // AVAudioSession active. See #160.
   useEffect(() => {
     if (!ready) return;
-    void AudioSession.startAudioSession();
+    // Said before it starts, which is when it is read. What is plugged in later is
+    // then used by itself.
+    let here = true;
+    void hearFrom(mode === 'video')
+      .then(() => (here ? AudioSession.startAudioSession() : undefined))
+      .catch(() => {});
     startCallKeepAlive({
       video: mode === 'video',
       title: t('call.ongoing_title'),
       body: t('call.ongoing_body'),
     });
     return () => {
+      here = false;
       stopCallKeepAlive();
       void AudioSession.stopAudioSession();
+      // A live or a game that comes after is heard by the room.
+      void hearFrom(true);
     };
   }, [ready, mode]);
 

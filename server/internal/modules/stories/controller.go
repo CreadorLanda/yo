@@ -269,8 +269,20 @@ func (c *Controller) PatchCloseFriends(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, list)
 }
 
+// GetSent — GET /stories/sent/:client. Whether what a phone published arrived.
+func (c *Controller) GetSent(ctx *gin.Context) {
+	st, err := c.svc.Sent(ctx.Request.Context(), middleware.UserIDFrom(ctx), ctx.Param("client"))
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, st)
+}
+
 func writeErr(ctx *gin.Context, err error) {
 	switch {
+	case errors.Is(err, ErrOver):
+		ctx.JSON(http.StatusGone, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrNotFound), errors.Is(err, ErrThreadNotFound),
 		errors.Is(err, ErrCommentNotFound):
 		// A thread the caller is not part of is reported as missing, not as

@@ -226,30 +226,52 @@ func (r *Repository) InsertPost(
 	channelID, author uuid.UUID,
 	text string, ptype PostType, media string, payload json.RawMessage,
 ) (uuid.UUID, error) {
+	id, _, err := r.InsertPostOnce(ctx, channelID, author, text, ptype, media, payload, "")
+	return id, err
+}
+
+// InsertPostOnce is InsertPost for one that a phone named. When the name was used
+// before nothing is written, and `first` is false with the id of what is there.
+func (r *Repository) InsertPostOnce(
+	ctx context.Context,
+	channelID, author uuid.UUID,
+	text string, ptype PostType, media string, payload json.RawMessage, clientID string,
+) (id uuid.UUID, first bool, err error) {
 	var mediaPtr *string
 	if media != "" {
 		mediaPtr = &media
 	}
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
-		return uuid.Nil, fmt.Errorf("insert channel post: %w", err)
+		return uuid.Nil, false, fmt.Errorf("insert channel post: %w", err)
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
-	var id uuid.UUID
 	if err := tx.QueryRow(ctx, `
-		INSERT INTO channel_posts (channel_id, author_id, text, post_type, media_url, game_payload)
-		VALUES ($1,$2,$3,$4,$5,$6) RETURNING id
-	`, channelID, author, text, string(ptype), mediaPtr, payloadOrNil(payload)).Scan(&id); err != nil {
-		return uuid.Nil, fmt.Errorf("insert channel post: %w", err)
+		INSERT INTO channel_posts (channel_id, author_id, text, post_type, media_url, game_payload, client_id)
+		VALUES ($1,$2,$3,$4,$5,$6,NULLIF($7,''))
+		ON CONFLICT (channel_id, author_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
+		RETURNING id
+	`, channelID, author, text, string(ptype), mediaPtr, payloadOrNil(payload), clientID).Scan(&id); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			id, err = r.Named(ctx, channelID, author, clientID)
+			return id, false, err
+		}
+		return uuid.Nil, false, fmt.Errorf("insert channel post: %w", err)
 	}
 	// With the post, so that there is never one whose file is swept after a month.
 	if err := mediakeep.Keep(ctx, tx, author, media); err != nil {
-		return uuid.Nil, err
+		return uuid.Nil, false, err
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return uuid.Nil, fmt.Errorf("insert channel post: %w", err)
+		return uuid.Nil, false, fmt.Errorf("insert channel post: %w", err)
 	}
-	return id, nil
+	return id, true, nil
+}
+
+// Named finds a post of this author in the channel by the name that their phone gave it.
+func (r *Repository) Named(ctx context.Context, channelID, author uuid.UUID, clientID string) (id uuid.UUID, err error) {
+	err = r.db.QueryRow(ctx, `SELECT id FROM channel_posts WHERE channel_id = $1 AND author_id = $2 AND client_id = $3`, channelID, author, clientID).Scan(&id)
+	return id, err
 }
 
 // postColumns are a post's, with the size of what comes with it, so an app can

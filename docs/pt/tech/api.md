@@ -15,6 +15,11 @@ Proteção contra abuso; as recusas respondem `429` (com `Retry-After`), salvo i
 
 Os limites por IP leem o endereço de `X-Forwarded-For`, em que o servidor só confia vindo de `TRUSTED_PROXIES`. Atrás do Caddy, define `TRUSTED_PROXIES=127.0.0.1,::1`, senão todos os clientes parecem o proxy e partilham um só limite. Em prod o processo recusa arrancar se `TRUSTED_PROXIES` não estiver definida; um valor explicitamente vazio é permitido e significa não confiar em nenhum proxy (ligação directa). Se a lista estiver vazia em prod, o servidor regista um erro no arranque porque os limites por IP não distinguem clientes atrás de um proxy.
 
+### Publicar uma só vez
+`POST /posts`, `POST /stories` e `POST /channels/:id/posts` aceitam um `client_id` opcional (até 64 caracteres), um nome que o telemóvel dá antes de ter o do servidor. O mesmo autor e o mesmo nome são a mesma coisa: um segundo pedido não publica nada, não volta a avisar ninguém, e responde com o que já lá está. Num canal, o nome é desse canal.
+
+`GET /posts/sent/:client_id`, `/stories/sent/:client_id` e `/channels/:id/posts/sent/:client_id` dizem se chegou, a um telemóvel que não recebeu a resposta: a publicação, ou `404`. Um story que foi publicado e já expirou é `410 {error: "story_over"}`, aqui e num segundo `POST`.
+
 ### POST /auth/register
 ```json
 {"phone": "+5511999999999", "password": "123", "display_name": "João"}

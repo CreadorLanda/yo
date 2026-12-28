@@ -31,6 +31,8 @@ export type ActiveCall<Room extends Disconnectable = Disconnectable> = {
   /** When someone else joined. Joining the room alone is not being connected. */
   connectedAt: number | null;
   speaker: boolean;
+  /** They chose it with the button, and it is not only how this call begins. */
+  speakerAsked: boolean;
   /** Nobody is heard because of a connection, theirs or ours, and it is being waited for. */
   waiting: boolean;
   failure: string | null;
@@ -79,6 +81,7 @@ export function beginCall(input: { chatId: string; mode: CallMode; incoming: boo
     peerName: '',
     connectedAt: null,
     speaker: input.mode === 'video',
+    speakerAsked: false,
     waiting: false,
     failure: null,
   };

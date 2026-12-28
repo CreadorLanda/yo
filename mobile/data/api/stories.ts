@@ -158,9 +158,14 @@ export function createStory(body: {
   reshared_from_story_id?: string;
   /** Let the people this story mentions reshare it. Absent: your account default. */
   allow_mention_reshare?: boolean;
+  /** The name it has here: the same one again is the same story (#815). */
+  client_id?: string;
 }) {
   return api.post<StoryDTO>('/api/stories', body);
 }
+
+/** What was published under that name, when the answer never came. 404 when it did not arrive, 410 when it did and its time has passed. */
+export const sentStory = (clientId: string) => api.get<StoryDTO>(`/api/stories/sent/${encodeURIComponent(clientId)}`);
 
 /**
  * One page of an author's moments, newest first: stories kept on a profile,

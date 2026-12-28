@@ -49,6 +49,12 @@ Abuse protection, all answering `429` (with `Retry-After`) unless noted:
 
 Per-IP limits read the client address from `X-Forwarded-For`, which the server only trusts from `TRUSTED_PROXIES`. Behind Caddy, set `TRUSTED_PROXIES=127.0.0.1,::1`, otherwise every client looks like the proxy and shares one limit. In prod the process refuses to start if `TRUSTED_PROXIES` is unset; an explicitly empty value is allowed and means trust no proxy (direct bind). If the list is empty in prod, the server logs an error at start-up because per-IP limits cannot tell clients apart behind a proxy.
 
+#### Publishing once
+
+`POST /posts`, `POST /stories` and `POST /channels/:id/posts` take an optional `client_id` (up to 64 characters), a name that the phone gives before it has the server's. The same author and the same name are the same thing: a second request publishes nothing, tells nobody again, and answers with what is there. In a channel the name is of that channel.
+
+`GET /posts/sent/:client_id`, `/stories/sent/:client_id` and `/channels/:id/posts/sent/:client_id` say whether it arrived, for a phone that never got the answer: the publication, or `404`. A story that was published and has expired is `410 {error: "story_over"}`, here and on a second `POST`.
+
 ---
 
 #### POST /auth/register

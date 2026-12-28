@@ -64,11 +64,16 @@ export type CreatePostBody = Partial<PostPolicyDTO> & {
   hide_from?: string[];
   /** How long it is also among the stories: 1 to 72, and 24 when left out. */
   stories_hours?: number;
+  /** The name it has here: the same one again is the same post (#815). */
+  client_id?: string;
 };
 
 export function createPost(body: CreatePostBody) {
   return api.post<PostDTO>('/api/posts', body);
 }
+
+/** What was published under that name, when the answer never came. 404 when it did not arrive, or the server is from before. */
+export const sentPost = (clientId: string) => api.get<PostDTO>(`/api/posts/sent/${encodeURIComponent(clientId)}`);
 
 /**
  * One page of someone's grid, newest first.
