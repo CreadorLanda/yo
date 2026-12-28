@@ -2,7 +2,7 @@
   "format": "zwo.game",
   "version": 1,
   "id": "trumuno",
-  "release": "1.3.0",
+  "release": "1.2.0",
   "name": "Trumuno",
   "about": { "pt": "Desenhe o remate com o dedo", "en": "Draw the shot with your finger" },
   "entry": "index.html",

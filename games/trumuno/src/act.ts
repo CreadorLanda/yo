@@ -228,7 +228,7 @@ export class Acting {
     this.seats.forEach((s, i) => {
       const a = all[WATCH + i];
       if (!a) return;
-      a.at.set(s.x, s.y - this.cast.tall(WATCH + i) * a.size + 0.09, s.z);
+      a.at.set(s.x, s.y - 0.77 * a.size + 0.06, s.z);
       a.yaw = s.yaw;
       a.quick = 12;
       if (m.scored) {

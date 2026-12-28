@@ -30,7 +30,6 @@ import { LEVELS } from './levels';
 import { Match, STEP, type Aim as Goalkind, type Level, type Said } from './match';
 import { cues, live as liveLine, pack, PASSES, readLines, readLive, settle, unpack } from './message';
 import { arc, at, makePath, R, type Path } from './path';
-import { bring, type People } from './people';
 import { clamp, smooth } from './shape';
 import { Sound } from './sound';
 import { View } from './view';
@@ -87,7 +86,6 @@ const SAY = {
     place: (n: number) => `${n}.º no quadro da conversa`,
     side: (n: string, c: number) => `${n}, ${c === 1 ? '1 rolha' : `${c} rolhas`}`,
     none: 'Este telemóvel não consegue abrir o jogo.',
-    failed: 'Não foi possível carregar o jogo. Verifique a ligação e abra-o de novo.',
     list: (n: number, m: number) => `Jogadas, ${n} de ${m} rolhas`,
     play: (n: number) => `Jogada ${n}`,
   },
@@ -138,7 +136,6 @@ const SAY = {
     place: (n: number) => `Number ${n} on the board of the chat`,
     side: (n: string, c: number) => `${n}, ${c === 1 ? '1 cap' : `${c} caps`}`,
     none: 'This phone cannot open the game.',
-    failed: 'The game could not be loaded. Check the connection and open it again.',
     list: (n: number, m: number) => `Plays, ${n} of ${m} caps`,
     play: (n: number) => `Play ${n}`,
   },
@@ -189,16 +186,6 @@ async function open() {
     zwo.painted();
     return;
   }
-  let people: People;
-  try {
-    people = await bring((part) => zwo.progress(part));
-  } catch (e) {
-    console.error(e);
-    $('word').textContent = say.failed;
-    root.dataset.at = 'none';
-    zwo.painted();
-    return;
-  }
   const sound = new Sound();
   sound.off = still || (DEV && q.has('mute'));
 
@@ -212,7 +199,7 @@ async function open() {
     friend = zwo.start?.from || (zwo.pt ? 'Alguém' : 'Someone');
 
   // ---- the picture
-  let view = new View(gl, zwo.theme, people),
+  let view = new View(gl, zwo.theme),
     aim = new Aim(view.cam),
     sharp = new Sharp(Math.min(devicePixelRatio || 1, 2), 0.9);
   view.film.calm = zwo.calm;
@@ -1045,7 +1032,7 @@ async function open() {
     drop();
     const { film } = view;
     view.gone();
-    view = new View(gl, zwo.theme, people);
+    view = new View(gl, zwo.theme);
     aim = new Aim(view.cam);
     fit();
     dress();

@@ -18,10 +18,6 @@ export type Extra = {
   vertex?: string;
   head?: string;
   color?: string;
-  /** After the normal of a point is read, and before it is turned. */
-  before?: string;
-  /** After the normal of what is painted is known. */
-  bend?: string;
   light?: string;
   /** What part of the sun gets here, by name: for shadows that were painted before. */ sunlit?: string;
   uniforms?: Record<string, { value: unknown }>;
@@ -32,7 +28,6 @@ export function toon(p: MeshLambertMaterialParameters, x: Extra = {}) {
   m.onBeforeCompile = (s: WebGLProgramParametersWithUniforms) => {
     Object.assign(s.uniforms, shared, x.uniforms);
     s.vertexShader = `varying vec3 vAt;uniform float uTime;\n${x.vertexHead ?? ''}\n${s.vertexShader}`
-      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${x.before ?? ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${x.vertex ?? ''}`)
       .replace(
         '#include <project_vertex>',
@@ -45,7 +40,6 @@ export function toon(p: MeshLambertMaterialParameters, x: Extra = {}) {
           ? ShaderChunk.lights_fragment_begin.replace('getShadow( directionalShadowMap', `${x.sunlit}*getShadow( directionalShadowMap`)
           : '#include <lights_fragment_begin>',
       )
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${x.bend ?? ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${x.color ?? ''}`)
       .replace(
         '#include <opaque_fragment>',
@@ -68,6 +62,6 @@ export function toon(p: MeshLambertMaterialParameters, x: Extra = {}) {
         }`,
       );
   };
-  m.customProgramCacheKey = () => JSON.stringify([x.rim, x.haze, x.vertexHead, x.vertex, x.head, x.color, x.light, x.sunlit, x.before, x.bend]);
+  m.customProgramCacheKey = () => JSON.stringify([x.rim, x.haze, x.vertexHead, x.vertex, x.head, x.color, x.light, x.sunlit]);
   return m;
 }
