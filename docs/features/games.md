@@ -105,6 +105,32 @@ Ludo is played in many ways. These are the ones chosen, and each is in one place
 
 **Leaving.** Leaving the table, or 45 seconds without a sign from the app, is leaving the game: the pieces come off the board and the person comes last in the result. If only one is left playing, the game ends there, and the winner is whoever came in first or, if nobody did, that person.
 
+## Não te irrites
+
+Two to four people, three bottle caps each and two dice, by the rules of Angola. Its id is `irrites`. The first to bring all three in wins; the others play on for their places, until one is left. The board has the shape of that of Ludo, with the same eight safe squares, and the rules are different. The engine is in `engine/irrites.go`, with a test for each rule.
+
+1. **Dice.** Each die is played by itself: one for each cap, or both with the same. A pair throws both again; a single six throws one more. There is no limit.
+2. **Coming out.** A cap comes out with a six on one die; the sum does not count. The first six of each person brings out two. If a cap of somebody else has already got to the square where they come out, or gone past it, at any moment of the match, it brings out one. When the first is a double six, two come out and one goes 6. After that each six brings out one, and a double six may bring out two.
+3. **Where a colour comes out.** One cap from outside may stand there with one of its owner. When the owner brings out another, the one from outside goes back to its base, with no bonus.
+4. **Taking.** Landing on an open square where somebody else has caps sends them back and gives 20 squares for each. There are no barriers: two together do not close the way, and both are taken.
+5. **The end.** Only with the exact number, and it gives 10 squares.
+6. **Bonus.** It is played at once, before the dice that are left, with a single cap of one's choice, which cannot be at the base. Taking with it gives another. If no cap can go all of it, it is lost.
+7. **Passing.** Whoever has a move cannot pass it, and nobody has to take.
+
+When there is one move only, it is made at once. So are two dice with a single cap to play them, if the order changes nothing.
+
+| `phase` | Who is up may | Goes to |
+|---|---|---|
+| `roll` | Throw `throw` dice | `roll`, `move`, `over` |
+| `move` | Choose one of `moves`: the cap (`piece`) and the die or the bonus (`n`), with where it ends and whom it sends back | `roll`, `move`, `over` |
+| `over` | Nothing | |
+
+`event` tells the move in the order it happened: the dice, each step (`steps`), the bonuses lost (`lost`) and how many dice are thrown next (`again`).
+
+Time and leaving are as in Ludo: 20 seconds for each choice, and then the table plays the whole turn for the person.
+
+The table is a cloth, with the squares and the numbers drawn in charcoal. The count goes from 1 to 13 and begins again where each colour comes out; the stretch of each colour counts from 1 to 5.
+
 ## Kota
 
 Two to six people, each with their own car, from childhood to the end of the road (#728). Its id is `life`. The money, zimbos, is the game's alone.

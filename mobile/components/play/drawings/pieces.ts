@@ -1,5 +1,8 @@
 import { PlayColors } from '@/constants/theme';
+import type { MakaColor } from '@/data/api/play';
 import { mix } from '@/data/color-math';
+
+import { forceShape } from './cards';
 
 /**
  * The pieces, drawn: SVG as text, 100 by 100. The chess set is flat and cut
@@ -132,6 +135,17 @@ export function bottleCap(white: boolean, king: boolean): string {
       `<g transform="translate(5 1.9) scale(0.9)"><path d="${CROWN}" fill="${line}" stroke="${line}" stroke-width="4.5" stroke-linejoin="round"/><path d="${CROWN}" fill="${PlayColors.gold}"/></g>`
     : cap + top;
   return piece(`<ellipse cx="51" cy="${king ? 57 : 55}" rx="46" ry="45" fill="${line}" opacity="0.28"/>${body}`);
+}
+
+/** The cap of a soda, seen from above: metal of its colour, and the shape that colour has at Maka. No brand is on it. */
+export function crownCap(force: MakaColor): string {
+  const { face, ink } = PlayColors.force[force];
+  const [paper, line] = [PlayColors.cardPaper, PlayColors.violetInk];
+  return piece(
+    `<ellipse cx="51" cy="55" rx="46" ry="45" fill="${line}" opacity="0.3"/><path d="${RIM}" fill="${line}" stroke="${line}" stroke-width="3" stroke-linejoin="round"/>${skirt({ lit: mix(face, paper, 0.62), dim: mix(face, line, 0.55) })}` +
+      `<circle cx="50" cy="50" r="36.25" fill="${mix(face, paper, 0.3)}" stroke="${mix(face, line, 0.5)}" stroke-width="1.5"/><circle cx="50" cy="51" r="32.5" fill="${face}"/>` +
+      `${glint(66, 80, mix(face, paper, 0.42))}${glint(86, 91, mix(face, paper, 0.3))}${forceShape(force, 50, 51, 41, ink)}`,
+  );
 }
 
 /** Pink with four holes, or mother-of-pearl with two: told apart without the colour. */

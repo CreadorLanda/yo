@@ -548,6 +548,8 @@ The lane is the same table as the others: clean, in the colours of the theme in 
 
 The board of Ludo is an object of its own, like that of chess: the full colours of `force` in the corners, white squares with a firm line (`ludo` in `PlayColors`) and a frame of wood, the same in every theme and only a little dimmer in the dark. Its pieces are four animals (a rooster, a lion, an elephant, a frog), told apart by their outline and not only by colour. Its die crosses the whole screen (`data/die-roll.ts`) and comes back to its place with what fell.
 
+The table of Não te irrites is a cloth (`sack` in `PlayColors`): raw cotton with a fringe, the corners dyed in the colours of `force`, and the squares and their numbers drawn by hand in charcoal. The pieces are caps of soda bottles seen from above, each with the colour and the shape of its force, and no brand.
+
 A card of Maka has a moment of its own on the whole table ([`maka-moment.tsx`](../../mobile/components/play/maka-moment.tsx)), as strong as what it does: a number throws a few slivers, a +4 floods the table. It lies over the table, takes no touch, delays no move, is gone in under two seconds and gives way to the next one. With reduced motion there is only the stamp on whoever it is done to. On an iPhone, never make a Skia canvas larger with a `scale` in its style to save pixels: its picture is made larger twice.
 
 `BowlingColors.balls` in `constants/theme.ts` holds the only colours of its own: the three cloths a person may choose for their ball (samakaka, kente, bogolan), as resin, band and the two threads of its figures. Use a cloth whole; do not mix threads between them. This is the African touch of the game: one band on the ball, and nothing on the lane, the walls or the pins.

@@ -8,6 +8,7 @@ import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated'
 import { plural } from '@/components/play/bits';
 import { BurroResult } from '@/components/play/burro-result';
 import { BurroTable, burroFoot } from '@/components/play/burro-table';
+import { IrritesTable } from '@/components/play/irrites-table';
 import { LudoResult } from '@/components/play/ludo-result';
 import { LudoTable, ludoFoot } from '@/components/play/ludo-table';
 import { SuecaResult } from '@/components/play/sueca-result';
@@ -22,7 +23,7 @@ import { handHeight, MakaTable } from '@/components/play/maka-table';
 import { Floating, useTable, useTableStyles } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { PlayColors, Radii, Spacing, Typography } from '@/constants/theme';
-import type { BurroView, GameId, LifeView, LudoView, MakaView, PlayMove, PlayPerson, PlayTable, SuecaView } from '@/data/api/play';
+import type { BurroView, GameId, IrritesView, LifeView, LudoView, MakaView, PlayMove, PlayPerson, PlayTable, SuecaView } from '@/data/api/play';
 import type { FaceMedia } from '@/data/play-media';
 import { useOffered } from '@/data/play-offered';
 import { faceGrid, facesOf, firstName, gameNameKey, gameWord, MAKA, outcomeFor, playersOf, readGameId, tilesAt } from '@/data/play-model';
@@ -97,7 +98,7 @@ const ROUND_WIDE = 940;
 const beside = (width: number) => Math.min(420, width * 0.34);
 
 /** Games where people sit round the table instead of over a board. */
-export const isRound = (game: string) => game === 'burro' || game === 'sueca' || game === 'ludo';
+export const isRound = (game: string) => game === 'burro' || game === 'sueca' || game === 'ludo' || game === 'irrites';
 
 /** What my cards take at the bottom of a table, for what floats above them. */
 export function handRoom(table: PlayTable, me: string, { width, space, wide }: { width: number; space: number; wide: boolean }): number {
@@ -107,7 +108,7 @@ export function handRoom(table: PlayTable, me: string, { width, space, wide }: {
   if (!on || !playersOf(table).includes(me)) return 0;
   if (table.game === MAKA) return handHeight(Math.min(wide ? width * 0.66 : width, 640));
   if (!isRound(table.game)) return 0;
-  return (table.game === 'sueca' ? suecaFoot : table.game === 'ludo' ? ludoFoot : burroFoot)(Math.min(width, ROUND_WIDE), space);
+  return (table.game === 'sueca' ? suecaFoot : table.game === 'ludo' || table.game === 'irrites' ? ludoFoot : burroFoot)(Math.min(width, ROUND_WIDE), space);
 }
 
 export function TableMain({
@@ -263,6 +264,8 @@ export function TableMain({
               <SuecaTable view={match.view as SuecaView} me={me} people={table.people} turn={match.turn} over={over} width={w} height={play.h} face={face} onMove={onMove} />
             ) : table.game === 'ludo' ? (
               <LudoTable view={match.view as LudoView} me={me} people={table.people} turn={match.turn} over={over} width={w} height={play.h} face={face} onMove={onMove} />
+            ) : table.game === 'irrites' ? (
+              <IrritesTable view={match.view as IrritesView} me={me} people={table.people} turn={match.turn} over={over} width={w} height={play.h} face={face} onMove={onMove} />
             ) : (
               <BurroTable view={match.view as BurroView} me={me} people={table.people} turn={match.turn} over={over} width={w} height={play.h} face={face} onMove={onMove} />
             )
@@ -366,7 +369,7 @@ export function ResultCard({ table, me, children }: { table: PlayTable; me: stri
   const outcome = outcomeFor(table, me);
   if (!match?.over || !outcome) return null;
   if (table.game === 'sueca') return <SuecaResult table={table} me={me}>{children}</SuecaResult>;
-  if (table.game === 'ludo') return <LudoResult table={table} me={me}>{children}</LudoResult>;
+  if (table.game === 'ludo' || table.game === 'irrites') return <LudoResult table={table} me={me}>{children}</LudoResult>;
   if (table.game === 'burro') return <BurroResult table={table} me={me}>{children}</BurroResult>;
   const winner = table.people.find((p) => p.user_id === match.winner);
   const reasonKey = match.reason === 'win' ? `play.reason_win_${gameWord(table.game)}` : `play.reason_${match.reason}`;

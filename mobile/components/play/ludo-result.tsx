@@ -7,17 +7,17 @@ import { PlaceList } from '@/components/play/place-list';
 import { useTable, useTableStyles } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
-import type { LudoView, PlayTable } from '@/data/api/play';
+import type { IrritesView, LudoView, PlayTable } from '@/data/api/play';
 import { firstName } from '@/data/play-model';
 import { whoIs } from '@/data/play-people';
 import type { TableColors } from '@/data/play-theme';
 import { t } from '@/i18n';
 
-/** How a game of Ludo ended: who came in first, and everyone after them in their order. */
+/** How a game of Ludo ended, or one of Não te irrites: who came in first, and everyone after them in their order. */
 export function LudoResult({ table, me, children }: { table: PlayTable; me: string; children?: ReactNode }) {
   const styles = useTableStyles(make);
   const c = useTable();
-  const view = table.match?.view as LudoView | undefined;
+  const view = table.match?.view as LudoView | IrritesView | undefined;
   if (!view) return null;
   const order = view.standings ?? [];
   const nameOf = (id: string) => (id === me ? t('play.you') : firstName(whoIs(id, table.people)) || t('play.someone'));

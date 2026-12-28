@@ -18,7 +18,7 @@ import { GameRow, ResultCard, TableMain } from '@/components/play/table-view';
 import { TablePreview, useTable } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
-import type { BurroView, FrenchCard, GameId, LifeView, LudoView, PlayCard, PlayMatch, PlayPerson, PlayTable, SuecaHand, SuecaView } from '@/data/api/play';
+import type { BurroView, FrenchCard, GameId, IrritesView, LifeView, LudoView, PlayCard, PlayMatch, PlayPerson, PlayTable, SuecaHand, SuecaView } from '@/data/api/play';
 import { dockSizes } from '@/data/call-grid';
 import type { CornerForm } from '@/data/games-door';
 import { foldLineKey, foldsFor } from '@/data/play-list';
@@ -48,7 +48,7 @@ import { setLocale, t } from '@/i18n';
 const SCENES = ['corner', 'list', 'waiting', 'lacking', 'button', 'call', 'card', 'table', 'over', 'names', 'themes'] as const;
 type Scene = (typeof SCENES)[number];
 const FORMS: readonly CornerForm[] = ['full', 'small', 'tucked', 'gone'];
-const GAMES: readonly GameKind[] = [MAKA, 'burro', 'sueca', 'ludo', 'life', 'bowling', 'chess', 'checkers', 'connect4', 'truths'];
+const GAMES: readonly GameKind[] = [MAKA, 'burro', 'sueca', 'ludo', 'irrites', 'life', 'bowling', 'chess', 'checkers', 'connect4', 'truths'];
 const HEADER = 80;
 
 const person = (id: string, name: string): PlayPerson => ({
@@ -93,6 +93,8 @@ export default function GamesGallery() {
           <AtSueca key={`${scene} ${q.phase} ${q.cards} ${q.place}`} place={q.place === '1'} over={scene === 'over'} phase={q.phase ?? 'follow'} cards={Number(q.cards) || 10} w={w} h={h} top={top} bottom={bottom} />
         ) : (scene === 'table' || scene === 'over') && q.game === 'ludo' ? (
           <AtLudo key={`${scene} ${q.phase} ${q.n} ${q.place}`} place={q.place === '1'} over={scene === 'over'} n={Number(q.n) || 4} phase={q.phase ?? 'roll'} w={w} h={h} top={top} bottom={bottom} />
+        ) : (scene === 'table' || scene === 'over') && q.game === 'irrites' ? (
+          <AtIrrites key={`${scene} ${q.phase} ${q.n}`} over={scene === 'over'} n={Number(q.n) || 4} phase={q.phase ?? 'choose'} w={w} h={h} top={top} bottom={bottom} />
         ) : scene === 'table' || scene === 'over' ? (
           <AtTable key={`${scene} ${q.game}`} over={scene === 'over'} game={readGameId(q.game) ?? MAKA} ask={q.ask as LifeView['ask']} w={w} h={h} top={top} bottom={bottom} />
         ) : scene === 'call' || scene === 'button' ? (
@@ -413,6 +415,46 @@ function AtLudo({ place, over, n, phase, w, h, top, bottom }: { place: boolean; 
           </>
         ) : null}
       </View>
+    </View>
+  );
+}
+
+/** Não te irrites: two dice to throw or to choose from, a bonus, and `play`, a turn that happens a second after it opens. */
+function AtIrrites({ over, n, phase, w, h, top, bottom }: { over: boolean; n: number; phase: string; w: number; h: number; top: number; bottom: number }) {
+  const [now] = useState(() => Date.now());
+  const [foot, setFoot] = useState(0);
+  const [seq, setSeq] = useState(12);
+  useEffect(() => {
+    if (phase !== 'play') return;
+    const id = setTimeout(() => setSeq(13), 1000);
+    return () => clearTimeout(id);
+  }, [phase]);
+  const at = (ms: number) => new Date(now + ms).toISOString();
+  const people = [ME, NELO, TETA, DOMINGAS].slice(0, n).map((p, seat) => ({ ...p, seat }));
+  const later = seq === 13;
+  const choose = phase === 'choose' || phase === 'bonus';
+  const start = phase === 'start';
+  const pieces = start ? people.map(() => [-1, -1, -1]) : [later ? [12, 42, -1] : [6, 20, -1], later ? [-1, 9, 53] : [-1, 9, 53], [22, 22, 56], [-1, 30, 41]];
+  if (!start && !later) pieces[1][0] = n === 2 ? 38 : 25;
+  const view: IrritesView = {
+    seats: people.map((p, i) => ({ user_id: p.user_id, color: n === 2 ? i * 2 : i, pieces: over && !i ? [56, 56, 56] : pieces[i], place: over && !i ? 1 : 0, gone: false })),
+    phase: over ? 'over' : choose ? 'move' : 'roll', ply: seq, throw: later ? 1 : 2, dice: start ? [] : [6, 2], left: choose ? [6, 2] : [], bonus: phase === 'bonus' ? 20 : 0,
+    can_roll: !choose && !over && phase !== 'theirs',
+    moves: phase === 'bonus' ? [{ piece: 0, n: 20, from: 6, to: 26 }, { piece: 1, n: 20, from: 20, to: 40 }] : choose ? [{ piece: 0, n: 6, from: 6, to: 12, sent: [{ by: 'n', piece: 0, from: 38 }] }, { piece: 1, n: 6, from: 20, to: 26 }, { piece: 2, n: 6, from: -1, to: 0 }, { piece: 0, n: 2, from: 6, to: 8 }, { piece: 1, n: 2, from: 20, to: 22 }] : [],
+    event: later
+      ? { seq, kind: 'roll', by: 'me', dice: [6, 2], again: 1, steps: [{ piece: 0, n: 6, from: 6, to: 12, sent: [{ by: 'n', piece: 0, from: 38 }] }, { piece: 1, n: 20, from: 20, to: 40, bonus: true }, { piece: 1, n: 2, from: 40, to: 42 }] }
+      : { seq, kind: start ? 'start' : 'roll', by: 'me', dice: start ? undefined : [6, 2] },
+    standings: over ? people.map((p) => p.user_id) : undefined,
+  };
+  const table: PlayTable = {
+    id: 'x', host_id: 'me', game: 'irrites', access: 'friends', origin: 'table', status: over ? 'finished' : 'playing', from_chat: true, version: 1, people, requests: [],
+    match: { view, turn: over ? undefined : phase === 'theirs' ? 'n' : 'me', turn_started_at: at(-6000), turn_deadline: at(14000), over, winner: over ? 'me' : undefined, reason: over ? 'win' : undefined },
+    can_run: true, media_open: false, min_players: 2, max_players: 4, now: at(0),
+  };
+  return (
+    <View style={{ flex: 1, paddingTop: top, paddingBottom: bottom + Spacing.md }}>
+      <TableMain table={table} me="me" media={{}} skew={0} reactions={[]} width={w} space={h - top - bottom - foot - Spacing.md} wide={w >= 900} onMove={async () => false} />
+      <View style={styles.foot} onLayout={(e) => setFoot(e.nativeEvent.layout.height)}>{over ? <ResultCard table={table} me="me" /> : null}</View>
     </View>
   );
 }

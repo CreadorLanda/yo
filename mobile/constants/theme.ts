@@ -195,6 +195,8 @@ export const PlayColors = {
     metal: { lit: '#FFFFFF', dim: '#7C7F92', rim: '#5E6072', face: '#F7F8FC', steel: '#A9ACBC', glint: '#D3D6E1', glint2: '#C2C5D3', shade: '#8F92A5' },
     cork: { lit: '#A9A6BA', dim: '#3E3850', rim: '#241A33', face: '#E9A24B', shade: '#B96F22', pit: '#A85F1B' },
   },
+  /** The cloth Não te irrites is played on, and the charcoal it is drawn with. */
+  sack: { cloth: '#EAD9B8', thread: '#B99A68', fold: '#C7AB7B', coal: '#241F1C' },
   // The buttons of 4 in a row: pink with four holes, mother-of-pearl with two.
   sewn: {
     pink: { body: '#FF6FA5', edge: '#B92563', ring: '#D93F80', light: '#FFC1D8', hole: '#7A1040' },
@@ -235,7 +237,7 @@ export const PlayColors = {
   sheet: { light: '#FFFFFF', dark: '#1E1A2C' },
   // A game's one flat colour, under white letters. Only for a message that an
   // app without these games shows: here a game takes the theme's colours.
-  flat: { maka: '#8A5A00', burro: '#7A2E4D', sueca: '#31506E', ludo: '#4F6112', life: '#7B2D4F', chess: '#A93F22', checkers: '#0B4F5C', connect4: '#1B3FA8', bowling: '#5A2A8C', truths: '#067A44' },
+  flat: { maka: '#8A5A00', burro: '#7A2E4D', sueca: '#31506E', ludo: '#4F6112', irrites: '#7A3B12', life: '#7B2D4F', chess: '#A93F22', checkers: '#0B4F5C', connect4: '#1B3FA8', bowling: '#5A2A8C', truths: '#067A44' },
 } as const;
 
 /**
