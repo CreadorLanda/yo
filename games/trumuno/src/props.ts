@@ -1,11 +1,12 @@
 // What else is on the pitch: a goat that minds its own business, and a tyre hung
 // from the bar for whoever wants to show off.
-import { BoxGeometry, CylinderGeometry, Group, InstancedMesh, Matrix4, Mesh, Quaternion, Euler, SphereGeometry, TorusGeometry, Vector3 } from 'three';
+import { BoxGeometry, CylinderGeometry, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, Quaternion, Euler, TorusGeometry, Vector3 } from 'three';
 import { lch as pure, mix } from '../../sdk/color';
 import { paint, type Look } from './look';
 import { GOAL, TYRE, type Match } from './match';
-import { ball, damp, limb, loft, merge, smooth } from './shape';
-import { toon } from './toon';
+import type { Goat, GoatPiece } from './goat';
+import { damp, merge, smooth } from './shape';
+import { toon, toonAgain } from './toon';
 
 const E = new Euler(),
   Q = new Quaternion(),
@@ -30,7 +31,8 @@ export class Props {
   readonly group = new Group();
   private body: InstancedMesh;
   private head: InstancedMesh;
-  private leg: InstancedMesh;
+  private fore: InstancedMesh;
+  private hind: InstancedMesh;
   private tyre = new Group();
   private a = 0;
   private v = 0;
@@ -39,100 +41,71 @@ export class Props {
   private yaw = [0, 0, 0];
   private go = [0, 0, 0];
 
-  constructor(look: Look) {
+  constructor(look: Look, goat: Goat) {
     const night = (c: ReturnType<typeof pure>) => paint(look.dark ? mix(c, look.ink, 0.22) : c),
-      coat = night(pure(0.93, 0.03, 76)),
-      horn = night(pure(0.5, 0.04, 60)),
-      hoof = night(pure(0.28, 0.03, 40)),
-      nose = night(pure(0.62, 0.09, 28)),
-      eye = night(pure(0.16, 0.02, 40)),
-      tag = paint(look.gold);
-    // Patches of brown, as if someone had spilt coffee on it.
-    const patch = (p: Vector3) => (Math.sin(p.x * 9 + 1.2) * 0.35 + Math.sin(p.z * 8.4 + 0.6) + Math.sin(p.y * 10 + p.z * 3) * 0.5 > 0.52 ? 0.36 : 1),
-      mat = toon({ vertexColors: true }, { rim: look.dark ? 0.5 : 0.8 });
-    const make = (g: ReturnType<typeof merge>, n: number) => {
-      const m = new InstancedMesh(g, mat, n);
+      tag = paint(look.gold),
+      mat = toon(
+        { color: 0xffffff, side: DoubleSide },
+        {
+          rim: look.dark ? 0.3 : 0.5,
+          uniforms: {
+            uCoat: { value: night(pure(0.9, 0.035, 76)) },
+            uBrown: { value: night(pure(0.42, 0.075, 48)) },
+            uHorn: { value: night(pure(0.5, 0.035, 65)) },
+            uHoof: { value: night(pure(0.26, 0.025, 40)) },
+            uNose: { value: night(pure(0.5, 0.07, 28)) },
+            uTag: { value: tag },
+            uDust: { value: paint(mix(look.earth[1], look.earth[2], 0.35)) },
+          },
+          vertexHead: 'attribute vec2 kind;varying vec3 vRest;varying vec3 vN0;varying float vSky;flat varying int vKind;',
+          vertex: 'vRest=position;vN0=normal;vSky=kind.y;vKind=int(kind.x*255.+.5);',
+          head: `varying vec3 vRest;varying vec3 vN0;varying float vSky;flat varying int vKind;uniform vec3 uCoat,uBrown,uHorn,uHoof,uNose,uTag,uDust;
+            float h3(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
+            float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);vec2 e=vec2(0.,1.);return mix(mix(mix(h3(i),h3(i+e.yxx),f.x),mix(h3(i+e.xyx),h3(i+e.yyx),f.x),f.y),mix(mix(h3(i+e.xxy),h3(i+e.yxy),f.x),mix(h3(i+e.xyy),h3(i+1.),f.x),f.y),f.z);}
+            float hair_=0.;uniform float uPiece;`,
+          color: `vec3 c=uCoat;
+            if(vKind==0||vKind==6){
+              // Brown in patches, as if somebody had spilt coffee on it. Hair lies towards the tail and down.
+              vec3 lay=vec3(vRest.x*190.,vRest.y*95.,vRest.z*42.);
+              hair_=n3(lay)+.5*n3(lay*2.1+7.);
+              float p=n3(vRest*vec3(6.5,5.,6.)+vec3(2.3,1.7,uPiece*4.1))+.13*(n3(vRest*46.)-.5);
+              float spot=smoothstep(.55,.60,p);
+              if(uPiece>.5&&uPiece<1.5)spot=max(smoothstep(.035,.055,abs(vRest.x)-.012+.01*n3(vRest*70.)),step(5.5,float(vKind)))*smoothstep(.235,.20,vRest.z);
+              if(uPiece>1.5)spot=max(spot*step(-.12,vRest.y),smoothstep(-.215,-.245,vRest.y+.03*n3(vRest*60.)));
+              if(uPiece<.5)spot=max(spot,smoothstep(.022,.012,abs(vRest.x))*step(.09,vRest.y)*.8);
+              c=mix(uCoat,uBrown,spot);
+              c*=.72+.40*hair_;
+              if(uPiece>.5&&uPiece<1.5)c=mix(c,uNose,smoothstep(.232,.252,vRest.z-vRest.y*.1));
+              if(vKind==6)c=mix(c,uNose*1.2,gl_FrontFacing?0.:.45);
+            }else if(vKind==1){c=uHorn*(.72+.45*n3(vec3(length(vRest.yz)*170.,vRest.x*30.,1.)));}
+            else if(vKind==2)c=uHoof;
+            else if(vKind==4){
+              // An eye like no other: gold, with a pupil that lies down.
+              vec2 q=(vRest.zy-vec2(.066,.036));c=mix(vec3(.55,.33,.07),vec3(.10,.05,.02),smoothstep(.008,.0125,length(q)));
+              c=mix(c,vec3(.006),smoothstep(1.,.7,length(q/vec2(.0080,.0030))));c=mix(c,vec3(1.),smoothstep(.0028,.0014,length(q-vec2(.004,.005))));
+            }else if(vKind==5)c=uTag*(.8+.3*n3(vRest*90.));
+            // Red earth on its legs.
+            if(uPiece>1.5)c=mix(c,uDust,smoothstep(-.10,-.38,vRest.y)*.5*(.4+.8*n3(vRest*30.)));
+            c*=mix(.38,1.,vSky);diffuseColor.rgb=c;`,
+          bend: `if(vKind==0)normal=normalize(normal+.42*smoothstep(12.,3.,distance(vAt,cameraPosition))*(vec3(n3(vRest*vec3(190.,95.,42.)+3.),n3(vRest*vec3(190.,95.,42.)+19.),n3(vRest*vec3(190.,95.,42.)+31.))-.5));`,
+          open: 'mix(.5,1.,vSky)',
+          light: `if(vKind==4||vKind==2){vec3 h=normalize(normalize((viewMatrix*vec4(6.,9.,20.,0.)).xyz)+eye);outgoingLight+=vec3(.5)*pow(clamp(dot(normal,h),0.,1.),50.);}`,
+        },
+      );
+    /** One paint for the four pieces, that knows which of them it is on. */
+    const make = (piece: GoatPiece, n: number) => {
+      const own = toonAgain(mat, { uPiece: { value: ['body', 'head', 'fore', 'hind'].indexOf(piece) } });
+      const m = new InstancedMesh(goat[piece], own, n);
       m.count = 0;
       m.frustumCulled = false;
       m.castShadow = m.receiveShadow = true;
       this.group.add(m);
       return m;
     };
-    this.body = make(
-      merge([
-        {
-          g: loft(
-            [
-              [-0.4, 0.05, 0.06],
-              [-0.37, 0.12, 0.13],
-              [-0.27, 0.165, 0.175, 0.005],
-              [-0.08, 0.175, 0.185, 0.02],
-              [0.12, 0.165, 0.18, 0.012],
-              [0.27, 0.14, 0.17, -0.005],
-              [0.36, 0.085, 0.12, -0.03],
-              [0.39, 0.04, 0.05, -0.04],
-            ],
-            18,
-            0.95,
-          ).rotateX(Math.PI / 2),
-          c: coat,
-          shade: patch,
-        },
-        { g: limb(0.3, 0.12, 0.078, 12).rotateX(-2.45).translate(0, 0.05, 0.28), c: coat, shade: patch },
-        { g: limb(0.15, 0.036, 0.018, 7).rotateX(2.55).translate(0, 0.09, -0.36), c: coat },
-        { g: new TorusGeometry(0.092, 0.016, 6, 16).rotateX(-0.85).translate(0, 0.2, 0.41), c: tag },
-      ]),
-      3,
-    );
-    this.head = make(
-      merge([
-        {
-          g: loft(
-            [
-              [-0.12, 0.034, 0.042],
-              [-0.1, 0.05, 0.056],
-              [0, 0.062, 0.068],
-              [0.1, 0.085, 0.09],
-              [0.17, 0.075, 0.08],
-              [0.2, 0.04, 0.05],
-            ],
-            14,
-            0.95,
-          )
-            .rotateX(-Math.PI / 2 + 0.42)
-            .translate(0, 0, 0.1),
-          c: coat,
-          shade: (p) => (p.z < 0.06 ? 0.36 : 1),
-        },
-        { g: ball(0.034, 0, -0.045, 0.21, 1.1, 0.7, 0.7, 10, 8), c: nose },
-        ...[-1, 1].flatMap((s) => [
-          {
-            g: limb(0.13, 0.03, 0.012, 7)
-              .rotateX(0.5)
-              .rotateZ(s * 1.18)
-              .translate(s * 0.066, 0.045, -0.015),
-            c: coat,
-            shade: () => 0.36,
-          },
-          {
-            g: limb(0.17, 0.024, 0.007, 7)
-              .rotateX(2.35)
-              .translate(s * 0.036, 0.075, 0.0),
-            c: horn,
-          },
-          { g: new SphereGeometry(0.018, 8, 6).translate(s * 0.073, 0.03, 0.07), c: eye },
-        ]),
-        { g: limb(0.09, 0.022, 0.004, 6).rotateX(0.15).translate(0, -0.07, 0.15), c: coat },
-      ]),
-      3,
-    );
-    this.leg = make(
-      merge([
-        { g: limb(0.34, 0.056, 0.027, 8), c: coat, shade: (p) => (p.y < -0.2 ? 0.4 : 1) },
-        { g: new CylinderGeometry(0.028, 0.036, 0.06, 8).translate(0, -0.365, 0.004), c: hoof },
-      ]),
-      12,
-    );
+    this.body = make('body', 3);
+    this.head = make('head', 3);
+    this.fore = make('fore', 6);
+    this.hind = make('hind', 6);
 
     // The tyre: two ropes, tied round the bar and round the rubber, and paint left over from the wall.
     const rope = night(pure(0.9, 0.055, 88)),
@@ -173,7 +146,7 @@ export class Props {
 
   set(m: Match) {
     this.body.count = this.head.count = m.goats.length;
-    this.leg.count = m.goats.length * 4;
+    this.fore.count = this.hind.count = m.goats.length * 2;
     m.goats.forEach((g, i) => {
       this.ph[i] = 0;
       this.yaw[i] = g.yaw;
@@ -232,9 +205,9 @@ export class Props {
       LEGS.forEach(([lx, lz], k) => {
         const s = Math.sin(f + (k === 0 || k === 3 ? 0 : Math.PI));
         put(L, lx, -0.2, lz, fear ? (lz > 0 ? -0.5 : 0.5) * up * 2 : s * 0.5 * w, 0, 0);
-        this.leg.setMatrixAt(i * 4 + k, M.multiplyMatrices(W, L));
+        (k < 2 ? this.fore : this.hind).setMatrixAt(i * 2 + (k & 1), M.multiplyMatrices(W, L));
       });
     });
-    this.body.instanceMatrix.needsUpdate = this.head.instanceMatrix.needsUpdate = this.leg.instanceMatrix.needsUpdate = true;
+    this.body.instanceMatrix.needsUpdate = this.head.instanceMatrix.needsUpdate = this.fore.instanceMatrix.needsUpdate = this.hind.instanceMatrix.needsUpdate = true;
   }
 }

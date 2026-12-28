@@ -88,7 +88,7 @@ export class Actor {
     if (this.blink < -0.12) this.blink = 1.4 + Math.random() * 3;
     const m = this.mood,
       f = this.face;
-    f[0] = damp(f[0], this.blink < 0 ? 1 : m === 'sad' ? 0.22 : 0, 60, dt);
+    f[0] = damp(f[0], this.blink < 0 ? 1 : m === 'sad' ? 0.3 : m === 'shout' ? 0.05 : 0.16, 60, dt);
     f[1] = damp(f[1], m === 'happy' ? 0.75 : m === 'calm' ? 0.12 : 0, 9, dt);
     f[2] = damp(f[2], m === 'shout' ? 1 : 0, 11, dt);
     f[3] = damp(f[3], m === 'sad' ? 1 : 0, 7, dt);
@@ -187,6 +187,7 @@ const PLACE = `transformed=worn()?(mine*vec4(faced(position),1.)).xyz:vec3(0.,-6
 const PAINT_HEAD = /* glsl */ `
 uniform highp sampler2D uMany;
 uniform sampler2D uCloth,uFace,uDigits,uBand;
+uniform vec3 uDust,uFill;
 flat varying int vWho,vIs;
 varying vec3 vRest,vRn;
 varying vec2 vOn;
@@ -218,9 +219,16 @@ if(vIs==11){
   c=mix(c,c*vec3(1.28,.80,.84)+vec3(.030,.004,.006),lip);
   float beard=clamp(1.-t.g*2.,0.,1.)*F.a;
   c=mix(c,F.rgb*1.1,clamp(max(t.b*K.a,beard),0.,1.)*.93);
-  gloss_=.16+.16*lip;
+  // Warm over the nose and the cheeks, cooler where the beard would be.
+  c*=1.+.07*grain_(vRest*38.)+.05*grain_(vRest*130.);
+  c*=mix(vec3(1.),vec3(1.07,.97,.95),smoothstep(.05,.0,abs(vRest.y-1.475))*smoothstep(.05,.10,vRest.z));
+  gloss_=.55+.35*lip;
 }else if(vIs==0){
-  gloss_=.12;
+  gloss_=.42;
+  c*=1.+.08*grain_(vRest*24.)+.05*grain_(vRest*90.);
+  // The palm of a hand and the sole of a foot are lighter, on everybody.
+  float palm=smoothstep(.25,.75,-vRn.x*sign(vRest.x))*step(.36,abs(vRest.x))*step(.6,vRest.y);
+  c=mix(c,c*vec3(1.55,1.38,1.28)+vec3(.045,.020,.012),palm*.8);
   // Long sleeves under the shirt of whoever keeps the goal.
   float s=vRest.x>0.?1.:-1.;
   if(O.x>.5&&vRest.y>.95){c=mix(D.rgb,B.rgb,.25)*.8;gloss_=0.;}
@@ -258,6 +266,7 @@ if(vIs==11){
   // Threads, for whoever comes near.
   float near_=smoothstep(5.,1.5,far_);
   c*=1.-near_*.10*(.5+.5*sin(vRest.y*2600.))*(.5+.5*sin(vRest.x*2600.));
+  c*=.95+.09*grain_(vRest*9.);
 }else if(vIs==3){
   float d=vOn.y*1.3;
   c=mix(C.rgb,B.rgb,.0);
@@ -297,7 +306,15 @@ if(vIs==11){
 }else if(vIs==8){c=vec3(.86,.82,.76)*(.6+.4*smoothstep(-.1,.0,vRn.z));}
 else if(vIs==9){c=D.rgb;}
 else{c=vec3(.80,.46,.05);gloss_=.6;}
-c*=mix(.42,1.,vSky);
+// They play on red earth, and it stays on them: most on the feet, and in stains on the shorts.
+if(vIs==0||vIs==2||vIs==3||vIs==4){
+  float low_=smoothstep(.42,.02,vRest.y),mud=.5+.5*grain_(vRest*vec3(17.,11.,17.)+float(vWho)*3.1);
+  float take=low_*(.18+.55*smoothstep(.35,.85,mud))+(vIs==2?.30*smoothstep(.72,.95,.5+.5*grain_(vRest*7.+float(vWho)*5.3)):0.);
+  c=mix(c,uDust*(.75+.4*mud),take);gloss_*=1.-take;
+}
+// The ends of the hair are loose.
+if(vIs==6&&far_<9.){float t=dot(normalize(vNormal),normalize(vViewPosition));if(abs(t)<.34&&grain_(vRest*330.)>abs(t)*4.6-.55)discard;}
+c*=mix(.36,1.,vSky);
 diffuseColor.rgb=c;
 `;
 /** The folds are known for a body that stands as it was made: they turn with its bones. */
@@ -306,14 +323,25 @@ vec3 flat_=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));
 flat_*=sign(dot(flat_,vViewPosition));
 if(dot(bump_,bump_)>.1)normal=normalize((viewMatrix*vec4(mat3(vT0,vT1,vT2)*bump_,0.)).xyz)*(gl_FrontFacing?1.:-1.);
 // Where the cloth is pulled, its folds are not where they were.
-if(vIs==1||vIs==2)normal=normalize(mix(flat_,normal,smoothstep(.05,.55,dot(normal,flat_))));
+if(vIs==1||vIs==2)normal=normalize(mix(flat_,normal,smoothstep(-.10,.30,dot(normal,flat_))));
 if(vIs==6){vec3 r=vRest*190.+40.;normal=normalize(normal+.30*smoothstep(12.,3.,distance(vAt,cameraPosition))*vec3(grain_(r+7.),grain_(r+31.),grain_(r+53.)));}
+if(vIs==0||vIs==11){float k=smoothstep(4.5,1.5,distance(vAt,cameraPosition));if(k>0.){vec3 r=vRest*620.;normal=normalize(normal+.075*k*vec3(grain_(r),grain_(r+17.),grain_(r+41.)));}}
 `;
 const SHINE = /* glsl */ `
 // The bright edge is where the body turns away, and not wherever a fold does.
 if(vIs==1||vIs==2)outgoingLight-=uRim*back*RIM*max(0.,edge-pow(1.-clamp(dot(flat_,eye),0.,1.),2.4));
 if(vIs==6)outgoingLight-=uRim*edge*back*.34;
 if(vIs==11||vIs==0)outgoingLight-=uRim*edge*back*.20;
+vec3 fillV=normalize((viewMatrix*vec4(6.,9.,20.,0.)).xyz);
+if(vIs==0||vIs==11){
+  // Light goes into skin and comes out red a little further on.
+  float w=dot(normal,fillV);
+  outgoingLight+=diffuseColor.rgb*uFill*vec3(.30,.07,.03)*smoothstep(-.45,.05,w)*smoothstep(.65,.05,w)*vSky;
+  vec3 h=normalize(fillV+eye);float n_=clamp(dot(normal,h),0.,1.);
+  outgoingLight+=uFill*gloss_*vSky*(pow(n_,14.)*.055+pow(n_,48.)*.055);
+}else if(vIs==4||vIs==10){vec3 h=normalize(fillV+eye);outgoingLight+=uFill*gloss_*pow(clamp(dot(normal,h),0.,1.),40.)*.25;}
+// A shirt with the sun behind it lets some of it through.
+if(vIs==1||vIs==2)outgoingLight+=diffuseColor.rgb*uRim*.34*pow(clamp(-dot(flat_,sunV),0.,1.),1.5)*vSky;
 if(gloss_>0.){
   vec3 h=normalize(sunV+eye);
   float open_=clamp(dot(normal,sunV)*3.,0.,1.)*vSky;
@@ -351,6 +379,8 @@ const band = () =>
 export class Cast {
   readonly group = new Group();
   readonly all: Actor[] = [];
+  /** How near somebody is who is drawn with every point, in metres. */
+  near = 8.5;
   private frames: Record<Sex, Frame>;
   private sex: Sex[] = [];
   private head: number[] = [];
@@ -390,6 +420,8 @@ export class Cast {
       uFace: { value: people.face },
       uDigits: { value: digits },
       uBand: { value: cloth },
+      uDust: { value: paint(mix(look.earth[1], look.earth[2], 0.35)) },
+      uFill: { value: paint(look.fill).multiplyScalar(look.fillPower) },
     };
     const rim = look.dark ? 0.42 : 0.55;
     const skin = (moods: boolean): [Material, Material] => {
@@ -565,7 +597,7 @@ export class Cast {
       }
       d.set(k.face, at + 7 * 4);
       const away = eye ? eye.distanceTo(k.head) / s : 0,
-        far = away > 8.5 ? 1 : 0;
+        far = away > this.near ? 1 : 0;
       for (const n of [this.bodies[this.sex[i]] + far, this.heads[this.head[i]] + far]) {
         const o = this.kinds[n];
         o.who.array[o.n++] = i;

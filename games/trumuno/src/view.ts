@@ -23,6 +23,7 @@ import type { Match, Said } from './match';
 import { R, type Path } from './path';
 import { NAMES, type Name, type People } from './people';
 import { Props } from './props';
+import type { Street } from './street';
 import { toon } from './toon';
 import { World } from './world';
 
@@ -49,14 +50,15 @@ export class View {
     readonly gl: WebGLRenderer,
     theme: Theme,
     people: People,
+    street: Street,
   ) {
     const look = (this.look = makeLook(theme)),
       s = this.scene;
     gl.shadowMap.enabled = true;
     gl.shadowMap.type = PCFShadowMap;
-    this.world = new World(look);
+    this.world = new World(look, street);
     this.goal = new Goal(look);
-    this.world.bake(gl, look, [this.goal.frame]);
+    this.world.bake(gl, look);
     const mine = (i: number): Wear => ({
       who: (['kiame', 'nayma', 'zeca', 'edson'] as const)[i],
       skin: [0, 2, 1, 3][i],
@@ -96,7 +98,7 @@ export class View {
       { who: 'manel', skin: 0, shirt: look.gold, shorts: look.ink, trim: look.ink, shoe: look.paper, number: 1, digits: look.ink, keeper: true, beard: 1 },
       ...this.world.seats.map((_, i) => fan(i)),
     ]);
-    this.props = new Props(look);
+    this.props = new Props(look, street.goat);
     this.act = new Acting(this.cast, this.world.seats);
     this.film = new Film(this.cam, this.act);
     this.fx = new Fx(look);
@@ -141,6 +143,8 @@ export class View {
 
   size(w: number, h: number, sharp: number) {
     this.h = h * sharp;
+    // Whoever needs fewer points also gets fewer triangles: only who is right in front has all of them.
+    this.cast.near = sharp >= 1.4 || sharp >= Math.min(devicePixelRatio || 1, 2) ? 8.5 : 4.5;
     this.gl.setPixelRatio(sharp);
     this.gl.setSize(w, h, false);
     this.cam.aspect = w / h;

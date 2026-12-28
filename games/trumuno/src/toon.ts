@@ -9,6 +9,9 @@ export const shared = {
   uHot: { value: new Color(1, 1, 1) },
   uAir: { value: new Vector3(14, 95, 0.9) },
   uTime: { value: 0 },
+  /** The lamps of the street, and how strong they are: nothing by day. */
+  uLamps: { value: [new Vector3(-4.85, 6.3, -5.5), new Vector3(5.15, 6.3, -5.7), new Vector3(-11.05, 6.3, 14.5), new Vector3(11.15, 6.3, 15.2)] },
+  uNight: { value: 0 },
 };
 
 export type Extra = {
@@ -24,8 +27,21 @@ export type Extra = {
   bend?: string;
   light?: string;
   /** What part of the sun gets here, by name: for shadows that were painted before. */ sunlit?: string;
+  /** How much of the sky is over it, by name: it takes from every light but the sun. */ open?: string;
   uniforms?: Record<string, { value: unknown }>;
 };
+
+/** The same paint with other numbers in it. */
+export function toonAgain(m: MeshLambertMaterial, uniforms: Record<string, { value: unknown }>) {
+  const c = m.clone(),
+    was = m.onBeforeCompile;
+  c.onBeforeCompile = (s, gl) => {
+    was.call(c, s, gl);
+    Object.assign(s.uniforms, uniforms);
+  };
+  c.customProgramCacheKey = m.customProgramCacheKey;
+  return c;
+}
 
 export function toon(p: MeshLambertMaterialParameters, x: Extra = {}) {
   const m = new MeshLambertMaterial(p);
@@ -38,13 +54,19 @@ export function toon(p: MeshLambertMaterialParameters, x: Extra = {}) {
         '#include <project_vertex>',
         `#include <project_vertex>\nvec4 atW=vec4(transformed,1.);\n#ifdef USE_INSTANCING\natW=instanceMatrix*atW;\n#endif\nvAt=(modelMatrix*atW).xyz;`,
       );
-    s.fragmentShader = `varying vec3 vAt;uniform vec3 uSun,uRim,uHaze,uHot,uAir;uniform float uTime;\n${x.head ?? ''}\n${s.fragmentShader}`
+    s.fragmentShader = `varying vec3 vAt;uniform vec3 uSun,uRim,uHaze,uHot,uAir,uLamps[4];uniform float uTime,uNight;\n${x.head ?? ''}\n${s.fragmentShader}`
       .replace(
         '#include <lights_fragment_begin>',
-        x.sunlit
-          ? ShaderChunk.lights_fragment_begin.replace('getShadow( directionalShadowMap', `${x.sunlit}*getShadow( directionalShadowMap`)
+        x.sunlit || x.open
+          ? ShaderChunk.lights_fragment_begin
+              .replace('getShadow( directionalShadowMap', `${x.sunlit ?? '1.'}*getShadow( directionalShadowMap`)
+              .replace(
+                'getDirectionalLightInfo( directionalLight, directLight );',
+                `getDirectionalLightInfo( directionalLight, directLight );\n#if UNROLLED_LOOP_INDEX > 0\ndirectLight.color*=${x.open ?? '1.'};\n#endif`,
+              )
           : '#include <lights_fragment_begin>',
       )
+      .replace('#include <aomap_fragment>', x.open ? `reflectedLight.indirectDiffuse*=${x.open};` : '#include <aomap_fragment>')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${x.bend ?? ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${x.color ?? ''}`)
       .replace(
@@ -55,6 +77,11 @@ export function toon(p: MeshLambertMaterialParameters, x: Extra = {}) {
         vec3 sunV=normalize((viewMatrix*vec4(uSun,0.)).xyz);
         float back=clamp(dot(normal,sunV)*.5+.62,0.,1.)*clamp(.55-dot(eye,sunV)*.75,0.,1.);
         outgoingLight+=uRim*edge*back*${(x.rim ?? 0.5).toFixed(3)};
+        if(uNight>0.){
+          vec3 up_=normalize((vec4(normal,0.)*viewMatrix).xyz);float lamp=0.;
+          for(int i=0;i<4;i++){vec3 d=uLamps[i]-vAt;float q=dot(d,d);lamp+=max(dot(up_,d)*inversesqrt(q)*.8+.2,0.)*smoothstep(260.,20.,q)/(1.+q*.035);}
+          outgoingLight+=diffuseColor.rgb*vec3(1.,.62,.27)*lamp*uNight*${x.open ? `mix(.35,1.,${x.open})` : '1.'};
+        }
         ${x.light ?? ''}
         #include <opaque_fragment>
         ${
@@ -68,6 +95,6 @@ export function toon(p: MeshLambertMaterialParameters, x: Extra = {}) {
         }`,
       );
   };
-  m.customProgramCacheKey = () => JSON.stringify([x.rim, x.haze, x.vertexHead, x.vertex, x.head, x.color, x.light, x.sunlit, x.before, x.bend]);
+  m.customProgramCacheKey = () => JSON.stringify([x.rim, x.haze, x.vertexHead, x.vertex, x.head, x.color, x.light, x.sunlit, x.before, x.bend, x.open]);
   return m;
 }
