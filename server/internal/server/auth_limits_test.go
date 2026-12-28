@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -43,5 +44,39 @@ func TestPinVerifyIsRateLimitedPerAddress(t *testing.T) {
 		if got := call("/api/auth/refresh", "203.0.113.7"); got != http.StatusUnauthorized {
 			t.Fatalf("refresh %d = %d, must not be limited here", i+1, got)
 		}
+	}
+}
+
+// Behind one address of a mobile operator there are many people. A few who ask
+// for a code do not leave the next ones without theirs, and whoever is refused
+// is told that it is the network and not them (#813).
+func TestOneNetworkIsNotOnePerson(t *testing.T) {
+	r := gin.New()
+	api := r.Group("/api")
+	api.Use(authRateLimits()...)
+	api.POST("/auth/start", func(c *gin.Context) { c.Status(http.StatusOK) })
+	call := func() *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/api/auth/start", nil)
+		req.RemoteAddr = "203.0.113.7:1234"
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		return w
+	}
+	for i := 0; i < 40; i++ {
+		if got := call().Code; got != http.StatusOK {
+			t.Fatalf("code %d of the network = %d", i+1, got)
+		}
+	}
+	w := call()
+	var body struct {
+		Error string `json:"error"`
+		Scope string `json:"scope"`
+		Wait  int    `json:"retry_after"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if w.Code != http.StatusTooManyRequests || body.Error != "rate_limited" || body.Scope != "network" || body.Wait < 1 {
+		t.Fatalf("%d %+v", w.Code, body)
 	}
 }

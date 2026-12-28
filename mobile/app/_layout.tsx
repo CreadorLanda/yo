@@ -51,12 +51,13 @@ import { runImports, syncImports } from '@/data/imports-store';
 import { startReceivingShares } from '@/data/incoming-share';
 import { resumeLiveShares } from '@/data/live-location';
 import { setRingCanceller, setVoipEnder } from '@/data/incoming-call';
-import { enterApp, leaveToOnboarding } from '@/data/navigation';
+import { enterApp, enterSignup, leaveToOnboarding } from '@/data/navigation';
 import { cancelIncomingCallRing, ensureIncomingCallChannel } from '@/modules/incoming-call';
 import { dismissVoipRinging, endVoipCall } from '@/modules/voip-calls';
 import { ensureEventAnswersRunning } from '@/data/event-rsvp';
 import { ensureOutboxRunning } from '@/data/outbox';
 import { registerPushWithServer } from '@/data/push';
+import { signupLeft } from '@/data/signup';
 import { bootstrapTerms, recordTerms } from '@/data/terms-store';
 import { bootstrapThemes } from '@/data/theme-store';
 import { setOfficialLinkHandler, warmUpBrowser } from '@/data/browser';
@@ -162,8 +163,8 @@ function App() {
     // first frame is drawn in the default palette and then visibly flips to
     // the one the person actually chose. It never rejects — a theme that
     // cannot be read falls back to the default inside the store.
-    Promise.all([bootstrapAuth(), bootstrapThemes(), bootstrapAppLock(), bootstrapTerms()])
-      .then(([user]) => {
+    Promise.all([bootstrapAuth().then(async (user) => ({ user, left: user && (await signupLeft(user)) })), bootstrapThemes(), bootstrapAppLock(), bootstrapTerms()])
+      .then(([{ user, left }]) => {
         if (!mounted) return;
         // The galleries of a dev build need no session, and are opened by address.
         if (__DEV__ && Platform.OS === 'web' && window.location.pathname.startsWith('/dev/')) return;
@@ -175,12 +176,14 @@ function App() {
           const atTable = Platform.OS === 'web' && window.location.pathname.startsWith('/play');
           // Through the helper, not router.replace: a cold start from a deep link
           // or a notification already has that screen in the stack.
-          if (!atTable) enterApp();
+          // A sign-up that was left halfway goes on where it was (#813).
+          if (left) enterSignup(left);
+          else if (!atTable) enterApp();
           // A cold start from a shared profile or invite link: enterApp()
           // above would otherwise swallow it.
           void Linking.getInitialURL().then((url) => {
             const route = routeForUrl(url);
-            if (mounted && route) router.push(route as never);
+            if (mounted && route) whenAppEntered(() => router.push(route as never));
           }).catch(() => {});
           // Register Expo/FCM token once a session is restored.
           registerPushWithServer().catch(() => {});

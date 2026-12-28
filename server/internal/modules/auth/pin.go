@@ -312,61 +312,61 @@ func (s *Service) loadPinPending(ctx context.Context, token string) (*pinPending
 // exactly the device-register + session-create tail of Verify. A wrong PIN
 // leaves the pending token alive so the user can retry (until the account
 // lockout or the 5-minute TTL ends it); success consumes it.
-func (s *Service) VerifyPINLogin(ctx context.Context, in PinVerifyRequest) (*Tokens, *User, string, error) {
+func (s *Service) VerifyPINLogin(ctx context.Context, in PinVerifyRequest) (*VerifyResult, error) {
 	pending, err := s.loadPinPending(ctx, in.PinPendingToken)
 	if err != nil {
-		return nil, nil, "", err
+		return nil, err
 	}
 	if err := s.verifyAccountPin(ctx, pending.UserID, in.PIN); err != nil {
-		return nil, nil, "", err
+		return nil, err
 	}
 	// Consume atomically: two concurrent correct-PIN requests must not both
 	// mint sessions from one pending token.
 	if _, err := s.rdb.GetDel(ctx, pinPendingKey(in.PinPendingToken)).Bytes(); err != nil {
-		return nil, nil, "", ErrPinPendingExpired
+		return nil, ErrPinPendingExpired
 	}
 	if blockedUntil, err := s.repo.LoginBlockedUntil(ctx, pending.UserID); err != nil {
-		return nil, nil, "", fmt.Errorf("check login block: %w", err)
+		return nil, fmt.Errorf("check login block: %w", err)
 	} else if blockedUntil.After(time.Now().UTC()) {
-		return nil, nil, "", ErrLoginBlocked
+		return nil, ErrLoginBlocked
 	}
 
 	hadActiveSession, err := s.repo.HasActiveSession(ctx, pending.UserID)
 	if err != nil {
-		return nil, nil, "", fmt.Errorf("check active sessions: %w", err)
+		return nil, fmt.Errorf("check active sessions: %w", err)
 	}
 	deviceID, err := s.repo.RegisterDevice(ctx, pending.UserID, pending.Device, pending.Platform, pending.DeviceKey, []byte{})
 	if err != nil {
-		return nil, nil, "", fmt.Errorf("register device: %w", err)
+		return nil, fmt.Errorf("register device: %w", err)
 	}
 	user, err := s.repo.UserByID(ctx, pending.UserID)
 	if err != nil {
-		return nil, nil, "", fmt.Errorf("load user: %w", err)
+		return nil, fmt.Errorf("load user: %w", err)
 	}
 	// Email challenge starts only now, after the PIN (#585 review point 1).
-	emailCode := ""
+	emailCode, emailSent := "", false
 	if pending.Email != "" {
-		emailCode, err = s.startEmailVerification(ctx, user.ID, pending.Email)
+		emailCode, emailSent, err = s.emailAtSignIn(ctx, user.ID, pending.Email)
 		if err != nil {
-			return nil, nil, "", err
+			return nil, err
 		}
 		user, err = s.repo.UserByID(ctx, user.ID)
 		if err != nil {
-			return nil, nil, "", fmt.Errorf("load user: %w", err)
+			return nil, fmt.Errorf("load user: %w", err)
 		}
 	}
 	tokens, err := s.issueTokens(user.ID, deviceID)
 	if err != nil {
-		return nil, nil, "", err
+		return nil, err
 	}
 	if _, _, err := s.repo.CreateSession(ctx, user.ID, deviceID,
 		sha256Bytes(tokens.AccessToken), sha256Bytes(tokens.RefreshToken)); err != nil {
-		return nil, nil, "", fmt.Errorf("persist session: %w", err)
+		return nil, fmt.Errorf("persist session: %w", err)
 	}
 	if hadActiveSession {
 		s.notifyNewLogin(ctx, user.ID, pending.Device)
 	}
-	return tokens, user, emailCode, nil
+	return &VerifyResult{Tokens: tokens, User: user, EmailCode: emailCode, EmailSent: emailSent}, nil
 }
 
 // --- Email-based PIN reset (verified email only) ---------------------------

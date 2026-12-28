@@ -97,6 +97,7 @@ export default function SettingsScreen() {
   // left the screen, and none of it ever reached the server.
   const [lastSeen, setLastSeen] = useState<Visibility>('everyone');
   const [profilePhoto, setProfilePhoto] = useState<Visibility>('everyone');
+  const [isPublic, setIsPublic] = useState(true);
   const [readReceipts, setReadReceipts] = useState(true);
   const [ghostMode, setGhostMode] = useState(false);
   const [ghostModeBusy, setGhostModeBusy] = useState(false);
@@ -125,6 +126,7 @@ export default function SettingsScreen() {
           setLastSeen(u.last_seen_visibility ?? 'everyone');
           setProfilePhoto(u.photo_visibility ?? 'everyone');
           setReadReceipts(u.read_receipts !== false);
+          setIsPublic(u.username_public !== false);
           noteStoryReshareDefault(u.story_mention_reshare !== false);
           setGhostMode(u.ghost_mode === true);
           setGhostModeExpiresAt(u.ghost_mode_expires_at);
@@ -718,14 +720,32 @@ export default function SettingsScreen() {
             value={visibilityLabel(profilePhoto)}
             onPress={() => pickVisibility(t('settings.profile_photo'), profilePhoto, setProfilePhoto, 'photo_visibility')}
           />
+          {/* Chosen while signing up, and for good until it was also here (#813). */}
+          <Row
+            icon={isPublic ? 'globe-outline' : 'lock-closed-outline'}
+            label={t('settings.public_account')}
+            below={<Text style={[styles.rowHint, { color: colors.textSecondary }]}>{t(isPublic ? 'settings.public_account_on' : 'settings.public_account_off')}</Text>}
+            control={
+              <Switch
+                value={isPublic}
+                disabled={!privacyLoaded}
+                onValueChange={(v) => {
+                  setIsPublic(v);
+                  savePrivacy({ username_public: v }, () => setIsPublic(!v));
+                }}
+                trackColor={{ false: colors.border, true: colors.primary }}
+                thumbColor="#FFFFFF"
+              />
+            }
+          />
           <Row
             icon="people-outline"
             label={t('settings.contacts_discovery')}
             below={<Text style={[styles.rowHint, { color: colors.textSecondary }]}>{t('settings.contacts_discovery_hint')}</Text>}
             control={
               <Switch
-                value={contactsVisible}
-                disabled={!contactsPrefsLoaded}
+                value={contactsVisible && isPublic}
+                disabled={!contactsPrefsLoaded || !isPublic}
                 onValueChange={saveContactsVisibility}
                 trackColor={{ false: colors.border, true: colors.primary }}
                 thumbColor="#FFFFFF"

@@ -39,8 +39,9 @@ Authorization: Bearer <jwt_token>
 
 Abuse protection, all answering `429` (with `Retry-After`) unless noted:
 
-- `POST /auth/start`: 5 codes a minute and 10 an hour per phone number, 10 per 10 minutes per IP address, and a global budget of `SMS_MAX_PER_HOUR` codes (default 500, `0` disables) so a script walking many numbers cannot run up the SMS bill.
-- `POST /auth/verify`: 30 attempts per 10 minutes per IP address, on top of the per-number attempt limit.
+- `POST /auth/start`: 5 codes a minute and 10 an hour per phone number, 40 per 10 minutes per IP address (a mobile operator puts many people behind one), and a global budget of `SMS_MAX_PER_HOUR` codes (default 500, `0` disables) so a script walking many numbers cannot run up the SMS bill.
+- `POST /auth/verify`: 120 attempts per 10 minutes per IP address, on top of the per-number attempt limit. An `email` of another account answers `409 credential_unavailable` and leaves the phone code valid, so the same code can be sent again without it. If the email code cannot be sent, the sign-in still succeeds, with `email_verification.sent` false.
+- A limit per IP address answers `429 {error: "rate_limited", scope: "network", retry_after: <seconds>}`: `scope` tells it from a limit on the person.
 - Authenticated writes (`POST`, `PUT`, `PATCH`, `DELETE`): 300 a minute per account. Reads are not limited, except `GET /users/by-username/:username/keys`: 30 a minute per caller for people they share no chat with, 600 a minute for the others, and 10 per 10 minutes per caller→target. Over that limit: `429 {error: "rate_limited"}` with `Retry-After`. After 40 bundles of the same person in 10 minutes, the next ones go without a `one_time_pre_key`, as when there are none left: nobody is refused because of what others asked for. If Redis is down the same ceilings are kept in process memory.
 - `GET /users/by-username/:username/keys` and `/identity` honour `username_public` and blocks (either direction): the caller may look up their own handle, a public username, or someone they share a chat with (pending or active). A block wins. An unknown handle, a private username the caller may not see, a block, and a user with no published bundle all answer the same `404 {error: "not_found"}`.
 - `POST /users/keys/identities` `{user_ids}` (up to 500) → `{identities: [{user_id, identity_key}]}`: `/identity` for the members of a group in one request. Only people in a chat with the caller, and never across a block; the others are left out. 30 every 10 minutes per caller. `?identity=signed` as in `/identity`. When somebody publishes another identity, the people of their chats get `keys.changed` `{user_id}` over the websocket.
@@ -196,6 +197,8 @@ Authorization: Bearer <token>
   "look_turn": 3
 }
 ```
+
+`username_pending` is `true` while the account still has the name that the server gave it, and is not there once its owner chose one with `PATCH /users/me`. The app then goes on with the sign-up.
 
 `look` is the character of the person in 3D games ([worlds.md](worlds.md), 5.1), and is not there while they have made none. It is only in the answers about oneself: another person's profile never has it. `PATCH /users/me` with `{"look": "…"}` changes it, `""` takes it away, and what is not a look is `422 invalid_look`. `look_turn` goes up by one with each change, and `PATCH` takes it too: one more than the last that the phone knows of. A turn that is taken is `409 { "error": "older", "look", "look_turn" }` with the one that stays, so a phone that was away does not undo what another one made since. Without `look_turn`, as apps from before send it, the change takes the next turn.
 

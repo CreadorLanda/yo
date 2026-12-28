@@ -11,9 +11,13 @@ import { StepHeader } from '@/components/ui/step-header';
 import { Text, TextInput, type TextInputHandle } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { authEmailVerify } from '@/data/api/auth';
-import { ApiError } from '@/data/api/client';
 import { me } from '@/data/api/users';
-import { setUser } from '@/data/auth-store';
+import { getCurrentUser, setUser } from '@/data/auth-store';
+import { syncImports } from '@/data/imports-store';
+import { enterApp } from '@/data/navigation';
+import { endSignup, useSignupStep } from '@/data/signup';
+import { signupError } from '@/data/signup-errors';
+import { stepLeft } from '@/data/signup-steps';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 import { useRegistration } from '@/store/registration';
@@ -30,8 +34,19 @@ export default function EmailVerificationScreen() {
   const inputs = useRef<(TextInputHandle | null)[]>([]);
   const code = digits.join('');
 
-  const nextStep = (displayName: string) => {
-    router.replace(displayName.trim() ? '/(tabs)' : '/auth/profile');
+  useSignupStep('email');
+
+  /** Whoever already had an account goes into it, and the others go on with theirs. */
+  const goOn = async () => {
+    const user = getCurrentUser();
+    const step = user && stepLeft(user, null);
+    if (step) {
+      router.replace(`/auth/${step}`);
+      return;
+    }
+    await endSignup();
+    enterApp();
+    void syncImports();
   };
 
   const handleChange = (value: string, index: number) => {
@@ -49,15 +64,13 @@ export default function EmailVerificationScreen() {
     setError(null);
     try {
       await authEmailVerify(code);
-      const user = await me();
-      await setUser(user);
-      nextStep(user.display_name);
+      // Confirmed by now. That the account cannot be read again does not undo it.
+      const user = await me().catch(() => null);
+      if (user) await setUser(user);
+      await goOn();
     } catch (err) {
-      if (err instanceof ApiError && (err.code === 'verification_invalid' || err.code === 'verification_expired')) {
-        setError(t('auth.email.invalid'));
-      } else {
-        setError(t('auth.email.failed'));
-      }
+      const { key, minutes } = signupError(err, 'auth.email.failed');
+      setError(t(key, { minutes: minutes ?? 0 }));
     } finally {
       setBusy(false);
     }
@@ -77,7 +90,7 @@ export default function EmailVerificationScreen() {
           step={3}
           total={5}
           title={t('auth.email.title')}
-          subtitle={t('auth.email.subtitle', { email: data.email })}
+          subtitle={t('auth.email.subtitle', { email: data.email || (getCurrentUser()?.email ?? '') })}
         />
         <View style={styles.body}>
           <View style={styles.otpRow}>
@@ -101,7 +114,7 @@ export default function EmailVerificationScreen() {
             ))}
           </View>
           {error ? <Text style={[styles.hint, { color: colors.danger }]}>{error}</Text> : null}
-          <Pressable onPress={() => nextStep('')} hitSlop={8}>
+          <Pressable onPress={() => void goOn()} hitSlop={8}>
             <Text style={[styles.skip, { color: colors.textSecondary }]}>{t('auth.email.skip')}</Text>
           </Pressable>
         </View>

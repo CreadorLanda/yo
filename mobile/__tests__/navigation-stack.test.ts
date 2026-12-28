@@ -24,6 +24,12 @@ test('signing out clears the stack, then lands on the welcome screen', () => {
   expect(calls).toEqual(['dismissAll', 'replace /onboarding']);
 });
 
+test('a sign-up to finish has nothing of the app under it (#813)', () => {
+  const { router, calls } = fakeRouter(true);
+  createStackNavigation(router).enterSignup('username');
+  expect(calls).toEqual(['dismissAll', 'replace /auth/username']);
+});
+
 test('with nothing to dismiss it only replaces, and never dismisses an empty stack', () => {
   const { router, calls } = fakeRouter(false);
   createStackNavigation(router).enterApp();

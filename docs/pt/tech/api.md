@@ -5,8 +5,9 @@
 ### Limites de pedidos e tamanho
 Proteção contra abuso; as recusas respondem `429` (com `Retry-After`), salvo indicação:
 
-- `POST /auth/start`: 5 códigos por minuto e 10 por hora por número, 10 por 10 minutos por endereço IP, e um orçamento global de `SMS_MAX_PER_HOUR` códigos (500 por omissão, `0` desliga) para um script que percorra muitos números não fazer subir a fatura de SMS.
-- `POST /auth/verify`: 30 tentativas por 10 minutos por IP, além do limite de tentativas por número.
+- `POST /auth/start`: 5 códigos por minuto e 10 por hora por número, 40 por 10 minutos por endereço IP (uma operadora móvel põe muitas pessoas atrás do mesmo), e um orçamento global de `SMS_MAX_PER_HOUR` códigos (500 por omissão, `0` desliga) para um script que percorra muitos números não fazer subir a fatura de SMS.
+- `POST /auth/verify`: 120 tentativas por 10 minutos por IP, além do limite de tentativas por número. Um `email` de outra conta responde `409 credential_unavailable` e deixa o código do telefone válido, para o mesmo código poder seguir sem ele. Se o código do email não puder ser enviado, a sessão é iniciada na mesma, com `email_verification.sent` a falso.
+- Um limite por endereço IP responde `429 {error: "rate_limited", scope: "network", retry_after: <segundos>}`: `scope` distingue-o de um limite da pessoa.
 - Escritas autenticadas (`POST`, `PUT`, `PATCH`, `DELETE`): 300 por minuto por conta. As leituras não têm limite, excepto `GET /users/by-username/:username/keys`: 30 por minuto por conta para pessoas com quem não se partilha uma conversa, 600 por minuto para as outras, e 10 por 10 minutos por par quem-pede→alvo. Acima do limite: `429 {error: "rate_limited"}` com `Retry-After`. Depois de 40 pacotes de uma mesma pessoa em 10 minutos, os seguintes vão sem `one_time_pre_key`, como quando já não há nenhuma: ninguém é recusado por causa do que outros pediram. Se o Redis falhar, os mesmos tectos ficam em memória no processo.
 - `GET /users/by-username/:username/keys` e `/identity` respeitam `username_public` e os bloqueios (nos dois sentidos): quem pede pode consultar o próprio nome, um nome público, ou alguém com quem partilha uma conversa (pendente ou activa). Um bloqueio ganha. Um nome desconhecido, um nome privado que quem pede não pode ver, um bloqueio e um utilizador sem pacote publicado respondem o mesmo `404 {error: "not_found"}`.
 - `POST /users/keys/identities` `{user_ids}` (até 500) → `{identities: [{user_id, identity_key}]}`: o `/identity` dos membros de um grupo num só pedido. Só pessoas que partilham uma conversa com quem pede, e nunca através de um bloqueio; as outras não vêm na resposta. 30 a cada 10 minutos por quem pede. `?identity=signed` como em `/identity`. Quando alguém publica outra identidade, as pessoas das suas conversas recebem `keys.changed` `{user_id}` pelo websocket.
@@ -30,6 +31,8 @@ Os limites por IP leem o endereço de `X-Forwarded-For`, em que o servidor só c
 Buscar usuários por username
 
 ### O boneco: `look`
+
+`GET /users/me` traz `username_pending: true` enquanto a conta tiver o nome que o servidor lhe deu, e deixa de o trazer quando a pessoa escolhe um com `PATCH /users/me`. A app continua então o registo.
 
 `GET /users/me` traz `look`, o boneco da pessoa nos jogos em 3D ([worlds.md](../../tech/worlds.md), 5.1), ou nada enquanto ela não fizer um. Só vem nas respostas sobre a própria pessoa: o perfil de outra nunca o tem. `PATCH /users/me` com `{"look": "…"}` muda-o, `""` tira-o, e o que não é um boneco dá `422 invalid_look`. `look_turn` sobe um a cada mudança, e o `PATCH` também o leva: mais um do que o último que o telemóvel conhece. Um turno que já foi usado dá `409 { "error": "older", "look", "look_turn" }` com o que fica, para que um telemóvel que esteve sem rede não desfaça o que outro fez entretanto. Sem `look_turn`, como o mandam as apps de antes, a mudança fica com o turno seguinte.
 

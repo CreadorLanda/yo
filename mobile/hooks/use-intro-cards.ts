@@ -6,10 +6,26 @@ import { useAppLocked } from '@/data/app-lock';
 import { useDialog } from '@/data/dialog-store';
 import { useIncomingCall } from '@/data/incoming-call';
 import { offerIntro } from '@/data/intro-store';
+import { enterSignup } from '@/data/navigation';
+import { askOldChoices } from '@/data/old-choices';
+import { nameStillToChoose, signupLeft } from '@/data/signup';
+import { getCurrentUser } from '@/data/auth-store';
 import { useTermsGate } from '@/hooks/use-terms-gate';
 
 /** Time for the splash to leave, and for a link or a notification to open its own screen. */
 const SETTLE_MS = 1200;
+
+/** What is due, one thing at a time. The next comes when the chat list is quiet again. */
+async function meet(still: () => boolean): Promise<void> {
+  if (await nameStillToChoose()) {
+    const user = getCurrentUser();
+    const step = user && (await signupLeft(user));
+    if (step && still()) enterSignup(step);
+    return;
+  }
+  if (!still() || (await askOldChoices(still)) || !still()) return;
+  await offerIntro();
+}
 
 /**
  * Meets whoever enters with the cards they are due, once the chat list has
@@ -26,10 +42,12 @@ export function useIntroCards(busy: boolean): void {
   useEffect(() => {
     if (!quiet) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let here = true;
     const drop = whenAppEntered(() => {
-      timer = setTimeout(() => void offerIntro(), SETTLE_MS);
+      timer = setTimeout(() => void meet(() => here), SETTLE_MS);
     });
     return () => {
+      here = false;
       drop();
       clearTimeout(timer);
     };

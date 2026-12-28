@@ -3,6 +3,7 @@ package users
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/url"
 	"regexp"
 	"strings"
@@ -115,9 +116,9 @@ func (s *Service) Me(ctx context.Context, userID uuid.UUID) (*User, error) {
 	return u, err
 }
 
-// ByUsername — public lookup. Honours username_public: if the target's
-// username is private, only contacts can see it. Contact graph isn't here
-// yet, so for now private = 404 unless it's the same user.
+// ByUsername — public lookup. Honours username_public: a private name is found
+// only by its owner and by whoever has a chat with them, as when their keys are
+// asked for. A block, either way, wins.
 func (s *Service) ByUsername(ctx context.Context, callerID uuid.UUID, username string) (*User, error) {
 	u, err := s.repo.ByUsername(ctx, username)
 	if IsNoRows(err) {
@@ -127,7 +128,13 @@ func (s *Service) ByUsername(ctx context.Context, callerID uuid.UUID, username s
 		return nil, err
 	}
 	if !u.UsernamePublic && u.ID != callerID {
-		return nil, ErrNotFound
+		knows, err := s.repo.SharesAnyChat(ctx, callerID, u.ID)
+		if err != nil {
+			return nil, fmt.Errorf("look for a shared chat: %w", err)
+		}
+		if !knows {
+			return nil, ErrNotFound
+		}
 	}
 	return u, nil
 }

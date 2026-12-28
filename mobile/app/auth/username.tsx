@@ -18,22 +18,25 @@ import { StepHeader } from '@/components/ui/step-header';
 import { Text } from '@/components/ui/text';
 import { TextField } from '@/components/ui/text-field';
 import { Radii, Spacing, Typography } from '@/constants/theme';
-import { ApiError } from '@/data/api/client';
 import { checkAvailability, patchMe } from '@/data/api/users';
-import { setUser } from '@/data/auth-store';
+import { getCurrentUser, setUser } from '@/data/auth-store';
+import { useSignupStep } from '@/data/signup';
+import { signupError } from '@/data/signup-errors';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 import { useRegistration } from '@/store/registration';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
-type Availability = 'idle' | 'checking' | 'available' | 'taken' | 'invalid';
+type Availability = 'idle' | 'checking' | 'available' | 'taken' | 'invalid' | 'unknown';
 
 export default function UsernameScreen() {
   const { data, set } = useRegistration();
   const [username, setUsername] = useState(data.username);
-  const [discoverable, setDiscoverable] = useState(data.isDiscoverable);
+  const [discoverable, setDiscoverable] = useState(getCurrentUser()?.username_public ?? data.isDiscoverable);
   const [status, setStatus] = useState<Availability>('idle');
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  useSignupStep('username');
   const { colors, card } = useTheme();
 
   // Debounced uniqueness check against the API. The server enforces the
@@ -53,8 +56,8 @@ export default function UsernameScreen() {
         const res = await checkAvailability(username);
         setStatus(res.available ? 'available' : 'taken');
       } catch {
-        // Network error → leave UI optimistic; the PATCH still validates.
-        setStatus('available');
+        // Nobody answered. They may go on, and saving it finds out; it is not said to be free.
+        setStatus('unknown');
       }
     }, 400);
     return () => clearTimeout(id);
@@ -63,26 +66,24 @@ export default function UsernameScreen() {
   const error = useMemo(() => {
     if (status === 'invalid') return t('auth.username.error_invalid');
     if (status === 'taken') return t('auth.username.error_taken');
-    return undefined;
-  }, [status]);
+    return failed ?? undefined;
+  }, [status, failed]);
 
-  const isValid = status === 'available';
+  const isValid = status === 'available' || status === 'unknown';
 
   const handleContinue = async () => {
     set('username', username);
     set('isDiscoverable', discoverable);
+    setFailed(null);
     setBusy(true);
     try {
       const updated = await patchMe({ username, username_public: discoverable });
       await setUser(updated);
       router.push('/auth/permissions');
     } catch (err) {
-      if (err instanceof ApiError && err.code === 'username_taken') {
-        setStatus('taken');
-      } else {
-        // Surface a status — keep it cheap, the next step is the real gate.
-        setStatus('taken');
-      }
+      const { key, minutes } = signupError(err, 'auth.username.save_failed');
+      if (key === 'auth.username.error_taken') setStatus('taken');
+      else setFailed(t(key, { minutes: minutes ?? 0 }));
     } finally {
       setBusy(false);
     }
@@ -110,7 +111,10 @@ export default function UsernameScreen() {
           <TextField
             label={t('auth.username.label')}
             value={username}
-            onChangeText={(v) => setUsername(v.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
+            onChangeText={(v) => {
+              setFailed(null);
+              setUsername(v.toLowerCase().replace(/[^a-z0-9_]/g, ''));
+            }}
             placeholder={t('auth.username.placeholder')}
             autoCapitalize="none"
             autoCorrect={false}
@@ -180,7 +184,7 @@ export default function UsernameScreen() {
                 ]}
                 numberOfLines={1}
               >
-                @{username || t('auth.username.placeholder')}
+                {username || t('auth.username.placeholder')}
               </Text>
             </View>
 

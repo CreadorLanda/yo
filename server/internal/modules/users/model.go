@@ -16,8 +16,11 @@ type User struct {
 	AvatarURI      string    `json:"avatar_uri,omitempty"`
 	UsernamePublic bool      `json:"username_public"`
 	CreatedAt      time.Time `json:"created_at"`
-	Email          *string   `json:"email,omitempty"`
-	EmailVerified  bool      `json:"email_verified"`
+	// UsernamePending: the name was made by the server when the account was, and
+	// they still have to choose one. The app asks for it.
+	UsernamePending bool    `json:"username_pending,omitempty"`
+	Email           *string `json:"email,omitempty"`
+	EmailVerified   bool    `json:"email_verified"`
 	// Verification is the badge the ZwoSocial team gave this account: none,
 	// verified, brand, institution or official. Public — the badge is shown
 	// to everyone, which is the point of it.

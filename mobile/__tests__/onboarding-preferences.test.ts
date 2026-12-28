@@ -5,13 +5,13 @@ test('the contact discovery switch saves its selected value', async () => {
 
   expect(source).toContain('onValueChange={saveContactsVisibility}');
   expect(source).toContain('apiSaveOnboardingChoices({ contacts_visible: visible })');
-  expect(source).toContain('disabled={!contactsPrefsLoaded}');
+  expect(source).toContain('disabled={!contactsPrefsLoaded || !isPublic}');
 });
 
 test('the last step of the sign-up leaves the calls alone, whatever its switch says (#810)', async () => {
   const source = await Bun.file('app/auth/permissions.tsx').text();
   const saved = source.match(/patchNotifPrefs\(\{([^}]*)\}\)/)?.[1] ?? '';
-  expect(saved).toContain('messages: notifications');
+  expect(saved).toContain('messages: wants');
   expect(saved).not.toContain('calls');
 });
 

@@ -1582,10 +1582,14 @@ func mountBotAPI(api *gin.RouterGroup, svc *bots.Service, ctl *bots.Controller, 
 // routes. Sending a text, trying codes and trying account PINs are what an
 // attacker wants, and the per-number and per-account limits do not stop one
 // address walking many of them (#590).
+//
+// One address is not one person: a mobile operator puts many behind the same
+// one, and so does a school or a shop. They leave room for that (#813); the bill
+// for texts has a budget of its own, and a number has its own limits.
 func authRateLimits() []gin.HandlerFunc {
 	return []gin.HandlerFunc{
-		middleware.OnPaths(middleware.IPRateLimit(10, 10*time.Minute), "/api/auth/start"),
-		middleware.OnPaths(middleware.IPRateLimit(30, 10*time.Minute), "/api/auth/verify"),
+		middleware.OnPaths(middleware.IPRateLimit(40, 10*time.Minute), "/api/auth/start"),
+		middleware.OnPaths(middleware.IPRateLimit(120, 10*time.Minute), "/api/auth/verify"),
 		// Account lockout already follows the PIN per account; this is the
 		// bucket in front of it, against guessing spread across accounts.
 		middleware.OnPaths(middleware.IPRateLimit(20, 10*time.Minute), "/api/auth/pin/verify"),
