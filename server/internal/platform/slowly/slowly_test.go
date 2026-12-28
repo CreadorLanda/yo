@@ -11,11 +11,13 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// Once, and not in each test: they run at the same time.
+func init() { gin.SetMode(gin.TestMode) }
+
 // A server that gives every answer and every request a second, as ours gives
 // two minutes, and a phone that needs three.
 func serve(t *testing.T, h gin.HandlerFunc) string {
 	t.Helper()
-	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Any("/", h)
 	s := httptest.NewUnstartedServer(r)
