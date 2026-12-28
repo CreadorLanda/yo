@@ -1,3 +1,4 @@
+import { tallied } from '@/data/poll-votes';
 import { stickerAudioOf } from './sticker-audio';
 import { tickStatus } from '@/data/receipts';
 import { decodeMediaContent, ownMediaURL } from '@/data/api/media';
@@ -265,19 +266,7 @@ export function mapApiMessage(m: MessageDTO, meId?: string | null): Message {
         // Counts live in their own table, not in the body — the body is
         // end-to-end encrypted, so it could never carry a shared tally.
         // Whatever numbers the author happened to serialise are stale.
-        const tally = m.poll_votes;
-        return {
-          ...base,
-          text: '',
-          attachment: {
-            ...parsed,
-            options: parsed.options.map((o) => ({
-              ...o,
-              votes: tally.counts[o.id] ?? 0,
-              voted: tally.mine.includes(o.id),
-            })),
-          },
-        };
+        return { ...base, text: '', attachment: tallied(parsed, m.poll_votes.counts, m.poll_votes.mine) };
       }
       if (parsed) return { ...base, text: '', attachment: parsed };
     } catch {

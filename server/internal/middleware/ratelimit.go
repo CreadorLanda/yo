@@ -77,8 +77,11 @@ func ipRateLimit(max int, window time.Duration, now func() time.Time) gin.Handle
 		retry := window - t.Sub(w.start)
 		mu.Unlock()
 		if over {
-			c.Header("Retry-After", strconv.Itoa(int(retry.Seconds())+1))
-			c.AbortWithStatus(http.StatusTooManyRequests)
+			wait := int(retry.Seconds()) + 1
+			c.Header("Retry-After", strconv.Itoa(wait))
+			// `scope` tells it from a limit on the person: others on the same
+			// network may have used it up (#813).
+			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{"error": "rate_limited", "scope": "network", "retry_after": wait})
 			return
 		}
 		c.Next()

@@ -217,3 +217,74 @@ func TestComposeDrawsAnEffectOfTheOwnersPictures(t *testing.T) {
 		t.Fatalf("job ended as %+v", got)
 	}
 }
+
+func TestComposeJoinsTheOwnersTakes(t *testing.T) {
+	tool := videoprep.Find("")
+	if !tool.Available() {
+		t.Skip("no ffmpeg on this machine")
+	}
+	url := os.Getenv("TEST_POSTGRES_URL")
+	if url == "" {
+		t.Skip("TEST_POSTGRES_URL not set")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	owner, stranger := seedAccessUser(t, pool), seedAccessUser(t, pool)
+	clip, photo := filepath.Join(t.TempDir(), "in.mp4"), filepath.Join(t.TempDir(), "in.jpg")
+	for _, args := range [][]string{
+		{"-f", "lavfi", "-i", "testsrc=size=360x640:rate=30:duration=2", "-c:v", "libx264", "-pix_fmt", "yuv420p", clip},
+		{"-f", "lavfi", "-i", "testsrc=size=200x200", "-frames:v", "1", photo},
+	} {
+		if b, err := exec.Command("ffmpeg", append([]string{"-nostdin", "-loglevel", "error", "-y"}, args...)...).CombinedOutput(); err != nil {
+			t.Skipf("cannot make test files here: %v %s", err, b)
+		}
+	}
+	svc := NewService(NewRepository(pool), t.TempDir(), 1<<20, 0).WithVideoPrep(tool)
+	up := func(who uuid.UUID, path, name, mime string) uuid.UUID {
+		t.Helper()
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		obj, err := svc.Upload(ctx, who, name, mime, bytes.NewReader(data), 0, nil, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return obj.ID
+	}
+	one, two := up(owner, clip, "a.mp4", "video/mp4"), up(owner, clip, "b.mp4", "video/mp4")
+	theirs, still := up(stranger, clip, "c.mp4", "video/mp4"), up(owner, photo, "a.jpg", "image/jpeg")
+	svc.WaitPrep()
+	req := func(clips ...ComposeClip) ComposeRequest {
+		return ComposeRequest{Width: 360, Height: 640, Clips: clips}
+	}
+	for name, c := range map[string]struct {
+		req  ComposeRequest
+		want error
+	}{
+		"somebody else's": {req(ComposeClip{one, 1}, ComposeClip{theirs, 1}), ErrNotFound},
+		"a photo":         {req(ComposeClip{still, 1}), ErrUnsupported},
+		"a speed of none": {req(ComposeClip{one, 0}), ErrComposeInvalid},
+		"too many":        {req(make([]ComposeClip, videoprep.MaxClips+1)...), ErrComposeInvalid},
+	} {
+		if _, err := svc.StartCompose(ctx, owner, c.req); !errors.Is(err, c.want) {
+			t.Errorf("%s: got %v, want %v", name, err, c.want)
+		}
+	}
+	job, err := svc.StartCompose(ctx, owner, req(ComposeClip{one, 2}, ComposeClip{two, 0.5}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.WaitPrep()
+	done, err := svc.ComposeStatus(job.ID, owner)
+	if err != nil || done.State != ComposeDone || done.Media == nil {
+		t.Fatalf("%+v %v", done, err)
+	}
+	if m := done.Media; m.DurationMs == nil || *m.DurationMs < 4900 || *m.DurationMs > 5100 {
+		t.Errorf("1 s and 4 s make %v", m.DurationMs)
+	}
+}

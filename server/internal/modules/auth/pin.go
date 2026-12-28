@@ -312,61 +312,61 @@ func (s *Service) loadPinPending(ctx context.Context, token string) (*pinPending
 // exactly the device-register + session-create tail of Verify. A wrong PIN
 // leaves the pending token alive so the user can retry (until the account
 // lockout or the 5-minute TTL ends it); success consumes it.
-func (s *Service) VerifyPINLogin(ctx context.Context, in PinVerifyRequest) (*Tokens, *User, string, error) {
+func (s *Service) VerifyPINLogin(ctx context.Context, in PinVerifyRequest) (*VerifyResult, error) {
 	pending, err := s.loadPinPending(ctx, in.PinPendingToken)
 	if err != nil {
-		return nil, nil, "", err
+		return nil, err
 	}
 	if err := s.verifyAccountPin(ctx, pending.UserID, in.PIN); err != nil {
-		return nil, nil, "", err
+		return nil, err
 	}
 	// Consume atomically: two concurrent correct-PIN requests must not both
 	// mint sessions from one pending token.
 	if _, err := s.rdb.GetDel(ctx, pinPendingKey(in.PinPendingToken)).Bytes(); err != nil {
-		return nil, nil, "", ErrPinPendingExpired
+		return nil, ErrPinPendingExpired
 	}
 	if blockedUntil, err := s.repo.LoginBlockedUntil(ctx, pending.UserID); err != nil {
-		return nil, nil, "", fmt.Errorf("check login block: %w", err)
+		return nil, fmt.Errorf("check login block: %w", err)
 	} else if blockedUntil.After(time.Now().UTC()) {
-		return nil, nil, "", ErrLoginBlocked
+		return nil, ErrLoginBlocked
 	}
 
 	hadActiveSession, err := s.repo.HasActiveSession(ctx, pending.UserID)
 	if err != nil {
-		return nil, nil, "", fmt.Errorf("check active sessions: %w", err)
+		return nil, fmt.Errorf("check active sessions: %w", err)
 	}
 	deviceID, err := s.repo.RegisterDevice(ctx, pending.UserID, pending.Device, pending.Platform, pending.DeviceKey, []byte{})
 	if err != nil {
-		return nil, nil, "", fmt.Errorf("register device: %w", err)
+		return nil, fmt.Errorf("register device: %w", err)
 	}
 	user, err := s.repo.UserByID(ctx, pending.UserID)
 	if err != nil {
-		return nil, nil, "", fmt.Errorf("load user: %w", err)
+		return nil, fmt.Errorf("load user: %w", err)
 	}
 	// Email challenge starts only now, after the PIN (#585 review point 1).
-	emailCode := ""
+	emailCode, emailSent := "", false
 	if pending.Email != "" {
-		emailCode, err = s.startEmailVerification(ctx, user.ID, pending.Email)
+		emailCode, emailSent, err = s.emailAtSignIn(ctx, user.ID, pending.Email)
 		if err != nil {
-			return nil, nil, "", err
+			return nil, err
 		}
 		user, err = s.repo.UserByID(ctx, user.ID)
 		if err != nil {
-			return nil, nil, "", fmt.Errorf("load user: %w", err)
+			return nil, fmt.Errorf("load user: %w", err)
 		}
 	}
 	tokens, err := s.issueTokens(user.ID, deviceID)
 	if err != nil {
-		return nil, nil, "", err
+		return nil, err
 	}
 	if _, _, err := s.repo.CreateSession(ctx, user.ID, deviceID,
 		sha256Bytes(tokens.AccessToken), sha256Bytes(tokens.RefreshToken)); err != nil {
-		return nil, nil, "", fmt.Errorf("persist session: %w", err)
+		return nil, fmt.Errorf("persist session: %w", err)
 	}
 	if hadActiveSession {
 		s.notifyNewLogin(ctx, user.ID, pending.Device)
 	}
-	return tokens, user, emailCode, nil
+	return &VerifyResult{Tokens: tokens, User: user, EmailCode: emailCode, EmailSent: emailSent}, nil
 }
 
 // --- Email-based PIN reset (verified email only) ---------------------------
@@ -374,6 +374,8 @@ func (s *Service) VerifyPINLogin(ctx context.Context, in PinVerifyRequest) (*Tok
 func pinResetDigest(userID uuid.UUID, code, pepper string) string {
 	return otpDigest("pin-reset:"+userID.String(), code, pepper)
 }
+
+func pinResetTriesKey(email string) string { return "rl:auth:pin-reset-try:" + sha256Hex(email) }
 
 // RequestPinResetByEmail issues a one-time code to the account's verified
 // email. The response is deliberately uniform: an unknown or unverified
@@ -388,6 +390,8 @@ func (s *Service) RequestPinResetByEmail(ctx context.Context, email string) (str
 	if err := s.takeBucket(ctx, "rl:auth:pin-reset:"+sha256Hex(email), 5, time.Hour); err != nil {
 		return "", err
 	}
+	// A new code, new tries.
+	_ = s.rdb.Del(ctx, pinResetTriesKey(email)).Err()
 	userID, err := s.repo.UserByVerifiedEmail(ctx, email)
 	if IsNoRows(err) {
 		return "", nil
@@ -418,16 +422,23 @@ func (s *Service) ResetPinByEmail(ctx context.Context, in ResetPinRequest) error
 	if !validEmail(email) || !validAccountPIN(in.PIN) {
 		return ErrInvalidCredential
 	}
+	// Counted before looking, so that too many is said of any address too.
+	if err := s.takeBucket(ctx, pinResetTriesKey(email), 5, 10*time.Minute); err != nil {
+		return ErrVerificationAttempts
+	}
 	userID, err := s.repo.UserByVerifiedEmail(ctx, email)
 	if IsNoRows(err) {
-		// Same generic failure as a bad/expired code: no enumeration.
-		return ErrVerificationExpired
+		// Same failure as a wrong code: no enumeration.
+		return ErrVerificationInvalid
 	}
 	if err != nil {
 		return fmt.Errorf("lookup verified email: %w", err)
 	}
 	if err := s.repo.ConsumePinResetChallenge(ctx, userID,
 		[]byte(pinResetDigest(userID, in.Code, s.cfg.OTPPepper)), time.Now().UTC()); err != nil {
+		if errors.Is(err, ErrVerificationExpired) {
+			return ErrVerificationInvalid
+		}
 		return err
 	}
 	hash, err := hashAccountPIN(in.PIN, s.cfg.OTPPepper)

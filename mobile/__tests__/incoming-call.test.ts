@@ -6,6 +6,7 @@ import {
   handleCallEvent,
   onCallDeclined,
   RING_TIMEOUT_MS,
+  ringFromPush,
   ringIncoming,
   setInCall,
   subscribeToCallEnded,
@@ -165,4 +166,64 @@ test('two people calling each other at once: the phone already in that call does
   setInCall(null);
   ring('c1');
   expect(getIncomingCall()?.chatId).toBe('c1');
+});
+
+// ── the push of a call, with the app open (#810) ─────────────────────────────
+
+const push = { type: 'call.incoming', chat_id: 'p1', caller_id: 'u1', caller_name: 'Ana', mode: 'video', voip: '1' };
+
+test('o push toca na app quando o CallKit nao tocou, mesmo que o servidor contasse com ele', () => {
+  expect(ringFromPush(push)).toBe(true);
+  expect(getIncomingCall()).toMatchObject({ chatId: 'p1', callerName: 'Ana', mode: 'video' });
+  handleCallEvent('call.ended', { chat_id: 'p1' });
+});
+
+test('uma chamada que ja tocou, e foi recusada, nao volta a tocar com o push dela', () => {
+  handleCallEvent('call.incoming', { chat_id: 'p2', caller_id: 'u1', caller_name: 'Ana' });
+  dismissIncoming();
+  expect(ringFromPush({ ...push, chat_id: 'p2' })).toBe(false);
+  expect(getIncomingCall()).toBeNull();
+  // Acabou: a proxima da mesma pessoa e outra chamada.
+  handleCallEvent('call.ended', { chat_id: 'p2' });
+  // O push dela pode vir ja depois do fim, e nao ha chamada para atender.
+  expect(ringFromPush({ ...push, chat_id: 'p2' })).toBe(false);
+  // Ligar outra vez logo a seguir toca, tambem quando o servidor conta com o CallKit.
+  handleCallEvent('call.incoming', { chat_id: 'p2', caller_id: 'u1', voip: '1' });
+  dismissIncoming();
+  handleCallEvent('call.ended', { chat_id: 'p2' });
+  expect(ringFromPush({ ...push, chat_id: 'p2' }, Date.now() + 11_000)).toBe(true);
+  handleCallEvent('call.ended', { chat_id: 'p2' });
+});
+
+test('sem o fim da chamada, so conta como a mesma enquanto ela podia estar a tocar', () => {
+  handleCallEvent('call.incoming', { chat_id: 'p3', caller_id: 'u1' });
+  dismissIncoming();
+  expect(ringFromPush({ ...push, chat_id: 'p3' }, Date.now() + RING_TIMEOUT_MS + 1)).toBe(true);
+  handleCallEvent('call.ended', { chat_id: 'p3' });
+});
+
+test('o push da chamada em que ja se esta nao toca por cima dela', () => {
+  setInCall('p4');
+  try {
+    expect(ringFromPush({ ...push, chat_id: 'p4' })).toBe(false);
+    expect(ringFromPush({})).toBe(false);
+    expect(getIncomingCall()).toBeNull();
+  } finally {
+    setInCall(null);
+  }
+});
+
+// ── who hangs up, and a call that is over (#812) ─────────────────────────────
+
+test('who hung up is told to whoever is in that call', async () => {
+  const { onCallLeft, onCallOver } = await import('../data/incoming-call');
+  const heard: string[] = [];
+  const off = [onCallLeft((chat, who) => heard.push(`left ${chat} ${who}`)), onCallOver((chat) => heard.push(`over ${chat}`))];
+  expect(handleCallEvent('call.left', { chat_id: 'c1', user_id: 'bia' })).toBe(true);
+  expect(handleCallEvent('call.left', { chat_id: 'c1' })).toBe(true);
+  expect(handleCallEvent('call.ended', { chat_id: 'c1' })).toBe(true);
+  expect(heard).toEqual(['left c1 bia', 'over c1']);
+  off.forEach((f) => f());
+  handleCallEvent('call.left', { chat_id: 'c1', user_id: 'bia' });
+  expect(heard).toHaveLength(2);
 });

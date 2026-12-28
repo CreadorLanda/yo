@@ -15,7 +15,7 @@ import { guarded, headers } from '../tools/closed.mjs';
 const SHOTS = process.argv[2];
 const DIR = '/g/espelho/0123456789abcdef/';
 const TYPES = { js: 'text/javascript', html: 'text/html; charset=utf-8' };
-const HELLO = { theme: { dark: false, main: '#5B3DF5' }, insets: [24, 0, 0, 0], name: 'Nzinga', lang: 'pt', calm: false, letters: 1, store: {}, share: false, caps: [], start: { data: { look: '1.s4h3k0f1t0b2o1w0n7.5B3DF5.FFB90F' } } };
+const HELLO = { theme: { dark: false, main: '#5B3DF5' }, insets: [24, 0, 0, 0], name: 'Nzinga', lang: 'pt', calm: false, letters: 1, store: {}, share: false, caps: [], start: { data: { fresh: false, look: '1.s4h3k0f1t0b2o1w0n7g1.5B3DF5.FFB90F' } } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const standIn = (hello) => {
@@ -75,7 +75,7 @@ const open = async (hello, size) => {
 };
 const drawn = () => {
   const box = document.getElementById('choices').getBoundingClientRect();
-  const seen = [...document.querySelectorAll('.pick')].filter((e) => e.getBoundingClientRect().top < box.bottom);
+  const seen = [...document.querySelectorAll('.pick')].filter((e) => e.querySelector('canvas') && e.getBoundingClientRect().top < box.bottom);
   return seen.length > 2 && seen.every((e) => e.querySelector('canvas.there'));
 };
 
@@ -96,13 +96,36 @@ try {
   await page.run(() => document.getElementById('done').click());
   must(await page.until(() => window.says.some((m) => m.type === 'exit'), 15000), 'and "Está bom" closes it');
   const kept = await page.run(() => [window.kept('look'), window.kept('face')?.slice(0, 15), window.kept('face')?.length]);
-  must(/^1\.s1h11k\df\dt9b8o4w3n\d+\./.test(kept[0]), `what was made is kept, and the die was taken back (${kept[0]})`);
+  must(/^1\.s1h11k\df\dt9b8o4w3n\d+g1\./.test(kept[0]), `what was made is kept, and the die was taken back (${kept[0]})`);
   must(/^data:image\/(webp|png)/.test(kept[1]) && kept[2] > 800 && kept[2] < 30000, `with their face (${kept[1]}, ${kept[2]} letters)`);
   must(!page.errors.length, `nothing went wrong ${page.errors.slice(0, 2).join(' / ')}`);
   await page.close();
 
+  // Somebody who was never asked: it comes first, once, and what they had made stays.
+  const asked = await open({ start: { data: { fresh: false, look: '1.s4h3k0f1t2b1o1w0n7.5B3DF5.FFB90F' } } });
+  const seen = () => [document.getElementById('ask').hidden, getComputedStyle(document.getElementById('die')).display !== 'none', document.querySelectorAll('#answers button').length];
+  must(JSON.stringify(await asked.run(seen)) === '[false,false,3]', 'what their character is comes first');
+  await asked.keep('asked');
+  await asked.run(() => document.querySelectorAll('#answers button')[1].click());
+  must((await asked.run(seen))[0], 'and is not asked again once it is said');
+  await asked.run(() => document.getElementById('undo').click());
+  must(!(await asked.run(seen))[0], 'going back is to be asked again');
+  await asked.run(() => document.querySelectorAll('#answers button')[1].click());
+  must(await asked.pick('Corpo', 'Género: Prefiro'), 'it can be changed later, among what is of the body');
+  await asked.pick('Corpo', 'Género: Mulher');
+  await asked.run(() => document.getElementById('done').click());
+  must(await asked.until(() => window.says.some((m) => m.type === 'exit'), 15000), 'and it closes');
+  must((await asked.run(() => window.kept('look'))) === '1.s4h3k0f1t2b1o1w0n7g2.5B3DF5.FFB90F', 'with all that they had made');
+  must(!asked.errors.length, `nothing went wrong ${asked.errors.slice(0, 2).join(' / ')}`);
+  await asked.close();
+
+  // An app from before the question gives what is answered to every game: it is not asked there.
+  const older = await open({ start: { data: { look: '1.s4h3k0f1t2b1o1w0n7.5B3DF5.FFB90F' } } });
+  must((await older.run(seen))[0] && !(await older.run(() => document.getElementById('choices').textContent.includes('Prefiro'))), 'an older app is not asked who the character is');
+  await older.close();
+
   // Without a finger, and with a character already there.
-  const keys = await open({ start: { data: { look: '1.s3h12k1f3t2b6o2w7n4.0587AC.F6D56B' } }, calm: true });
+  const keys = await open({ start: { data: { look: '1.s3h12k1f3t2b6o2w7n4g3.0587AC.F6D56B' } }, calm: true });
   await keys.run(() => document.querySelector('[role=tab][aria-selected=true]').focus());
   const press = async (key) => {
     for (const type of ['keyDown', 'keyUp']) await keys.cmd('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: { ArrowRight: 39, Tab: 9 }[key] });

@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/middleware"
 )
@@ -99,6 +100,8 @@ func writeErr(ctx *gin.Context, err error) {
 		ctx.JSON(http.StatusNotFound, gin.H{"error": "user_not_found"})
 	case errors.Is(err, ErrNoBundle):
 		ctx.JSON(http.StatusNotFound, gin.H{"error": "bundle_unavailable"})
+	case errors.Is(err, ErrTooManyPhones):
+		ctx.JSON(http.StatusTooManyRequests, gin.H{"error": ErrTooManyPhones.Error()})
 	case errors.Is(err, ErrInvalidPayload):
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_payload"})
 	default:
@@ -131,12 +134,41 @@ func (c *Controller) GetIdentity(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, id)
 }
 
+// PostIdentities handles POST /users/keys/identities {user_ids}. It counts as one
+// lookup, and has a ceiling of its own: that of a pair, with nobody at the other end.
+func (c *Controller) PostIdentities(ctx *gin.Context) {
+	var req struct {
+		UserIDs []uuid.UUID `json:"user_ids" binding:"required"`
+	}
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
+		return
+	}
+	caller := middleware.UserIDFrom(ctx)
+	if !allowed(ctx, c.identityLimit, caller, "", true) {
+		return
+	}
+	out, err := c.svc.Identities(ctx.Request.Context(), caller, req.UserIDs)
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	for i := range out {
+		out[i].IdentityKey = identityFor(ctx, out[i].IdentityKey)
+	}
+	ctx.JSON(http.StatusOK, gin.H{"identities": out})
+}
+
 func (c *Controller) enforceLookupLimit(ctx *gin.Context, lim *middleware.KeysFetchLimiter) bool {
 	if lim == nil {
 		return true
 	}
 	caller, username := middleware.UserIDFrom(ctx), ctx.Param("username")
-	known := c.svc.SharesChatWith(ctx.Request.Context(), caller, username)
+	return allowed(ctx, lim, caller, username, c.svc.SharesChatWith(ctx.Request.Context(), caller, username))
+}
+
+// allowed counts one lookup, and answers 429 when it is one too many.
+func allowed(ctx *gin.Context, lim *middleware.KeysFetchLimiter, caller uuid.UUID, username string, known bool) bool {
 	limited, retry := lim.Check(ctx.Request.Context(), caller, username, known)
 	if !limited {
 		return true

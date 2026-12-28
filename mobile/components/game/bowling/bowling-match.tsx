@@ -19,6 +19,7 @@ import {
   turnEvent,
   type Ball,
 } from '@/data/bowling/match';
+import { hearLive, tellLive, type Live } from '@/data/bowling/live';
 import type { Throw, ThrowResult } from '@/data/bowling/physics';
 import { viewGame } from '@/data/bowling/score';
 import { loadPendingTurn, savePendingTurn, useBowlingPrefs, type PendingTurn } from '@/data/bowling/store';
@@ -60,11 +61,39 @@ export function BowlingMatch({ bridge, onPractice }: { bridge: GameBridge; onPra
 
   // ── Watching: turns are shown in order, from the latest one on arrival.
   const latest = match.turns[match.turns.length - 1]?.turn ?? 0;
-  const [view, setView] = useState({ gameId: match.gameId, from: latest, ball: 0 });
-  if (view.gameId !== match.gameId) setView({ gameId: match.gameId, from: latest, ball: 0 });
-  const nextIndex = match.turns.findIndex((turn) => turn.turn >= view.from && turn.playerId !== meId);
-  const watching = nextIndex >= 0 ? match.turns[nextIndex] : null;
-  const rolls = watching ? rollsBefore(match, nextIndex) : match.rolls;
+  const [view, setView] = useState({ gameId: match.gameId, from: latest, by: '', ball: 0 });
+  if (view.gameId !== match.gameId) setView({ gameId: match.gameId, from: latest, by: '', ball: 0 });
+  // By person too: when somebody leaves in the middle, the next one plays a turn with the same number.
+  const seenOf = (turn: number, by: string) => (turn === view.from && by === view.by ? view.ball : 0);
+  const nextIndex = match.turns.findIndex((turn) => turn.turn >= view.from && turn.playerId !== meId && seenOf(turn.turn, turn.playerId) < turn.balls.length);
+  const past = nextIndex >= 0 ? match.turns[nextIndex] : null;
+
+  // ── The turn that somebody plays right now, before its message comes.
+  const { room } = voice;
+  const { gameId, currentId } = match;
+  const [heard, setHeard] = useState<{ gameId: string; from: string; live: Live } | null>(null);
+  const hear = useStableCallback((from: string, live: Live) => {
+    // Only whoever plays the turn that this phone is at. The next one may already be
+    // playing where the message of this turn came sooner: it is said again, and taking
+    // it now would leave the ball that is rolling here with nobody to go on for.
+    if (from !== match.currentId || live.turn !== match.turn) return;
+    // What says where the ball is held may come after the ball that was thrown.
+    setHeard((was) => (was?.gameId === gameId && was.from === from && was.live.turn === live.turn && live.balls.length < was.live.balls.length ? was : { gameId, from, live }));
+  });
+  useEffect(() => {
+    if (!room || !gameId) return;
+    return hearLive(room, gameId, hear);
+  }, [room, gameId, hear]);
+  const live =
+    !past && match.phase === 'playing' && currentId && currentId !== meId && heard?.gameId === gameId && heard.from === currentId && heard.live.turn === match.turn && match.turn >= view.from
+      ? heard.live
+      : null;
+  // Its balls are shown only where they fit: what counts comes with the message.
+  const fits = live && currentId ? playBalls(match.rolls[match.playerIds.indexOf(currentId)], live.balls) : null;
+  const playing = live && fits ? { turn: live.turn, playerId: currentId!, balls: live.balls } : null;
+  const watching = past ?? playing;
+  const seenBalls = watching ? seenOf(watching.turn, watching.playerId) : 0;
+  const rolls = past ? rollsBefore(match, nextIndex) : match.rolls;
 
   // ── Throwing: the balls of my frame until its message is in the chat.
   const [pending, setPending] = useState<PendingTurn | null>(null);
@@ -87,7 +116,7 @@ export function BowlingMatch({ bridge, onPractice }: { bridge: GameBridge; onPra
   // ── The lane, for whichever of the two is going on.
   const throwerId = watching?.playerId ?? match.currentId;
   const seat = throwerId ? match.playerIds.indexOf(throwerId) : -1;
-  const balls = watching ? watching.balls.slice(0, view.ball) : myBalls;
+  const balls = watching ? watching.balls.slice(0, seenBalls) : myBalls;
   const sheet = seat >= 0 ? rolls[seat] : [];
   const played = playBalls(sheet, balls);
   const frameDone = !!played?.frameDone;
@@ -97,7 +126,7 @@ export function BowlingMatch({ bridge, onPractice }: { bridge: GameBridge; onPra
   // Keyed by the ball, not only by the pins: a strike puts the same ten back.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const standing = useMemo(() => fromMask(mask), [mask, ballKey]);
-  const demoBall = watching?.balls[view.ball];
+  const demoBall = watching?.balls[seenBalls];
   const game = viewGame(lineRolls);
   const fresh = game.rerack;
 
@@ -107,12 +136,8 @@ export function BowlingMatch({ bridge, onPractice }: { bridge: GameBridge; onPra
 
   const advanceWatch = () => {
     if (!watching) return;
-    const last = view.ball + 1 >= watching.balls.length;
-    setView(
-      last
-        ? { gameId: match.gameId, from: watching.turn + 1, ball: 0 }
-        : { ...view, from: watching.turn, ball: view.ball + 1 },
-    );
+    // The last one of a turn that is on is not the end of it: more may come, and its message does.
+    setView({ gameId: match.gameId, from: watching.turn, by: watching.playerId, ball: seenBalls + 1 });
   };
 
   /** The turn already sent from here: it goes once, whoever gets to it first. */
@@ -137,12 +162,31 @@ export function BowlingMatch({ bridge, onPractice }: { bridge: GameBridge; onPra
     [sendTurn],
   );
 
+  // ── What the others see of mine.
+  const told = useRef<ReturnType<typeof tellLive> | null>(null);
+  const tellNow = (thrown: Ball[], aim: number) => told.current?.now({ turn: match.turn, balls: thrown, aim });
+  useEffect(() => {
+    if (!room || !gameId) return;
+    const mine = tellLive(room, gameId);
+    told.current = mine;
+    return () => {
+      told.current = null;
+      mine.stop();
+    };
+  }, [room, gameId]);
+  const tellTurn = useStableCallback(() => {
+    if (myTurn && ready) tellNow(myBalls, 0);
+    else told.current?.quiet();
+  });
+  useEffect(() => tellTurn(), [myTurn, ready, room, match.turn, tellTurn]);
+
   const onThrown = (result: ThrowResult, input: Throw): Verdict => {
     // For somebody else's ball the message says what fell, not this phone.
     const down = demoBall ? demoBall.down : toMask(result.knocked);
     const mine = watching ? null : { gameId: match.gameId, turn: match.turn, balls: [...myBalls, { ...input, down } satisfies Ball] };
     // Before it is seen: closing the app on a bad ball does not take it back.
     if (mine) savePendingTurn(mine);
+    if (mine) tellNow(mine.balls, 0);
     outcome.current = { down, gutter: result.gutter, mine };
     const cleared = down === mask;
     return { standing: fromMask(mask & ~down), party: cleared, replay: worthReplay(popcount(down), cleared, fresh) };
@@ -173,7 +217,7 @@ export function BowlingMatch({ bridge, onPractice }: { bridge: GameBridge; onPra
     if (!watching) return;
     outcome.current = null;
     setCallout(null);
-    setView({ gameId: match.gameId, from: watching.turn + 1, ball: 0 });
+    setView({ gameId: match.gameId, from: watching.turn + 1, by: '', ball: 0 });
   };
 
   // ── Someone who stopped playing.
@@ -229,7 +273,7 @@ export function BowlingMatch({ bridge, onPractice }: { bridge: GameBridge; onPra
   };
 
   // ── Panels
-  const over = match.phase === 'ended' && !watching;
+  const over = match.phase === 'ended' && !past;
   let card = null;
   if (match.phase === 'none') {
     card = (
@@ -300,8 +344,8 @@ export function BowlingMatch({ bridge, onPractice }: { bridge: GameBridge; onPra
     );
   }
 
-  const status = watching
-    ? t('bowling.watching', { name: name(watching.playerId) })
+  const status = past
+    ? t('bowling.watching', { name: name(past.playerId) })
     : myTurn
       ? t('bowling.your_turn')
       : match.currentId
@@ -317,7 +361,7 @@ export function BowlingMatch({ bridge, onPractice }: { bridge: GameBridge; onPra
         <StageButton main label={t('bowling.resend')} onPress={() => meId && sendBowling(turnEvent(match, meId, myBalls))} />
       </>
     );
-  } else if (idle && !watching && match.currentId) {
+  } else if (idle && !past && match.currentId) {
     stuck = seated ? (
       <StageButton label={t('bowling.drop', { name: name(match.currentId) })} onPress={drop} />
     ) : (
@@ -334,7 +378,9 @@ export function BowlingMatch({ bridge, onPractice }: { bridge: GameBridge; onPra
           standing={standing}
           oil={laneOil(match.gameId, game.current)}
           enabled={myTurn && ready && !frameDone && !callout}
-          demo={demoBall ? { key: ballKey, input: demoBall } : null}
+          demo={demoBall ? { key: ballKey, input: demoBall, now: !past } : null}
+          held={playing && !past ? live?.aim : undefined}
+          onAim={(x) => tellNow(myBalls, x)}
           onThrown={onThrown}
           onShown={onShown}
           onDone={onDone}
@@ -345,7 +391,7 @@ export function BowlingMatch({ bridge, onPractice }: { bridge: GameBridge; onPra
       aside={
         <>
         {voice.mic ? <StageIcon name={voice.mic.on ? 'mic' : 'mic-off'} on={voice.mic.on} label={t(voice.mic.on ? 'play.mic_on' : 'play.mic_off')} onPress={voice.mic.toggle} /> : null}
-        {watching ? (
+        {past ? (
           <StageIcon name="play-skip-forward" label={t('bowling.skip')} onPress={skip} />
         ) : match.phase === 'playing' && seated ? (
           <Text style={styles.leave} onPress={leave} accessibilityRole="button" accessibilityLabel={t('bowling.leave')}>

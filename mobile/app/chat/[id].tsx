@@ -192,7 +192,6 @@ import {
   DISAPPEAR_OPTIONS,
   votePoll,
   answerImportRequest,
-  type PollTally,
   markRead,
   postReceipts,
   removeReaction,
@@ -219,6 +218,9 @@ import {
   formatMsgTime,
   serverMessageId,
 } from '@/data/message-map';
+import { createVoter, tallied } from '@/data/poll-votes';
+import { Tips, tipSpot } from '@/components/guide/tips';
+import { guideUsed } from '@/data/guide-store';
 import { appendLinked, linkReplies, quotesOf } from '@/data/reply-link';
 import { quoteOf, replyIcon, replySnippet } from '@/data/reply-preview';
 import {
@@ -236,7 +238,9 @@ import {
   listPendingSends,
   loadCachedMessages,
   loadCachedMessagesBefore,
+  loadHeldRange,
   markCachedMessageOpened,
+  noteRead,
   removeCachedMessages,
   saveCachedEdit,
   saveCachedMessages,
@@ -246,9 +250,10 @@ import {
   type PendingSend,
 } from '@/data/db/messages';
 import { useActiveCall } from '@/data/active-call';
+import { isWhole, joinRange, newestJoined, readBefore } from '@/data/held-range';
 import {
+  aboveFloor,
   expiredIds,
-  fetchWithGapFill,
   isUnopenedBody,
   mergeThread,
   nextExpiryAt,
@@ -741,6 +746,8 @@ useEffect(() => {
   // Brought from WhatsApp into this chat (#771), and mixed in only where the
   // thread is drawn: everything else here is about what was sent through Zwo.
   const olderRef = useRef({ loading: false, done: false });
+  /** This screen has been laid over what the server has, once. */
+  const joinedOnce = useRef(false);
   /** Nothing older is left to ask for, or there is no way to ask. */
   const [allSent, setAllSent] = useState(false);
   const importIds = useImportsOfChat(id).map((i) => i.id);
@@ -1114,22 +1121,32 @@ useEffect(() => {
     if (!chatType) return;
     if (chatType === 'direct' && !apiChatInfo?.peer_user_id) return;
 
-    // The page, plus anything between it and the newest message already on
-    // disk: more than a page can arrive while the socket is down.
-    historyLoad.current = loadCachedMessages(id, HISTORY_PAGE * 2)
-      .catch(() => [] as MessageDTO[])
-      .then((cached) =>
-        fetchWithGapFill(
+    // The page, plus anything between it and what this phone holds without a
+    // hole: more than a page can arrive while the socket is down.
+    historyLoad.current = Promise.all([
+      loadCachedMessages(id, HISTORY_PAGE * 2).catch(() => [] as MessageDTO[]),
+      loadHeldRange(id).catch(() => null),
+    ])
+      .then(([cached, held]) =>
+        newestJoined(
           {
             newest: () => listMessages(id, HISTORY_PAGE),
             after: (afterId) => listMessages(id, HISTORY_PAGE, undefined, afterId),
           },
-          cached.length > 0 ? cached[cached.length - 1].id : 0,
+          held,
           HISTORY_PAGE,
-        ).then((apiMsgs) => [apiMsgs, cached] as const),
+        ).then((got) => ({ ...got, cached, held })),
       )
-      .then(async ([apiMsgs, cached]) => {
+      .then(async ({ messages: apiMsgs, read, joined, cached, held }) => {
         if (cancelled || !apiMsgs) return null;
+        // What is on the screen from disk below this may have a hole under it. It
+        // comes back, whole, on scrolling up. On a screen that was already joined
+        // to the server only what the page does not reach goes.
+        const whole = joined && read ? joinRange(held, read).from : (read?.from ?? 0);
+        const floor = joinedOnce.current && joined ? 0 : whole;
+        joinedOnce.current = true;
+        // Something goes from the top of the screen, so there is something to scroll back to.
+        if (floor > 0) olderRef.current.done = false;
         historyFailures.current = 0;
         // Whatever the server stopped returning goes from disk and screen, or
         // a message deleted while this chat was closed would come back on
@@ -1171,7 +1188,7 @@ useEffect(() => {
         // Nothing new means nothing to paint: the thread from disk stays put.
         setMessages((prev) => {
           // Ticks that came while this was being read are newer than it.
-          const next = receipts.over(linkReplies(mergeThread(prev, mapped, stale, HISTORY_PAGE)));
+          const next = receipts.over(linkReplies(aboveFloor(mergeThread(prev, mapped, stale, HISTORY_PAGE), floor)));
           return sameThread(prev, next) ? prev : next;
         });
 
@@ -1182,6 +1199,7 @@ useEffect(() => {
           id,
           decrypted.map(({ dto, body }) => ({ dto, body })),
         )
+          .then(() => (read ? noteRead(id, read) : undefined))
           .then(() => trimCachedChat(id))
           .catch(() => {});
 
@@ -1545,6 +1563,16 @@ useEffect(() => {
         return;
       }
 
+      // Somebody voted on a poll (#814). What I voted is not in it, and stays.
+      if (ev.type === 'poll.voted' && payload) {
+        const { message_id: voted, counts } = payload as { message_id?: number; counts?: Record<string, number> };
+        if (!voted || !counts) return;
+        setMessages((prev) =>
+          prev.map((m) => (m.attachment?.kind === 'poll' && serverMessageId(m.id) === voted ? { ...m, attachment: tallied(m.attachment, counts) } : m)),
+        );
+        return;
+      }
+
       if (ev.type === 'message.reaction' && payload) {
         const r = payload as { message_id?: number; reactions?: ReactionDTO[] };
         if (r.message_id) {
@@ -1609,9 +1637,11 @@ useEffect(() => {
       let older: Message[] = [];
       let source: MessageDTO[] = [];
       const cached = await loadCachedMessagesBefore(id, oldestId, HISTORY_PAGE).catch(() => []);
-      // One that did not open when it arrived is asked for again: the key may
-      // be here by now, and what is on disk would say "sealed" for good.
-      const complete = cached.length > 0 && !cached.some((m) => isUnopenedBody(m.content));
+      const held = await loadHeldRange(id).catch(() => null);
+      // Only what is known to have no hole is taken from disk without asking. One
+      // that did not open when it arrived is asked for again too: the key may be
+      // here by now, and what is on disk would say "sealed" for good.
+      const complete = isWhole(cached, oldestId, held, HISTORY_PAGE) && !cached.some((m) => isUnopenedBody(m.content));
       const page = complete
         ? null
         : await listMessages(id, HISTORY_PAGE, oldestId).catch((err) => {
@@ -1636,7 +1666,9 @@ useEffect(() => {
             mentionsIn,
           );
           older = decrypted.map((d) => d.msg);
-          saveCachedMessages(id, decrypted.map(({ dto, body }) => ({ dto, body }))).catch(() => {});
+          saveCachedMessages(id, decrypted.map(({ dto, body }) => ({ dto, body })))
+            .then(() => noteRead(id, readBefore(page, oldestId, HISTORY_PAGE)))
+            .catch(() => {});
         }
       }
       if (older.length === 0) return;
@@ -2244,6 +2276,7 @@ useEffect(() => {
   };
 
   const beginRecording = async () => {
+    guideUsed('voice');
     if (refuseMessageType('audio')) return;
     if (!recordPermRef.current) {
       const current = await getRecordingPermissionsAsync().catch(() => null);
@@ -2469,6 +2502,7 @@ useEffect(() => {
   };
 
   const reactFromMenu = (emoji: string) => {
+    guideUsed('react');
     if (!menuTarget) return;
     handleReact(menuTarget.msg.id, emoji);
     Haptics.selectionAsync().catch(() => {});
@@ -3566,40 +3600,23 @@ useEffect(() => {
     );
   };
 
+  // Votes are their own record on the server, not an edit of the message.
+  // Editing is the author's alone, so persisting a vote that way returned
+  // 403 on every poll the user did not create themselves.
+  const sendVote = useStableCallback((msgId: string, chosen: string[]) => votePoll(id!, serverMessageId(msgId)!, chosen));
+  const [vote] = useState(() =>
+    createVoter({
+      send: sendVote,
+      show: (msgId, change) =>
+        setMessages((prev) => prev.map((m) => (m.id === msgId && m.attachment?.kind === 'poll' ? { ...m, attachment: change(m.attachment) } : m))),
+      refused: () => appAlert(t('chats.action_failed_title'), t('chats.action_failed_body')),
+    }),
+  );
   const handleVote = (msgId: string, optionId: string) => {
-    let updated: MessageAttachment | null = null;
-    setMessages((prev) =>
-      prev.map((m) => {
-        const att = m.attachment;
-        if (m.id !== msgId || !att || att.kind !== 'poll') return m;
-        const options = att.options.map((o) => {
-          if (o.id === optionId) {
-            return { ...o, voted: !o.voted, votes: o.votes + (o.voted ? -1 : 1) };
-          }
-          if (!att.multi && o.voted) {
-            return { ...o, voted: false, votes: o.votes - 1 };
-          }
-          return o;
-        });
-        updated = { ...att, options };
-        return { ...m, attachment: updated };
-      }),
-    );
-
-    // Votes are their own record on the server, not an edit of the message.
-    // Editing is the author's alone, so persisting a vote that way returned
-    // 403 on every poll the user did not create themselves.
-    const mid = serverMessageId(msgId);
-    if (id && mid != null && updated) {
-      const chosen = (updated as Extract<MessageAttachment, { kind: 'poll' }>).options
-        .filter((o) => o.voted)
-        .map((o) => o.id);
-      votePoll(id, mid, chosen)
-        .then((tally) => applyPollTally(msgId, tally))
-        .catch(() => {
-          appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
-        });
-    }
+    const poll = messages.find((m) => m.id === msgId)?.attachment;
+    // One still on its way has nothing to vote on yet.
+    if (!id || poll?.kind !== 'poll' || serverMessageId(msgId) == null) return;
+    void vote(msgId, poll, optionId);
   };
 
   /** Say whether a conversation somebody brought from WhatsApp is ours too (#771). */
@@ -3636,26 +3653,6 @@ useEffect(() => {
    * are authoritative — the optimistic update above only knows about this
    * user's own click.
    */
-  const applyPollTally = (msgId: string, tally: PollTally) => {
-    setMessages((prev) =>
-      prev.map((m) => {
-        const att = m.attachment;
-        if (m.id !== msgId || !att || att.kind !== 'poll') return m;
-        return {
-          ...m,
-          attachment: {
-            ...att,
-            options: att.options.map((o) => ({
-              ...o,
-              votes: tally.counts[o.id] ?? 0,
-              voted: tally.mine.includes(o.id),
-            })),
-          },
-        };
-      }),
-    );
-  };
-
   /**
    * Call outcomes, keyed by call id.
    *
@@ -4016,6 +4013,7 @@ useEffect(() => {
 
   /** Opens a panel where the keyboard is, or gives the place back to the keyboard. */
   const openPanel = (which: DockPage) => {
+    if (which === 'attach') guideUsed('attach');
     Haptics.selectionAsync().catch(() => {});
     if (dock.shown && panel === which) {
       dock.leaveToKeyboard();
@@ -4054,6 +4052,7 @@ useEffect(() => {
   const attachControls =
     canCompose ? (
       <Pressable
+        ref={tipSpot('attach')}
         hitSlop={8}
         style={styles.composerIconBtn}
         onPress={() => openPanel('attach')}
@@ -4814,6 +4813,7 @@ useEffect(() => {
                 <View style={styles.composerCircle}>
                   <Frost color={chrome.inputBg || colors.surface} dark={isDark} />
                   <Pressable
+                    ref={tipSpot('attach')}
                     onPress={() => openPanel('attach')}
                     style={({ pressed }) => [styles.composerCircleHit, pressed && styles.sendBtnPressed]}
                     accessibilityRole="button"
@@ -4990,6 +4990,7 @@ useEffect(() => {
                     {recordPhase === 'recording' ? <LockIndicator dragY={dragY} /> : null}
                     <GestureDetector gesture={recordGesture}>
                       <Animated.View
+                        ref={tipSpot('voice')}
                         accessibilityLabel={t('chat.record_voice')}
                         style={[
                           styles.sendBtn,
@@ -5113,6 +5114,8 @@ useEffect(() => {
           onClose={closeMenu}
         />
       ) : null}
+
+      <Tips screen="chat" busy={!canCompose || recordPhase !== 'idle' || !!menuTarget || searchMode || selectionMode || gamesOut || dock.shown || !!editorAsset || hasDraft} not={messages.length === 0 ? ['react'] : undefined} />
 
       <ViewOnceViewer message={viewOnceOpen} onClose={() => setViewOnceOpen(null)} />
 

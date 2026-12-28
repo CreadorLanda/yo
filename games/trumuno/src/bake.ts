@@ -10,9 +10,7 @@ import {
   RepeatWrapping,
   Scene,
   ShaderMaterial,
-  Vector3,
   WebGLRenderTarget,
-  type Object3D,
   type WebGLRenderer,
 } from 'three';
 
@@ -56,41 +54,6 @@ export class Painter {
     g.setRenderTarget(was);
   }
 
-  /** The shadow of still things on flat ground is their shape, laid down along the light. */
-  shadow(things: Object3D[], light: Vector3) {
-    const size = 2048,
-      a = this.target(size, size, false, 4),
-      b = this.target(size, size),
-      s = new Scene(),
-      m = new ShaderMaterial({
-        depthTest: false,
-        depthWrite: false,
-        side: 2,
-        uniforms: { l: { value: light } },
-        vertexShader: `uniform vec3 l;void main(){vec4 w=modelMatrix*vec4(position,1.);vec2 g=w.xz-l.xz*max(w.y,0.)/l.y;gl_Position=vec4(g.x/${PATCH.x.toFixed(1)},(g.y-(${PATCH.z0.toFixed(1)}))/${(PATCH.z / 2).toFixed(1)}-1.,0.,1.);}`,
-        fragmentShader: 'void main(){gl_FragColor=vec4(1.);}',
-      });
-    for (const o of things) {
-      o.updateWorldMatrix(true, false);
-      const c = new Mesh((o as Mesh).geometry, m);
-      c.matrixAutoUpdate = false;
-      c.matrix.copy(o.matrixWorld);
-      c.frustumCulled = false;
-      s.add(c);
-    }
-    this.draw(a, s);
-    m.dispose();
-    const blur = (from: WebGLRenderTarget, to: WebGLRenderTarget, x: number, y: number) =>
-      this.paint(
-        to,
-        'varying vec2 u;uniform sampler2D t;uniform vec2 d;void main(){float s=0.,w=0.;for(int i=-6;i<=6;i++){float k=exp(-float(i*i)/14.);s+=texture2D(t,u+d*float(i)).r*k;w+=k;}gl_FragColor=vec4(s/w);}',
-        { t: { value: from.texture }, d: { value: { x: x / size, y: y / size } } },
-      );
-    const c = this.target(size, size);
-    blur(a, b, 1.1, 0);
-    blur(b, c, 0, 0.9);
-    return c;
-  }
   /** Lets go of everything but what is still in use. */
   done(keep: WebGLRenderTarget[]) {
     for (const t of this.made) if (!keep.includes(t)) t.dispose();

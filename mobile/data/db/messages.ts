@@ -1,6 +1,8 @@
 import type { MessageDTO } from '@/data/api/messages';
+import { joinRange, readRange, type HeldRange } from '@/data/held-range';
 import { withLateCard } from '@/data/link-preview';
 import { isSealedBody, withoutExpired } from '@/data/message-sync';
+import { whereNow } from '@/data/outbox-files';
 import { parsePayload, type MediaJob } from '@/data/outbox-media';
 import { tickStatus } from '@/data/receipts';
 
@@ -276,6 +278,30 @@ export async function removeCachedMessages(serverIds: number[]): Promise<void> {
 export async function clearCachedChat(chatId: string): Promise<void> {
   const db = await getDB();
   await db.execute(`DELETE FROM messages WHERE chat_id = ? AND server_id IS NOT NULL`, [chatId]);
+  await db.execute('DELETE FROM sync_cursors WHERE stream = ?', [rangeOf(chatId)]);
+}
+
+const rangeOf = (chatId: string) => `held.${chatId}`;
+
+/** The part of a chat that is on this phone without a hole: see held-range. */
+export async function loadHeldRange(chatId: string): Promise<HeldRange | null> {
+  const db = await getDB();
+  const res = await db.execute('SELECT cursor FROM sync_cursors WHERE stream = ?', [rangeOf(chatId)]);
+  return readRange(((res.rows ?? []) as unknown as { cursor: string | null }[])[0]?.cursor);
+}
+
+/** After what was read is on disk, and never before: a range without its messages is a hole that nobody looks for. */
+export async function noteRead(chatId: string, read: HeldRange): Promise<void> {
+  const db = await getDB();
+  await db.transaction(async (tx) => {
+    const res = await tx.execute('SELECT cursor FROM sync_cursors WHERE stream = ?', [rangeOf(chatId)]);
+    const held = joinRange(readRange(((res.rows ?? []) as unknown as { cursor: string | null }[])[0]?.cursor), read);
+    await tx.execute(
+      `INSERT INTO sync_cursors (stream, cursor, synced_at) VALUES (?, ?, ?)
+       ON CONFLICT(stream) DO UPDATE SET cursor = excluded.cursor, synced_at = excluded.synced_at`,
+      [rangeOf(chatId), JSON.stringify(held), new Date().toISOString()],
+    );
+  });
 }
 
 /**
@@ -384,7 +410,8 @@ function toPendingSend(r: OutboxRow): PendingSend {
     status: r.status === 'failed' ? 'failed' : 'sending',
     messageType: r.message_type,
     mediaIds: payload.mediaIds,
-    job: payload.job ?? null,
+    // So that what waits is also seen while it does.
+    job: payload.job ? { ...payload.job, uri: whereNow(payload.job.uri) } : null,
   };
 }
 
@@ -552,6 +579,7 @@ export async function wipeLocalHistory(): Promise<void> {
       await tx.execute('DELETE FROM chats');
       await tx.execute('DELETE FROM sync_cursors');
       await tx.execute('DELETE FROM outbox');
+      await tx.execute('DELETE FROM on_its_way');
       await tx.execute('DELETE FROM event_rsvps');
       await tx.execute('DELETE FROM chat_imports');
       await tx.execute('DELETE FROM imported_messages');

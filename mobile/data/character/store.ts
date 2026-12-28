@@ -78,6 +78,8 @@ export function myLook(): string {
   const it = mine();
   return it?.look ?? writeLook(lookFor(it?.who ?? ''));
 }
+/** They made it themselves, and nothing of it is to be changed for them. */
+export const madeLook = (): boolean => !!mine()?.look;
 /** Their face, when the mirror has drawn this very look. */
 export const myFace = (look = myLook()): string | undefined => {
   const it = mine();

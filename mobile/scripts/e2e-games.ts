@@ -9,7 +9,7 @@
  */
 import assert from 'node:assert/strict';
 
-import type { BurroView, FrenchCard, GameId, LudoView, PlayMove, PlayTable, SuecaView } from '../data/api/play';
+import type { BurroView, FrenchCard, GameId, IrritesView, LudoView, PlayMove, PlayTable, SuecaView } from '../data/api/play';
 
 const API = process.env.API_URL ?? 'http://localhost:8080';
 
@@ -536,6 +536,63 @@ async function ludo() {
   return `${games + 1} games, ${[...seen].sort().join(', ')}`;
 }
 
+// ── Não te irrites ───────────────────────────────────────────────────────────
+
+const irritesOf = (p: Person) => p.live!.match!.view as IrritesView;
+
+/** Whole games, moves at random from what the server says there is, and every phone with the same board. */
+async function irrites() {
+  const people = crowd.slice(0, 4);
+  const id = await sitDown(people, stranger, 'irrites');
+  const seen = new Set<string>();
+  for (let games = 1; ; games++) {
+    assert.ok(games < 12, `not seen in 12 games: ${[...seen]}`);
+    await start(people, id);
+    for (let step = 0; ; step++) {
+      assert.ok(step < 4000, 'a game with no end');
+      const { ply } = irritesOf(people[0]);
+      await until('everyone at the same turn', () => people.every((p) => irritesOf(p).ply === ply && p.live!.version === people[0].live!.version));
+      const v = irritesOf(people[0]);
+      for (const p of people) assert.deepEqual({ ...irritesOf(p), can_roll: 0, moves: 0 }, { ...v, can_roll: 0, moves: 0 }, 'two phones see two boards');
+      const { match } = people[0].live!;
+      if (match!.over) break;
+      const who = people.find((p) => p.id === match!.turn)!;
+      const mine = irritesOf(who);
+      if (step % 17 === 0) {
+        const cheat = pick(people.filter((p) => p !== who));
+        assert.ok(!irritesOf(cheat).can_roll && !irritesOf(cheat).moves.length);
+        assert.ok((await cheat.move(id, { type: 'roll', ply })).status >= 400, 'a throw out of turn went through');
+      }
+      if (mine.phase === 'move' && step % 5 === 0) assert.ok((await who.move(id, { type: 'move', piece: mine.moves[0].piece, n: 7, ply })).status >= 400, 'a die nobody threw was played');
+      const go = mine.moves.length ? pick(mine.moves) : null;
+      const move: PlayMove = go ? { type: 'move', piece: go.piece, n: go.n, ply } : { type: 'roll', ply, dice: [6, 6] };
+      const heard = people.map((p) => p.heard);
+      const answers = step % 7 === 3 ? await who.twice(id, move) : [await who.move(id, move)];
+      assert.ok(answers.every((g) => g.status < 300), `${JSON.stringify(move)}: ${JSON.stringify(answers)}`);
+      await until('everyone hears of it', () => people.every((p, i) => p.heard > heard[i]));
+      await until('the table moved on', () => irritesOf(who).event.seq > v.event.seq);
+      const { event } = irritesOf(who);
+      assert.equal(event.seq, v.event.seq + 1, 'a move sent twice was counted twice');
+      for (const s of event.steps ?? []) {
+        if (s.sent) seen.add('sent back');
+        if (s.bonus) seen.add(`a bonus of ${s.n}`);
+        if (s.also !== undefined) seen.add('two out');
+      }
+      if (event.again) seen.add(`${event.again} dice again`);
+      if (event.lost) seen.add('a bonus lost');
+    }
+    const { winner, reason } = people[0].live!.match!;
+    const v = irritesOf(people[0]);
+    assert.equal(reason, 'win');
+    assert.equal(v.standings![0], winner);
+    assert.ok(v.seats.find((s) => s.user_id === winner)!.pieces.every((n) => n === LUDO_IN));
+    if (['sent back', 'a bonus of 20', 'a bonus of 10', 'two out', '1 dice again', '2 dice again', 'a bonus lost'].every((w) => seen.has(w))) {
+      for (const p of people) await p.leave(id);
+      return `${games} games, ${[...seen].sort().join(', ')}`;
+    }
+  }
+}
+
 // ── the others: nothing of theirs changed ────────────────────────────────────
 
 /** Two people, moves at random from what the server says is legal, to the end or a good way in. */
@@ -570,6 +627,7 @@ const GAMES: Record<string, () => Promise<string>> = {
   burro,
   sueca,
   ludo,
+  irrites,
   chess: () => duel('chess'),
   checkers: () => duel('checkers'),
   connect4: () => duel('connect4'),

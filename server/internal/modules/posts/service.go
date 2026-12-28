@@ -3,6 +3,7 @@ package posts
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -38,6 +39,7 @@ var (
 type store interface {
 	OwnedMedia(ctx context.Context, owner uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]string, error)
 	Insert(ctx context.Context, author uuid.UUID, p newPost) (uuid.UUID, error)
+	Named(ctx context.Context, author uuid.UUID, clientID string) (uuid.UUID, error)
 	Get(ctx context.Context, id, viewer uuid.UUID) (row, error)
 	ListByAuthor(ctx context.Context, viewer uuid.UUID, q ListQuery) ([]row, error)
 	Feed(ctx context.Context, viewer uuid.UUID, q ListQuery) ([]row, error)
@@ -59,6 +61,11 @@ func NewService(repo *Repository) *Service {
 }
 
 func (s *Service) Create(ctx context.Context, author uuid.UUID, req CreateRequest) (Post, error) {
+	if req.ClientID != "" {
+		if post, err := s.Sent(ctx, author, req.ClientID); !errors.Is(err, ErrNotFound) {
+			return post, err
+		}
+	}
 	switch req.Kind {
 	case KindPost, KindReel:
 	default:
@@ -131,10 +138,23 @@ func (s *Service) Create(ctx context.Context, author uuid.UUID, req CreateReques
 	id, err := s.repo.Insert(ctx, author, newPost{
 		Kind: req.Kind, Caption: caption, Visibility: vis, Media: ids, Allow: allow, Hide: hide,
 		Policy:       req.PolicyRequest.over(Policy{AllowComments: true, AllowReactions: true}),
-		StoriesHours: hours,
+		StoriesHours: hours, ClientID: req.ClientID,
 	})
 	if err != nil {
 		return Post{}, err
+	}
+	return s.Get(ctx, id, author)
+}
+
+// Sent is what this author published under the name that a phone gave it, for a
+// phone that never got the answer.
+func (s *Service) Sent(ctx context.Context, author uuid.UUID, clientID string) (Post, error) {
+	id, err := s.repo.Named(ctx, author, clientID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Post{}, ErrNotFound
+	}
+	if err != nil {
+		return Post{}, fmt.Errorf("post by client id: %w", err)
 	}
 	return s.Get(ctx, id, author)
 }

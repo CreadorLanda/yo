@@ -26,11 +26,17 @@ export type ActiveCall<Room extends Disconnectable = Disconnectable> = {
   room: Room | null;
   /** The media key, or null when the SFU can read the streams. */
   e2eeKey: string | null;
+  /** With several people: the key is on its way, and nothing that can be read is sent meanwhile. */
+  securing: boolean;
   isGroup: boolean;
   peerName: string;
   /** When someone else joined. Joining the room alone is not being connected. */
   connectedAt: number | null;
   speaker: boolean;
+  /** They chose it with the button, and it is not only how this call begins. */
+  speakerAsked: boolean;
+  /** Nobody is heard because of a connection, theirs or ours, and it is being waited for. */
+  waiting: boolean;
   failure: string | null;
 };
 
@@ -73,10 +79,13 @@ export function beginCall(input: { chatId: string; mode: CallMode; incoming: boo
     onScreen: true,
     room: null,
     e2eeKey: null,
+    securing: false,
     isGroup: false,
     peerName: '',
     connectedAt: null,
     speaker: input.mode === 'video',
+    speakerAsked: false,
+    waiting: false,
     failure: null,
   };
   emit();
@@ -97,12 +106,21 @@ export function patchCall(chatId: string, patch: Partial<ActiveCall>): void {
  * for the phone that dies mid-call.
  */
 export function endCall(): void {
-  if (!current) return;
+  const chatId = dropCall();
+  if (chatId) void hangupCall(chatId).catch(() => {});
+}
+
+/**
+ * The call is over and the server is the one who said so. Told nothing back:
+ * there may be a new call in this chat by now, and it would hang up that one.
+ */
+export function dropCall(): string | null {
+  if (!current) return null;
   const { chatId, room } = current;
   current = null;
   emit();
-  void hangupCall(chatId).catch(() => {});
   void room?.disconnect().catch(() => {});
+  return chatId;
 }
 
 /**

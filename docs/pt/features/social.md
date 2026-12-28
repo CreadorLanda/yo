@@ -327,6 +327,13 @@ com essa pessoa.
 | **Comentários** | Ligados ou desligados, com ou sem comentários anónimos, legíveis por quem vê o post ou só por quem o publicou |
 | **Reações** | Ligadas ou desligadas. Até dois emojis por pessoa, no post e em cada comentário |
 
+Um reel tem até um minuto e pode ser gravado por partes: parar, virar a câmara e
+continuar. Cada parte tem a sua velocidade, de 0,3x (câmara lenta) a 3x, e para o
+minuto conta o tempo que ela ocupa a passar. A última parte pode ser apagada. O
+servidor junta as partes quando o reel é partilhado; com um que não o faça
+(`clips` em `GET /media/compose`), a câmara grava de uma só vez. Um efeito da
+câmara é sempre de uma só vez.
+
 Os comentários e as reações podem ser ligados e desligados depois de publicar,
 no menu do post; quem o pode ver não muda. Quem publicou vê quem reagiu e pode
 remover qualquer comentário. O ícone em cada publicação do próprio perfil indica

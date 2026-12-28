@@ -10,6 +10,7 @@ const { shell, van } = await import('../components/play/drawings/life');
 const { bowlingBall, bowlingPin } = await import('../components/play/drawings/pins');
 const { helioBust, zwoFlag } = await import('../components/play/drawings/helio');
 const { band } = await import('../components/play/drawings/band');
+const { clothBoard, countOf, drawnCap } = await import('../components/play/drawings/irrites');
 const { dieFace, ludoPiece } = await import('../components/play/drawings/ludo');
 const { svgReads } = await import('../data/svg-reads');
 const { pose } = await import('../components/play/drawings/pose');
@@ -38,6 +39,8 @@ const all = (id: string): [string, string][] => [
   ...SUITS.map((s): [string, string] => [`suit ${s}`, suitMark(s)]),
   ['donkey', donkey()],
   ...FORCES.map((f): [string, string] => [`ludo ${f}`, ludoPiece(f)]),
+  ...FORCES.map((f): [string, string] => [`crown ${f}`, drawnCap(f)]),
+  ...[true, false].map((dark): [string, string] => [`cloth ${dark}`, clothBoard({ sides: ['r', null, 'b', null], pieces: 3, dark })]),
   ...[1, 2, 3, 4, 5, 6].map((n): [string, string] => [`die ${n}`, dieFace(n)]),
   ...[60, 178, 390, 1440].map((w): [string, string] => [`band ${w}`, band(w, '#a391ff')]),
 ];
@@ -47,7 +50,7 @@ const ids = (svg: string) => [...svg.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]
 
 test('every drawing is SVG that a phone can draw', () => {
   const drawings = all('x');
-  expect(drawings.length).toBe(4 * 13 + 2 + 1 + 4 + 8 + 12 + 4 + 2 + 2 + 7 + 52 + 4 + 1 + 4 + 2 + 4 + 6);
+  expect(drawings.length).toBe(4 * 13 + 2 + 1 + 4 + 8 + 12 + 4 + 2 + 2 + 7 + 52 + 4 + 1 + 4 + 2 + 4 + 6 + 4 + 2);
   for (const [name, svg] of drawings) {
     expect(svg, name).toStartWith('<svg ');
     // react-native-svg skips these, or draws them otherwise than a browser.
@@ -68,6 +71,8 @@ test('a piece is light enough for a board full of them', () => {
   const views = (svg: string) => (svg.match(/<(path|circle|rect|ellipse|g|clipPath|defs)\b/g) ?? []).length;
   for (const [name, svg] of all('x').filter(([n]) => /^(white|black|cap|button|van)/.test(n)))
     expect(views(svg), name).toBeLessThanOrEqual(/^cap .* true/.test(name) ? 24 : /^(cap|button)/.test(name) ? 11 : 15);
+  // Twelve of these at most, on a cloth that is one drawing.
+  for (const [name, svg] of all('x').filter(([n]) => /^(crown|cloth)/.test(n))) expect(views(svg), name).toBeLessThanOrEqual(name.startsWith('crown') ? 20 : 30);
 });
 
 test('the fifty-two are all different, and light enough for a hand of half of them', () => {
@@ -104,7 +109,7 @@ test('the band is whole at both ends, whatever the width', () => {
   }
 });
 
-const GAMES = [MAKA, 'burro', 'sueca', 'ludo', 'life', 'bowling', 'chess', 'checkers', 'connect4', 'truths'] as const;
+const GAMES = [MAKA, 'burro', 'sueca', 'ludo', 'irrites', 'life', 'bowling', 'chess', 'checkers', 'connect4', 'truths'] as const;
 
 test('the pieces of a game are few, in the middle, and inside what holds them', () => {
   for (const [w, h] of [[150, 60], [170, 110], [366, 130], [72, 72]]) {
@@ -136,4 +141,11 @@ test('a drawing that Skia cannot read is told from one that it can', () => {
   for (const good of ['', '<g><path d="M0 0"/></g>', '<path d="M0 0" stroke="#000" stroke-width="2" />', "<path d='M0 0'></path>"]) expect(svgReads(svg(good)), good).toBe(true);
   for (const bad of ['<path stroke-width="4" stroke-width="3"/>', '<g>', '</g>', '<path d=M0/>', '<path d="M0 0"', '<g></svg>']) expect(svgReads(svg(bad)), bad).toBe(false);
   expect(svgReads('')).toBe(false);
+});
+
+test('the count on the cloth goes on from square to square, and begins again where a colour comes out', () => {
+  expect(Array.from({ length: 51 }, (_, at) => countOf(at))).toEqual(Array.from({ length: 51 }, (_, at) => (at % 13) + 1));
+  expect([0, 13, 26, 39].map(countOf)).toEqual([1, 1, 1, 1]);
+  // My own stretch has a count of its own: what is written is how far in it is.
+  expect([51, 52, 53, 54, 55].map(countOf)).toEqual([1, 2, 3, 4, 5]);
 });

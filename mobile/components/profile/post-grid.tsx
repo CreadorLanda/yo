@@ -7,7 +7,8 @@ import { publishedTo } from '@/components/camera/audience-picker';
 import { SlideThumb } from '@/components/post/slide-thumb';
 import { Text } from '@/components/ui/text';
 import { CameraColors, Radii, Sizes, Spacing, Typography } from '@/constants/theme';
-import { loadMorePosts, refreshPosts, retryPostPublish, usePosts, type Post } from '@/data/post-store';
+import { askAboutFailed } from '@/data/failed-publish';
+import { discardPendingPost, loadMorePosts, refreshPosts, retryPostPublish, usePosts, type Post } from '@/data/post-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
@@ -117,7 +118,7 @@ function Tile({ post, size, showAudience }: { post: Post; size: number; showAudi
   const open = () => {
     // A tile that never reached the server has nothing to open; tapping a
     // failed one tries again.
-    if (failed) retryPostPublish(post.id);
+    if (failed) askAboutFailed({ retry: () => retryPostPublish(post.id), discard: () => discardPendingPost(post.id) });
     else if (!post.uploadStatus) router.push({ pathname: '/post/[id]', params: { id: post.id } });
   };
 

@@ -20,6 +20,7 @@ import { BelowOfflineBanner, OfflineBanner } from '@/components/ui/offline-banne
 import { refreshBackupIfDue } from '@/data/key-backup-store';
 import { IntroHost } from '@/components/intro/intro-host';
 import { BadgeSheetHost } from '@/components/ui/badge-sheet-host';
+import { RivalSheet } from '@/components/play/rival-sheet';
 import { DialogHost } from '@/components/ui/dialog-host';
 import { IncomingCallHost } from '@/components/ui/incoming-call';
 import { LiveInviteHost } from '@/components/ui/live-invite';
@@ -51,12 +52,14 @@ import { runImports, syncImports } from '@/data/imports-store';
 import { startReceivingShares } from '@/data/incoming-share';
 import { resumeLiveShares } from '@/data/live-location';
 import { setRingCanceller, setVoipEnder } from '@/data/incoming-call';
-import { enterApp, leaveToOnboarding } from '@/data/navigation';
+import { enterApp, enterSignup, leaveToOnboarding } from '@/data/navigation';
 import { cancelIncomingCallRing, ensureIncomingCallChannel } from '@/modules/incoming-call';
 import { dismissVoipRinging, endVoipCall } from '@/modules/voip-calls';
 import { ensureEventAnswersRunning } from '@/data/event-rsvp';
 import { ensureOutboxRunning } from '@/data/outbox';
 import { registerPushWithServer } from '@/data/push';
+import { resumePublishing } from '@/data/publish-resume';
+import { signupLeft } from '@/data/signup';
 import { bootstrapTerms, recordTerms } from '@/data/terms-store';
 import { bootstrapThemes } from '@/data/theme-store';
 import { setOfficialLinkHandler, warmUpBrowser } from '@/data/browser';
@@ -162,8 +165,8 @@ function App() {
     // first frame is drawn in the default palette and then visibly flips to
     // the one the person actually chose. It never rejects — a theme that
     // cannot be read falls back to the default inside the store.
-    Promise.all([bootstrapAuth(), bootstrapThemes(), bootstrapAppLock(), bootstrapTerms()])
-      .then(([user]) => {
+    Promise.all([bootstrapAuth().then(async (user) => ({ user, left: user && (await signupLeft(user)) })), bootstrapThemes(), bootstrapAppLock(), bootstrapTerms()])
+      .then(([{ user, left }]) => {
         if (!mounted) return;
         // The galleries of a dev build need no session, and are opened by address.
         if (__DEV__ && Platform.OS === 'web' && window.location.pathname.startsWith('/dev/')) return;
@@ -175,12 +178,14 @@ function App() {
           const atTable = Platform.OS === 'web' && window.location.pathname.startsWith('/play');
           // Through the helper, not router.replace: a cold start from a deep link
           // or a notification already has that screen in the stack.
-          if (!atTable) enterApp();
+          // A sign-up that was left halfway goes on where it was (#813).
+          if (left) enterSignup(left);
+          else if (!atTable) enterApp();
           // A cold start from a shared profile or invite link: enterApp()
           // above would otherwise swallow it.
           void Linking.getInitialURL().then((url) => {
             const route = routeForUrl(url);
-            if (mounted && route) router.push(route as never);
+            if (mounted && route) whenAppEntered(() => router.push(route as never));
           }).catch(() => {});
           // Register Expo/FCM token once a session is restored.
           registerPushWithServer().catch(() => {});
@@ -198,6 +203,7 @@ function App() {
           void resumeLiveShares();
           // What was imported on another phone, and what is still to be sent.
           void syncImports();
+          void resumePublishing().catch(() => {});
         } else {
           // Send signed-out users to onboarding explicitly rather than
           // relying on the anchor to resolve "/". A standalone build opens
@@ -328,6 +334,7 @@ function App() {
             <Stack.Screen name="live-link/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="settings" options={{ headerShown: false }} />
             <Stack.Screen name="terms" options={{ headerShown: false }} />
+            <Stack.Screen name="guide" options={{ headerShown: false }} />
             <Stack.Screen name="notify-only" options={{ headerShown: false }} />
             {/* Each draws its own header with a back button. Unregistered, they
                 also got the default one: "(tabs)" and the raw route name, and
@@ -506,6 +513,8 @@ function App() {
           )}
           {/* One dialog host for the whole app — see data/dialog-store. */}
           <DialogHost />
+          {/* Against whom, at a game for two. */}
+          <RivalSheet />
           {/* What a verification badge means, from a tap on any badge. */}
           <BadgeSheetHost />
           {/* The welcome, and what is new. */}

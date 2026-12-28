@@ -209,6 +209,27 @@ Off until there is a key: without one, everything of creators answers `503 creat
 
 **Another key.** Put the public half of the old one in `CREATIONS_OLD_KEYS` and the new one in `CREATIONS_SIGNING_KEY`. In a minute after the start, what the old key signed is signed again with the new one, but only what its signature still holds for. Phones need both public keys in the app (`EXPO_PUBLIC_CREATION_KEYS`, separated by a comma) before the server changes, so ship the app first. If the old key leaked, ship an app with the new one alone: what the old one signed stops running there, which is what you want.
 
+### 4.7 Calls that ring with the app closed (#810)
+
+A closed app is reached only by push, and without these keys the server starts, works, and nobody's phone rings:
+
+- **Android:** `FCM_PROJECT_ID` and `FCM_CREDENTIALS_FILE`, from the same Firebase project as `mobile/google-services.json`.
+- **iPhone:** `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_KEY_FILE` (the `.p8`) and `APNS_BUNDLE_ID`. TestFlight and App Store builds are production: no `APNS_SANDBOX`.
+
+`server/.env.example` says where each comes from. The service must be able to read both files. After a restart:
+
+```bash
+sudo journalctl -u yo-api -b | grep "push worker"
+```
+
+It must say `fcm http v1 enabled` and `apns voip enabled`. `not set` or `disabled` is what is missing. Then call a phone whose app is closed and look at that moment:
+
+```bash
+sudo journalctl -u yo-api --since "2 min ago" | grep -E "voip push|push deliver|fcm push"
+```
+
+`"rung":1` is an iPhone that Apple accepted to ring. `push deliver` with `"category":"calls"` and `"fcm":1` is an Android. With no line at all, that person has calls turned off in Settings, or no phone registered.
+
 ---
 
 ## Updates

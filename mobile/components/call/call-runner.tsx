@@ -1,4 +1,5 @@
 import {
+  AndroidAudioTypePresets,
   AudioSession,
   LiveKitRoom,
   registerGlobals,
@@ -12,25 +13,34 @@ import { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { TrackLens } from '@/components/lens/track-lens';
-import { cameraStep, endCall, patchCall, type ActiveCall } from '@/data/active-call';
+import { cameraStep, dropCall, endCall, getActiveCall, patchCall, type ActiveCall } from '@/data/active-call';
 import { createCallRoom } from '@/components/call/call-room';
 import { callToken, type CallGrant } from '@/data/api/calls';
+import { watchAlone } from '@/data/call-alone';
 import { ApiError } from '@/data/api/client';
 import { listChats } from '@/data/api/messages';
 import { watchCallEncryption } from '@/data/call-encryption';
+import { secureGroupCall } from '@/data/call-group-key';
+import { getCurrentUser } from '@/data/auth-store';
+import { callSeals, keyOfNobody } from '@/data/crypto/call-seal';
 import { callKeyFor } from '@/data/crypto/call-key';
 import { appAlert } from '@/data/dialog-store';
-import { onCallDeclined, RING_TIMEOUT_MS, setInCall } from '@/data/incoming-call';
+import { onCallDeclined, onCallLeft, onCallOver, RING_TIMEOUT_MS, setInCall } from '@/data/incoming-call';
 import { availableMedia, type AvailableMedia } from '@/data/media-devices';
 import { usePlaceKeeper } from '@/data/play-place';
 import { playingElsewhere } from '@/data/play-store';
 import { shouldPreviewWhileRinging } from '@/data/ringing-preview';
+import { preferred } from '@/data/call-output';
 import { t } from '@/i18n';
 import { startCallKeepAlive, stopCallKeepAlive } from '@/modules/call-keepalive';
 
 // WebRTC needs its globals installed before any of it is touched. Done at
 // module load: a re-render must not register them again.
 registerGlobals();
+
+/** What a call prefers to be heard from, on Android. An iPhone is told by the screen of the call. */
+const hearFrom = (speaker: boolean): Promise<void> =>
+  AudioSession.configureAudio({ android: { preferredOutputList: preferred(speaker), audioTypeOptions: AndroidAudioTypePresets.communication } }).catch(() => {});
 
 /**
  * Runs a call for as long as it lasts, whatever is on screen.
@@ -72,9 +82,10 @@ export function CallRunner({ call }: { call: ActiveCall }) {
         setMedia(devices);
 
         // The media key is derived from the pairwise session, so both sides
-        // arrive at the same bytes without anything being transmitted. A
-        // group has no single pairwise session; those calls run without the
-        // extra layer until the key is derived from the group's sender key.
+        // arrive at the same bytes without anything being transmitted. With
+        // several people one phone makes it and gives it to the others, once
+        // they are in the room (data/call-group-key). Somebody who was called
+        // into it does not have the chat, and is one of them.
         const chat = (await listChats({}, { whileLocked: true })).find((c) => c.id === chatId);
         if (cancelled) return;
         let e2eeKey: string | null = null;
@@ -82,12 +93,12 @@ export function CallRunner({ call }: { call: ActiveCall }) {
           e2eeKey = await callKeyFor(chatId, chat.peer_user_id);
           if (cancelled) return;
         }
-        // Don't connect the media room until the call type and encryption
-        // state are known. Otherwise a group call briefly starts without
-        // showing that the SFU can access its streams.
+        // Don't connect the media room until the call type is known: with it
+        // comes under what the first sound goes out.
         const isGroup = chat?.type === 'group';
         patchCall(chatId, {
           e2eeKey,
+          securing: isGroup || !chat,
           isGroup,
           // A room is heard, not held to the ear, and goes by its own name.
           ...(isGroup ? { speaker: true, peerName: chat?.title ?? '' } : {}),
@@ -126,15 +137,23 @@ export function CallRunner({ call }: { call: ActiveCall }) {
   // AVAudioSession active. See #160.
   useEffect(() => {
     if (!ready) return;
-    void AudioSession.startAudioSession();
+    // Said before it starts, which is when it is read. What is plugged in later is
+    // then used by itself.
+    let here = true;
+    void hearFrom(mode === 'video')
+      .then(() => (here ? AudioSession.startAudioSession() : undefined))
+      .catch(() => {});
     startCallKeepAlive({
       video: mode === 'video',
       title: t('call.ongoing_title'),
       body: t('call.ongoing_body'),
     });
     return () => {
+      here = false;
       stopCallKeepAlive();
       void AudioSession.stopAudioSession();
+      // A live or a game that comes after is heard by the room.
+      void hearFrom(true);
     };
   }, [ready, mode]);
 
@@ -144,8 +163,9 @@ export function CallRunner({ call }: { call: ActiveCall }) {
 
 /** The room itself. Mounted once the key is known, because it is made with it. */
 function ConnectedCall({ call, grant, media }: { call: ActiveCall; grant: CallGrant; media: AvailableMedia }) {
-  const { chatId, e2eeKey } = call;
-  const [made] = useState(() => createCallRoom(e2eeKey));
+  const { chatId, e2eeKey, securing } = call;
+  const [several] = useState(securing);
+  const [made] = useState(() => createCallRoom(several ? keyOfNobody() : e2eeKey));
   const { room } = made;
   const [prepared, setPrepared] = useState(false);
 
@@ -166,12 +186,22 @@ function ConnectedCall({ call, grant, media }: { call: ActiveCall; grant: CallGr
   const key = useRef(e2eeKey);
   useEffect(() => {
     key.current = e2eeKey;
-    if (!e2eeKey && room.isE2EEEnabled) void room.setE2EEEnabled(false).catch(() => {});
-  }, [e2eeKey, room]);
+    if (!e2eeKey && !securing && room.isE2EEEnabled) void room.setE2EEEnabled(false).catch(() => {});
+  }, [e2eeKey, securing, room]);
   useEffect(() => {
+    const me = getCurrentUser()?.id ?? grant.identity;
+    if (several) {
+      return secureGroupCall(room, {
+        call: grant.room,
+        me,
+        ...callSeals(chatId),
+        use: made.use,
+        changed: (state, now) => patchCall(chatId, { securing: state === 'securing', e2eeKey: now }),
+      });
+    }
     const drop = () => patchCall(chatId, { e2eeKey: null });
     return watchCallEncryption(room, { key: () => key.current, drop });
-  }, [chatId, room]);
+  }, [chatId, room, several, made, grant.room, grant.identity]);
 
   return (
     <LiveKitRoom
@@ -183,7 +213,7 @@ function ConnectedCall({ call, grant, media }: { call: ActiveCall; grant: CallGr
       video={false}
       onError={() => patchCall(chatId, { failure: t('call.failed_to_join') })}
     >
-      <CallWatcher call={call} cameraAvailable={media.camera} />
+      <CallWatcher call={call} cameraAvailable={media.camera} tellsLeft={!!grant.tells_left} />
       <TrackLens />
     </LiveKitRoom>
   );
@@ -193,7 +223,7 @@ function ConnectedCall({ call, grant, media }: { call: ActiveCall; grant: CallGr
  * The rules of a call, which hold whether or not anyone is looking at it.
  * Split out because the LiveKit hooks only work under the provider.
  */
-function CallWatcher({ call, cameraAvailable }: { call: ActiveCall; cameraAvailable: boolean }) {
+function CallWatcher({ call, cameraAvailable, tellsLeft }: { call: ActiveCall; cameraAvailable: boolean; tellsLeft: boolean }) {
   const { chatId, connectedAt, isGroup, onScreen, mode, incoming } = call;
   const room = useRoomContext();
   const participants = useParticipants();
@@ -244,11 +274,39 @@ function CallWatcher({ call, cameraAvailable }: { call: ActiveCall; cameraAvaila
     });
   }, [chatId, connectedAt]);
 
-  // Everyone else left. The room does not close itself. Only after connecting,
-  // or the caller would hang up on themselves before the callee answers.
+  // Everyone else left. The room does not close itself. Somebody whose
+  // connection fell is waited for, and so is ours (see data/call-alone).
   useEffect(() => {
-    if (connectedAt && !someoneElseHere) endCall();
-  }, [connectedAt, someoneElseHere]);
+    const mine = () => getActiveCall()?.room === room;
+    const watch = watchAlone(room, {
+      tellsLeft,
+      onWaiting: (waiting) => patchCall(chatId, { waiting }),
+      onOver: (lost) => {
+        // Hanging up here closes the room too, and that is no news.
+        if (!mine()) return;
+        endCall();
+        if (lost) appAlert(t('call.lost_title'), t('call.lost_body'));
+      },
+      onMoved: () => {
+        if (!mine()) return;
+        setInCall(null);
+        dropCall();
+      },
+    });
+    const offLeft = onCallLeft((chat, who) => chat === chatId && watch.left(who));
+    // The other one called again while this phone was still coming back to the
+    // old call. Out of it at once, or the new one would not ring here.
+    const offOver = onCallOver((chat) => {
+      if (chat !== chatId || !mine() || !getActiveCall()?.connectedAt) return;
+      setInCall(null);
+      dropCall();
+    });
+    return () => {
+      watch.stop();
+      offLeft();
+      offOver();
+    };
+  }, [chatId, room, tellsLeft]);
 
   const [appActive, setAppActive] = useState(AppState.currentState === 'active');
   useEffect(() => {

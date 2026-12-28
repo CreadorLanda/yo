@@ -18,6 +18,7 @@ import { useGameBridge } from '@/data/game-bridge';
 import { showToast } from '@/data/toast-store';
 import { loadWebGames, openedWith, useWebGames, webGame } from '@/data/web-games/store';
 import { gameOfTable } from '@/data/web-games/table-game';
+import { stepTaken } from '@/data/guide-store';
 import { t } from '@/i18n';
 
 /**
@@ -35,6 +36,7 @@ import { t } from '@/i18n';
  * opened from, and one that is switched off while it is open is closed.
  */
 export default function WebGameScreen() {
+  useEffect(() => stepTaken('play'), []);
   const { id, chat, zoom, at, table, watch } = useLocalSearchParams<{ id: string; chat?: string; zoom?: string; at?: string; table?: string; watch?: string }>();
   const bridge = useGameBridge(chat ?? '');
   const listed = useWebGames()?.find((g) => g.id === id);

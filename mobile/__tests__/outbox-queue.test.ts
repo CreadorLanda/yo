@@ -33,14 +33,18 @@ mock.module('@/data/api/messages', () => ({
   },
   deleteMessage: async () => {},
 }));
-mock.module('@/data/api/media', () => ({ encodeMediaContent: () => '', uploadEncryptedMedia: async () => ({}) }));
+let upload: () => Promise<unknown> = async () => ({ object: { id: 'f', url: '/f', size_bytes: 1 }, key: {} });
+mock.module('@/data/api/media', () => ({ encodeMediaContent: () => '', uploadEncryptedMedia: () => upload() }));
+let gone = new Set<string>();
 mock.module('@/data/api/groups', () => ({ getGroup: async () => ({ members: [] }) }));
 mock.module('@/data/api/client', () => ({ ApiError }));
 mock.module('@/data/bot-delivery', () => ({ deliverToBots: async () => {} }));
 mock.module('@/data/lens/bake', () => ({ exportWear: async () => ({}) }));
 mock.module('@/data/link-preview', () => ({ textOfBody: (s: string) => s }));
 mock.module('@/data/link-card', () => ({ addLinkCard: async () => {}, withReadyCard: (s: string) => s }));
-mock.module('@/data/outbox-files', () => ({ forgetOutboxFile: () => {}, keepForOutbox: (u: string) => u }));
+mock.module('@/data/outbox-files', () => ({ forgetOutboxFile: () => {}, keepForOutbox: (u: string) => u, whereNow: (u: string) => u, isGone: (u: string) => gone.has(u) }));
+mock.module('@/i18n', () => ({ t: (k: string) => k }));
+mock.module('@/data/guide-store', () => ({ stepTaken: () => {} }));
 mock.module('@/data/realtime-keeper', () => ({ onRealtimeOpen: () => {} }));
 mock.module('@/data/chat-store', () => ({
   getCachedChat: (id: string) => chats[id],
@@ -55,6 +59,7 @@ mock.module('@/data/crypto', () => ({
   ensureKeysPublished: async () => {},
   groupEpoch: async () => 1,
   invalidateGroupEpoch: () => {},
+  forgetIdentityChecks: () => {},
 }));
 const find = (id: string) => disk.find((r) => r.id === id)!;
 mock.module('@/data/db/messages', () => ({
@@ -71,7 +76,7 @@ mock.module('@/data/db/messages', () => ({
   senderOfServerMessage: async () => null,
 }));
 
-const { discardSend, queueAttachment, queueTextMessage, resetOutbox, retrySend, subscribeOutbox } = await import('@/data/outbox');
+const { discardSend, drainOutbox, queueAttachment, queueMediaMessage, queueTextMessage, resetOutbox, retrySend, subscribeOutbox } = await import('@/data/outbox');
 
 const settle = () => new Promise((done) => setTimeout(done, 5));
 const text = (id: string, chatId = 'c') => queueTextMessage({ id, chatId, senderId: 'me', text: id });
@@ -89,6 +94,8 @@ beforeEach(() => {
   answer = async () => {};
   chats = { c: { type: 'direct', peer_user_id: 'ana' } };
   onDisk = {};
+  gone = new Set();
+  upload = async () => ({ object: { id: 'f', url: '/f', size_bytes: 1 }, key: {} });
 });
 
 test('a refused message does not hold back the ones written after it (#364)', async () => {
@@ -146,4 +153,41 @@ test('a reply typed in a notification finds its chat on the disk', async () => {
   await text('r', 'z');
   await settle();
   expect(sent.map((s) => s.chat)).toEqual(['z']);
+});
+
+const photo = (id: string, uri = `file:///outbox/${id}.jpg`) => queueMediaMessage({ id, chatId: 'c', senderId: 'me', job: { kind: 'image', uri, mimeType: 'image/jpeg', caption: '' } });
+
+test('a photo whose file is gone is given up on at once, and what was written after it goes (#814)', async () => {
+  gone.add('file:///outbox/p.jpg');
+  await Promise.all([photo('p'), text('a'), photo('q')]);
+  await settle();
+  expect(sent.map((s) => s.id)).toEqual(['a', 'q']);
+  expect(disk.map((r) => [r.id, r.status])).toEqual([['p', 'failed']]);
+});
+
+test('one that does not open is tried a few times, and then holds nobody back', async () => {
+  const { UnreadableFile } = await import('@/data/unreadable-file');
+  upload = async () => {
+    throw new UnreadableFile();
+  };
+  const seen: string[] = [];
+  const stop = subscribeOutbox('c', (e) => seen.push(`${e.messageId}:${e.outcome}`));
+  await Promise.all([photo('p', 'content://somewhere/1'), text('a')]);
+  await settle();
+  expect(seen).toEqual(['p:retry']);
+  await drainOutbox('c');
+  await drainOutbox('c');
+  await settle();
+  expect(seen).toEqual(['p:retry', 'p:retry', 'p:gave_up', 'a:sent']);
+  stop();
+});
+
+test('without a network a photo waits, however often it is tried', async () => {
+  upload = async () => {
+    throw new TypeError('Network request failed');
+  };
+  await photo('p');
+  await settle();
+  for (let i = 0; i < 5; i++) await drainOutbox('c');
+  expect(disk.map((r) => [r.id, r.status])).toEqual([['p', 'sending']]);
 });

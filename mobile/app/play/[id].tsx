@@ -38,6 +38,7 @@ import { sendMove } from '@/data/play-send';
 import type { TableColors } from '@/data/play-theme';
 import { beatTable, dismissPlayNotice, dropReaction, refreshTable, sitDown, standUp, usePlay } from '@/data/play-store';
 import { showToast } from '@/data/toast-store';
+import { stepTaken } from '@/data/guide-store';
 import { t } from '@/i18n';
 
 const leaveScreen = () => (router.canGoBack() ? router.back() : router.replace('/play'));
@@ -48,6 +49,7 @@ const fail = (e: unknown) => showToast(playError(e), 'error');
  * inside, the room.
  */
 export default function TableScreen() {
+  useEffect(() => stepTaken('play'), []);
   const { id } = useLocalSearchParams<{ id: string }>();
   const me = useCurrentUser()?.id ?? '';
   const { table: at, ended, notice } = usePlay();

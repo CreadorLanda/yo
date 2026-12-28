@@ -18,6 +18,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- Modo de programador: *Aprender a fazer* abre o portal, em docs.zwosocial.com, na língua da app
+- Jogos a dois numa chamada ou num live: se a pessoa escolhida não vier, já é possível escolher outra
+- Bowling: a jogada das outras pessoas vê-se em direto, com a mira e cada bola. Antes, só aparecia no fim da vez
+- iPhone: o som de um jogo e o fim de uma mensagem de voz deixam de interferir com a chamada
+- Jogos numa chamada: ir ao chat e voltar já não recomeça o jogo. No Trumuno, a jogada continua de onde estava
+- Chamadas: quem passa a chamada para outro aparelho deixa de a terminar para toda a gente. Um aviso atrasado de uma chamada que já acabou também deixa de tocar com a app aberta
+- Boneco: quem ainda não atualizou a app não é convidado a dizer o género, porque essa versão o entregaria aos jogos de outros criadores
+- Stories: os comentários privados ficam privados desde a publicação, também quando a rede cai nesse momento, e *Tentar de novo* só aparece no aviso da story que falhou
+- Registo: o último passo continua quando as notificações não se conseguem registar. Uma conta criada numa app antiga já não fica com as chamadas desligadas
+- Sondagens: se o segundo voto falhar, volta-se ao primeiro, que foi o que o servidor guardou
+- Conta: uma publicação a meio não sai na conta de quem entra a seguir no mesmo telemóvel, e a recuperação do PIN já não deixa saber que emails têm conta
+- Publicações, reels, stories e posts de canais: se o telemóvel fechar a app durante o envio, ficam guardados e podem ser enviados de novo ou eliminados. Antes, desapareciam sem aviso. Atualizar a lista de stories também deixa de apagar os que falharam (#815)
+- Publicações, stories e posts de canais: tentar de novo deixa de publicar em duplicado quando só a resposta se perdeu (#815)
+- Chamadas: com auscultadores ou Bluetooth, o som sai por eles, também em chamadas de vídeo e de grupo. O botão do altifalante continua a poder tirá-lo de lá (#815)
+- Sondagens: todos os votos são enviados, e os votos dos outros aparecem em direto. Antes, muitos ficavam só no ecrã de quem votou (#814)
+- Mensagens: uma foto ou um áudio que já não se consegue ler deixa de prender a conversa. Fica como não enviado e o resto segue. Depois de instalar uma versão nova no iPhone, o que esperava por rede volta a ser encontrado (#814)
+- Notificações: uma mensagem que o telemóvel não consegue abrir aparece como *Nova mensagem*, sem texto interno (#814)
+- Lives: quem passa algum tempo noutra app volta ao live, em vez de ler que terminou (#814)
+- Registo: quem fecha a app a meio continua no passo em que estava. Antes entrava direto, com uma conta sem nome. As contas que ficaram assim são convidadas a escolher o seu, e já podem receber a primeira mensagem (#813)
+- Registo: o último passo vem com as duas opções ligadas. Quem seguia sem lhes tocar não aparecia na pesquisa nem recebia avisos de mensagens. A quem já tem conta e ficou com elas desligadas, a app pergunta uma vez se as quer ligar (#813)
+- PIN da conta esquecido: é possível escolher um novo com um código enviado por email, também num telemóvel novo, antes de entrar (#813)
+- Registo: cada erro diz a causa certa. Um email que já é de outra conta deixa de gastar o código, e várias pessoas na mesma rede deixam de se bloquear umas às outras (#813)
+- Definições: a opção *Conta pública* pode ser mudada depois do registo. Quem já tem uma conversa com uma conta privada volta a ver o seu perfil (#813)
+- Conversas: deixam de faltar mensagens a meio depois de muito tempo sem rede. Quem já tem buracos numa conversa recupera-os ao subir nela (#812)
+- Mensagens: quem troca de telemóvel ou volta a instalar a app passa logo a ler e a ser lido nos grupos e nas conversas a dois. Antes, as mensagens podiam ficar fechadas até alguém entrar ou sair do grupo, ou abrir a conversa (#812)
+- Grupos: uma mensagem deixa de ficar presa no relógio depois de alguém entrar ou sair (#814)
+- Chamadas: uma falha de rede deixa de desligar a chamada. A app mostra *A ligar de novo…* e espera até 30 segundos. Quando alguém desliga, termina logo, como antes (#812)
+- Chamadas: se um telemóvel cair a meio, a chamada seguinte toca, pode ser cancelada ou recusada, e deixa chamada perdida. Antes, podia ficar presa à anterior até quatro horas (#812)
+- Canais: as fotos e os vídeos ficam guardados enquanto a publicação existir. Eram apagados ao fim de 30 dias (#812)
+- Fotos, vídeos e outros ficheiros chegam numa rede lenta. O servidor cortava qualquer transferência aos dois minutos, e agora dá tempo conforme o tamanho (#812)
+- Kalandula: cair à água deixa de ser um atalho. Volta-se à última tocha alcançada. Se o rio já a cobriu, segue-se para a próxima, mas cada troço que não se subiu soma 15 segundos ao tempo, e o jogo avisa (#807)
+- Chamadas: tocam com a pessoa fora da app (#810). O último passo do registo desligava-as sem o dizer a quem não ativasse as notificações, e essas contas voltam a tê-las ligadas. A chamada passa a ir para todos os aparelhos da pessoa. Um iPhone toca mesmo sem permissão de notificações, e recebe um aviso com som quando o ecrã de chamada não pode abrir. Quem é puxado para uma chamada já a decorrer também passa a ouvir tocar na app
+- Leba: o volante fica leve. Vira tudo com o que um polegar alcança, e o carro responde mais depressa
 - Jogos: o Leba e o Tombo abrem no iPhone, tal como qualquer jogo de criador que vá buscar ficheiros seus
 - No iPhone, com o bloqueio da app ligado, as capturas de ecrã deixam de sair pretas
 - O separador Stories volta a mostrar um círculo por pessoa, sem grelha. Os stories de cada pessoa passam seguidos.
@@ -42,6 +75,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+- *Não te irrites*, pelas regras de Angola: 2 a 4 pessoas, três rolhas e dois dados, num pano com as casas riscadas a carvão
+- iPhone: ao sair da app numa chamada de vídeo, a outra pessoa fica visível numa janela pequena
+- Jogos a dois, nas chamadas, nos lives e nos grupos: quem abre escolhe com quem joga, em vez de ficar com quem chegar primeiro. As outras pessoas veem, e é possível trocar de adversário
+- Chamadas de grupo cifradas de ponta a ponta. Se alguém tiver uma app antiga, a chamada segue sem cifra e o ecrã avisa
+- Dicas nos ecrãs: na primeira vez em cada um, uma frase curta aponta para o botão certo. Nunca aparecem numa chamada, num live ou num jogo, cada uma aparece uma só vez por conta, e podem ser desligadas de imediato (#816)
+- *Primeiros passos*, nas conversas de uma conta nova: fotografia, um amigo, a primeira mensagem, a cópia das chaves e um jogo. Cada linha leva ao sítio e fica marcada sozinha (#816)
+- *Como funciona*, em Definições › Ajuda: os guias por tema, para ler quando for preciso, e o botão das dicas (#816)
+- Reels gravados por partes: parar, virar a câmara e continuar, com cada parte à sua velocidade, de 0,3x a 3x, e a última pode ser apagada (#719)
 - Jogo novo, Leba: um rali a descer a Serra da Leba verdadeira ao fim da tarde, só os ganchos (4 km) ou a serra toda, do planalto à planície (25 km). Joga-se com o telemóvel deitado, com volante ou setas, acelerador, travão e caixa P-R-N-D. A garagem tem dez veículos, cada um com a sua condução, da kupapata ao candongueiro. Corre-se a sós, em duelo ou com até quatro amigos na mesma sala. Os gráficos ajustam-se sozinhos a cada telemóvel, do mais modesto ao mais potente, e também podem ser escolhidos no menu. Quem bater de frente tem de recuar para sair
 - Jogo novo, Tombo: uma corrida por cima dos telhados de um bairro, a sós ou com até sete amigos na mesma sala. Corre-se, salta-se, mergulha-se e cai-se. Passam os mais rápidos, e na final, sobre chapas soltas, ganha o último de pé. Cada pessoa é um kandengue, um boneco de pano feito a partir do boneco que já tem no Zwo, e os lugares vazios são ocupados por jogadores automáticos
 - Criadores: `gather()` põe toda a gente mesmo no início, e esquece o último lugar que cada pessoa tinha alcançado
@@ -50,6 +91,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Burro: o 7 passa a ser a segunda carta mais forte, só abaixo do ás. Compra-se uma carta de cada vez, também quem já tem carta para jogar, sem o tempo parar. As cartas das vazas vão para o lixo e não voltam: quando o monte acaba, apanha-se a mesa
 - Maka: quem tem cartas iguais de cores diferentes pode jogá-las juntas, se quiser. A última diz a cor e os efeitos somam-se
 - Trumuno: quem está à baliza já não cai sempre nas curvas muito abertas. Corre com a bola até ao poste, apoia nele os dois pés e voa para o outro lado, em câmara lenta. Uma bola rasteira, uma curva mais suave ou uma que volte a entrar junto do mesmo poste ainda o batem
+- Trumuno: quem remata passa a ser o boneco que cada pessoa fez no perfil, com a pele, o cabelo, a barba, os óculos, os brincos, o que tem na cabeça e o número da camisola. O equipamento continua nas cores da equipa. Num duelo, os dois telemóveis veem o boneco de quem está a rematar, e num golo enviado para a conversa vê-se quem o marcou
+- Trumuno: colegas, adversários e público mudam de jogada para jogada. São 17 rostos, 20 penteados e 14 coisas para a cabeça
+- O boneco começa por perguntar se é homem ou mulher, ou se a pessoa prefere não dizer. Pergunta uma só vez, e quem já tinha boneco conserva-o como estava. Todas as roupas e penteados continuam disponíveis para toda a gente, e a resposta pode mudar-se em *Corpo*
+- Trumuno: personagens novas, com corpo inteiro, rosto, penteado e equipamento de pano que dobra a cada movimento. Quem está à baliza leva uma faixa de padrão africano em torno do peito. A dificuldade fica como estava
+- Trumuno: o campo e o bairro foram refeitos, nos mesmos lugares. Terra batida, reboco lascado, chapas de zinco com ferrugem, roupa no estendal, um imbondeiro de tronco largo e um cabrito com pelo. À noite, os candeeiros iluminam o chão e há luz nas janelas
+- Trumuno com mais 19 jogadas, 60 ao todo. Quem já tinha acabado as 41 continua logo na 42
 - Trumuno com mais 21 jogadas, 41 ao todo, e com novidades: adversários que correm para a bola a cada toque, um pneu que passeia pela trave, defesas gigantes que só se contornam, miúdos por cima de quem se passa, quem corra a defender e jogadas de quatro toques. Quem já tinha acabado as primeiras 20 continua logo na 21
 - Bloquear a app com Face ID, Touch ID ou impressão digital num só toque, em *Definições*, sem criar um código. O código do telemóvel também a abre, para quando a cara ou o dedo não são reconhecidos
 - iPhone com iOS 26: a barra de baixo é a do próprio sistema. O vidro segue o dedo de um separador para outro, aumenta e dobra os ícones por onde passa, e assenta onde se larga

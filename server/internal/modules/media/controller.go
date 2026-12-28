@@ -14,6 +14,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/middleware"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/slowly"
 )
 
 type Controller struct {
@@ -26,7 +27,8 @@ func NewController(svc *Service) *Controller {
 
 // PostUpload — POST /media/upload  (multipart field "file")
 func (c *Controller) PostUpload(ctx *gin.Context) {
-	ctx.Request.Body = http.MaxBytesReader(ctx.Writer, ctx.Request.Body, c.svc.MaxRequestBytes())
+	body := slowly.Receiving(ctx.Writer, ctx.Request.Body, min(ctx.Request.ContentLength, c.svc.MaxRequestBytes()))
+	ctx.Request.Body = http.MaxBytesReader(ctx.Writer, body, c.svc.MaxRequestBytes())
 	file, err := ctx.FormFile("file")
 	if err != nil {
 		if strings.Contains(err.Error(), "request body too large") {
@@ -131,7 +133,8 @@ func (c *Controller) PutUploadChunk(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_offset"})
 		return
 	}
-	ctx.Request.Body = http.MaxBytesReader(ctx.Writer, ctx.Request.Body, MaxChunkBytes)
+	body := slowly.Receiving(ctx.Writer, ctx.Request.Body, min(ctx.Request.ContentLength, MaxChunkBytes))
+	ctx.Request.Body = http.MaxBytesReader(ctx.Writer, body, MaxChunkBytes)
 	s, err := c.svc.AppendUpload(ctx.Request.Context(), id, middleware.UserIDFrom(ctx), offset, ctx.Request.Body)
 	switch {
 	case errors.Is(err, ErrOffsetMismatch):
@@ -177,11 +180,11 @@ func (c *Controller) DeleteUpload(ctx *gin.Context) {
 }
 
 // GetComposeInfo — GET /media/compose: whether this server can make videos,
-// and draw effects into them. An app newer than the server hears nothing about
-// effects, and does not offer one that would then not be in the video.
+// draw effects into them, and put takes together. An app newer than the server
+// hears nothing about what it cannot do, and does not offer it.
 func (c *Controller) GetComposeInfo(ctx *gin.Context) {
 	can := c.svc.CanCompose()
-	ctx.JSON(http.StatusOK, gin.H{"available": can, "effects": can})
+	ctx.JSON(http.StatusOK, gin.H{"available": can, "effects": can, "clips": can})
 }
 
 // PostCompose — POST /media/compose
@@ -303,6 +306,7 @@ func (c *Controller) GetFile(ctx *gin.Context) {
 	if name == "" {
 		name = obj.ID.String()
 	}
+	slowly.Sending(ctx.Writer, obj.SizeBytes)
 	http.ServeContent(ctx.Writer, ctx.Request, name, obj.CreatedAt, f)
 }
 

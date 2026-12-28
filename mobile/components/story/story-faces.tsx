@@ -12,7 +12,8 @@ import type { Live } from '@/data/api/lives';
 import type { Story } from '@/data/mock';
 import { useProfile } from '@/data/profile-store';
 import { byAuthor, type StoryTeller } from '@/data/story-pages';
-import { retryStoryPublish } from '@/data/story-store';
+import { askAboutFailed } from '@/data/failed-publish';
+import { removeStoryLocal, retryStoryPublish } from '@/data/story-store';
 import { useZoomFrom } from '@/hooks/use-zoom-from';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
@@ -44,6 +45,7 @@ function MyFace({ mine }: { mine: Story[] }) {
   const sending = mine.some((s) => s.uploadStatus === 'uploading');
   const shown = mine.find((s) => !s.uploadStatus);
   const { ref, open } = useZoomFrom(shown?.id ?? '', Radii.pill);
+  const again = () => failed && askAboutFailed({ retry: () => retryStoryPublish(failed.id), discard: () => removeStoryLocal(failed.id) });
   const camera = () => {
     Haptics.selectionAsync();
     router.push('/camera');
@@ -52,7 +54,7 @@ function MyFace({ mine }: { mine: Story[] }) {
     <View>
       <Pressable
         onPress={() => {
-          if (failed) retryStoryPublish(failed.id);
+          if (failed) again();
           else if (shown) void open('/story/[id]', { id: shown.id });
           else if (!sending) camera();
         }}
@@ -69,7 +71,7 @@ function MyFace({ mine }: { mine: Story[] }) {
         </Text>
       </Pressable>
       <Pressable
-        onPress={failed ? () => retryStoryPublish(failed.id) : camera}
+        onPress={failed ? again : camera}
         hitSlop={Spacing.sm}
         style={[styles.plus, { backgroundColor: failed ? colors.danger : colors.primary, borderColor: colors.background }]}
         accessibilityRole="button"

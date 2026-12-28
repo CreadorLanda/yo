@@ -33,7 +33,7 @@ func (r *Repository) WithClock(now func() time.Time) *Repository {
 const userColumns = `id, username, display_name,
 	COALESCE(bio, '') AS bio,
 	COALESCE(avatar_uri, '') AS avatar_uri,
-	username_public, created_at, email, (email_verified_at IS NOT NULL) AS email_verified,
+	username_public, created_at, username_pending, email, (email_verified_at IS NOT NULL) AS email_verified,
 	last_seen_visibility, photo_visibility, read_receipts,
 	ghost_mode, ghost_mode_started_at, ghost_mode_expires_at,
 	ghost_mode_last_activated_at, story_mention_reshare, COALESCE(look, '') AS look, look_turn,
@@ -49,7 +49,7 @@ func scanUserAt(row pgx.Row, now time.Time) (*User, error) {
 	if err := row.Scan(
 		&u.ID, &u.Username, &u.DisplayName,
 		&u.Bio, &u.AvatarURI,
-		&u.UsernamePublic, &u.CreatedAt,
+		&u.UsernamePublic, &u.CreatedAt, &u.UsernamePending,
 		&u.Email, &u.EmailVerified,
 		&u.LastSeenVisibility, &u.PhotoVisibility, &u.ReadReceipts,
 		&u.GhostMode, &u.GhostModeStartedAt, &u.GhostModeExpiresAt,
@@ -99,6 +99,9 @@ func (r *Repository) Patch(ctx context.Context, id uuid.UUID, p PatchRequest) (*
 	}
 	if p.Username != nil {
 		add("username", strings.ToLower(*p.Username))
+		// The name that the server made is not one that they chose: an app from before
+		// #813 shows it in the field, and may send it back.
+		setters = append(setters, fmt.Sprintf("username_pending = (username_pending AND username = $%d::varchar)", len(args)))
 	}
 	if p.DisplayName != nil {
 		add("display_name", *p.DisplayName)
@@ -339,6 +342,26 @@ func (r *Repository) Delete(ctx context.Context, id uuid.UUID) error {
 		return pgx.ErrNoRows
 	}
 	return nil
+}
+
+// SharesAnyChat reports whether two people are in a chat together, active or
+// still asked for, with no block either way. It is the rule by which the keys
+// of a private name are handed out (keys.Repository.SharesChat): whoever may
+// write to them may also see who they are.
+func (r *Repository) SharesAnyChat(ctx context.Context, a, b uuid.UUID) (bool, error) {
+	var knows bool
+	err := r.db.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM chat_participants pa
+			JOIN chat_participants pb ON pb.chat_id = pa.chat_id
+			JOIN chats c ON c.id = pa.chat_id
+			WHERE pa.user_id = $1 AND pb.user_id = $2 AND c.status IN ('active', 'pending')
+		) AND NOT EXISTS (
+			SELECT 1 FROM blocks
+			WHERE (blocker_id = $1 AND blocked_id = $2) OR (blocker_id = $2 AND blocked_id = $1)
+		)
+	`, a, b).Scan(&knows)
+	return knows, err
 }
 
 // SharedChatIDs narrows a set of user ids to those the viewer has a chat

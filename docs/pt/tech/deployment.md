@@ -209,6 +209,27 @@ Desligado até haver uma chave: sem ela, tudo o que é de criadores responde `50
 
 **Outra chave.** Põe a metade pública da antiga em `CREATIONS_OLD_KEYS` e a nova em `CREATIONS_SIGNING_KEY`. Um minuto depois de arrancar, o que a antiga assinou é assinado outra vez com a nova, mas só o que a assinatura ainda segura. Os telemóveis precisam das duas chaves públicas na app (`EXPO_PUBLIC_CREATION_KEYS`, separadas por vírgula) antes de o servidor mudar, por isso lança primeiro a app. Se a chave antiga fugiu, lança uma app só com a nova: o que a antiga assinou deixa de correr aí, que é o que queres.
 
+### 4.7 Chamadas que tocam com a app fechada (#810)
+
+A uma app fechada só se chega por push, e sem estas chaves o servidor arranca, funciona, e o telemóvel de ninguém toca:
+
+- **Android:** `FCM_PROJECT_ID` e `FCM_CREDENTIALS_FILE`, do mesmo projeto Firebase que `mobile/google-services.json`.
+- **iPhone:** `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_KEY_FILE` (o `.p8`) e `APNS_BUNDLE_ID`. As builds do TestFlight e da App Store são de produção: sem `APNS_SANDBOX`.
+
+O `server/.env.example` diz de onde vem cada uma. O serviço tem de conseguir ler os dois ficheiros. Depois de reiniciar:
+
+```bash
+sudo journalctl -u yo-api -b | grep "push worker"
+```
+
+Tem de dizer `fcm http v1 enabled` e `apns voip enabled`. `not set` ou `disabled` é o que falta. Depois liga para um telemóvel com a app fechada e vê esse momento:
+
+```bash
+sudo journalctl -u yo-api --since "2 min ago" | grep -E "voip push|push deliver|fcm push"
+```
+
+`"rung":1` é um iPhone que a Apple aceitou tocar. `push deliver` com `"category":"calls"` e `"fcm":1` é um Android. Se não houver linha nenhuma, essa pessoa tem as chamadas desligadas nas Definições, ou nenhum telemóvel registado.
+
 ---
 
 ## Atualizações

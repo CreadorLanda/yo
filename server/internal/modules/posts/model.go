@@ -179,11 +179,15 @@ type CreateRequest struct {
 	// StoriesHours is how long it is among the stories, clamped to
 	// [StoriesMinHours, StoriesMaxHours]; 0 means the default.
 	StoriesHours int `json:"stories_hours"`
+	// ClientID is the name that the phone gave it. The same one again is the
+	// same post, and answers with it (#815).
+	ClientID string `json:"client_id" binding:"max=64"`
 	PolicyRequest
 }
 
 // newPost is a post once everything about it was checked.
 type newPost struct {
+	ClientID   string
 	Kind       Kind
 	Caption    string
 	Visibility Visibility

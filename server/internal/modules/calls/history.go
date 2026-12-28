@@ -298,6 +298,46 @@ func (r *HistoryRepo) Ringing(ctx context.Context, callID uuid.UUID) ([]uuid.UUI
 	return out, rows.Err()
 }
 
+// Open is the calls that are on and who is in each: joined, and not gone. All of
+// them, or only the one asked for.
+func (r *HistoryRepo) Open(ctx context.Context, only uuid.UUID) ([]OpenCall, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT c.id, c.chat_id, c.started_at, p.user_id, p.joined_at
+		FROM calls c
+		LEFT JOIN call_participants p ON p.call_id = c.id AND p.joined_at IS NOT NULL AND p.left_at IS NULL
+		WHERE c.ended_at IS NULL AND ($1::uuid IS NULL OR c.id = $1::uuid)
+		ORDER BY c.id
+	`, nullable(only))
+	if err != nil {
+		return nil, fmt.Errorf("open calls: %w", err)
+	}
+	defer rows.Close()
+	var out []OpenCall
+	for rows.Next() {
+		var c OpenCall
+		var user *uuid.UUID
+		var joined *time.Time
+		if err := rows.Scan(&c.ID, &c.Chat, &c.Started, &user, &joined); err != nil {
+			return nil, fmt.Errorf("open calls: %w", err)
+		}
+		if n := len(out); n == 0 || out[n-1].ID != c.ID {
+			out = append(out, c)
+		}
+		if user != nil && joined != nil {
+			last := &out[len(out)-1]
+			last.In = append(last.In, Part{User: *user, Joined: *joined})
+		}
+	}
+	return out, rows.Err()
+}
+
+func nullable(id uuid.UUID) *uuid.UUID {
+	if id == uuid.Nil {
+		return nil
+	}
+	return &id
+}
+
 // SweepStale closes calls nobody can still be in.
 //
 // The client is not the source of truth for the end of a call: whoever hangs
@@ -380,7 +420,15 @@ type Sweeper struct {
 	every  time.Duration
 	maxAge time.Duration
 	cancel context.CancelFunc
+	// people looks for who is gone, much more often than the age sweep.
+	people func(context.Context)
 }
+
+// watchEvery is how often the SFU is asked who is in each call.
+const watchEvery = 15 * time.Second
+
+// OnPeople sets what looks for people who are gone from their call.
+func (s *Sweeper) OnPeople(look func(context.Context)) { s.people = look }
 
 func NewSweeper(repo *HistoryRepo, every, maxAge time.Duration) *Sweeper {
 	if every <= 0 {
@@ -401,10 +449,16 @@ func (s *Sweeper) Start() {
 		s.sweep(ctx)
 		t := time.NewTicker(s.every)
 		defer t.Stop()
+		w := time.NewTicker(watchEvery)
+		defer w.Stop()
 		for {
 			select {
 			case <-ctx.Done():
 				return
+			case <-w.C:
+				if s.people != nil {
+					s.people(ctx)
+				}
 			case <-t.C:
 				s.sweep(ctx)
 			}

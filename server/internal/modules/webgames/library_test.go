@@ -154,6 +154,11 @@ func TestOurOwn(t *testing.T) {
 			// Its people are shapes of its own, each in four sizes. What is sent is packed, and is about half of it.
 			most = 5 << 20
 		}
+		if g.ID == "trumuno" {
+			// Seventeen faces, and every hair, hat, pair of glasses and earring that a character of Zwo can have, so that whoever
+			// shoots is theirs. With them a street and a goat, and their light worked out before. Packed, as it is sent, it is less.
+			most = 11 << 20
+		}
 		if g.Size > most {
 			t.Errorf("%s is %d bytes: it is downloaded on a phone's data", g.ID, g.Size)
 		}

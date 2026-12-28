@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, mock, test } from 'bun:test';
 import type { ChannelPost } from '@/data/mock';
 
 /** A channel's posts, drawn and sent as any message. */
+mock.module('@/data/on-its-way', () => ({ keepOnItsWay: async (_k: string, _id: string, what: unknown) => what, forgetOnItsWay: async () => {}, leftOnItsWay: async () => [] }));
 mock.module('@/data/video-upload', () => ({ prepareVideo: async (uri: string) => ({ uri }) }));
 mock.module('@/data/message-map', () => ({ formatMsgTime: (at: string) => at.slice(11, 16) }));
 mock.module('react', () => ({ useSyncExternalStore: (_: unknown, get: () => unknown) => get() }));
@@ -20,6 +21,7 @@ mock.module('@/data/api/media', () => ({
   },
 }));
 mock.module('@/data/api/channels', () => ({
+  sentChannelPost: async () => ({}),
   createChannelPost: (_: string, post: unknown) => {
     calls.push(['post', post]);
     return posts.shift()!();

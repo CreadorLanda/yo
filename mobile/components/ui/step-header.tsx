@@ -27,6 +27,8 @@ export function StepHeader({ step, total, title, subtitle, onBack }: Props) {
     }
   };
 
+  // A sign-up taken up again has nothing before it, and a button that does nothing is not shown.
+  const goesBack = !!onBack || router.canGoBack();
   const progress = step / total;
   const titleColor = colors.text;
   const trackColor = colors.divider;
@@ -36,9 +38,11 @@ export function StepHeader({ step, total, title, subtitle, onBack }: Props) {
       <View style={styles.topRow}>
         <Pressable
           onPress={handleBack}
+          disabled={!goesBack}
           hitSlop={12}
           style={({ pressed }) => [
             styles.backButton,
+            !goesBack && styles.nowhere,
             pressed && { backgroundColor: colors.surfaceMuted },
           ]}
           accessibilityRole="button"
@@ -81,6 +85,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginLeft: -Spacing.sm,
   },
+  nowhere: { opacity: 0 },
   backButton: {
     width: Sizes.iconButton,
     height: Sizes.iconButton,

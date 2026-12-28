@@ -3,7 +3,7 @@ import { getCurrentUser } from '@/data/auth-store';
 import { isRevealed } from '@/data/chat-lock';
 import { bootstrapChatPrefs, getChatPrefs } from '@/data/chat-prefs';
 import { getCachedChat, hydrateChats } from '@/data/chat-store';
-import { loadCachedMessages, saveCachedMessages, trimCachedChat } from '@/data/db/messages';
+import { loadCachedMessages, loadHeldRange, noteRead, saveCachedMessages, trimCachedChat } from '@/data/db/messages';
 import { noteDelivered } from '@/data/delivery-ack';
 import { decryptMessageContent } from '@/data/message-map';
 import { fetchMissed, isUnopenedBody } from '@/data/message-sync';
@@ -76,8 +76,11 @@ async function syncOnce(chatId: string): Promise<void> {
   if (!getCachedChat(chatId)) await hydrateChats();
   const peerId = getCachedChat(chatId)?.peer_user_id;
 
-  const [last] = await loadCachedMessages(chatId, 1);
-  const missed = await fetchMissed((after) => listMessages(chatId, PAGE, undefined, after), last?.id ?? 0, PAGE);
+  // From where nothing is missing, which is not the newest one on disk: that may be
+  // our own, sent before what we missed was asked for.
+  const held = await loadHeldRange(chatId);
+  const since = held?.to ?? (await loadCachedMessages(chatId, 1))[0]?.id ?? 0;
+  const missed = await fetchMissed((after) => listMessages(chatId, PAGE, undefined, after), since, PAGE);
   if (missed.length === 0) return;
 
   // One at a time, oldest first: the first envelope may carry the handshake
@@ -94,6 +97,8 @@ async function syncOnce(chatId: string): Promise<void> {
   // Signed out meanwhile: this history belongs to the account that left.
   if (getCurrentUser()?.id !== me) return;
   await saveCachedMessages(chatId, opened);
+  // Oldest first. Without anything held it was the newest page, and that may be all there is.
+  await noteRead(chatId, { from: since || (missed.length < PAGE ? 0 : missed[0].id), to: missed[missed.length - 1].id });
   trimCachedChat(chatId).catch(() => {});
 
   // The chat acknowledges only what is not on disk yet, so it is done here.

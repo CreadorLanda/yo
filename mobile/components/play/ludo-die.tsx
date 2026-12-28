@@ -27,7 +27,9 @@ const AnimatedPath = Animated.createAnimatedComponent(Path);
  * screen, and comes back to its place with what the server said fell: the phone
  * only draws it.
  */
-export function Die({ value, thrown, rolling, can, mine, size, color, still, label, onPress }: {
+export function Die({ second, value, thrown, rolling, can, mine, size, color, still, label, onPress }: {
+  /** The other of two: it goes the other way. */
+  second?: boolean;
   /** What fell last. */
   value?: number;
   /** Which throw that was. Each new one falls; the one there was when this opened does not. */
@@ -59,7 +61,7 @@ export function Die({ value, thrown, rolling, can, mine, size, color, still, lab
   const end = useSharedValue(1);
   const flies = useSharedValue(0);
   const box = useSharedValue<Box>(NOWHERE);
-  const turn = useSharedValue<1 | -1>(1);
+  const turn = useSharedValue<1 | -1>(second ? -1 : 1);
   const shows = useSharedValue(value ?? 6);
   const pop = useSharedValue(0);
   const wave = useSharedValue(0);

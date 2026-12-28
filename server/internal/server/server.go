@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
+	"github.com/rs/zerolog/log"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/config"
 	"github.com/CreadorLanda/zwosocial/server/internal/middleware"
@@ -221,7 +222,8 @@ func New(cfg config.Config) (*Server, error) {
 	})
 
 	keysRepo := keys.NewRepository(pg)
-	keysSvc := keys.NewService(keysRepo, usersRepo)
+	keysSvc := keys.NewService(keysRepo, usersRepo).
+		WithChangeLimiter(middleware.NewIdentityChangeLimiter(middleware.NewRedisCounter(rdb)))
 	keysCtl := keys.NewController(keysSvc).
 		WithFetchLimiter(middleware.NewKeysFetchLimiter(middleware.NewRedisCounter(rdb))).
 		WithIdentityLimiter(middleware.NewIdentityLookupLimiter(middleware.NewRedisCounter(rdb)))
@@ -235,6 +237,7 @@ func New(cfg config.Config) (*Server, error) {
 
 	// Realtime hub (WebSocket fan-out for messaging events).
 	hub := realtime.NewHub()
+	keysSvc.WithBroadcaster(hub)
 
 	// Bots hear what they may of the same events (#323). The tee gives the
 	// hub everything, and turns what a bot installed in the chat is allowed
@@ -282,6 +285,8 @@ func New(cfg config.Config) (*Server, error) {
 			Sandbox: cfg.Push.APNSSandbox,
 		},
 	})
+
+	notifSvc.WithVoip(pushWorker.Voip())
 
 	// Native E2E-encrypted messaging (push for offline peers via notifSvc).
 	msgRepo := messages.NewRepository(pg, cfg.Crypto.MessageKey)
@@ -424,7 +429,7 @@ func New(cfg config.Config) (*Server, error) {
 	// A call whose participants all vanished would otherwise stay "running"
 	// forever, and the log would offer to join an empty room.
 	callSweeper := calls.NewSweeper(callsHistory, 10*time.Minute, 4*time.Hour)
-	callsCtl := calls.NewController(calls.NewService(
+	callsSvc := calls.NewService(
 		calls.Config{
 			URL:       cfg.LiveKit.URL,
 			APIKey:    cfg.LiveKit.APIKey,
@@ -435,8 +440,20 @@ func New(cfg config.Config) (*Server, error) {
 		callRinger{repo: msgRepo, hub: hub, push: notifSvc, activity: activitySvc},
 		callsHistory,
 		callTrace{repo: msgRepo, hub: hub},
-	).WithBlocks(callBlocks{blocks: blocksRepo, chats: msgRepo}).WithPrivacy(msgRepo).WithContacts(msgRepo))
-	calls.Register(authed, callsCtl)
+	).WithBlocks(callBlocks{blocks: blocksRepo, chats: msgRepo}).WithPrivacy(msgRepo).WithContacts(msgRepo).
+		WithRoom(callRoom(lkplatform.NewRoom(lkplatform.Config{
+			URL:       cfg.LiveKit.URL,
+			APIKey:    cfg.LiveKit.APIKey,
+			APISecret: cfg.LiveKit.APISecret,
+		})))
+	// The age sweep is for what nothing else noticed: whoever is no longer in the
+	// room is out of the call within a minute, not four hours.
+	callSweeper.OnPeople(func(ctx context.Context) {
+		if err := callsSvc.DropGone(ctx, time.Now()); err != nil && ctx.Err() == nil {
+			slog.Warn("people gone from their calls not looked for", "err", err)
+		}
+	})
+	calls.Register(authed, calls.NewController(callsSvc))
 	blocks.Register(authed, blocksCtl)
 	terms.Register(authed, terms.NewController(terms.NewService(terms.NewRepository(pg))))
 
@@ -638,15 +655,17 @@ func (c callRinger) ringTargets(ctx context.Context, chatID, caller uuid.UUID) (
 // ringOne rings one person.
 //
 // Online, they get the websocket event, which the app turns into the
-// incoming-call screen. That is not enough on Android: the app can be in the
-// background with its socket still open, and then nothing on screen rings. So
-// an online person also gets the push, for Android devices only (the app on
-// the phone ignores it when it is already in front). Offline, every device
-// gets it.
+// incoming-call screen. That is never enough. "Online" is one open socket on
+// any of their devices, and the phone in their pocket may be another one, or
+// one that left the app and whose socket has not timed out yet: nothing there
+// rings. So every device gets the push as well (#810), and an app that is in
+// front does not ring twice for it.
 func (c callRinger) ringOne(ctx context.Context, uid, caller uuid.UUID, callerName, mode string, chatID uuid.UUID, data map[string]string) {
 	// Only the push says who it comes from: what goes over the websocket is the
 	// call itself.
 	push := pushfrom.Mark(data, pushfrom.ID(pushfrom.Person, &caller), pushfrom.ID(pushfrom.Group, &chatID))
+	// The missed call takes the place of the banner that rang.
+	push[notifications.CollapseKey] = callCollapse(chatID)
 	// An iPhone with a PushKit token rings through CallKit, so the app on it
 	// must not also ring itself when the websocket event arrives (#402). Unless
 	// that push is one the person does not get: then an open app is what rings.
@@ -662,13 +681,11 @@ func (c callRinger) ringOne(ctx context.Context, uid, caller uuid.UUID, callerNa
 	}
 	if c.hub != nil && c.hub.Online(uid) {
 		c.hub.PublishJSON([]uuid.UUID{uid}, "call.incoming", chatID.String(), data)
-		if c.push != nil {
-			_ = c.push.NotifyUserNative(ctx, uid, "calls", callerName, callBody(mode), push)
-		}
-		return
 	}
 	if c.push != nil {
-		_ = c.push.NotifyUser(ctx, uid, "calls", callerName, callBody(mode), push)
+		if err := c.push.NotifyUser(ctx, uid, "calls", callerName, callBody(c.push.UserLocale(ctx, uid), mode), push); err != nil {
+			log.Warn().Err(err).Str("user", uid.String()).Msg("call push not queued")
+		}
 	}
 }
 
@@ -681,6 +698,7 @@ func (c callRinger) RingUsers(ctx context.Context, chatID, caller uuid.UUID, use
 	data := map[string]string{
 		"type":        "call.incoming",
 		"chat_id":     chatID.String(),
+		"caller_id":   caller.String(),
 		"caller_name": callerName,
 		"mode":        mode,
 	}
@@ -709,10 +727,8 @@ func (c callRinger) Stopped(ctx context.Context, chatID uuid.UUID, users []uuid.
 		// ringing through CallKit and an Android ringing with the app closed.
 		if c.push != nil {
 			c.push.EndCallVoip(ctx, uid, data)
-			// Online, the app heard it above and stops the ring itself.
-			if c.hub == nil || !c.hub.Online(uid) {
-				c.push.EndCallNative(ctx, uid, data)
-			}
+			// Online too: the app that rang may be asleep behind an open socket.
+			c.push.EndCallNative(ctx, uid, data)
 		}
 	}
 }
@@ -726,6 +742,19 @@ func (c callRinger) Ended(_ context.Context, chatID uuid.UUID, users []uuid.UUID
 	c.hub.PublishJSON(users, "call.ended", chatID.String(), map[string]string{
 		"type":    "call.ended",
 		"chat_id": chatID.String(),
+	})
+}
+
+// Left only over the websocket: whoever is in the call has the app running, and
+// one that does not hear it finds out by waiting.
+func (c callRinger) Left(_ context.Context, chatID, who uuid.UUID, users []uuid.UUID) {
+	if c.hub == nil {
+		return
+	}
+	c.hub.PublishJSON(users, "call.left", chatID.String(), map[string]string{
+		"type":    "call.left",
+		"chat_id": chatID.String(),
+		"user_id": who.String(),
 	})
 }
 
@@ -751,7 +780,7 @@ func (c callRinger) Missed(ctx context.Context, chatID uuid.UUID, users []uuid.U
 	if mode == "video" {
 		detail = "video"
 	}
-	data := map[string]string{"type": "call.missed", "chat_id": chatID.String()}
+	data := map[string]string{"type": "call.missed", "chat_id": chatID.String(), notifications.CollapseKey: callCollapse(chatID)}
 	for _, uid := range users {
 		c.activity.Record(ctx, activityfeed.Item{
 			UserID: uid, ActorID: &caller, Kind: activityfeed.CallMissed, ChatID: &chatID, Detail: detail,
@@ -762,6 +791,9 @@ func (c callRinger) Missed(ctx context.Context, chatID uuid.UUID, users []uuid.U
 		})
 	}
 }
+
+// callCollapse names the one notification that a call in a chat has.
+func callCollapse(chatID uuid.UUID) string { return "call-" + chatID.String() }
 
 // blockDirectory lets the blocks module ask whether a person exists and who
 // the other side of a chat is, without importing users or messages.
@@ -946,6 +978,14 @@ type roomChats struct {
 
 func (c roomChats) ModeratesChat(ctx context.Context, chatID, userID uuid.UUID) (bool, error) {
 	return c.audience.ModeratesChat(ctx, chatID, userID)
+}
+
+// callRoom keeps a nil *Room a nil interface, as liveRoom does.
+func callRoom(r *lkplatform.Room) calls.RoomControl {
+	if r == nil {
+		return nil
+	}
+	return r
 }
 
 // roomSFU keeps a nil *Room a nil interface, as liveRoom does.
@@ -1152,8 +1192,14 @@ func (a liveAnnouncer) Viewers(_ context.Context, users []uuid.UUID, liveID uuid
 	})
 }
 
-func callBody(mode string) string {
-	if mode == "video" {
+func callBody(locale, mode string) string {
+	pt := strings.HasPrefix(strings.ToLower(locale), "pt")
+	switch {
+	case pt && mode == "video":
+		return "Videochamada a tocar"
+	case pt:
+		return "Chamada a tocar"
+	case mode == "video":
 		return "Incoming video call"
 	}
 	return "Incoming call"
@@ -1536,10 +1582,14 @@ func mountBotAPI(api *gin.RouterGroup, svc *bots.Service, ctl *bots.Controller, 
 // routes. Sending a text, trying codes and trying account PINs are what an
 // attacker wants, and the per-number and per-account limits do not stop one
 // address walking many of them (#590).
+//
+// One address is not one person: a mobile operator puts many behind the same
+// one, and so does a school or a shop. They leave room for that (#813); the bill
+// for texts has a budget of its own, and a number has its own limits.
 func authRateLimits() []gin.HandlerFunc {
 	return []gin.HandlerFunc{
-		middleware.OnPaths(middleware.IPRateLimit(10, 10*time.Minute), "/api/auth/start"),
-		middleware.OnPaths(middleware.IPRateLimit(30, 10*time.Minute), "/api/auth/verify"),
+		middleware.OnPaths(middleware.IPRateLimit(40, 10*time.Minute), "/api/auth/start"),
+		middleware.OnPaths(middleware.IPRateLimit(120, 10*time.Minute), "/api/auth/verify"),
 		// Account lockout already follows the PIN per account; this is the
 		// bucket in front of it, against guessing spread across accounts.
 		middleware.OnPaths(middleware.IPRateLimit(20, 10*time.Minute), "/api/auth/pin/verify"),

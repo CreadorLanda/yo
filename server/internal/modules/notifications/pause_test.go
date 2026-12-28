@@ -88,7 +88,7 @@ func TestPausedPushesAreNotQueued(t *testing.T) {
 	defer rdb.Close()
 	pool := devicesDB(t)
 	repo := NewRepository(pool)
-	svc := NewService(repo, rdb)
+	svc := NewService(repo, rdb).WithVoip(true)
 	user, device := mkDeviceUser(t, pool), uuid.New()
 	if _, err := repo.UpsertDevice(ctx, user, device, PlatformIOS, "ios-"+uuid.NewString(), "pt"); err != nil {
 		t.Fatal(err)

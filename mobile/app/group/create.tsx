@@ -23,6 +23,7 @@ import { uploadMedia } from '@/data/api/media';
 import { refreshChats } from '@/data/chat-store';
 import { appAlert } from '@/data/dialog-store';
 import { useTheme } from '@/hooks/use-theme';
+import { Tips } from '@/components/guide/tips';
 import { t } from '@/i18n';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
@@ -197,6 +198,7 @@ export default function CreateGroupScreen() {
           setMembers((prev) => [...prev, ...people.filter((p) => !prev.some((x) => x.id === p.id))])
         }
       />
+      <Tips screen="group" />
     </SafeAreaView>
   );
 }

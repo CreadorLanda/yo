@@ -128,9 +128,10 @@ const (
 	GameSueca    = "sueca"
 	GameLudo     = "ludo"
 	GameLife     = "life"
+	GameIrrites  = "irrites"
 )
 
-var all = []Rules{makaRules{}, burroRules{}, suecaRules{}, ludoRules{}, lifeRules{}, chessRules{}, checkersRules{}, connect4Rules{}}
+var all = []Rules{makaRules{}, burroRules{}, suecaRules{}, ludoRules{}, irritesRules{}, lifeRules{}, chessRules{}, checkersRules{}, connect4Rules{}}
 
 // Released is the games every app people have can draw. One that does not know
 // a game fails to show its table, so a new one is held back until the update

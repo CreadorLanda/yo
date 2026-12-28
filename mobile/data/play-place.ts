@@ -1,8 +1,10 @@
+import type { Room } from 'livekit-client';
 import { useEffect, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import {
   changeSeat,
+  choosePlayers,
   closeTable,
   getTable,
   heartbeatTable,
@@ -19,7 +21,8 @@ import {
 } from '@/data/api/play';
 import { ApiError } from '@/data/api/client';
 import { getCurrentUser } from '@/data/auth-store';
-import { newerTable, turnLeft } from '@/data/play-model';
+import { askRival, playersWith, type Rival } from '@/data/opponent';
+import { GAME_PLAYERS, newerTable, turnLeft } from '@/data/play-model';
 import { rememberPeople } from '@/data/play-people';
 
 /**
@@ -278,12 +281,30 @@ export function dropPlaceReaction(id: string): void {
 
 /** The tables that were opened from this phone, which is the one that makes their keys. */
 const mine = new Set<string>();
-export const openedHere = (table: string): boolean => mine.has(table);
+/** Once for each: a second key would be of another room, and the game would begin again in it. */
+export const openedHere = (table: string): boolean => mine.delete(table);
+
+/** The table that runs in a page, in any of the places this phone is in. */
+export const pageHere = (id: string): WebTable | null => [...places.values()].find((h) => h.game.page?.id === id)?.game.page ?? null;
+/** Told of every change to the places this phone is in. */
+export function onPlaces(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
 
 /** `game`: one of ours, or `web:` and the id of one that runs in a page. */
-export async function startPlace(kind: PlaceKind, id: string, game: GameId | `web:${string}`, build?: string): Promise<void> {
+export async function startPlace(kind: PlaceKind, id: string, game: GameId | `web:${string}`, { build, seats, rivals = [] }: {
+  build?: string;
+  /** How many play it, for one that runs in a page. */
+  seats?: number;
+  /** The others who are there and may take a seat. */
+  rivals?: readonly Rival[];
+} = {}): Promise<void> {
   const h = places.get(keyOf(kind, id));
-  const p = await openAtPlace(kind, id, game, build);
+  const two = (seats ?? GAME_PLAYERS[game as GameId]?.max) === 2;
+  const rival = two ? await askRival(rivals) : [];
+  if (!rival) return;
+  const p = await openAtPlace(kind, id, game, build, playersWith(me(), rival));
   if (p.table && isWebTable(p.table)) mine.add((p.table as WebTable).id);
   if (h) set(h, { ...withTable(h.game, p.table), canRun: p.can_run, canSit: p.can_sit });
 }
@@ -295,6 +316,33 @@ export async function closePlace(p: PlaceGame): Promise<void> {
   await closeTable(on.id);
   const h = places.get(keyOf(p.kind, p.id));
   if (h) set(h, withTable(h.game, null, on.id));
+}
+
+/** The others in the room of a call, or on the stage of a live. Whoever may not speak there may not sit. */
+export function rivalsIn(room: Room | null | undefined): Rival[] {
+  return [...(room?.remoteParticipants.values() ?? [])].flatMap((p) => (p.permissions?.canPublish === false ? [] : [{ id: p.identity, name: p.name || p.identity }]));
+}
+
+/** Another opponent, at a game for two that is on. Asked among those who are at the table. */
+export async function changeRival(p: PlaceGame, rivals: readonly Rival[]): Promise<void> {
+  const on = gameAt(p);
+  const mine = me();
+  if (!on || !mine) return;
+  const rival = await askRival(rivals);
+  if (rival) await choosePlayers(on.id, playersWith(mine, rival) ?? []);
+}
+
+/** Who may be changed for whom: a game for two, this person in it, and somebody who watches, or a chosen one who is not there. */
+export function rivalsOf(p: PlaceGame): Rival[] {
+  const on = gameAt(p);
+  if (!on || on.max_players !== 2 || !p.canRun || on.status === 'playing') return [];
+  // The seat is kept for whoever was chosen. When they do not come, the only other person here may have it.
+  const missing = !!on.players?.some((id) => !on.people.some((x) => x.user_id === id));
+  if (on.people.length < (missing ? 2 : 3)) return [];
+  // Whoever opened it decides, and whoever plays once that one is gone.
+  const i = on.people.findIndex((x) => x.user_id === me());
+  if (i < 0 || i > 1 || (on.host_id !== me() && on.people.some((x) => x.user_id === on.host_id))) return [];
+  return on.people.filter((x) => x.user_id !== me()).map((x) => ({ id: x.user_id, name: x.name || x.username, avatar: x.avatar }));
 }
 
 /** Give the seat to someone else and keep watching. */

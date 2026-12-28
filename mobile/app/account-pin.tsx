@@ -1,10 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 
+import { PinRecover } from '@/components/auth/pin-recover';
 import { PinCreateFlow } from '@/components/ui/pin-create-flow';
 import { PinPad } from '@/components/ui/pin-pad';
 import { PrimaryButton } from '@/components/ui/primary-button';
@@ -16,9 +17,7 @@ import {
   authPinRemove,
   authPinSet,
   authPinStatus,
-  authPinReset,
   authReauthStart,
-  authRecoverRequestEmail,
 } from '@/data/api/auth';
 import { ApiError } from '@/data/api/client';
 import { appAlert, appPrompt } from '@/data/dialog-store';
@@ -50,7 +49,6 @@ export default function AccountPinScreen() {
   const [currentPin, setCurrentPin] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const resetStash = useRef<{ email: string; code: string } | null>(null);
 
   const load = async () => {
     try {
@@ -161,67 +159,12 @@ export default function AccountPinScreen() {
     ]);
   };
 
-  // Forgotten PIN: reset via the verified email. The server revokes every
-  // session on email reset (reviewer confirmed), so this device signs out
-  // and the person signs back in with the new PIN. Without a verified
-  // email the 7-day wait (separate PR) is the only honest path; say so.
-  const startEmailReset = () => {
-    appPrompt(t('account_pin.forgot_email_title'), {
-      message: t('account_pin.forgot_email_body'),
-      placeholder: 'you@example.com',
-      cancelLabel: t('common.cancel'),
-      submitLabel: t('common.continue'),
-      onSubmit: async (value) => {
-        const email = value.trim().toLowerCase();
-        if (!email.includes('@')) return false;
-        try {
-          const res = await authRecoverRequestEmail(email);
-          const proceed = (code: string) => {
-            resetStash.current = { email, code };
-            setStage('forgot-email');
-          };
-          if (res.dev_code) {
-            proceed(res.dev_code);
-          } else {
-            appPrompt(t('settings.email_code_title'), {
-              message: t('settings.email_code_hint'),
-              placeholder: '000000',
-              secure: true,
-              keyboard: 'number-pad',
-              cancelLabel: t('common.cancel'),
-              submitLabel: t('common.confirm'),
-              onSubmit: async (v) => {
-                const c = v.trim();
-                if (!/^\d{6}$/.test(c)) return false;
-                proceed(c);
-                return true;
-              },
-            });
-          }
-          return true;
-        } catch {
-          appAlert(t('account_pin.forgot_unavailable_title'), t('account_pin.forgot_unavailable_body'));
-          return false;
-        }
-      },
-    });
-  };
-
-  const forgotPin = async (newPin: string) => {
-    const stash = resetStash.current;
-    if (!stash) throw new Error('forgot_failed');
-    setBusy(true);
-    try {
-      await authPinReset(stash.email, stash.code, newPin);
-      // Server revoked every session (email reset); sign this device out.
-      await resetAllStores();
-      await clearSession();
-      leaveToOnboarding();
-    } catch {
-      throw new Error('forgot_failed');
-    } finally {
-      setBusy(false);
-    }
+  // The server ended every session with the reset, this one too: they come back
+  // in with the new PIN.
+  const signOutAfterReset = async () => {
+    await resetAllStores();
+    await clearSession();
+    leaveToOnboarding();
   };
 
   const statusLine =
@@ -300,7 +243,7 @@ export default function AccountPinScreen() {
                   />
                   {/* Only someone with a PIN can forget it: a quiet link, not a third button. */}
                   <Pressable
-                    onPress={() => startEmailReset()}
+                    onPress={() => setStage('forgot-email')}
                     hitSlop={8}
                     style={styles.link}
                     accessibilityRole="button"
@@ -354,12 +297,7 @@ export default function AccountPinScreen() {
         ) : null}
 
         {stage === 'forgot-email' ? (
-          <PinCreateFlow
-            title={t('account_pin.change_new_title')}
-            onSubmit={forgotPin}
-            onCancel={() => setStage('menu')}
-            busy={busy}
-          />
+          <PinRecover onDone={signOutAfterReset} onCancel={() => setStage('menu')} />
         ) : null}
       </ScrollView>
     </SafeAreaView>

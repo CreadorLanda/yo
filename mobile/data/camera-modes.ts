@@ -9,6 +9,7 @@
 
 import type { EffectTake } from '@/data/effect-decks';
 import type { Wear } from '@/data/lens/look';
+import type { ReelPart } from '@/data/reel-parts';
 
 /** The bottom bar. Order is the order on screen. */
 export type CameraMode = 'post' | 'story' | 'reel' | 'live';
@@ -53,6 +54,8 @@ export type CapturedItem = {
   wear?: Wear;
   /** The effect it was filmed with. It is not in the file: it is drawn in on publishing, over the filter. */
   effect?: EffectTake;
+  /** A reel filmed in parts, or at another speed: `uri` is only the first, and the server makes one video of them. */
+  parts?: ReelPart[];
 };
 
 /** An asset the system's picker handed over. */

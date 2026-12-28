@@ -15,6 +15,8 @@ type User struct {
 	Email           *string    `json:"email,omitempty"`
 	EmailVerifiedAt *time.Time `json:"email_verified_at,omitempty"`
 	PendingEmail    *string    `json:"-"`
+	// UsernamePending: the name was made here, and they still have to choose one.
+	UsernamePending bool `json:"username_pending,omitempty"`
 }
 
 // Device represents one signed-in client (phone, web, desktop).

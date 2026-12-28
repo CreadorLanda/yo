@@ -13,8 +13,8 @@ import { Text } from '@/components/ui/text';
 import { TextField } from '@/components/ui/text-field';
 import { Spacing, Typography } from '@/constants/theme';
 import { authStart } from '@/data/api/auth';
-import { ApiError } from '@/data/api/client';
 import { toE164 } from '@/data/phone-number';
+import { looksLikeEmail, signupError } from '@/data/signup-errors';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 import { useRegistration } from '@/store/registration';
@@ -30,6 +30,10 @@ export default function PhoneScreen() {
 
   const handleContinue = async () => {
     if (!e164) return;
+    if (data.email && !looksLikeEmail(data.email)) {
+      setError(t('auth.errors.email_invalid'));
+      return;
+    }
     setError(null);
     setBusy(true);
     try {
@@ -38,11 +42,8 @@ export default function PhoneScreen() {
       if (res.dev_code) set('otp', res.dev_code);
       router.push('/auth/verify');
     } catch (err) {
-      if (err instanceof ApiError && err.code === 'rate_limited') {
-        setError(t('auth.phone.rate_limited'));
-      } else {
-        setError(t('auth.phone.send_failed'));
-      }
+      const { key, minutes } = signupError(err, 'auth.phone.send_failed');
+      setError(t(key, { minutes: minutes ?? 0 }));
     } finally {
       setBusy(false);
     }

@@ -172,6 +172,9 @@ export async function leaveMedia(): Promise<void> {
   if (was) await stopTableAudio();
 }
 
+/** The room that is open, for what goes over it besides voices. */
+export const mediaRoom = (): Room | null => (state.status === 'on' ? room : null);
+
 /** Throws when the device refuses, so the button can say why. */
 export async function setTableMic(on: boolean): Promise<void> {
   await room?.localParticipant.setMicrophoneEnabled(on);

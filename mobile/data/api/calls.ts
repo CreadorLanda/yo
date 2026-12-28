@@ -16,6 +16,8 @@ export type CallGrant = {
   token: string;
   identity: string;
   expires_at: string;
+  /** This server says who hangs up. Absent on one from before. */
+  tells_left?: boolean;
 };
 
 /**

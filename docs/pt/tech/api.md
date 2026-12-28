@@ -5,13 +5,20 @@
 ### Limites de pedidos e tamanho
 Proteção contra abuso; as recusas respondem `429` (com `Retry-After`), salvo indicação:
 
-- `POST /auth/start`: 5 códigos por minuto e 10 por hora por número, 10 por 10 minutos por endereço IP, e um orçamento global de `SMS_MAX_PER_HOUR` códigos (500 por omissão, `0` desliga) para um script que percorra muitos números não fazer subir a fatura de SMS.
-- `POST /auth/verify`: 30 tentativas por 10 minutos por IP, além do limite de tentativas por número.
+- `POST /auth/start`: 5 códigos por minuto e 10 por hora por número, 40 por 10 minutos por endereço IP (uma operadora móvel põe muitas pessoas atrás do mesmo), e um orçamento global de `SMS_MAX_PER_HOUR` códigos (500 por omissão, `0` desliga) para um script que percorra muitos números não fazer subir a fatura de SMS.
+- `POST /auth/verify`: 120 tentativas por 10 minutos por IP, além do limite de tentativas por número. Um `email` de outra conta responde `409 credential_unavailable` e deixa o código do telefone válido, para o mesmo código poder seguir sem ele. Se o código do email não puder ser enviado, a sessão é iniciada na mesma, com `email_verification.sent` a falso.
+- Um limite por endereço IP responde `429 {error: "rate_limited", scope: "network", retry_after: <segundos>}`: `scope` distingue-o de um limite da pessoa.
 - Escritas autenticadas (`POST`, `PUT`, `PATCH`, `DELETE`): 300 por minuto por conta. As leituras não têm limite, excepto `GET /users/by-username/:username/keys`: 30 por minuto por conta para pessoas com quem não se partilha uma conversa, 600 por minuto para as outras, e 10 por 10 minutos por par quem-pede→alvo. Acima do limite: `429 {error: "rate_limited"}` com `Retry-After`. Depois de 40 pacotes de uma mesma pessoa em 10 minutos, os seguintes vão sem `one_time_pre_key`, como quando já não há nenhuma: ninguém é recusado por causa do que outros pediram. Se o Redis falhar, os mesmos tectos ficam em memória no processo.
 - `GET /users/by-username/:username/keys` e `/identity` respeitam `username_public` e os bloqueios (nos dois sentidos): quem pede pode consultar o próprio nome, um nome público, ou alguém com quem partilha uma conversa (pendente ou activa). Um bloqueio ganha. Um nome desconhecido, um nome privado que quem pede não pode ver, um bloqueio e um utilizador sem pacote publicado respondem o mesmo `404 {error: "not_found"}`.
+- `POST /users/keys/identities` `{user_ids}` (até 500) → `{identities: [{user_id, identity_key}]}`: o `/identity` dos membros de um grupo num só pedido. Só pessoas que partilham uma conversa com quem pede, e nunca através de um bloqueio; as outras não vêm na resposta. 30 a cada 10 minutos por quem pede. `?identity=signed` como em `/identity`. Quando alguém publica outra identidade, as pessoas das suas conversas recebem `keys.changed` `{user_id}` pelo websocket.
 - Os corpos JSON têm no máximo 1 MiB (`413 payload_too_large`); os uploads mantêm o seu limite.
 
 Os limites por IP leem o endereço de `X-Forwarded-For`, em que o servidor só confia vindo de `TRUSTED_PROXIES`. Atrás do Caddy, define `TRUSTED_PROXIES=127.0.0.1,::1`, senão todos os clientes parecem o proxy e partilham um só limite. Em prod o processo recusa arrancar se `TRUSTED_PROXIES` não estiver definida; um valor explicitamente vazio é permitido e significa não confiar em nenhum proxy (ligação directa). Se a lista estiver vazia em prod, o servidor regista um erro no arranque porque os limites por IP não distinguem clientes atrás de um proxy.
+
+### Publicar uma só vez
+`POST /posts`, `POST /stories` e `POST /channels/:id/posts` aceitam um `client_id` opcional (até 64 caracteres), um nome que o telemóvel dá antes de ter o do servidor. O mesmo autor e o mesmo nome são a mesma coisa: um segundo pedido não publica nada, não volta a avisar ninguém, e responde com o que já lá está. Num canal, o nome é desse canal.
+
+`GET /posts/sent/:client_id`, `/stories/sent/:client_id` e `/channels/:id/posts/sent/:client_id` dizem se chegou, a um telemóvel que não recebeu a resposta: a publicação, ou `404`. Um story que foi publicado e já expirou é `410 {error: "story_over"}`, aqui e num segundo `POST`.
 
 ### POST /auth/register
 ```json
@@ -30,6 +37,8 @@ Buscar usuários por username
 
 ### O boneco: `look`
 
+`GET /users/me` traz `username_pending: true` enquanto a conta tiver o nome que o servidor lhe deu, e deixa de o trazer quando a pessoa escolhe um com `PATCH /users/me`. A app continua então o registo.
+
 `GET /users/me` traz `look`, o boneco da pessoa nos jogos em 3D ([worlds.md](../../tech/worlds.md), 5.1), ou nada enquanto ela não fizer um. Só vem nas respostas sobre a própria pessoa: o perfil de outra nunca o tem. `PATCH /users/me` com `{"look": "…"}` muda-o, `""` tira-o, e o que não é um boneco dá `422 invalid_look`. `look_turn` sobe um a cada mudança, e o `PATCH` também o leva: mais um do que o último que o telemóvel conhece. Um turno que já foi usado dá `409 { "error": "older", "look", "look_turn" }` com o que fica, para que um telemóvel que esteve sem rede não desfaça o que outro fez entretanto. Sem `look_turn`, como o mandam as apps de antes, a mudança fica com o turno seguinte.
 
 ### PUT /users/me/username
@@ -47,7 +56,7 @@ Com o `ffmpeg` instalado (`FFMPEG_PATH`, ou o PATH) o servidor, em segundo plano
 
 Um vídeo encolhido sobre fundo desfocado, ou até seis fotos e vídeos em quadrados ou espalhados, passam a um só vídeo no servidor. Os stories só com fotos são montados no telemóvel e nunca chegam aqui.
 
-`GET /media/compose` responde `{available, effects}`: `false` sem `ffmpeg`, e a app então não oferece disposições para vídeos nem efeitos na câmara. Um servidor anterior aos efeitos não responde `effects`. Os ficheiros são enviados primeiro como uploads normais (`video/mp4`, `video/quicktime` ou `image/jpeg`, da própria pessoa). `POST /media/compose` diz depois onde fica cada um:
+`GET /media/compose` responde `{available, effects, clips}`: `false` sem `ffmpeg`, e a app então não oferece disposições para vídeos nem efeitos na câmara. Um servidor anterior a eles não responde `effects` nem `clips`. Os ficheiros são enviados primeiro como uploads normais (`video/mp4`, `video/quicktime` ou `image/jpeg`, da própria pessoa). `POST /media/compose` diz depois onde fica cada um:
 
 ```json
 {
@@ -80,10 +89,20 @@ As medidas são píxeis da tela, `cx`/`cy` o meio do item, `rotation` graus no s
 
 `sheets` são uma a quatro imagens `image/png` da própria pessoa, transparentes, com 24 megapíxeis no máximo cada uma. Uma camada é uma parte de uma delas (`crop`) e o seu lugar (`x`, `w`, `h` e `y`) em frações do quadro, visível a partir de `from_ms` e a aparecer durante `fade_ms`. `y`, `zoom` e `dim` mudam com o tempo: pares de milissegundos e valor, com passagem suave de um para o seguinte e parados antes do primeiro e depois do último. `zoom` (1 a 3) aproxima-se de `focus`, com as camadas incluídas, e `dim` (0 a 1) escurece a imagem por baixo delas. No máximo 24 camadas, 64 pares por valor e dois minutos de vídeo.
 
+Um vídeo filmado por partes (um reel da câmara) pede-se com `clips` em vez da disposição. Passam um a seguir ao outro, cada um a encher o ecrã:
+
+```json
+{"width": 720, "height": 1280, "clips": [{"media_id": "…", "speed": 1}, {"media_id": "…", "speed": 3}]}
+```
+
+`speed` vai de 0.25 (câmara lenta) a 4, e as vozes mantêm o tom. Até 30 clipes (`video/mp4` ou `video/quicktime`) e três minutos já às suas velocidades. `items` e `effect` não podem ir com eles. Um clipe sem som fica em silêncio e o resto ouve-se na mesma.
+
 A resposta é `202 {id, state}`, e `GET /media/compose/:id` diz como vai: `queued`, `working`, `done` com o objeto `media` pronto, ou `failed`. Faz-se um de cada vez. Os trabalhos são só de quem os pediu, ficam em memória até 30 minutos depois de acabarem e perdem-se num reinício (`404 media_compose_not_found`: pede-se outra vez). Outros erros: `400 media_compose_invalid`, `404 media_not_found` para um ficheiro que não é da pessoa, `429 media_compose_busy`, `501 media_compose_unavailable`. O resultado não leva metadados dos originais, como o sítio onde foram filmados, e tem uma só gama e matriz de cor (BT.709, limitada); os clipes filmados em HDR são convertidos.
 
 
 #### Uploads retomáveis (#535)
+
+O servidor dá dois minutos a cada pedido e a cada resposta. Um ficheiro tem mais, conforme o tamanho: um segundo por cada 24 KB, até duas horas, nos dois sentidos. Um envio que passa um minuto sem um byte é largado.
 
 Um ficheiro grande vai em blocos que continuam depois de uma quebra. `POST /media/uploads` `{filename, content_type, size_bytes, width?, height?, duration_ms?}` abre uma sessão (recusada logo com `413` se o ficheiro nunca seria aceite, `429` com 6 sessões abertas; nesse limite, as que não recebem um byte há 10 minutos dão primeiro o lugar, para que uma app fechada a meio não bloqueie quem a usa) e responde `{id, offset: 0, size_bytes, chunk_bytes}` (8 MiB). `PUT /media/uploads/:id?offset=N` com o bloco em bruto no corpo acrescenta-o exatamente em `N`: `200 {offset}` se correu bem, `409 {offset}` se o servidor está noutro ponto (por isso um bloco cuja resposta se perdeu pode ser reenviado sem problema), `400 {offset}` se o bloco ficou a meio (o que chegou fica). `GET /media/uploads/:id` diz até onde chegou. `POST /media/uploads/:id/complete` entrega o ficheiro ao upload normal (mesma verificação de tipo, limite de tamanho, registo e expiração) e responde o objeto de media, `409` se faltarem bytes. `DELETE /media/uploads/:id` cancela. As sessões são só de quem as abriu (o id de outra pessoa dá `404`), duram 24 horas e são limpas com o resto da media.
 
@@ -245,11 +264,15 @@ O post passa a ter `link_preview` com os mesmos campos. Os seguidores recebem o 
 
 `POST /channels/:id/posts` aceita `card_pending: true` quando vem um cartão a seguir. Não fica guardado: só aparece nessa resposta e no evento `channel.post.new`, para as apps guardarem o lugar do cartão.
 
+O ficheiro em `media_url`, quando foi enviado por quem publica, fica guardado enquanto houver post. Quando o post é apagado vai com ele, a não ser que outra coisa ainda o mostre.
+
 ### Pré-visualizar um link de canal (#349)
 
 `GET /api/channels/:id/preview` devolve o canal sem os posts, com a descrição cortada aos 280 caracteres. Segue a mesma regra de visibilidade de `GET /api/channels/:id`: um canal privado onde quem pede não está dá `404`, igual a um que não existe. A app mostra-o em `/channel-link/:id` e só segue no botão; canais por aprovação ou por convite mostram uma nota em vez de um botão.
 
 Um live pode ter uma capa opcional: `POST /lives` aceita `cover_media_id`, uma imagem que o anfitrião enviou com `POST /media/upload` (tem de ser dele e uma imagem, senão `400 invalid_request`). O `cover_url` aparece então no live, no preview e na resposta de entrada, e a app mostra-o enquanto o live carrega. A capa lê-se (`GET /media/:id/file`) por quem tem sessão e o id enquanto o live decorre e não está banido; o id só chega às pessoas por um preview ou resposta de entrada, que já verificaram que podem ver. Fecha quando o live termina.
+
+`POST /api/lives/:id/heartbeat` a cada 15 s mantém um espectador contado. A quem perdeu o lugar por silêncio, devolve-o. `404 no_live` diz que o live terminou ou não pode ser visto, e `403 banned` que a pessoa foi retirada.
 
 `GET /api/lives/:id/preview` responde a um link de live sem entrar: anfitrião, título, início, espectadores, modo e `ended_at`. Aplica as regras de `POST /lives/:id/join` e dá `404 no_live` a quem não pode ver (banido, fora da audiência), igual a um live que não existe. Os links de bot mostram o `GET /api/bots/:id` público em `/bot-link/:id`; `/bots/:id` continua a ser o ecrã de gestão do dono (o dono que abre o próprio link é enviado para lá). Os links de post abrem `/post/:id`, que só lê e já segue a visibilidade do post.
 
@@ -413,11 +436,11 @@ Quem silenciou a conversa, ou está bloqueado num dos sentidos, fica de fora. As
 
 ## Mesas de jogo
 
-Até 6 pessoas numa mesa com voz e vídeo, a jogar `uno` (Maka, 2 a 4; o id é mais antigo do que o nome e as apps lançadas dependem dele), `burro` (2 a 6), `sueca` (4), `ludo` (2 a 4), `life` (Kota, 2 a 6), `chess`, `checkers` ou `connect4` (jogam duas, as outras veem). [Como se joga cada um](../features/games.md). Tudo fica em `/play` e precisa de sessão. O servidor guarda o jogo inteiro e decide cada jogada: cada pessoa recebe só o que pode ver (`match.view`), por isso as cartas dos outros nunca chegam a um telemóvel.
+Até 6 pessoas numa mesa com voz e vídeo, a jogar `uno` (Maka, 2 a 4; o id é mais antigo do que o nome e as apps lançadas dependem dele), `burro` (2 a 6), `sueca` (4), `ludo` (2 a 4), `irrites` (Não te irrites, 2 a 4), `life` (Kota, 2 a 6), `chess`, `checkers` ou `connect4` (jogam duas, as outras veem). [Como se joga cada um](../features/games.md). Tudo fica em `/play` e precisa de sessão. O servidor guarda o jogo inteiro e decide cada jogada: cada pessoa recebe só o que pode ver (`match.view`), por isso as cartas dos outros nunca chegam a um telemóvel.
 
 | Método | Rota | O que faz |
 |---|---|---|
-| GET | `/play/games` | `{games}`: os ids que este servidor oferece. A app mostra só os que conhece. `burro`, `sueca`, `ludo` e `life` ficam de fora enquanto `PLAY_NEW_GAMES` estiver desligado, porque as apps lançadas antes deles não os sabem desenhar |
+| GET | `/play/games` | `{games}`: os ids que este servidor oferece. A app mostra só os que conhece. `burro`, `sueca`, `ludo`, `irrites` e `life` ficam de fora enquanto `PLAY_NEW_GAMES` estiver desligado, porque as apps lançadas antes deles não os sabem desenhar |
 | GET | `/play/home` | Jogos com quantos jogam e esperam, mesas abertas, definições, e `current` quando há um lugar a que voltar |
 | PATCH | `/play/settings` | `notify_friends`, `notify_anyone`, `strangers_ok`, `ranking` (quem me vê nos rankings: `friends`, `everyone` ou `nobody`) |
 | GET | `/play/ranking/:game?scope=friends\|everyone` | `{game, scope, people, me?, total, shown}`, do melhor para o pior, até 100. Ver Ranking abaixo |
@@ -432,15 +455,16 @@ Até 6 pessoas numa mesa com voz e vídeo, a jogar `uno` (Maka, 2 a 4; o id é m
 | POST | `/play/tables/:id/invite` `{user_ids}` | Até 30 amigos. Os convites são a pessoas: um `chat_id` responde `400 invalid_request` |
 | GET | `/play/tables/:id/wire` | De um jogo que corre numa página: por onde vão as jogadas, LiveKit `{url, token, room, seat}`, ou `{place, seat}` numa chamada ou num direto |
 | PUT | `/play/tables/:id/seat` `{play, to?}` | Do mesmo: jogar, só ver, ou dar o lugar a alguém |
+| PUT | `/play/tables/:id/players` `{players}` | Quem joga a partir de agora, de entre quem está à mesa: tantas pessoas quantas o jogo leva. Vazio, quem chegar primeiro. Só quem manda na mesa, e não a meio de uma partida |
 | POST | `/play/tables/:id/start`, `/move`, `/react`, `/leave` | Sair a meio de um jogo é perdê-lo, menos na Sueca, em que a mesa acaba a mão por quem saiu |
 | POST | `/play/tables/:id/heartbeat` | De 15 em 15 s, responde `{version}`; 45 s de silêncio perdem o lugar |
 | GET | `/play/tables/:id/media` | LiveKit `{url, token, publish}` |
 | PUT | `/play/tables/:id/people/:uid/media` `{on}` | Deixar alguém ser visto e ouvido, ou parar |
 | DELETE | `/play/tables/:id/people/:uid` | O anfitrião tira alguém, que não pode voltar |
 | POST | `/play/tables/:id/report` `{user_id, reason, note?}` | `nudity`, `abuse`, `minor`, `cheating`, `spam` ou `other` |
-| GET, POST | `/play/places/:kind/:id` `{game}` | O jogo de uma chamada (`kind` `call`, `id` a conversa) ou de um direto (`live`): `{kind, id, can_run, can_sit, table}`. O POST abre um, ou responde com o que já está aberto |
+| GET, POST | `/play/places/:kind/:id` `{game, players?}` | O jogo de uma chamada (`kind` `call`, `id` a conversa) ou de um direto (`live`): `{kind, id, can_run, can_sit, table}`. O POST abre um, ou responde com o que já está aberto. Com `players` só essas pessoas têm lugar, e quem o pede tem de ser uma delas; as outras veem |
 | DELETE | `/play/tables/:id` | Fechar para todos o jogo de uma chamada ou de um direto |
-| GET, POST | `/play/chats/:id` `{game}` | As mesas abertas numa conversa, `{tables}`. O POST senta na mesa desse jogo, ou abre uma, e responde a mesa com `opened`: true quando a abriu agora, que é quando a app manda uma mensagem `game` à conversa |
+| GET, POST | `/play/chats/:id` `{game, players?}` | As mesas abertas numa conversa, `{tables}`. O POST senta na mesa desse jogo, ou abre uma, e responde a mesa com `opened`: true quando a abriu agora, que é quando a app manda uma mensagem `game` à conversa |
 | GET | `/play/chats/:id/voice` | `{url, token, publish}` da voz de um jogo que corre nas mensagens de uma conversa (bowling, Verdade ou mentira), para quem está nela. Só som, cifrado até ao servidor e não de ponta a ponta. `404` com um bloqueio numa conversa direta, `503 media_disabled` sem LiveKit |
 | POST | `/play/founders/helio` `{white, moves}` | Uma partida de xadrez contra o Hélio. `moves` é a partida toda, em `e2e4`. Responde `{moves, match, thought_ms}`, já com a jogada dele se era a vez dele. Nada fica guardado nem conta para o ranking. `400` se a partida não é possível, `503 founder_away` sem Stockfish. `founders` em `/play/home` diz se há |
 
@@ -458,7 +482,7 @@ Uma mesa aberta numa conversa com `access` `friends` é dessa conversa. Os membr
 
 **Desconhecidos.** `POST /play/match` responde `403 consent_required` até `strangers_ok` estar ligado, o que a app só envia depois de a pessoa dizer que tem 18 anos e aceitar as regras. Dois desconhecidos começam com câmara e microfone desligados, e nada é publicado sem os dois concordarem. Os mesmos dois não voltam a ser juntos durante 30 minutos, e nunca se um bloqueou o outro. A voz e o vídeo da mesa não têm encriptação de ponta a ponta, e a app diz isso.
 
-**Jogadas.** `{"type": "play", "card", "color"?, "more"?}`, `draw`, `pass`, `uno` (dizer Maka) e `catch` no Maka, em que `more` são os ids das cartas iguais a `card` que vão com ela, por ordem: a primeira tem de servir, a última diz a cor, e o que fazem soma-se (`sets` na vista diz que o servidor o aceita, e `event.cards` quais foram); `{"type": "move", "from", "to", "promo"?}` no xadrez, `{"type": "move", "path"}` nas damas e `{"type": "drop", "col"}` no 4 em linha. Estes quatro podem também dizer a vez a que dizem respeito: `ply` é `plies` na vista dos jogos a dois e `event.seq` na do Maka. Com ela, uma jogada repetida conta uma vez e recebe a mesma resposta, e a de uma vez que já passou recebe `stale_move`; sem ela, como a mandam as versões antigas da app, nada muda. O Burro aceita `{"type": "play", "card", "ply"}`, `{"type": "draw", "ply"}` e `{"type": "give", "to": "left" ou "right", "ply"}`, em que `ply` é a vez a que a jogada diz respeito, como vem na vista: repetida, conta uma vez. A Sueca aceita `{"type": "play", "card", "ply"}`, `{"type": "next", "ply"}` para passar à mão seguinte e `{"type": "back"}` para retomar as cartas que a mesa joga por alguém. O Ludo aceita `{"type": "roll", "ply"}` e `{"type": "move", "piece", "ply"}`. O `life` aceita `{"type": "spin"}`, cujo número o servidor sorteia, `{"type": "choose", "option"}` com uma de `match.view.options`, e `{"type": "repay"}`, 50 de volta ao banco antes de girar; ali uma vez dura 30 s, e depois o servidor joga pelo mais seguro. Os jogos a dois aceitam também `resign`, e o xadrez e as damas `draw_offer`, `draw_accept` e `draw_decline`. Uma vez dura 25 s no Maka (depois o servidor tira uma carta e passa) e no Burro (depois joga a carta mais baixa), 20 s no Ludo (depois lança e mexe a melhor peça) e 30 s na Sueca (depois joga a carta que menos dá) e no 4 em linha; o xadrez dá 10 minutos a cada lado e as damas 8.
+**Jogadas.** `{"type": "play", "card", "color"?, "more"?}`, `draw`, `pass`, `uno` (dizer Maka) e `catch` no Maka, em que `more` são os ids das cartas iguais a `card` que vão com ela, por ordem: a primeira tem de servir, a última diz a cor, e o que fazem soma-se (`sets` na vista diz que o servidor o aceita, e `event.cards` quais foram); `{"type": "move", "from", "to", "promo"?}` no xadrez, `{"type": "move", "path"}` nas damas e `{"type": "drop", "col"}` no 4 em linha. Estes quatro podem também dizer a vez a que dizem respeito: `ply` é `plies` na vista dos jogos a dois e `event.seq` na do Maka. Com ela, uma jogada repetida conta uma vez e recebe a mesma resposta, e a de uma vez que já passou recebe `stale_move`; sem ela, como a mandam as versões antigas da app, nada muda. O Burro aceita `{"type": "play", "card", "ply"}`, `{"type": "draw", "ply"}` e `{"type": "give", "to": "left" ou "right", "ply"}`, em que `ply` é a vez a que a jogada diz respeito, como vem na vista: repetida, conta uma vez. A Sueca aceita `{"type": "play", "card", "ply"}`, `{"type": "next", "ply"}` para passar à mão seguinte e `{"type": "back"}` para retomar as cartas que a mesa joga por alguém. O Ludo aceita `{"type": "roll", "ply"}` e `{"type": "move", "piece", "ply"}`. O `irrites` aceita `{"type": "roll", "ply"}` e `{"type": "move", "piece", "n", "ply"}`, uma de `match.view.moves`. O `life` aceita `{"type": "spin"}`, cujo número o servidor sorteia, `{"type": "choose", "option"}` com uma de `match.view.options`, e `{"type": "repay"}`, 50 de volta ao banco antes de girar; ali uma vez dura 30 s, e depois o servidor joga pelo mais seguro. Os jogos a dois aceitam também `resign`, e o xadrez e as damas `draw_offer`, `draw_accept` e `draw_decline`. Uma vez dura 25 s no Maka (depois o servidor tira uma carta e passa) e no Burro (depois joga a carta mais baixa), 20 s no Ludo e no `irrites` (depois lança e mexe a melhor peça) e 30 s na Sueca (depois joga a carta que menos dá) e no 4 em linha; o xadrez dá 10 minutos a cada lado e as damas 8.
 
 **Partidas a pares.** `match.winner` é uma das pessoas que ganharam e `match.winners` são todas. Uma partida de Sueca a que falta alguém espera: a mesa volta a `lobby` com `match` presente e sem `over`, `start` responde `409 not_enough_players` e a partida continua sozinha quando houver quatro pessoas. `POST /play/match` responde `400 invalid_request` a um jogo que precise de mais de duas.
 
@@ -511,7 +535,9 @@ Uma só regra para todos os sítios onde se devolve uma foto (`internal/platform
 
 ## Chamadas no iPhone com a app fechada (#402)
 
-`PUT /notifications/voip-token` `{token}` guarda o token PushKit do aparelho que chama (`404 device_not_found` antes de o aparelho estar registado, `400 invalid_token` para algo que não é um token). Numa chamada a tocar o servidor envia um push VoIP à APNs por cada iPhone que tenha um (variáveis `APNS_*` em `server/.env.example`), com `type`, `chat_id`, `caller_id`, `caller_name` e `mode`; quando quem liga desiste segue um push `call.ended`. Esses iPhones não recebem banner da chamada, e o `call.incoming` do websocket leva `voip: "1"`.
+`PUT /notifications/voip-token` `{token}` guarda o token PushKit do aparelho que chama (`400 invalid_token` para algo que não é um token). Não precisa de um token de push antes: um iPhone cujo dono recusou as notificações toca na mesma (#810). A última sessão iniciada num telemóvel tira o token a qualquer outra. Numa chamada a tocar o servidor envia um push VoIP à APNs por cada iPhone que tenha um (variáveis `APNS_*` em `server/.env.example`), com `type`, `chat_id`, `caller_id`, `caller_name` e `mode`; quando quem liga desiste segue um push `call.ended`. Esses iPhones não recebem banner da chamada, e o `call.incoming` do websocket leva `voip: "1"`, só quando o servidor tem a chave da Apple.
+
+Estar ligado não dispensa ninguém do push (#810): um socket aberto não diz quem está do outro lado, por isso todos os aparelhos recebem a chamada. Um iPhone que o CallKit não conseguiu tocar (sem chave, Apple em baixo depois de duas tentativas, token morto) recebe um banner com som, e com a app aberta toca lá dentro. O toque e a chamada perdida têm a mesma chave de colapso, `call-<chat_id>`, por isso um toma o lugar do outro.
 
 ## Chamadas recusadas, perdidas e terminadas
 
@@ -519,6 +545,7 @@ Pelo websocket, todos com `{type, chat_id}`:
 
 - `call.declined` vai para quem liga quando todos os que chamou disseram que não (`POST /chats/:id/call/decline`), para o telemóvel parar logo de chamar. Não é enviado enquanto alguém ainda está a ser chamado, nem quando já há duas pessoas a falar.
 - `call.ended` vai para os telemóveis ainda a tocar quando a chamada acaba, e para quem a recusou ou saiu antes, cuja conversa ainda oferece entrar. Um Android com a app fechada recebe-o num push silencioso só com dados, com a chave de colapso do toque, para substituir um toque que ainda não tenha sido entregue.
+- `call.left` `{chat_id, user_id}` vai para quem continua quando alguém desliga, ou está fora da sala há 45 segundos. O SFU só diz que a pessoa não está lá, e isso é também o que se vê quando a ligação cai: sem este evento, a app espera 30 segundos por ela. A resposta do token traz `tells_left: true` quando o servidor o envia.
 
 Quando uma chamada acaba sem ninguém ter atendido, quem ainda estava a ser chamado recebe um push: o nome de quem ligou, "Chamada perdida" ou "Videochamada perdida" na sua língua, categoria `calls`, dados `type: "call.missed"` e `chat_id`. Tocar nele abre a conversa.
 

@@ -39,13 +39,21 @@ Authorization: Bearer <jwt_token>
 
 Abuse protection, all answering `429` (with `Retry-After`) unless noted:
 
-- `POST /auth/start`: 5 codes a minute and 10 an hour per phone number, 10 per 10 minutes per IP address, and a global budget of `SMS_MAX_PER_HOUR` codes (default 500, `0` disables) so a script walking many numbers cannot run up the SMS bill.
-- `POST /auth/verify`: 30 attempts per 10 minutes per IP address, on top of the per-number attempt limit.
+- `POST /auth/start`: 5 codes a minute and 10 an hour per phone number, 40 per 10 minutes per IP address (a mobile operator puts many people behind one), and a global budget of `SMS_MAX_PER_HOUR` codes (default 500, `0` disables) so a script walking many numbers cannot run up the SMS bill.
+- `POST /auth/verify`: 120 attempts per 10 minutes per IP address, on top of the per-number attempt limit. An `email` of another account answers `409 credential_unavailable` and leaves the phone code valid, so the same code can be sent again without it. If the email code cannot be sent, the sign-in still succeeds, with `email_verification.sent` false.
+- A limit per IP address answers `429 {error: "rate_limited", scope: "network", retry_after: <seconds>}`: `scope` tells it from a limit on the person.
 - Authenticated writes (`POST`, `PUT`, `PATCH`, `DELETE`): 300 a minute per account. Reads are not limited, except `GET /users/by-username/:username/keys`: 30 a minute per caller for people they share no chat with, 600 a minute for the others, and 10 per 10 minutes per caller→target. Over that limit: `429 {error: "rate_limited"}` with `Retry-After`. After 40 bundles of the same person in 10 minutes, the next ones go without a `one_time_pre_key`, as when there are none left: nobody is refused because of what others asked for. If Redis is down the same ceilings are kept in process memory.
 - `GET /users/by-username/:username/keys` and `/identity` honour `username_public` and blocks (either direction): the caller may look up their own handle, a public username, or someone they share a chat with (pending or active). A block wins. An unknown handle, a private username the caller may not see, a block, and a user with no published bundle all answer the same `404 {error: "not_found"}`.
+- `POST /users/keys/identities` `{user_ids}` (up to 500) → `{identities: [{user_id, identity_key}]}`: `/identity` for the members of a group in one request. Only people in a chat with the caller, and never across a block; the others are left out. 30 every 10 minutes per caller. `?identity=signed` as in `/identity`. When somebody publishes another identity, the people of their chats get `keys.changed` `{user_id}` over the websocket.
 - JSON request bodies are capped at 1 MiB (`413 payload_too_large`); uploads keep their own limit.
 
 Per-IP limits read the client address from `X-Forwarded-For`, which the server only trusts from `TRUSTED_PROXIES`. Behind Caddy, set `TRUSTED_PROXIES=127.0.0.1,::1`, otherwise every client looks like the proxy and shares one limit. In prod the process refuses to start if `TRUSTED_PROXIES` is unset; an explicitly empty value is allowed and means trust no proxy (direct bind). If the list is empty in prod, the server logs an error at start-up because per-IP limits cannot tell clients apart behind a proxy.
+
+#### Publishing once
+
+`POST /posts`, `POST /stories` and `POST /channels/:id/posts` take an optional `client_id` (up to 64 characters), a name that the phone gives before it has the server's. The same author and the same name are the same thing: a second request publishes nothing, tells nobody again, and answers with what is there. In a channel the name is of that channel.
+
+`GET /posts/sent/:client_id`, `/stories/sent/:client_id` and `/channels/:id/posts/sent/:client_id` say whether it arrived, for a phone that never got the answer: the publication, or `404`. A story that was published and has expired is `410 {error: "story_over"}`, here and on a second `POST`.
 
 ---
 
@@ -195,6 +203,8 @@ Authorization: Bearer <token>
   "look_turn": 3
 }
 ```
+
+`username_pending` is `true` while the account still has the name that the server gave it, and is not there once its owner chose one with `PATCH /users/me`. The app then goes on with the sign-up.
 
 `look` is the character of the person in 3D games ([worlds.md](worlds.md), 5.1), and is not there while they have made none. It is only in the answers about oneself: another person's profile never has it. `PATCH /users/me` with `{"look": "…"}` changes it, `""` takes it away, and what is not a look is `422 invalid_look`. `look_turn` goes up by one with each change, and `PATCH` takes it too: one more than the last that the phone knows of. A turn that is taken is `409 { "error": "older", "look", "look_turn" }` with the one that stays, so a phone that was away does not undo what another one made since. Without `look_turn`, as apps from before send it, the change takes the next turn.
 
@@ -626,7 +636,7 @@ With `ffmpeg` installed (`FFMPEG_PATH`, else the PATH) the server, in the backgr
 
 One shrunk video over a blurred background, or up to six photos and videos in a grid or scattered, become a single video on the server. Stories with only photos are put together on the phone and never come here.
 
-`GET /media/compose` answers `{available, effects}`: `false` without `ffmpeg`, and the app then offers no layouts for videos and no effects in the camera. `effects` is missing from a server older than them. The files go up first as ordinary uploads (`video/mp4`, `video/quicktime` or `image/jpeg`, the caller's own). `POST /media/compose` then says where each one goes:
+`GET /media/compose` answers `{available, effects, clips}`: `false` without `ffmpeg`, and the app then offers no layouts for videos and no effects in the camera. `effects` and `clips` are missing from a server older than them. The files go up first as ordinary uploads (`video/mp4`, `video/quicktime` or `image/jpeg`, the caller's own). `POST /media/compose` then says where each one goes:
 
 ```json
 {
@@ -659,10 +669,20 @@ Sizes are canvas pixels, `cx`/`cy` the middle of the item, `rotation` degrees cl
 
 `sheets` are one to four `image/png` files of the caller's own, see-through, at most 24 megapixels each. A layer is a part of one of them (`crop`), its place (`x`, `w`, `h` and `y`) as fractions of the frame, seen from `from_ms` on and fading in over `fade_ms`. `y`, `zoom` and `dim` change over time: pairs of milliseconds and value, eased from one to the next and still before the first and after the last. `zoom` (1 to 3) moves in on `focus`, layers included, and `dim` (0 to 1) darkens the picture under them. At most 24 layers, 64 pairs for each value and two minutes of video.
 
+A video filmed in parts (a reel of the camera) is asked for with `clips` in place of the layout. They play one after the other, each filling the frame:
+
+```json
+{"width": 720, "height": 1280, "clips": [{"media_id": "…", "speed": 1}, {"media_id": "…", "speed": 3}]}
+```
+
+`speed` goes from 0.25 (slow motion) to 4, and voices keep their pitch. Up to 30 clips (`video/mp4` or `video/quicktime`) and three minutes once at their speeds. `items` and `effect` cannot go with them. A clip without sound is silent and the rest is still heard.
+
 The answer is `202 {id, state}`, and `GET /media/compose/:id` tells how it goes: `queued`, `working`, `done` with the finished `media` object, or `failed`. One is made at a time. Jobs are the caller's alone, live in memory for 30 minutes after they end and are lost on a restart (`404 media_compose_not_found`: ask again). Other errors: `400 media_compose_invalid`, `404 media_not_found` for a file that is not the caller's, `429 media_compose_busy`, `501 media_compose_unavailable`. The result carries no metadata from the originals, such as where they were filmed, and one range and matrix of colour (BT.709, limited); clips filmed in HDR are converted.
 
 
 #### Resumable uploads (#535)
+
+The server gives every request and every answer two minutes. A file has more, by its size: one second for every 24 KB, up to two hours, both ways. An upload that goes a minute without a byte is let go.
 
 A large file is sent in blocks that continue after a break. `POST /media/uploads` `{filename, content_type, size_bytes, width?, height?, duration_ms?}` opens a session (refused up front with `413` if the file could never be accepted, `429` with 6 sessions open; at that limit, any without a byte for 10 minutes give way first, so an app closed halfway does not shut its owner out) and answers `{id, offset: 0, size_bytes, chunk_bytes}` (8 MiB). `PUT /media/uploads/:id?offset=N` with the raw block as the body appends it at exactly `N`: `200 {offset}` on success, `409 {offset}` if the server is somewhere else (so a block whose answer was lost is harmless to send again), `400 {offset}` if the block was cut short (what arrived is kept). `GET /media/uploads/:id` answers where it got. `POST /media/uploads/:id/complete` hands the file to the ordinary upload (same type check, size limit, record and expiry) and answers the media object, `409` if bytes are missing. `DELETE /media/uploads/:id` cancels. Sessions are the caller's alone (another person's id is `404`), last 24 hours and are swept with the rest of the media.
 
@@ -947,11 +967,15 @@ The post then carries `link_preview` with the same fields. Followers get the `ch
 
 `POST /channels/:id/posts` takes `card_pending: true` when a card will follow. It is not stored: it only appears in that answer and in the `channel.post.new` event, so that apps keep a place for the card.
 
+The file in `media_url`, when the author of the post uploaded it, is kept as long as the post. When the post is deleted it goes with it, unless something else still shows it.
+
 #### Previewing a shared channel link (#349)
 
 `GET /api/channels/:id/preview` returns the channel without its posts, with the description cut to 280 characters. It follows the same visibility rule as `GET /api/channels/:id`: a private channel the caller is not in is `404`, the same as one that does not exist. The app shows it on `/channel-link/:id` and follows only on the button; approval-only and invite-only channels show a note instead of a button.
 
 A live may carry an optional cover: `POST /lives` takes `cover_media_id`, an image the host uploaded with `POST /media/upload` (it must be theirs and an image, else `400 invalid_request`). `cover_url` then appears on the live, in its preview and in the join answer, and the app shows it while the live loads. The cover is readable (`GET /media/:id/file`) by anyone signed in who holds its id while the live is running and they are not banned; the id only reaches people through a preview or join answer, which have already checked they may watch. It closes when the live ends.
+
+`POST /api/lives/:id/heartbeat` every 15 s keeps a viewer counted. A viewer whose place expired gets it back. `404 no_live` means that the live ended or may not be watched, and `403 banned` that they were put out.
 
 `GET /api/lives/:id/preview` answers a shared live link without joining: host, title, start time, viewer count, mode and `ended_at`. It applies the rules of `POST /lives/:id/join` and answers `404 no_live` to anyone who may not watch (banned, outside the audience) exactly as for a live that does not exist. Bot links show the public `GET /api/bots/:id` on `/bot-link/:id`; `/bots/:id` stays the owner's management screen (an owner opening their own link is sent there). Post links open `/post/:id`, which only reads and already follows the post's visibility.
 
@@ -1177,11 +1201,11 @@ Whoever muted the conversation, or is blocked in either direction, is left out. 
 
 ### 12. Game tables
 
-Up to 6 people at a table with voice and video, playing `uno` (Maka, 2 to 4; the id is older than the name and released apps depend on it), `burro` (2 to 6), `sueca` (4), `ludo` (2 to 4), `life` (Kota, 2 to 6), `chess`, `checkers` or `connect4` (two play, the others watch). [How each one is played](../features/games.md). Everything is under `/play` and needs a session. The server holds the whole game and decides every move: each person is sent only what they may see (`match.view`), so another player's cards never reach a phone.
+Up to 6 people at a table with voice and video, playing `uno` (Maka, 2 to 4; the id is older than the name and released apps depend on it), `burro` (2 to 6), `sueca` (4), `ludo` (2 to 4), `irrites` (Não te irrites, 2 to 4), `life` (Kota, 2 to 6), `chess`, `checkers` or `connect4` (two play, the others watch). [How each one is played](../features/games.md). Everything is under `/play` and needs a session. The server holds the whole game and decides every move: each person is sent only what they may see (`match.view`), so another player's cards never reach a phone.
 
 | Method | Route | What it does |
 |---|---|---|
-| GET | `/play/games` | `{games}`: the ids this server offers. An app shows only those it knows. `burro`, `sueca`, `ludo` and `life` are left out while `PLAY_NEW_GAMES` is off, because apps released before them cannot draw them |
+| GET | `/play/games` | `{games}`: the ids this server offers. An app shows only those it knows. `burro`, `sueca`, `ludo`, `irrites` and `life` are left out while `PLAY_NEW_GAMES` is off, because apps released before them cannot draw them |
 | GET | `/play/home` | Games with how many play and wait, open tables, settings, and `current` when there is a seat to go back to |
 | PATCH | `/play/settings` | `notify_friends`, `notify_anyone`, `strangers_ok`, `ranking` (who sees me in rankings: `friends`, `everyone` or `nobody`) |
 | GET | `/play/ranking/:game?scope=friends\|everyone` | `{game, scope, people, me?, total, shown}`, best first, up to 100. See Ranking below |
@@ -1196,15 +1220,16 @@ Up to 6 people at a table with voice and video, playing `uno` (Maka, 2 to 4; the
 | POST | `/play/tables/:id/invite` `{user_ids}` | Up to 30 friends. Invitations are to people: a `chat_id` answers `400 invalid_request` |
 | GET | `/play/tables/:id/wire` | Of a game that runs in a page: where its moves go, LiveKit `{url, token, room, seat}`, or `{place, seat}` in a call or a live |
 | PUT | `/play/tables/:id/seat` `{play, to?}` | Of the same: play, only watch, or give the seat to somebody |
+| PUT | `/play/tables/:id/players` `{players}` | Who plays from now on, of the people at the table: as many as the game takes. Empty, whoever comes first. Whoever runs the table, and not in the middle of a match |
 | POST | `/play/tables/:id/start`, `/move`, `/react`, `/leave` | Leaving a running game loses it, except in Sueca, where the table plays the hand out for whoever left |
 | POST | `/play/tables/:id/heartbeat` | Every 15 s, answers `{version}`; 45 s of silence loses the seat |
 | GET | `/play/tables/:id/media` | LiveKit `{url, token, publish}` |
 | PUT | `/play/tables/:id/people/:uid/media` `{on}` | Let someone be seen and heard, or stop it |
 | DELETE | `/play/tables/:id/people/:uid` | The host removes someone, who cannot come back |
 | POST | `/play/tables/:id/report` `{user_id, reason, note?}` | `nudity`, `abuse`, `minor`, `cheating`, `spam` or `other` |
-| GET, POST | `/play/places/:kind/:id` `{game}` | The game in a call (`kind` `call`, `id` the chat) or a live (`live`): `{kind, id, can_run, can_sit, table}`. POST opens one, or answers with the one already open |
+| GET, POST | `/play/places/:kind/:id` `{game, players?}` | The game in a call (`kind` `call`, `id` the chat) or a live (`live`): `{kind, id, can_run, can_sit, table}`. POST opens one, or answers with the one already open. With `players` only those have a seat, whoever asks among them, and the others watch |
 | DELETE | `/play/tables/:id` | Close the game of a call or a live for everyone |
-| GET, POST | `/play/chats/:id` `{game}` | The tables open in a chat, `{tables}`. POST sits down at the chat's table for that game, or opens one, and answers the table with `opened`: true when it was opened now, which is when the app sends the chat a `game` message |
+| GET, POST | `/play/chats/:id` `{game, players?}` | The tables open in a chat, `{tables}`. POST sits down at the chat's table for that game, or opens one, and answers the table with `opened`: true when it was opened now, which is when the app sends the chat a `game` message |
 | GET | `/play/chats/:id/voice` | `{url, token, publish}` for the voice of a game played in the messages of a chat (bowling, Two truths), for whoever is in it. Sound only, encrypted to the server and not end to end. `404` with a block in a direct chat, `503 media_disabled` without LiveKit |
 | POST | `/play/founders/helio` `{white, moves}` | A game of chess against Hélio. `moves` is the whole game, as `e2e4`. Answers `{moves, match, thought_ms}`, with his move in it when it was his turn. Nothing is stored and nothing counts for the ranking. `400` when the game cannot be, `503 founder_away` without Stockfish. `founders` in `/play/home` says whether he is there |
 
@@ -1222,7 +1247,7 @@ A table opened in a chat with `access` `friends` belongs to that chat. Its membe
 
 **Strangers.** `POST /play/match` answers `403 consent_required` until `strangers_ok` is on, which the app only sends after the person says they are 18 and accepts the rules. Two strangers start with camera and microphone off, and neither is published until both agree. The same two are not put together again for 30 minutes, and never when one blocked the other. Table media is not end-to-end encrypted, and the app says so.
 
-**Moves.** `{"type": "play", "card", "color"?, "more"?}`, `draw`, `pass`, `uno` (saying Maka) and `catch` for Maka, where `more` is the ids of cards equal to `card` that go down with it, in order: the first has to follow, the last says the colour, and what they do adds up (`sets` in the view says that the server takes it, and `event.cards` which went down); `{"type": "move", "from", "to", "promo"?}` for chess, `{"type": "move", "path"}` for checkers and `{"type": "drop", "col"}` for 4 in a row. These four may also say the turn they are for: `ply` is `plies` in the view of the games for two and `event.seq` in Maka's. With it, a move sent again counts once and gets the same answer, and one for a turn that has passed gets `stale_move`; without it, as older apps send them, nothing changes. Burro takes `{"type": "play", "card", "ply"}`, `{"type": "draw", "ply"}` and `{"type": "give", "to": "left" or "right", "ply"}`, where `ply` is the turn the move is for, as in the view: sent again it counts once. Sueca takes `{"type": "play", "card", "ply"}`, `{"type": "next", "ply"}` to move on to the next hand, and `{"type": "back"}` to take back the cards the table is playing for someone. Ludo takes `{"type": "roll", "ply"}` and `{"type": "move", "piece", "ply"}`. `life` takes `{"type": "spin"}`, whose number the server draws, `{"type": "choose", "option"}` with one of `match.view.options`, and `{"type": "repay"}`, 50 back to the bank before spinning; a turn there lasts 30 s, and then the server plays the safest. Games for two also take `resign`, and chess and checkers `draw_offer`, `draw_accept` and `draw_decline`. A turn lasts 25 s in Maka (then the server draws and passes) and in Burro (then it plays the lowest card), 20 s in Ludo (then it throws, and moves the best piece) and 30 s in Sueca (then it plays the card that gives the least away) and in 4 in a row; chess gives each side 10 minutes and checkers 8.
+**Moves.** `{"type": "play", "card", "color"?, "more"?}`, `draw`, `pass`, `uno` (saying Maka) and `catch` for Maka, where `more` is the ids of cards equal to `card` that go down with it, in order: the first has to follow, the last says the colour, and what they do adds up (`sets` in the view says that the server takes it, and `event.cards` which went down); `{"type": "move", "from", "to", "promo"?}` for chess, `{"type": "move", "path"}` for checkers and `{"type": "drop", "col"}` for 4 in a row. These four may also say the turn they are for: `ply` is `plies` in the view of the games for two and `event.seq` in Maka's. With it, a move sent again counts once and gets the same answer, and one for a turn that has passed gets `stale_move`; without it, as older apps send them, nothing changes. Burro takes `{"type": "play", "card", "ply"}`, `{"type": "draw", "ply"}` and `{"type": "give", "to": "left" or "right", "ply"}`, where `ply` is the turn the move is for, as in the view: sent again it counts once. Sueca takes `{"type": "play", "card", "ply"}`, `{"type": "next", "ply"}` to move on to the next hand, and `{"type": "back"}` to take back the cards the table is playing for someone. Ludo takes `{"type": "roll", "ply"}` and `{"type": "move", "piece", "ply"}`. `irrites` takes `{"type": "roll", "ply"}` and `{"type": "move", "piece", "n", "ply"}`, one of `match.view.moves`. `life` takes `{"type": "spin"}`, whose number the server draws, `{"type": "choose", "option"}` with one of `match.view.options`, and `{"type": "repay"}`, 50 back to the bank before spinning; a turn there lasts 30 s, and then the server plays the safest. Games for two also take `resign`, and chess and checkers `draw_offer`, `draw_accept` and `draw_decline`. A turn lasts 25 s in Maka (then the server draws and passes) and in Burro (then it plays the lowest card), 20 s in Ludo and `irrites` (then it throws, and moves the best piece) and 30 s in Sueca (then it plays the card that gives the least away) and in 4 in a row; chess gives each side 10 minutes and checkers 8.
 
 **Matches in pairs.** `match.winner` is one of the people who won and `match.winners` is all of them. A Sueca match that is missing someone waits: the table goes back to `lobby` with `match` present and not `over`, `start` answers `409 not_enough_players`, and the match goes on by itself once there are four people. `POST /play/match` answers `400 invalid_request` for a game that needs more than two.
 
@@ -1431,7 +1456,9 @@ One rule for every place a photo is returned (`internal/platform/contacts`): `ev
 
 ## iPhone calls with the app closed (#402)
 
-`PUT /notifications/voip-token` `{token}` stores the PushKit token of the calling device (`404 device_not_found` before the device is registered, `400 invalid_token` for something that is not a token). For a ringing call the server sends a VoIP push to APNs for each iPhone that has one (`APNS_*` settings in `server/.env.example`), with `type`, `chat_id`, `caller_id`, `caller_name` and `mode`; a `call.ended` push follows when the caller gives up. Those iPhones get no banner for the call, and the websocket `call.incoming` carries `voip: "1"`.
+`PUT /notifications/voip-token` `{token}` stores the PushKit token of the calling device (`400 invalid_token` for something that is not a token). It does not need a push token first: an iPhone whose owner refused notifications still rings (#810). The last sign-in on a phone takes the token from any other. For a ringing call the server sends a VoIP push to APNs for each iPhone that has one (`APNS_*` settings in `server/.env.example`), with `type`, `chat_id`, `caller_id`, `caller_name` and `mode`; a `call.ended` push follows when the caller gives up. Those iPhones get no banner for the call, and the websocket `call.incoming` carries `voip: "1"`, only when the server holds Apple's key.
+
+Being connected does not spare anybody the push (#810): an open socket says nothing of who is behind it, so every device gets the call. An iPhone that CallKit could not ring (no key, Apple down after two tries, a dead token) gets a banner with sound instead, and with the app open it rings there. The ring and the missed call share the collapse key `call-<chat_id>`, so one takes the place of the other.
 
 ## Declined, missed and ended calls
 
@@ -1439,6 +1466,7 @@ Over the websocket, all with `{type, chat_id}`:
 
 - `call.declined` goes to the caller when everyone they rang said no (`POST /chats/:id/call/decline`), so their phone stops calling at once. Not sent while someone is still being rung, nor once two people are talking.
 - `call.ended` goes to the phones still ringing when the call ends, and to whoever declined it or left before, whose conversation still offers to join. An Android phone with the app closed gets it as a silent data push, with the ring's collapse key, so that it replaces a ring that has not been delivered yet.
+- `call.left` `{chat_id, user_id}` goes to those who go on when somebody hangs up, or has been out of the room for 45 seconds. The SFU only says that a person is not there, which is also what a lost connection looks like: without this event an app waits 30 seconds for them. The token answer says `tells_left: true` when the server sends it.
 
 When a call ends without anyone having answered, the people still being rung get a push: the caller's name, "Missed call" or "Missed video call" in their language, category `calls`, data `type: "call.missed"` and `chat_id`. Tapping it opens the conversation.
 

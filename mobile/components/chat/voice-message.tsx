@@ -10,6 +10,7 @@ import { bubbleInk } from '@/data/bubble-ink';
 import { ensureLocal, mediaIdFromURL, useCacheState } from '@/data/media-cache';
 import type { MediaAttachment } from '@/data/mock';
 import { useTheme } from '@/hooks/use-theme';
+import { isInCall } from '@/data/incoming-call';
 import { t } from '@/i18n';
 
 const BARS = 30;
@@ -54,7 +55,10 @@ export function VoiceMessage({
   }, [remoteId, mediaKey, mime]);
 
   const source = remoteId ? (cached.status === 'ready' ? cached.uri : null) : uri;
-  const player = useAudioPlayer(source);
+  const player = useAudioPlayer(source, {
+    // Heard in the middle of a call: as it ended it would turn off the sound of the call too (iPhone).
+    keepAudioSessionActive: isInCall(),
+  });
   const status = useAudioPlayerStatus(player);
 
   // Playback rate persists across pause/resume for this bubble.

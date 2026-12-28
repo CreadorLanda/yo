@@ -13,6 +13,7 @@ import {
   mapPolls,
   mapStoryDTO,
   reactStory,
+  sentStory,
   setCommentSettings,
   voteStoryPoll,
   type StoryDTO,
@@ -20,7 +21,10 @@ import {
   type MomentVisibility,
   type StoryVisibility,
 } from '@/data/api/stories';
+import { ApiError } from '@/data/api/client';
+import { mediaIdFromURL } from '@/data/media-cache';
 import { refreshMoments } from '@/data/moment-store';
+import { forgetOnItsWay, keepOnItsWay, leftOnItsWay } from '@/data/on-its-way';
 import { shareOut } from '@/data/share-out';
 import type { Story } from '@/data/mock';
 import { groupCollabs } from '@/data/story-collab';
@@ -152,6 +156,8 @@ export type StoryPublishInput = {
   allowMentionReshare?: boolean;
   /** Other apps it goes to once it is posted here (#337). */
   shareOut?: import('./share-out').ShareOut;
+  /** The name it goes by, for one that is kept elsewhere on this phone and may be tried anew. */
+  clientId?: string;
   /** Display fields for optimistic card. */
   authorName?: string;
   authorUsername?: string;
@@ -167,7 +173,9 @@ export async function bootstrapStories(force = false): Promise<void> {
   emit();
   try {
     const list = await listStories();
-    feed = (list ?? []).map(mapStoryDTO);
+    // The server knows nothing of one on its way up, nor of one that did not
+    // get there: they went from the screen, and nobody was told (#815).
+    feed = [...feed.filter((s) => s.uploadStatus), ...(list ?? []).map(mapStoryDTO)];
     booted = true;
   } catch (e) {
     lastError = e instanceof Error ? e.message : 'stories_load_failed';
@@ -224,15 +232,7 @@ export async function ensureStory(id: string): Promise<Story | undefined> {
 
 export function prependStoryFromDTO(dto: StoryDTO) {
   const s = mapStoryDTO(dto);
-  // Drop matching pending placeholders for the same author.
-  feed = [
-    s,
-    ...feed.filter(
-      (x) =>
-        x.id !== s.id &&
-        !(x.isOwn && x.uploadStatus && x.id.startsWith('pending_')),
-    ),
-  ];
+  feed = [s, ...feed.filter((x) => x.id !== s.id)];
   emit();
 }
 
@@ -360,6 +360,7 @@ export function removeStoryLocal(id: string) {
   feed = feed.filter((s) => s.id !== id);
   failedJobs.delete(id);
   publishedHooks.delete(id);
+  void forgetOnItsWay(id);
   emit();
 }
 
@@ -386,6 +387,15 @@ export function queueStoryPublish(
   opts?: PublishHooks,
 ): string {
   const localId = `pending_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+  showPending(localId, input, 'uploading');
+  showToast(sendingLabel(input), 'info', 0);
+
+  if (opts?.onPublished || opts?.onFailed) publishedHooks.set(localId, opts);
+  void runPublish(localId, input, true);
+  return localId;
+}
+
+function showPending(localId: string, input: StoryPublishInput, uploadStatus: 'uploading' | 'failed'): void {
   const coverUri =
     input.localMediaUri && (input.kind === 'image' || input.kind === 'video' || input.kind === 'text')
       ? input.localMediaUri
@@ -416,18 +426,39 @@ export function queueStoryPublish(
       ? { authorId: '', name: input.resharedFromName ?? '', username: '', avatarUri: '' }
       : undefined,
     allowComments: true,
-    uploadStatus: 'uploading',
+    uploadStatus,
     audioSec: input.kind === 'audio' ? Math.round((input.audioDurationMs ?? 0) / 1000) : undefined,
   };
 
   feed = [optimistic, ...feed.filter((x) => x.id !== localId)];
   emit();
-  showToast(sendingLabel(input), 'info', 0);
-
-  if (opts?.onPublished || opts?.onFailed) publishedHooks.set(localId, opts);
-  void runPublish(localId, input);
-  return localId;
 }
+
+/**
+ * What was on its way when the system closed the app (#815). What arrived all the
+ * same is left to the server's list, and the rest is there to be tried again.
+ * How many of those there are.
+ */
+export async function restoreStories(): Promise<number> {
+  let left = 0;
+  for (const { id, what } of await leftOnItsWay<StoryPublishInput>('story')) {
+    if (getStoryLocal(id)) continue;
+    const there = await sentStory(id).catch((e: unknown) => isOver(e));
+    if (there) {
+      await forgetOnItsWay(id);
+      if (there !== true) void alsoTo(what, there);
+      continue;
+    }
+    if (getStoryLocal(id)) continue;
+    failedJobs.set(id, what);
+    showPending(id, what, 'failed');
+    left += 1;
+  }
+  return left;
+}
+
+/** It was published, and its time has passed since. */
+const isOver = (e: unknown): boolean => e instanceof ApiError && e.status === 410;
 
 /**
  * The status toast names the collaborative story a part goes to, from sending
@@ -459,8 +490,45 @@ export function retryStoryPublish(localId: string): boolean {
   return true;
 }
 
-async function runPublish(localId: string, input: StoryPublishInput): Promise<void> {
+/** The other apps it was to go to: they come after the answer, which never did. */
+function alsoTo({ shareOut: to }: StoryPublishInput, there: StoryDTO): Promise<void> {
+  const file = mediaIdFromURL(there.media_url ?? '');
+  return to ? shareOut(to, { kind: 'story', mediaIds: file ? [file] : [] }) : Promise.resolve();
+}
+
+/** Only once the server has said that it is there. */
+function arrived(localId: string, input: StoryPublishInput, story: Story, shared: Promise<void>): void {
+  feed = [story, ...feed.filter((x) => x.id !== localId && x.id !== story.id)];
+  failedJobs.delete(localId);
+  void forgetOnItsWay(localId);
+  const hooks = publishedHooks.get(localId);
+  publishedHooks.delete(localId);
   try {
+    hooks?.onPublished?.(shared);
+  } catch {
+    /* the story is posted; a hook failing must not report it as failed */
+  }
+  emit();
+  showToast(postedLabel(input), 'success', 2600);
+}
+
+/** Changes when somebody signs out. */
+let session = 0;
+
+/** `first`: it was never tried. Another try asks before if the one before it arrived, and only its answer was lost. */
+async function runPublish(localId: string, input: StoryPublishInput, first = false): Promise<void> {
+  const name = input.clientId ?? localId;
+  const mine = session;
+  try {
+    if (!first || input.clientId) {
+      const there = await sentStory(name).catch((e: unknown) => (e instanceof ApiError && !isOver(e) ? null : Promise.reject(e)));
+      if (there) {
+        arrived(localId, input, mapStoryDTO(there), alsoTo(input, there));
+        return;
+      }
+    }
+    // One with a name of its own is kept by whoever gave it.
+    if (first && !input.clientId) input = await keepOnItsWay('story', localId, input);
     let mediaUrl: string | undefined;
     let mediaId: string | undefined;
     if (input.render) {
@@ -517,7 +585,10 @@ async function runPublish(localId: string, input: StoryPublishInput): Promise<vo
       musicUrl = up.url;
     }
 
-    const dto = await createStory(storyRequest(input, mediaUrl, musicUrl));
+    // Signed out meanwhile: it would go out as whoever is in now.
+    if (mine !== session) return;
+    const dto = await createStory({ ...storyRequest(input, mediaUrl, musicUrl), client_id: name });
+    if (mine !== session) return;
     if (dto.moment_visibility) void refreshMoments('me');
 
     const mapped = mapStoryDTO(dto);
@@ -528,22 +599,16 @@ async function runPublish(localId: string, input: StoryPublishInput): Promise<vo
       mapped.coverUri = mediaFileURL(mapped.coverUri);
     }
 
-    feed = [mapped, ...feed.filter((x) => x.id !== localId && x.id !== mapped.id)];
-    failedJobs.delete(localId);
-    // Only here, after createStory resolved: this is the server's confirmation.
-    const hooks = publishedHooks.get(localId);
-    publishedHooks.delete(localId);
-    const shared = input.shareOut
-      ? shareOut(input.shareOut, { kind: 'story', mediaIds: mediaId ? [mediaId] : [] })
-      : Promise.resolve();
-    try {
-      hooks?.onPublished?.(shared);
-    } catch {
-      /* the story is posted; a hook failing must not report it as failed */
-    }
-    emit();
-    showToast(postedLabel(input), 'success', 2600);
+    arrived(localId, input, mapped, input.shareOut ? shareOut(input.shareOut, { kind: 'story', mediaIds: mediaId ? [mediaId] : [] }) : Promise.resolve());
   } catch (e) {
+    if (mine !== session) return;
+    if (isOver(e)) {
+      const hooks = publishedHooks.get(localId);
+      removeStoryLocal(localId);
+      hooks?.onPublished?.(Promise.resolve());
+      showToast(postedLabel(input), 'success', 2600);
+      return;
+    }
     const detail =
       e && typeof e === 'object' && 'message' in e
         ? String((e as { message?: string }).message)
@@ -557,6 +622,7 @@ async function runPublish(localId: string, input: StoryPublishInput): Promise<vo
       detail ? `${t('stories.post_failed')}: ${detail}` : t('stories.post_failed'),
       'error',
       4200,
+      localId,
     );
     try {
       publishedHooks.get(localId)?.onFailed?.(localId);
@@ -575,6 +641,7 @@ async function runPublish(localId: string, input: StoryPublishInput): Promise<vo
  * for whoever was signed in when they were fetched.
  */
 export function resetStoryStore(): void {
+  session += 1;
   feed = [];
   booted = false;
   loading = false;

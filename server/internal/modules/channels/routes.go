@@ -14,6 +14,7 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	g.DELETE("/:id/follow", c.DeleteFollow)
 	g.PUT("/:id/notifications", c.PutNotifications)
 	g.GET("/:id/posts", c.GetPosts)
+	g.GET("/:id/posts/sent/:client", c.GetSentPost)
 	g.POST("/:id/views", c.PostViews)
 
 	// Membership. Readable by anyone who can see the channel; changes are

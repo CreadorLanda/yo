@@ -74,6 +74,22 @@ test('not shown, or under another name, each game has one of its own, always the
   expect(lookTo(ONE)).toBe(mine);
 });
 
+test('what they said that they are is told to our games and to no other, nor to the others at its table', async () => {
+  mine = '1.s2h7k1f3t8b0o4w5n10e1g2x4.D9553F.F1E7D2';
+  const without = '1.s2h7k1f3t8b0o4w5n10e1x4.D9553F.F1E7D2';
+  expect((await whoPlays('trumuno', { draws: true })).look).toBe(mine);
+  expect([lookTo('trumuno'), myCard('trumuno').look]).toEqual([mine, mine]);
+  expect((await whoPlays(ONE, { draws: true })).look).toBe(without);
+  expect([lookTo(ONE), myCard(ONE).look]).toEqual([without, without]);
+  expect(isLook(without)).toBe(true);
+  // Nor what a newer app may have there.
+  mine = '1.s2h7g17k1.D9553F.F1E7D2';
+  expect(lookTo(ONE)).toBe('1.s2h7k1.D9553F.F1E7D2');
+  // Who said nothing goes as they are.
+  mine = MINE;
+  expect(lookTo(ONE)).toBe(MINE);
+});
+
 test('who said yes before they were told of it: as with the picture, and they are told', () => {
   store.putInstalled(game(ONE, { shown: { picture: true } }));
   expect([shownTo(ONE).look, seesLookUntold(ONE)]).toEqual([true, true]);

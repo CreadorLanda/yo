@@ -213,6 +213,27 @@ func NewIdentityLookupLimiter(redis WindowCounter) *KeysFetchLimiter {
 	}
 }
 
+// A new phone, the app installed again and a backup restored are three in one
+// evening. More than these is not a person changing phones.
+const (
+	identityChangeMax    int64 = 8
+	identityChangeWindow       = time.Hour
+)
+
+// NewIdentityChangeLimiter bounds how often one account may publish the keys of
+// another phone. It counts by caller alone.
+func NewIdentityChangeLimiter(redis WindowCounter) *KeysFetchLimiter {
+	return &KeysFetchLimiter{
+		redis:        redis,
+		mem:          newMemoryWindowCounter(),
+		callerMax:    identityChangeMax,
+		callerWindow: identityChangeWindow,
+		pairMax:      identityChangeMax,
+		pairWindow:   identityChangeWindow,
+		prefix:       "rl:identity-change",
+	}
+}
+
 type lookupBucket struct {
 	key    string
 	max    int64

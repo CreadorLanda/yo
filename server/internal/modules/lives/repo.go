@@ -320,36 +320,33 @@ func (r *Repo) Watch(ctx context.Context, liveID, userID uuid.UUID) (Arrival, er
 	return in, nil
 }
 
-// Heartbeat refreshes a viewer lease. A missing or ended live is not a
-// successful heartbeat: the client must leave the room instead of keeping a
+// Heartbeat refreshes a viewer lease, and says whether there was one. A missing
+// or ended live is an error: the client must leave the room instead of keeping a
 // stale audience row alive.
-func (r *Repo) Heartbeat(ctx context.Context, liveID, userID uuid.UUID) error {
+func (r *Repo) Heartbeat(ctx context.Context, liveID, userID uuid.UUID) (bool, error) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 	var endedAt *time.Time
 	if err := tx.QueryRow(ctx, `SELECT ended_at FROM lives WHERE id = $1 FOR UPDATE`, liveID).Scan(&endedAt); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrNoLive
+			return false, ErrNoLive
 		}
-		return err
+		return false, err
 	}
 	if endedAt != nil {
-		return ErrNoLive
+		return false, ErrNoLive
 	}
 	result, err := tx.Exec(ctx, `
 		UPDATE live_viewers SET last_seen_at = NOW()
 		WHERE live_id = $1 AND user_id = $2 AND left_at IS NULL
 	`, liveID, userID)
 	if err != nil {
-		return err
+		return false, err
 	}
-	if result.RowsAffected() == 0 {
-		return ErrNoLive
-	}
-	return tx.Commit(ctx)
+	return result.RowsAffected() > 0, tx.Commit(ctx)
 }
 
 // Unwatch takes someone out and returns the new count.

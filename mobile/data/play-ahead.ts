@@ -1,5 +1,6 @@
-import type { CheckersView, ChessView, Connect4View, DuelView, LudoView, MakaCard, MakaColor, MakaView, PlayMatch, PlayMove, PlayTable } from '@/data/api/play';
+import type { CheckersView, ChessView, Connect4View, DuelView, IrritesView, LudoView, MakaCard, MakaColor, MakaView, PlayMatch, PlayMove, PlayTable } from '@/data/api/play';
 import { goesTo, LUDO_END, LUDO_HOME, sentHome } from '@/data/play-ludo';
+import { played } from '@/data/play-irrites';
 import { equals, MAKA } from '@/data/play-model';
 
 /**
@@ -37,7 +38,9 @@ export function foresee(table: PlayTable, me: string, move: PlayMove, now: numbe
             ? duel(match, connect4(match.view as Connect4View, move), now, false)
             : table.game === 'ludo'
               ? ludo(match, me, move, now)
-              : null;
+              : table.game === 'irrites'
+                ? irrites(match, me, move)
+                : null;
   return next && { ...table, match: next };
 }
 
@@ -194,5 +197,21 @@ function maka(match: PlayMatch, me: string, move: PlayMove, now: number): PlayMa
       exposed: hand.length === 1 && !called ? me : '',
       event: { seq, kind: 'play', by: me, card: top, ...(cards.length > 1 ? { cards } : {}), ...(target ? { target } : {}), ...(gives && target ? { count: gives } : {}) },
     },
+  };
+}
+
+/** The cap that was touched goes at once. What follows from it, a bonus or whose turn it is, is for the server. */
+function irrites(match: PlayMatch, me: string, move: PlayMove): PlayMatch | null {
+  const view = match.view as IrritesView;
+  const seat = view.seats.findIndex((s) => s.user_id === me);
+  const step = view.moves.find((m) => m.piece === Number(move.piece) && m.n === Number(move.n));
+  if (move.type !== 'move' || seat < 0 || !step) return null;
+  const seats = played(view.seats, seat, step);
+  if (seats[seat].pieces.every((at) => at === LUDO_END)) return null;
+  const left = [...view.left];
+  if (!view.bonus) left.splice(left.indexOf(step.n), 1);
+  return {
+    ...match,
+    view: { ...view, seats, left, bonus: 0, moves: [], ply: view.ply + 1, event: { seq: view.event.seq + 1, kind: 'move', by: me, steps: [{ ...step, ...(view.bonus ? { bonus: true } : {}) }] } },
   };
 }

@@ -13,19 +13,21 @@ import {
   WebGLRenderer,
 } from 'three';
 import { mix } from '../../sdk/color';
-import { Acting, FOES, MATES } from './act';
-import { Cast, type Hair, type Wear } from './cast';
+import { Acting } from './act';
+import { Cast } from './cast';
 import { Film } from './film';
 import { Fx } from './fx';
 import { Goal } from './goal';
 import { makeLook, paint, type Look, type Theme } from './look';
 import type { Match, Said } from './match';
 import { R, type Path } from './path';
+import type { People } from './people';
 import { Props } from './props';
+import type { Street } from './street';
 import { toon } from './toon';
+import { dressed, others, ourOwn, type Hero } from './who';
 import { World } from './world';
 
-const HAIRS: Hair[] = ['high', 'puffs', 'short', 'afro', 'braids', 'cap', 'shaved'];
 const Q = new Quaternion(),
   V = new Vector3();
 
@@ -48,49 +50,19 @@ export class View {
   constructor(
     readonly gl: WebGLRenderer,
     theme: Theme,
+    people: People,
+    street: Street,
   ) {
     const look = (this.look = makeLook(theme)),
       s = this.scene;
     gl.shadowMap.enabled = true;
     gl.shadowMap.type = PCFShadowMap;
-    this.world = new World(look);
+    this.world = new World(look, street);
     this.goal = new Goal(look);
-    this.world.bake(gl, look, [this.goal.frame]);
-    const mine = (i: number): Wear => ({
-      skin: [0, 2, 1, 3][i],
-      hair: HAIRS[i],
-      shirt: look.main,
-      shorts: look.paper,
-      shoe: i === 2 ? null : look.paper,
-      number: [10, 7, 9, 8][i],
-      digits: look.main[0] > 0.8 ? look.ink : look.paper,
-    });
-    const foe = (i: number): Wear => ({
-      skin: [1, 4, 3, 2, 0][i],
-      hair: HAIRS[(3 + i) % 7],
-      shirt: look.foe,
-      shorts: look.foeTrim,
-      shoe: i === 1 ? null : look.foeTrim,
-      number: 3 + i,
-      digits: look.foeTrim,
-    });
-    const fan = (i: number): Wear => ({
-      skin: (i * 3) % 5,
-      hair: HAIRS[(i * 2 + 1) % 7],
-      shirt: [look.gold, look.paper, look.main, mix(look.main, look.paper, 0.55)][i % 4],
-      shorts: look.foeTrim,
-      shoe: null,
-      number: 0,
-      digits: look.paper,
-      size: 0.88 + 0.03 * (i % 3),
-    });
-    this.cast = new Cast(look, [
-      ...Array.from({ length: MATES + 1 }, (_, i) => mine(i)),
-      ...Array.from({ length: FOES }, (_, i) => foe(i)),
-      { ...foe(2), skin: 0, hair: 'shaved', shirt: look.gold, digits: look.ink, number: 1 },
-      ...this.world.seats.map((_, i) => fan(i)),
-    ]);
-    this.props = new Props(look);
+    this.world.bake(gl, look);
+    const first = ourOwn(look);
+    this.cast = new Cast(look, people, [first, ...others(0, this.world.seats.length, first, look)]);
+    this.props = new Props(look, street.goat);
     this.act = new Acting(this.cast, this.world.seats);
     this.film = new Film(this.cam, this.act);
     this.fx = new Fx(look);
@@ -135,14 +107,29 @@ export class View {
 
   size(w: number, h: number, sharp: number) {
     this.h = h * sharp;
+    // Whoever needs fewer points also gets fewer triangles: only who is right in front has all of them.
+    this.cast.near = sharp >= 1.4 || sharp >= Math.min(devicePixelRatio || 1, 2) ? 8.5 : 4.5;
     this.gl.setPixelRatio(sharp);
     this.gl.setSize(w, h, false);
     this.cam.aspect = w / h;
     this.cam.updateProjectionMatrix();
   }
 
+  /** Who shoots, and with them everybody else of the play. */
+  hero: Hero = null;
+  private worn = '';
+  as(hero: Hero, play: number) {
+    this.hero = hero;
+    const worn = JSON.stringify([hero, play]);
+    if (worn === this.worn) return;
+    this.worn = worn;
+    const one = hero ? dressed(hero, this.look) : ourOwn(this.look);
+    [one, ...others(play, this.world.seats.length, one, this.look)].forEach((w, i) => this.cast.dress(i, w));
+  }
+
   /** A new play: everybody in place, nothing in the air. */
   set(m: Match) {
+    this.as(this.hero, m.level.id);
     this.act.place(m);
     this.props.set(m);
     this.fx.clear(m.ball.p);
@@ -181,7 +168,7 @@ export class View {
       spin = w.length();
     this.ball.position.copy(b);
     if (spin > 0.01) this.ball.quaternion.premultiply(Q.setFromAxisAngle(V.copy(w).divideScalar(spin), Math.min(spin, 26) * dt));
-    this.cast.update(b, R);
+    this.cast.update(b, R, this.cam.position);
     this.props.tick(dt, m);
     this.goal.tick(dt, m.scored ? { p: b, r: R } : undefined);
     this.film.tick(real, m, touching);
@@ -198,6 +185,7 @@ export class View {
   }
   gone() {
     this.world.gone();
+    this.cast.gone();
     this.sun.shadow.map?.dispose();
     this.scene.traverse((o) => {
       const m = o as Mesh;

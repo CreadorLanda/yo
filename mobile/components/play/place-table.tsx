@@ -19,7 +19,7 @@ import type { FaceMedia } from '@/data/play-media';
 import { gameNameKey, LATE_MOVES, leaveKey, waitingMatch } from '@/data/play-model';
 import { sendMove } from '@/data/play-send';
 import type { TableColors } from '@/data/play-theme';
-import { closePlace, dropPlaceReaction, PLACE_SEATS, rereadPlace, seatedAt, sitAtPlace, standAtPlace, type PlaceGame } from '@/data/play-place';
+import { changeRival, closePlace, dropPlaceReaction, PLACE_SEATS, rereadPlace, rivalsOf, seatedAt, sitAtPlace, standAtPlace, type PlaceGame } from '@/data/play-place';
 import { showToast } from '@/data/toast-store';
 import { useSize } from '@/hooks/use-size';
 import { t } from '@/i18n';
@@ -65,6 +65,7 @@ function HouseTable({ place, me, media, leastFaces, onMyFace }: Props) {
   if (!table) return null;
 
   const id = table.id;
+  const rivals = rivalsOf(place);
   const seated = seatedAt(place, me);
   const playing = table.status === 'playing';
   const missing = table.min_players - table.people.length;
@@ -127,6 +128,7 @@ function HouseTable({ place, me, media, leastFaces, onMyFace }: Props) {
         {seated ? (
           <BarButton icon="happy-outline" on={reacting} label={t('play.react')} onPress={() => setReacting(!reacting)} />
         ) : null}
+        {rivals.length ? <BarButton icon="swap-horizontal" label={t('play.rival_change')} onPress={() => void changeRival(place, rivals).catch(fail)} /> : null}
         {seated || place.canRun ? <BarButton icon="close" label={t('play.close_game')} onPress={close} /> : null}
       </View>
 

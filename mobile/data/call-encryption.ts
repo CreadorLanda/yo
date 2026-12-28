@@ -25,12 +25,12 @@ export function encryptionStep(
   return othersEncrypted.some(Boolean) ? 'mute-unreadable' : 'keep';
 }
 
-const PROOF_TOPIC = 'zwo.call-key';
-const NO_KEY = 'none';
+export const PROOF_TOPIC = 'zwo.call-key';
+export const NO_KEY = 'none';
 
 // ASCII by hand: what is sent is base64, and Hermes has no TextDecoder.
-const toBytes = (text: string) => Uint8Array.from(text, (c) => c.charCodeAt(0));
-const toText = (bytes: Uint8Array) => String.fromCharCode(...bytes);
+export const toBytes = (text: string) => Uint8Array.from(text, (c) => c.charCodeAt(0));
+export const toText = (bytes: Uint8Array) => String.fromCharCode(...bytes);
 
 /**
  * Shows that this side holds `key` without giving anything of it away: it goes

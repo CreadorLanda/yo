@@ -1,7 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import * as Linking from 'expo-linking';
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
-import { Pressable, StyleSheet, Switch, View } from 'react-native';
+import * as Notifications from 'expo-notifications';
+import { useEffect, useState } from 'react';
+import { AppState, Pressable, StyleSheet, Switch, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PrimaryButton } from '@/components/ui/primary-button';
@@ -11,7 +13,9 @@ import { Radii, Spacing, Typography } from '@/constants/theme';
 import { appAlert } from '@/data/dialog-store';
 import { enterApp } from '@/data/navigation';
 import { apiSaveOnboardingChoices, patchNotifPrefs } from '@/data/api/notifications';
-import { registerPushWithServer, unregisterPushWithServer } from '@/data/push';
+import { choicesWereMade } from '@/data/old-choices';
+import { registerPushWithServer } from '@/data/push';
+import { endSignup, useSignupStep } from '@/data/signup';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 import { useRegistration } from '@/store/registration';
@@ -40,35 +44,57 @@ const TOGGLES: Toggle[] = [
 ];
 
 export default function PermissionsScreen() {
-  const { data, set, reset } = useRegistration();
-  const [contacts, setContacts] = useState(data.contactsGranted);
-  const [notifications, setNotifications] = useState(data.notificationsGranted);
+  const { reset } = useRegistration();
+  // Both on until somebody says no (#813). They came off, and whoever just went on
+  // was not found by anybody and heard of no message, having asked for both before.
+  const [contacts, setContacts] = useState(true);
+  /** What they said here about the notifications, once they did. */
+  const [said, setSaid] = useState<boolean | null>(null);
+  /** What the phone answered when it was asked, right after the code. */
+  const [phoneAllows, setPhoneAllows] = useState(true);
+  const notifications = said ?? phoneAllows;
+  useSignupStep('permissions');
+  useEffect(() => {
+    const look = () =>
+      void Notifications.getPermissionsAsync()
+        .then((p) => setPhoneAllows(p.status !== 'denied'))
+        .catch(() => {});
+    look();
+    // They may come back from the settings of the phone, where they allowed it.
+    const back = AppState.addEventListener('change', (s) => s === 'active' && look());
+    return () => back.remove();
+  }, []);
   const [busy, setBusy] = useState(false);
   const { colors, card } = useTheme();
 
   const handleFinish = async () => {
     if (busy) return;
     setBusy(true);
-    set('contactsGranted', contacts);
-    set('notificationsGranted', notifications);
     try {
-      let finalNotifications = notifications;
-      if (notifications) {
-        const token = await registerPushWithServer();
-        if (!token) finalNotifications = false;
-      } else {
-        await unregisterPushWithServer().catch(() => {});
+      if (said !== false) {
+        // The switches below keep what was chosen, not whether a token came. One
+        // that fails to come now comes the next time the app opens, and with the
+        // switches off by then calls would never ring again (#810).
+        await registerPushWithServer().catch(() => null);
       }
+      // Left off, the phone still keeps the place it was given after the code:
+      // it is also what rings it for a call (#810), and the switches below
+      // already hold the messages back.
       await apiSaveOnboardingChoices({
         contacts_visible: contacts,
       });
+      // Not the calls: this switch speaks of messages. It used to take the calls
+      // with it, and whoever just went on never heard a call outside the app (#810).
+      // Off because the phone says no is not an answer to us: nothing arrives all
+      // the same, and it does as soon as they allow it in the phone.
+      const wants = said !== false;
       await patchNotifPrefs({
-        messages: finalNotifications,
-        groups: finalNotifications,
-        calls: finalNotifications,
-        stories: finalNotifications,
+        messages: wants,
+        groups: wants,
+        stories: wants,
       });
-      set('notificationsGranted', finalNotifications);
+      await choicesWereMade();
+      await endSignup();
       // Last step of onboarding — clear the wizard state before entering the app.
       reset();
       enterApp();
@@ -76,6 +102,21 @@ export default function PermissionsScreen() {
       appAlert(t('auth.permissions.save_failed_title'), t('auth.permissions.save_failed_body'));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const turnNotifications = async (on: boolean) => {
+    setSaid(on);
+    if (!on || phoneAllows) return;
+    // Refused before: this phone does not ask twice, and only its settings undo it.
+    const now = await Notifications.requestPermissionsAsync().catch(() => null);
+    if (now?.status === 'granted') setPhoneAllows(true);
+    else {
+      setSaid(null);
+      appAlert(t('auth.permissions.phone_refuses_title'), t('auth.permissions.phone_refuses_body'), [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('auth.permissions.phone_settings'), onPress: () => void Linking.openSettings() },
+      ]);
     }
   };
 
@@ -94,7 +135,7 @@ export default function PermissionsScreen() {
       <View style={styles.body}>
         {TOGGLES.map((item) => {
           const value = item.key === 'contacts' ? contacts : notifications;
-          const onChange = item.key === 'contacts' ? setContacts : setNotifications;
+          const onChange = item.key === 'contacts' ? setContacts : (on: boolean) => void turnNotifications(on);
           return (
             <Pressable
               key={item.key}

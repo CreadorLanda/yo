@@ -6,8 +6,10 @@ import { useStrangerRules } from '@/components/play/consent';
 import { TableInvite, TablePeople, WithWhom, type With } from '@/components/web-games/table-sheets';
 import type { Others } from '@/components/web-games/use-game-line';
 import { ApiError } from '@/data/api/client';
-import { getWebTableCard, meetAtWebGame, openWebTable, type WebOfTable, type WebTable } from '@/data/api/play';
-import { useCurrentUser } from '@/data/auth-store';
+import { getWebTableCard, inviteToTable, meetAtWebGame, openWebTable, type WebOfTable, type WebTable } from '@/data/api/play';
+import { getCurrentUser, useCurrentUser } from '@/data/auth-store';
+import { rivalsOfChat } from '@/data/group-store';
+import { askRival, playersWith } from '@/data/opponent';
 import { useChatWebTables } from '@/data/play-chat';
 import { joinMedia, leaveMedia, setTableMic, silenceTable, usePlayMedia } from '@/data/play-media';
 import { firstName } from '@/data/play-model';
@@ -157,7 +159,11 @@ export function useStageTable({ game, chat, send, enter, onVersion }: {
         return going;
       }
       if (who === 'chat') {
-        const { opened, ...its } = await meetAtWebGame(chat!.id, game.id, buildToOpen(game));
+        const rival = chat!.group && game.seats === 2 ? await askRival(rivalsOfChat(chat!.id)) : [];
+        if (!rival) return false;
+        const players = playersWith(getCurrentUser()?.id, rival);
+        const { opened, ...its } = await meetAtWebGame(chat!.id, game.id, buildToOpen(game), players);
+        if (players && opened) void inviteToTable(its.id, rival).catch(() => {});
         startWebTable(its, { opened });
         if (!(await sameVersion(its.web))) return false;
         // Somebody may have opened one meanwhile, and then the chat knows.

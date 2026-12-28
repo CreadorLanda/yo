@@ -94,11 +94,17 @@ func (r *Repository) Insert(ctx context.Context, author uuid.UUID, p newPost) (u
 	var id uuid.UUID
 	if err := tx.QueryRow(ctx, `
 		INSERT INTO posts (author_id, kind, caption, visibility,
-		                   allow_comments, allow_anonymous_replies, comments_private, allow_reactions, stories_until)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW() + make_interval(hours => $9)) RETURNING id
+		                   allow_comments, allow_anonymous_replies, comments_private, allow_reactions, stories_until, client_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW() + make_interval(hours => $9), NULLIF($10, ''))
+		ON CONFLICT (author_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
+		RETURNING id
 	`, author, string(p.Kind), p.Caption, string(p.Visibility),
-		p.Policy.AllowComments, p.Policy.AllowAnonymousReplies, p.Policy.CommentsPrivate, p.Policy.AllowReactions, p.StoriesHours,
+		p.Policy.AllowComments, p.Policy.AllowAnonymousReplies, p.Policy.CommentsPrivate, p.Policy.AllowReactions, p.StoriesHours, p.ClientID,
 	).Scan(&id); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			// The same one twice at the same time: the other was first.
+			return r.Named(ctx, author, p.ClientID)
+		}
 		return uuid.Nil, fmt.Errorf("insert post: %w", err)
 	}
 	for i, mediaID := range p.Media {
@@ -139,6 +145,12 @@ func (r *Repository) Insert(ctx context.Context, author uuid.UUID, p newPost) (u
 		return uuid.Nil, fmt.Errorf("insert post: %w", err)
 	}
 	return id, nil
+}
+
+// Named finds a post of this author by the name that their phone gave it.
+func (r *Repository) Named(ctx context.Context, author uuid.UUID, clientID string) (id uuid.UUID, err error) {
+	err = r.db.QueryRow(ctx, `SELECT id FROM posts WHERE author_id = $1 AND client_id = $2`, author, clientID).Scan(&id)
+	return id, err
 }
 
 // Get returns a post the viewer may see. One they may not is pgx.ErrNoRows,

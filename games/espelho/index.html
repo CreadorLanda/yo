@@ -35,6 +35,20 @@ button:focus-visible{outline:3px solid var(--zwo-main);outline-offset:3px}
 .pick::after{content:"";position:absolute;top:0;right:0;bottom:0;left:0;border-radius:inherit;box-shadow:inset 0 0 0 0 var(--zwo-main);transition:box-shadow .16s}
 .pick[aria-checked=true]::after{box-shadow:inset 0 0 0 4px var(--zwo-main)}
 .pick:active{transform:scale(.95)}
+#ask{position:absolute;top:0;right:0;bottom:0;left:0;z-index:1;overflow-y:auto;display:flex;flex-direction:column;background:var(--zwo-ground);padding:12px calc(max(20px,var(--zwo-right,0px))) calc(max(16px,var(--zwo-bottom,0px) + 8px)) calc(max(20px,var(--zwo-left,0px)))}
+#ask[hidden]{display:none}
+#ask>*{width:100%;max-width:440px;margin-left:auto;margin-right:auto}
+#asked{margin-top:auto;margin-bottom:0;font-size:calc(24px*min(1.25,var(--l)));line-height:1.2;font-weight:750;letter-spacing:-.015em;text-align:center}
+#answers{margin-top:18px;display:flex;flex-direction:column}
+#answers button{min-height:calc(32px + 20px*var(--l));padding:6px 20px;border-radius:999px;background:var(--zwo-card);font-weight:650;font-size:calc(17px*var(--l));transition:transform .16s}
+#answers button+button{margin-top:10px}
+#answers button:active{transform:scale(.97)}
+#why{margin-top:16px;margin-bottom:auto;font-size:calc(14px*var(--l));line-height:1.4;color:var(--zwo-dim);text-align:center}
+.words{display:flex;flex-wrap:wrap;margin:0 -4px;padding:6px 0 4px}
+.words .pick{width:auto;flex:1 0 auto;margin:0 4px 8px;min-height:44px;padding:0 16px;border-radius:999px;font-weight:600}
+.words .pick::before{display:none}
+.words .pick[aria-checked=true]::after{box-shadow:inset 0 0 0 3px var(--zwo-main)}
+.asks .round{display:none}
 #foot{flex:none;padding:10px calc(max(16px,var(--zwo-right,0px))) calc(max(16px,var(--zwo-bottom,0px) + 8px)) calc(max(16px,var(--zwo-left,0px)))}
 #done{display:block;width:100%;max-width:440px;margin:0 auto;min-height:calc(34px + 20px*var(--l));border-radius:999px;background:var(--zwo-main);color:var(--zwo-on-main);font-weight:700;font-size:calc(17px*var(--l));transition:transform .16s}
 #done:active{transform:scale(.97)}
@@ -53,6 +67,7 @@ button:focus-visible{outline:3px solid var(--zwo-main);outline-offset:3px}
 <section id="panel">
 <div id="tabs" role="tablist"></div>
 <div id="choices" role="tabpanel"></div>
+<div id="ask" role="group" aria-labelledby="asked" hidden><h1 id="asked"></h1><div id="answers"></div><p id="why"></p></div>
 <div id="foot"><button id="done" type="button"></button></div>
 </section>
 <p class="said" id="told" aria-live="polite"></p>

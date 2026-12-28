@@ -74,6 +74,7 @@ func (r *Repository) Insert(
 	durationSec int,
 	expires time.Time,
 	allowComments bool,
+	commentsPrivate bool,
 	allowAnonReplies bool,
 	moment MomentVisibility,
 	audience Audience,
@@ -81,7 +82,8 @@ func (r *Repository) Insert(
 	collab *collabRef,
 	reshare *reshareRef,
 	allowReshare bool,
-) (uuid.UUID, error) {
+	clientID string,
+) (id uuid.UUID, first bool, err error) {
 	var media *string
 	if mediaURL != "" {
 		media = &mediaURL
@@ -93,7 +95,7 @@ func (r *Repository) Insert(
 	}
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
-		return uuid.Nil, fmt.Errorf("insert story: %w", err)
+		return uuid.Nil, false, fmt.Errorf("insert story: %w", err)
 	}
 	defer tx.Rollback(ctx)
 
@@ -117,15 +119,14 @@ func (r *Repository) Insert(
 				WHERE m.owner_id = $2 AND m.kind = 'audio' AND m.purged_at IS NULL
 				  AND `+mediaMatches("$1::text")+`
 			)`, music.URL, author).Scan(&ok); err != nil {
-			return uuid.Nil, fmt.Errorf("insert story music: %w", err)
+			return uuid.Nil, false, fmt.Errorf("insert story music: %w", err)
 		}
 		if !ok {
-			return uuid.Nil, ErrInvalidMusic
+			return uuid.Nil, false, ErrInvalidMusic
 		}
 		musicURL, musicTitle, musicStart = &music.URL, &music.Title, music.StartMs
 	}
 
-	var id uuid.UUID
 	if err := tx.QueryRow(ctx, `
 		INSERT INTO stories (
 			author_id, kind, caption, media_url, accent, visibility,
@@ -133,13 +134,17 @@ func (r *Repository) Insert(
 			allow_comments, allow_anonymous_replies, moment_visibility,
 			music_url, music_title, music_start_ms,
 			collab_id, audience_owner_id,
-			reshared_from_story_id, reshared_author_id, allow_mention_reshare
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
+			reshared_from_story_id, reshared_author_id, allow_mention_reshare, client_id, comments_private
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,NULLIF($21,''),$22)
+		ON CONFLICT (author_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
 		RETURNING id
 	`, author, string(kind), caption, media, accent, string(vis), anon, durationSec, expires,
 		allowComments, allowAnonReplies, momentVis, musicURL, musicTitle, musicStart,
-		collabID, collabOwner, reshareFrom, reshareAuthor, allowReshare).Scan(&id); err != nil {
-		return uuid.Nil, fmt.Errorf("insert story: %w", err)
+		collabID, collabOwner, reshareFrom, reshareAuthor, allowReshare, clientID, commentsPrivate).Scan(&id); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return uuid.Nil, false, nil // the same one, already there
+		}
+		return uuid.Nil, false, fmt.Errorf("insert story: %w", err)
 	}
 	// Whom the original's author hid it from stay hidden from the reshare,
 	// also after the original is gone. In this transaction for the same
@@ -151,7 +156,7 @@ func (r *Repository) Insert(
 			WHERE hd.story_id = $2 AND hd.rule = 'hide' AND hd.user_id <> $3
 			ON CONFLICT DO NOTHING
 		`, id, reshare.StoryID, author); err != nil {
-			return uuid.Nil, fmt.Errorf("insert story reshare hidden: %w", err)
+			return uuid.Nil, false, fmt.Errorf("insert story reshare hidden: %w", err)
 		}
 	}
 	// In the same transaction as the story: committed apart, there would be a
@@ -168,25 +173,31 @@ func (r *Repository) Insert(
 			var pgErr *pgconn.PgError
 			if errors.As(err, &pgErr) && pgErr.Code == "23503" {
 				// Someone on a list who has no account (or no longer does).
-				return uuid.Nil, ErrInvalidAudience
+				return uuid.Nil, false, ErrInvalidAudience
 			}
-			return uuid.Nil, fmt.Errorf("insert story audience: %w", err)
+			return uuid.Nil, false, fmt.Errorf("insert story audience: %w", err)
 		}
 	}
 	if momentVis != nil && musicURL != nil {
 		if err := pinMomentMedia(ctx, tx, *musicURL, author); err != nil {
-			return uuid.Nil, err
+			return uuid.Nil, false, err
 		}
 	}
 	if momentVis != nil && media != nil {
 		if err := pinMomentMedia(ctx, tx, *media, author); err != nil {
-			return uuid.Nil, err
+			return uuid.Nil, false, err
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return uuid.Nil, fmt.Errorf("insert story: %w", err)
+		return uuid.Nil, false, fmt.Errorf("insert story: %w", err)
 	}
-	return id, nil
+	return id, true, nil
+}
+
+// Named finds a story of this author by the name that their phone gave it.
+func (r *Repository) Named(ctx context.Context, author uuid.UUID, clientID string) (id uuid.UUID, err error) {
+	err = r.db.QueryRow(ctx, `SELECT id FROM stories WHERE author_id = $1 AND client_id = $2`, author, clientID).Scan(&id)
+	return id, err
 }
 
 // audienceOwner is whose audience a story follows: the owner of the

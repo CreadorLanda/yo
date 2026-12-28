@@ -5,10 +5,16 @@ import { LEVELS } from './levels';
 import { Match, type Cue, type Level } from './match';
 import { makePath, N, type Path } from './path';
 import { clamp } from './shape';
+import { isLook } from '../../../sdk/world/src/look.ts';
+import { readBody, type Body } from './who';
 
 export type Line = { t: number; k: Path['kind']; to: number; b: [number, number, number]; s: number; l: string };
-export type Sent = { v: 1; play: number; caps: number; lines: Line[] };
-export type Brought = { level: Level; caps: number; lines: Line[] };
+/** Whoever scored it, to be seen scoring it. */
+export type As = { look: string; body: Body };
+export type Sent = { v: 1; play: number; caps: number; lines: Line[]; as?: As };
+export type Brought = { level: Level; caps: number; lines: Line[]; as: As | null };
+/** The most that a card can bring, in letters. A goal of many passes has no room for who scored it. */
+const ROOM = 4000;
 
 /** How far to a side a line can be written down, in metres. */
 const WIDE = 12;
@@ -64,12 +70,11 @@ export function readLive(raw: unknown, from: Vector3): Path | null {
 /** The line as it would arrive in a message. It is what is played, so that whoever gets it sees the same goal to the millimetre. */
 export const settle = (p: Path): Path => read(write(0, p), p.a);
 
-export const pack = (l: Level, caps: number, drawn: Match['drawn']): Sent => ({
-  v: 1,
-  play: l.id,
-  caps,
-  lines: drawn.map((d) => write(d.at, d.path)),
-});
+export function pack(l: Level, caps: number, drawn: Match['drawn'], as?: As): Sent {
+  const it: Sent = { v: 1, play: l.id, caps, lines: drawn.map((d) => write(d.at, d.path)) },
+    whole = { ...it, as };
+  return as && JSON.stringify(whole).length < ROOM ? whole : it;
+}
 
 const isLine = (l: Partial<Line> | null): l is Line =>
   !!l &&
@@ -92,7 +97,8 @@ export function unpack(d: unknown): Brought | null {
   if (!s || s.v !== 1 || !level || !Array.isArray(s.lines) || !s.lines.length || s.lines.length > PASSES + 1 || !s.lines.every(isLine)) return null;
   const caps = ends(level, s.lines);
   if (caps === null) return null;
-  return { level, caps: clamp(Math.floor(Number(s.caps) || 0), 0, caps), lines: s.lines };
+  const body = readBody(s.as?.body);
+  return { level, as: body && isLook(s.as?.look) ? { look: s.as.look, body } : null, caps: clamp(Math.floor(Number(s.caps) || 0), 0, caps), lines: s.lines };
 }
 
 /**

@@ -52,6 +52,29 @@ Dois formatos, ambos `prefixo.cabeçalho.corpo` em base64url:
 O servidor valida **apenas a forma** — nunca abre o corpo, nunca deriva chave,
 nunca verifica MAC.
 
+### Outro telemóvel, outras chaves
+
+Quem instala a app de novo, ou inicia sessão num telemóvel novo, tem outras
+chaves, a não ser que restaure uma cópia. O que for cifrado para as antigas não
+abre para ninguém (#812).
+
+- **O servidor repara.** Quando um telemóvel publica uma identidade que não tinha,
+  os grupos da pessoa passam a uma época nova, e todos voltam a criar e a
+  distribuir uma chave. As pessoas das suas conversas recebem `keys.changed`. Uma
+  conta pode mudar a época dos seus grupos oito vezes por hora, e um bot em modo de
+  privacidade não muda nenhuma.
+- **Quem envia pergunta.** Antes de cifrar para alguém, a app confirma que essa
+  pessoa ainda publica a identidade da sessão, no máximo uma vez a cada cinco
+  minutos, e de novo depois de `keys.changed`. Se não publica, cria uma sessão
+  nova, guarda as raízes antigas para ler o histórico, e a conversa avisa que as
+  chaves mudaram.
+- **Uma segunda chave fica ao lado da primeira.** Um membro pode ter duas chaves
+  na mesma época. Cada uma só é aceite se abrir com a sessão a dois com esse
+  membro.
+
+As mensagens enviadas antes da mudança continuam fechadas no telemóvel novo, se não
+houver cópia.
+
 ### Cópia das chaves com PIN
 
 As chaves nunca saem de um telemóvel exceto de uma forma: uma cópia que a
@@ -222,7 +245,7 @@ Dizemos em voz alta para ninguém ser apanhado de surpresa:
 
 - **Metadados.** O servidor vê quem fala com quem e quando. Mitigações estilo sealed-sender estão no seguimento.
 - **Quando é um evento de grupo.** O início, o fim, o fuso horário, a repetição, o lembrete e a resposta de cada pessoa vão às claras, para o servidor poder lembrar (#336). De que se trata o evento vai cifrado.
-- **Média das chamadas de grupo.** As chamadas de grupo ainda não usam E2EE do LiveKit. O SFU pode aceder ao áudio e vídeo; a app agora avisa disso no ecrã da chamada.
+- **Chamadas de grupo com uma app antiga.** Uma chamada de grupo é cifrada de ponta a ponta: um telemóvel faz a chave e cada um dos outros recebe-a selada com a sessão de mensagens entre os dois (`data/call-group-key`). Quando alguém não a pode ter, porque a sua app é anterior a isto ou porque um iPhone bloqueado não consegue ler as sessões, todos seguem sem ela, o SFU pode aceder ao áudio e vídeo, e o ecrã da chamada avisa. A chave dura o tempo da chamada: quem sai conseguiria abrir uma gravação do que veio depois, embora já não receba nada.
 - **Um dispositivo comprometido enquanto desbloqueado.** Quem tem o telefone desbloqueado pode ler tudo; SQLCipher não defende disso.
 - **Dados em repouso no servidor.** Tokens push estão em texto simples. O `MESSAGE_KEY` do servidor é um segredo de ambiente, não uma chave gerida por KMS/Vault, e o servidor consegue ler dados protegidos apenas por ela. A encriptação de disco do host e os backups cifrados não foram verificados.
 - **Média fora de uploads de chat cifrados.** O servidor guarda os bytes recebidos; só ficheiros cifrados no cliente antes do upload ficam ilegíveis para o servidor.

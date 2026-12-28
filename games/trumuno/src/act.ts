@@ -84,7 +84,7 @@ export class Acting {
       here.add(i);
       a.mood = 'calm';
       a.quick = 16;
-      a.size = b.size;
+      a.size = b.size * a.wear.size;
       V.lerpVectors(b.was, b.at, k);
       if (this.joy && b.state === 'joy') {
         this.celebrate(a, i, dt, t);
@@ -228,7 +228,8 @@ export class Acting {
     this.seats.forEach((s, i) => {
       const a = all[WATCH + i];
       if (!a) return;
-      a.at.set(s.x, s.y - 0.77 * a.size + 0.06, s.z);
+      a.size = a.wear.size;
+      a.at.set(s.x, s.y - this.cast.tall(WATCH + i) * a.size + 0.09, s.z);
       a.yaw = s.yaw;
       a.quick = 12;
       if (m.scored) {

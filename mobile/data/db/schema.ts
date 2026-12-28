@@ -434,4 +434,20 @@ export const MIGRATIONS: Migration[] = [
       );
     `,
   },
+  {
+    name: '017_on_its_way',
+    sql: `
+      -- A post, a reel, a story or a channel post that was sent from here and is
+      -- not known to have arrived (#815). It lived only in memory, and was lost
+      -- without a word when the system closed the app. Its files are copies, in
+      -- a folder of its own (data/on-its-way.ts).
+      CREATE TABLE IF NOT EXISTS on_its_way (
+        id         TEXT PRIMARY KEY,
+        account    TEXT NOT NULL,
+        kind       TEXT NOT NULL,
+        json       TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+    `,
+  },
 ];

@@ -154,6 +154,21 @@ func (c *Controller) PostPost(ctx *gin.Context) {
 	ctx.JSON(http.StatusCreated, p)
 }
 
+// GetSentPost — GET /channels/:id/posts/sent/:client. Whether what a phone posted arrived.
+func (c *Controller) GetSentPost(ctx *gin.Context) {
+	id, err := uuid.Parse(ctx.Param("id"))
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_id"})
+		return
+	}
+	p, err := c.svc.SentPost(ctx.Request.Context(), id, middleware.UserIDFrom(ctx), ctx.Param("client"))
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, p)
+}
+
 func (c *Controller) PostReact(ctx *gin.Context) {
 	pid, err := uuid.Parse(ctx.Param("postId"))
 	if err != nil {

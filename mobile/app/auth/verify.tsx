@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from 'react';
 import { KeyboardStickyView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { PinRecover } from '@/components/auth/pin-recover';
 import { DRAG_AWAY } from '@/components/ui/keyboard-away';
 import { PinPad } from '@/components/ui/pin-pad';
 import { PrimaryButton } from '@/components/ui/primary-button';
@@ -28,9 +29,12 @@ import {
   type Tokens,
   type VerificationResponse,
 } from '@/data/api/auth';
-import { appAlert } from '@/data/dialog-store';
 import { enterApp } from '@/data/navigation';
 import { ApiError } from '@/data/api/client';
+import { appAlert } from '@/data/dialog-store';
+import { endSignup } from '@/data/signup';
+import { signupError } from '@/data/signup-errors';
+import { stepLeft } from '@/data/signup-steps';
 import { showPhone, toE164 } from '@/data/phone-number';
 import { me } from '@/data/api/users';
 import { leftBehindBySomeoneElse, setSession, setUser } from '@/data/auth-store';
@@ -72,6 +76,7 @@ export default function VerifyScreen() {
   // on this device yet — only this short-lived pending token, in memory.
   const [pinPending, setPinPending] = useState<{ token: string; pinLength?: number } | null>(null);
   const [pinError, setPinError] = useState<string | null>(null);
+  const [recovering, setRecovering] = useState(false);
   const inputs = useRef<(TextInputHandle | null)[]>([]);
   const { colors, card } = useTheme();
   const e164 = toE164(data.phone) ?? '';
@@ -117,6 +122,28 @@ export default function VerifyScreen() {
     // Accepted before there was an account to put it on.
     void recordTerms(user.id);
 
+    // Publish keys and register for push the moment a session exists.
+    //
+    // Both used to run only from the root layout, on a launch that already
+    // had a session — so someone who registered and went straight into the
+    // app had neither. The consequences were silent and asymmetric: nobody
+    // could message them (their key bundle did not exist, so the sender's
+    // encryption was refused with "this person has not set up encryption"),
+    // and no notification ever arrived. The database showed it plainly —
+    // an account with 0 keys and 0 push devices.
+    //
+    // Not awaited: neither is needed for the next screen, and a slow
+    // network must not hold someone on the verification step.
+    ensureKeysPublished().catch(() => {});
+    // Registered first, then a local notification to prove this phone can
+    // show one at all. Push has three halves that fail independently and
+    // silently; this narrows which.
+    registerPushWithServer()
+      .then(() => notifyWelcome(user.display_name || undefined))
+      .catch(() => {});
+
+    // Before the email: closing the app on that step left the phone without keys
+    // or notifications until the next time it opened.
     if (emailVerification?.sent && data.email.trim()) {
       if (emailVerification.dev_code) {
         await authEmailVerify(emailVerification.dev_code);
@@ -127,41 +154,25 @@ export default function VerifyScreen() {
       }
     }
 
-      // Publish keys and register for push the moment a session exists.
-      //
-      // Both used to run only from the root layout, on a launch that already
-      // had a session — so someone who registered and went straight into the
-      // app had neither. The consequences were silent and asymmetric: nobody
-      // could message them (their key bundle did not exist, so the sender's
-      // encryption was refused with "this person has not set up encryption"),
-      // and no notification ever arrived. The database showed it plainly —
-      // an account with 0 keys and 0 push devices.
-      //
-      // Not awaited: neither is needed for the next screen, and a slow
-      // network must not hold someone on the verification step.
-      ensureKeysPublished().catch(() => {});
-      // Registered first, then a local notification to prove this phone can
-      // show one at all. Push has three halves that fail independently and
-      // silently; this narrows which.
-      registerPushWithServer()
-        .then(() => notifyWelcome(user.display_name || undefined))
-        .catch(() => {});
-
-      // Returning users land straight in the app. The backend marks a fresh
-      // account with an empty display_name + a `u<hash>` placeholder username
-      // — so a non-empty display_name is a reliable "already onboarded" flag.
-      if (user.display_name.trim().length > 0) {
-        enterApp();
-        void syncImports();
-        return;
-      }
-      // Seed the registration store so the profile/username steps can prefill.
-      set('username', user.username);
-      set('displayName', user.display_name);
-      router.push('/auth/profile');
+    // Whoever already has an account goes into it. The account itself says what is
+    // still to be done, also for whoever stopped halfway on another phone (#813).
+    const step = stepLeft(user, null);
+    if (!step) {
+      await endSignup();
+      enterApp();
+      void syncImports();
+      return;
+    }
+    set('displayName', user.display_name);
+    router.push(`/auth/${step}`);
   };
 
-  const handleContinue = async () => {
+  const say = (err: unknown) => {
+    const { key, minutes } = signupError(err, 'auth.verify.failed');
+    return t(key, { minutes: minutes ?? 0 });
+  };
+
+  const handleContinue = async (withEmail = data.email.trim()) => {
     set('otp', code);
     setError(null);
     setBusy(true);
@@ -176,7 +187,7 @@ export default function VerifyScreen() {
         // registers another device row on every sign-in.
         device_key: await getInstallId(),
         platform: devicePlatform(),
-        email: data.email.trim() || undefined,
+        email: withEmail || undefined,
       });
       // Defensive gate (#585): only branch when the server actually asks.
       // A server that returns plain tokens — today's behaviour — lands
@@ -196,10 +207,19 @@ export default function VerifyScreen() {
       }
       await completeLogin(res.user as ApiUser, res.tokens, res.email_verification);
     } catch (err) {
-      if (err instanceof ApiError && (err.code === 'invalid_code' || err.code === 'code_expired')) {
-        setError(t('auth.verify.invalid'));
-      } else {
-        setError(t('auth.verify.failed'));
+      setError(say(err));
+      // The code of the phone is still good: it is the address that is not theirs.
+      if (withEmail && err instanceof ApiError && err.code === 'credential_unavailable') {
+        appAlert(t('auth.errors.email_taken_title'), t('auth.errors.email_taken'), [
+          { text: t('common.cancel'), style: 'cancel' },
+          {
+            text: t('auth.errors.without_email'),
+            onPress: () => {
+              set('email', '');
+              void handleContinue('');
+            },
+          },
+        ]);
       }
     } finally {
       setBusy(false);
@@ -216,36 +236,48 @@ export default function VerifyScreen() {
     } catch (err) {
       // The pad clears and shakes on the error changing; rethrowing would
       // shake it a second time from inside the pad.
-      if (err instanceof ApiError && err.code === 'invalid_pin') {
-        setPinError(t('account_pin.login_wrong'));
-      } else if (
-        err instanceof ApiError &&
-        (err.code === 'rate_limited' || err.code === 'pin_locked')
-      ) {
-        setPinError(t('auth.phone.rate_limited'));
-      } else {
-        setPinError(t('account_pin.login_failed'));
-      }
+      const { key, minutes } = signupError(err, 'account_pin.login_failed');
+      if (key === 'account_pin.pending_expired') {
+        // The PIN is asked for only a few minutes after the code. Another one begins again.
+        setPinPending(null);
+        setDigits(Array(OTP_LENGTH).fill(''));
+        setSecondsLeft(0);
+        setError(t(key));
+      } else setPinError(t(key, { minutes: minutes ?? 0 }));
     }
   };
 
-  const handlePinForgot = () => {
-    // No session exists yet on this device, so the in-settings reset (SMS
-    // re-auth) cannot run from here. Say what the paths are, honestly.
-    appAlert(t('account_pin.forgot_title'), t('account_pin.forgot_body'));
-  };
-
   const handleResend = async () => {
+    setError(null);
     try {
       const res = await authStart(e164);
       if (res.dev_code) set('otp', res.dev_code);
-    } catch {
-      /* silent — the timer reset still gives feedback */
+    } catch (err) {
+      setError(say(err));
+      return;
     }
     setSecondsLeft(RESEND_SECONDS);
     setDigits(Array(OTP_LENGTH).fill(''));
     inputs.current[0]?.focus();
   };
+
+  if (pinPending && recovering) {
+    return (
+      <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
+        <ScreenBackdrop />
+        <StatusBar style="dark" />
+        <ScrollView contentContainerStyle={styles.recover} keyboardShouldPersistTaps="handled" keyboardDismissMode={DRAG_AWAY}>
+          <PinRecover
+            onCancel={() => setRecovering(false)}
+            onDone={async (pin) => {
+              setRecovering(false);
+              await handlePinSubmit(pin);
+            }}
+          />
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
 
   if (pinPending) {
     return (
@@ -261,7 +293,7 @@ export default function VerifyScreen() {
               setPinPending(null);
               setPinError(null);
             }}
-            onForgot={handlePinForgot}
+            onForgot={() => setRecovering(true)}
             error={pinError}
             expectedLength={pinPending.pinLength}
           />
@@ -332,7 +364,7 @@ export default function VerifyScreen() {
         <View style={styles.footer}>
           <PrimaryButton
             label={busy ? t('auth.verifying') : t('auth.verify.cta')}
-            onPress={handleContinue}
+            onPress={() => void handleContinue()}
             disabled={!isValid || busy}
           />
         </View>
@@ -367,6 +399,7 @@ const styles = StyleSheet.create({
   },
   timer: { ...Typography.caption },
   resend: { ...Typography.bodyStrong },
+  recover: { flexGrow: 1, justifyContent: 'center', padding: Spacing.xl },
   pinBody: { flex: 1, paddingHorizontal: Spacing.xl, justifyContent: 'center' },
   footer: { paddingHorizontal: Spacing.xl, paddingBottom: Spacing.xl },
 });

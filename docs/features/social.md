@@ -469,6 +469,13 @@ details of the chat with that person.
 | **Comments** | On or off, with or without anonymous comments, readable by everyone who sees the post or by its author alone |
 | **Reactions** | On or off. Up to two emoji per person, on the post and on each comment |
 
+A reel is up to a minute and can be filmed in parts: stop, turn the camera round,
+go on. Each part has its own speed, from 0.3x (slow motion) to 3x, and what
+counts for the minute is how long it plays. The last part can be deleted. The
+server puts the parts together when the reel is shared; one that cannot
+(`clips` in `GET /media/compose`) leaves the camera with a single take. An
+effect of the camera is always a single take.
+
 Comments and reactions can be turned on and off after publishing, in the post's
 menu; the audience cannot be changed. The author sees who reacted, and can
 remove any comment. The icon on each of the author's own tiles says who it is

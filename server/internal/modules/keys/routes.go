@@ -10,4 +10,5 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	rg.GET("/users/by-username/:username/keys", c.GetBundle)
 	// Identity only — no OTK consumed, so it is safe to poll on chat open.
 	rg.GET("/users/by-username/:username/identity", c.GetIdentity)
+	rg.POST("/users/keys/identities", c.PostIdentities)
 }

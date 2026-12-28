@@ -54,6 +54,13 @@ redis.call("DEL", KEYS[1])
 return 1
 `
 
+const peekOTPScript = `
+local stored = redis.call("GET", KEYS[1])
+if not stored then return 0 end
+if stored ~= ARGV[1] then return -1 end
+return 1
+`
+
 const consumeReauthScript = `
 local stored = redis.call("GET", KEYS[1])
 if not stored then return 0 end
@@ -158,12 +165,17 @@ func (s *Service) Start(ctx context.Context, phone string) (code string, err err
 	if err := s.rdb.Set(ctx, otpKey(phone), otpDigest(phone, code, s.cfg.OTPPepper), otpTTL).Err(); err != nil {
 		return "", fmt.Errorf("store otp: %w", err)
 	}
-	_ = s.rdb.Del(ctx, otpVerifyAttemptsKey(phone)).Err()
+	_ = s.rdb.Del(ctx, otpVerifyAttemptsKey(phone), emailTakenKey(phone)).Err()
 	if err := s.deliverPhoneCode(ctx, phone, code); err != nil {
 		return "", err
 	}
 	return code, nil
 }
+
+// maxEmailsTaken is how many addresses of other people one code goes past.
+const maxEmailsTaken = 3
+
+func emailTakenKey(phone string) string { return "auth:otp:taken:" + sha256Hex(phone) }
 
 // VerifyResult is the outcome of an OTP exchange. When PinRequired is set,
 // no tokens were issued: the caller must complete the login through
@@ -172,6 +184,7 @@ type VerifyResult struct {
 	Tokens          *Tokens
 	User            *User
 	EmailCode       string
+	EmailSent       bool
 	PinRequired     bool
 	PinPendingToken string
 }
@@ -193,24 +206,34 @@ func (s *Service) Verify(ctx context.Context, in VerifyRequest) (*VerifyResult, 
 	if err := s.takeBucket(ctx, otpVerifyAttemptsKey(in.Phone), maxOTPVerifyAttempts, time.Minute); err != nil {
 		return nil, err
 	}
-	result, err := s.rdb.Eval(ctx, consumeOTPScript, []string{otpKey(in.Phone)}, otpDigest(in.Phone, in.Code, s.cfg.OTPPepper)).Int()
-	if err != nil {
-		return nil, fmt.Errorf("verify otp: %w", err)
+	phoneHash := sha256Bytes(in.Phone)
+	if email != "" {
+		// An address that is somebody else's is said while the code is still
+		// good, so that they go on without another text (#813). Only to whoever
+		// has the right code: to anyone else it would tell who has an account.
+		if err := s.otpScript(ctx, peekOTPScript, in); err != nil {
+			return nil, err
+		}
+		taken, err := s.repo.EmailTaken(ctx, email, phoneHash)
+		if err != nil {
+			return nil, fmt.Errorf("look for email: %w", err)
+		}
+		if taken {
+			// A few, for whoever has more than one address. Not a way to ask who
+			// has an account with the code of one's own phone.
+			if err := s.takeBucket(ctx, emailTakenKey(in.Phone), maxEmailsTaken-1, otpTTL); err != nil {
+				_ = s.rdb.Del(ctx, otpKey(in.Phone)).Err()
+			}
+			return nil, ErrCredentialConflict
+		}
 	}
-	switch result {
-	case 0:
-		return nil, ErrCodeExpired
-	case -1:
-		return nil, ErrInvalidCode
-	}
-	if result != 1 {
-		return nil, ErrInvalidCode
+	if err := s.otpScript(ctx, consumeOTPScript, in); err != nil {
+		return nil, err
 	}
 
-	phoneHash := sha256Bytes(in.Phone)
 	user, err := s.repo.UserByPhoneHash(ctx, phoneHash)
 	if IsNoRows(err) {
-		user, err = s.repo.CreateUser(ctx, phoneHash, suggestUsername(in.Phone), "", email)
+		user, err = s.repo.CreateUser(ctx, phoneHash, placeholderUsername(), "", email)
 	}
 	if err != nil {
 		if isUniqueViolation(err) {
@@ -247,9 +270,9 @@ func (s *Service) Verify(ctx context.Context, in VerifyRequest) (*VerifyResult, 
 		}, nil
 	}
 
-	emailCode := ""
+	emailCode, emailSent := "", false
 	if email != "" {
-		emailCode, err = s.startEmailVerification(ctx, user.ID, email)
+		emailCode, emailSent, err = s.emailAtSignIn(ctx, user.ID, email)
 		if err != nil {
 			return nil, err
 		}
@@ -282,7 +305,23 @@ func (s *Service) Verify(ctx context.Context, in VerifyRequest) (*VerifyResult, 
 	if hadActiveSession {
 		s.notifyNewLogin(ctx, user.ID, in.Device)
 	}
-	return &VerifyResult{Tokens: tokens, User: user, EmailCode: emailCode}, nil
+	return &VerifyResult{Tokens: tokens, User: user, EmailCode: emailCode, EmailSent: emailSent}, nil
+}
+
+// otpScript runs one of the scripts that look at the code of a phone.
+func (s *Service) otpScript(ctx context.Context, script string, in VerifyRequest) error {
+	result, err := s.rdb.Eval(ctx, script, []string{otpKey(in.Phone)}, otpDigest(in.Phone, in.Code, s.cfg.OTPPepper)).Int()
+	if err != nil {
+		return fmt.Errorf("verify otp: %w", err)
+	}
+	switch result {
+	case 1:
+		return nil
+	case 0:
+		return ErrCodeExpired
+	default:
+		return ErrInvalidCode
+	}
 }
 
 func (s *Service) StartReauth(ctx context.Context, userID uuid.UUID, phone string) (string, error) {
@@ -333,6 +372,18 @@ func (s *Service) startEmailVerification(ctx context.Context, userID uuid.UUID, 
 		return "", ErrVerificationDeliveryUnavailable
 	}
 	return code, nil
+}
+
+// emailAtSignIn starts the verification of the address given with the phone. A
+// code that could not be sent does not undo the sign-in: the one of the phone is
+// spent by now, and the address can be confirmed later in Settings.
+func (s *Service) emailAtSignIn(ctx context.Context, userID uuid.UUID, email string) (code string, sent bool, err error) {
+	code, err = s.startEmailVerification(ctx, userID, email)
+	if errors.Is(err, ErrVerificationDeliveryUnavailable) {
+		log.Warn().Err(err).Msg("sign-in went on without the email code")
+		return "", false, nil
+	}
+	return code, err == nil, err
 }
 
 func (s *Service) VerifyEmail(ctx context.Context, userID uuid.UUID, code string) (*User, error) {
@@ -736,9 +787,17 @@ func otpDigest(phone, code string, pepper string) string {
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
-// suggestUsername produces a deterministic placeholder until the client
-// completes the profile-setup flow that already exists in the mobile app.
-func suggestUsername(phone string) string { return "u" + sha256Hex(phone)[:10] }
+// placeholderUsername is the name of an account until its owner chooses one. It
+// is made by chance and has the shape of any other, so that it can be looked up.
+func placeholderUsername() string {
+	const letters = "abcdefghijklmnopqrstuvwxyz234567"
+	buf := make([]byte, 12)
+	_, _ = rand.Read(buf)
+	for i, b := range buf {
+		buf[i] = letters[int(b)%len(letters)]
+	}
+	return "u" + string(buf)
+}
 
 func sha256Bytes(s string) []byte { h := sha256.Sum256([]byte(s)); return h[:] }
 func sha256Hex(s string) string {

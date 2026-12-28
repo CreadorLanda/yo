@@ -25,6 +25,7 @@ export {
   deriveSharedSecret,
   E2EEUnavailable,
   establishSessionAsInitiator,
+  forgetIdentityChecks,
   isEnvelope,
   loadSession,
 } from './session';
@@ -38,6 +39,7 @@ export {
   invalidateGroupEpoch,
   isGroupEnvelope,
   offerOwnKey,
+  onKeysChanged,
   requestMissingGroupKey,
   syncGroupKeys,
 } from './group-session';

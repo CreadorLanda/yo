@@ -1,4 +1,4 @@
-import { anyLook, BEARDS, BOTTOMS, BUILDS, EARRINGS, FACES, GLASSES, HAIRS, HAIR_COLORS, MOVED, PAIRS, SHOES, SKINS, TOPS, WEARS, withChoice, writeLook, type PersonLook } from '../../../sdk/world/src/look.ts';
+import { anyLook, BEARDS, BOTTOMS, BUILDS, EARRINGS, FACES, GENDERS, GLASSES, HAIRS, HAIR_COLORS, MOVED, PAIRS, SHOES, SKINS, TOPS, WEARS, withChoice, writeLook, type PersonLook } from '../../../sdk/world/src/look.ts';
 import type { Cut } from '../../../sdk/world/src/seen/portrait.ts';
 import { CUTS } from '../../../sdk/world/src/seen/portrait.ts';
 import type { Mood, Move } from '../../../sdk/world/src/seen.ts';
@@ -6,7 +6,7 @@ import type { Mood, Move } from '../../../sdk/world/src/seen.ts';
 type Both = { pt: string; en: string };
 /** One list to choose from: what it changes, what each choice is called, and what of the person is seen in its picture. */
 export type List = {
-  id: 'skin' | 'build' | 'beard' | 'glasses' | 'earrings' | 'hair' | 'hairColor' | 'face' | 'top' | 'bottom' | 'shoes' | 'wear' | 'colors';
+  id: 'gender' | 'skin' | 'build' | 'beard' | 'glasses' | 'earrings' | 'hair' | 'hairColor' | 'face' | 'top' | 'bottom' | 'shoes' | 'wear' | 'colors';
   name: Both;
   names: readonly Both[];
   /** Numbers that are not to be chosen here any more. */
@@ -16,6 +16,8 @@ export type List = {
   others?: { readonly [n: number]: Cut };
   /** Small and round, all in one line. */
   row?: true;
+  /** Said in words, and not seen in a picture. */
+  words?: true;
 };
 /** What is chosen in one place, and what the person does with something new there. `near`: what has to be seen of them, and all of their head is seen besides. */
 export type Part = { id: string; name: Both; lists: readonly List[]; near: Cut; glad: readonly Move[]; mood: Mood; spins?: true };
@@ -35,6 +37,7 @@ export const PARTS: readonly Part[] = [
   {
     id: 'body', name: both('Corpo', 'Body'), near: { high: 0.78, tall: 2.05 }, glad: ['wave', 'laugh'], mood: 'happy',
     lists: [
+      { id: 'gender', name: both('Género', 'Gender'), names: GENDERS, gone: { 0: true }, cut: CUTS.face, words: true },
       { id: 'skin', name: both('Pele', 'Skin'), names: tones, cut: CUTS.face, row: true },
       { id: 'build', name: both('Corpo', 'Body'), names: BUILDS, cut: { high: 0.7, tall: 1.5, from: 16, up: 0.08 } },
     ],
@@ -62,9 +65,23 @@ export const chosen = (look: PersonLook, list: List): number =>
   list.id === 'colors' ? PAIRS.findIndex(([a, b]) => a === look.main && b === look.other) : (look[list.id] ?? 0);
 /** The numbers that can be chosen, in the order in which they are seen. */
 export const numbersOf = (list: List): number[] => list.names.map((_, n) => n).filter((n) => !(list.gone && n in list.gone));
-/** What a die gives: clothes and hair. Who they are stays, and that is their skin, their body and their beard. */
+/** What a die gives: clothes and hair. Who they are stays, and that is what they said that they are, their skin, their body and their beard. */
 export const thrown = (look: PersonLook): PersonLook =>
-  withChoice(look, { glasses: 0, earrings: 0, ...anyLook(), skin: look.skin, build: look.build ?? 0, beard: look.beard ?? 0, number: look.number ?? 10 });
+  withChoice(look, { glasses: 0, earrings: 0, ...anyLook(Math.random, look.gender), gender: look.gender ?? 0, skin: look.skin, build: look.build ?? 0, beard: look.beard ?? 0, number: look.number ?? 10 });
+/**
+ * Whoever says for the first time what they are, 1 to 3. Somebody who had made their character keeps all of it. Whoever had not
+ * begins with another one, always the same: their own skin and colours, and hair and clothes out of what a die gives.
+ */
+export function said(look: PersonLook, gender: number, fresh: boolean): PersonLook {
+  if (!fresh || gender === 3) return withChoice(look, { gender });
+  let h = look.hair * 7919 + look.top * 104729 + look.bottom * 1299709 + (look.number ?? 0) * 15485863 + gender;
+  const luck = () => {
+    h = (Math.imul(h ^ (h >>> 15), 2246822519) + 0x6d2b79f5) | 0;
+    return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
+  };
+  const { hair, top, bottom, wear, earrings = 0 } = anyLook(luck, gender);
+  return withChoice(look, { gender, hair, top, bottom, wear, earrings });
+}
 /** The same person with that one. */
 export function withOne(look: PersonLook, list: List, n: number): PersonLook {
   if (list.id === 'colors') return withChoice(look, { main: PAIRS[n][0], other: PAIRS[n][1] });
@@ -81,6 +98,8 @@ const MASKS = [10, 12, 14];
 /** As in the picture of a choice: them, with nothing over what is being chosen. */
 export function forPicture(look: PersonLook, list: List, n: number): PersonLook {
   const it = withOne(look, list, n);
+  // Nobody is drawn otherwise for it.
+  delete it.gender;
   if ((list.id === 'hair' || list.id === 'hairColor') && COVERS.includes(it.wear)) it.wear = 0;
   if ((list.id === 'beard' || list.id === 'glasses' || list.id === 'face') && MASKS.includes(it.wear)) it.wear = 0;
   if (list.id === 'earrings' && [...COVERS, ...MASKS].includes(it.wear)) it.wear = 0;

@@ -200,6 +200,9 @@ func TestBanKeepsThemOut(t *testing.T) {
 	if _, err := svc.Join(ctx, id, viewer); !errors.Is(err, ErrBanned) {
 		t.Fatalf("banned viewer rejoined: %v", err)
 	}
+	if err := svc.Heartbeat(ctx, id, viewer); !errors.Is(err, ErrBanned) {
+		t.Fatalf("banned viewer got the place back: %v", err)
+	}
 	if _, err := svc.Comment(ctx, id, viewer, "hi"); !errors.Is(err, ErrBanned) {
 		t.Fatalf("banned viewer commented: %v", err)
 	}

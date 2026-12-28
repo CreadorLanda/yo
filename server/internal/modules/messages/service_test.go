@@ -2,6 +2,7 @@ package messages
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -65,14 +66,15 @@ func newTestService(pool *pgxpool.Pool) *Service {
 type recordedEvent struct {
 	recipients []uuid.UUID
 	typ        string
+	payload    any
 }
 
 type recordingBroadcaster struct {
 	events []recordedEvent
 }
 
-func (b *recordingBroadcaster) PublishJSON(userIDs []uuid.UUID, typ, _ string, _ any) {
-	b.events = append(b.events, recordedEvent{recipients: append([]uuid.UUID(nil), userIDs...), typ: typ})
+func (b *recordingBroadcaster) PublishJSON(userIDs []uuid.UUID, typ, _ string, payload any) {
+	b.events = append(b.events, recordedEvent{recipients: append([]uuid.UUID(nil), userIDs...), typ: typ, payload: payload})
 }
 
 func (b *recordingBroadcaster) Online(uuid.UUID) bool { return true }
@@ -519,9 +521,18 @@ func TestVoteOnAnotherUsersPoll(t *testing.T) {
 	}
 
 	// But voting must succeed.
+	hub := &recordingBroadcaster{}
+	svc.hub = hub
 	tally, err := svc.VotePoll(ctx, chat.ID, bob, poll.ID, []string{"o1"})
 	if err != nil {
 		t.Fatalf("bob voting on alice's poll: %v", err)
+	}
+	// Both hear the counts at once, and neither what bob chose (#814).
+	if len(hub.events) != 1 || hub.events[0].typ != "poll.voted" || len(hub.events[0].recipients) != 2 {
+		t.Fatalf("a vote was told as %+v", hub.events)
+	}
+	if said, _ := json.Marshal(hub.events[0].payload); string(said) != fmt.Sprintf(`{"counts":{"o1":1},"message_id":%d}`, poll.ID) {
+		t.Fatalf("a vote says %s", said)
 	}
 	if tally.Counts["o1"] != 1 || len(tally.Mine) != 1 || tally.Mine[0] != "o1" {
 		t.Fatalf("after bob votes: counts=%v mine=%v", tally.Counts, tally.Mine)

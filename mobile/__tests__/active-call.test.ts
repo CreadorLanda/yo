@@ -7,7 +7,7 @@ mock.module('@/data/api/calls', () => ({
   },
 }));
 
-const { beginCall, cameraStep, endCall, formatCallDuration, getActiveCall, patchCall } = await import(
+const { beginCall, cameraStep, dropCall, endCall, formatCallDuration, getActiveCall, patchCall } = await import(
   '@/data/active-call'
 );
 
@@ -85,4 +85,15 @@ test('returning brings back a camera the app turned off', () => {
 test('a camera the person turned off stays off', () => {
   expect(cameraStep({ away: false, enabled: false, pausedByUs: false })).toBeNull();
   expect(cameraStep({ away: true, enabled: false, pausedByUs: false })).toBeNull();
+});
+
+test('a call that the server ended is left without hanging up the next one', () => {
+  let closed = 0;
+  start();
+  patchCall('a', { room: { disconnect: async () => { closed += 1; } } });
+  expect(dropCall()).toBe('a');
+  expect(getActiveCall()).toBeNull();
+  expect(hangups).toEqual([]);
+  expect(closed).toBe(1);
+  expect(dropCall()).toBeNull();
 });

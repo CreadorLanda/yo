@@ -12,6 +12,8 @@ import { badgeKind, VerificationBadge } from '@/components/ui/verification-badge
 import { Text } from '@/components/ui/text';
 import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import { appAlert, appPrompt, type DialogButton } from '@/data/dialog-store';
+import { Tips, tipSpot } from '@/components/guide/tips';
+import { guideUsed } from '@/data/guide-store';
 import { openIntro } from '@/data/intro-store';
 import {
   authEmailRemove,
@@ -97,6 +99,7 @@ export default function SettingsScreen() {
   // left the screen, and none of it ever reached the server.
   const [lastSeen, setLastSeen] = useState<Visibility>('everyone');
   const [profilePhoto, setProfilePhoto] = useState<Visibility>('everyone');
+  const [isPublic, setIsPublic] = useState(true);
   const [readReceipts, setReadReceipts] = useState(true);
   const [ghostMode, setGhostMode] = useState(false);
   const [ghostModeBusy, setGhostModeBusy] = useState(false);
@@ -125,6 +128,7 @@ export default function SettingsScreen() {
           setLastSeen(u.last_seen_visibility ?? 'everyone');
           setProfilePhoto(u.photo_visibility ?? 'everyone');
           setReadReceipts(u.read_receipts !== false);
+          setIsPublic(u.username_public !== false);
           noteStoryReshareDefault(u.story_mention_reshare !== false);
           setGhostMode(u.ghost_mode === true);
           setGhostModeExpiresAt(u.ghost_mode_expires_at);
@@ -718,14 +722,32 @@ export default function SettingsScreen() {
             value={visibilityLabel(profilePhoto)}
             onPress={() => pickVisibility(t('settings.profile_photo'), profilePhoto, setProfilePhoto, 'photo_visibility')}
           />
+          {/* Chosen while signing up, and for good until it was also here (#813). */}
+          <Row
+            icon={isPublic ? 'globe-outline' : 'lock-closed-outline'}
+            label={t('settings.public_account')}
+            below={<Text style={[styles.rowHint, { color: colors.textSecondary }]}>{t(isPublic ? 'settings.public_account_on' : 'settings.public_account_off')}</Text>}
+            control={
+              <Switch
+                value={isPublic}
+                disabled={!privacyLoaded}
+                onValueChange={(v) => {
+                  setIsPublic(v);
+                  savePrivacy({ username_public: v }, () => setIsPublic(!v));
+                }}
+                trackColor={{ false: colors.border, true: colors.primary }}
+                thumbColor="#FFFFFF"
+              />
+            }
+          />
           <Row
             icon="people-outline"
             label={t('settings.contacts_discovery')}
             below={<Text style={[styles.rowHint, { color: colors.textSecondary }]}>{t('settings.contacts_discovery_hint')}</Text>}
             control={
               <Switch
-                value={contactsVisible}
-                disabled={!contactsPrefsLoaded}
+                value={contactsVisible && isPublic}
+                disabled={!contactsPrefsLoaded || !isPublic}
                 onValueChange={saveContactsVisibility}
                 trackColor={{ false: colors.border, true: colors.primary }}
                 thumbColor="#FFFFFF"
@@ -862,6 +884,7 @@ export default function SettingsScreen() {
           <Row
             icon="keypad-outline"
             label={t('account_pin.create_title')}
+            tip="pin"
             value={
               accountPinSet == null
                 ? undefined
@@ -886,7 +909,11 @@ export default function SettingsScreen() {
             below={
               <Text style={[styles.rowHint, { color: colors.textSecondary }]}>{t('key_backup.row_hint')}</Text>
             }
-            onPress={() => router.push('/key-backup')}
+            tip="backup"
+            onPress={() => {
+              guideUsed('backup');
+              router.push('/key-backup');
+            }}
           />
           <Row
             icon="logo-whatsapp"
@@ -1148,6 +1175,7 @@ export default function SettingsScreen() {
         </Group>
 
         <Group title={t('settings.section_help')}>
+          <Row icon="bulb-outline" label={t('guide.title')} onPress={() => router.push('/guide')} />
           <Row icon="sparkles-outline" label={t('settings.help_welcome')} onPress={() => openIntro('welcome')} />
           <Row icon="gift-outline" label={t('settings.help_news')} onPress={() => openIntro('news')} />
           <Row
@@ -1187,6 +1215,7 @@ export default function SettingsScreen() {
           />
         </Group>
       </ScrollView>
+      <Tips screen="settings" not={accountPinSet === false ? undefined : ['pin']} />
     </SafeAreaView>
   );
 }
@@ -1220,6 +1249,7 @@ function Row({
   control,
   below,
   last,
+  tip,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
@@ -1229,11 +1259,14 @@ function Row({
   control?: ReactNode;
   below?: ReactNode;
   last?: boolean;
+  /** The tip that speaks of this row. */
+  tip?: string;
 }) {
   const { colors } = useTheme();
   const tint = danger ? colors.danger : colors.text;
   return (
     <Pressable
+      ref={tip ? tipSpot(tip) : undefined}
       onPress={onPress}
       disabled={!onPress}
       style={({ pressed }) => [

@@ -29,10 +29,21 @@ var (
 type Service struct {
 	repo *Repository
 	rdb  *redis.Client
+	// voip is whether this server can send VoIP pushes at all: see WithVoip.
+	voip bool
 }
 
 func NewService(repo *Repository, rdb *redis.Client) *Service {
 	return &Service{repo: repo, rdb: rdb}
+}
+
+// WithVoip says whether the server holds the key that rings iPhones through
+// CallKit. Without it a PushKit token is of no use, and saying that an iPhone
+// "rings through CallKit" would keep an open app quiet for a ring that never
+// comes (#810).
+func (s *Service) WithVoip(able bool) *Service {
+	s.voip = able
+	return s
 }
 
 func (s *Service) RegisterDevice(ctx context.Context, userID, jwtDeviceID uuid.UUID, req RegisterDeviceRequest) (Device, error) {
@@ -90,17 +101,17 @@ func (s *Service) SetVoipToken(ctx context.Context, userID, deviceID uuid.UUID, 
 	if len(token) < 32 || len(token) > 200 {
 		return ErrInvalidToken
 	}
-	err := s.repo.SetVoipToken(ctx, userID, deviceID, token)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return ErrNotFound
-	}
-	return err
+	return s.repo.SetVoipToken(ctx, userID, deviceID, token)
 }
 
 // HasVoipDevice says whether this person has an iPhone that rings through
 // CallKit, so the other ways of ringing it can stand down. Not while paused:
 // nothing rings through CallKit then, and an open app has to ring by itself.
+// Nor on a server without Apple's key, for the same reason.
 func (s *Service) HasVoipDevice(ctx context.Context, userID uuid.UUID) bool {
+	if !s.voip {
+		return false
+	}
 	if p, err := s.repo.GetPrefs(ctx, userID); err == nil && p.PausedUntil != nil {
 		return false
 	}
@@ -154,9 +165,22 @@ func (s *Service) GetPrefs(ctx context.Context, userID uuid.UUID) (Prefs, error)
 	return p, err
 }
 
+// fromOldSignup knows the last step of the sign-up of the apps from before #810,
+// and nothing else sends these four off at once, and only these. Its switch speaks
+// of messages: it does not turn the calls off without saying so. Those apps are
+// still installed, and are what is in the stores until the next build.
+func (r PatchPrefsRequest) fromOldSignup() bool {
+	off := func(v *bool) bool { return v != nil && !*v }
+	return off(r.Messages) && off(r.Groups) && off(r.Calls) && off(r.Stories) &&
+		r.Lives == nil && r.Channels == nil && r.Games == nil && r.PauseSeconds == nil
+}
+
 func (s *Service) PatchPrefs(ctx context.Context, userID uuid.UUID, req PatchPrefsRequest) (Prefs, error) {
 	if req.PauseSeconds != nil && (*req.PauseSeconds < 0 || *req.PauseSeconds > maxPauseSeconds) {
 		return Prefs{}, ErrInvalidPause
+	}
+	if req.fromOldSignup() {
+		req.Calls = nil
 	}
 	cur, err := s.repo.EnsurePrefs(ctx, userID)
 	if err != nil {
@@ -220,10 +244,9 @@ func (s *Service) NotifyUser(ctx context.Context, userID uuid.UUID, category, ti
 
 // NotifyUserNative is NotifyUser for devices with a native FCM token only.
 //
-// A person who is online already gets the call over the websocket, and on iOS
-// that is enough: the app is in front and rings. On Android the app may be in
-// the background with the socket still open, where nothing would ring, so the
-// phone gets the push too — and ignores it when the app is already on screen.
+// For what an open app shows by itself, and whose loss is small. Not for a call:
+// online only means that some socket is still open, and an iPhone that has just
+// left the app keeps one for up to 90 seconds with nobody behind it (#810).
 func (s *Service) NotifyUserNative(ctx context.Context, userID uuid.UUID, category, title, body string, data map[string]string) error {
 	return s.notify(ctx, userID, category, title, body, data, true)
 }

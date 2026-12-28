@@ -200,7 +200,11 @@ test('what came later is said only by those who have it, and glasses are no long
   expect(writeLook({ ...readLook(''), glasses: 2, wear: 1, beard: 0 })).toMatch(/w1e2\./);
   // Who never chose is the same person as before, and has no beard.
   expect(writeLook(lookFor('id7'))).toBe('1.s0h18k0f0t11b0o3w0n20.DC7533.21374E');
-  for (let k = 0; k < 300; k++) expect(lookFor(`id${k}`).beard ?? lookFor(`id${k}`).build ?? 0).toBe(0);
+  for (let k = 0; k < 300; k++) expect(lookFor(`id${k}`).beard ?? lookFor(`id${k}`).build ?? lookFor(`id${k}`).gender ?? 0).toBe(0);
+  // Nor does anybody say of them what they are. Whoever said it has it at the end, and a text without it is of nobody who did.
+  expect(writeLook({ ...readLook(old), gender: 2 })).toBe('1.s2h3k1f0t2b1o0w0n10e1g2.D9553F.F1E7D2');
+  expect(readLook('1.s2h3g3.D9553F.F1E7D2').gender).toBe(3);
+  expect(readLook(old, { ...readLook(''), gender: 1 })).not.toHaveProperty('gender');
 });
 
 test('a beard leaves the mouth free, and a hijab the whole face', () => {

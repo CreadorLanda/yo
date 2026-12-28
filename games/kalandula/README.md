@@ -27,7 +27,8 @@ river rises, and you climb the falls with your friends to the bell by the rainbo
    puts each between its two ledges. The number is a value of the world, so everybody has the same way, and whoever comes later too.
 4. **A river.** One phone says each half second how high the water should be: `world.water(river(t), 0.5)`. The height comes only
    from the clock of the round, so when that phone leaves another one goes on and nobody sees it.
-5. **Nobody is out.** Whoever swims is thrown to the last torch that still burns with `me.carry`. Each phone does it for its own person.
+5. **Nobody is out.** Whoever swims is thrown back to the last torch that they reached, with `me.carry`. When that one is under water they go to the
+   lowest that still burns, and each stretch that they did not climb puts `COSTS` seconds on their time. Each phone does it for its own person.
 6. **A round.** `world.rounds` counts, ends and begins again. `world.on('value', 'playing')` and `'over'` are heard on every phone, and
    that is where each one does what is its own: records the run, shows the words, puts the time on the board.
 7. **Alone.** The way is the same all day, `world.record()` keeps your best run, and `world.ghost()` runs beside you.

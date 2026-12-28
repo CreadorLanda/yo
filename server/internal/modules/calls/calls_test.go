@@ -35,6 +35,12 @@ type fakeRinger struct {
 	declined                 []uuid.UUID
 	missed                   []uuid.UUID
 	ended                    []uuid.UUID
+	// left is who hung up, and leftTo everyone who was told.
+	left, leftTo []uuid.UUID
+}
+
+func (f *fakeRinger) Left(_ context.Context, _, who uuid.UUID, users []uuid.UUID) {
+	f.left, f.leftTo = append(f.left, who), append(f.leftTo, users...)
 }
 
 func (f *fakeRinger) Ring(context.Context, uuid.UUID, uuid.UUID, string, string) { f.rang++ }
