@@ -22,7 +22,7 @@ import { useStableCallback } from '@/hooks/use-stable-callback';
 import { getLocale, t } from '@/i18n';
 
 /** Where it is told how to make something, from the first command on. */
-const PORTAL = 'https://github.com/CreadorLanda/yo/tree/main/developers';
+const portal = () => `https://docs.zwosocial.com/${getLocale().startsWith('pt') ? 'pt/' : ''}`;
 
 /** Developer mode (#754): what this person makes for Zwo, from the phone. */
 export default function DeveloperScreen() {
@@ -72,7 +72,7 @@ function Home() {
         {me ? <ListRow icon="laptop-outline" title={t('developer.computers')} value={computers.value ? String(computers.value.length) : undefined} onPress={() => router.push('/developer/computers' as Href)} /> : null}
         {me ? <ListRow icon="person-circle-outline" title={t('developer.my_page')} value={`@${me.handle}`} onPress={() => router.push('/developer/me' as Href)} /> : null}
         <ListRow icon="flask-outline" title={t('testing.title')} onPress={() => router.push('/testing' as Href)} />
-        <ListRow icon="book-outline" title={t('developer.learn')} onPress={() => void openInApp(PORTAL).catch(() => {})} />
+        <ListRow icon="book-outline" title={t('developer.learn')} onPress={() => void openInApp(portal()).catch(() => {})} />
       </Card>
       {staff ? (
         <Card title={t('review.team')}>
