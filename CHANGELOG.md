@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- Chamadas: uma falha de rede deixa de desligar a chamada. A app mostra *A ligar de novo…* e espera até 30 segundos. Quando alguém desliga, termina logo, como antes (#812)
+- Chamadas: se um telemóvel cair a meio, a chamada seguinte toca, pode ser cancelada ou recusada, e deixa chamada perdida. Antes, podia ficar presa à anterior até quatro horas (#812)
 - Canais: as fotos e os vídeos ficam guardados enquanto a publicação existir. Eram apagados ao fim de 30 dias (#812)
 - Fotos, vídeos e outros ficheiros chegam numa rede lenta. O servidor cortava qualquer transferência aos dois minutos, e agora dá tempo conforme o tamanho (#812)
 - Kalandula: cair à água deixa de ser um atalho. Volta-se à última tocha alcançada. Se o rio já a cobriu, segue-se para a próxima, mas cada troço que não se subiu soma 15 segundos ao tempo, e o jogo avisa (#807)

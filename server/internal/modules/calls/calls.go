@@ -118,6 +118,10 @@ type Ringer interface {
 	// Ended tells the people who declined or left before the end that the call
 	// is over. Their conversation still offers to join it.
 	Ended(ctx context.Context, chatID uuid.UUID, users []uuid.UUID)
+	// Left tells those who go on that somebody hung up, or is taken for gone.
+	// The SFU only says that they are not in the room, which is also what a
+	// lost connection looks like, and that one is worth waiting for.
+	Left(ctx context.Context, chatID, who uuid.UUID, users []uuid.UUID)
 	// Declined tells the caller that everyone they rang said no, so their phone
 	// does not go on calling for the rest of the 45 seconds.
 	Declined(ctx context.Context, chatID, caller uuid.UUID)
@@ -148,6 +152,9 @@ type Service struct {
 	log     *HistoryRepo
 	trace   Trace
 	privacy Privacy
+	// room and away are for DropGone: see gone.go.
+	room RoomControl
+	away missing
 }
 
 func NewService(cfg Config, chats Participation, users Identity, ring Ringer, log *HistoryRepo, trace Trace) *Service {
@@ -273,6 +280,9 @@ type Grant struct {
 	// the client can tell whose track is whose.
 	Identity  string    `json:"identity"`
 	ExpiresAt time.Time `json:"expires_at"`
+	// TellsLeft says that this server announces who hangs up (`call.left`), so
+	// that an app that finds itself alone knows it may wait for a connection.
+	TellsLeft bool `json:"tells_left"`
 }
 
 // TokenFor issues a join token.
@@ -352,6 +362,9 @@ func (s *Service) TokenFor(ctx context.Context, chatID, userID uuid.UUID, ring b
 	// Create or join the call before naming the room after it.
 	if s.log != nil {
 		if ring && inChat {
+			if haveCall {
+				s.closeIfOver(ctx, callID, userID, time.Now())
+			}
 			members, _ := s.chats.MemberIDs(ctx, chatID)
 			id, created, err := s.log.Start(ctx, chatID, userID, mode, members)
 			if err == nil {
@@ -424,6 +437,7 @@ func (s *Service) TokenFor(ctx context.Context, chatID, userID uuid.UUID, ring b
 		Token:     token,
 		Identity:  userID.String(),
 		ExpiresAt: time.Now().Add(TokenTTL),
+		TellsLeft: s.ring != nil && s.log != nil,
 	}, nil
 }
 
@@ -450,7 +464,12 @@ func (s *Service) Hangup(ctx context.Context, chatID, userID uuid.UUID) error {
 	if ok, _ := s.log.MayJoin(ctx, callID, userID); !ok {
 		return ErrNotAllowed
 	}
+	return s.leave(ctx, chatID, callID, userID)
+}
 
+// leave takes somebody out of a call, and tells whoever has to know: those who
+// go on, or, when they were the last one, those whose phone still rings.
+func (s *Service) leave(ctx context.Context, chatID, callID, userID uuid.UUID) error {
 	// Read before leaving: once the call ends there is nobody left ringing to
 	// find, and these are the phones that need telling.
 	ringing, _ := s.log.Ringing(ctx, callID)
@@ -459,7 +478,14 @@ func (s *Service) Hangup(ctx context.Context, chatID, userID uuid.UUID) error {
 	if err != nil {
 		return err
 	}
-	if !ended || s.ring == nil {
+	if s.ring == nil {
+		return nil
+	}
+	if !ended {
+		// Empty when the call was over already: the app reports it twice now and then.
+		if on, err := s.log.Present(ctx, callID); err == nil && len(on) > 0 {
+			s.ring.Left(ctx, chatID, userID, on)
+		}
 		return nil
 	}
 	if invited, err := s.log.Invited(ctx, callID); err == nil {

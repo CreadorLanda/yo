@@ -31,6 +31,8 @@ export type ActiveCall<Room extends Disconnectable = Disconnectable> = {
   /** When someone else joined. Joining the room alone is not being connected. */
   connectedAt: number | null;
   speaker: boolean;
+  /** Nobody is heard because of a connection, theirs or ours, and it is being waited for. */
+  waiting: boolean;
   failure: string | null;
 };
 
@@ -77,6 +79,7 @@ export function beginCall(input: { chatId: string; mode: CallMode; incoming: boo
     peerName: '',
     connectedAt: null,
     speaker: input.mode === 'video',
+    waiting: false,
     failure: null,
   };
   emit();
@@ -97,12 +100,21 @@ export function patchCall(chatId: string, patch: Partial<ActiveCall>): void {
  * for the phone that dies mid-call.
  */
 export function endCall(): void {
-  if (!current) return;
+  const chatId = dropCall();
+  if (chatId) void hangupCall(chatId).catch(() => {});
+}
+
+/**
+ * The call is over and the server is the one who said so. Told nothing back:
+ * there may be a new call in this chat by now, and it would hang up that one.
+ */
+export function dropCall(): string | null {
+  if (!current) return null;
   const { chatId, room } = current;
   current = null;
   emit();
-  void hangupCall(chatId).catch(() => {});
   void room?.disconnect().catch(() => {});
+  return chatId;
 }
 
 /**

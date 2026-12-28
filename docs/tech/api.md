@@ -1453,6 +1453,7 @@ Over the websocket, all with `{type, chat_id}`:
 
 - `call.declined` goes to the caller when everyone they rang said no (`POST /chats/:id/call/decline`), so their phone stops calling at once. Not sent while someone is still being rung, nor once two people are talking.
 - `call.ended` goes to the phones still ringing when the call ends, and to whoever declined it or left before, whose conversation still offers to join. An Android phone with the app closed gets it as a silent data push, with the ring's collapse key, so that it replaces a ring that has not been delivered yet.
+- `call.left` `{chat_id, user_id}` goes to those who go on when somebody hangs up, or has been out of the room for 45 seconds. The SFU only says that a person is not there, which is also what a lost connection looks like: without this event an app waits 30 seconds for them. The token answer says `tells_left: true` when the server sends it.
 
 When a call ends without anyone having answered, the people still being rung get a push: the caller's name, "Missed call" or "Missed video call" in their language, category `calls`, data `type: "call.missed"` and `chat_id`. Tapping it opens the conversation.
 
