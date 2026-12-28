@@ -37,6 +37,8 @@ mock.module('@/data/db/secrets', () => ({
   deleteSecret: async (key: string) => { encryptedSecrets.delete(key); },
 }));
 mock.module('@/data/api/keys', () => ({
+  MOST_IDENTITIES: 500,
+  identitiesOf: async () => ({ identities: [] }),
   bundleForUsername: async () => { throw new Error('unexpected_bundle_fetch'); },
   identityForUsername: async () => { throw new Error('unexpected_identity_fetch'); },
   myKeyCount: async () => ({ one_time_remaining: 40 }),

@@ -27,7 +27,7 @@ import { pinReminderStage, type PinReminderStage } from '@/data/pin-pad-policy';
 import { getShownPinReminders, markPinReminderShown } from '@/data/pin-reminder';
 import { handleSecurityNoticeEvent } from '@/data/security-notice';
 import { type ChatDTO } from '@/data/api/messages';
-import { answerKeyRequest } from '@/data/crypto';
+import { answerKeyRequest, onKeysChanged } from '@/data/crypto';
 import { settleAsks } from '@/data/imports-store';
 import { keepRealtime } from '@/data/realtime-socket';
 import { displayChatName } from '@/data/chat-identity';
@@ -223,6 +223,12 @@ export default function ChatsScreen() {
         // Somebody said whether an imported conversation is theirs (#771).
         if (evt?.type === 'import.answered') {
           void settleAsks().catch(() => {});
+          return;
+        }
+        // Somebody has a new phone: what is sealed for them from now on is for it (#812).
+        if (evt?.type === 'keys.changed') {
+          const who = (evt.payload as { user_id?: string } | null)?.user_id;
+          if (who) onKeysChanged(who);
           return;
         }
         // Collaborative stories refresh their list and invite badge (#654).

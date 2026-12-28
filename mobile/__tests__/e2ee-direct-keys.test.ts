@@ -58,6 +58,8 @@ mock.module('@/data/db/secrets', () => ({
   deleteSecret: async (key: string) => { encryptedSecrets.delete(key); },
 }));
 mock.module('@/data/api/keys', () => ({
+  MOST_IDENTITIES: 500,
+  identitiesOf: async () => ({ identities: [] }),
   bundleForUsername: async (username: string) => {
     const k = keys[username === 'bia' ? bia : ana];
     return {
