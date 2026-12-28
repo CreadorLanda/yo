@@ -59,6 +59,7 @@ import { useProfile } from '@/data/profile-store';
 import { showToast } from '@/data/toast-store';
 import { useGamesWish } from '@/hooks/use-games-wish';
 import { useTheme } from '@/hooks/use-theme';
+import { appleSession, outputFor, pressSpeaker, wornOf } from '@/data/call-output';
 import { t } from '@/i18n';
 
 /**
@@ -148,6 +149,7 @@ export default function CallScreen() {
         connectedAt={call.connectedAt}
         waiting={call.waiting}
         speakerOn={call.speaker}
+        speakerAsked={call.speakerAsked}
         askedForGames={games === '1'}
         onDropE2EE={() => patchCall(id!, { e2eeKey: null })}
       />
@@ -175,6 +177,7 @@ function CallStage({
   connectedAt,
   waiting,
   speakerOn,
+  speakerAsked,
   askedForGames,
   onDropE2EE,
 }: {
@@ -186,6 +189,7 @@ function CallStage({
   connectedAt: number | null;
   waiting: boolean;
   speakerOn: boolean;
+  speakerAsked: boolean;
   askedForGames: boolean;
   /**
    * Give up the derived media key.
@@ -304,23 +308,36 @@ function CallStage({
   }, [video, connected, chrome, inGame, choosing, wearing]);
   const showChrome = !video || !connected || chrome;
 
-  // Video calls start on the speaker, voice calls at the ear, as on a phone.
-  const route = useCallback(async (speaker: boolean) => {
+  // Video calls start on the speaker, voice calls at the ear, as on a phone, and
+  // both in the headphones of whoever has them on (data/call-output.ts).
+  const [worn, setWorn] = useState(false);
+  const route = useCallback(async (speaker: boolean, asked: boolean) => {
     try {
+      if (Platform.OS === 'ios') {
+        await AudioSession.setAppleAudioConfiguration(appleSession(speaker));
+        await AudioSession.selectAudioOutput(speaker && asked ? 'force_speaker' : 'default');
+        return;
+      }
       const outputs = await AudioSession.getAudioOutputs();
-      const pick = Platform.OS === 'ios'
-        ? (speaker ? 'force_speaker' : 'default')
-        : (speaker ? 'speaker' : 'earpiece');
-      if (outputs.includes(pick)) await AudioSession.selectAudioOutput(pick);
+      setWorn(!!wornOf(outputs));
+      const pick = outputFor(outputs, speaker, asked);
+      if (pick) await AudioSession.selectAudioOutput(pick);
     } catch {
       // No routing control on this device: the call keeps its default.
     }
   }, []);
   useEffect(() => {
-    void route(speakerOn);
-  }, [route, speakerOn]);
+    void route(speakerOn, speakerAsked);
+  }, [route, speakerOn, speakerAsked]);
 
-  const toggleSpeaker = () => patchCall(chatId, { speaker: !speakerOn });
+  const toggleSpeaker = async () => {
+    // They may have been put on since the call began.
+    const now = Platform.OS === 'android' ? !!wornOf(await AudioSession.getAudioOutputs().catch(() => [])) : false;
+    const { speaker, asked } = pressSpeaker({ speaker: speakerOn, asked: speakerAsked }, now);
+    patchCall(chatId, { speaker, speakerAsked: asked });
+  };
+  /** Heard by the room, and not in somebody's ears. */
+  const aloud = speakerOn && (speakerAsked || !worn);
 
   const flipCamera = async () => {
     const next = facing === 'user' ? 'environment' : 'user';
@@ -410,10 +427,10 @@ function CallStage({
   const controls = (
     <>
       <RoundControl
-        icon={speakerOn ? 'volume-high' : 'volume-medium'}
-        active={speakerOn}
+        icon={aloud ? 'volume-high' : 'volume-medium'}
+        active={aloud}
         label={t('call.speaker')}
-        onPress={toggleSpeaker}
+        onPress={() => void toggleSpeaker()}
       />
       <RoundControl
         icon={isCameraEnabled ? 'videocam' : 'videocam-off'}

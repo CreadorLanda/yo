@@ -14,6 +14,7 @@ import {
   listFeed,
   listPosts,
   patchPostSettings,
+  sentPost,
   setPostReactions,
   type PostDTO,
   type PostKind,
@@ -25,6 +26,7 @@ import { effectRender } from './effect-render';
 import { shareOut, type ShareOut } from './share-out';
 import { applyMyReactions, tapReaction, type StoryReactionCount } from './story-reactions';
 import { renderReel, renderStory } from './story-render';
+import { forgetOnItsWay, keepOnItsWay, leftOnItsWay } from './on-its-way';
 import { showToast } from './toast-store';
 
 /**
@@ -346,7 +348,15 @@ export function setPostCommentCount(id: string, count: number): void {
  */
 export function queuePostPublish(input: PostPublishInput): string {
   const localId = `pending_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
-  const optimistic: Post = {
+  showPending(localId, input, 'uploading');
+  showToast(t(input.kind === 'reel' ? 'posts.sending_reel' : 'posts.sending_post'), 'info', 0);
+  void runPublish(localId, input, true);
+  return localId;
+}
+
+/** Its tile, in the lists where a post of mine is. */
+function showPending(localId: string, input: PostPublishInput, uploadStatus: 'uploading' | 'failed', at = new Date()): void {
+  const tile: Post = {
     id: localId,
     kind: input.kind,
     caption: input.caption,
@@ -359,8 +369,8 @@ export function queuePostPublish(input: PostPublishInput): string {
       height: item.height,
       durationMs: item.durationMs,
     })),
-    createdAt: new Date().toISOString(),
-    storiesUntil: Date.now() + input.storiesHours * HOUR,
+    createdAt: at.toISOString(),
+    storiesUntil: at.getTime() + input.storiesHours * HOUR,
     isOwn: true,
     authorName: input.authorName,
     authorUsername: input.authorUsername,
@@ -371,12 +381,32 @@ export function queuePostPublish(input: PostPublishInput): string {
     commentCount: 0,
     reactions: [],
     myReactions: [],
-    uploadStatus: 'uploading',
+    uploadStatus,
   };
-  for (const list of MINE) set(list, { posts: [optimistic, ...get(list).posts] });
-  showToast(t(input.kind === 'reel' ? 'posts.sending_reel' : 'posts.sending_post'), 'info', 0);
-  void runPublish(localId, input);
-  return localId;
+  for (const list of MINE) set(list, { posts: [tile, ...get(list).posts] });
+}
+
+/**
+ * What was on its way when the system closed the app (#815). What arrived all the
+ * same is left to the server's list, and the rest is there to be tried again.
+ * How many of those there are.
+ */
+export async function restorePosts(): Promise<number> {
+  let left = 0;
+  for (const { id, at, what } of await leftOnItsWay<PostPublishInput>('post')) {
+    if (findPost(id)) continue;
+    const there = await sentPost(id).catch(() => null);
+    if (there) {
+      await forgetOnItsWay(id);
+      alsoTo(what, there);
+      continue;
+    }
+    if (findPost(id)) continue;
+    failedJobs.set(id, what);
+    showPending(id, what, 'failed', new Date(at));
+    left += 1;
+  }
+  return left;
 }
 
 export function retryPostPublish(localId: string): boolean {
@@ -391,6 +421,7 @@ export function retryPostPublish(localId: string): boolean {
 
 /** Drop a tile that never reached the server. */
 export function discardPendingPost(localId: string): void {
+  void forgetOnItsWay(localId);
   failedJobs.delete(localId);
   forget(localId);
 }
@@ -403,8 +434,28 @@ async function dressed(item: CapturedItem): Promise<CapturedItem> {
   return { ...rest, ...(await bakeWear(item.uri, wear, item.mimeType)), mimeType: 'image/jpeg' };
 }
 
-async function runPublish(localId: string, input: PostPublishInput): Promise<void> {
+/** The other apps it was to go to: they come after the answer, which never did. */
+function alsoTo({ shareOut: to, kind, caption }: PostPublishInput, there: PostDTO): void {
+  if (to) void shareOut(to, { kind, caption, mediaIds: (there.media ?? []).map((m) => m.id) });
+}
+
+function arrived(localId: string, { kind }: PostPublishInput, post: Post): void {
+  failedJobs.delete(localId);
+  void forgetOnItsWay(localId);
+  for (const list of MINE) set(list, { posts: [post, ...get(list).posts.filter((p) => p.id !== localId && p.id !== post.id)] });
+  showToast(t(kind === 'reel' ? 'posts.posted_reel' : 'posts.posted_post'), 'success', 2600);
+}
+
+/** `first`: it was never tried. Another try asks before if the one before it arrived, and only its answer was lost. */
+async function runPublish(localId: string, input: PostPublishInput, first = false): Promise<void> {
   try {
+    const there = first ? null : await sentPost(localId).catch((e: unknown) => (e instanceof ApiError ? null : Promise.reject(e)));
+    if (there) {
+      arrived(localId, input, mapPostDTO(there));
+      alsoTo(input, there);
+      return;
+    }
+    if (first) input = await keepOnItsWay('post', localId, input);
     // One at a time, in order. Slides are large, and a failure halfway is
     // cheaper to retry than ten uploads racing each other on a phone link.
     const mediaIds: string[] = [];
@@ -449,15 +500,14 @@ async function runPublish(localId: string, input: PostPublishInput): Promise<voi
       hide_from: input.hideFrom.length > 0 ? input.hideFrom : undefined,
       stories_hours: input.storiesHours,
       ...policyDTO(input.policy),
+      client_id: localId,
     });
     const mapped = mapPostDTO(dto);
     // Keep showing the local files: they are already on the device, and the
     // server copies would have to be downloaded to show the same picture. Not
     // where that copy is another video, with the effect or all of the parts in it.
     mapped.slides = mapped.slides.map((slide, i) => ({ ...slide, uri: drawnInto.has(i) ? slide.uri : (input.items[i]?.uri ?? slide.uri) }));
-    failedJobs.delete(localId);
-    for (const list of MINE) set(list, { posts: [mapped, ...get(list).posts.filter((p) => p.id !== localId && p.id !== mapped.id)] });
-    showToast(t(input.kind === 'reel' ? 'posts.posted_reel' : 'posts.posted_post'), 'success', 2600);
+    arrived(localId, input, mapped);
     if (input.shareOut) void shareOut(input.shareOut, { kind: input.kind, caption: input.caption, mediaIds });
   } catch (e) {
     const detail = e && typeof e === 'object' && 'message' in e ? String((e as { message?: string }).message) : '';

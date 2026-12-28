@@ -140,12 +140,16 @@ export function setChannelNotifications(id: string, enabled: boolean) {
 
 export function createChannelPost(
   channelId: string,
-  body: { text?: string; post_type?: string; media_url?: string; game_payload?: GameMessagePayload },
+  body: { text?: string; post_type?: string; media_url?: string; game_payload?: GameMessagePayload; client_id?: string },
 ) {
   // Followers keep the card's place: it comes after the post (data/channel-card-send.ts).
   const card_pending = (body.post_type !== 'game' && !!firstLink(body.text ?? '')) || undefined;
   return api.post<ChannelPostDTO>(`/api/channels/${channelId}/posts`, { ...body, card_pending });
 }
+
+/** What was posted there under that name, when the answer never came. 404 when it did not arrive. */
+export const sentChannelPost = (channelId: string, clientId: string) =>
+  api.get<ChannelPostDTO>(`/api/channels/${channelId}/posts/sent/${encodeURIComponent(clientId)}`);
 
 /** An empty card says that the page has none. */
 export function setPostCard(postId: string, card: PostCardDTO | Record<string, never>) {

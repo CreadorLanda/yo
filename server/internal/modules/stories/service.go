@@ -16,6 +16,8 @@ import (
 )
 
 var (
+	// ErrOver is a story that was published, and whose time has passed.
+	ErrOver         = errors.New("story_over")
 	ErrNotFound     = errors.New("story_not_found")
 	ErrNotAuthor    = errors.New("not_story_author")
 	ErrInvalidKind  = errors.New("invalid_kind")
@@ -166,6 +168,11 @@ func requestedMusic(kind Kind, req CreateRequest) (*Music, error) {
 }
 
 func (s *Service) Create(ctx context.Context, author uuid.UUID, req CreateRequest) (Story, error) {
+	if req.ClientID != "" {
+		if st, err := s.Sent(ctx, author, req.ClientID); !errors.Is(err, ErrNotFound) {
+			return st, err
+		}
+	}
 	kind := req.Kind
 	switch kind {
 	case KindImage, KindVideo, KindText, KindAudio, KindPoll, KindQuestion:
@@ -281,11 +288,14 @@ func (s *Service) Create(ctx context.Context, author uuid.UUID, req CreateReques
 			return Story{}, err
 		}
 	}
-	id, err := s.repo.Insert(ctx, author, kind, caption, strings.TrimSpace(req.MediaURL),
+	id, first, err := s.repo.Insert(ctx, author, kind, caption, strings.TrimSpace(req.MediaURL),
 		accent, vis, req.IsAnonymous, dur, expires, allowComments, allowAnon, req.MomentVisibility, audience, music, collab,
-		reshare, allowReshare)
+		reshare, allowReshare, req.ClientID)
 	if err != nil {
 		return Story{}, err
+	}
+	if !first {
+		return s.Sent(ctx, author, req.ClientID)
 	}
 	if req.CommentsPrivate != nil && *req.CommentsPrivate {
 		if err := s.repo.SetCommentSettings(ctx, id, author, nil, req.CommentsPrivate); err != nil {
@@ -306,6 +316,23 @@ func (s *Service) Create(ctx context.Context, author uuid.UUID, req CreateReques
 		go s.notifyReshare(context.WithoutCancel(ctx), st, *reshare)
 	}
 	return st, nil
+}
+
+// Sent is what this author published under the name that a phone gave it, for a
+// phone that never got the answer. ErrOver when it was, and is no longer up.
+func (s *Service) Sent(ctx context.Context, author uuid.UUID, clientID string) (Story, error) {
+	id, err := s.repo.Named(ctx, author, clientID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Story{}, ErrNotFound
+	}
+	if err != nil {
+		return Story{}, fmt.Errorf("story by client id: %w", err)
+	}
+	st, err := s.Get(ctx, id, author)
+	if errors.Is(err, ErrNotFound) {
+		return Story{}, ErrOver
+	}
+	return st, err
 }
 
 // validMoment accepts the known audiences, and empty for "not a moment".

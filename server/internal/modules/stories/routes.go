@@ -15,6 +15,7 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	g.GET("/close-friends", c.GetCloseFriends)
 	g.PUT("/close-friends", c.PutCloseFriends)
 	g.PATCH("/close-friends", c.PatchCloseFriends)
+	g.GET("/sent/:client", c.GetSent)
 	g.GET("/:id", c.GetOne)
 	g.POST("/:id/view", c.PostView)
 	// Author only — who watched is as private as what they watched.

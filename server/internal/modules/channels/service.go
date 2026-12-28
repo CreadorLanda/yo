@@ -351,9 +351,12 @@ func (s *Service) CreatePost(ctx context.Context, channelID, user uuid.UUID, req
 		return Post{}, ErrInvalidGame
 	}
 	text := strings.TrimSpace(req.Text)
-	id, err := s.repo.InsertPost(ctx, channelID, user, text, ptype, strings.TrimSpace(req.MediaURL), req.GamePayload)
+	id, first, err := s.repo.InsertPostOnce(ctx, channelID, user, text, ptype, strings.TrimSpace(req.MediaURL), req.GamePayload, req.ClientID)
 	if err != nil {
 		return Post{}, err
+	}
+	if !first {
+		return s.repo.GetPost(ctx, id)
 	}
 	posts, err := s.repo.ListPosts(ctx, channelID, user, 1)
 	if err != nil {
@@ -372,6 +375,19 @@ func (s *Service) CreatePost(ctx context.Context, channelID, user uuid.UUID, req
 	// Off the request: a channel with many followers must not hold up the post.
 	go s.postActivity(context.WithoutCancel(ctx), p)
 	return p, nil
+}
+
+// SentPost is what this person posted in a channel under the name that a phone
+// gave it, for a phone that never got the answer.
+func (s *Service) SentPost(ctx context.Context, channelID, user uuid.UUID, clientID string) (Post, error) {
+	id, err := s.repo.Named(ctx, channelID, user, clientID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Post{}, ErrNotFound
+	}
+	if err != nil {
+		return Post{}, fmt.Errorf("channel post by client id: %w", err)
+	}
+	return s.repo.GetPost(ctx, id)
 }
 
 func (s *Service) announcePost(ctx context.Context, channelID uuid.UUID, post Post) {

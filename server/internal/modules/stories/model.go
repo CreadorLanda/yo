@@ -187,6 +187,9 @@ type CreateRequest struct {
 	// AllowMentionReshare lets the people this story mentions reshare it.
 	// Absent takes the author's default (users.story_mention_reshare).
 	AllowMentionReshare *bool `json:"allow_mention_reshare"`
+	// ClientID is the name that the phone gave it. The same one again is the
+	// same story, and answers with it (#815).
+	ClientID string `json:"client_id" binding:"max=64"`
 }
 
 // ReactRequest sets the whole set of reactions the caller leaves on a story,

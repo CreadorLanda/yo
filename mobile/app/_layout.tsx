@@ -57,6 +57,7 @@ import { dismissVoipRinging, endVoipCall } from '@/modules/voip-calls';
 import { ensureEventAnswersRunning } from '@/data/event-rsvp';
 import { ensureOutboxRunning } from '@/data/outbox';
 import { registerPushWithServer } from '@/data/push';
+import { resumePublishing } from '@/data/publish-resume';
 import { signupLeft } from '@/data/signup';
 import { bootstrapTerms, recordTerms } from '@/data/terms-store';
 import { bootstrapThemes } from '@/data/theme-store';
@@ -201,6 +202,7 @@ function App() {
           void resumeLiveShares();
           // What was imported on another phone, and what is still to be sent.
           void syncImports();
+          void resumePublishing().catch(() => {});
         } else {
           // Send signed-out users to onboarding explicitly rather than
           // relying on the anchor to resolve "/". A standalone build opens

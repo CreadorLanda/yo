@@ -420,7 +420,7 @@ export async function postStoryDraft(id: string): Promise<PostDraftResult> {
       }
       input = { ...input, render: { ...render, sources } };
     }
-    queueStoryPublish(input, {
+    queueStoryPublish({ ...input, clientId: `draft_${id}` }, {
       onPublished: (shared) => {
         finish();
         // Still on its way to the other apps.

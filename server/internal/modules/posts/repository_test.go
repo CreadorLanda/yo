@@ -373,3 +373,54 @@ func TestPublishingPinsMediaAndDeletingReleasesIt(t *testing.T) {
 		t.Errorf("media was not released once its last post went (keep=%v sweepable=%v)", keep, sweepable)
 	}
 }
+
+// A phone that never got the answer sends the same thing again, with the files
+// uploaded anew (#815).
+func TestTheSamePublicationTwiceIsOnePost(t *testing.T) {
+	db := testDB(t)
+	ctx := context.Background()
+	svc := NewService(NewRepository(db))
+	ana, bia := createUser(t, db, "ana"), createUser(t, db, "bia")
+	publish := func(who uuid.UUID, client string) Post {
+		t.Helper()
+		p, err := svc.Create(ctx, who, CreateRequest{Kind: KindReel, MediaIDs: []uuid.UUID{createMedia(t, db, who, "video")}, ClientID: client})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	if _, err := svc.Sent(ctx, ana, "one"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("nothing sent yet: %v", err)
+	}
+	first := publish(ana, "one")
+	if again := publish(ana, "one"); again.ID != first.ID {
+		t.Fatal("published twice")
+	}
+	if got, err := svc.Sent(ctx, ana, "one"); err != nil || got.ID != first.ID {
+		t.Fatalf("what arrived is not found: %v", err)
+	}
+	if publish(ana, "two").ID == first.ID || publish(bia, "one").ID == first.ID || publish(ana, "").ID == publish(ana, "").ID {
+		t.Fatal("another publication is taken for the same one")
+	}
+	// Both at the same time.
+	ids := make(chan uuid.UUID, 6)
+	media := make([]uuid.UUID, cap(ids))
+	for i := range media {
+		media[i] = createMedia(t, db, ana, "video")
+	}
+	for _, m := range media {
+		go func() {
+			p, err := svc.Create(ctx, ana, CreateRequest{Kind: KindReel, MediaIDs: []uuid.UUID{m}, ClientID: "race"})
+			if err != nil {
+				t.Error(err)
+			}
+			ids <- p.ID
+		}()
+	}
+	one := <-ids
+	for range len(media) - 1 {
+		if <-ids != one {
+			t.Fatal("published twice at the same time")
+		}
+	}
+}

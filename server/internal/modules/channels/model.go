@@ -154,6 +154,9 @@ type CreatePostRequest struct {
 	GamePayload json.RawMessage `json:"game_payload"`
 	// CardPending says a link card is on its way. See Post.CardPending.
 	CardPending bool `json:"card_pending"`
+	// ClientID is the name that the phone gave it. The same one again is the
+	// same post, and answers with it (#815).
+	ClientID string `json:"client_id" binding:"max=64"`
 }
 
 type ReactRequest struct {

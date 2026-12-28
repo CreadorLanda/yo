@@ -2,6 +2,7 @@ package channels
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/google/uuid"
@@ -140,5 +141,38 @@ func TestAPostKeepsItsFileForAsLongAsItIsThere(t *testing.T) {
 	remove(post(theirs))
 	if yes, due := kept(theirs); yes || due {
 		t.Fatalf("a post changed how long somebody else's file lasts: kept %v, due %v", yes, due)
+	}
+}
+
+// A phone that never got the answer sends the same post again (#815).
+func TestTheSamePostTwiceIsOne(t *testing.T) {
+	ctx, db := context.Background(), testDB(t)
+	repo := NewRepository(db)
+	owner := createUser(t, db, "once_"+uuid.NewString()[:8])
+	var channel uuid.UUID
+	if err := db.QueryRow(ctx, `INSERT INTO channels (handle, name, owner_id) VALUES ($1, 'Once', $2) RETURNING id`, "o"+uuid.NewString()[:8], owner).Scan(&channel); err != nil {
+		t.Fatal(err)
+	}
+	svc := NewService(repo)
+	send := func(client string) uuid.UUID {
+		t.Helper()
+		p, err := svc.CreatePost(ctx, channel, owner, CreatePostRequest{Text: "hello", ClientID: client})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p.ID
+	}
+	if _, err := svc.SentPost(ctx, channel, owner, "one"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("nothing sent yet: %v", err)
+	}
+	first := send("one")
+	if send("one") != first {
+		t.Fatal("posted twice")
+	}
+	if p, err := svc.SentPost(ctx, channel, owner, "one"); err != nil || p.ID != first {
+		t.Fatalf("what arrived is not found: %v", err)
+	}
+	if send("two") == first || send("") == send("") {
+		t.Fatal("another post is taken for the same one")
 	}
 }

@@ -579,6 +579,7 @@ export async function wipeLocalHistory(): Promise<void> {
       await tx.execute('DELETE FROM chats');
       await tx.execute('DELETE FROM sync_cursors');
       await tx.execute('DELETE FROM outbox');
+      await tx.execute('DELETE FROM on_its_way');
       await tx.execute('DELETE FROM event_rsvps');
       await tx.execute('DELETE FROM chat_imports');
       await tx.execute('DELETE FROM imported_messages');

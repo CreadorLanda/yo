@@ -32,9 +32,16 @@ const KEPT = 30;
 export function makeOutbox<W extends OnItsWay, S extends { id: string }>({
   go,
   onFail,
+  disk,
 }: {
   go: (place: string, what: W, keep: (done: Partial<W>) => boolean) => Promise<{ sent: S; after?: () => void }>;
   onFail?: (place: string, error: unknown) => void;
+  /** Where it is written down as well, for when the system closes the app. Without it, closing is losing it. */
+  disk?: {
+    keep: (id: string, it: { place: string; what: W }) => Promise<{ place: string; what: W }>;
+    forget: (id: string) => Promise<void>;
+    left: () => Promise<{ id: string; what: { place: string; what: W } }[]>;
+  };
 }) {
   const EMPTY: Outbox<W, S> = { waiting: [], sent: [], rows: new Map() };
   const boxes = new Map<string, Outbox<W, S>>();
@@ -44,6 +51,8 @@ export function makeOutbox<W extends OnItsWay, S extends { id: string }>({
   /** Changes on sign-out: what was on its way is nobody's by then. */
   let session = 0;
   let last = 0;
+  /** Written down already, or never to be. */
+  const written = new Set<string>();
 
   const of = (place: string) => boxes.get(place) ?? EMPTY;
   const put = (place: string, how: (box: Outbox<W, S>) => Partial<Outbox<W, S>>) => {
@@ -56,10 +65,16 @@ export function makeOutbox<W extends OnItsWay, S extends { id: string }>({
 
   const send = async (place: string, id: string): Promise<void> => {
     const mine = session;
-    const what = of(place).waiting.find((w) => w.id === id);
+    let what = of(place).waiting.find((w) => w.id === id);
     if (!what || what.failed) return;
     const live = () => mine === session;
     try {
+      if (disk && !written.has(id)) {
+        written.add(id);
+        ({ what } = await disk.keep(id, { place, what }));
+        if (!live()) return;
+        change(place, id, what);
+      }
       const { sent, after } = await go(place, what, (done) => {
         if (live()) change(place, id, done);
         return live();
@@ -70,6 +85,7 @@ export function makeOutbox<W extends OnItsWay, S extends { id: string }>({
         sent: [...b.sent.filter((s) => s.id !== sent.id), sent].slice(-KEPT),
         rows: new Map([...b.rows, [sent.id, id] as [string, string]].slice(-KEPT)),
       }));
+      void disk?.forget(id);
       after?.();
     } catch (e) {
       if (!live()) return;
@@ -103,10 +119,30 @@ export function makeOutbox<W extends OnItsWay, S extends { id: string }>({
       line(place, id);
     },
     drop(place: string, ids: string[]): void {
+      for (const id of ids) void disk?.forget(id);
       if (ids.length > 0) put(place, (b) => ({ waiting: b.waiting.filter((w) => !ids.includes(w.id)) }));
+    },
+    /** What was on its way when the app was closed, each to be tried again. `arrived` says of one that it did, all the same. How many are left. */
+    async restore(arrived: (place: string, what: W) => Promise<boolean>): Promise<number> {
+      const mine = session;
+      let left = 0;
+      for (const { id, what: it } of (await disk?.left()) ?? []) {
+        if (of(it.place).waiting.some((w) => w.id === id)) continue;
+        const there = await arrived(it.place, it.what);
+        if (mine !== session) return 0;
+        if (there) {
+          await disk?.forget(id);
+          continue;
+        }
+        written.add(id);
+        put(it.place, (b) => ({ waiting: [{ ...it.what, failed: true }, ...b.waiting] }));
+        left += 1;
+      }
+      return left;
     },
     reset(): void {
       session += 1;
+      written.clear();
       boxes.clear();
       lines.clear();
       listeners.forEach((l) => l());

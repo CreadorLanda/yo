@@ -18,6 +18,7 @@ import { leaveMedia } from './play-media';
 import { resetPlay } from './play-store';
 import { resetMentionStore } from './mention-store';
 import { resetNotifChoices } from './notif-only';
+import { clearOnItsWay } from './on-its-way';
 import { resetOutbox } from './outbox';
 import { resetNoContact } from './no-contact';
 import { forgetAsked } from '@/hooks/use-asked';
@@ -109,6 +110,7 @@ export async function resetAllStores(): Promise<void> {
     ['blocks', resetBlocks],
     ['close friends', resetCloseFriends],
     ['outbox', resetOutbox],
+    ['what is being published', clearOnItsWay],
     ['chats', resetChatStore],
     ['mentions', resetMentionStore],
     ['activity', resetActivity],

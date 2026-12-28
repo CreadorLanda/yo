@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- Publicações, reels, stories e posts de canais: se o telemóvel fechar a app durante o envio, ficam guardados e podem ser enviados de novo ou eliminados. Antes, desapareciam sem aviso. Atualizar a lista de stories também deixa de apagar os que falharam (#815)
+- Publicações, stories e posts de canais: tentar de novo deixa de publicar em duplicado quando só a resposta se perdeu (#815)
+- Chamadas: com auscultadores ou Bluetooth, o som sai por eles, também em chamadas de vídeo e de grupo. O botão do altifalante continua a poder tirá-lo de lá (#815)
 - Sondagens: todos os votos são enviados, e os votos dos outros aparecem em direto. Antes, muitos ficavam só no ecrã de quem votou (#814)
 - Mensagens: uma foto ou um áudio que já não se consegue ler deixa de prender a conversa. Fica como não enviado e o resto segue. Depois de instalar uma versão nova no iPhone, o que esperava por rede volta a ser encontrado (#814)
 - Notificações: uma mensagem que o telemóvel não consegue abrir aparece como *Nova mensagem*, sem texto interno (#814)

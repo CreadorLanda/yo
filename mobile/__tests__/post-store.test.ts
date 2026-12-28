@@ -16,6 +16,8 @@ let page: Record<string, PostDTO[]> = {};
 let onGet: (id: string) => Reply;
 let onReact: (id: string, emojis: string[]) => Promise<Reply>;
 let onSettings: () => Reply;
+let onSent: (name: string) => Reply;
+let lost: Error | null = null;
 let created: CreatePostBody[] = [];
 let reacted: string[][] = [];
 let settings: Record<string, unknown>[] = [];
@@ -53,6 +55,13 @@ mock.module('@/data/story-render', () => ({
     return { id: `m${went.length}` };
   },
 }));
+/** What is written on the phone, by its id. */
+let disk: { id: string; kind: string; at: string; what: unknown }[] = [];
+mock.module('@/data/on-its-way', () => ({
+  keepOnItsWay: async (kind: string, id: string, what: unknown) => (disk.push({ id, kind, at: '2026-12-28T10:00:00Z', what }), what),
+  forgetOnItsWay: async (id: string) => void (disk = disk.filter((d) => d.id !== id)),
+  leftOnItsWay: async (kind: string) => disk.filter((d) => d.kind === kind),
+}));
 mock.module('@/data/share-out', () => ({ shareOut: async () => {} }));
 mock.module('@/data/toast-store', () => ({ showToast: (text: string) => void toasts.push(text) }));
 mock.module('@/i18n', () => ({ t: (k: string) => k }));
@@ -68,8 +77,10 @@ mock.module('@/data/api/posts', () => ({
     return all.filter((p) => !o.before || p.created_at < o.before).slice(0, o.limit);
   },
   getPost: async (id: string) => give(onGet(id)),
+  sentPost: async (name: string) => give(onSent(name)),
   createPost: async (body: CreatePostBody) => {
     created.push(body);
+    if (lost) throw lost;
     return dto('new', { visibility: body.visibility });
   },
   deletePost: async () => {},
@@ -121,6 +132,9 @@ beforeEach(() => {
   onGet = (id) => dto(id);
   onReact = async (id, emojis) => dto(id, { my_reactions: emojis, reactions: emojis.map((emoji) => ({ emoji, count: 1 })) });
   onSettings = () => dto('a');
+  onSent = () => new ApiError(404, 'post_not_found');
+  lost = null;
+  disk = [];
 });
 
 describe('one grid for each person', () => {
@@ -355,5 +369,77 @@ describe('the open post', () => {
     const before = one('a').slides[0];
     await store.loadPost('a');
     expect(one('a').slides[0]).toBe(before);
+  });
+});
+
+describe('what is on its way is not lost, nor sent twice (#815)', () => {
+  const settle = () => new Promise((r) => setTimeout(r, 5));
+  const reel = {
+    kind: 'reel' as const, caption: 'oi', visibility: 'contacts' as const, onlyShareWith: [], hideFrom: [], storiesHours: 24,
+    policy: { allowComments: true, allowAnonReplies: false, commentsPrivate: false, allowReactions: true },
+    items: [{ uri: 'file:///r.mp4', kind: 'video' as const }], authorName: '', authorUsername: '', authorAvatar: '',
+  };
+
+  test('it is written down while it goes, and no longer once it is there', async () => {
+    const id = store.queuePostPublish(reel);
+    await Promise.resolve();
+    expect(disk.map((d) => d.id)).toEqual([id]);
+    await settle();
+    expect(created[0].client_id).toBe(id);
+    expect([disk, ids('me')]).toEqual([[], ['new']]);
+  });
+
+  test('the app closed on it: it is there to be tried again, with a list that comes after', async () => {
+    lost = new TypeError('Network request failed');
+    const id = store.queuePostPublish(reel);
+    await settle();
+    store.resetPostStore();
+    page = { me: [dto('a')] };
+    expect(await store.restorePosts()).toBe(1);
+    expect(await store.restorePosts()).toBe(0);
+    await store.refreshPosts('me');
+    expect(ids('me')).toEqual([id, 'a']);
+    expect(one(id).uploadStatus).toBe('failed');
+    lost = null;
+    store.retryPostPublish(id);
+    await settle();
+    expect(created.at(-1)?.client_id).toBe(id);
+    expect([ids('me'), disk]).toEqual([['new', 'a'], []]);
+  });
+
+  test('only the answer was lost: another try finds it there, and uploads nothing', async () => {
+    lost = new TypeError('Network request failed');
+    const id = store.queuePostPublish(reel);
+    await settle();
+    const [uploads, posts] = [went.length, created.length];
+    onSent = (name) => (name === id ? dto('there') : new ApiError(404, ''));
+    store.retryPostPublish(id);
+    await settle();
+    expect([went.length, created.length, ids('me'), disk]).toEqual([uploads, posts, ['there'], []]);
+  });
+
+  test('it arrived, and the app was closed before knowing: it is not said to have failed', async () => {
+    disk = [{ id: 'pending_x', kind: 'post', at: '2026-12-28T10:00:00Z', what: reel }];
+    onSent = () => dto('there');
+    expect(await store.restorePosts()).toBe(0);
+    expect([ids('me'), disk]).toEqual([[], []]);
+  });
+
+  test('without a network nothing is known, and another try does not go blind', async () => {
+    disk = [{ id: 'pending_x', kind: 'post', at: '2026-12-28T10:00:00Z', what: reel }];
+    onSent = () => new TypeError('Network request failed');
+    expect(await store.restorePosts()).toBe(1);
+    store.retryPostPublish('pending_x');
+    await settle();
+    expect([created.length, one('pending_x').uploadStatus]).toEqual([0, 'failed']);
+  });
+
+  test('thrown away, it does not come back', async () => {
+    lost = new TypeError('Network request failed');
+    const id = store.queuePostPublish(reel);
+    await settle();
+    store.discardPendingPost(id);
+    await settle();
+    expect([ids('me'), await store.restorePosts()]).toEqual([[], 0]);
   });
 });
