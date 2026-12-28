@@ -130,3 +130,5 @@ Um dos fundadores do Zwo, jogado pelo Stockfish. Entra-se por *Jogar com um dos 
 ## Voz
 
 As mesas têm voz e vídeo. Os jogos que correm nas mensagens de uma conversa, o bowling e o *Verdade ou mentira*, têm voz: quem abre o jogo ouve os outros, e fala quando liga o microfone. Numa chamada ou numa live usa-se a voz que já lá está.
+
+No bowling, as outras pessoas veem cada bola no momento em que é lançada e, antes disso, onde está a ser segurada. Isto passa pela sala da voz, ou pela da chamada da mesma conversa, fechado com uma chave feita do nome da partida, que só viaja nas mensagens cifradas. É só para ver: o que conta é a mensagem enviada no fim da vez. Sem essa sala, como numa live, a vez vê-se quando a mensagem chega.

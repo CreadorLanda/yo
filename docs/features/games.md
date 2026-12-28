@@ -130,3 +130,5 @@ One of the founders of Zwo, played by Stockfish. The way in is *Play one of the 
 ## Voice
 
 Tables have voice and video. The games played in the messages of a chat, bowling and *Two truths*, have voice: whoever opens the game hears the others, and is heard once their microphone is on. In a call or a live, the voice that is already there is used.
+
+In bowling, the others see each ball as it is thrown, and where it is held before that. This goes through the room of the voice, or through that of the call of the same chat, sealed with a key made from the name of the match, which travels only in the encrypted messages. It is only for the eyes: the message sent at the end of the turn is what counts. Without that room, as in a live, the turn is seen when its message arrives.

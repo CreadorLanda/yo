@@ -3,7 +3,7 @@ import * as Haptics from 'expo-haptics';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, PixelRatio, Platform, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { runOnJS, useDerivedValue, useFrameCallback, useSharedValue } from 'react-native-reanimated';
+import { runOnJS, useDerivedValue, useFrameCallback, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { LaneUnavailable } from '@/components/game/bowling/lane-unavailable';
 import { useTable } from '@/components/play/table-theme';
@@ -28,6 +28,8 @@ const NO_DOTS = rackDots([]).map((v, i) => (i % 3 === 2 ? 0 : v));
 
 /** A look at the rack before somebody else's ball is thrown. */
 const DEMO_DELAY_MS = 900;
+/** Somebody else's hand is told this often, and is seen going from one place to the next in as long. */
+const AIM_EVERY_MS = 90;
 /** Points of upward travel that turn aiming into a throw. */
 const STROKE_START = 24;
 /** The camera is back behind the line and the pins are down. */
@@ -58,7 +60,7 @@ let detail = 0;
  * The throw is worked out on the JS thread, a slice at a time, while the ball
  * already rolls; the UI thread only plays what is there.
  */
-export function BowlingLane({ cloth, standing, oil, enabled, demo, onThrown, onShown, onDone, onRack }: BowlingLaneProps) {
+export function BowlingLane({ cloth, standing, oil, enabled, demo, held, onAim, onThrown, onShown, onDone, onRack }: BowlingLaneProps) {
   const c = useTable();
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [level, setLevel] = useState(detail);
@@ -70,6 +72,7 @@ export function BowlingLane({ cloth, standing, oil, enabled, demo, onThrown, onS
   const still = useSharedValue(false);
   const aimX = useSharedValue(0);
   const grabX = useSharedValue(0);
+  const toldAt = useSharedValue(0);
   /** Where the upward stroke began; y is NaN while still aiming. */
   const strokeX = useSharedValue(0);
   const strokeY = useSharedValue(NaN);
@@ -223,29 +226,38 @@ export function BowlingLane({ cloth, standing, oil, enabled, demo, onThrown, onS
     work.current = setTimeout(slice, 0);
   };
 
+  const aimed = useStableCallback((x: number) => onAim?.(x));
+  // Somebody else's ball goes where they hold it. After the pins are set, which puts it in the middle.
+  useEffect(() => {
+    if (held === undefined || enabled || busy.current) return;
+    aimX.value = still.value ? held : withTiming(held, { duration: AIM_EVERY_MS * 1.4 });
+  }, [held, enabled, standing, aimX, still]);
+
   const throwBall = (input: Throw) => {
     if (enabled) roll(input);
   };
 
   // After the rack effect above, so the new pins are up before the ball goes.
   const demoKey = demo?.key;
+  const demoNow = !!demo?.now;
   const playDemo = useStableCallback(() => {
     if (demo) roll(demo.input);
   });
   useEffect(() => {
     if (!demoKey) return;
-    const timer = setTimeout(playDemo, DEMO_DELAY_MS);
+    const timer = setTimeout(playDemo, demoNow ? 0 : DEMO_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [demoKey, playDemo]);
+  }, [demoKey, demoNow, playDemo]);
 
+  const seen = held !== undefined;
   const paint = useMemo(() => paintOf(c, cloth), [c, cloth]);
   const uniforms = useDerivedValue(() => {
     const shot = rolling.value
       ? throwShot(time.value, frames.value, frames.value.length / FRAME_FLOATS, script.value, party.value, still.value)
       : restShot(rest.value, aimX.value, time.value, still.value);
-    if (!enabled) shot.look.aim = 0;
+    if (!enabled && !seen) shot.look.aim = 0;
     return { ...paint, u_dot: shot.again ? NO_DOTS : dots.value, ...sceneUniforms(shot, w, h, density, oil) };
-  }, [w, h, density, paint, enabled, oil]);
+  }, [w, h, density, paint, enabled, seen, oil]);
 
   // The ball stays under the finger: points of travel to a metre of lane.
   const perMetre = Math.max(1, (ballOnScreen(0.1, size.w, size.h).x - ballOnScreen(0, size.w, size.h).x) * 10);
@@ -265,6 +277,11 @@ export function BowlingLane({ cloth, standing, oil, enabled, demo, onThrown, onS
           strokeY.value = e.translationY;
         } else {
           aimX.value = clampAim(grabX.value + e.translationX / perMetre);
+          const t = Date.now();
+          if (t - toldAt.value >= AIM_EVERY_MS) {
+            toldAt.value = t;
+            runOnJS(aimed)(aimX.value);
+          }
         }
       }
     })
@@ -305,7 +322,9 @@ export function BowlingLane({ cloth, standing, oil, enabled, demo, onThrown, onS
           if (e.nativeEvent.actionName === 'activate') {
             throwBall(namedThrow(aimX.value));
           } else if (!busy.current) {
-            aimX.value = clampAim(aimX.value + (e.nativeEvent.actionName === 'left' ? -0.06 : 0.06));
+            const x = clampAim(aimX.value + (e.nativeEvent.actionName === 'left' ? -0.06 : 0.06));
+            aimX.value = x;
+            aimed(x);
           }
         }}
       >

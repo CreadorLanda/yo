@@ -20,7 +20,11 @@ export interface BowlingLaneProps {
   /** Whether the person holding the phone may throw. */
   enabled: boolean;
   /** Somebody else's ball to show, once per key. */
-  demo?: { key: string; input: Throw } | null;
+  demo?: { key: string; input: Throw; /** It was thrown just now, and there is no wait before it. */ now?: boolean } | null;
+  /** Where somebody else holds the ball now. Left out when it is not known. */
+  held?: number;
+  /** Where the person holds it, as it moves. */
+  onAim?: (x: number) => void;
   /** It is known what falls, long before it is seen: time to write it down. */
   onThrown: (result: ThrowResult, input: Throw) => Verdict;
   /** The pins have been seen to fall: time to say it. */

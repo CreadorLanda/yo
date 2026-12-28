@@ -1,8 +1,11 @@
 import { useEffect } from 'react';
 
+import type { Room } from 'livekit-client';
+
+import { useActiveCall } from '@/data/active-call';
 import { useActiveLive } from '@/data/active-live';
 import { useInCall } from '@/data/incoming-call';
-import { chatRoom, joinMedia, leaveMedia, setTableMic, usePlayMedia } from '@/data/play-media';
+import { chatRoom, joinMedia, leaveMedia, mediaRoom, setTableMic, usePlayMedia } from '@/data/play-media';
 import { showToast } from '@/data/toast-store';
 import { t } from '@/i18n';
 
@@ -18,6 +21,7 @@ export function useChatVoice(chat: string | null) {
   const media = usePlayMedia();
   const busy = !!useActiveLive();
   const calls = useInCall();
+  const call = useActiveCall();
   const room = chat && !busy && !calls ? chatRoom(chat) : null;
   useEffect(() => {
     if (!room) return;
@@ -26,6 +30,8 @@ export function useChatVoice(chat: string | null) {
   }, [room]);
   const on = !!room && media.status === 'on';
   return {
+    /** Where the others who play are, for what they see of each other: this one, or the call of the same chat. */
+    room: on ? mediaRoom() : call && call.chatId === chat ? (call.room as Room | null) : null,
     /** Left out where there is no voice: no server for it, a call, or nobody to talk to. */
     mic: on
       ? {
