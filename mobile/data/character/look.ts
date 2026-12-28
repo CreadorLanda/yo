@@ -23,6 +23,8 @@ export type PersonLook = {
   beard?: number;
   earrings?: number;
   build?: number;
+  /** What they said that they are: 1 a man, 2 a woman, and 3 that they would rather not say. Nothing while nobody asked. */
+  gender?: number;
   /** On the back of a football shirt, 0 to 99. */
   number?: number;
   /** `#RRGGBB` of the top, and of the rest. */
@@ -158,6 +160,13 @@ export const BUILDS: readonly Both[] = [
   name('Redondo como o embondeiro', 'Round as a baobab'),
   name('Largo como a mulemba', 'Broad as a fig tree'),
 ];
+/** What somebody is asked first. All clothes and all hair are for everybody, whatever they say. */
+export const GENDERS: readonly Both[] = [
+  name('Sem resposta', 'Not answered'),
+  name('Homem', 'Man'),
+  name('Mulher', 'Woman'),
+  name('Prefiro não dizer', 'I would rather not say'),
+];
 /** Two colours that go together: of the top, and of the rest. */
 export const PAIRS: readonly (readonly [string, string])[] = [
   ['#6558E0', '#FEBF32'],
@@ -197,9 +206,10 @@ const LETTERS = [
   ['m', 'beard', BEARDS.length],
   ['j', 'earrings', EARRINGS.length],
   ['c', 'build', BUILDS.length],
+  ['g', 'gender', GENDERS.length],
 ] as const;
 /** Those that are only written when there is something to say. */
-const LATER = ['glasses', 'beard', 'earrings', 'build'] as const;
+const LATER = ['glasses', 'beard', 'earrings', 'build', 'gender'] as const;
 const isLater = (k: string) => (LATER as readonly string[]).includes(k);
 /** Letters in one look. */
 const MOST = 16;
@@ -255,11 +265,25 @@ export function withChoice(look: PersonLook, choice: Partial<Omit<PersonLook, 'n
   return { ...rest, ...choice, ...(left.length ? { newer: Object.fromEntries(left) } : {}) };
 }
 
-/** One at random. With the same luck it is the same one. */
-export function anyLook(next: () => number = Math.random): PersonLook {
+/** Hair, by its number, that is seen more on men or more on women. Only a die looks at it: anybody can choose any of it. */
+const HIS = [1, 2, 3, 0, 8, 11, 12, 16, 17, 19];
+const HERS = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14, 15, 16, 18];
+/** Dresses and skirts, and what a die gives a man in their place. */
+const DRESS: { readonly [top: number]: number } = { 7: 1, 8: 13 };
+const SKIRT: { readonly [bottom: number]: number } = { 3: 0, 4: 9, 8: 2 };
+/**
+ * One at random. With the same luck it is the same one. `gender`: for whom, when it is known. It chooses what is thrown more often, and
+ * nothing of what can be chosen.
+ */
+export function anyLook(next: () => number = Math.random, gender = 0): PersonLook {
   const look = someone(next);
+  if (gender === 1 || gender === 2) {
+    const of = gender === 1 ? HIS : HERS;
+    look.hair = of[Math.min(of.length - 1, Math.floor(next() * of.length))];
+    if (gender === 1) [look.top, look.bottom, look.wear] = [DRESS[look.top] ?? look.top, SKIRT[look.bottom] ?? look.bottom, look.wear === 9 || look.wear === 15 ? 0 : look.wear];
+  }
   const maybe = (often: number, all: readonly unknown[]) => (next() < often ? 1 + Math.min(all.length - 2, Math.floor(next() * (all.length - 1))) : 0);
-  const more = { glasses: look.glasses || maybe(0.14, GLASSES), beard: maybe(0.2, BEARDS), earrings: maybe(0.25, EARRINGS), build: maybe(0.55, BUILDS) };
+  const more = { glasses: look.glasses || maybe(0.14, GLASSES), beard: maybe(gender === 1 ? 0.45 : gender === 2 ? 0 : 0.2, BEARDS), earrings: maybe(gender === 1 ? 0.08 : gender === 2 ? 0.55 : 0.25, EARRINGS), build: maybe(0.55, BUILDS), gender };
   for (const k of LATER) if (more[k]) look[k] = more[k];
   return look;
 }

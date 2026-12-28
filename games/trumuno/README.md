@@ -9,6 +9,7 @@ Street football: the finger draws the way of the ball. Sixty plays, and a duel o
 | `src/act.ts`, `src/rig.ts` | How everybody moves |
 | `src/cast.ts` | Draws everybody: one skin over 21 bones, one call for each kind of body |
 | `src/people.ts` | Opens `assets/people.bin` |
+| `src/who.ts` | Who everybody is, and what they have on |
 | `src/street.ts` | The street: its surfaces, the light that was worked out for it, and the colours of the theme |
 | `src/world.ts` | Sky, earth, what is far away, clothes, grass and lamps |
 | `src/goat.ts`, `src/props.ts` | The goat, and the tyre that hangs from the bar |
@@ -17,7 +18,11 @@ Street football: the finger draws the way of the ball. Sixty plays, and a duel o
 
 ## The people
 
-Ten people, all adults: `kiame`, `zeca`, `nayma`, `edson` (ours), `beto`, `luena`, `nelo`, `tito`, `dito` (the others) and `manel`, in goal, with a woven band round the chest. Their colours come from the theme.
+Seventeen faces, all of them adults: nine men (`kiame`, `zeca`, `edson`, `beto`, `nelo`, `tito`, `dito`, `rui`, and `manel`, in goal, with a woven band round the chest) and eight women (`nayma`, `luena`, `ngueve`, `zola`, `mila`, `rosa`, `bela`, `teta`). The colours of the kit come from the theme.
+
+Hair, hats, glasses and earrings are shapes of their own, made on one skull. `fit` in `blender/heads.py` says how they go on each face, so any face can have any of them. Hair gives way to a hat in the shader (`pressed` in `src/cast.ts`).
+
+`src/who.ts` says who is who. Whoever shoots is the character that the person made in Zwo (`look`), in the kit of the team. Everybody else comes out of the number of the play, so that both phones of a duel see the same people. A look has a mask that is not drawn here: it would hide who it is. Something new in the lists of `sdk/world/src/look.ts` needs a shape here, and a test says so.
 
 To make them again, with Python 3 and `bpy`, `numpy`, `scipy` and `pillow`:
 

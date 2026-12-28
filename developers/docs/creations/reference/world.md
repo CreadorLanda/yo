@@ -101,10 +101,11 @@ function writeWorld(world: WorldFile): string;
 
 ### anyLook {#anylook}
 
-One at random. With the same luck it is the same one.
+One at random. With the same luck it is the same one. `gender`: for whom, when it is known. It chooses what is thrown more often, and
+nothing of what can be chosen.
 
 ```ts
-function anyLook(next?: () => number): PersonLook;
+function anyLook(next?: () => number, gender?: number): PersonLook;
 ```
 
 ### isLook {#islook}
@@ -1055,6 +1056,8 @@ type PersonLook = {
   beard?: number;
   earrings?: number;
   build?: number;
+  /** What they said that they are: 1 a man, 2 a woman, and 3 that they would rather not say. Nothing while nobody asked. */
+  gender?: number;
   /** On the back of a football shirt, 0 to 99. */
   number?: number;
   /** `#RRGGBB` of the top, and of the rest. */

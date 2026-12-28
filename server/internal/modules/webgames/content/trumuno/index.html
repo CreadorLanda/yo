@@ -121,6 +121,8 @@ button:focus-visible{outline:3px solid var(--paper);outline-offset:3px}
 #next{flex:1.35;background:var(--accent);color:var(--ink)}
 /* All the plays */
 #list{position:fixed;top:0;right:0;bottom:0;left:0;background:rgb(var(--ink-rgb)/94%);padding:calc(var(--t) + 12px) 16px 0;display:flex;flex-direction:column;transform:translateY(102%);visibility:hidden;transition:transform .5s cubic-bezier(.2,.9,.25,1),visibility 0s .5s}
+[data-list][data-me] #me{background:rgb(var(--ink-rgb)/70%)}
+[data-list] #sheet{background:var(--ink);box-shadow:0 0 0 1.5px rgb(var(--paper-rgb)/14%)}
 [data-list] #list{transform:none;visibility:visible;transition-delay:0s}
 #bar{display:flex;justify-content:space-between;align-items:center;height:44px}
 #plays{font-size:28px;line-height:34px;font-weight:800;letter-spacing:-.03em}
@@ -136,6 +138,20 @@ button:focus-visible{outline:3px solid var(--paper);outline-offset:3px}
 #grid span{font-size:13px;line-height:17px;font-weight:600;text-align:center;text-wrap:balance}
 #grid :disabled{cursor:default}
 #grid :disabled span{color:rgb(var(--paper-rgb)/62%)}
+/* Which body is theirs, for whoever did not say it in Zwo. In the sky, so that they are seen under it. */
+#me{position:fixed;top:0;right:0;bottom:0;left:0;padding:calc(var(--t) + 12px) 12px 0;opacity:0;visibility:hidden;transition:opacity .3s,visibility 0s .3s}
+[data-me] #me{opacity:1;visibility:visible;transition-delay:0s}
+#sheet{max-width:460px;margin:0 auto;padding:20px;border-radius:30px;background:rgb(var(--ink-rgb)/90%);transform:translateY(-24px);transition:transform .5s cubic-bezier(.2,.9,.25,1)}
+[data-me] #sheet{transform:none}
+#metitle{font-size:24px;line-height:30px;font-weight:800;letter-spacing:-.03em}
+#menote{margin:4px 0 16px;font-size:16px;line-height:22px;font-weight:500;opacity:.88}
+#bodies{display:flex;gap:10px}
+#bodies button{flex:1;min-height:54px;border-radius:999px;font-size:18px;font-weight:700;background:rgb(var(--paper-rgb)/17%);transition:transform .16s}
+#bodies button:active{transform:scale(.96)}
+#bodies [aria-pressed=true]{background:var(--accent);color:var(--ink)}
+[data-me] #head,[data-me] #with,[data-me] #tip,[data-me] #skip{opacity:0!important}
+#you{flex:none;align-self:stretch;margin-top:14px;min-height:52px;padding:0 20px;border-radius:999px;background:rgb(var(--paper-rgb)/11%);display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:16px;font-weight:650;text-align:left}
+#you b{color:var(--accent);font-weight:750}
 #stop{position:fixed;top:0;right:0;bottom:0;left:0;display:none;place-content:center;text-align:center;background:rgb(var(--ink-rgb)/60%)}
 [data-paused] #stop{display:grid}
 #stop p{font-size:26px;font-weight:700}#stop p+p{font-size:16px;font-weight:500;opacity:.88;margin-top:6px}
@@ -155,7 +171,8 @@ button:focus-visible{outline:3px solid var(--paper);outline-offset:3px}
 <p id="turn" role="status"></p>
 <p id="clock" role="timer"></p>
 <section id="over" inert><p id="won"></p><p id="place"></p><div id="paths"><button id="alone"></button><button id="rematch"></button></div></section>
-<section id="list" inert><div id="bar"><p id="plays"></p><button id="close"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m4 4 12 12M16 4 4 16"/></svg></button></div><ul id="grid"></ul></section>
+<section id="list" inert><div id="bar"><p id="plays"></p><button id="close"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m4 4 12 12M16 4 4 16"/></svg></button></div><button id="you" hidden><span id="youtitle"></span><b id="youis"></b></button><ul id="grid"></ul></section>
+<section id="me" role="dialog" aria-modal="true" aria-labelledby="metitle" inert><div id="sheet"><p id="metitle"></p><p id="menote"></p><div id="bodies"><button id="man"></button><button id="woman"></button></div></div></section>
 <div id="stop"><p id="paused"></p><p id="goon"></p></div>
 <script src="game.js" crossorigin></script>
 </html>

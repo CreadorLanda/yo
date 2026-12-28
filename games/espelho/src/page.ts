@@ -2,20 +2,20 @@
 // and one button. What is chosen goes back to the app, which keeps it.
 import '../../../sdk/world/src/old-phones.ts';
 import { zwo } from '@zwosocial/games';
-import { isLook, lookFor, readLook, writeLook, type PersonLook } from '../../../sdk/world/src/look.ts';
+import { GENDERS, isLook, lookFor, readLook, writeLook, type PersonLook } from '../../../sdk/world/src/look.ts';
 import { drawFace, Mirror } from './mirror';
-import { chosen, cutOf, forPicture, keyOf, numbersOf, PARTS, thrown, withOne, type List, type Part } from './parts';
+import { chosen, cutOf, forPicture, keyOf, numbersOf, PARTS, said, thrown, withOne, type List, type Part } from './parts';
 
 declare const DEV: boolean;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const SAY = {
   pt: {
     done: 'Está bom', undo: 'Voltar atrás', die: 'Outro à sorte', body: 'O seu boneco. Arraste para o rodar.', parts: 'O que mudar',
-    of: (list: string, name: string, n: number, all: number) => `${list}: ${name}, ${n} de ${all}`, die_said: 'Outro boneco', undone: 'Como estava antes', sorry: 'Este telemóvel não consegue desenhar o seu boneco.',
+    of: (list: string, name: string, n: number, all: number) => `${list}: ${name}, ${n} de ${all}`, die_said: 'Outro boneco', ask: 'Quem é o seu boneco?', why: 'É só o ponto de partida: todas as roupas e penteados continuam disponíveis. Pode mudar a resposta em Corpo. Só os jogos do Zwo a recebem, nunca os de outros criadores.', undone: 'Como estava antes', sorry: 'Este telemóvel não consegue desenhar o seu boneco.',
   },
   en: {
     done: 'Looks good', undo: 'Undo', die: 'Surprise me', body: 'Your character. Drag to turn them around.', parts: 'What to change',
-    of: (list: string, name: string, n: number, all: number) => `${list}: ${name}, ${n} of ${all}`, die_said: 'Another one', undone: 'As it was', sorry: 'This phone cannot draw your character.',
+    of: (list: string, name: string, n: number, all: number) => `${list}: ${name}, ${n} of ${all}`, die_said: 'Another one', ask: 'Who is your character?', why: 'It is only where you begin: all clothes and hair stay available. You can change the answer in Body. Only the games of Zwo receive it, and never those of other creators.', undone: 'As it was', sorry: 'This phone cannot draw your character.',
   },
 };
 /** After a picture of a choice, the stage has the card to itself for this many times as long, so that the finger is not held back. */
@@ -31,7 +31,7 @@ async function open() {
   const say = SAY[lang];
   document.documentElement.lang = lang;
   if (zwo.calm) document.body.classList.add('calm');
-  const start = zwo.start?.data as { look?: unknown; face?: unknown } | undefined;
+  const start = zwo.start?.data as { look?: unknown; face?: unknown; fresh?: unknown } | undefined;
   const colours = () => ({ dark: zwo.theme.dark, main: zwo.theme.main, pop: zwo.theme.pop });
   if (start?.face === true) {
     // The app wants a face, and nobody is looking.
@@ -72,14 +72,14 @@ async function open() {
 
   // ---- the pictures of the choices
 
-  type Pick = { list: List; n: number; el: HTMLButtonElement; picture: HTMLCanvasElement; of: string };
+  type Pick = { list: List; n: number; el: HTMLButtonElement; picture: HTMLCanvasElement | null; of: string };
   let picks: Pick[] = [];
   /** The next one to draw: those on the screen first, in the order in which they are read. */
   const next = (): Pick | undefined => {
     const box = choices.getBoundingClientRect();
     let later: Pick | undefined;
     for (const p of picks) {
-      if (p.of === keyOf(look, p.list, p.n)) continue;
+      if (!p.picture || p.of === keyOf(look, p.list, p.n)) continue;
       // One that is only out of date waits until they stand still again: they are what is looked at now.
       if (p.of && !mirror.still) continue;
       const r = p.el.getBoundingClientRect();
@@ -89,6 +89,7 @@ async function open() {
     return later;
   };
   const draw = (p: Pick) => {
+    if (!p.picture) return;
     const key = keyOf(look, p.list, p.n);
     const side = Math.min(320, Math.round((p.el.clientWidth || 100) * Math.min(2, devicePixelRatio || 1)));
     if (p.picture.width !== side) p.picture.width = p.picture.height = side;
@@ -121,7 +122,7 @@ async function open() {
     picks = [];
     for (const list of part.lists) {
       const box = document.createElement('div');
-      box.className = list.row ? 'row' : 'grid';
+      box.className = list.words ? 'words' : list.row ? 'row' : 'grid';
       box.setAttribute('role', 'radiogroup');
       box.setAttribute('aria-label', list.name[lang]);
       const numbers = numbersOf(list);
@@ -132,9 +133,9 @@ async function open() {
         el.className = 'pick';
         el.setAttribute('role', 'radio');
         el.setAttribute('aria-label', say.of(list.name[lang], name[lang], i + 1, numbers.length));
-        const picture = document.createElement('canvas');
-        picture.setAttribute('aria-hidden', 'true');
-        el.append(picture);
+        const picture = list.words ? null : document.createElement('canvas');
+        picture?.setAttribute('aria-hidden', 'true');
+        el.append(picture ?? name[lang]);
         el.onclick = () => take(list, n);
         box.append(el);
         picks.push({ list, n, el, picture, of: '' });
@@ -143,7 +144,8 @@ async function open() {
     }
     mark();
     choices.scrollTop = 0;
-    for (const list of part.lists) {
+    // What is said in words is the first thing of its place, and stays in sight.
+    for (const list of part.lists.some((l) => l.words) ? part.lists.filter((l) => l.row) : part.lists) {
       const on = picks.find((p) => p.list === list && chosen(look, list) === p.n)?.el;
       if (!on) continue;
       if (list.row) on.parentElement!.scrollLeft = on.offsetLeft - on.parentElement!.clientWidth / 2 + on.offsetWidth / 2;
@@ -187,12 +189,35 @@ async function open() {
     }
     look = to;
     undo.hidden = !before.length;
+    asks();
     mirror.dress(look, { near: of.near, move: of.glad[gladder++ % of.glad.length], mood: of.mood, spins: of.spins });
     mark();
     tell();
     zwo.haptic('light');
     return true;
   };
+  // ---- what is asked first, once
+
+  const ask = $('ask');
+  $('asked').textContent = say.ask;
+  $('why').textContent = say.why;
+  /** Whoever goes back to before they answered is asked again. */
+  const asks = () => {
+    const wants = !look.gender;
+    document.body.classList.toggle('asks', wants);
+    ask.hidden = !wants;
+  };
+  numbersOf(PARTS[0].lists[0]).forEach((n) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = GENDERS[n][lang];
+    b.onclick = () => {
+      change(said(look, n, start?.fresh === true), PARTS[0]);
+      show(PARTS[0]);
+      tabs.querySelector<HTMLElement>('[aria-selected=true]')?.focus({ preventScroll: true });
+    };
+    $('answers').append(b);
+  });
   const take = (list: List, n: number) => {
     change(withOne(look, list, n), part);
   };
@@ -283,6 +308,7 @@ async function open() {
     for (const p of picks) p.of = '';
     fit();
   });
+  asks();
   fit();
   show(PARTS[Math.max(0, PARTS.findIndex((p) => p.id === (DEV && new URLSearchParams(location.search).get('part'))))]);
   if (!before.length) mirror.closer(WHOLE.near);
@@ -318,6 +344,6 @@ async function open() {
     }
   };
   requestAnimationFrame(frame);
-  if (DEV) Object.assign(globalThis, { mirror, look: () => writeLook(look), left: () => picks.filter((p) => p.of !== keyOf(look, p.list, p.n)).length });
+  if (DEV) Object.assign(globalThis, { mirror, look: () => writeLook(look), left: () => picks.filter((p) => p.picture && p.of !== keyOf(look, p.list, p.n)).length });
 }
 void open();

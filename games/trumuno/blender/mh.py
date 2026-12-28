@@ -50,8 +50,8 @@ def mixed(parts):
     return v
 
 
-def person(sex='male', child=0.22, muscle=0.6, thin=0.35, more=None):
-    """Somebody of an African neighbourhood, about sixteen. `muscle` and `thin` go from 0 to 1."""
+def person(sex='male', child=0, muscle=0.6, thin=0.35, more=None):
+    """Somebody of an African neighbourhood, a grown-up of about twenty-five. `muscle` and `thin` go from 0 to 1."""
     m = 'macrodetails/'
     parts = {}
     for age, a in (('young', 1 - child), ('child', child)):

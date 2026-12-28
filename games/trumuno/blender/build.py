@@ -23,7 +23,10 @@ from body import BONES, B, Body
 from tight import tight
 
 CLOTH, OUT = sys.argv[1:3]
-PART = dict(skin=0, shirt=1, shorts=2, sock=3, boot=4, glove=5, hair=6, eye=7, mouth=8, band=9, bead=10, face=11)
+PART = dict(skin=0, shirt=1, shorts=2, sock=3, boot=4, glove=5, hair=6, eye=7, mouth=8, band=9, bead=10, face=11,
+            # Hair that does not curl, and what a hat, glasses and earrings are made of: `cloth` and `hard` have the first colour of
+            # whoever wears them, and `other` and `hardo` the second one.
+            strand=12, cloth=13, other=14, straw=15, knit=16, knito=17, pom=18, hard=19, hardo=20, dark=21, gold=22, lens=23, pink=24, frame=25, shade=26)
 # Which of two things somebody wears: the points of the other one are not drawn.
 ALT = dict(always=0, hands=1, gloves=2, feet=3, boots=4)
 FACE = (0.64, 0.13, 0.36, 0.70)      # Where the head is on the picture of MakeHuman, and how large.
@@ -215,6 +218,10 @@ def dressed(who):
         if name == 'shorts':
             hem = shirt_hem(who) + 0.05
             k = np.any(v[t][:, :, 1] < hem, 1)
+            if who == 'f':
+                # Behind, in the middle, it would come out through the shirt that lies over it.
+                c = v[t]
+                k &= ~(np.any(c[:, :, 1] > shirt_hem(who) + 0.002, 1) & np.all(np.abs(c[:, :, 0]) < 0.045, 1) & np.all(c[:, :, 2] < b.J['hips'][2], 1))
         else:
             k = np.all(v[t][:, :, 1] > shirt_hem(who), 1)
         t, uv = t[k], uv[k]
@@ -229,7 +236,7 @@ def dressed(who):
         if name == 'shorts':
             # Under the shirt it lies close, or it would come through.
             n = sew.normals(v, q)
-            v = v - n * ((0.034 if who == 'f' else 0.024) * smooth(shirt_hem(who) - 0.012, shirt_hem(who) + 0.012, v[:, 1]))[:, None]
+            v = v - n * ((0.034 if who == 'f' else 0.026) * smooth(shirt_hem(who) - 0.012, shirt_hem(who) + 0.012, v[:, 1]))[:, None]
         w = near_weights(b, v, b.weight(*limbs) > 0.6)
         if name == 'shorts':
             # The leg of the shorts goes with the thigh, and none of it with the shin.
@@ -316,7 +323,8 @@ def shirt_hem(who):
 
 
 def head(name):
-    sex, more, style = heads.FACES[name]
+    """A face, with its eyes and teeth, and without hair."""
+    sex, more, _ = heads.FACES[name] if name else ('m', {}, None)
     b = Body(sex, more)
     s = heads.Skull(b)
     v = b.v
@@ -331,7 +339,7 @@ def head(name):
     e = np.linalg.norm((v - mouth) * [0.8, 1, 0.6], axis=1)
     dear = np.clip(np.maximum(1.25 - d / 0.034, 1.15 - e / 0.045), 0, 1)
     # Ears are all folds.
-    dear = np.where(np.abs(v[:, 0]) > 0.066, 0.0, np.maximum(dear, 0.12))
+    dear = np.where(np.abs(v[:, 0]) > 0.066, 0.3 if sex == 'f' else 0.0, np.maximum(dear, 0.12))
     skin = of_body(b, faces, 'face', mood=mood, dear=dear)
     uv = (skin.uv - FACE[:2]) / FACE[2:]
     skin.uv = np.where(np.any(uv[..., [0]] < 0, 1, keepdims=True), 0.004, np.clip(uv, 0.002, 0.998))
@@ -357,20 +365,47 @@ def head(name):
     q = np.array([[i, i + 1, i + 12, i + 11] for i in range(10)])
     t, _ = tris(q)
     out.append((Piece(p, t, np.full((len(t), 3, 2), 0.9), 'mouth', n=np.repeat([[0, 0, 1.0]], len(p), 0), w=solid(len(p))), 1, 0))
-    h, extra = heads.hair(s, style)
-    dense = {'locks': 0.9, 'braids': 0.8, 'rows': 0.6, 'puffs': 1.0}.get(style, 0.85)
-    if h:
-        t, _ = tris(h[1])
-        out.append((Piece(h[0], t, None, 'hair', w=solid(len(h[0]))), dense, 0.22 if style in ('locks', 'braids', 'rows') else 0.16))
-    for part, p, q in extra:
-        t, _ = tris(q)
-        out.append((Piece(p, t, None, part, w=solid(len(p))), 1, 0.3 if part == 'band' else 0))
-    for piece, *_ in out:
+    outwards(p for p, *_ in out)
+    return b, s, out
+
+
+def outwards(pieces):
+    for piece in pieces:
         # Towards the outside, whatever way it was made.
         n = np.cross(piece.v[piece.t[:, 1]] - piece.v[piece.t[:, 0]], piece.v[piece.t[:, 2]] - piece.v[piece.t[:, 0]])
         if (n * piece.n[piece.t].sum(1)).sum() < 0:
             piece.t, piece.uv = piece.t[:, ::-1], piece.uv[:, ::-1]
-    return b, s, out
+
+
+def onhead(parts, near=1.0, far=0.3):
+    """Pieces that go with the head, whole."""
+    out = []
+    for part, p, q in parts:
+        t, _ = tris(np.asarray(q))
+        w = np.zeros((len(p), len(BONES)))
+        w[:, B['head']] = 1
+        # A piece so small that it cannot lose any more keeps what it has.
+        out.append((Piece(p, t, None, part, w=w), near if len(t) > 60 else 1, far))
+    outwards(p for p, *_ in out)
+    return out
+
+
+def merged(parts):
+    """What is of one stuff, together: many small things lose their points better as one."""
+    got = {}
+    for part, p, q in parts:
+        got.setdefault(part, []).append((np.asarray(p), np.asarray(q)))
+    return [(n, *heads.join(x)) for n, x in got.items()]
+
+
+def over(face, pieces, k):
+    """The pieces at one of the two distances, and how open the sky is over them with the head under them."""
+    o, f = whole(pieces, k), whole(face, 1)
+    n = len(o['v'])
+    both = {x: np.concatenate([o[x], f[x]]) for x in ('v', 'n', 'part', 'alt')}
+    both['t'] = np.concatenate([o['t'], f['t'] + n])
+    o['ao'] = shade(both)[:n]
+    return o
 
 
 def whole(pieces, k):
@@ -412,8 +447,8 @@ def shade(o, floor=True):
     return ao
 
 
-def packed(o, moods):
-    """`moods`: whether the points of the face, which come first, know how it moves."""
+def packed(o, moods, whole_=False):
+    """`moods`: whether the points of the face, which come first, know how it moves. `whole_`: all of it goes with the head, and says no more of it."""
     n = len(o['v'])
     o['w'] = Body.shoulders(o['w'])
     m = int((o['part'] == PART['face']).sum()) if moods else 0
@@ -429,9 +464,12 @@ def packed(o, moods):
     uv[o['part'] == PART['skin']] = 0
     uv[o['part'] == PART['glove']] = 0
     i8 = lambda a: tight(np.clip(np.round(a), -127, 127), 1)
+    ao = tight(np.round(np.clip(o['ao'], 0, 1) * 255), 1)
+    if whole_:
+        return b''.join([tight(np.round(o['v'] * 16000)), tight(o['t'].reshape(-1)), i8(o['n'] * 127), tight(o['part'], 1), ao]), [n, len(o['t']), 0]
     raw = b''.join([
         tight(np.round(o['v'] * 16000)), tight(np.clip(np.round(uv * 65535), 0, 65535)), tight(o['t'].reshape(-1)), i8(o['n'] * 127),
-        tight(i, 1), tight(q, 1), tight(o['part'], 1), tight(o['alt'], 1), tight(np.round(np.clip(o['ao'], 0, 1) * 255), 1), tight(np.round(np.clip(o['hem'], 0, 1) * 255), 1),
+        tight(i, 1), tight(q, 1), tight(o['part'], 1), tight(o['alt'], 1), ao, tight(np.round(np.clip(o['hem'], 0, 1) * 255), 1),
         *([i8(d[:m] / 0.05 * 127) for d in o['mood']] if m else []),
     ])
     return raw, [n, len(o['t']), m]
@@ -523,10 +561,11 @@ def face(w=768, h=1536):
     fine = np.asarray(Image.fromarray(((noise * 40 + 128).clip(0, 255)).astype(np.uint8)).resize((w // 2, h // 2), 1).resize((w, h), 3), float) / 128 - 1
     big = np.asarray(Image.fromarray(((np.random.default_rng(4).normal(size=(h // 48, w // 48)) * 50 + 128).clip(0, 255)).astype(np.uint8)).resize((w, h), 3), float) / 128 - 1
     front = smooth(e[2] - 0.05, e[2] - 0.01, z)
-    # Brows: a bow over each eye, thick near the nose and thin outwards.
-    u = (x - (e[0] - 0.017)) / 0.048
-    bow = e[1] + 0.0205 + 0.0085 * np.sin(np.clip(u, 0, 1) * 2.35)
-    half = np.interp(u, [-0.1, 0.0, 0.25, 0.7, 1.0], [0, 0.0036, 0.0045, 0.0034, 0.0006])
+    # Brows: a bow over each eye, thick near the nose and thin outwards. They end a little past the corner of the eye, well before
+    # the temple, and come down as they do.
+    u = (x - (e[0] - 0.0150)) / 0.0345
+    bow = e[1] + 0.0190 + 0.0062 * np.sin(np.clip(u, 0, 1) * 2.75)
+    half = np.interp(u, [-0.1, 0.0, 0.25, 0.65, 1.0], [0, 0.0030, 0.0036, 0.0026, 0.0004])
     strands = 0.75 + 0.5 * np.sin((x * 1.0 + y * 0.8) * 5200 + fine * 3)
     brow = smooth(1.35, 0.55, np.abs(y - bow) / np.maximum(half, 1e-5)) * smooth(0.0105, 0.0135, x) * (u > -0.1) * (u < 1.02) * front * np.clip(strands, 0.5, 1)
     # The line of the lashes, and the eye set in some shade.
@@ -541,12 +580,15 @@ def face(w=768, h=1536):
     edge = np.interp(a.ravel(), [0, 0.55, 0.95, 1.18, 1.32, 1.62, 1.95, 2.3, 3.1416], [0.60, 0.56, 0.42, 0.02, -0.12, 0.10, -0.30, -0.52, -0.56]).reshape(h, w)
     ear = x > 0.0685 * b.k / 0.8815
     scalp = smooth(-0.04, 0.10, up - edge) * ~(ear & (np.abs(a - 1.55) < 0.35) & (y < e[1] + 0.035)) * (0.80 + 0.12 * fine)
-    beard = smooth(e[1] - 0.052, e[1] - 0.078, y + 0.10 * np.clip(x - 0.045, 0, 1) * 0 + 0.35 * np.clip(0.062 - x, -0.02, 0.062) * smooth(e[2] - 0.02, e[2] + 0.01, z) * 0)
-    jaw = smooth(0.030, 0.050, x) * smooth(e[1] - 0.030, e[1] - 0.055, y) * smooth(e[2] - 0.115, e[2] - 0.085, z)
-    chin = smooth(e[1] - 0.083, e[1] - 0.092, y) * smooth(e[1] - 0.150, e[1] - 0.128, y) * front
     lipz = smooth(0.35, 0.7, lip) * front * smooth(e[1] - 0.052, e[1] - 0.058, y) * smooth(e[1] - 0.094, e[1] - 0.088, y) * smooth(0.031, 0.026, x)
-    tash = smooth(e[1] - 0.055, e[1] - 0.059, y) * smooth(e[1] - 0.074, e[1] - 0.068, y) * smooth(0.030, 0.020, x) * front
-    beard = np.clip(np.maximum(np.maximum(jaw * 0.8, chin), tash * 0.8), 0, 1) * (1 - lipz) * smooth(0.01, 0.05, x + (y < e[1] - 0.05) * 1.0) * (0.85 + 0.15 * fine)
+    # What of a face a beard grows on: over the lip, down beside the mouth, on the chin, and along the jaw up to the ear.
+    u, side, ragged = y - e[1], np.clip((e[2] + 0.010 - z) / 0.10, 0, 1), 0.0016 * fine
+    in_ = lambda low, high, v, soft: smooth(low - soft, low + soft, v) * smooth(high + soft, high - soft, v)
+    tash = in_(-0.0560 - 0.0085 * (x / 0.02) ** 2, -0.0462 - 0.0065 * (x / 0.026) ** 2, u + ragged, 0.0016) * smooth(0.0300, 0.0262, x)
+    beside = in_(0.0238, 0.0320, x + ragged, 0.0018) * in_(-0.0900, -0.0585, u, 0.0025)
+    chin = in_(-0.1280, np.where(x < 0.006, -0.0838, -0.0868), u + ragged, 0.0020) * smooth(0.0400, 0.0330, x)
+    jaw = in_(-0.1240 + 0.066 * side, -0.0660 + 0.060 * side ** 1.25, u + ragged, 0.0040) * smooth(0.0285, 0.0320, x) * smooth(e[2] - 0.106, e[2] - 0.098, z)
+    beard = np.clip(np.maximum.reduce([tash * front, beside * front, chin * smooth(e[2] - 0.055, e[2] - 0.035, z), jaw]), 0, 1) * (1 - lipz) * (0.92 + 0.12 * fine)
     shade_ = 0.5 - 0.16 * socket + 0.035 * fine + 0.05 * big - 0.05 * lipz
     # Warmer and lighter on the nose, the brow and the cheeks, where the light falls every day.
     shade_ += 0.05 * np.exp(-((x / 0.014) ** 2 + ((y - e[1] + 0.022) / 0.03) ** 2)) * front + 0.035 * np.exp(-(((x - 0.045) / 0.02) ** 2 + ((y - e[1] + 0.028) / 0.018) ** 2)) * front
@@ -561,7 +603,7 @@ if __name__ == '__main__':
     bpy.ops.wm.read_factory_settings(use_empty=True)
     save = lambda a, n, q: Image.fromarray((a * 255 + 0.5).astype(np.uint8)).save(f'{OUT}/{n}.webp', quality=q, method=6)
     save(np.concatenate([folds('m'), folds('f')], 1), 'cloth', 90)
-    save(face(), 'face', 88)
+    save(face(), 'face', 92)
     raw, info = b'', dict(bones=BONES, sexes={}, heads=[])
     for who in 'mf':
         b, pieces = dressed(who)
@@ -575,6 +617,10 @@ if __name__ == '__main__':
             shapes.append(n)
         info['sexes'][who] = dict(joints=at, shapes=shapes)
         print(who, shapes, flush=True)
+    r5 = lambda a: [round(float(x), 5) for x in a]
+    _, one, bare = head(None)
+    first = heads.lobe(one)
+    info['skull'] = dict(at=r5(one.c), k=round(float(one.b.k / 0.8815), 5), eye=r5(one.eye), top=round(float(heads.on(one, (0, 1, 0))[1]), 5))
     for name, (sex, _, style) in heads.FACES.items():
         b, s, pieces = head(name)
         shapes = []
@@ -584,8 +630,37 @@ if __name__ == '__main__':
             r, n = packed(o, k == 0)
             raw += r
             shapes.append(n)
-        info['heads'].append(dict(name=name, sex=sex, hair=style, eye=[round(float(x), 5) for x in s.eye], shapes=shapes))
+        size, move = heads.fit(one, s)
+        info['heads'].append(dict(name=name, sex=sex, hair=style, eye=r5(s.eye), size=r5(size), move=r5(move), lobe=r5(heads.lobe(s) - first), shapes=shapes))
         print(name, shapes, flush=True)
+    for kind, names, make in (('hairs', heads.HAIRS, None), ('wears', heads.WEARS, heads.wear), ('glasses', heads.GLASSES, heads.glasses), ('earrings', heads.EARRINGS, heads.earrings)):
+        info[kind] = []
+        for name in names:
+            it, shapes = dict(name=name), []
+            if make:
+                parts = merged([p for p in make(one, name) if p[0] != 'glass'])
+                small = kind != 'wears'
+                pieces = onhead(parts, 0.6 if small else 0.45, 0 if small else 0.12)
+            else:
+                h, extra = heads.hair(one, name)
+                ropes = name in ('locks', 'braids', 'rows', 'beads', 'twists', 'knots')
+                near = {'locks': 0.42, 'braids': 0.38, 'beads': 0.40, 'twists': 0.42, 'rows': 0.50, 'knots': 0.52, 'long': 0.36, 'bob': 0.36, 'puffs': 0.42, 'puff': 0.42, 'tail': 0.46, 'short': 0.50}.get(name, 0.40)
+                far = 0.09
+                pieces = onhead([('strand' if name in heads.SMOOTH else 'hair', *h)] if h else [], near, far) + onhead(merged(extra), {'wrap': 0.32, 'beads': 0.7}.get(name, 0.6), 0.09)
+                # How far up and to the sides it goes, for what is worn over it.
+                v = h[0] - one.c if h else np.zeros((1, 3))
+                up = v[(np.abs(v[:, 0]) < 0.05) & (np.abs(v[:, 2]) < 0.06), 1]
+                side = np.abs(v[(np.abs(v[:, 2]) < 0.05) & (v[:, 1] > 0.02) & (v[:, 1] < 0.08), 0])
+                it['up'] = round(max(0.0, float(np.percentile(up, 97)) - (info['skull']['top'] - float(one.c[1]))), 4) if h else 0
+                it['side'] = round(max(0.0, float(np.percentile(side, 90)) - 0.078), 4) if h else 0
+            for k in (0, 1):
+                if not pieces or (k and make and small):
+                    continue
+                r, n = packed(over(bare, pieces, k), False, True)
+                raw += r
+                shapes.append(n)
+            info[kind].append({**it, 'shapes': shapes})
+            print(kind, info[kind][-1], flush=True)
     j = json.dumps(info, separators=(',', ':')).encode()
     j += b' ' * (-len(j) % 4)
     open(f'{OUT}/people.bin', 'wb').write(struct.pack('<I', len(j)) + j + raw)
