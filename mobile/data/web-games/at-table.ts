@@ -7,7 +7,7 @@ import { getCurrentUser } from '@/data/auth-store';
 import { onMyLook } from '@/data/character/store';
 import { connection } from '@/data/connection';
 import { onInstalled } from '@/data/creations/installed';
-import { decryptFromPeer, encryptForPeerOrFail, ensurePeerIdentityCurrent, isEnvelope } from '@/data/crypto';
+import { decryptFromPeer, encryptForPeerOrFail, isEnvelope } from '@/data/crypto';
 import { refreshChatTables } from '@/data/play-chat';
 import { personIn } from '@/data/mods/ids';
 import { rememberPeople, whoIs } from '@/data/play-people';
@@ -114,8 +114,7 @@ export function startWebTable(table: WebTable, { opened = false, room }: { opene
     }),
     sealTo: async (who, text) => {
       const { username } = whoIs(who, state.table?.people ?? []);
-      // One who installed the app again has another key, and what is sealed for the old one opens for nobody.
-      if (username) await ensurePeerIdentityCurrent(who, username);
+      // It asks whether they still have the keys that our session is for. The chat is who says that they changed.
       return encryptForPeerOrFail(who, text, { peerUsername: username });
     },
     openFrom: async (who, box) => {

@@ -236,7 +236,9 @@ import {
   listPendingSends,
   loadCachedMessages,
   loadCachedMessagesBefore,
+  loadHeldRange,
   markCachedMessageOpened,
+  noteRead,
   removeCachedMessages,
   saveCachedEdit,
   saveCachedMessages,
@@ -246,9 +248,10 @@ import {
   type PendingSend,
 } from '@/data/db/messages';
 import { useActiveCall } from '@/data/active-call';
+import { isWhole, joinRange, newestJoined, readBefore } from '@/data/held-range';
 import {
+  aboveFloor,
   expiredIds,
-  fetchWithGapFill,
   isUnopenedBody,
   mergeThread,
   nextExpiryAt,
@@ -741,6 +744,8 @@ useEffect(() => {
   // Brought from WhatsApp into this chat (#771), and mixed in only where the
   // thread is drawn: everything else here is about what was sent through Zwo.
   const olderRef = useRef({ loading: false, done: false });
+  /** This screen has been laid over what the server has, once. */
+  const joinedOnce = useRef(false);
   /** Nothing older is left to ask for, or there is no way to ask. */
   const [allSent, setAllSent] = useState(false);
   const importIds = useImportsOfChat(id).map((i) => i.id);
@@ -1114,22 +1119,32 @@ useEffect(() => {
     if (!chatType) return;
     if (chatType === 'direct' && !apiChatInfo?.peer_user_id) return;
 
-    // The page, plus anything between it and the newest message already on
-    // disk: more than a page can arrive while the socket is down.
-    historyLoad.current = loadCachedMessages(id, HISTORY_PAGE * 2)
-      .catch(() => [] as MessageDTO[])
-      .then((cached) =>
-        fetchWithGapFill(
+    // The page, plus anything between it and what this phone holds without a
+    // hole: more than a page can arrive while the socket is down.
+    historyLoad.current = Promise.all([
+      loadCachedMessages(id, HISTORY_PAGE * 2).catch(() => [] as MessageDTO[]),
+      loadHeldRange(id).catch(() => null),
+    ])
+      .then(([cached, held]) =>
+        newestJoined(
           {
             newest: () => listMessages(id, HISTORY_PAGE),
             after: (afterId) => listMessages(id, HISTORY_PAGE, undefined, afterId),
           },
-          cached.length > 0 ? cached[cached.length - 1].id : 0,
+          held,
           HISTORY_PAGE,
-        ).then((apiMsgs) => [apiMsgs, cached] as const),
+        ).then((got) => ({ ...got, cached, held })),
       )
-      .then(async ([apiMsgs, cached]) => {
+      .then(async ({ messages: apiMsgs, read, joined, cached, held }) => {
         if (cancelled || !apiMsgs) return null;
+        // What is on the screen from disk below this may have a hole under it. It
+        // comes back, whole, on scrolling up. On a screen that was already joined
+        // to the server only what the page does not reach goes.
+        const whole = joined && read ? joinRange(held, read).from : (read?.from ?? 0);
+        const floor = joinedOnce.current && joined ? 0 : whole;
+        joinedOnce.current = true;
+        // Something goes from the top of the screen, so there is something to scroll back to.
+        if (floor > 0) olderRef.current.done = false;
         historyFailures.current = 0;
         // Whatever the server stopped returning goes from disk and screen, or
         // a message deleted while this chat was closed would come back on
@@ -1171,7 +1186,7 @@ useEffect(() => {
         // Nothing new means nothing to paint: the thread from disk stays put.
         setMessages((prev) => {
           // Ticks that came while this was being read are newer than it.
-          const next = receipts.over(linkReplies(mergeThread(prev, mapped, stale, HISTORY_PAGE)));
+          const next = receipts.over(linkReplies(aboveFloor(mergeThread(prev, mapped, stale, HISTORY_PAGE), floor)));
           return sameThread(prev, next) ? prev : next;
         });
 
@@ -1182,6 +1197,7 @@ useEffect(() => {
           id,
           decrypted.map(({ dto, body }) => ({ dto, body })),
         )
+          .then(() => (read ? noteRead(id, read) : undefined))
           .then(() => trimCachedChat(id))
           .catch(() => {});
 
@@ -1609,9 +1625,11 @@ useEffect(() => {
       let older: Message[] = [];
       let source: MessageDTO[] = [];
       const cached = await loadCachedMessagesBefore(id, oldestId, HISTORY_PAGE).catch(() => []);
-      // One that did not open when it arrived is asked for again: the key may
-      // be here by now, and what is on disk would say "sealed" for good.
-      const complete = cached.length > 0 && !cached.some((m) => isUnopenedBody(m.content));
+      const held = await loadHeldRange(id).catch(() => null);
+      // Only what is known to have no hole is taken from disk without asking. One
+      // that did not open when it arrived is asked for again too: the key may be
+      // here by now, and what is on disk would say "sealed" for good.
+      const complete = isWhole(cached, oldestId, held, HISTORY_PAGE) && !cached.some((m) => isUnopenedBody(m.content));
       const page = complete
         ? null
         : await listMessages(id, HISTORY_PAGE, oldestId).catch((err) => {
@@ -1636,7 +1654,9 @@ useEffect(() => {
             mentionsIn,
           );
           older = decrypted.map((d) => d.msg);
-          saveCachedMessages(id, decrypted.map(({ dto, body }) => ({ dto, body }))).catch(() => {});
+          saveCachedMessages(id, decrypted.map(({ dto, body }) => ({ dto, body })))
+            .then(() => noteRead(id, readBefore(page, oldestId, HISTORY_PAGE)))
+            .catch(() => {});
         }
       }
       if (older.length === 0) return;

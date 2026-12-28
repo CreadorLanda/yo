@@ -55,6 +55,7 @@ mock.module('@/data/crypto', () => ({
   ensureKeysPublished: async () => {},
   groupEpoch: async () => 1,
   invalidateGroupEpoch: () => {},
+  forgetIdentityChecks: () => {},
 }));
 const find = (id: string) => disk.find((r) => r.id === id)!;
 mock.module('@/data/db/messages', () => ({

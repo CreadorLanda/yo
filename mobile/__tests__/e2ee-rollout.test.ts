@@ -67,6 +67,8 @@ mock.module('@/data/bot-store', () => ({ excludedFromGroupKey: async () => new S
 mock.module('@/data/push-keys', () => ({ mirrorDirectSession: () => {}, mirrorGroupKey: () => {}, clearPushKeys: () => {} }));
 mock.module('@/data/api/client', () => ({ ApiError: class extends Error {} }));
 mock.module('@/data/api/keys', () => ({
+  MOST_IDENTITIES: 500,
+  identitiesOf: async () => ({ identities: [] }),
   bundleForUsername: async (username: string) => {
     const id = idOf(username);
     return {

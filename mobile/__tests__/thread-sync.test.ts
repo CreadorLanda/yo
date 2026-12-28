@@ -15,6 +15,7 @@ let delivered: number[] = [];
 let inMemory: string[] = [];
 let openChat: string | null = null;
 let locked = false;
+let held: { from: number; to: number } | null = null;
 let offline = false;
 let user: { id: string } | null = { id: 'me' };
 let onList: (() => void) | null = null;
@@ -43,6 +44,8 @@ mock.module('@/data/db/messages', () => ({
     disk.push(...rows.map((r) => ({ ...r.dto, content: r.body })));
   },
   trimCachedChat: async () => {},
+  loadHeldRange: async () => held,
+  noteRead: async (_: string, read: { from: number; to: number }) => void (held = joinRange(held, read)),
 }));
 mock.module('@/data/delivery-ack', () => ({ noteDelivered: () => {} }));
 mock.module('@/data/message-map', () => ({
@@ -56,6 +59,7 @@ mock.module('@/data/message-map', () => ({
 mock.module('@/data/notification-builder', () => ({ getOpenChat: () => openChat }));
 mock.module('@/data/thread-prefetch', () => ({ loadThreadFromDisk: async (id: string) => void inMemory.push(id) }));
 
+const { joinRange } = await import('@/data/held-range');
 const { onThreadSynced, resetThreadSync, syncThread, syncUnreadThreads } = await import('@/data/thread-sync');
 
 beforeEach(() => {
@@ -66,6 +70,7 @@ beforeEach(() => {
   inMemory = [];
   openChat = null;
   locked = false;
+  held = null;
   offline = false;
   user = { id: 'me' };
   onList = null;
@@ -104,6 +109,7 @@ test('the open chat, a locked one and a signed-out phone are left alone', async 
   locked = true;
   await syncThread('c');
   locked = false;
+  held = null;
   user = null;
   await syncThread('c');
   expect(calls).toEqual([]);
@@ -148,4 +154,16 @@ test('the list syncs an unread chat once per new message, and again after a fail
   server.push(dto(4));
   await syncUnreadThreads([chat(4)]);
   expect(calls).toEqual([1, 1, 3]);
+});
+
+test('our own message, sent before the rest was asked for, hides nothing (#812)', async () => {
+  server = [1, 2, 3].map((n) => dto(n));
+  disk = [];
+  await syncThread('c');
+  expect(held).toEqual({ from: 0, to: 3 });
+  server.push(...[4, 5, 6].map((n) => dto(n)), dto(7, { sender_id: 'me' }));
+  disk.push(dto(7, { sender_id: 'me', content: 'mine' }));
+  await syncThread('c');
+  expect(disk.map((m) => m.id).sort()).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  expect(held).toEqual({ from: 0, to: 7 });
 });

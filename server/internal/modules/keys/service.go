@@ -7,7 +7,9 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
+	"github.com/rs/zerolog/log"
 
+	"github.com/CreadorLanda/zwosocial/server/internal/middleware"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/users"
 )
 
@@ -16,15 +18,37 @@ var (
 	ErrNoBundle       = errors.New("bundle_unavailable")
 	ErrInvalidPayload = errors.New("invalid_payload")
 	ErrUserNotFound   = errors.New("user_not_found")
+	ErrTooManyPhones  = errors.New("rate_limited")
 )
 
 type Service struct {
 	repo  *Repository
 	users *users.Repository
+	hub   Broadcaster
+	// changes counts the other phones of each person.
+	changes *middleware.KeysFetchLimiter
+}
+
+// Broadcaster reaches people over the websocket. The hub is one.
+type Broadcaster interface {
+	PublishJSON(userIDs []uuid.UUID, typ, chatID string, payload any)
+}
+
+// WithBroadcaster tells the people of somebody's chats when their keys are others.
+// Without it they find out by asking.
+func (s *Service) WithBroadcaster(b Broadcaster) *Service {
+	s.hub = b
+	return s
 }
 
 func NewService(repo *Repository, usersRepo *users.Repository) *Service {
-	return &Service{repo: repo, users: usersRepo}
+	return &Service{repo: repo, users: usersRepo, changes: middleware.NewIdentityChangeLimiter(nil)}
+}
+
+// WithChangeLimiter shares the count of other phones with the other processes.
+func (s *Service) WithChangeLimiter(l *middleware.KeysFetchLimiter) *Service {
+	s.changes = l
+	return s
 }
 
 // Upload writes the device's published key material. OTKs are appended
@@ -52,9 +76,38 @@ func (s *Service) Upload(ctx context.Context, userID, deviceID uuid.UUID, in Upl
 	}
 
 	signed := SignedPreKeyRow{KeyID: in.SignedPreKey.KeyID, PublicKey: spkPub, Signature: spkSig}
-	n, err := s.repo.SaveKeys(ctx, userID, deviceID, identity, signed, rows)
+	// Each other phone puts all the groups of this person in another epoch, and
+	// everybody in them makes a key again. Done over and over it would leave nobody
+	// time to write.
+	may := func() error {
+		if s.changes != nil {
+			if over, _ := s.changes.Check(ctx, userID, "", false); over {
+				return ErrTooManyPhones
+			}
+		}
+		return nil
+	}
+	n, another, err := s.repo.SaveKeys(ctx, userID, deviceID, identity, signed, rows, may)
 	if err != nil {
 		return UploadResponse{}, fmt.Errorf("save keys: %w", err)
+	}
+	if another.Phone && s.hub != nil {
+		// What is sealed for them from now on has to be for the new phone. Whoever
+		// is not told asks before they write, so a failure here loses nothing.
+		if peers, err := s.repo.Peers(ctx, userID); err != nil {
+			log.Warn().Err(err).Msg("keys: nobody told of somebody's new keys")
+		} else if len(peers) > 0 {
+			s.hub.PublishJSON(peers, "keys.changed", "", map[string]string{"user_id": userID.String()})
+		}
+		// An app from before knows nothing of `keys.changed`, and this makes it look
+		// at the epoch again in the group that is open.
+		if people, err := s.repo.PeopleOf(ctx, another.Groups); err != nil {
+			log.Warn().Err(err).Msg("keys: groups not told of their new epoch")
+		} else {
+			for group, ids := range people {
+				s.hub.PublishJSON(ids, "group.members.changed", group.String(), map[string]string{"group_id": group.String()})
+			}
+		}
 	}
 	return UploadResponse{OneTimeRemaining: n}, nil
 }
@@ -207,4 +260,31 @@ func (s *Service) IdentityByUsername(ctx context.Context, callerID uuid.UUID, us
 		DeviceID:    deviceID.String(),
 		IdentityKey: encode(identity),
 	}, nil
+}
+
+// PublishedIdentity is one person of an answer to many.
+type PublishedIdentity struct {
+	UserID      string `json:"user_id"`
+	IdentityKey string `json:"identity_key"`
+}
+
+// MostIdentities is how many people can be asked about at once.
+const MostIdentities = 500
+
+// Identities is IdentityByUsername for the members of a group: somebody who hands
+// out their key to a hundred people must not have to ask a hundred times. Whoever
+// has no keys, or is not in a chat with the caller, is left out.
+func (s *Service) Identities(ctx context.Context, callerID uuid.UUID, ids []uuid.UUID) ([]PublishedIdentity, error) {
+	if len(ids) == 0 || len(ids) > MostIdentities {
+		return nil, ErrInvalidPayload
+	}
+	rows, err := s.repo.FetchIdentities(ctx, callerID, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]PublishedIdentity, len(rows))
+	for i, r := range rows {
+		out[i] = PublishedIdentity{UserID: r.UserID.String(), IdentityKey: encode(r.Identity)}
+	}
+	return out, nil
 }
