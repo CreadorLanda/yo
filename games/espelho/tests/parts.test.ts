@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { anyLook, PAIRS, readLook, writeLook } from '../../../sdk/world/src/look';
-import { chosen, cutOf, forPicture, keyOf, numbersOf, PARTS, thrown, withOne } from '../src/parts';
+import { chosen, cutOf, forPicture, keyOf, numbersOf, PARTS, said, thrown, withOne } from '../src/parts';
 import { tallOf } from '../src/tall';
 
 const lists = PARTS.flatMap((p) => p.lists);
@@ -55,6 +55,32 @@ describe('what can be chosen in front of the mirror', () => {
     }
     // What they had on is not left on.
     expect(new Set(Array.from({ length: 100 }, () => thrown(it).glasses ?? 0)).has(0)).toBe(true);
+  });
+
+  test('what they say that they are is asked first, and keeps all that somebody had made', () => {
+    expect(PARTS[0].lists[0].id).toBe('gender');
+    expect(numbersOf(PARTS[0].lists[0])).toEqual([1, 2, 3]);
+    for (const n of [1, 2, 3]) {
+      expect(said(nzinga, n, false)).toEqual({ ...nzinga, gender: n });
+      expect(writeLook(said(nzinga, n, false))).toBe(writeLook(nzinga).replace(/\.D9/, `g${n}.D9`));
+    }
+  });
+
+  test('somebody new begins with a character of theirs, always the same one, and nothing is out of reach', () => {
+    const him = said(nzinga, 1, true);
+    expect(said(nzinga, 1, true)).toEqual(him);
+    expect(him).toMatchObject({ gender: 1, skin: nzinga.skin, main: nzinga.main });
+    expect(said(nzinga, 3, true)).toEqual({ ...nzinga, gender: 3 });
+    for (let i = 0; i < 300; i++) {
+      const it = said(anyLook(), 1, true);
+      expect([7, 8]).not.toContain(it.top);
+      expect([3, 4, 8]).not.toContain(it.bottom);
+      expect(thrown(it).gender).toBe(1);
+      expect(thrown({ ...nzinga, gender: 2 }).beard ?? 0).toBe(0);
+    }
+    const top = lists.find((l) => l.id === 'top')!;
+    expect(numbersOf(top)).toContain(7);
+    expect(withOne(him, top, 7)).toMatchObject({ top: 7, gender: 1 });
   });
 
   test('no two pictures of different people are taken for the same one', () => {

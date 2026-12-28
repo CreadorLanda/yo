@@ -12,7 +12,7 @@ import { useTable } from '@/components/play/table-theme';
 import { WebGameFrame } from '@/components/web-games/frame';
 import type { FrameHandle } from '@/components/web-games/frame-props';
 import { Radii, Sizes, Spacing } from '@/constants/theme';
-import { myLook, setMyFace, setMyLook } from '@/data/character/store';
+import { madeLook, myLook, setMyFace, setMyLook } from '@/data/character/store';
 import { isLook } from '@/data/character/look';
 import { appAlert } from '@/data/dialog-store';
 import { gameBridge, type Hello } from '@/data/web-games/bridge';
@@ -49,7 +49,7 @@ export default function CharacterScreen() {
   const [painted, setPainted] = useState(false);
   const [broke, setBroke] = useState(false);
   const face = useRef<string | undefined>(undefined);
-  const [from] = useState(myLook);
+  const [from] = useState(() => ({ look: myLook(), fresh: !madeLook() }));
   /** How many things can be undone, and whether they are another one than when they came. */
   const made = useRef({ steps: 0, changed: false });
   const close = useStableCallback(() => {
@@ -133,7 +133,7 @@ export default function CharacterScreen() {
             key={round}
             ref={frame}
             game={page}
-            hello={() => ({ ...look, name: '', lang: getLocale(), calm, caps: [], share: false, store: {}, start: { data: { look: from } } })}
+            hello={() => ({ ...look, name: '', lang: getLocale(), calm, caps: [], share: false, store: {}, start: { data: from } })}
             onSaid={line.hear}
             onGone={() => setBroke(true)}
           />

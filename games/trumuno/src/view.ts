@@ -13,18 +13,19 @@ import {
   WebGLRenderer,
 } from 'three';
 import { mix } from '../../sdk/color';
-import { Acting, FOES, MATES } from './act';
-import { Cast, type Wear } from './cast';
+import { Acting } from './act';
+import { Cast } from './cast';
 import { Film } from './film';
 import { Fx } from './fx';
 import { Goal } from './goal';
 import { makeLook, paint, type Look, type Theme } from './look';
 import type { Match, Said } from './match';
 import { R, type Path } from './path';
-import { NAMES, type Name, type People } from './people';
+import type { People } from './people';
 import { Props } from './props';
 import type { Street } from './street';
 import { toon } from './toon';
+import { dressed, others, ourOwn, type Hero } from './who';
 import { World } from './world';
 
 const Q = new Quaternion(),
@@ -59,45 +60,8 @@ export class View {
     this.world = new World(look, street);
     this.goal = new Goal(look);
     this.world.bake(gl, look);
-    const mine = (i: number): Wear => ({
-      who: (['kiame', 'nayma', 'zeca', 'edson'] as const)[i],
-      skin: [0, 2, 1, 3][i],
-      shirt: look.main,
-      shorts: look.paper,
-      trim: look.gold,
-      shoe: i === 2 ? null : [look.gold, look.paper, null, look.ink][i],
-      number: [10, 7, 9, 8][i],
-      digits: look.main[0] > 0.8 ? look.ink : look.paper,
-      beard: i === 3 ? 0.8 : 0,
-    });
-    const foe = (i: number): Wear => ({
-      who: (['beto', 'luena', 'nelo', 'tito', 'dito'] as const)[i],
-      skin: [1, 4, 3, 2, 0][i],
-      shirt: look.foe,
-      shorts: look.foeTrim,
-      trim: mix(look.foeTrim, look.main, 0.25),
-      shoe: i === 1 ? null : [look.ink, null, look.gold, look.paper, look.foeTrim][i],
-      number: 3 + i,
-      digits: look.foeTrim,
-      beard: i === 3 ? 0.9 : 0,
-    });
-    const fan = (i: number): Wear => ({
-      who: NAMES[(i * 3 + 2) % NAMES.length] as Name,
-      skin: (i * 3) % 5,
-      shirt: [look.gold, look.paper, look.main, mix(look.main, look.paper, 0.55)][i % 4],
-      shorts: look.foeTrim,
-      trim: look.paper,
-      shoe: null,
-      number: 0,
-      digits: look.paper,
-      size: 0.88 + 0.03 * (i % 3),
-    });
-    this.cast = new Cast(look, people, [
-      ...Array.from({ length: MATES + 1 }, (_, i) => mine(i)),
-      ...Array.from({ length: FOES }, (_, i) => foe(i)),
-      { who: 'manel', skin: 0, shirt: look.gold, shorts: look.ink, trim: look.ink, shoe: look.paper, number: 1, digits: look.ink, keeper: true, beard: 1 },
-      ...this.world.seats.map((_, i) => fan(i)),
-    ]);
+    const first = ourOwn(look);
+    this.cast = new Cast(look, people, [first, ...others(0, this.world.seats.length, first, look)]);
     this.props = new Props(look, street.goat);
     this.act = new Acting(this.cast, this.world.seats);
     this.film = new Film(this.cam, this.act);
@@ -151,8 +115,21 @@ export class View {
     this.cam.updateProjectionMatrix();
   }
 
+  /** Who shoots, and with them everybody else of the play. */
+  hero: Hero = null;
+  private worn = '';
+  as(hero: Hero, play: number) {
+    this.hero = hero;
+    const worn = JSON.stringify([hero, play]);
+    if (worn === this.worn) return;
+    this.worn = worn;
+    const one = hero ? dressed(hero, this.look) : ourOwn(this.look);
+    [one, ...others(play, this.world.seats.length, one, this.look)].forEach((w, i) => this.cast.dress(i, w));
+  }
+
   /** A new play: everybody in place, nothing in the air. */
   set(m: Match) {
+    this.as(this.hero, m.level.id);
     this.act.place(m);
     this.props.set(m);
     this.fx.clear(m.ball.p);

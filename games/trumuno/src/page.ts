@@ -35,6 +35,8 @@ import { clamp, smooth } from './shape';
 import { Sound } from './sound';
 import { bringStreet, type Street } from './street';
 import { View } from './view';
+import { heroOf, readBody, type Body, type Hero } from './who';
+import { readLook } from '../../../sdk/world/src/look.ts';
 
 /** Set by the build: true on a page of one's own, false in what is published. */
 declare const DEV: boolean;
@@ -91,6 +93,10 @@ const SAY = {
     failed: 'Não foi possível carregar o jogo. Verifique a ligação e abra-o de novo.',
     list: (n: number, m: number) => `Jogadas, ${n} de ${m} rolhas`,
     play: (n: number) => `Jogada ${n}`,
+    you: 'O seu boneco',
+    youNote: 'Escolha com que corpo joga. Pode mudar depois, na lista de jogadas.',
+    man: 'Homem',
+    woman: 'Mulher',
   },
   en: {
     why: {
@@ -142,6 +148,10 @@ const SAY = {
     failed: 'The game could not be loaded. Check the connection and open it again.',
     list: (n: number, m: number) => `Plays, ${n} of ${m} caps`,
     play: (n: number) => `Play ${n}`,
+    you: 'Your character',
+    youNote: 'Choose the body you play with. You can change it later, in the list of plays.',
+    man: 'Man',
+    woman: 'Woman',
   },
 };
 
@@ -181,6 +191,18 @@ async function open() {
     still = DEV && (q.has('still') || q.has('cover'));
   root.lang = zwo.pt ? 'pt' : 'en';
   $('send').hidden = !zwo.can('share');
+  // Who plays, and what their character looks like. It is asked while the rest loads.
+  let myId = '',
+    myLook: string | undefined,
+    here = readBody(zwo.storage.get<unknown>('body', null));
+  const known = still
+    ? Promise.resolve()
+    : zwo
+        .player({ look: true })
+        .then((p) => void ([myId, myLook] = [p.id, p.look]))
+        .catch(() => {});
+  /** What they said in Zwo: 0 when nobody asked them yet, or in an app that does not say. */
+  const inZwo = () => (myLook ? (readLook(myLook).gender ?? 0) : 0);
   let gl: WebGLRenderer;
   try {
     gl = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: still });
@@ -203,6 +225,7 @@ async function open() {
     zwo.painted();
     return;
   }
+  await Promise.race([known, new Promise((r) => setTimeout(r, 1500))]);
   const sound = new Sound();
   sound.off = still || (DEV && q.has('mute'));
 
@@ -214,6 +237,12 @@ async function open() {
   const total = () => Object.values(kept).reduce((a, c) => a + c.filter(Boolean).length, 0);
   const brought = unpack(zwo.start?.data),
     friend = zwo.start?.from || (zwo.pt ? 'Alguém' : 'Someone');
+
+  // ---- who shoots
+  const me = (): Hero => (myId ? heroOf(room?.me.id ?? myId, myLook, here) : null);
+  const theirs = (p: Player | undefined): Hero => (!p ? null : p.isMe ? me() : heroOf(p.id, p.look, readBody(p.get('body'))));
+  /** Nobody can tell which body is theirs, so they say it here, once. Whoever said that they would rather not is not asked again. */
+  const asksBody = () => !!myId && !inZwo() && !here;
 
   // ---- the picture
   let view = new View(gl, zwo.theme, people, street),
@@ -276,12 +305,32 @@ async function open() {
     $('all').setAttribute('aria-label', say.list(total(), LEVELS.length * 3));
   };
 
+  /** On the pitch as they are now: the one who shoots changed, or is known at last. */
+  const redress = () => {
+    view.as(shooter(), shown.level.id);
+    redraw();
+  };
+  const shooter = (): Hero => {
+    if (mode === 'friend') return brought?.as ? heroOf(friend, brought.as.look, brought.as.body) : me();
+    if (!duel) return me();
+    const side = over(duel) ? winner(duel) : null,
+      id = over(duel) ? (side === null ? room!.me.id : duel.ids[side]) : (turnOf(duel) ?? duel.ids[0]);
+    // A replay, and the end of a try, are of whoever shot it.
+    return theirs(someone(showing >= 0 && !over(duel) ? shot : id)) ?? me();
+  };
+  /** Whose try is on. */
+  let shot: string | null = null;
+  const place = (it: Match) => {
+    view.as(shooter(), it.level.id);
+    view.set(it);
+  };
   const begin = (l: Level, how: 'open' | 'cut' | 'fly') => {
     delete root.dataset.again;
     level = l;
     mode = 'play';
     m = shown = new Match(l, (e) => hear(e));
-    view.set(m);
+    place(m);
+    if (asksBody() && !(duel && shot !== room?.me.id)) body(true);
     view.film.go(how === 'open' ? 'open' : 'aim', how === 'fly' ? 0.9 : 0);
     since = 0;
     stage = 0;
@@ -300,7 +349,7 @@ async function open() {
     m.script = cues(brought!.lines);
     let i = 0;
     while (m.ticks < brought!.lines[0].t - 90 && i++ < 72000) m.step(1 / 120);
-    view.set(m);
+    place(m);
     view.film.go('aim');
     since = 0;
     stage = 0;
@@ -425,7 +474,7 @@ async function open() {
     r.script = m.drawn.slice();
     while (r.ticks < first - 45) r.step(1 / 120);
     shown = r;
-    view.set(r);
+    place(r);
     view.film.go(look === 1 ? 'above' : look === 0 ? 'side' : 'aim');
     since = 0;
     stage = 0;
@@ -451,6 +500,10 @@ async function open() {
     unlock();
     begin(LEVELS[Math.min(level.id, open0 - 1)], 'cut');
   };
+  const mine = () => {
+    const it = me();
+    return it && myLook ? { look: myLook, body: it.body } : undefined;
+  };
   $('send').onclick = async () => {
     const b = $<HTMLButtonElement>('send'),
       got = caps.filter(Boolean).length;
@@ -459,7 +512,7 @@ async function open() {
       title: 'Trumuno',
       text: `${level.name[k]} · ${say.caps(got)}`,
       line: thread(m.shot!),
-      data: pack(level, got, m.drawn),
+      data: pack(level, got, m.drawn, mine()),
     });
     if (ok) text('sendit', say.sent);
     else b.disabled = false;
@@ -480,7 +533,45 @@ async function open() {
         lock = l.id > open0 && !c.length;
       return `<li><button data-n="${l.id}" ${lock ? 'disabled' : ''} ${l === level ? 'aria-current="true"' : ''} aria-label="${say.play(l.id)}: ${l.name[k]}, ${say.caps(c.filter(Boolean).length)}">${cap(!lock, `<text y="8" text-anchor="middle">${l.id}</text>`)}<i>${[0, 1, 2].map((i) => `<u class="${c[i] ? 'on' : ''}"></u>`).join('')}</i><span>${l.name[k]}</span></button></li>`;
     }).join('');
+    // What they said in Zwo is changed there.
+    $('you').hidden = !myId || inZwo() === 1 || inZwo() === 2;
+    text('youis', me()?.body === 2 ? say.woman : say.man);
     $('close').focus({ preventScroll: true });
+  };
+  // ---- which body is theirs, for whoever did not say it in Zwo
+  const body = (yes: boolean) => {
+    root.toggleAttribute('data-me', yes);
+    $('me').toggleAttribute('inert', !yes);
+    if (!yes) return;
+    drop();
+    const is = here ?? 0;
+    $('man').setAttribute('aria-pressed', String(is === 1));
+    $('woman').setAttribute('aria-pressed', String(is === 2));
+  };
+  const chose = (it: Body) => () => {
+    sound.wake();
+    sound.tick();
+    zwo.haptic('light');
+    here = it;
+    zwo.storage.set('body', it);
+    room?.me.set('body', it);
+    redress();
+    body(false);
+    if (root.hasAttribute('data-list')) list(true);
+    else canvas.focus({ preventScroll: true });
+  };
+  text('metitle', say.you);
+  text('menote', say.youNote);
+  text('man', say.man);
+  text('woman', say.woman);
+  text('youtitle', say.you);
+  $('man').onclick = chose(1);
+  $('woman').onclick = chose(2);
+  $('you').onclick = () => {
+    sound.wake();
+    sound.tick();
+    body(true);
+    $(here === 2 || me()?.body === 2 ? 'woman' : 'man').focus({ preventScroll: true });
   };
   $('all').onclick = () => {
     sound.wake();
@@ -512,7 +603,7 @@ async function open() {
       go();
       return;
     }
-    if ((e.target as HTMLElement).closest('button,#list')) return;
+    if ((e.target as HTMLElement).closest('button,#list,#me')) return;
     if (root.dataset.at === 'friend' && since > 0.6) {
       begin(level, 'cut');
       return;
@@ -582,12 +673,15 @@ async function open() {
   const byHand = () => makePath(m.ball.p, new Vector3(hand.x, hand.y, 0), arc(hand.bend), 23, 'shot');
   addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      if (root.hasAttribute('data-list')) list(false);
+      if (root.hasAttribute('data-me')) {
+        // The first time there is no other way out than to choose.
+        if (!asksBody()) body(false);
+      } else if (root.hasAttribute('data-list')) list(false);
       return;
     }
     // A button takes the keys that press it, and no others.
     const press = e.key === ' ' || e.key === 'Enter';
-    if ((press && (e.target as HTMLElement).closest('button')) || root.hasAttribute('data-list')) return;
+    if ((press && (e.target as HTMLElement).closest('button')) || root.hasAttribute('data-list') || root.hasAttribute('data-me')) return;
     keys.add(e.key.toLowerCase());
     if (e.repeat) return;
     if (press) {
@@ -643,7 +737,7 @@ async function open() {
         : makePath(m.ball.p, new Vector3(m.tyre?.x ?? 1.75, level.tyre?.[1] ?? 1.5, 0), arc(level.foes ? 1.7 : 0.55), 21, 'shot');
   };
   const teach = (dt: number) => {
-    const wants = !!level.hint && !kept[level.id] && root.dataset.at === 'aim' && !touching && !hand.on && view.film.settled && mode === 'play';
+    const wants = !!level.hint && !kept[level.id] && root.dataset.at === 'aim' && !touching && !hand.on && view.film.settled && mode === 'play' && !root.hasAttribute('data-me');
     if (!wants) {
       if (ghost) demo(false);
       return;
@@ -772,7 +866,7 @@ async function open() {
     const at = root.dataset.at,
       p = someone(turnOf(duel));
     if (mode === 'mine') {
-      if (at === 'aim' && m.phase === 'aim') aimed += dt;
+      if (at === 'aim' && m.phase === 'aim' && !root.hasAttribute('data-me')) aimed += dt;
       const left = at === 'aim' ? clockOf(aimed) : null;
       clock(left);
       room!.me.set('left', left);
@@ -799,6 +893,7 @@ async function open() {
     tries = 0;
     uncard();
     drop();
+    shot = id;
     begin(
       LEVELS.find((l) => l.id === playOf(duel!))!,
       'cut',
@@ -829,7 +924,7 @@ async function open() {
     mode = 'mine';
     m = shown = new Match(level);
     m.cheer();
-    view.set(m);
+    place(m);
     stage = 0;
     card(side === null ? say.draw : won ? say.won : say.wonBy(nameOf(duel!.ids[side])), '');
     text('rematch', say.rematch);
@@ -888,7 +983,7 @@ async function open() {
     // It began again there, or a line came after its step had gone by.
     if (lines && (lines.length < n || (lines[n] && lines[n].t < m.ticks) || to < m.ticks - 240)) {
       m = shown = new Match(level, hear);
-      view.set(m);
+      place(m);
       setAt('watch');
     }
     if (lines) m.script = cues(lines);
@@ -955,6 +1050,7 @@ async function open() {
   const alone = () => {
     room = duel = null;
     showing = -1;
+    shot = null;
     uncard();
     pill('');
     clock(null);
@@ -966,10 +1062,13 @@ async function open() {
     if (!it || it === room) return;
     room = it;
     showing = -1;
+    if (here) it.me.set('body', here);
+    it.on('person', (p) => p.id === shot && redress());
     list(false);
     for (const e of ['join', 'leave', 'away', 'seat', 'host', 'back'] as const) it.on(e, around);
     it.on('state', looks);
     it.on('player', (p, key) => {
+      if (key === 'body' && p.id === shot) redress();
       if (key !== 'again' || !duel || !over(duel) || p.isMe || p.get('again') !== duel.k) return;
       text('place', `${p.name}: ${say.rematch}`);
     });
@@ -1053,7 +1152,7 @@ async function open() {
     aim = new Aim(view.cam);
     fit();
     dress();
-    view.set(shown);
+    place(shown);
     view.film.as(film);
     redraw();
   };
@@ -1135,6 +1234,18 @@ async function open() {
   text('againit', say.again);
   $('again').setAttribute('aria-label', say.again);
   text('skip', say.skip);
+  /** Their character came late, or they made another one while the game was open. */
+  const again = () => {
+    if (!asksBody() && root.hasAttribute('data-me') && !root.hasAttribute('data-list')) body(false);
+    if (mode !== 'theirs' && mode !== 'friend') redress();
+  };
+  if (!myId) void known.then(() => myId && again());
+  zwo.on('look', () => {
+    void zwo.player({ look: true }).then((p) => {
+      [myId, myLook] = [p.id, p.look];
+      again();
+    });
+  });
   if (zwo.start?.room) void together();
   if (brought) friendly();
   // The opening goes along the whole street, which is a lot of movement.
