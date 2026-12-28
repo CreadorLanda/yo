@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- Conversas: deixam de faltar mensagens a meio depois de muito tempo sem rede. Quem já tem buracos numa conversa recupera-os ao subir nela (#812)
 - Mensagens: quem troca de telemóvel ou volta a instalar a app passa logo a ler e a ser lido nos grupos e nas conversas a dois. Antes, as mensagens podiam ficar fechadas até alguém entrar ou sair do grupo, ou abrir a conversa (#812)
 - Grupos: uma mensagem deixa de ficar presa no relógio depois de alguém entrar ou sair (#814)
 - Chamadas: uma falha de rede deixa de desligar a chamada. A app mostra *A ligar de novo…* e espera até 30 segundos. Quando alguém desliga, termina logo, como antes (#812)
