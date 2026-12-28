@@ -334,17 +334,11 @@ func (s *Service) Join(ctx context.Context, liveID, userID uuid.UUID) (Grant, er
 	// Hosts are not viewers. Counting them would put "1 watching" on an empty
 	// broadcast, which is the number they are watching most closely.
 	if !broadcaster {
-		in, err := s.repo.Watch(ctx, live.ID, userID)
-		if err != nil {
-			// Do not hand out a LiveKit grant when the durable audience row was
-			// not written. The token would let a viewer enter the room while
-			// counts, cleanup and later authorization disagree with reality.
+		// Do not hand out a LiveKit grant when the durable audience row was
+		// not written. The token would let a viewer enter the room while
+		// counts, cleanup and later authorization disagree with reality.
+		if live, err = s.comeIn(ctx, live, userID); err != nil {
 			return Grant{}, err
-		}
-		live.Viewers = in.Viewers
-		s.announceViewers(ctx, live, in.Viewers)
-		if in.First || in.Back {
-			s.arrived(ctx, live, userID, in.First)
 		}
 	} else {
 		live.Viewers, _ = s.repo.ViewerCount(ctx, live.ID)
@@ -412,8 +406,45 @@ func (s *Service) Leave(ctx context.Context, liveID, userID uuid.UUID) error {
 	return nil
 }
 
+// comeIn counts a viewer in and tells the room.
+func (s *Service) comeIn(ctx context.Context, live Live, userID uuid.UUID) (Live, error) {
+	in, err := s.repo.Watch(ctx, live.ID, userID)
+	if err != nil {
+		return live, err
+	}
+	live.Viewers = in.Viewers
+	s.announceViewers(ctx, live, in.Viewers)
+	if in.First || in.Back {
+		s.arrived(ctx, live, userID, in.First)
+	}
+	return live, nil
+}
+
+// Heartbeat keeps a viewer counted. One whose place was taken away while their
+// phone was silent, as it is behind another app, gets it back: they are still
+// in the room, and were told that the live had ended (#814). Whoever may not
+// watch, or was put out, does not.
 func (s *Service) Heartbeat(ctx context.Context, liveID, userID uuid.UUID) error {
-	return s.repo.Heartbeat(ctx, liveID, userID)
+	kept, err := s.repo.Heartbeat(ctx, liveID, userID)
+	if err != nil || kept {
+		return err
+	}
+	live, err := s.repo.Get(ctx, liveID)
+	if err != nil {
+		return ErrNoLive
+	}
+	acc, err := s.access(ctx, live, userID)
+	if err != nil {
+		return err
+	}
+	if acc.host || acc.cohost {
+		return nil // not one of the audience, and not counted in it
+	}
+	if err := s.mayWatch(ctx, live, userID, acc); err != nil {
+		return err
+	}
+	_, err = s.comeIn(ctx, live, userID)
+	return err
 }
 
 // End stops a broadcast. Only the host may.
@@ -699,11 +730,7 @@ func (c *Controller) PostHeartbeat(ctx *gin.Context) {
 		return
 	}
 	if err := c.svc.Heartbeat(ctx.Request.Context(), liveID, middleware.UserIDFrom(ctx)); err != nil {
-		if errors.Is(err, ErrNoLive) {
-			ctx.JSON(http.StatusNotFound, gin.H{"error": "no_live"})
-			return
-		}
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "internal"})
+		writeErr(ctx, err)
 		return
 	}
 	ctx.Status(http.StatusNoContent)

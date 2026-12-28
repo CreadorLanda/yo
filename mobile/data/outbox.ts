@@ -4,7 +4,7 @@ import { deleteMessage, sendMessage as apiSendMessage, type MessageDTO } from '@
 import { encodeMediaContent, uploadEncryptedMedia } from '@/data/api/media';
 import { withQuoted } from '@/data/quoted';
 import { bodyCaption, type MediaJob } from '@/data/outbox-media';
-import { forgetOutboxFile, keepForOutbox } from '@/data/outbox-files';
+import { forgetOutboxFile, isGone, keepForOutbox, whereNow } from '@/data/outbox-files';
 import { getGroup } from '@/data/api/groups';
 import { deliverToBots } from '@/data/bot-delivery';
 import { scheduleOfBody } from '@/data/event-time';
@@ -41,7 +41,9 @@ import { isDefinitiveFailure, nextToSend, retryDelayMs } from '@/data/outbox-pol
 import { uploadOnce } from '@/data/shared-upload';
 import { onRealtimeOpen } from '@/data/realtime-keeper';
 import { showToast } from '@/data/toast-store';
+import { UnreadableFile } from '@/data/unreadable-file';
 import { FILM_BPS } from '@/data/video-compress';
+import { t } from '@/i18n';
 
 /**
  * The offline outbox for chat messages.
@@ -229,6 +231,10 @@ function scheduleRetry(chatId: string, attempts: number) {
 /** Tried this often, a filter that does not go on a video never will. */
 const WEAR_TRIES = 2;
 
+/** A file that is there may not open this once. One that is not there is not waited for. */
+const READ_TRIES = 3;
+class FileGone extends UnreadableFile {}
+
 /** It cannot be sent as it was seen, so it is not sent. */
 class NotWorn extends Error {}
 
@@ -255,6 +261,10 @@ async function attemptSend(next: PendingSend): Promise<OutboxEvent> {
       let dto: MessageDTO;
       let uploaded: MediaJob['uploaded'];
       let storedBody: string | undefined;
+      if (next.job && !next.job.uploaded) {
+        next.job.uri = whereNow(next.job.uri);
+        if (isGone(next.job.uri)) throw new FileGone();
+      }
       if (next.job?.wear) next.job = await putOn(next, next.job);
       const job = next.job;
       if (job) {
@@ -353,7 +363,10 @@ async function recordFailure(next: PendingSend, err: unknown): Promise<OutboxEve
   const attempts = inMemory ? (inMemory.attempts += 1) : await recordSendAttemptFailed(next.id, String(err));
   const unworn = err instanceof NotWorn && attempts >= WEAR_TRIES;
   if (unworn) showToast(err.message, 'error', 4200);
-  if (unworn || isDefinitiveFailure(err)) {
+  // It used to be tried for ever, with everything written after it behind it (#814).
+  const unread = err instanceof FileGone || (err instanceof UnreadableFile && attempts >= READ_TRIES);
+  if (unread) showToast(t('chat.file_gone'), 'error', 4200);
+  if (unworn || unread || isDefinitiveFailure(err)) {
     if (inMemory) inMemory.status = 'failed';
     else await markSendGivenUp(next.id);
     return { messageId: next.id, outcome: 'gave_up' };

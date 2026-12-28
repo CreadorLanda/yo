@@ -5,6 +5,7 @@ import * as Notifications from 'expo-notifications';
 
 import { listMessages } from '@/data/api/messages';
 import { textOfBody } from '@/data/link-preview';
+import { isSealedBody } from '@/data/message-sync';
 import { movingCaption } from '@/data/message-preview';
 import { fetchOmittedContent } from '@/data/push-omitted';
 import { decryptMessageContent } from '@/data/message-map';
@@ -166,6 +167,9 @@ export async function buildMessageNotice(data: MessagePushData): Promise<Message
       // hide it entirely — but it must not show the envelope.
       body = t('push.new_message');
     }
+    // What does not open comes back as words of ours, for the chat to try again
+    // later, and those were shown as if somebody had written them (#814).
+    if (isSealedBody(body)) body = t('push.new_message');
   }
 
   // A link card travels beside the words (#353); the words are the message.

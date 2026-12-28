@@ -505,6 +505,28 @@ func TestViewerLeaseExpiresWithoutHeartbeat(t *testing.T) {
 	if count, err := NewRepo(pool).ViewerCount(ctx, grant.Live.ID); err != nil || count != 0 {
 		t.Fatalf("viewer count after lease expiry = %d, err=%v; want zero", count, err)
 	}
+	// Back from another app, with the live still on the air (#814).
+	if err := svc.Heartbeat(ctx, grant.Live.ID, viewer); err != nil {
+		t.Fatalf("a viewer who comes back is told: %v", err)
+	}
+	if count, err := NewRepo(pool).ViewerCount(ctx, grant.Live.ID); err != nil || count != 1 {
+		t.Fatalf("viewer count after they came back = %d, err=%v; want one", count, err)
+	}
+	if err := svc.Heartbeat(ctx, grant.Live.ID, host); err != nil {
+		t.Fatalf("the host is told: %v", err)
+	}
+	if count, _ := NewRepo(pool).ViewerCount(ctx, grant.Live.ID); count != 1 {
+		t.Fatalf("the host was counted as a viewer: %d", count)
+	}
+	if err := svc.Heartbeat(ctx, grant.Live.ID, mkUser(t, pool)); !errors.Is(err, ErrNotAllowed) {
+		t.Fatalf("somebody who may not watch got a place: %v", err)
+	}
+	if err := svc.End(ctx, grant.Live.ID, host); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Heartbeat(ctx, grant.Live.ID, viewer); !errors.Is(err, ErrNoLive) {
+		t.Fatalf("a live that ended = %v", err)
+	}
 }
 
 // TestHostRejoiningStaysTheHost: they crash, they come back. Returning to your

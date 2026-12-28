@@ -267,6 +267,8 @@ O ficheiro em `media_url`, quando foi enviado por quem publica, fica guardado en
 
 Um live pode ter uma capa opcional: `POST /lives` aceita `cover_media_id`, uma imagem que o anfitrião enviou com `POST /media/upload` (tem de ser dele e uma imagem, senão `400 invalid_request`). O `cover_url` aparece então no live, no preview e na resposta de entrada, e a app mostra-o enquanto o live carrega. A capa lê-se (`GET /media/:id/file`) por quem tem sessão e o id enquanto o live decorre e não está banido; o id só chega às pessoas por um preview ou resposta de entrada, que já verificaram que podem ver. Fecha quando o live termina.
 
+`POST /api/lives/:id/heartbeat` a cada 15 s mantém um espectador contado. A quem perdeu o lugar por silêncio, devolve-o. `404 no_live` diz que o live terminou ou não pode ser visto, e `403 banned` que a pessoa foi retirada.
+
 `GET /api/lives/:id/preview` responde a um link de live sem entrar: anfitrião, título, início, espectadores, modo e `ended_at`. Aplica as regras de `POST /lives/:id/join` e dá `404 no_live` a quem não pode ver (banido, fora da audiência), igual a um live que não existe. Os links de bot mostram o `GET /api/bots/:id` público em `/bot-link/:id`; `/bots/:id` continua a ser o ecrã de gestão do dono (o dono que abre o próprio link é enviado para lá). Os links de post abrem `/post/:id`, que só lê e já segue a visibilidade do post.
 
 ### Abrir os nossos links de fora da app (#349)
