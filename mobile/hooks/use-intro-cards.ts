@@ -15,9 +15,9 @@ import { useTermsGate } from '@/hooks/use-terms-gate';
 /** Time for the splash to leave, and for a link or a notification to open its own screen. */
 const SETTLE_MS = 1200;
 
-let met = false;
+let met: string | null = null;
 /** Whoever entered was met with all that was due, and there is room for the smaller things (#816). */
-export const wasMet = (): boolean => met;
+export const wasMet = (): boolean => !!met && met === getCurrentUser()?.id;
 
 /** What is due, one thing at a time. The next comes when the chat list is quiet again. */
 async function meet(still: () => boolean): Promise<void> {
@@ -29,7 +29,7 @@ async function meet(still: () => boolean): Promise<void> {
   }
   if (!still() || (await askOldChoices(still)) || !still()) return;
   await offerIntro();
-  met = true;
+  met = getCurrentUser()?.id ?? null;
 }
 
 /**

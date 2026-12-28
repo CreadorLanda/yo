@@ -165,12 +165,17 @@ func (s *Service) Start(ctx context.Context, phone string) (code string, err err
 	if err := s.rdb.Set(ctx, otpKey(phone), otpDigest(phone, code, s.cfg.OTPPepper), otpTTL).Err(); err != nil {
 		return "", fmt.Errorf("store otp: %w", err)
 	}
-	_ = s.rdb.Del(ctx, otpVerifyAttemptsKey(phone)).Err()
+	_ = s.rdb.Del(ctx, otpVerifyAttemptsKey(phone), emailTakenKey(phone)).Err()
 	if err := s.deliverPhoneCode(ctx, phone, code); err != nil {
 		return "", err
 	}
 	return code, nil
 }
+
+// maxEmailsTaken is how many addresses of other people one code goes past.
+const maxEmailsTaken = 3
+
+func emailTakenKey(phone string) string { return "auth:otp:taken:" + sha256Hex(phone) }
 
 // VerifyResult is the outcome of an OTP exchange. When PinRequired is set,
 // no tokens were issued: the caller must complete the login through
@@ -214,6 +219,11 @@ func (s *Service) Verify(ctx context.Context, in VerifyRequest) (*VerifyResult, 
 			return nil, fmt.Errorf("look for email: %w", err)
 		}
 		if taken {
+			// A few, for whoever has more than one address. Not a way to ask who
+			// has an account with the code of one's own phone.
+			if err := s.takeBucket(ctx, emailTakenKey(in.Phone), maxEmailsTaken-1, otpTTL); err != nil {
+				_ = s.rdb.Del(ctx, otpKey(in.Phone)).Err()
+			}
 			return nil, ErrCredentialConflict
 		}
 	}

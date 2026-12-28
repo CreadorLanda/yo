@@ -375,6 +375,8 @@ func pinResetDigest(userID uuid.UUID, code, pepper string) string {
 	return otpDigest("pin-reset:"+userID.String(), code, pepper)
 }
 
+func pinResetTriesKey(email string) string { return "rl:auth:pin-reset-try:" + sha256Hex(email) }
+
 // RequestPinResetByEmail issues a one-time code to the account's verified
 // email. The response is deliberately uniform: an unknown or unverified
 // address returns the same success with no code sent (and no dev_code), so
@@ -388,6 +390,8 @@ func (s *Service) RequestPinResetByEmail(ctx context.Context, email string) (str
 	if err := s.takeBucket(ctx, "rl:auth:pin-reset:"+sha256Hex(email), 5, time.Hour); err != nil {
 		return "", err
 	}
+	// A new code, new tries.
+	_ = s.rdb.Del(ctx, pinResetTriesKey(email)).Err()
 	userID, err := s.repo.UserByVerifiedEmail(ctx, email)
 	if IsNoRows(err) {
 		return "", nil
@@ -418,16 +422,23 @@ func (s *Service) ResetPinByEmail(ctx context.Context, in ResetPinRequest) error
 	if !validEmail(email) || !validAccountPIN(in.PIN) {
 		return ErrInvalidCredential
 	}
+	// Counted before looking, so that too many is said of any address too.
+	if err := s.takeBucket(ctx, pinResetTriesKey(email), 5, 10*time.Minute); err != nil {
+		return ErrVerificationAttempts
+	}
 	userID, err := s.repo.UserByVerifiedEmail(ctx, email)
 	if IsNoRows(err) {
-		// Same generic failure as a bad/expired code: no enumeration.
-		return ErrVerificationExpired
+		// Same failure as a wrong code: no enumeration.
+		return ErrVerificationInvalid
 	}
 	if err != nil {
 		return fmt.Errorf("lookup verified email: %w", err)
 	}
 	if err := s.repo.ConsumePinResetChallenge(ctx, userID,
 		[]byte(pinResetDigest(userID, in.Code, s.cfg.OTPPepper)), time.Now().UTC()); err != nil {
+		if errors.Is(err, ErrVerificationExpired) {
+			return ErrVerificationInvalid
+		}
 		return err
 	}
 	hash, err := hashAccountPIN(in.PIN, s.cfg.OTPPepper)

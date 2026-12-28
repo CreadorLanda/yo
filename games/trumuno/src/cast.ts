@@ -472,6 +472,8 @@ export class Cast {
   /** The shapes of each thing, by its name: near and far. */
   private shapes = new Map<string, number[]>();
   private digits: CanvasTexture;
+  /** What nothing in the scene leads to: textures of the shaders, and the materials of the shadows. */
+  private besides: { dispose(): void }[];
   /** A number that is on nobody else has a place of its own on that picture. */
   private odd = -1;
   private blob: InstancedMesh;
@@ -521,6 +523,7 @@ export class Cast {
     };
     const still = skin(false),
       alive = skin(true);
+    this.besides = [this.many, digits, cloth, still[1], alive[1]];
     const kind = (shape: BufferGeometry) => {
       const g = new InstancedBufferGeometry(),
         [lit, dark] = shape.getAttribute('mood0') ? alive : still,
@@ -738,6 +741,6 @@ export class Cast {
     for (const a of this.all) a.tick(dt);
   }
   gone() {
-    this.many.dispose();
+    for (const it of this.besides) it.dispose();
   }
 }

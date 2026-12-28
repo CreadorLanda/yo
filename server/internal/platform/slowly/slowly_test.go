@@ -73,7 +73,7 @@ func TestABigFileComesFromASlowPhone(t *testing.T) {
 			t.Parallel()
 			at := serve(t, func(ctx *gin.Context) {
 				if c.waits {
-					Receiving(ctx.Writer, ctx.Request.ContentLength)
+					ctx.Request.Body = Receiving(ctx.Writer, ctx.Request.Body, ctx.Request.ContentLength)
 				}
 				got, err := io.Copy(io.Discard, ctx.Request.Body)
 				if err != nil || got != size {
@@ -92,5 +92,35 @@ func TestABigFileComesFromASlowPhone(t *testing.T) {
 				t.Fatalf("answer %v, %v", res, err)
 			}
 		})
+	}
+}
+
+// Saying that a big file comes, and sending nothing, holds nothing for long.
+func TestAnUploadThatStopsIsLetGo(t *testing.T) {
+	was := Idle
+	Idle = 300 * time.Millisecond
+	t.Cleanup(func() { Idle = was })
+	ended := make(chan error, 1)
+	at := serve(t, func(ctx *gin.Context) {
+		_, err := io.Copy(io.Discard, Receiving(ctx.Writer, ctx.Request.Body, ctx.Request.ContentLength))
+		ended <- err
+	})
+	r, w := io.Pipe()
+	defer w.Close()
+	go func() { _, _ = w.Write(make([]byte, 1<<20)) }()
+	req, _ := http.NewRequest(http.MethodPost, at, r)
+	req.ContentLength = 150 << 20
+	go func() {
+		if res, err := http.DefaultClient.Do(req); err == nil {
+			res.Body.Close()
+		}
+	}()
+	select {
+	case err := <-ended:
+		if err == nil {
+			t.Fatal("it was taken for whole")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("still waiting")
 	}
 }

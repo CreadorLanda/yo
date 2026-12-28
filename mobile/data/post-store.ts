@@ -446,8 +446,12 @@ function arrived(localId: string, { kind }: PostPublishInput, post: Post): void 
   showToast(t(kind === 'reel' ? 'posts.posted_reel' : 'posts.posted_post'), 'success', 2600);
 }
 
+/** Changes when somebody signs out. */
+let session = 0;
+
 /** `first`: it was never tried. Another try asks before if the one before it arrived, and only its answer was lost. */
 async function runPublish(localId: string, input: PostPublishInput, first = false): Promise<void> {
+  const mine = session;
   try {
     const there = first ? null : await sentPost(localId).catch((e: unknown) => (e instanceof ApiError ? null : Promise.reject(e)));
     if (there) {
@@ -491,6 +495,8 @@ async function runPublish(localId: string, input: PostPublishInput, first = fals
       });
       mediaIds.push(up.id);
     }
+    // Signed out meanwhile: it would go out as whoever is in now.
+    if (mine !== session) return;
     const dto = await createPost({
       kind: input.kind,
       caption: input.caption,
@@ -502,6 +508,7 @@ async function runPublish(localId: string, input: PostPublishInput, first = fals
       ...policyDTO(input.policy),
       client_id: localId,
     });
+    if (mine !== session) return;
     const mapped = mapPostDTO(dto);
     // Keep showing the local files: they are already on the device, and the
     // server copies would have to be downloaded to show the same picture. Not
@@ -510,6 +517,7 @@ async function runPublish(localId: string, input: PostPublishInput, first = fals
     arrived(localId, input, mapped);
     if (input.shareOut) void shareOut(input.shareOut, { kind: input.kind, caption: input.caption, mediaIds });
   } catch (e) {
+    if (mine !== session) return;
     const detail = e && typeof e === 'object' && 'message' in e ? String((e as { message?: string }).message) : '';
     failedJobs.set(localId, input);
     edit(localId, (p) => ({ ...p, uploadStatus: 'failed' }));
@@ -529,6 +537,7 @@ export async function removeMyPost(id: string): Promise<void> {
  * else's grid.
  */
 export function resetPostStore(): void {
+  session += 1;
   failedJobs.clear();
   wanted.clear();
   byAuthor.clear();

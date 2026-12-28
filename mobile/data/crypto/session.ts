@@ -702,6 +702,9 @@ async function decryptFromPeerLocked(
       };
       assertActive();
       await saveSession(session);
+      // It may be an old message, from a phone they had before the one that was
+      // last asked about: who they are now is asked again before writing.
+      if (!same) checkedAt.delete(sessionKey(peerUserId));
     }
   }
 

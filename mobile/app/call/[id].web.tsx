@@ -153,6 +153,12 @@ export default function CallScreen() {
           hangUp();
           if (lost) appAlert(t('call.lost_title'), t('call.lost_body'));
         },
+        onMoved: () => {
+          if (cancelled || reported.current) return;
+          // Not told: hanging up would be for the other device too.
+          reported.current = true;
+          hangUp();
+        },
       });
       room
         .on(RoomEvent.TrackSubscribed, (track) => attach(track))

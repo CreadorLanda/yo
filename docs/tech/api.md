@@ -682,7 +682,7 @@ The answer is `202 {id, state}`, and `GET /media/compose/:id` tells how it goes:
 
 #### Resumable uploads (#535)
 
-The server gives every request and every answer two minutes. A file has more, by its size: one second for every 24 KB, up to two hours, both ways.
+The server gives every request and every answer two minutes. A file has more, by its size: one second for every 24 KB, up to two hours, both ways. An upload that goes a minute without a byte is let go.
 
 A large file is sent in blocks that continue after a break. `POST /media/uploads` `{filename, content_type, size_bytes, width?, height?, duration_ms?}` opens a session (refused up front with `413` if the file could never be accepted, `429` with 6 sessions open; at that limit, any without a byte for 10 minutes give way first, so an app closed halfway does not shut its owner out) and answers `{id, offset: 0, size_bytes, chunk_bytes}` (8 MiB). `PUT /media/uploads/:id?offset=N` with the raw block as the body appends it at exactly `N`: `200 {offset}` on success, `409 {offset}` if the server is somewhere else (so a block whose answer was lost is harmless to send again), `400 {offset}` if the block was cut short (what arrived is kept). `GET /media/uploads/:id` answers where it got. `POST /media/uploads/:id/complete` hands the file to the ordinary upload (same type check, size limit, record and expiry) and answers the media object, `409` if bytes are missing. `DELETE /media/uploads/:id` cancels. Sessions are the caller's alone (another person's id is `404`), last 24 hours and are swept with the rest of the media.
 

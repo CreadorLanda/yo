@@ -74,6 +74,7 @@ func (r *Repository) Insert(
 	durationSec int,
 	expires time.Time,
 	allowComments bool,
+	commentsPrivate bool,
 	allowAnonReplies bool,
 	moment MomentVisibility,
 	audience Audience,
@@ -133,13 +134,13 @@ func (r *Repository) Insert(
 			allow_comments, allow_anonymous_replies, moment_visibility,
 			music_url, music_title, music_start_ms,
 			collab_id, audience_owner_id,
-			reshared_from_story_id, reshared_author_id, allow_mention_reshare, client_id
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,NULLIF($21,''))
+			reshared_from_story_id, reshared_author_id, allow_mention_reshare, client_id, comments_private
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,NULLIF($21,''),$22)
 		ON CONFLICT (author_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
 		RETURNING id
 	`, author, string(kind), caption, media, accent, string(vis), anon, durationSec, expires,
 		allowComments, allowAnonReplies, momentVis, musicURL, musicTitle, musicStart,
-		collabID, collabOwner, reshareFrom, reshareAuthor, allowReshare, clientID).Scan(&id); err != nil {
+		collabID, collabOwner, reshareFrom, reshareAuthor, allowReshare, clientID, commentsPrivate).Scan(&id); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return uuid.Nil, false, nil // the same one, already there
 		}

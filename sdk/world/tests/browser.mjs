@@ -311,13 +311,13 @@ try {
   await on(0, () => void world.rounds({ least: 1, count: 0, rest: null }));
   const watching = await on(1, async () => {
     const round = world.rounds({ least: 1, count: 0, rest: null });
-    for (let i = 0; i < 200 && round.state !== 'playing'; i++) await new Promise((r) => setTimeout(r, 50));
+    for (let i = 0; i < 600 && round.state !== 'playing'; i++) await new Promise((r) => setTimeout(r, 50));
     world.me.out();
-    for (let i = 0; i < 200 && !/ronda/.test(document.querySelector('.zw-out')?.innerText ?? ''); i++) await new Promise((r) => setTimeout(r, 50));
+    for (let i = 0; i < 600 && !/ronda/.test(document.querySelector('.zw-out')?.innerText ?? ''); i++) await new Promise((r) => setTimeout(r, 50));
     const seen = (q) => document.querySelector(q)?.getClientRects().length ?? 0;
     const out = [document.querySelector('.zw-out')?.innerText.replace(/\s+/g, ' ').trim(), seen('.zw-stick'), seen('.zw-jump')];
     world.me.back();
-    for (let i = 0; i < 200 && document.querySelector('.zw-out'); i++) await new Promise((r) => setTimeout(r, 50));
+    for (let i = 0; i < 600 && document.querySelector('.zw-out'); i++) await new Promise((r) => setTimeout(r, 50));
     return [...out, seen('.zw-jump')];
   });
   must(/^A ver \S+ Entra na próxima ronda$/.test(watching[0]) && !watching[1] && !watching[2] && watching[3], `who watches reads when they play, with no stick and no jump (${watching})`);

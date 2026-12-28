@@ -559,6 +559,20 @@ func TestPinResetByEmailHTTP(t *testing.T) {
 		t.Fatalf("reset-pin with wrong code = %d %s, want 422", wrongCode.Code, wrongCode.Body.String())
 	}
 
+	// Nobody learns from the answers which address has an account.
+	nobody := uniqueTestEmail("nobody-resets")
+	doJSON(t, router, http.MethodPost, "/api/auth/recover/request-email", "", RecoverRequestEmailRequest{Email: nobody})
+	for i := range 6 {
+		got := doJSON(t, router, http.MethodPost, "/api/auth/recover/reset-pin", "", ResetPinRequest{Email: nobody, Code: "000000", PIN: "135790"})
+		want := wrongCode.Body.String()
+		if i == 5 {
+			want = strings.Replace(want, "verification_invalid", "verification_attempts_exceeded", 1)
+		}
+		if got.Code != wrongCode.Code || got.Body.String() != want {
+			t.Fatalf("try %d for nobody = %d %s, want %s", i+1, got.Code, got.Body.String(), want)
+		}
+	}
+
 	// The /auth/pin/reset alias completes the same flow.
 	resetResp := doJSON(t, router, http.MethodPost, "/api/auth/pin/reset", "", ResetPinRequest{Email: email, Code: reqBody.DevCode, PIN: "135790"})
 	if resetResp.Code != http.StatusOK {

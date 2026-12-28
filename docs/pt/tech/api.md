@@ -102,7 +102,7 @@ A resposta é `202 {id, state}`, e `GET /media/compose/:id` diz como vai: `queue
 
 #### Uploads retomáveis (#535)
 
-O servidor dá dois minutos a cada pedido e a cada resposta. Um ficheiro tem mais, conforme o tamanho: um segundo por cada 24 KB, até duas horas, nos dois sentidos.
+O servidor dá dois minutos a cada pedido e a cada resposta. Um ficheiro tem mais, conforme o tamanho: um segundo por cada 24 KB, até duas horas, nos dois sentidos. Um envio que passa um minuto sem um byte é largado.
 
 Um ficheiro grande vai em blocos que continuam depois de uma quebra. `POST /media/uploads` `{filename, content_type, size_bytes, width?, height?, duration_ms?}` abre uma sessão (recusada logo com `413` se o ficheiro nunca seria aceite, `429` com 6 sessões abertas; nesse limite, as que não recebem um byte há 10 minutos dão primeiro o lugar, para que uma app fechada a meio não bloqueie quem a usa) e responde `{id, offset: 0, size_bytes, chunk_bytes}` (8 MiB). `PUT /media/uploads/:id?offset=N` com o bloco em bruto no corpo acrescenta-o exatamente em `N`: `200 {offset}` se correu bem, `409 {offset}` se o servidor está noutro ponto (por isso um bloco cuja resposta se perdeu pode ser reenviado sem problema), `400 {offset}` se o bloco ficou a meio (o que chegou fica). `GET /media/uploads/:id` diz até onde chegou. `POST /media/uploads/:id/complete` entrega o ficheiro ao upload normal (mesma verificação de tipo, limite de tamanho, registo e expiração) e responde o objeto de media, `409` se faltarem bytes. `DELETE /media/uploads/:id` cancela. As sessões são só de quem as abriu (o id de outra pessoa dá `404`), duram 24 horas e são limpas com o resto da media.
 

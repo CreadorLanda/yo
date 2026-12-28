@@ -83,6 +83,9 @@ export function cancelRing(chatId: string): void {
 let current: IncomingCall | null = null;
 /** The last call that rang in the app and when, until it is over: its push may come after it was refused. */
 let lastRang: { chatId: string; at: number } | null = null;
+/** The last call that ended, for a push of it that comes late. */
+let lastOver: { chatId: string; at: number } | null = null;
+const LATE_PUSH_MS = 10_000;
 let timer: ReturnType<typeof setTimeout> | null = null;
 const listeners = new Set<() => void>();
 const callEndedListeners = new Set<() => void>();
@@ -116,6 +119,7 @@ export function ringIncoming(call: Omit<IncomingCall, 'at'>): void {
 export function ringFromPush(payload: unknown, now = Date.now()): boolean {
   const p = payload as Record<string, string> | null | undefined;
   if (!p?.chat_id || p.chat_id === inCallIn) return false;
+  if (lastOver?.chatId === p.chat_id && now - lastOver.at < LATE_PUSH_MS) return false;
   if (lastRang?.chatId === p.chat_id && now - lastRang.at < RING_TIMEOUT_MS) return false;
   ringIncoming({
     chatId: p.chat_id,
@@ -138,6 +142,7 @@ export function dismissIncoming(): void {
 
 /** Drop any ringing call — called on logout so nothing outlives the account. */
 export function resetIncomingCall(): void {
+  lastOver = null;
   dismissIncoming();
 }
 
@@ -229,6 +234,7 @@ export function handleCallEvent(type: string, payload: unknown): boolean {
     if (p?.chat_id && current?.chatId === p.chat_id) dismissIncoming();
     // The next one from them is another call.
     if (p?.chat_id && lastRang?.chatId === p.chat_id) lastRang = null;
+    if (p?.chat_id) lastOver = { chatId: p.chat_id, at: Date.now() };
     if (p?.chat_id) cancelRing(p.chat_id);
     if (p?.chat_id) voipEnded?.(p.chat_id);
     if (p?.chat_id) callOverListeners.forEach((listener) => listener(p.chat_id));
@@ -248,6 +254,8 @@ export function handleCallEvent(type: string, payload: unknown): boolean {
 
   if (type !== 'call.incoming') return false;
   if (!p?.chat_id || !p?.caller_id) return false;
+  // Another call from there: its push is not a late one.
+  if (lastOver?.chatId === p.chat_id) lastOver = null;
   // Rung through CallKit already: a second ring here would be the same call twice.
   if (!ringsInApp(p, osName())) return true;
   if (p.chat_id === inCallIn) return true;

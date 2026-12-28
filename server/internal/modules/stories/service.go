@@ -289,7 +289,7 @@ func (s *Service) Create(ctx context.Context, author uuid.UUID, req CreateReques
 		}
 	}
 	id, first, err := s.repo.Insert(ctx, author, kind, caption, strings.TrimSpace(req.MediaURL),
-		accent, vis, req.IsAnonymous, dur, expires, allowComments, allowAnon, req.MomentVisibility, audience, music, collab,
+		accent, vis, req.IsAnonymous, dur, expires, allowComments, req.CommentsPrivate != nil && *req.CommentsPrivate, allowAnon, req.MomentVisibility, audience, music, collab,
 		reshare, allowReshare, req.ClientID)
 	if err != nil {
 		return Story{}, err
@@ -297,11 +297,8 @@ func (s *Service) Create(ctx context.Context, author uuid.UUID, req CreateReques
 	if !first {
 		return s.Sent(ctx, author, req.ClientID)
 	}
-	if req.CommentsPrivate != nil && *req.CommentsPrivate {
-		if err := s.repo.SetCommentSettings(ctx, id, author, nil, req.CommentsPrivate); err != nil {
-			return Story{}, fmt.Errorf("set comments private: %w", err)
-		}
-	}
+	// It is published: a phone that drops now does not take back what is owed to others.
+	ctx = context.WithoutCancel(ctx)
 	st, err := s.Get(ctx, id, author)
 	if err != nil {
 		return Story{}, err

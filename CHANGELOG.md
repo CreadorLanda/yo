@@ -18,6 +18,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- Chamadas: quem passa a chamada para outro aparelho deixa de a terminar para toda a gente. Um aviso atrasado de uma chamada que já acabou também deixa de tocar com a app aberta
+- Boneco: quem ainda não atualizou a app não é convidado a dizer o género, porque essa versão o entregaria aos jogos de outros criadores
+- Stories: os comentários privados ficam privados desde a publicação, também quando a rede cai nesse momento, e *Tentar de novo* só aparece no aviso da story que falhou
+- Registo: o último passo continua quando as notificações não se conseguem registar. Uma conta criada numa app antiga já não fica com as chamadas desligadas
+- Sondagens: se o segundo voto falhar, volta-se ao primeiro, que foi o que o servidor guardou
+- Conta: uma publicação a meio não sai na conta de quem entra a seguir no mesmo telemóvel, e a recuperação do PIN já não deixa saber que emails têm conta
 - Publicações, reels, stories e posts de canais: se o telemóvel fechar a app durante o envio, ficam guardados e podem ser enviados de novo ou eliminados. Antes, desapareciam sem aviso. Atualizar a lista de stories também deixa de apagar os que falharam (#815)
 - Publicações, stories e posts de canais: tentar de novo deixa de publicar em duplicado quando só a resposta se perdeu (#815)
 - Chamadas: com auscultadores ou Bluetooth, o som sai por eles, também em chamadas de vídeo e de grupo. O botão do altifalante continua a poder tirá-lo de lá (#815)

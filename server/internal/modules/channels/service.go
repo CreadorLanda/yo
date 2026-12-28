@@ -358,6 +358,9 @@ func (s *Service) CreatePost(ctx context.Context, channelID, user uuid.UUID, req
 	if !first {
 		return s.repo.GetPost(ctx, id)
 	}
+	// It is posted: the followers are told also when the phone drops now, since
+	// trying again only gives back what is there.
+	ctx = context.WithoutCancel(ctx)
 	posts, err := s.repo.ListPosts(ctx, channelID, user, 1)
 	if err != nil {
 		return Post{}, err

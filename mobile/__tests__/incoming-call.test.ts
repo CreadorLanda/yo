@@ -185,7 +185,13 @@ test('uma chamada que ja tocou, e foi recusada, nao volta a tocar com o push del
   expect(getIncomingCall()).toBeNull();
   // Acabou: a proxima da mesma pessoa e outra chamada.
   handleCallEvent('call.ended', { chat_id: 'p2' });
-  expect(ringFromPush({ ...push, chat_id: 'p2' })).toBe(true);
+  // O push dela pode vir ja depois do fim, e nao ha chamada para atender.
+  expect(ringFromPush({ ...push, chat_id: 'p2' })).toBe(false);
+  // Ligar outra vez logo a seguir toca, tambem quando o servidor conta com o CallKit.
+  handleCallEvent('call.incoming', { chat_id: 'p2', caller_id: 'u1', voip: '1' });
+  dismissIncoming();
+  handleCallEvent('call.ended', { chat_id: 'p2' });
+  expect(ringFromPush({ ...push, chat_id: 'p2' }, Date.now() + 11_000)).toBe(true);
   handleCallEvent('call.ended', { chat_id: 'p2' });
 });
 
