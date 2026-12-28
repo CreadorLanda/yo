@@ -1,5 +1,6 @@
 // The shapes of everybody: `people.bin`, made in Blender (blender/build.py) from bodies that are free for all. A body in its kit
 // for boys and one for girls, and ten heads, each in two sizes: one for near and one for far.
+import { loose, signed } from './tight';
 import { BufferAttribute, BufferGeometry, LinearMipmapLinearFilter, TextureLoader, type Texture } from 'three';
 
 export type Spot3 = readonly [number, number, number];
@@ -25,21 +26,25 @@ export function opened(b: ArrayBuffer): Omit<People, 'cloth' | 'face'> {
   const long = new Uint32Array(b, 0, 1)[0],
     info = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, long))) as Info;
   let at = 4 + long;
-  const take = (bytes: number) => b.slice(at, (at += bytes));
+  const raw = new Uint8Array(b),
+    take = (n: number, k: number, wide: number) => {
+      const r = loose(raw, at, n, k, wide);
+      at = r.at;
+      return r.got;
+    };
   const shape = ([n, t, m]: Sizes) => {
     const g = new BufferGeometry(),
-      p = new Int16Array(take(n * 6)),
-      uv = new Uint16Array(take(n * 4)),
-      tri = new Uint16Array(take(t * 6)),
-      nor = new Int8Array(take(n * 3)),
-      bone = new Uint8Array(take(n * 4)),
-      weigh = new Uint8Array(take(n * 4)),
-      part = new Uint8Array(take(n)),
-      alt = new Uint8Array(take(n)),
-      sky = new Uint8Array(take(n)),
-      hem = new Uint8Array(take(n * 3)),
-      moods = Array.from({ length: 4 }, () => new Int8Array(take(m * 3)));
-    at += -at & 3;
+      p = signed(take(n, 3, 2), 2),
+      uv = new Uint16Array(take(n, 2, 2)),
+      tri = new Uint16Array(take(t * 3, 1, 2)),
+      nor = signed(take(n, 3, 1), 1),
+      bone = new Uint8Array(take(n, 4, 1)),
+      weigh = new Uint8Array(take(n, 4, 1)),
+      part = take(n, 1, 1),
+      alt = take(n, 1, 1),
+      sky = take(n, 1, 1),
+      hem = take(n, 3, 1),
+      moods = m ? Array.from({ length: 4 }, () => signed(take(m, 3, 1), 1)) : [];
     // Graphics chips want four bytes at a time.
     const P = new Float32Array(n * 3),
       N = new Int8Array(n * 4),
