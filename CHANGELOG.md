@@ -43,8 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
-- Trumuno: personagens novas, com corpo inteiro, rosto, penteado e equipamento de pano que dobra a cada movimento. Quem está à baliza leva uma faixa de padrão africano em torno do peito. A dificuldade fica como estava
-- Trumuno: o campo e o bairro foram refeitos, nos mesmos lugares. Terra batida, reboco lascado, chapas de zinco com ferrugem, roupa no estendal, um imbondeiro de tronco largo e um cabrito com pelo. À noite, os candeeiros iluminam o chão e há luz nas janelas
+- Trumuno: personagens novas, com corpo inteiro, rosto, penteado e equipamento de pano que dobra a cada movimento. Quem está à baliza leva uma faixa de padrão africano em torno do peito. O campo, o estilo e a dificuldade ficam como estavam
 - Trumuno com mais 19 jogadas, 60 ao todo. Quem já tinha acabado as 41 continua logo na 42
 - Reels gravados por partes: parar, virar a câmara e continuar, com cada parte à sua velocidade, de 0,3x a 3x, e a última pode ser apagada (#719)
 - Jogo novo, Leba: um rali a descer a Serra da Leba verdadeira ao fim da tarde, só os ganchos (4 km) ou a serra toda, do planalto à planície (25 km). Joga-se com o telemóvel deitado, com volante ou setas, acelerador, travão e caixa P-R-N-D. A garagem tem dez veículos, cada um com a sua condução, da kupapata ao candongueiro. Corre-se a sós, em duelo ou com até quatro amigos na mesma sala. Os gráficos ajustam-se sozinhos a cada telemóvel, do mais modesto ao mais potente, e também podem ser escolhidos no menu. Quem bater de frente tem de recuar para sair

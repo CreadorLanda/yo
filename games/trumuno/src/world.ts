@@ -2,6 +2,7 @@
 // wall where the others sit and watch.
 import {
   BackSide,
+  BoxGeometry,
   BufferGeometry,
   CanvasTexture,
   ClampToEdgeWrapping,
@@ -21,6 +22,7 @@ import {
   ShaderMaterial,
   SphereGeometry,
   SRGBColorSpace,
+  TorusGeometry,
   Vector3,
   AdditiveBlending,
   IcosahedronGeometry,
@@ -30,14 +32,18 @@ import {
 } from 'three';
 import { lch as pure, mix, type Lab } from '../../sdk/color';
 import { hex, paint, type Look } from './look';
-import { lerp, merge, random, type Part } from './shape';
+import { lerp, limb, loft, merge, random, smooth, type Part } from './shape';
 import { shared, toon } from './toon';
 import { weave } from './letters';
-import { decal, LAYER, streetMaterial, streetMesh, type Street } from './street';
 import { Painter, PATCH, RepeatWrapping } from './bake';
 
 const M = (x = 0, y = 0, z = 0, ry = 0, sx = 1, sy = 1, sz = 1, rx = 0, rz = 0) =>
   new Matrix4().compose(new Vector3(x, y, z), new Quaternion().setFromEuler(new Object3D().rotation.set(rx, ry, rz)), new Vector3(sx, sy, sz));
+/** Red dust climbs up the walls. */
+const dusty =
+  (floor: number, tall = 0.7, low = 0.72) =>
+  (p: Vector3) =>
+    low + (1 - low) * smooth(floor, floor + tall, p.y);
 
 export const NOISE = `float h2(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
@@ -58,23 +64,20 @@ export class World {
   private clouds = { value: null as Texture | null };
   private earth = { value: null as Texture | null };
   private kept: WebGLRenderTarget[] = [];
+  private still: Object3D[] = [];
 
-  constructor(
-    look: Look,
-    private street: Street,
-  ) {
+  constructor(look: Look) {
     // Low and a little to the left, behind the goal: everyone is drawn by the light behind them.
     this.sun.set(...((look.dark ? [0.1, 0.335, -1] : [-0.115, 0.185, -1]) as [number, number, number])).normalize();
     this.light.set(...((look.dark ? [0.34, 0.8, -0.5] : [-0.3, 0.44, -0.9]) as [number, number, number])).normalize();
     shared.uSun.value.copy(this.sun);
-    shared.uAir.value.set(look.dark ? 26 : 27, look.dark ? 130 : 165, look.dark ? 0.7 : 0.78);
+    shared.uAir.value.set(look.dark ? 26 : 25, look.dark ? 130 : 120, look.dark ? 0.7 : 0.8);
     shared.uRim.value.copy(paint(look.rim));
     shared.uHaze.value.copy(paint(look.haze));
     shared.uHot.value.copy(paint(look.dark ? look.haze : look.glow));
-    shared.uNight.value = look.dark ? 5 : 0;
     this.sky(look);
     this.ground(look);
-    this.town(look, street);
+    this.town(look);
     this.far(look);
     this.bits(look);
   }
@@ -144,28 +147,11 @@ export class World {
       { color: 0xffffff },
       {
         rim: 0,
-        uniforms: {
-          earth: this.earth,
-          plain: { value: paint(mix(look.earth[0], look.earth[1], 0.4)) },
-          grain: { value: this.street.earth },
-          bumps: { value: this.street.bumps },
-        },
+        uniforms: { earth: this.earth, plain: { value: paint(mix(look.earth[0], look.earth[1], 0.4)) } },
         sunlit: 'still',
-        head: `uniform sampler2D earth,grain,bumps;uniform vec3 plain;float still=1.;vec2 rise=vec2(0.);${NOISE}`,
-        // Earth that was scanned, at two sizes and turned, so that it is not seen to repeat: beaten where they run, gravel at the sides.
-        color: `vec2 p=vAt.xz;vec2 q=vec2(p.x/${(PATCH.x * 2).toFixed(1)}+.5,(p.y-(${PATCH.z0.toFixed(1)}))/${PATCH.z.toFixed(1)});vec4 e=texture2D(earth,q);vec2 o=abs(q-.5);float inn=smoothstep(.5,.47,max(o.x,o.y));
-        float far0=clamp(distance(vAt,cameraPosition)/34.,0.,1.);
-        still=mix(1.,1.-e.a,inn);
-        vec2 p1=p*.29,p2=mat2(.8,.6,-.6,.8)*p*.117+.31;
-        vec3 a=texture2D(grain,p1).rgb,b=texture2D(grain,p2).rgb;
-        float beaten=a.r*a.r*b.r*b.r*9.,loose=mix(a.g*a.g,b.g*b.g,.4)*3.;
-        float out0=smoothstep(8.6,12.4,abs(p.x)+n2(p*.7)*2.4)+smoothstep(-1.4,-3.4,p.y+n2(p*.9)*1.4);
-        float rough=clamp(out0+smoothstep(.55,.75,n2(p*.31+4.)*.8+n2(p*1.9)*.25)*.55,0.,1.);
-        float d=mix(beaten,loose,rough);
-        diffuseColor.rgb=mix(plain,e.rgb*e.rgb,inn)*mix(1.,clamp(d,.25,2.2),.78-.30*far0)*(1.+(n2(p*23.)-.5)*.10*(1.-far0));
-        vec3 r1=texture2D(bumps,p1).rgb*2.-1.,r2=texture2D(bumps,p2).rgb*2.-1.;
-        rise=mix(r1.xy+r2.xy*.8,vec2(r1.z,r2.z)*1.1,rough)*(1.-far0*.6);`,
-        bend: `normal=normalize((viewMatrix*vec4(normalize(vec3(rise.x*.75,1.,rise.y*.75)),0.)).xyz);`,
+        head: `uniform sampler2D earth;uniform vec3 plain;float still=1.;${NOISE}`,
+        color: `vec2 p=vAt.xz;vec2 q=vec2(p.x/${(PATCH.x * 2).toFixed(1)}+.5,(p.y-(${PATCH.z0.toFixed(1)}))/${PATCH.z.toFixed(1)});vec4 e=texture2D(earth,q);vec2 o=abs(q-.5);float inn=smoothstep(.5,.47,max(o.x,o.y));float gone0=clamp(distance(vAt,cameraPosition)/26.,0.,1.);
+        still=mix(1.,1.-e.a,inn);diffuseColor.rgb=mix(plain,e.rgb*e.rgb,inn)*(1.+((n2(p*13.)-.5)*.13+(n2(p*41.)-.5)*.12)*(1.-gone0*.8));`,
       },
     );
     const f = new Mesh(g, m);
@@ -174,13 +160,12 @@ export class World {
     this.group.add(f);
   }
 
-  /** Paints what never changes. */
-  bake(gl: WebGLRenderer, look: Look) {
+  /** Paints what never changes. `more` are other still things that throw a shadow. */
+  bake(gl: WebGLRenderer, look: Look, more: Object3D[]) {
     const p = new Painter(gl),
       [ea, eb, ec] = look.earth.map(paint),
       sky = p.target(2048, 512),
-      // The light on flat ground, out of what comes with the street.
-      tall = this.light.y,
+      dark = p.shadow([...this.still, ...more], this.light),
       earth = p.target(2048, 2048, true);
     sky.texture.wrapS = RepeatWrapping;
     // Clouds are drawn by hand: long, few, lit from below by the low sun.
@@ -193,7 +178,7 @@ export class World {
     );
     p.paint(
       earth,
-      `varying vec2 u;uniform vec3 ea,eb,ec,ch;uniform sampler2D dark;uniform float tall;${NOISE}
+      `varying vec2 u;uniform vec3 ea,eb,ec,ch;uniform sampler2D dark;${NOISE}
       float line(float d,float w,vec2 p){float e=.022;return smoothstep(w+e,w-e*.4,abs(d+(n2(p*3.1)-.5)*.05))*smoothstep(.18,.62,n2(p*1.7+5.)*.6+n2(p*9.)*.45);}
       void main(){vec2 p=vec2((u.x-.5)*${(PATCH.x * 2).toFixed(1)},${PATCH.z0.toFixed(1)}+u.y*${PATCH.z.toFixed(1)});float n=f2(p*.23+2.),n1=f2(p*1.3);
         vec3 e=mix(ea,eb,smoothstep(.38,.72,n));e=mix(e,ec,smoothstep(.46,.78,n1)*.62);
@@ -204,8 +189,8 @@ export class World {
         float W=${(PITCH.w / 2).toFixed(1)},L=${PITCH.l.toFixed(1)};float in0=step(abs(p.x),W+.06)*step(-.06,p.y);
         float k=line(p.y,.05,p)*step(abs(p.x),W);k=max(k,line(abs(p.x)-W,.05,p)*step(0.,p.y));
         float bx=max(abs(p.x)-5.6,p.y-5.4);k=max(k,line(bx,.05,p)*step(0.,p.y));k=max(k,line(length(p-vec2(0.,L*.62))-3.1,.05,p));k=max(k,line(p.y-L*.62,.05,p)*step(abs(p.x),W));k=max(k,smoothstep(.13,.08,length(p-vec2(0.,8.2)))*.8);
-        vec3 li=texture2D(dark,u).rgb;li*=li;e=mix(e,ch,k*.74*in0);e*=mix(.5,1.,clamp(li.r*1.42,0.,1.));gl_FragColor=vec4(sqrt(clamp(e,0.,1.)),1.-clamp(${look.dark ? 'li.b' : 'li.g'}/tall,0.,1.));}`,
-      { ea: { value: ea }, eb: { value: eb }, ec: { value: ec }, ch: { value: paint(look.chalk) }, dark: { value: this.street.shade }, tall: { value: tall } },
+        e=mix(e,ch,k*.72*in0);gl_FragColor=vec4(sqrt(clamp(e,0.,1.)),texture2D(dark,u).r);}`,
+      { ea: { value: ea }, eb: { value: eb }, ec: { value: ec }, ch: { value: paint(look.chalk) }, dark: { value: dark.texture } },
     );
     this.clouds.value = sky.texture;
     this.earth.value = earth.texture;
@@ -216,29 +201,118 @@ export class World {
     for (const t of this.kept) t.dispose();
   }
 
-  /** Houses, wall, van, tyres and the imbondeiro: they were modelled (blender/town.py). What is here is what shines, and the paint on the wall. */
-  private town(look: Look, street: Street) {
-    const made = streetMaterial(street, look, this.light);
-    this.group.add(streetMesh(street, look, made));
-    const gold: Part[] = [],
-      s = 0.052,
-      W = 25,
-      name = weave('TRUMUNO'),
-      cell = 0.074,
-      nx = -8.75,
-      z = WALL.z + 0.136;
+  private town(look: Look) {
+    const r = random(11),
+      solid: Part[] = [],
+      lit: Part[] = [],
+      P = paint,
+      tone = (l: Lab) => P(look.dark ? mix(l, pure(0.2, 0.05, look.hue), 0.42) : l);
+    const walls = [
+      pure(0.86, 0.075, 85),
+      pure(0.72, 0.1, 230),
+      pure(0.76, 0.12, 25),
+      pure(0.84, 0.05, 160),
+      pure(0.9, 0.025, 80),
+      pure(0.74, 0.1, 300),
+    ].map(tone);
+    const wood = tone(pure(0.42, 0.06, 50)),
+      zinc = tone(pure(0.66, 0.02, 250)),
+      rust = tone(pure(0.52, 0.1, 42)),
+      dark = tone(pure(0.25, 0.04, look.hue)),
+      pale = tone(pure(0.94, 0.02, 80)),
+      concrete = tone(pure(0.72, 0.02, 70));
+    const box = (x: number, y: number, z: number, w: number, h: number, d: number, c: Color, ry = 0, shade?: Part['shade']) =>
+      solid.push({ g: new BoxGeometry(w, h, d, 1, 3, 1), m: M(x, y + h / 2, z, ry), c, shade });
+    const house = (x: number, z: number, w: number, h: number, d: number, ry: number, c: Color, kind: number) => {
+      const m = M(x, 0, z, ry),
+        put = (g: BufferGeometry, lm: Matrix4, col: Color, shade?: Part['shade']) => solid.push({ g, m: m.clone().multiply(lm), c: col, shade });
+      const B = (bx: number, by: number, bz: number, bw: number, bh: number, bd: number, col: Color, shade?: Part['shade']) =>
+        put(new BoxGeometry(bw, bh, bd, 1, 3, 1), M(bx, by + bh / 2, bz), col, shade);
+      B(0, 0, 0, w, h, d, c, dusty(0, 0.9, 0.66));
+      B(0, 0, d / 2 + 0.03, w + 0.04, 0.34, 0.08, tone(mix(look.main, pure(0.4, 0.08, 40), 0.55)));
+      // A door with its curtain, a window with bars.
+      const dx = -w * 0.24,
+        wx = w * 0.2;
+      B(dx, 0, d / 2 + 0.03, 1.02, 2.12, 0.06, wood);
+      B(dx, 0.02, d / 2 + 0.06, 0.82, 1.98, 0.05, dark);
+      B(dx + 0.12, 0.25, d / 2 + 0.09, 0.56, 1.72, 0.02, tone(kind % 2 ? look.gold : look.main));
+      B(wx, 1.08, d / 2 + 0.03, 1.22, 1.06, 0.06, pale);
+      if (look.dark && kind !== 2)
+        lit.push({
+          g: new PlaneGeometry(1.04, 0.9),
+          m: m.clone().multiply(M(wx, 1.61, d / 2 + 0.085)),
+          c: P(mix(hex('#FFC861'), hex('#FF9D4D'), r())),
+        });
+      else B(wx, 1.16, d / 2 + 0.06, 1.04, 0.9, 0.04, dark);
+      for (let i = 0; i < 4; i++) B(wx - 0.39 + i * 0.26, 1.16, d / 2 + 0.09, 0.028, 0.9, 0.028, pale);
+      // Sheets of zinc, held down by stones.
+      const tilt = 0.13;
+      for (let i = 0; i < Math.round(w / 0.5); i++)
+        put(
+          new BoxGeometry(0.47, 0.05, d + 0.9),
+          M(-w / 2 + 0.25 + i * 0.5, h + 0.2 + (i % 2) * 0.022, 0.05, 0, 1, 1, 1, tilt),
+          i % 5 === 3 ? rust : zinc,
+          () => 0.9 + 0.1 * (i % 2),
+        );
+      for (let i = 0; i < 3; i++)
+        put(new IcosahedronGeometry(0.13 + r() * 0.06, 0), M((r() - 0.5) * w * 0.8, h + 0.34, (r() - 0.5) * d * 0.5, r() * 3), concrete);
+      if (kind === 0 || kind === 3) {
+        // the water tank on its stand
+        for (const [lx, lz] of [
+          [-1, -1],
+          [1, -1],
+          [-1, 1],
+          [1, 1],
+        ])
+          put(new CylinderGeometry(0.03, 0.03, 0.8, 5), M(w * 0.26 + lx * 0.35, h + 0.62, lz * 0.35), zinc);
+        put(
+          new CylinderGeometry(0.56, 0.6, 1.05, 14),
+          M(w * 0.26, h + 1.52, 0),
+          tone(kind ? pure(0.3, 0.03, 260) : pure(0.6, 0.13, 245)),
+          dusty(h, 2, 0.8),
+        );
+        put(new CylinderGeometry(0.16, 0.5, 0.16, 14), M(w * 0.26, h + 2.12, 0), tone(kind ? pure(0.3, 0.03, 260) : pure(0.6, 0.13, 245)));
+      } else {
+        put(new CylinderGeometry(0.018, 0.018, 2.2, 4), M(-w * 0.32, h + 1.2, 0), zinc);
+        for (let i = 0; i < 5; i++) put(new BoxGeometry(0.9 - i * 0.14, 0.02, 0.02), M(-w * 0.32, h + 2.2 - i * 0.16, 0), zinc);
+      }
+    };
+    house(-10.6, -10.6, 7, 3, 4.6, 0.07, walls[1], 0);
+    house(-3.1, -11.7, 6.6, 3.3, 4.6, -0.03, walls[0], 1);
+    house(4.1, -11.1, 5.6, 2.9, 4.4, 0.04, walls[2], 2);
+    house(16.8, -12.8, 7.2, 3.2, 5, -0.12, walls[4], 3);
+    house(-15.6, 1.5, 7, 3, 4.6, 1.52, walls[2], 1);
+    house(-15.9, 10.4, 7.6, 3.3, 4.8, 1.6, walls[3], 3);
+    house(-15.8, 20, 7, 3, 4.6, 1.55, walls[5], 2);
+    house(16.2, 9.6, 7.4, 3.1, 4.6, -1.55, walls[0], 2);
+    house(16.4, 19.2, 7.4, 3.2, 4.6, -1.6, walls[1], 0);
+
+    // The wall behind the goal, painted by whoever plays here.
+    const W = 25,
+      h = WALL.h;
+    box(0, 0, WALL.z, W, h, 0.26, P(look.wall), 0, dusty(0, 0.6, 0.72));
+    box(0, 0, WALL.z + 0.135, W, 0.3, 0.02, P(mix(look.wall, look.ink, 0.45)), 0, dusty(0, 0.4, 0.72));
+    box(0, 1.06, WALL.z + 0.135, W, 0.05, 0.02, P(look.gold));
+    box(0, h, WALL.z, W + 0.06, 0.07, 0.36, concrete);
+    const s = 0.052,
+      dia = P(look.gold);
     // The name of the game is painted under those who sit there; the diamonds go on after it.
+    const name = weave('TRUMUNO'),
+      cell = 0.074,
+      nx = -8.75;
     for (const c of name.cells)
-      gold.push({ g: new PlaneGeometry(c.w * cell + 0.004, cell + 0.004), m: M(nx + (c.x + c.w / 2) * cell, 1.0 - (c.y + 0.5) * cell, z) });
+      solid.push({
+        g: new PlaneGeometry(c.w * cell + 0.004, cell + 0.004),
+        m: M(nx + (c.x + c.w / 2) * cell, 1.0 - (c.y + 0.5) * cell, WALL.z + 0.1345),
+        c: dia,
+      });
     for (let i = 0; i < 36; i++)
       for (let j = -3; j <= 3; j++) {
         const n = 3 - Math.abs(j),
           x = -W / 2 + 0.5 + i * 0.69 + j * s;
         if (x > nx - 0.45 && x < nx + name.w * cell + 0.4) continue;
-        gold.push({ g: new PlaneGeometry(s * 1.02, (2 * n + 1) * s), m: M(x, 0.72, z) });
+        solid.push({ g: new PlaneGeometry(s * 1.02, (2 * n + 1) * s), m: M(x, 0.72, WALL.z + 0.134), c: dia });
       }
-    const sign = new Mesh(decal(merge(gold, false), look.gold, LAYER.plaster), made);
-    this.group.add(sign);
     for (const [x, yaw] of [
       [-8.2, 0.12],
       [-7.35, -0.1],
@@ -247,140 +321,276 @@ export class World {
       [6.0, 0.06],
       [7.9, -0.2],
     ] as const)
-      this.seats.push({ x, y: WALL.h + 0.07, z: WALL.z + 0.02, yaw });
-    if (look.dark) this.lamps();
-    this.washing(look, (l) => paint(look.dark ? mix(l, pure(0.2, 0.05, look.hue), 0.42) : l));
+      this.seats.push({ x, y: h + 0.07, z: WALL.z + 0.02, yaw });
+
+    // Old tyres mark where the pitch ends.
+    for (let i = 0; i < 9; i++)
+      for (const sd of [-1, 1]) {
+        if (sd > 0 && i > 1 && i < 4) continue;
+        solid.push({
+          g: new TorusGeometry(0.3, 0.1, 7, 18),
+          m: M(sd * (PITCH.w / 2 + 0.75), 0.17, 1.4 + i * 3.3 + r() * 0.4, Math.PI / 2 + (r() - 0.5) * 0.4),
+          c: i % 2 ? P(look.dark ? mix(look.paper, look.ink, 0.3) : look.paper) : P(look.dark ? mix(look.gold, look.ink, 0.35) : look.gold),
+          shade: dusty(0, 0.35, 0.7),
+        });
+      }
+
+    this.van(solid, 13.3, 2.2, -1.72, tone);
+    this.lamps(look, solid);
+    this.imbondeiro(solid, 10.4, -8.4, 1, tone);
+    this.crates(solid, -11.4, 4.6, tone);
+    this.crates(solid, 9.8, -3.6, tone);
+    const mesh = new Mesh(merge(solid), toon({ vertexColors: true, side: DoubleSide }, { rim: 0.22 }));
+    mesh.name = 'town';
+    this.group.add(mesh);
+    this.still.push(mesh);
+    if (lit.length) this.group.add(new Mesh(merge(lit), new MeshBasicMaterial({ vertexColors: true })));
+    this.washing(look, tone);
   }
 
-  /** What shines at night: the lamps, and the windows of who is at home. */
-  private lamps() {
-    const r = random(4);
-    for (const [x, z, w, d, ry] of [
-      [-10.6, -10.6, 7, 4.6, 0.07],
-      [-3.1, -11.7, 6.6, 4.6, -0.03],
-      [16.8, -12.8, 7.2, 5, -0.12],
-      [-15.6, 1.5, 7, 4.6, 1.52],
-      [16.2, 9.6, 7.4, 4.6, -1.55],
-      [16.4, 19.2, 7.4, 4.6, -1.6],
+  /** The blue and white van that takes everyone everywhere in Luanda. */
+  private van(o: Part[], x: number, z: number, ry: number, tone: (l: Lab) => Color) {
+    const m = M(x, 0, z, ry),
+      put = (g: BufferGeometry, l: Matrix4, c: Color, shade?: Part['shade']) => o.push({ g, m: m.clone().multiply(l), c, shade }),
+      blue = tone(pure(0.66, 0.12, 235)),
+      white = tone(pure(0.95, 0.01, 90)),
+      glass = tone(pure(0.34, 0.04, 250)),
+      black = tone(pure(0.2, 0.01, 280));
+    const side: [number, number, number, number?][] = [
+        [0.34, 0.8, 2.2],
+        [0.5, 0.86, 2.3],
+        [1.0, 0.87, 2.3],
+        [1.08, 0.86, 2.27],
+      ],
+      up: [number, number, number, number?][] = [
+        [1.08, 0.86, 2.27],
+        [1.2, 0.85, 2.18, 0.05],
+        [1.8, 0.77, 1.86, 0.22],
+        [1.96, 0.7, 1.74, 0.25],
+      ];
+    put(loft(side, 28, 0.42), M(), blue, dusty(0.2, 0.7, 0.72));
+    put(loft(up, 28, 0.42), M(), white);
+    put(
+      loft(
+        [
+          [1.24, 0.862, 2.12, 0.06],
+          [1.72, 0.795, 1.9, 0.2],
+        ],
+        28,
+        0.42,
+        false,
+      ),
+      M(),
+      glass,
+    );
+    for (const pz of [-1.05, -0.2, 0.62, 1.4]) put(new BoxGeometry(1.76, 0.52, 0.07), M(0, 1.48, pz), white);
+    for (const [wx, wz] of [
+      [-0.8, -1.4],
+      [0.8, -1.4],
+      [-0.8, 1.35],
+      [0.8, 1.35],
     ]) {
-      const m = new Mesh(new PlaneGeometry(1.12, 0.96), new MeshBasicMaterial({ color: paint(mix(hex('#FFC861'), hex('#FF9D4D'), r())) }));
-      m.applyMatrix4(M(x, 0, z, ry).multiply(M(w * 0.2, 1.6, d / 2 - 0.17)));
-      this.group.add(m);
+      put(new CylinderGeometry(0.34, 0.34, 0.2, 16).rotateZ(Math.PI / 2), M(wx, 0.34, wz), black);
+      put(new CylinderGeometry(0.17, 0.17, 0.22, 10).rotateZ(Math.PI / 2), M(wx, 0.34, wz), white);
     }
+    for (const s of [-1, 1]) put(new BoxGeometry(0.26, 0.16, 0.06), M(s * 0.56, 0.78, -2.27), white);
+    put(new BoxGeometry(1.5, 0.12, 0.1), M(0, 0.44, -2.28), black);
+  }
+
+  private crates(o: Part[], x: number, z: number, tone: (l: Lab) => Color) {
+    const cs = [pure(0.6, 0.18, 28), pure(0.6, 0.13, 245), pure(0.8, 0.16, 88)].map(tone);
+    [
+      [0, 0, 0, 0.1],
+      [0.62, 0, 0.05, -0.2],
+      [0.28, 0.34, 0.02, 0.35],
+    ].forEach(([dx, y, dz, ry], i) => {
+      const m = M(x + dx, y, z + dz, ry);
+      for (const [bx, by, bz, w, h, d] of [
+        [0, 0.02, 0, 0.5, 0.04, 0.36],
+        [0, 0.17, 0.17, 0.52, 0.3, 0.03],
+        [0, 0.17, -0.17, 0.52, 0.3, 0.03],
+        [0.245, 0.17, 0, 0.03, 0.3, 0.36],
+        [-0.245, 0.17, 0, 0.03, 0.3, 0.36],
+      ])
+        o.push({ g: new BoxGeometry(w, h, d), m: m.clone().multiply(M(bx, by, bz)), c: cs[i] });
+    });
+  }
+
+  /** The tree of the plains: a trunk as wide as a house and arms held up. */
+  private imbondeiro(o: Part[], x: number, z: number, k: number, tone: (l: Lab) => Color) {
+    const r = random(5),
+      bark = tone(pure(0.56, 0.05, 48)),
+      leaf = [pure(0.52, 0.1, 128), pure(0.6, 0.12, 120), pure(0.46, 0.09, 135)].map(tone),
+      at = M(x, 0, z, 0.6, k, k, k);
+    o.push({
+      g: loft(
+        [
+          [-0.1, 1.55, 1.4],
+          [0.35, 1.12, 1.05],
+          [1.2, 0.98, 0.95],
+          [2.6, 1.08, 1.0],
+          [3.7, 0.98, 0.92],
+          [4.35, 0.66, 0.6],
+        ],
+        18,
+        0.95,
+      ),
+      m: at,
+      c: bark,
+      shade: (p) => 0.74 + 0.26 * smooth(0, 1.6, p.y) + 0.07 * Math.sin(Math.atan2(p.z - z, p.x - x) * 9),
+    });
+    const arm = (from: Vector3, dir: Vector3, len: number, w: number, d: number) => {
+      const q = new Quaternion().setFromUnitVectors(new Vector3(0, -1, 0), dir),
+        m = new Matrix4().compose(from, q, new Vector3(1, 1, 1));
+      o.push({ g: limb(len, w, w * 0.6, 7), m: at.clone().multiply(m), c: bark });
+      const to = from.clone().addScaledVector(dir, len);
+      if (d === 0) {
+        for (let i = 0; i < 2; i++) {
+          const s = 0.42 + r() * 0.42;
+          o.push({
+            g: new IcosahedronGeometry(s, 1).scale(1.35, 0.62, 1.2),
+            m: at.clone().multiply(M(to.x + (r() - 0.5) * 0.7, to.y + 0.1 + r() * 0.25, to.z + (r() - 0.5) * 0.7, r() * 3)),
+            c: leaf[Math.floor(r() * 3)],
+            shade: (p) => 0.8 + 0.26 * smooth(to.y - 0.6, to.y + 0.7, p.y),
+          });
+        }
+        return;
+      }
+      const n = d > 1 ? 3 : 2 + Math.floor(r() * 2),
+        a0 = r() * 7;
+      for (let i = 0; i < n; i++) {
+        const a = a0 + (i / n) * 6.283,
+          side = new Vector3(Math.cos(a), 0, Math.sin(a));
+        arm(
+          to,
+          dir
+            .clone()
+            .multiplyScalar(0.72)
+            .addScaledVector(side, 0.66 + r() * 0.2)
+            .add(new Vector3(0, 0.3, 0))
+            .normalize(),
+          len * (0.62 + r() * 0.2),
+          w * 0.58,
+          d - 1,
+        );
+      }
+    };
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * 6.283 + r() * 0.5;
+      arm(
+        new Vector3(Math.cos(a) * 0.42, 4.05, Math.sin(a) * 0.42),
+        new Vector3(Math.cos(a) * 0.85, 0.75 + r() * 0.3, Math.sin(a) * 0.85).normalize(),
+        1.35 + r() * 0.4,
+        0.34,
+        2,
+      );
+    }
+  }
+
+  private lamps(look: Look, o: Part[]) {
+    const pole = paint(pure(look.dark ? 0.3 : 0.5, 0.03, 60)),
+      tops: Vector3[] = [];
     for (const [x, z] of [
       [-6.1, -5.5],
       [6.4, -5.7],
       [-12.3, 14.5],
       [12.4, 15.2],
     ]) {
+      o.push({ g: new CylinderGeometry(0.07, 0.1, 6.6, 8), m: M(x, 3.3, z), c: pole });
       const s = x < 0 ? 1 : -1;
-      const at = new Vector3(x + s * 1.25, 6.26, z),
-        bulb = new Mesh(new SphereGeometry(0.15, 14, 10), new MeshBasicMaterial({ color: paint(pure(0.98, 0.06, 88)) }));
-      bulb.position.copy(at);
-      this.group.add(bulb);
-      const cone = new Mesh(
-        new ConeGeometry(3.6, 6.4, 28, 1, true).translate(0, -3.2, 0),
-        new ShaderMaterial({
-          transparent: true,
-          depthWrite: false,
-          side: DoubleSide,
-          blending: AdditiveBlending,
-          uniforms: { c: { value: paint(pure(0.9, 0.09, 84)) } },
-          vertexShader:
-            'varying float y;varying vec3 n,v;void main(){y=-position.y/6.4;vec4 e=modelViewMatrix*vec4(position,1.);n=normalMatrix*normal;v=-e.xyz;gl_Position=projectionMatrix*e;}',
-          fragmentShader:
-            'varying float y;varying vec3 n,v;uniform vec3 c;void main(){float f=pow(abs(dot(normalize(n),normalize(v))),1.6);float a=f*pow(1.-y,1.7)*.30;gl_FragColor=vec4(c*a,a);}',
-        }),
-      );
-      cone.position.copy(at);
-      cone.renderOrder = 40;
-      this.group.add(cone);
-      const halo = new Mesh(new PlaneGeometry(4.6, 4.6), glowing(paint(pure(0.92, 0.1, 84)), 0.75));
-      halo.position.copy(at);
-      halo.name = 'halo';
-      halo.renderOrder = 41;
-      this.group.add(halo);
+      o.push({ g: new CylinderGeometry(0.035, 0.035, 1.3, 6).rotateZ(Math.PI / 2), m: M(x + s * 0.6, 6.5, z), c: pole });
+      o.push({ g: new CylinderGeometry(0.1, 0.3, 0.24, 12), m: M(x + s * 1.25, 6.4, z), c: pole });
+      tops.push(new Vector3(x, 6.45, z));
+      if (look.dark) {
+        const at = new Vector3(x + s * 1.25, 6.26, z),
+          bulb = new Mesh(new SphereGeometry(0.17, 12, 8), new MeshBasicMaterial({ color: paint(pure(0.98, 0.06, 88)) }));
+        bulb.position.copy(at);
+        this.group.add(bulb);
+        const cone = new Mesh(
+          new ConeGeometry(3.6, 6.4, 28, 1, true).translate(0, -3.2, 0),
+          new ShaderMaterial({
+            transparent: true,
+            depthWrite: false,
+            side: DoubleSide,
+            blending: AdditiveBlending,
+            uniforms: { c: { value: paint(pure(0.9, 0.09, 84)) } },
+            vertexShader:
+              'varying float y;varying vec3 n,v;void main(){y=-position.y/6.4;vec4 e=modelViewMatrix*vec4(position,1.);n=normalMatrix*normal;v=-e.xyz;gl_Position=projectionMatrix*e;}',
+            fragmentShader:
+              'varying float y;varying vec3 n,v;uniform vec3 c;void main(){float f=pow(abs(dot(normalize(n),normalize(v))),1.6);float a=f*pow(1.-y,1.7)*.30;gl_FragColor=vec4(c*a,a);}',
+          }),
+        );
+        cone.position.copy(at);
+        cone.renderOrder = 40;
+        this.group.add(cone);
+        const halo = new Mesh(new PlaneGeometry(4.6, 4.6), glowing(paint(pure(0.92, 0.1, 84)), 0.75));
+        halo.position.copy(at);
+        halo.name = 'halo';
+        halo.renderOrder = 41;
+        this.group.add(halo);
+      }
     }
+    // Wires between them, and on one of them a pair of boots.
+    const wire = (a: Vector3, b: Vector3, sag: number) => {
+      const N = 14;
+      let p = a;
+      for (let i = 1; i <= N; i++) {
+        const u = i / N,
+          q = a.clone().lerp(b, u);
+        q.y -= sag * 4 * u * (1 - u);
+        const d = q.clone().sub(p),
+          l = d.length();
+        o.push({
+          g: new CylinderGeometry(0.014, 0.014, l, 3),
+          m: new Matrix4().compose(
+            p.clone().add(q).multiplyScalar(0.5),
+            new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), d.normalize()),
+            new Vector3(1, 1, 1),
+          ),
+          c: paint(look.ink),
+        });
+        p = q;
+      }
+    };
+    wire(tops[0], new Vector3(-26, 7, -9), 1);
+    wire(tops[0], tops[1], 1.5);
+    wire(tops[1], tops[3], 1.2);
+    wire(tops[0], tops[2], 1.3);
+    wire(tops[1], new Vector3(30, 7, -8), 1);
   }
 
-  /** Clothes drying: they say which way the wind blows. What each one is, is cut out of a square: shirts, shorts, and printed cloth. */
+  /** Clothes drying: they say which way the wind blows. */
   private washing(look: Look, tone: (l: Lab) => Color) {
     const line = (x0: number, z0: number, x1: number, z1: number, y: number) => {
       const cs = [look.paper, look.gold, look.main, pure(0.7, 0.13, 25), pure(0.75, 0.09, 200)],
         r = random(Math.round(x0 * 7 + z0 * 3 + 50)),
         L = Math.hypot(x1 - x0, z1 - z0),
-        parts: Part[] = [],
-        what: number[] = [],
-        yaw = Math.atan2(-(z1 - z0), x1 - x0),
-        sag = (u: number) => y - 0.28 * 4 * u * (1 - u) * 0.6;
-      for (let at = 0.4, k = 0; at < L - 0.7; k++) {
-        const kind = [0, 2, 0, 1, 2, 0, 1][(k + Math.round(Math.abs(x0))) % 7],
-          w = [0.74, 0.5, 1.02][kind],
-          h = [0.72, 0.5, 0.95][kind],
-          u = (at + w / 2) / L,
-          g = new PlaneGeometry(w, h, 14, 12).translate(0, -h / 2, 0),
-          p = g.getAttribute('position'),
-          f0 = r() * 6;
-        // It hangs from two pegs, and falls in folds.
-        for (let i = 0; i < p.count; i++) {
-          const a = p.getX(i) / w,
-            d = -p.getY(i) / h;
-          p.setZ(i, Math.sin(a * 17 + f0) * 0.022 * (0.35 + d) + Math.sin(a * 7 + f0 * 2 + d * 2) * 0.03 * d);
-          p.setY(i, p.getY(i) - Math.cos(a * Math.PI) * 0.035 * (1 - d));
-        }
-        g.computeVertexNormals();
-        parts.push({ g, m: M(lerp(x0, x1, u), sag(u), lerp(z0, z1, u), yaw), c: tone(cs[Math.floor(r() * cs.length)]) });
-        what.push(...new Array((g.index ? g.index.count : p.count) as number).fill(kind));
-        at += w + 0.14;
+        parts: Part[] = [];
+      for (let at = 0.4; at < L - 0.7;) {
+        const w = 0.55 + r() * 0.6,
+          h = 0.7 + r() * 0.5,
+          u = (at + w / 2) / L;
+        parts.push({
+          g: new PlaneGeometry(w, h, 6, 6).translate(0, -h / 2, 0),
+          m: M(lerp(x0, x1, u), y - 0.28 * 4 * u * (1 - u) * 0.6, lerp(z0, z1, u), Math.atan2(-(z1 - z0), x1 - x0)),
+          c: tone(cs[Math.floor(r() * cs.length)]),
+        });
+        at += w + 0.16;
       }
       const g = merge(parts),
-        n = g.getAttribute('position').count,
-        uv = new Float32Array(n * 3),
-        q = new PlaneGeometry(1, 1, 14, 12),
-        qu = q.toNonIndexed().getAttribute('uv');
-      for (let i = 0; i < n; i++) uv.set([qu.getX(i % qu.count), qu.getY(i % qu.count), what[i] ?? 0], i * 3);
-      g.setAttribute('cut', new BufferAttribute(uv, 3));
+        top = y;
       const m = new Mesh(
         g,
         toon(
           { vertexColors: true, side: DoubleSide },
           {
-            rim: 0.25,
-            uniforms: { ink: { value: tone(look.ink) }, gold: { value: tone(look.gold) }, pale: { value: tone(look.paper) } },
-            vertexHead: 'attribute vec3 cut;varying vec3 vCut;',
-            vertex: `vCut=cut;float fall=max(0.,${y.toFixed(2)}-position.y);transformed.z+=sin(uTime*2.1+position.x*2.2)*.09*fall+.10*fall;transformed.x+=sin(uTime*1.7+position.z*2.2)*.06*fall;`,
-            head: 'varying vec3 vCut;uniform vec3 ink,gold,pale;',
-            color: `vec2 u=vCut.xy;float a=abs(u.x-.5);
-              if(vCut.z<.5){
-                // Hung by its hem, as a shirt is: the sleeves are below.
-                float v=1.-u.y;float body=step(a,.30);float arm=step(v,.98)*step(.62+max(0.,a-.30)*.25,v)*step(v,.95-max(0.,.0));
-                float neck=step(length(vec2(a,(v-1.)*.8)),.12);
-                if(max(body,arm*step(a,.5)*step(.60+(.5-a)*.6,v))<.5||neck>.5)discard;
-                float rib=step(length(vec2(a,(v-1.)*.8)),.16)+step(.455,a);diffuseColor.rgb=mix(diffuseColor.rgb,ink,min(rib,1.)*.7);
-              }else if(vCut.z<1.5){
-                float v=1.-u.y;if(v>.42&&a<.02+(v-.42)*.10)discard;if(a>.40+v*.10)discard;
-                diffuseColor.rgb=mix(diffuseColor.rgb,pale,step(.33+v*.10,a)*.85);diffuseColor.rgb*=1.-.25*step(v,.09);
-              }else{
-                // Printed cloth: a border, and rings that go round one another.
-                float e=min(min(u.x,1.-u.x),min(u.y,1.-u.y));vec2 g2=fract(u*vec2(5.,4.7))-.5;float d=length(g2);
-                vec3 c2=mix(diffuseColor.rgb,gold,step(d,.40)*step(.31,d));c2=mix(c2,ink,step(d,.22)*step(.12,d));c2=mix(c2,pale,step(d,.07));
-                c2=mix(c2,ink,step(e,.075));c2=mix(c2,gold,step(e,.06)*step(.5,fract((u.x+u.y)*14.)));diffuseColor.rgb=c2;
-              }`,
+            rim: 0.3,
+            vertex: `float fall=max(0.,${top.toFixed(2)}-position.y);transformed.z+=sin(uTime*2.6+position.x*2.2)*.16*fall+.18*fall;transformed.x+=sin(uTime*2.1+position.z*2.2)*.12*fall;`,
           },
         ),
       );
       this.group.add(m);
-      // The line itself.
-      const N = 12,
-        rope: Part[] = [];
-      for (let i = 0; i < N; i++) {
-        const a = new Vector3(lerp(x0, x1, i / N), sag(i / N), lerp(z0, z1, i / N)),
-          b = new Vector3(lerp(x0, x1, (i + 1) / N), sag((i + 1) / N), lerp(z0, z1, (i + 1) / N)),
-          d = b.clone().sub(a),
-          len = d.length();
-        rope.push({ g: new CylinderGeometry(0.006, 0.006, len, 3), m: new Matrix4().compose(a.add(b).multiplyScalar(0.5), new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), d.normalize()), new Vector3(1, 1, 1)), c: tone(look.paper) });
-      }
-      this.group.add(new Mesh(merge(rope), toon({ vertexColors: true }, { rim: 0.2 })));
+      this.still.push(m);
     };
     line(-12.1, 5.4, -12.1, 9.6, 2.5);
     line(-7.4, -8.2, -0.6, -8.4, 2.55);
@@ -457,19 +667,10 @@ export class World {
             puff(ex + (r() - 0.5) * k * 0.16, ey + k * 0.055, k * 0.1, k * 0.045);
           }
         }
-      const g = new BufferGeometry(),
-        // Dust and smoke lie low: each row is paler where it stands.
-        low = paint(mix(look.haze, look.dark ? look.main : look.glow, look.dark ? 0.12 : 0.1)),
-        cs: number[] = [],
-        q = new Color();
-      for (let i = 0; i < pts.length; i += 3) {
-        q.copy(c).lerp(low, 0.62 * Math.max(0, 1 - Math.max(0, pts[i + 1]) / (h * 0.8)));
-        cs.push(q.r, q.g, q.b);
-      }
+      const g = new BufferGeometry();
       g.setAttribute('position', attr(pts));
-      g.setAttribute('color', attr(cs));
       g.setIndex(idx);
-      const m = new Mesh(g, new MeshBasicMaterial({ vertexColors: true, side: DoubleSide }));
+      const m = new Mesh(g, new MeshBasicMaterial({ color: c, side: DoubleSide }));
       m.position.z = z;
       this.group.add(m);
     }
@@ -478,11 +679,17 @@ export class World {
   private bits(look: Look) {
     const r = random(9),
       o = new Object3D(),
-      stone = new InstancedMesh(pebble(), toon({ color: 0xffffff }, { rim: 0.12 }), 240),
+      stone = new InstancedMesh(new IcosahedronGeometry(0.05, 0), toon({ color: 0xffffff }, { rim: 0.2 }), 240),
       tuft = new InstancedMesh(
-        blades(),
-        toon({ color: 0xffffff, vertexColors: true, side: DoubleSide }, { rim: 0.1, vertex: 'transformed.xz+=vec2(sin(uTime*2.+instanceMatrix[3].x*3.),cos(uTime*1.6+instanceMatrix[3].z*2.)*.6)*.16*position.y*position.y;' }),
-        420,
+        merge(
+          Array.from({ length: 7 }, (_, i) => ({
+            g: new ConeGeometry(0.014, 0.26 + (i % 3) * 0.07, 3),
+            m: M(Math.cos(i * 2.4) * 0.05, 0.12, Math.sin(i * 2.4) * 0.05, i, 1, 1, 1, Math.sin(i * 2.4) * 0.5, -Math.cos(i * 2.4) * 0.5),
+          })),
+          false,
+        ),
+        toon({ color: 0xffffff }, { rim: 0.5, vertex: 'transformed.x+=sin(uTime*2.+instanceMatrix[3].x*3.)*.05*position.y;' }),
+        260,
       );
     for (let i = 0; i < 240; i++) {
       const x = (r() - 0.5) * 26,
@@ -494,16 +701,16 @@ export class World {
       stone.setMatrixAt(i, o.matrix);
       stone.setColorAt(i, paint(mix(look.earth[Math.floor(r() * 3)], look.paper, r() * 0.25)));
     }
-    for (let i = 0; i < 420; i++) {
+    for (let i = 0; i < 260; i++) {
       const side = i % 3,
         x = side < 2 ? (side ? 1 : -1) * (PITCH.w / 2 + 0.6 + r() * 2.6) : (r() - 0.5) * 24,
         z = side < 2 ? -3 + r() * 30 : WALL.z + 0.3 + r() * 0.5;
       o.position.set(x, 0, z);
       o.rotation.set(0, r() * 6, 0);
-      o.scale.setScalar(0.45 + r() * r() * 1.25);
+      o.scale.setScalar(0.7 + r() * 1.1);
       o.updateMatrix();
       tuft.setMatrixAt(i, o.matrix);
-      tuft.setColorAt(i, paint(mix(pure(look.dark ? 0.34 : 0.55, 0.095, 105), pure(look.dark ? 0.42 : 0.68, 0.09, 82), r())));
+      tuft.setColorAt(i, paint(mix(pure(look.dark ? 0.36 : 0.62, 0.1, 112), look.earth[2], r() * 0.6)));
     }
     stone.receiveShadow = tuft.receiveShadow = true;
     this.group.add(stone, tuft);
@@ -513,61 +720,6 @@ export class World {
     shared.uTime.value = t;
     for (const c of this.group.children) if (c.name === 'halo') c.quaternion.copy(eye.quaternion);
   }
-}
-
-/** A tuft of dry grass: blades that bend outwards, dark where they come out of the earth. */
-function blades() {
-  const r = random(77),
-    pos: number[] = [],
-    col: number[] = [],
-    nor: number[] = [];
-  for (let k = 0; k < 11; k++) {
-    const a = r() * 6.283,
-      tall = 0.16 + r() * 0.26,
-      out = 0.05 + r() * 0.17,
-      w = 0.006 + r() * 0.006,
-      c = Math.cos(a),
-      s = Math.sin(a),
-      x0 = c * r() * 0.05,
-      z0 = s * r() * 0.05;
-    const at = (t: number, side: number) => {
-      const o = out * t * t,
-        half = w * (1 - t * t) * side;
-      pos.push(x0 + c * o - s * half, tall * (t - 0.18 * t * t * (out * 5)), z0 + s * o + c * half);
-      const v = 0.45 + 0.65 * t;
-      col.push(v, v, v * (1 - 0.1 * t));
-      nor.push(c * 0.5, 0.86, s * 0.5);
-    };
-    for (let i = 0; i < 3; i++) {
-      const [t, u] = [i / 3, (i + 1) / 3];
-      for (const [q, sd] of [
-        [t, -1],
-        [t, 1],
-        [u, 1],
-        [t, -1],
-        [u, 1],
-        [u, -1],
-      ])
-        at(q, sd);
-    }
-  }
-  const g = new BufferGeometry();
-  g.setAttribute('position', attr(pos));
-  g.setAttribute('color', attr(col));
-  g.setAttribute('normal', attr(nor));
-  return g;
-}
-/** A stone that no hammer made: round here, flat there. */
-function pebble() {
-  const g = new IcosahedronGeometry(0.05, 1),
-    p = g.getAttribute('position');
-  for (let i = 0; i < p.count; i++) {
-    const [x, y, z] = [p.getX(i) * 20, p.getY(i) * 20, p.getZ(i) * 20],
-      k = 1 + 0.16 * Math.sin(x * 2.1 + 1) * Math.cos(z * 2.4) + 0.12 * Math.sin(y * 3.3 + x * 1.7);
-    p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.66, p.getZ(i) * k * 0.86);
-  }
-  g.computeVertexNormals();
-  return g;
 }
 
 import { BufferAttribute } from 'three';

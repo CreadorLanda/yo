@@ -33,7 +33,6 @@ import { arc, at, makePath, R, type Path } from './path';
 import { bring, type People } from './people';
 import { clamp, smooth } from './shape';
 import { Sound } from './sound';
-import { bringStreet, type Street } from './street';
 import { View } from './view';
 
 /** Set by the build: true on a page of one's own, false in what is published. */
@@ -190,12 +189,9 @@ async function open() {
     zwo.painted();
     return;
   }
-  let people: People, street: Street;
+  let people: People;
   try {
-    // Both at once, and one count for the two.
-    const got = [0, 0],
-      tell = (i: number) => (part: number) => ((got[i] = part), zwo.progress(got[0] * 0.55 + got[1] * 0.45));
-    [people, street] = await Promise.all([bring(tell(0)), bringStreet(tell(1))]);
+    people = await bring((part) => zwo.progress(part));
   } catch (e) {
     console.error(e);
     $('word').textContent = say.failed;
@@ -216,7 +212,7 @@ async function open() {
     friend = zwo.start?.from || (zwo.pt ? 'Alguém' : 'Someone');
 
   // ---- the picture
-  let view = new View(gl, zwo.theme, people, street),
+  let view = new View(gl, zwo.theme, people),
     aim = new Aim(view.cam),
     sharp = new Sharp(Math.min(devicePixelRatio || 1, 2), 0.9);
   view.film.calm = zwo.calm;
@@ -1049,7 +1045,7 @@ async function open() {
     drop();
     const { film } = view;
     view.gone();
-    view = new View(gl, zwo.theme, people, street);
+    view = new View(gl, zwo.theme, people);
     aim = new Aim(view.cam);
     fit();
     dress();

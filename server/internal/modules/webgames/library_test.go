@@ -155,8 +155,8 @@ func TestOurOwn(t *testing.T) {
 			most = 5 << 20
 		}
 		if g.ID == "trumuno" {
-			// Ten people, a street and a goat, with their light worked out before. Packed, as it is sent, it is about half of it.
-			most = 10 << 20
+			// Ten people with faces, hair and a kit of cloth. Packed, as it is sent, it is about half of it.
+			most = 5 << 20
 		}
 		if g.Size > most {
 			t.Errorf("%s is %d bytes: it is downloaded on a phone's data", g.ID, g.Size)

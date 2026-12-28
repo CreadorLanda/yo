@@ -20,7 +20,6 @@ import heads
 import mh
 import sew
 from body import BONES, B, Body
-from tight import tight
 
 CLOTH, OUT = sys.argv[1:3]
 PART = dict(skin=0, shirt=1, shorts=2, sock=3, boot=4, glove=5, hair=6, eye=7, mouth=8, band=9, bead=10, face=11)
@@ -229,7 +228,7 @@ def dressed(who):
         if name == 'shorts':
             # Under the shirt it lies close, or it would come through.
             n = sew.normals(v, q)
-            v = v - n * ((0.034 if who == 'f' else 0.024) * smooth(shirt_hem(who) - 0.012, shirt_hem(who) + 0.012, v[:, 1]))[:, None]
+            v = v - n * (0.022 * smooth(shirt_hem(who) - 0.012, shirt_hem(who) + 0.012, v[:, 1]))[:, None]
         w = near_weights(b, v, b.weight(*limbs) > 0.6)
         if name == 'shorts':
             # The leg of the shorts goes with the thigh, and none of it with the shin.
@@ -428,13 +427,13 @@ def packed(o, moods):
     uv[cloth] = (uv[cloth] - KIT[:2]) / KIT[2:]
     uv[o['part'] == PART['skin']] = 0
     uv[o['part'] == PART['glove']] = 0
-    i8 = lambda a: tight(np.clip(np.round(a), -127, 127), 1)
+    e = lambda a, t: a.astype(t).tobytes()
     raw = b''.join([
-        tight(np.round(o['v'] * 16000)), tight(np.clip(np.round(uv * 65535), 0, 65535)), tight(o['t'].reshape(-1)), i8(o['n'] * 127),
-        tight(i, 1), tight(q, 1), tight(o['part'], 1), tight(o['alt'], 1), tight(np.round(np.clip(o['ao'], 0, 1) * 255), 1), tight(np.round(np.clip(o['hem'], 0, 1) * 255), 1),
-        *([i8(d[:m] / 0.05 * 127) for d in o['mood']] if m else []),
+        e(np.round(o['v'] * 16000), '<i2'), e(np.clip(np.round(uv * 65535), 0, 65535), '<u2'), e(o['t'], '<u2'),
+        e(np.round(o['n'] * 127), 'i1'), e(i, 'u1'), e(q, 'u1'), e(o['part'], 'u1'), e(o['alt'], 'u1'), e(np.round(np.clip(o['ao'], 0, 1) * 255), 'u1'), e(np.round(np.clip(o['hem'], 0, 1) * 255), 'u1'),
+        *[e(np.clip(np.round(d[:m] / 0.05 * 127), -127, 127), 'i1') for d in o['mood']],
     ])
-    return raw, [n, len(o['t']), m]
+    return raw + b'\0' * (-len(raw) % 4), [n, len(o['t']), m]
 
 
 # ---- pictures
