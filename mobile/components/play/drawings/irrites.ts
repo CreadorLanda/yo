@@ -147,3 +147,71 @@ export function clothBoard({ sides, pieces, dark }: { sides: readonly (MakaColor
     `${coal(STARS, 0.5, 0.42)}${coal(NUMBERS, 0.82, 0.86)}</svg>`
   );
 }
+
+// ── the caps ────────────────────────────────────────────────────────────────
+
+const TEETH = 21;
+const polar = (a: number, r: number) => `${n2(50 + Math.sin(a) * r)} ${n2(50 - Math.cos(a) * r)}`;
+/** A circle that a hand drew: never quite round. */
+function ring(r: number, seed: number, loose: number): string {
+  const at = Array.from({ length: 12 }, (_, i) => r + shake(seed + i) * loose);
+  const mid = (i: number) => polar(((i + 0.5) / 12) * Math.PI * 2, (at[i % 12] + at[(i + 1) % 12]) / 2);
+  return `M${mid(11)}${at.map((v, i) => `Q${polar((i / 12) * Math.PI * 2, v * 1.035)} ${mid(i)}`).join('')}Z`;
+}
+/** The edge a machine bent, and a hand drew: each tooth is its own. */
+const TOOTHED = Array.from({ length: TEETH * 2 }, (_, i) => {
+  const a = ((i + shake(i + 300) * 0.16) / (TEETH * 2)) * Math.PI * 2;
+  return `${i ? 'L' : 'M'}${polar(a, (i % 2 ? 41.5 : 48) + shake(i + 340) * 0.7)}`;
+}).join('') + 'Z';
+const PLEATS = Array.from({ length: TEETH }, (_, i) => {
+  const a = ((i + 0.5 + shake(i + 380) * 0.08) / TEETH) * Math.PI * 2;
+  return `M${polar(a, 41)}L${polar(a + 0.02, 39)}`;
+}).join('');
+/** The band of triangles of samakaka, the cloth of the south of Angola. */
+const TRIANGLES = Array.from({ length: 12 }, (_, i) => {
+  const [a, half] = [(i / 12) * Math.PI * 2, (Math.PI / 12) * 0.8];
+  return `M${polar(a - half, 30)}L${polar(a + shake(i + 420) * 0.05, 36.4)}L${polar(a + half, 30)}Z`;
+}).join('');
+
+/**
+ * Who each colour is: a palanca negra, the sun, a drum and an embondeiro. They
+ * are told apart by their outline, and not only by colour. `lines` go over it.
+ */
+const SIGNS: Record<MakaColor, { body: string; lines: string }> = {
+  r: {
+    body: 'M46.4 47.5C41 45.6 34.6 38 36.4 28.6C39 35.6 43.6 39.6 48.6 41.2L51.4 41.2C56.4 39.6 61 35.6 63.6 28.6C65.4 38 59 45.6 53.6 47.5L61.4 47.2C60.4 51 57.4 52.2 54.8 51.9C54.6 58 53.4 64.4 50 69.8C46.6 64.4 45.4 58 45.2 51.9C42.6 52.2 39.6 51 38.6 47.2Z',
+    lines: 'M50 48.6L49.8 58M47.4 65.2Q50 66.8 52.4 65',
+  },
+  y: {
+    body: Array.from({ length: 20 }, (_, i) => `${i ? 'L' : 'M'}${polar((i / 20) * Math.PI * 2 + shake(i + 500) * 0.04, i % 2 ? 13.6 : 21.4 + shake(i + 530))}`).join('') + 'Z',
+    lines: 'M57.6 50.2C57.4 40 42.4 40.2 42.6 50C42.8 59.4 57.2 59.6 57.4 50.8M53.2 50C53 46.4 47 46.6 47 50.2C47.2 53.4 52 53.2 52.4 50.8',
+  },
+  b: {
+    body: 'M36.4 35.6C37 31.4 63 31.2 63.8 35.4L63.4 40.6C61.4 46 58 50.6 57.4 55.4C57.2 60 59.4 64.4 60.4 68.2C55 70.4 45 70.4 39.8 68.4C40.6 64.2 42.8 60 42.6 55.6C42 50.4 38.6 46.2 36.6 40.8Z',
+    lines: 'M36.6 36.4C41 40.4 59.4 40.2 63.6 36.2M37.4 42.4L42.6 53.8L46.8 41.2L50.2 55L53.6 41.2L57.6 53.6L62.8 42.2M42.6 56.6Q50 59.4 57.4 56.4',
+  },
+  g: {
+    body: 'M46.2 69.6C47.4 62 47 56 45.2 51.8C40.8 53.6 33.4 52.4 32.4 46.8C31.8 42.6 35.2 40 38.4 40.4C38 34 44 31.4 47.2 33.8C50 29 58.6 30 59.6 35.4C64.4 34.4 68.4 38.2 67.4 42.8C68.6 48.6 61 53.2 55 51.6C53 56 52.8 62 54.4 69.4Z',
+    lines: 'M48 60.4C48.6 53.4 46.8 48.6 42.4 45.6M50.4 56C50.2 50 50.8 45.4 50.2 40.6M52 57C52.6 52 55.4 48 59.4 45.4',
+  },
+};
+
+/** The cap of a soda, seen from above and drawn by hand, like the cloth it is played on. No brand is on it. */
+export function drawnCap(force: MakaColor): string {
+  const { face } = PlayColors.force[force];
+  const paper = PlayColors.cardPaper;
+  // Gold on all of them, and paler on the golden one: from afar, each has to be of one colour.
+  const band = force === 'y' ? mix(face, paper, 0.42) : PlayColors.force.y.face;
+  const line = (d: string, width: number, strong = 1) => `<path d="${d}" fill="none" stroke="${COAL}" stroke-width="${width}"${strong < 1 ? ` stroke-opacity="${strong}"` : ''} stroke-linecap="round" stroke-linejoin="round"/>`;
+  const { body, lines: over } = SIGNS[force];
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><ellipse cx="51.5" cy="55" rx="46" ry="44.5" fill="${COAL}" fill-opacity="0.26"/>` +
+    `<path d="${TOOTHED}" fill="${mix(face, COAL, 0.12)}" stroke="${COAL}" stroke-width="3.4" stroke-linejoin="round"/>${line(PLEATS, 1.8, 0.75)}` +
+    `<path d="${ring(37.6, 600, 0.6)}" fill="${band}" stroke="${COAL}" stroke-width="2.2"/><path d="${TRIANGLES}" fill="${COAL}"/>` +
+    `<path d="${ring(29.4, 640, 0.6)}" fill="${face}" stroke="${COAL}" stroke-width="2.2"/>` +
+    // The colour of a print never falls quite inside its line.
+    `<g transform="translate(-13 -13) scale(1.26)"><path transform="translate(1.1 1.3)" d="${body}" fill="${mix(face, COAL, 0.5)}"/><path d="${body}" fill="${paper}" stroke="${COAL}" stroke-width="2" stroke-linejoin="round"/>${line(over, 1.5)}</g>` +
+    // Where the light catches the metal: two strokes of chalk.
+    `<path d="M10.5 41C13 28.6 21.4 18.4 32.4 13.4M37.4 11.6L41 10.8" fill="none" stroke="${paper}" stroke-opacity="0.85" stroke-width="2.4" stroke-linecap="round"/></svg>`
+  );
+}

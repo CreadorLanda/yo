@@ -129,7 +129,7 @@ Quando só há uma jogada possível, faz-se sozinha. O mesmo acontece com dois d
 
 O tempo e a saída da mesa são como no Ludo: 20 segundos para cada escolha, e depois a mesa joga a vez inteira pela pessoa.
 
-A mesa é um pano, com as casas e os números riscados a carvão. A contagem vai de 1 a 13 e recomeça em cada casa de partida; o corredor de cada cor conta de 1 a 5.
+A mesa é um pano, com as casas e os números riscados a carvão. A contagem vai de 1 a 13 e recomeça em cada casa de partida; o corredor de cada cor conta de 1 a 5. As rolhas têm uma faixa de triângulos inspirada no samakaka e um símbolo por cor: palanca negra, sol, batuque e embondeiro.
 
 ## Kota
 

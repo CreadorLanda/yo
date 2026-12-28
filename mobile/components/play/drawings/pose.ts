@@ -4,9 +4,10 @@ import type { GameKind } from '@/data/play-theme';
 
 import { CARD_RATIO, makaCard, slip } from './cards';
 import { donkey, frenchCard } from './deck';
+import { drawnCap } from './irrites';
 import { shell, van, VAN_TALL } from './life';
 import { dieFace, ludoPiece } from './ludo';
-import { bottleCap, button4, chessPiece, crownCap } from './pieces';
+import { bottleCap, button4, chessPiece } from './pieces';
 import { bowlingBall, bowlingPin, PIN_WIDE } from './pins';
 
 /**
@@ -72,7 +73,7 @@ export function pose(game: GameKind, w: number, h: number, id: string, letters: 
     case 'irrites': {
       // The two dice, and three caps thrown down beside them.
       const u = fit(1.42);
-      return [at(crownCap('r'), u * 0.56, cx - u * 0.4, cy + u * 0.13, -12), at(crownCap('y'), u * 0.56, cx + u * 0.4, cy + u * 0.13, 10), at(dieFace(6), u * 0.44, cx - u * 0.13, cy - u * 0.24, -9), at(crownCap('b'), u * 0.56, cx + u * 0.05, cy + u * 0.2, 4)];
+      return [at(drawnCap('r'), u * 0.56, cx - u * 0.4, cy + u * 0.13, -12), at(drawnCap('y'), u * 0.56, cx + u * 0.4, cy + u * 0.13, 10), at(dieFace(6), u * 0.44, cx - u * 0.13, cy - u * 0.24, -9), at(drawnCap('b'), u * 0.56, cx + u * 0.05, cy + u * 0.2, 4)];
     }
     case 'chess': {
       // The soba and his palanca.
