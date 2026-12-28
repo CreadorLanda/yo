@@ -2,6 +2,7 @@ import type { MessageDTO } from '@/data/api/messages';
 import { joinRange, readRange, type HeldRange } from '@/data/held-range';
 import { withLateCard } from '@/data/link-preview';
 import { isSealedBody, withoutExpired } from '@/data/message-sync';
+import { whereNow } from '@/data/outbox-files';
 import { parsePayload, type MediaJob } from '@/data/outbox-media';
 import { tickStatus } from '@/data/receipts';
 
@@ -409,7 +410,8 @@ function toPendingSend(r: OutboxRow): PendingSend {
     status: r.status === 'failed' ? 'failed' : 'sending',
     messageType: r.message_type,
     mediaIds: payload.mediaIds,
-    job: payload.job ?? null,
+    // So that what waits is also seen while it does.
+    job: payload.job ? { ...payload.job, uri: whereNow(payload.job.uri) } : null,
   };
 }
 

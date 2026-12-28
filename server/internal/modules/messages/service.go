@@ -1247,9 +1247,10 @@ func (s *Service) VotePoll(ctx context.Context, chatID, userID uuid.UUID, msgID 
 	if t == nil {
 		t = &PollTally{Counts: map[string]int{}, Mine: []string{}}
 	}
+	// Only the counts: `mine` is what this one voted, and nobody else's to know.
 	s.broadcast(ctx, chatID, "poll.voted", map[string]any{
 		"message_id": msgID,
-		"poll_votes": t,
+		"counts":     t.Counts,
 	})
 	return t, nil
 }

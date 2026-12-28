@@ -23,6 +23,31 @@ export function keepForOutbox(uri: string, id: string): string {
   }
 }
 
+/**
+ * Where a file kept here is now. An iPhone gives the app another folder with each
+ * new version, and the address written down with the message is of the old one: it
+ * is found again by its name (#814).
+ */
+export function whereNow(uri: string): string {
+  try {
+    const name = uri.match(/\/outbox-media\/([^/?#]+)$/)?.[1];
+    if (!name || uri.startsWith(dir().uri)) return uri;
+    const here = new File(dir(), decodeURIComponent(name));
+    return here.exists ? here.uri : uri;
+  } catch {
+    return uri;
+  }
+}
+
+/** Surely not there. What cannot be asked, as of a file of another app, is for whoever reads it to find out. */
+export function isGone(uri: string): boolean {
+  try {
+    return uri.startsWith('file://') && !new File(uri).exists;
+  } catch {
+    return false;
+  }
+}
+
 /** Drop the copy once the message is on the server. Anything outside the
  * outbox folder (the fallback above) is not ours to delete. */
 export function forgetOutboxFile(uri: string): void {

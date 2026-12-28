@@ -1,3 +1,4 @@
+import { UnreadableFile } from '@/data/unreadable-file';
 import { api, getBaseUrl } from './client';
 import {
   encryptMediaBytes,
@@ -85,7 +86,9 @@ export async function uploadEncryptedMedia(
   opts: UploadOpts,
 ): Promise<{ object: MediaObject; key: MediaKey }> {
   const key = generateMediaKey();
-  const plain = await readFileBytes(opts.uri);
+  const plain = await readFileBytes(opts.uri).catch((e) => {
+    throw new UnreadableFile(e);
+  });
   const cipher = encryptMediaBytes(plain, key);
   const tmp = await writeTempFile(`enc-${Date.now()}.bin`, cipher);
   try {

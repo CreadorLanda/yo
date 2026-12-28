@@ -8,6 +8,7 @@ const db = new Database(':memory:');
 db.run('CREATE TABLE sync_cursors (stream TEXT PRIMARY KEY, cursor TEXT, synced_at TEXT)');
 db.run('CREATE TABLE messages (chat_id TEXT, server_id INTEGER)');
 const sql = { execute: async (q: string, args: never[] = []) => ({ rows: db.query(q).all(...args) }) };
+mock.module('@/data/outbox-files', () => ({ whereNow: (uri: string) => uri }));
 mock.module('@/data/db/index', () => ({ getDB: async () => ({ ...sql, transaction: async (f: (tx: typeof sql) => Promise<void>) => f(sql) }), destroyDB: async () => {} }));
 const store = await import('@/data/db/messages');
 

@@ -10,6 +10,7 @@ const disk = new Map<string, File>();
 const keychain = new Map<string, string>();
 let failDelete = false;
 
+mock.module('@/data/outbox-files', () => ({ whereNow: (uri: string) => uri }));
 mock.module('expo-secure-store', () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 6,
   getItemAsync: async (k: string) => keychain.get(k) ?? null,

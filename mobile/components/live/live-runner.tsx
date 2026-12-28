@@ -14,7 +14,6 @@ import { useCameraPermission, useMicrophonePermission } from 'react-native-visio
 import { TrackLens } from '@/components/lens/track-lens';
 import { MiniLive } from '@/components/live/mini-live';
 import { closeLive, patchLive, type ActiveLive } from '@/data/active-live';
-import { ApiError } from '@/data/api/client';
 import {
   endLive,
   heartbeatLive,
@@ -31,6 +30,7 @@ import { isOfflineError } from '@/data/connection';
 import { appAlert } from '@/data/dialog-store';
 import { isInCall, onInCallChange, useInCall } from '@/data/incoming-call';
 import { endsWhenAbandoned, restoredAfter, silencedBy, type LiveSource } from '@/data/live-call';
+import { beatOnce, whatIsOver } from '@/data/live-over';
 import { countHeart, getRoom, openRoom, patchRoom, useLiveRoom } from '@/data/live-room';
 import { refreshRunningLives } from '@/data/live-store';
 import { usePlaceKeeper } from '@/data/play-place';
@@ -157,6 +157,12 @@ function failureText(err: unknown): string {
   return t('live.failed');
 }
 
+/** What the server says of a live that this person cannot go on in, on the screen. False when it says nothing of the kind. */
+function sayOver(over: 'ended' | 'banned' | null): boolean {
+  if (over) patchRoom(over === 'ended' ? { ended: true } : { banned: true });
+  return !!over;
+}
+
 /** The room itself, and staying in it. */
 function Connected({
   live,
@@ -205,9 +211,7 @@ function Connected({
         .then((g) => !gone.current && setToken(g.token))
         .catch((err: unknown) => {
           if (gone.current) return;
-          if (err instanceof ApiError && /no_live/.test(`${err.code} ${err.message}`)) patchRoom({ ended: true });
-          else if (err instanceof ApiError && /banned/.test(`${err.code} ${err.message}`)) patchRoom({ banned: true });
-          else retry();
+          if (!sayOver(whatIsOver(err))) retry();
         });
     }, RETRY_MS[Math.min(tries.current, RETRY_MS.length - 1)]);
   }, [key, liveId, room]);
@@ -358,14 +362,16 @@ function LiveWatcher({
   // ── being counted ──
   useEffect(() => {
     if (isHost) return;
+    let here = true;
     const beat = () => {
-      void heartbeatLive(liveId).catch((err) => {
-        if (err instanceof ApiError && err.status === 404) patchRoom({ ended: true });
-      });
+      void beatOnce({ beat: () => heartbeatLive(liveId), join: () => joinLive(liveId) }, () => here).then((over) => here && sayOver(over));
     };
     beat();
     const timer = setInterval(beat, 15_000);
-    return () => clearInterval(timer);
+    return () => {
+      here = false;
+      clearInterval(timer);
+    };
   }, [isHost, liveId]);
   useDataChannel('hearts', countHeart);
 

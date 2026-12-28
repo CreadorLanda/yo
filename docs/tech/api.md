@@ -969,6 +969,8 @@ The file in `media_url`, when the author of the post uploaded it, is kept as lon
 
 A live may carry an optional cover: `POST /lives` takes `cover_media_id`, an image the host uploaded with `POST /media/upload` (it must be theirs and an image, else `400 invalid_request`). `cover_url` then appears on the live, in its preview and in the join answer, and the app shows it while the live loads. The cover is readable (`GET /media/:id/file`) by anyone signed in who holds its id while the live is running and they are not banned; the id only reaches people through a preview or join answer, which have already checked they may watch. It closes when the live ends.
 
+`POST /api/lives/:id/heartbeat` every 15 s keeps a viewer counted. A viewer whose place expired gets it back. `404 no_live` means that the live ended or may not be watched, and `403 banned` that they were put out.
+
 `GET /api/lives/:id/preview` answers a shared live link without joining: host, title, start time, viewer count, mode and `ended_at`. It applies the rules of `POST /lives/:id/join` and answers `404 no_live` to anyone who may not watch (banned, outside the audience) exactly as for a live that does not exist. Bot links show the public `GET /api/bots/:id` on `/bot-link/:id`; `/bots/:id` stays the owner's management screen (an owner opening their own link is sent there). Post links open `/post/:id`, which only reads and already follows the post's visibility.
 
 #### Opening our links from outside the app (#349)

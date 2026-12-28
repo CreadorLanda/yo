@@ -1566,6 +1566,7 @@ export default {
     story_reply_label: 'Story',
     story_reply_mine: 'Respondeu ao story',
     story_reply_theirs: 'Respondeu ao seu story',
+    file_gone: 'O ficheiro já não está neste telemóvel e não foi enviado. Escolha-o de novo.',
     story_reply_gone: 'Este story já não está disponível',
     story_reply_hint: 'Abre o story',
     you: 'Você',

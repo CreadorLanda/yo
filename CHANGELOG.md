@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- Sondagens: todos os votos são enviados, e os votos dos outros aparecem em direto. Antes, muitos ficavam só no ecrã de quem votou (#814)
+- Mensagens: uma foto ou um áudio que já não se consegue ler deixa de prender a conversa. Fica como não enviado e o resto segue. Depois de instalar uma versão nova no iPhone, o que esperava por rede volta a ser encontrado (#814)
+- Notificações: uma mensagem que o telemóvel não consegue abrir aparece como *Nova mensagem*, sem texto interno (#814)
+- Lives: quem passa algum tempo noutra app volta ao live, em vez de ler que terminou (#814)
 - Registo: quem fecha a app a meio continua no passo em que estava. Antes entrava direto, com uma conta sem nome. As contas que ficaram assim são convidadas a escolher o seu, e já podem receber a primeira mensagem (#813)
 - Registo: o último passo vem com as duas opções ligadas. Quem seguia sem lhes tocar não aparecia na pesquisa nem recebia avisos de mensagens. A quem já tem conta e ficou com elas desligadas, a app pergunta uma vez se as quer ligar (#813)
 - PIN da conta esquecido: é possível escolher um novo com um código enviado por email, também num telemóvel novo, antes de entrar (#813)

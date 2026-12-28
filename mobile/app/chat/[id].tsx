@@ -192,7 +192,6 @@ import {
   DISAPPEAR_OPTIONS,
   votePoll,
   answerImportRequest,
-  type PollTally,
   markRead,
   postReceipts,
   removeReaction,
@@ -219,6 +218,7 @@ import {
   formatMsgTime,
   serverMessageId,
 } from '@/data/message-map';
+import { createVoter, tallied } from '@/data/poll-votes';
 import { appendLinked, linkReplies, quotesOf } from '@/data/reply-link';
 import { quoteOf, replyIcon, replySnippet } from '@/data/reply-preview';
 import {
@@ -1557,6 +1557,16 @@ useEffect(() => {
             const mine = a.user_id === meId ? a.is_ours : m.attachment.answers?.mine;
             return { ...m, attachment: { ...m.attachment, answers: { ours: a.ours ?? 0, notOurs: a.not_ours ?? 0, mine } } };
           }),
+        );
+        return;
+      }
+
+      // Somebody voted on a poll (#814). What I voted is not in it, and stays.
+      if (ev.type === 'poll.voted' && payload) {
+        const { message_id: voted, counts } = payload as { message_id?: number; counts?: Record<string, number> };
+        if (!voted || !counts) return;
+        setMessages((prev) =>
+          prev.map((m) => (m.attachment?.kind === 'poll' && serverMessageId(m.id) === voted ? { ...m, attachment: tallied(m.attachment, counts) } : m)),
         );
         return;
       }
@@ -3586,40 +3596,23 @@ useEffect(() => {
     );
   };
 
+  // Votes are their own record on the server, not an edit of the message.
+  // Editing is the author's alone, so persisting a vote that way returned
+  // 403 on every poll the user did not create themselves.
+  const sendVote = useStableCallback((msgId: string, chosen: string[]) => votePoll(id!, serverMessageId(msgId)!, chosen));
+  const [vote] = useState(() =>
+    createVoter({
+      send: sendVote,
+      show: (msgId, change) =>
+        setMessages((prev) => prev.map((m) => (m.id === msgId && m.attachment?.kind === 'poll' ? { ...m, attachment: change(m.attachment) } : m))),
+      refused: () => appAlert(t('chats.action_failed_title'), t('chats.action_failed_body')),
+    }),
+  );
   const handleVote = (msgId: string, optionId: string) => {
-    let updated: MessageAttachment | null = null;
-    setMessages((prev) =>
-      prev.map((m) => {
-        const att = m.attachment;
-        if (m.id !== msgId || !att || att.kind !== 'poll') return m;
-        const options = att.options.map((o) => {
-          if (o.id === optionId) {
-            return { ...o, voted: !o.voted, votes: o.votes + (o.voted ? -1 : 1) };
-          }
-          if (!att.multi && o.voted) {
-            return { ...o, voted: false, votes: o.votes - 1 };
-          }
-          return o;
-        });
-        updated = { ...att, options };
-        return { ...m, attachment: updated };
-      }),
-    );
-
-    // Votes are their own record on the server, not an edit of the message.
-    // Editing is the author's alone, so persisting a vote that way returned
-    // 403 on every poll the user did not create themselves.
-    const mid = serverMessageId(msgId);
-    if (id && mid != null && updated) {
-      const chosen = (updated as Extract<MessageAttachment, { kind: 'poll' }>).options
-        .filter((o) => o.voted)
-        .map((o) => o.id);
-      votePoll(id, mid, chosen)
-        .then((tally) => applyPollTally(msgId, tally))
-        .catch(() => {
-          appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
-        });
-    }
+    const poll = messages.find((m) => m.id === msgId)?.attachment;
+    // One still on its way has nothing to vote on yet.
+    if (!id || poll?.kind !== 'poll' || serverMessageId(msgId) == null) return;
+    void vote(msgId, poll, optionId);
   };
 
   /** Say whether a conversation somebody brought from WhatsApp is ours too (#771). */
@@ -3656,26 +3649,6 @@ useEffect(() => {
    * are authoritative — the optimistic update above only knows about this
    * user's own click.
    */
-  const applyPollTally = (msgId: string, tally: PollTally) => {
-    setMessages((prev) =>
-      prev.map((m) => {
-        const att = m.attachment;
-        if (m.id !== msgId || !att || att.kind !== 'poll') return m;
-        return {
-          ...m,
-          attachment: {
-            ...att,
-            options: att.options.map((o) => ({
-              ...o,
-              votes: tally.counts[o.id] ?? 0,
-              voted: tally.mine.includes(o.id),
-            })),
-          },
-        };
-      }),
-    );
-  };
-
   /**
    * Call outcomes, keyed by call id.
    *
