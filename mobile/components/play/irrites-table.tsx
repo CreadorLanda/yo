@@ -3,9 +3,8 @@ import { Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 import Animated, { Easing, FadeInDown, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 
 import { Drawing } from '@/components/play/drawing';
-import { CLOTH_EDGE, clothBoard } from '@/components/play/drawings/irrites';
+import { CLOTH_EDGE, clothBoard, drawnCap } from '@/components/play/drawings/irrites';
 import { litCorner } from '@/components/play/drawings/ludo';
-import { crownCap } from '@/components/play/drawings/pieces';
 import { Die } from '@/components/play/ludo-die';
 import { namesAt, useOneMove } from '@/components/play/table-moves';
 import { useTable, useTableStyles } from '@/components/play/table-theme';
@@ -307,7 +306,7 @@ function Cap({ spot, cell, walk, pace, delay, dies, still, live, label, onPress 
       { rotate: `${spin.value}deg` },
     ],
   }));
-  const drawing = <Drawing svg={crownCap(LUDO_FORCES[spot.color])} w={size} h={size} />;
+  const drawing = <Drawing svg={drawnCap(LUDO_FORCES[spot.color])} w={size} h={size} />;
   const halo = size * HALO;
   return (
     <Animated.View pointerEvents={live ? 'auto' : 'none'} style={[styles.piece, { width: size, height: size, zIndex: dies ? 40 : live ? 30 : walk.length ? 20 : 10 }, style]}>

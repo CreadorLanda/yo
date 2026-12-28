@@ -4,13 +4,13 @@ import { MAKA } from '../data/play-model';
 mock.module('react-native', () => ({ Platform: { select: (o: Record<string, unknown>) => o.default, OS: 'android' } }));
 const { PlayColors } = await import('../constants/theme');
 const { cardBack, forceMark, makaCard, MAKA_VALUES, slip } = await import('../components/play/drawings/cards');
-const { bottleCap, button4, chessPiece, crownCap } = await import('../components/play/drawings/pieces');
+const { bottleCap, button4, chessPiece } = await import('../components/play/drawings/pieces');
 const { donkey, frenchCard, suitMark } = await import('../components/play/drawings/deck');
 const { shell, van } = await import('../components/play/drawings/life');
 const { bowlingBall, bowlingPin } = await import('../components/play/drawings/pins');
 const { helioBust, zwoFlag } = await import('../components/play/drawings/helio');
 const { band } = await import('../components/play/drawings/band');
-const { clothBoard, countOf } = await import('../components/play/drawings/irrites');
+const { clothBoard, countOf, drawnCap } = await import('../components/play/drawings/irrites');
 const { dieFace, ludoPiece } = await import('../components/play/drawings/ludo');
 const { svgReads } = await import('../data/svg-reads');
 const { pose } = await import('../components/play/drawings/pose');
@@ -39,7 +39,7 @@ const all = (id: string): [string, string][] => [
   ...SUITS.map((s): [string, string] => [`suit ${s}`, suitMark(s)]),
   ['donkey', donkey()],
   ...FORCES.map((f): [string, string] => [`ludo ${f}`, ludoPiece(f)]),
-  ...FORCES.map((f): [string, string] => [`crown ${f}`, crownCap(f)]),
+  ...FORCES.map((f): [string, string] => [`crown ${f}`, drawnCap(f)]),
   ...[true, false].map((dark): [string, string] => [`cloth ${dark}`, clothBoard({ sides: ['r', null, 'b', null], pieces: 3, dark })]),
   ...[1, 2, 3, 4, 5, 6].map((n): [string, string] => [`die ${n}`, dieFace(n)]),
   ...[60, 178, 390, 1440].map((w): [string, string] => [`band ${w}`, band(w, '#a391ff')]),

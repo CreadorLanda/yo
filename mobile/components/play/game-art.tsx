@@ -4,9 +4,10 @@ import { View } from 'react-native';
 import { Drawing, useDrawingId } from '@/components/play/drawing';
 import { CARD_RATIO, makaCard, slip } from '@/components/play/drawings/cards';
 import { donkey, frenchCard } from '@/components/play/drawings/deck';
+import { drawnCap } from '@/components/play/drawings/irrites';
 import { dieFace } from '@/components/play/drawings/ludo';
 import { bowlingBall } from '@/components/play/drawings/pins';
-import { bottleCap, button4, chessPiece, crownCap } from '@/components/play/drawings/pieces';
+import { bottleCap, button4, chessPiece } from '@/components/play/drawings/pieces';
 import { van, VAN_TALL } from '@/components/play/drawings/life';
 import { pose, type Placed } from '@/components/play/drawings/pose';
 import { PlayColors } from '@/constants/theme';
@@ -72,7 +73,7 @@ export function GameMark({ game, size }: { game: GameKind; size: number }) {
     case 'ludo':
       return <Drawing svg={dieFace(5)} w={size} h={size} />;
     case 'irrites':
-      return <Drawing svg={crownCap('r')} w={size} h={size} />;
+      return <Drawing svg={drawnCap('r')} w={size} h={size} />;
     case 'chess':
       return <Drawing svg={chessPiece('n', true, id)} w={size} h={size} />;
     case 'checkers':

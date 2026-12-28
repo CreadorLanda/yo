@@ -129,7 +129,7 @@ When there is one move only, it is made at once. So are two dice with a single c
 
 Time and leaving are as in Ludo: 20 seconds for each choice, and then the table plays the whole turn for the person.
 
-The table is a cloth, with the squares and the numbers drawn in charcoal. The count goes from 1 to 13 and begins again where each colour comes out; the stretch of each colour counts from 1 to 5.
+The table is a cloth, with the squares and the numbers drawn in charcoal. The count goes from 1 to 13 and begins again where each colour comes out; the stretch of each colour counts from 1 to 5. The caps have a band of triangles after samakaka and a sign for each colour: a palanca negra, the sun, a drum and an embondeiro.
 
 ## Kota
 
