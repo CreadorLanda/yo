@@ -81,7 +81,11 @@ test('the other one hangs up: it ends at once, whichever is heard first', () => 
   for (const first of ['server', 'room']) {
     const r = room('bia');
     const { watch, said } = watched(r);
-    if (first === 'server') watch.left('bia');
+    if (first === 'server') {
+      watch.left('bia');
+      // Not a moment later, although the room still shows them.
+      expect(said).toEqual(['over']);
+    }
     r.goes('bia');
     if (first === 'room') watch.left('bia');
     expect(said.filter((s) => s !== 'waiting')).toEqual(['over']);

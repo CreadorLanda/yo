@@ -96,7 +96,9 @@ export function watchAlone(
   return {
     left(userId) {
       if (done || !expected.delete(userId)) return;
-      look();
+      // The room goes on showing them for a few seconds: there is nobody to wait for.
+      if (!expected.size) over(false);
+      else look();
     },
     stop,
   };
