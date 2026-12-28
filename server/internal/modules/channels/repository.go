@@ -3,6 +3,7 @@ package channels
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/mediakeep"
 	"time"
@@ -229,12 +230,26 @@ func (r *Repository) InsertPost(
 	if media != "" {
 		mediaPtr = &media
 	}
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("insert channel post: %w", err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
 	var id uuid.UUID
-	err := r.db.QueryRow(ctx, `
+	if err := tx.QueryRow(ctx, `
 		INSERT INTO channel_posts (channel_id, author_id, text, post_type, media_url, game_payload)
 		VALUES ($1,$2,$3,$4,$5,$6) RETURNING id
-	`, channelID, author, text, string(ptype), mediaPtr, payloadOrNil(payload)).Scan(&id)
-	return id, err
+	`, channelID, author, text, string(ptype), mediaPtr, payloadOrNil(payload)).Scan(&id); err != nil {
+		return uuid.Nil, fmt.Errorf("insert channel post: %w", err)
+	}
+	// With the post, so that there is never one whose file is swept after a month.
+	if err := mediakeep.Keep(ctx, tx, author, media); err != nil {
+		return uuid.Nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return uuid.Nil, fmt.Errorf("insert channel post: %w", err)
+	}
+	return id, nil
 }
 
 // postColumns are a post's, with the size of what comes with it, so an app can
@@ -593,13 +608,43 @@ func (r *Repository) UpdatePostText(ctx context.Context, postID uuid.UUID, text 
 	return nil
 }
 
+// DeletePost removes a post and lets go of its file, which the sweeper then
+// deletes on its next run, unless it is of something else too: another post, a
+// moment, a message, or the photo or the cover of a channel.
 func (r *Repository) DeletePost(ctx context.Context, postID uuid.UUID) error {
-	tag, err := r.db.Exec(ctx, `DELETE FROM channel_posts WHERE id = $1`, postID)
+	tx, err := r.db.Begin(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("delete channel post: %w", err)
 	}
-	if tag.RowsAffected() == 0 {
-		return pgx.ErrNoRows
+	defer tx.Rollback(ctx) //nolint:errcheck
+	var author uuid.UUID
+	var media string
+	if err := tx.QueryRow(ctx, `
+		DELETE FROM channel_posts WHERE id = $1 RETURNING author_id, COALESCE(media_url, '')
+	`, postID).Scan(&author, &media); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		return fmt.Errorf("delete channel post: %w", err)
+	}
+	for _, id := range mediakeep.IDs(media) {
+		if _, err := tx.Exec(ctx, `
+			UPDATE media_objects m SET keep_forever = FALSE, expires_at = NOW()
+			WHERE m.id = $1 AND m.owner_id = $2 AND m.keep_forever
+			  AND NOT EXISTS (SELECT 1 FROM post_media pm WHERE pm.media_id = m.id)
+			  AND NOT EXISTS (SELECT 1 FROM chat_media_access a WHERE a.media_id = m.id)
+			  AND NOT EXISTS (SELECT 1 FROM channel_posts p WHERE strpos(p.media_url, m.id::text) > 0)
+			  AND NOT EXISTS (SELECT 1 FROM channels c WHERE strpos(c.avatar_url, m.id::text) > 0 OR strpos(c.cover_url, m.id::text) > 0)
+			  AND NOT EXISTS (
+			      SELECT 1 FROM stories s
+			      WHERE s.author_id = m.owner_id AND (s.moment_visibility IS NOT NULL OR s.expires_at > NOW())
+			        AND (strpos(s.media_url, m.id::text) > 0 OR strpos(s.music_url, m.id::text) > 0))
+		`, id, author); err != nil {
+			return fmt.Errorf("release channel post media: %w", err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("delete channel post: %w", err)
 	}
 	return nil
 }

@@ -672,6 +672,8 @@ The answer is `202 {id, state}`, and `GET /media/compose/:id` tells how it goes:
 
 #### Resumable uploads (#535)
 
+The server gives every request and every answer two minutes. A file has more, by its size: one second for every 24 KB, up to two hours, both ways.
+
 A large file is sent in blocks that continue after a break. `POST /media/uploads` `{filename, content_type, size_bytes, width?, height?, duration_ms?}` opens a session (refused up front with `413` if the file could never be accepted, `429` with 6 sessions open; at that limit, any without a byte for 10 minutes give way first, so an app closed halfway does not shut its owner out) and answers `{id, offset: 0, size_bytes, chunk_bytes}` (8 MiB). `PUT /media/uploads/:id?offset=N` with the raw block as the body appends it at exactly `N`: `200 {offset}` on success, `409 {offset}` if the server is somewhere else (so a block whose answer was lost is harmless to send again), `400 {offset}` if the block was cut short (what arrived is kept). `GET /media/uploads/:id` answers where it got. `POST /media/uploads/:id/complete` hands the file to the ordinary upload (same type check, size limit, record and expiry) and answers the media object, `409` if bytes are missing. `DELETE /media/uploads/:id` cancels. Sessions are the caller's alone (another person's id is `404`), last 24 hours and are swept with the rest of the media.
 
 Size limits: `MEDIA_MAX_BYTES` (25 MiB) for everything, `MEDIA_MAX_VIDEO_BYTES` (150 MiB) for video files. Encrypted chat attachments are opaque bytes, so they keep the first. The app uses blocks for files over 6 MiB and falls back to the single request on a server without these routes.
@@ -954,6 +956,8 @@ Returns `204`. `url` must be `http(s)` and `title` is required. `image` is optio
 The post then carries `link_preview` with the same fields. Followers get the `channel.post.card` realtime event, `{post_id, link_preview}`, where `link_preview` is `null` when there is none.
 
 `POST /channels/:id/posts` takes `card_pending: true` when a card will follow. It is not stored: it only appears in that answer and in the `channel.post.new` event, so that apps keep a place for the card.
+
+The file in `media_url`, when the author of the post uploaded it, is kept as long as the post. When the post is deleted it goes with it, unless something else still shows it.
 
 #### Previewing a shared channel link (#349)
 

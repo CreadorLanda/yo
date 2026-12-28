@@ -14,6 +14,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/middleware"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/slowly"
 )
 
 type Controller struct {
@@ -26,6 +27,7 @@ func NewController(svc *Service) *Controller {
 
 // PostUpload — POST /media/upload  (multipart field "file")
 func (c *Controller) PostUpload(ctx *gin.Context) {
+	slowly.Receiving(ctx.Writer, min(ctx.Request.ContentLength, c.svc.MaxRequestBytes()))
 	ctx.Request.Body = http.MaxBytesReader(ctx.Writer, ctx.Request.Body, c.svc.MaxRequestBytes())
 	file, err := ctx.FormFile("file")
 	if err != nil {
@@ -131,6 +133,7 @@ func (c *Controller) PutUploadChunk(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_offset"})
 		return
 	}
+	slowly.Receiving(ctx.Writer, min(ctx.Request.ContentLength, MaxChunkBytes))
 	ctx.Request.Body = http.MaxBytesReader(ctx.Writer, ctx.Request.Body, MaxChunkBytes)
 	s, err := c.svc.AppendUpload(ctx.Request.Context(), id, middleware.UserIDFrom(ctx), offset, ctx.Request.Body)
 	switch {
@@ -303,6 +306,7 @@ func (c *Controller) GetFile(ctx *gin.Context) {
 	if name == "" {
 		name = obj.ID.String()
 	}
+	slowly.Sending(ctx.Writer, obj.SizeBytes)
 	http.ServeContent(ctx.Writer, ctx.Request, name, obj.CreatedAt, f)
 }
 
