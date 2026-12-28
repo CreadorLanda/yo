@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- iPhone: o som de um jogo e o fim de uma mensagem de voz deixam de interferir com a chamada
 - Jogos numa chamada: ir ao chat e voltar já não recomeça o jogo. No Trumuno, a jogada continua de onde estava
 - Chamadas: quem passa a chamada para outro aparelho deixa de a terminar para toda a gente. Um aviso atrasado de uma chamada que já acabou também deixa de tocar com a app aberta
 - Boneco: quem ainda não atualizou a app não é convidado a dizer o género, porque essa versão o entregaria aos jogos de outros criadores
@@ -71,6 +72,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+- iPhone: ao sair da app numa chamada de vídeo, a outra pessoa fica visível numa janela pequena
 - Jogos a dois, nas chamadas, nos lives e nos grupos: quem abre escolhe com quem joga, em vez de ficar com quem chegar primeiro. As outras pessoas veem, e é possível trocar de adversário
 - Chamadas de grupo cifradas de ponta a ponta. Se alguém tiver uma app antiga, a chamada segue sem cifra e o ecrã avisa
 - Dicas nos ecrãs: na primeira vez em cada um, uma frase curta aponta para o botão certo. Nunca aparecem numa chamada, num live ou num jogo, cada uma aparece uma só vez por conta, e podem ser desligadas de imediato (#816)

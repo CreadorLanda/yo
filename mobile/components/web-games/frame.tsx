@@ -1,12 +1,16 @@
-import { useEffect, useImperativeHandle, useRef } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Platform, StyleSheet } from 'react-native';
 import { WebView } from 'react-native-webview';
 
 import type { FrameProps } from '@/components/web-games/frame-props';
+import { getActiveLive } from '@/data/active-live';
+import { isInCall } from '@/data/incoming-call';
 import { isHere, saidByGame, type ToGame } from '@/data/web-games/bridge';
 
 /** JSON as code: `</script>` and the two line ends that only code minds cannot break out of it. */
 const literal = (m: unknown) => JSON.stringify(m).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+
+const UNDER = `try{navigator.audioSession.type='ambient'}catch(e){}true;`;
 
 /**
  * A game in a web view with nothing in it: no storage, no cookies, no files, no
@@ -30,9 +34,14 @@ export function WebGameFrame({ ref, game, hello, onSaid, onGone }: FrameProps) {
     if (here.current) onGone(how);
   };
 
+  // On an iPhone the sound of a page takes the phone's for itself. In a call it is
+  // told to go under it, or the voices would be cut and move from place to place.
+  const [under] = useState(() => Platform.OS === 'ios' && (isInCall() || !!getActiveLive()));
+
   return (
     <WebView
       ref={view}
+      injectedJavaScriptBeforeContentLoaded={under ? UNDER : undefined}
       source={{ uri: game.page }}
       style={styles.view}
       containerStyle={styles.view}

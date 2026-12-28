@@ -25,6 +25,7 @@ import { LiveBackdrop, LiveGround, useLiveLook } from '@/components/live/live-pa
 import { Text } from '@/components/ui/text';
 import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
 import { callGrid } from '@/data/call-grid';
+import { iosWindow, windowOf } from '@/data/call-window';
 import { t } from '@/i18n';
 
 const GAP = Spacing.sm;
@@ -84,6 +85,10 @@ export function GroupStage({
 
   const grid = callGrid(ordered.length, area.w, area.h, GAP);
 
+  // One at a time: the window is one, whoever has it.
+  const seen = main && showsVideo(main) && !main.participant.isLocal ? main : windowOf(ordered.filter(showsVideo));
+  const out = seen ? identityOf(seen) : undefined;
+
   return (
     <LiveGround picture={false}>
     <View style={styles.screen}>
@@ -125,7 +130,7 @@ export function GroupStage({
       <View style={styles.stage} onLayout={onLayout}>
         {area.w === 0 ? null : main ? (
           <View style={styles.focus}>
-            <Tile tile={main} photoOf={photoOf} style={styles.focusMain} large onPress={toggleFocus} />
+            <Tile tile={main} photoOf={photoOf} style={styles.focusMain} large onPress={toggleFocus} out={identityOf(main) === out} />
             {ordered.length > 1 ? (
               <ScrollView
                 horizontal
@@ -136,7 +141,7 @@ export function GroupStage({
                 {ordered
                   .filter((tr) => identityOf(tr) !== focused)
                   .map((tr) => (
-                    <Tile key={identityOf(tr)} tile={tr} photoOf={photoOf} style={styles.stripTile} onPress={toggleFocus} />
+                    <Tile key={identityOf(tr)} tile={tr} photoOf={photoOf} style={styles.stripTile} onPress={toggleFocus} out={identityOf(tr) === out} />
                   ))}
               </ScrollView>
             ) : null}
@@ -153,6 +158,7 @@ export function GroupStage({
                   large={grid.columns === 1 || last}
                   style={{ width: last ? area.w : grid.tileWidth, height: grid.tileHeight }}
                   onPress={toggleFocus}
+                  out={identityOf(tr) === out}
                 />
               );
             })}
@@ -173,12 +179,15 @@ function Tile({
   style,
   large,
   onPress,
+  out,
 }: {
   tile: TrackReferenceOrPlaceholder;
   photoOf: (identity: string) => string | undefined;
   style: StyleProp<ViewStyle>;
   large?: boolean;
   onPress: (identity: string) => void;
+  /** The one that stays in a small window when the app is left (iPhone). */
+  out?: boolean;
 }) {
   const look = useLiveLook();
   const { participant } = tile;
@@ -201,6 +210,7 @@ function Tile({
           style={StyleSheet.absoluteFillObject}
           objectFit="cover"
           mirror={participant.isLocal}
+          iosPIP={out ? iosWindow(tile) : undefined}
         />
       ) : (
         <View style={styles.tileCenter}>
