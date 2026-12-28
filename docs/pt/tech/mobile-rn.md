@@ -37,6 +37,7 @@ O que é um filtro, e o que o desenha, está em [creators.md](../../tech/creator
 Uma chamada sobrevive ao seu ecrã. `data/active-call.ts` é a chamada, `components/call/call-runner.tsx` corre-a a partir do layout raiz (sala, sessão de áudio, keep-alive e as regras de ninguém atender e de todos saírem), e o ecrã da chamada e a barra verde são duas vistas dela. O ecrã chega à sala através do `RoomContext.Provider`.
 
 - Voltar ou sair da app mantém a chamada. A barra volta a ela e pode terminá-la.
+- No iPhone, sair da app a meio de uma chamada de vídeo deixa quem se está a ver numa janela pequena por cima das outras (`iosPIP` do `VideoTrack`, `data/call-window.ts`): uma das outras pessoas, e entre várias a que fala. Ao jogo de uma página diz-se que ponha o seu som por baixo do da chamada (`components/web-games/frame.tsx`).
 - O Android mantém-na viva com o serviço em primeiro plano de `modules/call-keepalive`, que precisa da permissão do microfone, por isso esta é pedida antes de a chamada começar.
 - A câmara desliga-se ao sair do ecrã da chamada ou da app, e volta ao regressar. Uma câmara desligada pela pessoa fica desligada.
 - Numa chamada de vídeo feita por mim, a câmara arranca sozinha enquanto toca (`data/ringing-preview.ts`), uma só vez, para me preparar; o ecrã mostra-a grande até a outra pessoa entrar e depois como imagem pequena. Se falhar, explica-se e a chamada segue só com áudio. Sair da sala pára a pista.

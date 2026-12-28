@@ -58,6 +58,7 @@ What a filter is, and what draws it, is in [creators.md](creators.md), section 9
 A call outlives its screen. `data/active-call.ts` is the call, `components/call/call-runner.tsx` runs it from the root layout (room, audio session, keep-alive, and the rules for no answer and everyone leaving), and the call screen and the green bar are two views of it. The screen reaches the room through `RoomContext.Provider`.
 
 - Back or home leaves the call running. The bar returns to it and can end it.
+- On an iPhone, leaving the app in a video call leaves whoever is seen in a small window over the others (`iosPIP` of `VideoTrack`, `data/call-window.ts`): one of the others, and of several whoever speaks. The game of a page is told to put its sound under that of a call (`components/web-games/frame.tsx`).
 - Android keeps it alive with the foreground service in `modules/call-keepalive`, which needs the microphone permission first, so it is requested before the call starts.
 - The camera turns off when the person leaves the call screen or the app, and comes back when they return. A camera they turned off stays off.
 - On an outgoing video call the camera starts by itself while it rings (`data/ringing-preview.ts`), once, so the caller can get ready; the call screen draws it full size until the other person joins, then as the small picture. A refusal is explained and the call goes on as audio only. Leaving the room stops the track.

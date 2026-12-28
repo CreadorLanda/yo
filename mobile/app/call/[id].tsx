@@ -48,6 +48,7 @@ import { useChat } from '@/data/chat-store';
 import { useGroup } from '@/data/group-store';
 import { cancelRing, dismissIncoming, endCallEverywhere } from '@/data/incoming-call';
 import { getCallSecurityState } from '@/data/call-security';
+import { iosWindow } from '@/data/call-window';
 import { callKeyFingerprint } from '@/data/crypto/call-key';
 import { appAlert } from '@/data/dialog-store';
 import { isTableGame } from '@/data/play-list';
@@ -633,7 +634,7 @@ function CallStage({
             ))}
           </View>
         ) : mainTile && mainVideo && isTrackReference(mainTile) ? (
-          <VideoTrack trackRef={mainTile} style={StyleSheet.absoluteFillObject} objectFit="cover" />
+          <VideoTrack trackRef={mainTile} style={StyleSheet.absoluteFillObject} objectFit="cover" iosPIP={mainTile.participant.isLocal ? undefined : iosWindow(mainTile)} />
         ) : callingVideo && localTile && isTrackReference(localTile) ? (
           // Calling: your own camera until the other person answers.
           <VideoTrack trackRef={localTile} style={StyleSheet.absoluteFillObject} objectFit="cover" />
