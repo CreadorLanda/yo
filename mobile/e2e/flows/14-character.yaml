@@ -2,7 +2,10 @@
 appId: app.yo.messenger
 ---
 - runFlow: { file: open.yaml, env: { WHERE: 'character' } }
-- extendedWaitUntil: { visible: 'Surprise me', timeout: 90000 }
+# Somebody new is asked who their character is, and until they say it there is nothing else to touch.
+- extendedWaitUntil: { visible: 'I would rather not say', timeout: 90000 }
+- tapOn: 'I would rather not say'
+- extendedWaitUntil: { visible: 'Surprise me', timeout: 30000 }
 - waitForAnimationToEnd: { timeout: 6000 }
 - tapOn: 'Surprise me'
 - extendedWaitUntil: { visible: 'Undo', timeout: 30000 }
