@@ -1,0 +1,16 @@
+diff --git a/ios/AudioModule.swift b/ios/AudioModule.swift
+index 938f9859e01e8dcda55582324c4d58ac9f9d1c8c..64fd585b477559b2cb003e7231b6219b7489f24a 100644
+--- a/ios/AudioModule.swift
++++ b/ios/AudioModule.swift
+@@ -586,6 +586,11 @@ public class AudioModule: Module {
+   }
+ 
+   private func deactivateSession() {
++    // A call is on (modules/call-keepalive): the session is its own, with the microphone in it.
++    // Turning it off because a sound ended would cut the call.
++    if UserDefaults.standard.bool(forKey: "zwo.call.on") {
++      return
++    }
+     // We need to give isPlaying time to update before running this
+     DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+       guard let self else {

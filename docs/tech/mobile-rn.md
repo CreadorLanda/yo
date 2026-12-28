@@ -59,7 +59,9 @@ A call outlives its screen. `data/active-call.ts` is the call, `components/call/
 
 - Back or home leaves the call running. The bar returns to it and can end it.
 - On an iPhone, leaving the app in a video call leaves whoever is seen in a small window over the others (`iosPIP` of `VideoTrack`, `data/call-window.ts`): one of the others, and of several whoever speaks. The game of a page is told to put its sound under that of a call (`components/web-games/frame.tsx`).
-- Android keeps it alive with the foreground service in `modules/call-keepalive`, which needs the microphone permission first, so it is requested before the call starts.
+- Android keeps it alive with the foreground service in `modules/call-keepalive`, which needs the microphone permission first, so it is requested before the call starts. React Native stops every timer once the app is not in front, and LiveKit answers the server by timers: a headless task (`ZwoCall`) that is on for as long as the call keeps them going. The service also holds the processor and the Wi-Fi awake.
+- On Android too, leaving the app in a video call leaves a small window (`setCallWindow`, `plugins/with-call-window.js`). There the whole app shrinks, and `components/call/call-window.tsx` covers it with the picture.
+- On an iPhone, `modules/call-keepalive` says that a call is on (`zwo.call.on`), and the patched `expo-video` and `expo-audio` leave the audio session alone meanwhile.
 - The camera turns off when the person leaves the call screen or the app, and comes back when they return. A camera they turned off stays off.
 - On an outgoing video call the camera starts by itself while it rings (`data/ringing-preview.ts`), once, so the caller can get ready; the call screen draws it full size until the other person joins, then as the small picture. A refusal is explained and the call goes on as audio only. Leaving the room stops the track.
 - WebRTC is only loaded once there is a call. Web keeps its own call screen.

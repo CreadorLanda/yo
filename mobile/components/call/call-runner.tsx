@@ -12,6 +12,8 @@ import { requestRecordingPermissionsAsync } from 'expo-audio';
 import { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
+import { Track } from 'livekit-client';
+
 import { TrackLens } from '@/components/lens/track-lens';
 import { cameraStep, dropCall, endCall, getActiveCall, patchCall, type ActiveCall } from '@/data/active-call';
 import { createCallRoom } from '@/components/call/call-room';
@@ -32,7 +34,8 @@ import { playingElsewhere } from '@/data/play-store';
 import { shouldPreviewWhileRinging } from '@/data/ringing-preview';
 import { preferred } from '@/data/call-output';
 import { t } from '@/i18n';
-import { startCallKeepAlive, stopCallKeepAlive } from '@/modules/call-keepalive';
+import { shapeOf } from '@/data/call-window';
+import { setCallWindow, startCallKeepAlive, stopCallKeepAlive } from '@/modules/call-keepalive';
 
 // WebRTC needs its globals installed before any of it is touched. Done at
 // module load: a re-render must not register them again.
@@ -313,6 +316,17 @@ function CallWatcher({ call, cameraAvailable, tellsLeft }: { call: ActiveCall; c
     const sub = AppState.addEventListener('change', (s) => setAppActive(s === 'active'));
     return () => sub.remove();
   }, []);
+  // Somebody is seen: leaving the app leaves them in a small window (Android). A
+  // call with no picture has its notification.
+  const seen = others.find((p) => p.isCameraEnabled);
+  const { width: seenW, height: seenH } = seen?.getTrackPublication(Track.Source.Camera)?.dimensions ?? { width: 0, height: 0 };
+  const windowed = !!connectedAt && !!seen;
+  useEffect(() => {
+    const { width, height } = shapeOf({ width: seenW, height: seenH });
+    setCallWindow(windowed, { width, height });
+    return () => setCallWindow(false);
+  }, [windowed, seenW, seenH]);
+
   const away = !onScreen || !appActive;
   const pausedByUs = useRef(false);
   useEffect(() => {

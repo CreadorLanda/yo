@@ -38,7 +38,9 @@ Uma chamada sobrevive ao seu ecrã. `data/active-call.ts` é a chamada, `compone
 
 - Voltar ou sair da app mantém a chamada. A barra volta a ela e pode terminá-la.
 - No iPhone, sair da app a meio de uma chamada de vídeo deixa quem se está a ver numa janela pequena por cima das outras (`iosPIP` do `VideoTrack`, `data/call-window.ts`): uma das outras pessoas, e entre várias a que fala. Ao jogo de uma página diz-se que ponha o seu som por baixo do da chamada (`components/web-games/frame.tsx`).
-- O Android mantém-na viva com o serviço em primeiro plano de `modules/call-keepalive`, que precisa da permissão do microfone, por isso esta é pedida antes de a chamada começar.
+- O Android mantém-na viva com o serviço em primeiro plano de `modules/call-keepalive`, que precisa da permissão do microfone, por isso esta é pedida antes de a chamada começar. O React Native para os temporizadores quando a app não está à frente, e o LiveKit responde ao servidor com eles: uma tarefa em segundo plano (`ZwoCall`), que dura o tempo da chamada, mantém-nos. O serviço segura também o processador e o Wi-Fi acordados.
+- Também no Android, sair da app numa chamada de vídeo deixa uma janela pequena (`setCallWindow`, `plugins/with-call-window.js`). Aí é a app inteira que encolhe, e `components/call/call-window.tsx` tapa-a com a imagem.
+- No iPhone, `modules/call-keepalive` diz que há uma chamada (`zwo.call.on`), e o `expo-video` e o `expo-audio` corrigidos não mexem na sessão de áudio enquanto dura.
 - A câmara desliga-se ao sair do ecrã da chamada ou da app, e volta ao regressar. Uma câmara desligada pela pessoa fica desligada.
 - Numa chamada de vídeo feita por mim, a câmara arranca sozinha enquanto toca (`data/ringing-preview.ts`), uma só vez, para me preparar; o ecrã mostra-a grande até a outra pessoa entrar e depois como imagem pequena. Se falhar, explica-se e a chamada segue só com áudio. Sair da sala pára a pista.
 - O WebRTC só é carregado quando há uma chamada. A web mantém o seu próprio ecrã de chamada.
