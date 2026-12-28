@@ -454,8 +454,8 @@ interface Rounds {
   on(event: 'end', hear: (places: Person[]) => void): Stop;
   /** Puts everybody at the starts, side by side. */
   gather(): void;
-  /** Somebody got to the end. */
-  arrive(who: Person): void;
+  /** Somebody got to the end. `late`: seconds to put on their time, for what they did not do as they should. The places go by it. */
+  arrive(who: Person, late?: number): void;
   /** Ends it now, with these places or with those there are. */
   end(places?: readonly Person[]): void;
   /** Another one, now. */
