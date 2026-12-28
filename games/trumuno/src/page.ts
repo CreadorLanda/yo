@@ -239,10 +239,11 @@ async function open() {
     friend = zwo.start?.from || (zwo.pt ? 'Alguém' : 'Someone');
 
   // ---- who shoots
-  const me = (): Hero => (myId ? heroOf(room?.me.id ?? myId, myLook, here) : null);
+  /** An app that does not say how somebody looks leaves them as one of ours, except to a friend, who has to see the same one. */
+  const me = (): Hero => (myId && (myLook || room) ? heroOf(room?.me.id ?? myId, myLook, here) : null);
   const theirs = (p: Player | undefined): Hero => (!p ? null : p.isMe ? me() : heroOf(p.id, p.look, readBody(p.get('body'))));
   /** Nobody can tell which body is theirs, so they say it here, once. Whoever said that they would rather not is not asked again. */
-  const asksBody = () => !!myId && !inZwo() && !here;
+  const asksBody = () => !!myLook && !inZwo() && !here;
 
   // ---- the picture
   let view = new View(gl, zwo.theme, people, street),
@@ -534,7 +535,7 @@ async function open() {
       return `<li><button data-n="${l.id}" ${lock ? 'disabled' : ''} ${l === level ? 'aria-current="true"' : ''} aria-label="${say.play(l.id)}: ${l.name[k]}, ${say.caps(c.filter(Boolean).length)}">${cap(!lock, `<text y="8" text-anchor="middle">${l.id}</text>`)}<i>${[0, 1, 2].map((i) => `<u class="${c[i] ? 'on' : ''}"></u>`).join('')}</i><span>${l.name[k]}</span></button></li>`;
     }).join('');
     // What they said in Zwo is changed there.
-    $('you').hidden = !myId || inZwo() === 1 || inZwo() === 2;
+    $('you').hidden = !myLook || inZwo() === 1 || inZwo() === 2;
     text('youis', me()?.body === 2 ? say.woman : say.man);
     $('close').focus({ preventScroll: true });
   };
