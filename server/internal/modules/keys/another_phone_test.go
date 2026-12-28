@@ -3,7 +3,9 @@ package keys
 import (
 	"bytes"
 	"context"
+	"errors"
 	"slices"
+	"sync"
 	"testing"
 
 	"github.com/google/uuid"
@@ -154,9 +156,9 @@ func TestNobodyChangesPhonesAllTheTime(t *testing.T) {
 	group := chatOf(t, pool, "group", ana)
 	refused := 0
 	for i := range 40 {
-		switch _, err := svc.Upload(context.Background(), ana, phone, testUpload(byte(1+i%2), 1)); err {
-		case nil:
-		case ErrTooManyPhones:
+		switch _, err := svc.Upload(context.Background(), ana, phone, testUpload(byte(1+i%2), 1)); {
+		case err == nil:
+		case errors.Is(err, ErrTooManyPhones):
 			refused++
 		default:
 			t.Fatal(err)
@@ -172,6 +174,32 @@ func TestNobodyChangesPhonesAllTheTime(t *testing.T) {
 	}
 	if _, err := svc.Upload(context.Background(), ana, phone, testUpload(byte(last), 2, 1)); err != nil {
 		t.Fatalf("the same phone: %v", err)
+	}
+}
+
+// Nor many at once, where each could take itself for the phone that was there.
+func TestNobodyChangesPhonesAllAtOnce(t *testing.T) {
+	pool := testDB(t)
+	svc := NewService(NewRepository(pool), users.NewRepository(pool))
+	ana, phone := createTestDevice(t, pool)
+	group := chatOf(t, pool, "group", ana)
+	mustUpload(t, svc, ana, phone, testUpload(1, 1), 0)
+	was := epoch(t, pool, group)
+	var wg sync.WaitGroup
+	for w := range 4 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range 50 {
+				if _, err := svc.Upload(context.Background(), ana, phone, testUpload(byte(1+(w+i)%2), 1)); err != nil && !errors.Is(err, ErrTooManyPhones) {
+					t.Error(err)
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	if n := epoch(t, pool, group) - was; n > 8 {
+		t.Fatalf("the group moved %d times", n)
 	}
 }
 
@@ -199,5 +227,19 @@ func TestABotThatReadsNothingChangesNoEpoch(t *testing.T) {
 	mustUpload(t, svc, bot, device, testUpload(5, 1), 0)
 	if got, want := [2]int{epoch(t, pool, private), epoch(t, pool, full)}, [2]int{was[0], was[1] + 1}; got != want {
 		t.Fatalf("epochs %v, want %v", got, want)
+	}
+}
+
+// One that is started over and over without its keys still starts.
+func TestABotThatReadsNothingMayStartAsOftenAsItLikes(t *testing.T) {
+	pool := testDB(t)
+	svc := NewService(NewRepository(pool), users.NewRepository(pool))
+	bot, device := createTestDevice(t, pool)
+	if _, err := pool.Exec(context.Background(), `UPDATE users SET kind = 'bot' WHERE id = $1`, bot); err != nil {
+		t.Fatal(err)
+	}
+	chatOf(t, pool, "group", bot)
+	for i := range 20 {
+		mustUpload(t, svc, bot, device, testUpload(byte(i+1), 1), 0)
 	}
 }

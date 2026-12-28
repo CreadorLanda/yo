@@ -49,7 +49,11 @@ type SignedPreKeyRow struct {
 // from the new phone would stay sealed for all of them until somebody came or
 // left (#812). A bot that does not read everything holds no key of a group, and
 // changes nothing there.
-func (r *Repository) SaveKeys(ctx context.Context, userID, deviceID uuid.UUID, identity []byte, signed SignedPreKeyRow, oneTime []OneTimePreKeyRow) (int, Another, error) {
+//
+// may is asked when a group is about to move, and an error of it undoes all of
+// this. Asked in here, and not before: the row of the device is locked, so two
+// uploads at once cannot both take themselves for the phone that was there.
+func (r *Repository) SaveKeys(ctx context.Context, userID, deviceID uuid.UUID, identity []byte, signed SignedPreKeyRow, oneTime []OneTimePreKeyRow, may func() error) (int, Another, error) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return 0, Another{}, err
@@ -128,6 +132,11 @@ func (r *Repository) SaveKeys(ctx context.Context, userID, deviceID uuid.UUID, i
 		if another.Groups, err = pgx.CollectRows(rows, pgx.RowTo[uuid.UUID]); err != nil {
 			return 0, another, fmt.Errorf("new epoch for the groups: %w", err)
 		}
+		if len(another.Groups) > 0 {
+			if err := may(); err != nil {
+				return 0, Another{}, err
+			}
+		}
 	}
 
 	var n int
@@ -148,16 +157,6 @@ type Another struct {
 	Phone bool
 	// Groups are the ones that went on to another epoch.
 	Groups []uuid.UUID
-}
-
-// IsAnother is whether these keys would be another phone's, before they are saved.
-func (r *Repository) IsAnother(ctx context.Context, userID, deviceID uuid.UUID, identity []byte) (bool, error) {
-	var stored []byte
-	err := r.db.QueryRow(ctx, `SELECT public_key FROM identity_keys WHERE user_id = $1 AND device_id = $2`, userID, deviceID).Scan(&stored)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return false, fmt.Errorf("read identity: %w", err)
-	}
-	return !samePerson(stored, identity), nil
 }
 
 // PeopleOf is who is in each of these groups, without the bots.

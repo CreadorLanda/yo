@@ -79,18 +79,15 @@ func (s *Service) Upload(ctx context.Context, userID, deviceID uuid.UUID, in Upl
 	// Each other phone puts all the groups of this person in another epoch, and
 	// everybody in them makes a key again. Done over and over it would leave nobody
 	// time to write.
-	if s.changes != nil {
-		another, err := s.repo.IsAnother(ctx, userID, deviceID, identity)
-		if err != nil {
-			return UploadResponse{}, err
-		}
-		if another {
+	may := func() error {
+		if s.changes != nil {
 			if over, _ := s.changes.Check(ctx, userID, "", false); over {
-				return UploadResponse{}, ErrTooManyPhones
+				return ErrTooManyPhones
 			}
 		}
+		return nil
 	}
-	n, another, err := s.repo.SaveKeys(ctx, userID, deviceID, identity, signed, rows)
+	n, another, err := s.repo.SaveKeys(ctx, userID, deviceID, identity, signed, rows, may)
 	if err != nil {
 		return UploadResponse{}, fmt.Errorf("save keys: %w", err)
 	}
