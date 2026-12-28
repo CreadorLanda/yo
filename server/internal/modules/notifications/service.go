@@ -29,10 +29,21 @@ var (
 type Service struct {
 	repo *Repository
 	rdb  *redis.Client
+	// voip is whether this server can send VoIP pushes at all: see WithVoip.
+	voip bool
 }
 
 func NewService(repo *Repository, rdb *redis.Client) *Service {
 	return &Service{repo: repo, rdb: rdb}
+}
+
+// WithVoip says whether the server holds the key that rings iPhones through
+// CallKit. Without it a PushKit token is of no use, and saying that an iPhone
+// "rings through CallKit" would keep an open app quiet for a ring that never
+// comes (#810).
+func (s *Service) WithVoip(able bool) *Service {
+	s.voip = able
+	return s
 }
 
 func (s *Service) RegisterDevice(ctx context.Context, userID, jwtDeviceID uuid.UUID, req RegisterDeviceRequest) (Device, error) {
@@ -90,17 +101,17 @@ func (s *Service) SetVoipToken(ctx context.Context, userID, deviceID uuid.UUID, 
 	if len(token) < 32 || len(token) > 200 {
 		return ErrInvalidToken
 	}
-	err := s.repo.SetVoipToken(ctx, userID, deviceID, token)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return ErrNotFound
-	}
-	return err
+	return s.repo.SetVoipToken(ctx, userID, deviceID, token)
 }
 
 // HasVoipDevice says whether this person has an iPhone that rings through
 // CallKit, so the other ways of ringing it can stand down. Not while paused:
 // nothing rings through CallKit then, and an open app has to ring by itself.
+// Nor on a server without Apple's key, for the same reason.
 func (s *Service) HasVoipDevice(ctx context.Context, userID uuid.UUID) bool {
+	if !s.voip {
+		return false
+	}
 	if p, err := s.repo.GetPrefs(ctx, userID); err == nil && p.PausedUntil != nil {
 		return false
 	}
@@ -220,10 +231,9 @@ func (s *Service) NotifyUser(ctx context.Context, userID uuid.UUID, category, ti
 
 // NotifyUserNative is NotifyUser for devices with a native FCM token only.
 //
-// A person who is online already gets the call over the websocket, and on iOS
-// that is enough: the app is in front and rings. On Android the app may be in
-// the background with the socket still open, where nothing would ring, so the
-// phone gets the push too — and ignores it when the app is already on screen.
+// For what an open app shows by itself, and whose loss is small. Not for a call:
+// online only means that some socket is still open, and an iPhone that has just
+// left the app keeps one for up to 90 seconds with nobody behind it (#810).
 func (s *Service) NotifyUserNative(ctx context.Context, userID uuid.UUID, category, title, body string, data map[string]string) error {
 	return s.notify(ctx, userID, category, title, body, data, true)
 }

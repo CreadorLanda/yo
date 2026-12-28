@@ -52,15 +52,22 @@ func NewWorker(repo *Repository, rdb *redis.Client, opts WorkerOpts) *Worker {
 	} else if fcm != nil {
 		w.fcm = fcm
 		log.Info().Str("project", opts.FCM.ProjectID).Msg("push worker: fcm http v1 enabled")
+	} else {
+		log.Warn().Msg("push worker: FCM_* not set, Android phones get no message and do not ring with the app closed")
 	}
 	if a, err := NewAPNsSender(opts.APNs); err != nil {
 		log.Warn().Err(err).Msg("push worker: apns voip disabled (bad key)")
 	} else if a != nil {
 		w.apns = a
 		log.Info().Str("topic", a.Topic()).Bool("sandbox", opts.APNs.Sandbox).Msg("push worker: apns voip enabled")
+	} else {
+		log.Warn().Msg("push worker: APNS_* not set, iPhones do not ring with the app closed and only get a banner")
 	}
 	return w
 }
+
+// Voip is whether iPhones can be rung through CallKit from here.
+func (w *Worker) Voip() bool { return w.apns != nil }
 
 // Start runs the consumer loop until Stop is called.
 func (w *Worker) Start() {
@@ -308,8 +315,12 @@ func (w *Worker) ringVoip(ctx context.Context, uid uuid.UUID, job PushJob, token
 	reached := map[string]bool{}
 	for _, d := range devs {
 		out, err := w.apns.SendVoIP(ctx, d.VoipToken, data)
+		if voipWorthRetrying(err) {
+			log.Warn().Err(err).Str("user", uid.String()).Msg("voip push failed, trying once more")
+			out, err = w.apns.SendVoIP(ctx, d.VoipToken, data)
+		}
 		if err != nil {
-			log.Warn().Err(err).Msg("voip push failed")
+			log.Warn().Err(err).Str("user", uid.String()).Msg("voip push failed, the phone gets a banner instead")
 		}
 		switch out {
 		case VoIPSent:
@@ -320,6 +331,7 @@ func (w *Worker) ringVoip(ctx context.Context, uid uuid.UUID, job PushJob, token
 			}
 		}
 	}
+	log.Info().Str("user", uid.String()).Str("type", data["type"]).Int("iphones", len(devs)).Int("rung", len(reached)).Msg("voip push")
 	return withoutTokens(tokens, reached)
 }
 
