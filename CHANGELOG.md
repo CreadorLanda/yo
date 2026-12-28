@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- Bowling: a jogada das outras pessoas vê-se em direto, com a mira e cada bola. Antes, só aparecia no fim da vez
 - iPhone: o som de um jogo e o fim de uma mensagem de voz deixam de interferir com a chamada
 - Jogos numa chamada: ir ao chat e voltar já não recomeça o jogo. No Trumuno, a jogada continua de onde estava
 - Chamadas: quem passa a chamada para outro aparelho deixa de a terminar para toda a gente. Um aviso atrasado de uma chamada que já acabou também deixa de tocar com a app aberta

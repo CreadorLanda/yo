@@ -254,7 +254,7 @@ function parseBoard(v: unknown): Board | null {
   return { playerIds, rolls: rolls as number[][], out: [...new Set(out as string[])] };
 }
 
-function parseBall(v: unknown): Ball | null {
+export function parseBall(v: unknown): Ball | null {
   if (!isObject(v) || !isCount(v.down, FULL)) return null;
   const { x, angle, power, hook, down } = v;
   const within = (n: unknown, most: number) => typeof n === 'number' && Math.abs(n) <= most;
