@@ -81,6 +81,8 @@ export function cancelRing(chatId: string): void {
 }
 
 let current: IncomingCall | null = null;
+/** The last call that rang in the app and when, until it is over: its push may come after it was refused. */
+let lastRang: { chatId: string; at: number } | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
 const listeners = new Set<() => void>();
 const callEndedListeners = new Set<() => void>();
@@ -95,9 +97,31 @@ export function ringIncoming(call: Omit<IncomingCall, 'at'>): void {
   // or two listeners may both see the event.
   if (current?.chatId === call.chatId) return;
   current = { ...call, at: Date.now() };
+  lastRang = { chatId: call.chatId, at: current.at };
   if (timer) clearTimeout(timer);
   timer = setTimeout(() => dismissIncoming(), RING_TIMEOUT_MS);
   emit();
+}
+
+/**
+ * Feed the store from a call push that reached the app while it was open.
+ *
+ * The server sends the push to every phone, since a socket that is still open
+ * says nothing of who is behind it (#810). An iPhone gets it here only when
+ * CallKit did not ring, so it rings even when the websocket event said that
+ * CallKit would. Not when the same call has rung in the app already.
+ */
+export function ringFromPush(payload: unknown, now = Date.now()): boolean {
+  const p = payload as Record<string, string> | null | undefined;
+  if (!p?.chat_id || p.chat_id === inCallIn) return false;
+  if (lastRang?.chatId === p.chat_id && now - lastRang.at < RING_TIMEOUT_MS) return false;
+  ringIncoming({
+    chatId: p.chat_id,
+    callerId: p.caller_id || '',
+    callerName: p.caller_name || '',
+    mode: p.mode === 'video' ? 'video' : 'voice',
+  });
+  return true;
 }
 
 export function dismissIncoming(): void {
@@ -189,6 +213,8 @@ export function handleCallEvent(type: string, payload: unknown): boolean {
   // because the ring outlived the call by up to 45 seconds.
   if (type === 'call.ended') {
     if (p?.chat_id && current?.chatId === p.chat_id) dismissIncoming();
+    // The next one from them is another call.
+    if (p?.chat_id && lastRang?.chatId === p.chat_id) lastRang = null;
     if (p?.chat_id) cancelRing(p.chat_id);
     if (p?.chat_id) voipEnded?.(p.chat_id);
     callEndedListeners.forEach((listener) => listener());

@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
+	"github.com/rs/zerolog/log"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/config"
 	"github.com/CreadorLanda/zwosocial/server/internal/middleware"
@@ -282,6 +283,8 @@ func New(cfg config.Config) (*Server, error) {
 			Sandbox: cfg.Push.APNSSandbox,
 		},
 	})
+
+	notifSvc.WithVoip(pushWorker.Voip())
 
 	// Native E2E-encrypted messaging (push for offline peers via notifSvc).
 	msgRepo := messages.NewRepository(pg, cfg.Crypto.MessageKey)
@@ -638,15 +641,17 @@ func (c callRinger) ringTargets(ctx context.Context, chatID, caller uuid.UUID) (
 // ringOne rings one person.
 //
 // Online, they get the websocket event, which the app turns into the
-// incoming-call screen. That is not enough on Android: the app can be in the
-// background with its socket still open, and then nothing on screen rings. So
-// an online person also gets the push, for Android devices only (the app on
-// the phone ignores it when it is already in front). Offline, every device
-// gets it.
+// incoming-call screen. That is never enough. "Online" is one open socket on
+// any of their devices, and the phone in their pocket may be another one, or
+// one that left the app and whose socket has not timed out yet: nothing there
+// rings. So every device gets the push as well (#810), and an app that is in
+// front does not ring twice for it.
 func (c callRinger) ringOne(ctx context.Context, uid, caller uuid.UUID, callerName, mode string, chatID uuid.UUID, data map[string]string) {
 	// Only the push says who it comes from: what goes over the websocket is the
 	// call itself.
 	push := pushfrom.Mark(data, pushfrom.ID(pushfrom.Person, &caller), pushfrom.ID(pushfrom.Group, &chatID))
+	// The missed call takes the place of the banner that rang.
+	push[notifications.CollapseKey] = callCollapse(chatID)
 	// An iPhone with a PushKit token rings through CallKit, so the app on it
 	// must not also ring itself when the websocket event arrives (#402). Unless
 	// that push is one the person does not get: then an open app is what rings.
@@ -662,13 +667,11 @@ func (c callRinger) ringOne(ctx context.Context, uid, caller uuid.UUID, callerNa
 	}
 	if c.hub != nil && c.hub.Online(uid) {
 		c.hub.PublishJSON([]uuid.UUID{uid}, "call.incoming", chatID.String(), data)
-		if c.push != nil {
-			_ = c.push.NotifyUserNative(ctx, uid, "calls", callerName, callBody(mode), push)
-		}
-		return
 	}
 	if c.push != nil {
-		_ = c.push.NotifyUser(ctx, uid, "calls", callerName, callBody(mode), push)
+		if err := c.push.NotifyUser(ctx, uid, "calls", callerName, callBody(c.push.UserLocale(ctx, uid), mode), push); err != nil {
+			log.Warn().Err(err).Str("user", uid.String()).Msg("call push not queued")
+		}
 	}
 }
 
@@ -681,6 +684,7 @@ func (c callRinger) RingUsers(ctx context.Context, chatID, caller uuid.UUID, use
 	data := map[string]string{
 		"type":        "call.incoming",
 		"chat_id":     chatID.String(),
+		"caller_id":   caller.String(),
 		"caller_name": callerName,
 		"mode":        mode,
 	}
@@ -709,10 +713,8 @@ func (c callRinger) Stopped(ctx context.Context, chatID uuid.UUID, users []uuid.
 		// ringing through CallKit and an Android ringing with the app closed.
 		if c.push != nil {
 			c.push.EndCallVoip(ctx, uid, data)
-			// Online, the app heard it above and stops the ring itself.
-			if c.hub == nil || !c.hub.Online(uid) {
-				c.push.EndCallNative(ctx, uid, data)
-			}
+			// Online too: the app that rang may be asleep behind an open socket.
+			c.push.EndCallNative(ctx, uid, data)
 		}
 	}
 }
@@ -751,7 +753,7 @@ func (c callRinger) Missed(ctx context.Context, chatID uuid.UUID, users []uuid.U
 	if mode == "video" {
 		detail = "video"
 	}
-	data := map[string]string{"type": "call.missed", "chat_id": chatID.String()}
+	data := map[string]string{"type": "call.missed", "chat_id": chatID.String(), notifications.CollapseKey: callCollapse(chatID)}
 	for _, uid := range users {
 		c.activity.Record(ctx, activityfeed.Item{
 			UserID: uid, ActorID: &caller, Kind: activityfeed.CallMissed, ChatID: &chatID, Detail: detail,
@@ -762,6 +764,9 @@ func (c callRinger) Missed(ctx context.Context, chatID uuid.UUID, users []uuid.U
 		})
 	}
 }
+
+// callCollapse names the one notification that a call in a chat has.
+func callCollapse(chatID uuid.UUID) string { return "call-" + chatID.String() }
 
 // blockDirectory lets the blocks module ask whether a person exists and who
 // the other side of a chat is, without importing users or messages.
@@ -1152,8 +1157,14 @@ func (a liveAnnouncer) Viewers(_ context.Context, users []uuid.UUID, liveID uuid
 	})
 }
 
-func callBody(mode string) string {
-	if mode == "video" {
+func callBody(locale, mode string) string {
+	pt := strings.HasPrefix(strings.ToLower(locale), "pt")
+	switch {
+	case pt && mode == "video":
+		return "Videochamada a tocar"
+	case pt:
+		return "Chamada a tocar"
+	case mode == "video":
 		return "Incoming video call"
 	}
 	return "Incoming call"

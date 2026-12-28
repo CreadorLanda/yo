@@ -114,20 +114,35 @@ type VoipDevice struct {
 	PushToken string
 }
 
-// SetVoipToken stores this device's PushKit token. Nothing happens when the
-// device has not registered yet; the app registers it right after.
+// voipOnlyToken stands in for the push token of an iPhone that has none: the
+// person said no to notifications, which CallKit does not need (#810). It goes
+// to no push service (see isDevToken).
+func voipOnlyToken(deviceID uuid.UUID) string { return "dev-voip-" + deviceID.String() }
+
+// SetVoipToken stores this device's PushKit token, on a row of its own when the
+// device has no push token. A PushKit token belongs to one install, so the last
+// sign-in on the phone takes it from any other.
 func (r *Repository) SetVoipToken(ctx context.Context, userID, deviceID uuid.UUID, token string) error {
-	tag, err := r.db.Exec(ctx, `
-		UPDATE push_devices SET voip_token = $3, updated_at = NOW()
-		WHERE user_id = $1 AND device_id = $2
-	`, userID, deviceID, token)
+	tx, err := r.db.Begin(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("begin: %w", err)
 	}
-	if tag.RowsAffected() == 0 {
-		return pgx.ErrNoRows
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `
+		UPDATE push_devices SET voip_token = NULL
+		WHERE voip_token = $1 AND NOT (user_id = $2 AND device_id = $3)
+	`, token, userID, deviceID); err != nil {
+		return fmt.Errorf("free voip token: %w", err)
 	}
-	return nil
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO push_devices (user_id, device_id, platform, token, voip_token)
+		VALUES ($1, $2, 'ios', $4, $3)
+		ON CONFLICT (user_id, device_id) DO UPDATE
+		SET voip_token = EXCLUDED.voip_token, updated_at = NOW()
+	`, userID, deviceID, token, voipOnlyToken(deviceID)); err != nil {
+		return fmt.Errorf("save voip token: %w", err)
+	}
+	return tx.Commit(ctx)
 }
 
 // ListVoipDevices returns the user's iPhones that have a PushKit token.

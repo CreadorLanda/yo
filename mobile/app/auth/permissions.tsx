@@ -52,23 +52,25 @@ export default function PermissionsScreen() {
     set('contactsGranted', contacts);
     set('notificationsGranted', notifications);
     try {
-      let finalNotifications = notifications;
       if (notifications) {
-        const token = await registerPushWithServer();
-        if (!token) finalNotifications = false;
+        // The switches below keep what was chosen, not whether a token came. One
+        // that fails to come now comes the next time the app opens, and with the
+        // switches off by then calls would never ring again (#810).
+        await registerPushWithServer();
       } else {
         await unregisterPushWithServer().catch(() => {});
       }
       await apiSaveOnboardingChoices({
         contacts_visible: contacts,
       });
+      // Not the calls: this switch speaks of messages, and is off until somebody
+      // turns it on. It used to take the calls with it, and whoever just went on
+      // never heard a call outside the app (#810). They have their own in Settings.
       await patchNotifPrefs({
-        messages: finalNotifications,
-        groups: finalNotifications,
-        calls: finalNotifications,
-        stories: finalNotifications,
+        messages: notifications,
+        groups: notifications,
+        stories: notifications,
       });
-      set('notificationsGranted', finalNotifications);
       // Last step of onboarding — clear the wizard state before entering the app.
       reset();
       enterApp();

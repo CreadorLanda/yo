@@ -41,7 +41,7 @@ func TestAPNsIsOffUntilConfigured(t *testing.T) {
 	}
 }
 
-func TestVoIPPushIsSignedAddressedAndExpiresAtOnce(t *testing.T) {
+func TestVoIPPushIsSignedAndAddressed(t *testing.T) {
 	pemKey, key := testP8(t)
 	var got *http.Request
 	var body map[string]string
@@ -63,7 +63,7 @@ func TestVoIPPushIsSignedAddressedAndExpiresAtOnce(t *testing.T) {
 	if got.URL.Path != "/3/device/abc123" {
 		t.Errorf("path = %q", got.URL.Path)
 	}
-	for k, want := range map[string]string{"apns-topic": "app.yo.messenger.voip", "apns-push-type": "voip", "apns-priority": "10", "apns-expiration": "0"} {
+	for k, want := range map[string]string{"apns-topic": "app.yo.messenger.voip", "apns-push-type": "voip", "apns-priority": "10"} {
 		if got.Header.Get(k) != want {
 			t.Errorf("%s = %q, want %q", k, got.Header.Get(k), want)
 		}
@@ -156,7 +156,7 @@ func TestVoipTokensArePerDeviceAndPersist(t *testing.T) {
 	t.Cleanup(func() { pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, userID) })
 
 	repo := NewRepository(pool)
-	svc := NewService(repo, nil)
+	svc := NewService(repo, nil).WithVoip(true)
 	phone, android := uuid.New(), uuid.New()
 	if _, err := repo.UpsertDevice(ctx, userID, phone, PlatformIOS, "ExponentPushToken[phone]", ""); err != nil {
 		t.Fatal(err)
@@ -168,9 +168,6 @@ func TestVoipTokensArePerDeviceAndPersist(t *testing.T) {
 		t.Fatal("a voip device before any token")
 	}
 	hex := strings.Repeat("ab", 32)
-	if err := svc.SetVoipToken(ctx, userID, uuid.New(), hex); err != ErrNotFound {
-		t.Fatalf("token for an unregistered device = %v, want ErrNotFound", err)
-	}
 	if err := svc.SetVoipToken(ctx, userID, phone, "short"); err != ErrInvalidToken {
 		t.Fatalf("short token = %v", err)
 	}
@@ -178,7 +175,7 @@ func TestVoipTokensArePerDeviceAndPersist(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Even an Android device cannot be rung this way: only iPhones are listed.
-	if err := svc.SetVoipToken(ctx, userID, android, hex); err != nil {
+	if err := svc.SetVoipToken(ctx, userID, android, strings.Repeat("cd", 32)); err != nil {
 		t.Fatal(err)
 	}
 	devs, _ := repo.ListVoipDevices(ctx, userID)

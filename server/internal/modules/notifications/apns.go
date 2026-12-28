@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -162,6 +163,34 @@ func voipOutcome(status int, reason string) VoIPOutcome {
 	return VoIPFailed
 }
 
+// voipKeep is how long Apple holds a ring for a phone it cannot reach at that
+// moment, a little less than the 45 seconds the caller waits. With nothing kept,
+// a phone changing networks or waking up missed the call altogether (#810).
+const voipKeep = 40 * time.Second
+
+// voipExpires is the apns-expiration of a VoIP push. "It ended" is never kept:
+// a phone that did not ring would have to flash a call only to end it.
+func voipExpires(data map[string]string, now time.Time) string {
+	if data["type"] != "call.incoming" {
+		return "0"
+	}
+	return strconv.FormatInt(now.Add(voipKeep).Unix(), 10)
+}
+
+// voipWorthRetrying is whether another try, right now, may go better: Apple did
+// not answer, or said that the fault is its own.
+func voipWorthRetrying(err error) bool {
+	var answered *apnsError
+	return err != nil && (!errors.As(err, &answered) || worthRetrying(answered.Status))
+}
+
+type apnsError struct {
+	Status int
+	Reason string
+}
+
+func (e *apnsError) Error() string { return fmt.Sprintf("apns voip: %d %s", e.Status, e.Reason) }
+
 // SendVoIP rings one phone. It reports what to do with the token.
 func (a *APNsSender) SendVoIP(ctx context.Context, deviceToken string, data map[string]string) (VoIPOutcome, error) {
 	body, err := voipPayload(data)
@@ -180,8 +209,7 @@ func (a *APNsSender) SendVoIP(ctx context.Context, deviceToken string, data map[
 	req.Header.Set("apns-topic", a.Topic())
 	req.Header.Set("apns-push-type", "voip")
 	req.Header.Set("apns-priority", "10")
-	// A ring that could not be delivered at once is worth nothing: expire now.
-	req.Header.Set("apns-expiration", "0")
+	req.Header.Set("apns-expiration", voipExpires(data, time.Now()))
 	res, err := a.http.Do(req)
 	if err != nil {
 		return VoIPFailed, err
@@ -194,7 +222,7 @@ func (a *APNsSender) SendVoIP(ctx context.Context, deviceToken string, data map[
 	_ = json.Unmarshal(b, &reply)
 	out := voipOutcome(res.StatusCode, reply.Reason)
 	if out != VoIPSent {
-		return out, fmt.Errorf("apns voip: %d %s", res.StatusCode, reply.Reason)
+		return out, &apnsError{Status: res.StatusCode, Reason: reply.Reason}
 	}
 	return out, nil
 }

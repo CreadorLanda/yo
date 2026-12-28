@@ -32,6 +32,7 @@ import { openElsewhere } from '@/data/browser';
 import { markServerActivityRead } from '@/data/activity-store';
 import { getInboxThread, type InboxThreadDTO } from '@/data/api/inbox';
 import { sendToInbox } from '@/data/inbox-outbox';
+import { ringFromPush } from '@/data/incoming-call';
 import { inboxNotice } from '@/data/inbox-rows';
 import { inboxThread, putInboxThread, quietInboxPush, refreshInbox, tellsOfInbox } from '@/data/inbox-store';
 import { MESSAGE_TASK } from '@/data/background-tasks';
@@ -50,7 +51,8 @@ Notifications.setNotificationHandler({
     // Games have a banner of their own too, and the system's would cover it.
     const type = (n.request.content.data as { type?: string } | undefined)?.type;
     // So do invitations into a live, and one already open needs no telling.
-    const quiet = type === 'message.new' || type?.startsWith('play.') || quietLivePush(n.request.content.data) || quietInboxPush(n.request.content.data);
+    // And a call rings on its own screen (see `listenForForegroundMessages`).
+    const quiet = type === 'message.new' || type === 'call.incoming' || type?.startsWith('play.') || quietLivePush(n.request.content.data) || quietInboxPush(n.request.content.data);
     if (quiet && AppState.currentState === 'active') {
       return { shouldShowBanner: false, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: true };
     }
@@ -144,7 +146,12 @@ export async function getDevicePushToken(): Promise<string | null> {
  */
 export async function registerPushWithServer(): Promise<string | null> {
   const token = await getDevicePushToken();
-  if (!token) return null;
+  if (!token) {
+    // An iPhone rings through CallKit without the permission for notifications,
+    // so its PushKit token is still worth giving (#810).
+    void syncVoipToken();
+    return null;
+  }
   await registerPushDevice(token, platformForDevice());
   // The server keeps the PushKit token on the same device row, so it can only
   // be given once that row exists.
@@ -524,6 +531,10 @@ export function listenForForegroundMessages(): () => void {
         const thread = id ? inboxThread(id) : undefined;
         if (thread && AppState.currentState === 'active') presentInboxInApp(thread);
       });
+    }
+    // A call that CallKit did not ring for: the app is open, so it rings here (#810).
+    else if ((payload?.type as string | undefined) === 'call.incoming') {
+      if (AppState.currentState === 'active') ringFromPush(payload);
     }
     // A new sign-in elsewhere (#585 §2) arrives as security push data.
     else if (payload && handleSecurityNoticeEvent(payload.type, payload)) return;

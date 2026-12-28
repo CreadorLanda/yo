@@ -519,7 +519,9 @@ Uma só regra para todos os sítios onde se devolve uma foto (`internal/platform
 
 ## Chamadas no iPhone com a app fechada (#402)
 
-`PUT /notifications/voip-token` `{token}` guarda o token PushKit do aparelho que chama (`404 device_not_found` antes de o aparelho estar registado, `400 invalid_token` para algo que não é um token). Numa chamada a tocar o servidor envia um push VoIP à APNs por cada iPhone que tenha um (variáveis `APNS_*` em `server/.env.example`), com `type`, `chat_id`, `caller_id`, `caller_name` e `mode`; quando quem liga desiste segue um push `call.ended`. Esses iPhones não recebem banner da chamada, e o `call.incoming` do websocket leva `voip: "1"`.
+`PUT /notifications/voip-token` `{token}` guarda o token PushKit do aparelho que chama (`400 invalid_token` para algo que não é um token). Não precisa de um token de push antes: um iPhone cujo dono recusou as notificações toca na mesma (#810). A última sessão iniciada num telemóvel tira o token a qualquer outra. Numa chamada a tocar o servidor envia um push VoIP à APNs por cada iPhone que tenha um (variáveis `APNS_*` em `server/.env.example`), com `type`, `chat_id`, `caller_id`, `caller_name` e `mode`; quando quem liga desiste segue um push `call.ended`. Esses iPhones não recebem banner da chamada, e o `call.incoming` do websocket leva `voip: "1"`, só quando o servidor tem a chave da Apple.
+
+Estar ligado não dispensa ninguém do push (#810): um socket aberto não diz quem está do outro lado, por isso todos os aparelhos recebem a chamada. Um iPhone que o CallKit não conseguiu tocar (sem chave, Apple em baixo depois de duas tentativas, token morto) recebe um banner com som, e com a app aberta toca lá dentro. O toque e a chamada perdida têm a mesma chave de colapso, `call-<chat_id>`, por isso um toma o lugar do outro.
 
 ## Chamadas recusadas, perdidas e terminadas
 

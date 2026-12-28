@@ -1439,7 +1439,9 @@ One rule for every place a photo is returned (`internal/platform/contacts`): `ev
 
 ## iPhone calls with the app closed (#402)
 
-`PUT /notifications/voip-token` `{token}` stores the PushKit token of the calling device (`404 device_not_found` before the device is registered, `400 invalid_token` for something that is not a token). For a ringing call the server sends a VoIP push to APNs for each iPhone that has one (`APNS_*` settings in `server/.env.example`), with `type`, `chat_id`, `caller_id`, `caller_name` and `mode`; a `call.ended` push follows when the caller gives up. Those iPhones get no banner for the call, and the websocket `call.incoming` carries `voip: "1"`.
+`PUT /notifications/voip-token` `{token}` stores the PushKit token of the calling device (`400 invalid_token` for something that is not a token). It does not need a push token first: an iPhone whose owner refused notifications still rings (#810). The last sign-in on a phone takes the token from any other. For a ringing call the server sends a VoIP push to APNs for each iPhone that has one (`APNS_*` settings in `server/.env.example`), with `type`, `chat_id`, `caller_id`, `caller_name` and `mode`; a `call.ended` push follows when the caller gives up. Those iPhones get no banner for the call, and the websocket `call.incoming` carries `voip: "1"`, only when the server holds Apple's key.
+
+Being connected does not spare anybody the push (#810): an open socket says nothing of who is behind it, so every device gets the call. An iPhone that CallKit could not ring (no key, Apple down after two tries, a dead token) gets a banner with sound instead, and with the app open it rings there. The ring and the missed call share the collapse key `call-<chat_id>`, so one takes the place of the other.
 
 ## Declined, missed and ended calls
 

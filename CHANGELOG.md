@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### 🐛 Fixed (Corrigido)
 
 - Kalandula: cair à água deixa de ser um atalho. Volta-se à última tocha alcançada. Se o rio já a cobriu, segue-se para a próxima, mas cada troço que não se subiu soma 15 segundos ao tempo, e o jogo avisa (#807)
+- Chamadas: tocam com a pessoa fora da app (#810). O último passo do registo desligava-as sem o dizer a quem não ativasse as notificações, e essas contas voltam a tê-las ligadas. A chamada passa a ir para todos os aparelhos da pessoa. Um iPhone toca mesmo sem permissão de notificações, e recebe um aviso com som quando o ecrã de chamada não pode abrir. Quem é puxado para uma chamada já a decorrer também passa a ouvir tocar na app
 - Leba: o volante fica leve. Vira tudo com o que um polegar alcança, e o carro responde mais depressa
 - Jogos: o Leba e o Tombo abrem no iPhone, tal como qualquer jogo de criador que vá buscar ficheiros seus
 - No iPhone, com o bloqueio da app ligado, as capturas de ecrã deixam de sair pretas
