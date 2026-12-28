@@ -37,7 +37,7 @@ export const TIPS: readonly Tip[] = [
   { id: 'games', screen: 'play', spot: true },
   { id: 'channel', screen: 'explore', spot: true },
   { id: 'people', screen: 'group' },
-  { id: 'live', screen: 'live' },
+  { id: 'live', screen: 'live', high: true },
   { id: 'pin', screen: 'settings', spot: true },
   { id: 'backup', screen: 'settings', spot: true },
 ];

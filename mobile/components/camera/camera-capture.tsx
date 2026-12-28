@@ -840,6 +840,7 @@ export function CameraCapture({
           <ModeBar mode={mode} onChange={onModeChange} disabled={busy || parts.length > 0} />
         </View>
       </KeyboardAvoidingView>
+      <Tips screen="live" busy={busy || mode !== 'live'} />
       <Tips screen="camera" busy={busy || mode === 'live' || !!filterOpen || effectOpen || speedOpen} not={mode === 'story' && plan.tap === 'photo' && canHold ? undefined : ['shutter', 'parts']} />
     </View>
   );
