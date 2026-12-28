@@ -220,6 +220,8 @@ world.on('finish', (who) => race.arrive(who));
 race.on('end', (places) => world.podium(places));
 ```
 
+`race.arrive(who, 15)` soma 15 segundos ao tempo dessa pessoa, e os lugares seguem-no.
+
 **Onde corre o código.** Todos os telemóveis correm o mesmo script. O que uma pessoa faz (`touch`, `take`,
 `press`, `finish`, `enter`, `exit`…) ouve-se uma vez, no telemóvel dela, e o que o
 código lá muda (`who.add`, `thing.hide`, `world.set`) vê toda a gente. O que ninguém faz,

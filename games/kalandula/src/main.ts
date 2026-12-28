@@ -2,7 +2,7 @@ import { zwo } from '@zwosocial/games';
 import { open, type Laid, type Person, type Stop } from '@zwosocial/world';
 import gorge from '../worlds/gorge.world.json';
 import { BELL } from './bell';
-import { FIRST, LASTS, ledge, LEDGE, river, RISE, STRETCHES } from './ledges';
+import { COSTS, LASTS, ledge, LEDGE, lowest, river, STRETCHES } from './ledges';
 import { Line } from './line';
 import { hear, ring } from './sound';
 import { ledgeAt, place, wayOf } from './way';
@@ -73,6 +73,7 @@ function begins() {
   ahead(0);
   me.set('ledge', 0);
   me.set('ms', 0);
+  me.set('late', 0);
   ghost();
   run?.stop();
   run = null;
@@ -96,8 +97,10 @@ world.on('back', (who) => who.isMe && world.camera.follow());
 
 function arrives(who: Person) {
   if (race.state !== 'playing' || race.places.includes(who)) return;
-  const ms = Math.round(seconds() * 1000);
-  race.arrive(who);
+  const late = Number(who.get('late') ?? 0);
+  const ms = Math.round((seconds() + late) * 1000);
+  // The places go by it too: who was first there may have been carried half of the way.
+  race.arrive(who, late);
   who.set('ms', ms);
   shared = { ms, way };
   world.add('rung');
@@ -184,12 +187,18 @@ world.on('frame', (dt) => {
   wet = me.state === 'swim' && race.state === 'playing' ? wet + dt : 0;
   if (wet < 0.3) return;
   wet = 0;
-  const burns = me.get('ms') ? STRETCHES : Math.max(me.get('ledge'), Math.ceil((water + 1.2 - FIRST) / RISE));
-  const to = Math.min(STRETCHES, Math.max(0, burns));
+  const been = Number(me.get('ledge') ?? 0);
+  const to = me.get('ms') ? STRETCHES : Math.max(been, lowest(water));
   // With no torch left below the top they are up there with the others, but it was the river that did it.
   if (to === STRETCHES && !me.get('ms') && !me.get('swept')) {
     me.set('swept', true);
     world.message({ pt: 'O rio deu uma ajuda', en: 'The river carried you up' }, { to: me });
+  } else if (to > been && !me.get('ms') && !me.get('swept')) {
+    // Their own torch is under water, so they go on from the next one. It was not climbed: it costs them, and nobody cheers.
+    const cost = (to - been) * COSTS;
+    me.add('late', cost);
+    me.set('ledge', to);
+    world.message({ pt: `A última tocha ficou debaixo de água. O rio levou à seguinte: +${cost} s`, en: `The last torch is under water. The river carried you to the next one: +${cost} s` }, { to: me, seconds: 4 });
   }
   const [lx, ly, lz] = ledge(to);
   world.puff('splash', me.at, { much: 3 });
