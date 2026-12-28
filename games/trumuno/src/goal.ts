@@ -5,7 +5,7 @@ import { mix } from '../../sdk/color';
 import { paint, type Look } from './look';
 import { merge, type Part } from './shape';
 import { toon } from './toon';
-import { canvasTexture, GOAL } from './world';
+import { canvasTexture, GOAL, NOISE } from './world';
 
 type Panel = {
   out: Vector3;
@@ -53,7 +53,7 @@ export class Goal {
       rod(new Vector3(s * x, 0.02, 0), new Vector3(s * x, 0.02, -d), r * 0.4);
     }
     rod(new Vector3(-x, 0.02, -d), new Vector3(x, 0.02, -d), r * 0.4);
-    this.frame = new Mesh(merge(parts), toon({ vertexColors: true }, { rim: 0.6 }));
+    this.frame = new Mesh(merge(parts), toon({ vertexColors: true }, { rim: 0.4, uniforms: { rust: { value: paint(mix(look.earth[1], look.ink, 0.3)) } }, head: `uniform vec3 rust;${NOISE}`, color: `float w=n2(vec2(vAt.x*4.+vAt.z*3.,vAt.y*2.6))*.6+n2(vec2(vAt.x*17.+vAt.z*13.,vAt.y*11.))*.4;float m=smoothstep(.60,.70,w+.16*smoothstep(.7,.0,vAt.y));diffuseColor.rgb=mix(diffuseColor.rgb*(.86+.2*w),rust*(.7+.6*n2(vAt.xy*40.)),m);diffuseColor.rgb=mix(diffuseColor.rgb,rust,smoothstep(.35,.0,vAt.y)*.45);` }));
     this.group.add(this.frame);
 
     const tex = canvasTexture(128, 128, (g) => {
