@@ -533,6 +533,7 @@ Pelo websocket, todos com `{type, chat_id}`:
 
 - `call.declined` vai para quem liga quando todos os que chamou disseram que não (`POST /chats/:id/call/decline`), para o telemóvel parar logo de chamar. Não é enviado enquanto alguém ainda está a ser chamado, nem quando já há duas pessoas a falar.
 - `call.ended` vai para os telemóveis ainda a tocar quando a chamada acaba, e para quem a recusou ou saiu antes, cuja conversa ainda oferece entrar. Um Android com a app fechada recebe-o num push silencioso só com dados, com a chave de colapso do toque, para substituir um toque que ainda não tenha sido entregue.
+- `call.left` `{chat_id, user_id}` vai para quem continua quando alguém desliga, ou está fora da sala há 45 segundos. O SFU só diz que a pessoa não está lá, e isso é também o que se vê quando a ligação cai: sem este evento, a app espera 30 segundos por ela. A resposta do token traz `tells_left: true` quando o servidor o envia.
 
 Quando uma chamada acaba sem ninguém ter atendido, quem ainda estava a ser chamado recebe um push: o nome de quem ligou, "Chamada perdida" ou "Videochamada perdida" na sua língua, categoria `calls`, dados `type: "call.missed"` e `chat_id`. Tocar nele abre a conversa.
 

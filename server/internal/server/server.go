@@ -427,7 +427,7 @@ func New(cfg config.Config) (*Server, error) {
 	// A call whose participants all vanished would otherwise stay "running"
 	// forever, and the log would offer to join an empty room.
 	callSweeper := calls.NewSweeper(callsHistory, 10*time.Minute, 4*time.Hour)
-	callsCtl := calls.NewController(calls.NewService(
+	callsSvc := calls.NewService(
 		calls.Config{
 			URL:       cfg.LiveKit.URL,
 			APIKey:    cfg.LiveKit.APIKey,
@@ -438,8 +438,20 @@ func New(cfg config.Config) (*Server, error) {
 		callRinger{repo: msgRepo, hub: hub, push: notifSvc, activity: activitySvc},
 		callsHistory,
 		callTrace{repo: msgRepo, hub: hub},
-	).WithBlocks(callBlocks{blocks: blocksRepo, chats: msgRepo}).WithPrivacy(msgRepo).WithContacts(msgRepo))
-	calls.Register(authed, callsCtl)
+	).WithBlocks(callBlocks{blocks: blocksRepo, chats: msgRepo}).WithPrivacy(msgRepo).WithContacts(msgRepo).
+		WithRoom(callRoom(lkplatform.NewRoom(lkplatform.Config{
+			URL:       cfg.LiveKit.URL,
+			APIKey:    cfg.LiveKit.APIKey,
+			APISecret: cfg.LiveKit.APISecret,
+		})))
+	// The age sweep is for what nothing else noticed: whoever is no longer in the
+	// room is out of the call within a minute, not four hours.
+	callSweeper.OnPeople(func(ctx context.Context) {
+		if err := callsSvc.DropGone(ctx, time.Now()); err != nil && ctx.Err() == nil {
+			slog.Warn("people gone from their calls not looked for", "err", err)
+		}
+	})
+	calls.Register(authed, calls.NewController(callsSvc))
 	blocks.Register(authed, blocksCtl)
 	terms.Register(authed, terms.NewController(terms.NewService(terms.NewRepository(pg))))
 
@@ -731,6 +743,19 @@ func (c callRinger) Ended(_ context.Context, chatID uuid.UUID, users []uuid.UUID
 	})
 }
 
+// Left only over the websocket: whoever is in the call has the app running, and
+// one that does not hear it finds out by waiting.
+func (c callRinger) Left(_ context.Context, chatID, who uuid.UUID, users []uuid.UUID) {
+	if c.hub == nil {
+		return
+	}
+	c.hub.PublishJSON(users, "call.left", chatID.String(), map[string]string{
+		"type":    "call.left",
+		"chat_id": chatID.String(),
+		"user_id": who.String(),
+	})
+}
+
 // Declined tells the caller, who is looking at the call screen: only over the
 // websocket, because a phone that is not connected has no call on screen either.
 func (c callRinger) Declined(_ context.Context, chatID, caller uuid.UUID) {
@@ -951,6 +976,14 @@ type roomChats struct {
 
 func (c roomChats) ModeratesChat(ctx context.Context, chatID, userID uuid.UUID) (bool, error) {
 	return c.audience.ModeratesChat(ctx, chatID, userID)
+}
+
+// callRoom keeps a nil *Room a nil interface, as liveRoom does.
+func callRoom(r *lkplatform.Room) calls.RoomControl {
+	if r == nil {
+		return nil
+	}
+	return r
 }
 
 // roomSFU keeps a nil *Room a nil interface, as liveRoom does.

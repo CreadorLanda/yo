@@ -12,15 +12,16 @@ import { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { TrackLens } from '@/components/lens/track-lens';
-import { cameraStep, endCall, patchCall, type ActiveCall } from '@/data/active-call';
+import { cameraStep, dropCall, endCall, getActiveCall, patchCall, type ActiveCall } from '@/data/active-call';
 import { createCallRoom } from '@/components/call/call-room';
 import { callToken, type CallGrant } from '@/data/api/calls';
+import { watchAlone } from '@/data/call-alone';
 import { ApiError } from '@/data/api/client';
 import { listChats } from '@/data/api/messages';
 import { watchCallEncryption } from '@/data/call-encryption';
 import { callKeyFor } from '@/data/crypto/call-key';
 import { appAlert } from '@/data/dialog-store';
-import { onCallDeclined, RING_TIMEOUT_MS, setInCall } from '@/data/incoming-call';
+import { onCallDeclined, onCallLeft, onCallOver, RING_TIMEOUT_MS, setInCall } from '@/data/incoming-call';
 import { availableMedia, type AvailableMedia } from '@/data/media-devices';
 import { usePlaceKeeper } from '@/data/play-place';
 import { playingElsewhere } from '@/data/play-store';
@@ -183,7 +184,7 @@ function ConnectedCall({ call, grant, media }: { call: ActiveCall; grant: CallGr
       video={false}
       onError={() => patchCall(chatId, { failure: t('call.failed_to_join') })}
     >
-      <CallWatcher call={call} cameraAvailable={media.camera} />
+      <CallWatcher call={call} cameraAvailable={media.camera} tellsLeft={!!grant.tells_left} />
       <TrackLens />
     </LiveKitRoom>
   );
@@ -193,7 +194,7 @@ function ConnectedCall({ call, grant, media }: { call: ActiveCall; grant: CallGr
  * The rules of a call, which hold whether or not anyone is looking at it.
  * Split out because the LiveKit hooks only work under the provider.
  */
-function CallWatcher({ call, cameraAvailable }: { call: ActiveCall; cameraAvailable: boolean }) {
+function CallWatcher({ call, cameraAvailable, tellsLeft }: { call: ActiveCall; cameraAvailable: boolean; tellsLeft: boolean }) {
   const { chatId, connectedAt, isGroup, onScreen, mode, incoming } = call;
   const room = useRoomContext();
   const participants = useParticipants();
@@ -244,11 +245,34 @@ function CallWatcher({ call, cameraAvailable }: { call: ActiveCall; cameraAvaila
     });
   }, [chatId, connectedAt]);
 
-  // Everyone else left. The room does not close itself. Only after connecting,
-  // or the caller would hang up on themselves before the callee answers.
+  // Everyone else left. The room does not close itself. Somebody whose
+  // connection fell is waited for, and so is ours (see data/call-alone).
   useEffect(() => {
-    if (connectedAt && !someoneElseHere) endCall();
-  }, [connectedAt, someoneElseHere]);
+    const mine = () => getActiveCall()?.room === room;
+    const watch = watchAlone(room, {
+      tellsLeft,
+      onWaiting: (waiting) => patchCall(chatId, { waiting }),
+      onOver: (lost) => {
+        // Hanging up here closes the room too, and that is no news.
+        if (!mine()) return;
+        endCall();
+        if (lost) appAlert(t('call.lost_title'), t('call.lost_body'));
+      },
+    });
+    const offLeft = onCallLeft((chat, who) => chat === chatId && watch.left(who));
+    // The other one called again while this phone was still coming back to the
+    // old call. Out of it at once, or the new one would not ring here.
+    const offOver = onCallOver((chat) => {
+      if (chat !== chatId || !mine() || !getActiveCall()?.connectedAt) return;
+      setInCall(null);
+      dropCall();
+    });
+    return () => {
+      watch.stop();
+      offLeft();
+      offOver();
+    };
+  }, [chatId, room, tellsLeft]);
 
   const [appActive, setAppActive] = useState(AppState.currentState === 'active');
   useEffect(() => {

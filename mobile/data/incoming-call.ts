@@ -87,6 +87,8 @@ let timer: ReturnType<typeof setTimeout> | null = null;
 const listeners = new Set<() => void>();
 const callEndedListeners = new Set<() => void>();
 const callDeclinedListeners = new Set<(chatId: string) => void>();
+const callLeftListeners = new Set<(chatId: string, userId: string) => void>();
+const callOverListeners = new Set<(chatId: string) => void>();
 
 function emit() {
   listeners.forEach((l) => l());
@@ -184,6 +186,18 @@ export function onCallDeclined(listener: (chatId: string) => void): () => void {
   return () => void callDeclinedListeners.delete(listener);
 }
 
+/** Somebody hung up, and the call goes on without them. */
+export function onCallLeft(listener: (chatId: string, userId: string) => void): () => void {
+  callLeftListeners.add(listener);
+  return () => void callLeftListeners.delete(listener);
+}
+
+/** The call of a chat is over, for whoever is still in it here. */
+export function onCallOver(listener: (chatId: string) => void): () => void {
+  callOverListeners.add(listener);
+  return () => void callOverListeners.delete(listener);
+}
+
 /** Subscribe to call completion so other stores can refresh derived state. */
 export function subscribeToCallEnded(listener: () => void): () => void {
   callEndedListeners.add(listener);
@@ -217,12 +231,18 @@ export function handleCallEvent(type: string, payload: unknown): boolean {
     if (p?.chat_id && lastRang?.chatId === p.chat_id) lastRang = null;
     if (p?.chat_id) cancelRing(p.chat_id);
     if (p?.chat_id) voipEnded?.(p.chat_id);
+    if (p?.chat_id) callOverListeners.forEach((listener) => listener(p.chat_id));
     callEndedListeners.forEach((listener) => listener());
     return true;
   }
 
   if (type === 'call.declined') {
     if (p?.chat_id) callDeclinedListeners.forEach((listener) => listener(p.chat_id));
+    return true;
+  }
+
+  if (type === 'call.left') {
+    if (p?.chat_id && p.user_id) callLeftListeners.forEach((listener) => listener(p.chat_id, p.user_id));
     return true;
   }
 

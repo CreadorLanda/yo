@@ -206,3 +206,18 @@ test('o push da chamada em que ja se esta nao toca por cima dela', () => {
     setInCall(null);
   }
 });
+
+// ── who hangs up, and a call that is over (#812) ─────────────────────────────
+
+test('who hung up is told to whoever is in that call', async () => {
+  const { onCallLeft, onCallOver } = await import('../data/incoming-call');
+  const heard: string[] = [];
+  const off = [onCallLeft((chat, who) => heard.push(`left ${chat} ${who}`)), onCallOver((chat) => heard.push(`over ${chat}`))];
+  expect(handleCallEvent('call.left', { chat_id: 'c1', user_id: 'bia' })).toBe(true);
+  expect(handleCallEvent('call.left', { chat_id: 'c1' })).toBe(true);
+  expect(handleCallEvent('call.ended', { chat_id: 'c1' })).toBe(true);
+  expect(heard).toEqual(['left c1 bia', 'over c1']);
+  off.forEach((f) => f());
+  handleCallEvent('call.left', { chat_id: 'c1', user_id: 'bia' });
+  expect(heard).toHaveLength(2);
+});
