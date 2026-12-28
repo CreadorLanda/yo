@@ -38,6 +38,7 @@ import {
   type PendingSend,
 } from '@/data/db/messages';
 import { isDefinitiveFailure, nextToSend, retryDelayMs } from '@/data/outbox-policy';
+import { stepTaken } from '@/data/guide-store';
 import { uploadOnce } from '@/data/shared-upload';
 import { onRealtimeOpen } from '@/data/realtime-keeper';
 import { showToast } from '@/data/toast-store';
@@ -339,6 +340,7 @@ async function attemptSend(next: PendingSend): Promise<OutboxEvent> {
       }
       // Not awaited: the next message does not wait for this one's page.
       if (!job && !storedBody) void addLinkCard(next.chatId, Number(dto.id), next.text, encryptForChat);
+      stepTaken('message');
       return { messageId: next.id, outcome: 'sent', dto, uploaded };
     } catch (err) {
       const staleEpoch = getCachedChat(next.chatId)?.type === 'group' &&

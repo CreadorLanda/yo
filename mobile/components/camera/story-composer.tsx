@@ -114,6 +114,8 @@ import {
 import { useMade } from '@/hooks/use-lens';
 import { useFirstPicture } from '@/hooks/use-tiles';
 import { useTheme } from '@/hooks/use-theme';
+import { Tips, tipSpot } from '@/components/guide/tips';
+import { guideUsed } from '@/data/guide-store';
 import { t } from '@/i18n';
 
 /**
@@ -1077,7 +1079,11 @@ export function StoryComposer({
                 </View>
               ) : (
                 <Pressable
-                  onPress={() => setStep('share')}
+                  ref={tipSpot('audience')}
+                  onPress={() => {
+                    guideUsed('audience');
+                    setStep('share');
+                  }}
                   style={({ pressed }) => [styles.sharePill, pressed && { opacity: 0.8 }]}
                   accessibilityRole="button"
                   accessibilityLabel={t('stories.share_step_title')}
@@ -1189,6 +1195,7 @@ export function StoryComposer({
           previewWords={textOnly ? caption.trim() : undefined}
         />
       ) : null}
+      <Tips screen="share" busy={step !== 'edit' || !!activeTool || !!textPanel || !!shot} />
     </View>
   );
 }

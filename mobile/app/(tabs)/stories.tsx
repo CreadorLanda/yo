@@ -18,6 +18,8 @@ import { storyPosts } from '@/data/story-posts';
 import { bootstrapStories, refreshStories, useStories, useStoriesLoading } from '@/data/story-store';
 import { tabScrolled } from '@/data/tab-scroll';
 import { useTheme } from '@/hooks/use-theme';
+import { Tips, tipSpot } from '@/components/guide/tips';
+import { guideUsed } from '@/data/guide-store';
 import { t } from '@/i18n';
 
 const SEEN = { viewAreaCoveragePercentThreshold: 45 };
@@ -137,7 +139,9 @@ export default function StoriesScreen() {
         />
 
         <Pressable
+          ref={tipSpot('story')}
           onPress={() => {
+            guideUsed('story');
             Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
             router.push('/camera');
           }}
@@ -155,6 +159,7 @@ export default function StoriesScreen() {
           <Ionicons name="camera" size={22} color={colors.onPrimary} />
         </Pressable>
       </View>
+      <Tips screen="stories" />
     </View>
   );
 }

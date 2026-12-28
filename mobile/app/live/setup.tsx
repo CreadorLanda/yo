@@ -8,6 +8,7 @@ import { LiveBackdrop, LiveGround, useLiveLook } from '@/components/live/live-pa
 import { LiveSetupForm } from '@/components/live/live-setup-form';
 import { Text } from '@/components/ui/text';
 import { Spacing, Typography } from '@/constants/theme';
+import { Tips } from '@/components/guide/tips';
 import { t } from '@/i18n';
 
 /**
@@ -46,6 +47,7 @@ export default function LiveSetupScreen() {
 
           <LiveSetupForm chat={params.chat} channel={params.channel} initialTitle={params.title} />
         </SafeAreaView>
+        <Tips screen="live" />
       </View>
     </LiveGround>
   );

@@ -31,7 +31,7 @@ import { answerKeyRequest, onKeysChanged } from '@/data/crypto';
 import { settleAsks } from '@/data/imports-store';
 import { keepRealtime } from '@/data/realtime-socket';
 import { displayChatName } from '@/data/chat-identity';
-import { getCurrentUser } from '@/data/auth-store';
+import { getCurrentUser, useCurrentUser } from '@/data/auth-store';
 import { useUnreadMissedByCaller } from '@/data/call-missed-store';
 import { canPeek } from '@/data/chat-peek';
 import { personCountsByChat, unseenStoriesByAuthor } from '@/data/person-counts';
@@ -89,7 +89,11 @@ import { ChatRow } from '@/components/chat/chat-row';
 import { FilterChip, FilterRow } from '@/components/ui/filter-chips';
 import { ScrollView as SheetScroll, SheetModal } from '@/components/ui/sheet';
 import { useLast } from '@/hooks/use-last';
-import { useIntroCards } from '@/hooks/use-intro-cards';
+import { Tips, tipSpot } from '@/components/guide/tips';
+import { FirstSteps, useStepsShown } from '@/components/guide/first-steps';
+import { guideUsed } from '@/data/guide-store';
+import { useIsFocused } from '@react-navigation/native';
+import { useIntroCards, wasMet } from '@/hooks/use-intro-cards';
 import { TabTitle, useTabRoom } from '@/components/ui/tab-title';
 import { tabScrolled } from '@/data/tab-scroll';
 import { withAlpha } from '@/data/theme-model';
@@ -150,6 +154,12 @@ export default function ChatsScreen() {
   const [previews, setPreviews] = useState<Record<string, RowPreview>>({});
 
   const { chats: apiChats, loaded: apiLoaded } = useChats();
+  // For the first steps of a new account (#816).
+  const focused = useIsFocused();
+  const steps = useStepsShown();
+  const meId = useCurrentUser()?.id;
+  const friend = apiChats.find((c) => c.type === 'direct' && c.status !== 'blocked')?.id;
+  const wrote = !!meId && apiChats.some((c) => c.last_message?.sender_id === meId);
 
   const lockedIds = useLockedChatIds();
   const mentionChatIds = useMentionChatIds();
@@ -728,7 +738,9 @@ export default function ChatsScreen() {
                 )}
               </Pressable>
 
-              {pinReminder ? (
+              <FirstSteps focused={focused} friend={friend} wrote={wrote} />
+
+              {pinReminder && !steps ? (
                 // A card with its own margins and corners, like the rest of the
                 // app: the archived-row strip ran edge to edge as a dark band
                 // and cut the text short (#653).
@@ -797,9 +809,9 @@ export default function ChatsScreen() {
           ItemSeparatorComponent={ChatSeparator}
           ListEmptyComponent={
             <EmptyState
-              icon="filter-outline"
+              icon={activeFilter === 'all' ? 'chatbubbles-outline' : 'filter-outline'}
               title={t('chats.filter_empty_title')}
-              description={t('chats.filter_empty_hint')}
+              description={t(activeFilter === 'all' ? 'chats.none_hint' : 'chats.filter_empty_hint')}
             />
           }
           contentContainerStyle={styles.list}
@@ -811,7 +823,11 @@ export default function ChatsScreen() {
             long press: there was no way to create one at all, and a gesture
             nobody is told about would not have fixed that. */}
         <Pressable
-          onPress={() => router.push('/group/create')}
+          ref={tipSpot('group')}
+          onPress={() => {
+            guideUsed('group');
+            router.push('/group/create');
+          }}
           style={({ pressed }) => [
             styles.fabSmall,
             { bottom: room + Spacing.lg + 56 + Spacing.md },
@@ -825,7 +841,11 @@ export default function ChatsScreen() {
         </Pressable>
 
         <Pressable
-          onPress={() => router.push('/search')}
+          ref={tipSpot('start')}
+          onPress={() => {
+            guideUsed('start');
+            router.push('/search');
+          }}
           style={({ pressed }) => [
             styles.fab,
             { bottom: room + Spacing.lg },
@@ -872,6 +892,7 @@ export default function ChatsScreen() {
           loadAnon();
         }}
       />
+      <Tips screen="chats" busy={showCreate || !!manageTarget || !!peekTarget || invitesOpen || anonOpen} ready={wasMet} />
     </View>
   );
 }

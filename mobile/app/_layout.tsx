@@ -333,6 +333,7 @@ function App() {
             <Stack.Screen name="live-link/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="settings" options={{ headerShown: false }} />
             <Stack.Screen name="terms" options={{ headerShown: false }} />
+            <Stack.Screen name="guide" options={{ headerShown: false }} />
             <Stack.Screen name="notify-only" options={{ headerShown: false }} />
             {/* Each draws its own header with a back button. Unregistered, they
                 also got the default one: "(tabs)" and the raw route name, and

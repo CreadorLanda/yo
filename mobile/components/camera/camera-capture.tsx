@@ -1,4 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { Tips, tipSpot } from '@/components/guide/tips';
+import { guideUsed } from '@/data/guide-store';
 import {
   RecordingPresets,
   requestRecordingPermissionsAsync,
@@ -681,8 +683,10 @@ export function CameraCapture({
               />
             ) : null}
             {filterOffered && !busy ? (
+              <View ref={tipSpot('filters')} collapsable={false}>
               <RoundBtn
                 onPress={() => {
+                  guideUsed('filters');
                   if (engine === 'none' && Platform.OS !== 'web') return appAlert(t('lens.title'), t('lens.not_here'));
                   setFilterOpen((open) => (open ? null : 'row'));
                   setSpeedOpen(false);
@@ -692,6 +696,7 @@ export function CameraCapture({
                 active={!!filterOpen || !isBare(wear)}
                 label={t('lens.title')}
               />
+              </View>
             ) : null}
             {mode === 'live' ? <RoundBtn onPress={() => setFrontCamera((v) => !v)} icon="camera-reverse-outline" /> : null}
           </View>
@@ -806,6 +811,7 @@ export function CameraCapture({
                   )}
                 </Pressable>
 
+                <View ref={tipSpot('shutter')} collapsable={false}>
                 <Shutter
                   look={plan.tap === 'voice' ? 'voice' : plan.tap === 'record' ? 'video' : 'photo'}
                   recording={busy}
@@ -813,6 +819,7 @@ export function CameraCapture({
                   onLongPress={canHold ? onShutterHold : undefined}
                   onPressOut={onShutterRelease}
                 />
+                </View>
 
                 <Pressable
                   onPress={() => {
@@ -833,6 +840,8 @@ export function CameraCapture({
           <ModeBar mode={mode} onChange={onModeChange} disabled={busy || parts.length > 0} />
         </View>
       </KeyboardAvoidingView>
+      <Tips screen="live" busy={busy || mode !== 'live'} />
+      <Tips screen="camera" busy={busy || mode === 'live' || !!filterOpen || effectOpen || speedOpen} not={mode === 'story' && plan.tap === 'photo' && canHold ? undefined : ['shutter', 'parts']} />
     </View>
   );
 }
@@ -1059,9 +1068,11 @@ const ModeBar = memo(function ModeBar({
         return (
           <Pressable
             key={item}
+            ref={item === 'reel' ? tipSpot('parts') : undefined}
             disabled={disabled}
             onPress={() => {
               if (on) return;
+              if (item === 'reel') guideUsed('parts');
               Haptics.selectionAsync();
               onChange(item);
             }}

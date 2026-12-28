@@ -23,6 +23,7 @@ import { foresee } from '@/data/play-ahead';
 import type { TableColors } from '@/data/play-theme';
 import { useProfile } from '@/data/profile-store';
 import { useSettledPage } from '@/hooks/use-settled-page';
+import { stepTaken } from '@/data/guide-store';
 import { t } from '@/i18n';
 
 /** His move is known before my piece has landed. It is shown once it has. */
@@ -35,6 +36,7 @@ const HELLO: Saying = { when: 'start', n: 1 };
  * is no clock and nothing counts for the ranking.
  */
 export default function HelioScreen() {
+  useEffect(() => stepTaken('play'), []);
   useSettledPage();
   const styles = useTableStyles(make);
   const c = useTable();

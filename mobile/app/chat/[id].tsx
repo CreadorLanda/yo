@@ -219,6 +219,8 @@ import {
   serverMessageId,
 } from '@/data/message-map';
 import { createVoter, tallied } from '@/data/poll-votes';
+import { Tips, tipSpot } from '@/components/guide/tips';
+import { guideUsed } from '@/data/guide-store';
 import { appendLinked, linkReplies, quotesOf } from '@/data/reply-link';
 import { quoteOf, replyIcon, replySnippet } from '@/data/reply-preview';
 import {
@@ -2274,6 +2276,7 @@ useEffect(() => {
   };
 
   const beginRecording = async () => {
+    guideUsed('voice');
     if (refuseMessageType('audio')) return;
     if (!recordPermRef.current) {
       const current = await getRecordingPermissionsAsync().catch(() => null);
@@ -2499,6 +2502,7 @@ useEffect(() => {
   };
 
   const reactFromMenu = (emoji: string) => {
+    guideUsed('react');
     if (!menuTarget) return;
     handleReact(menuTarget.msg.id, emoji);
     Haptics.selectionAsync().catch(() => {});
@@ -4009,6 +4013,7 @@ useEffect(() => {
 
   /** Opens a panel where the keyboard is, or gives the place back to the keyboard. */
   const openPanel = (which: DockPage) => {
+    if (which === 'attach') guideUsed('attach');
     Haptics.selectionAsync().catch(() => {});
     if (dock.shown && panel === which) {
       dock.leaveToKeyboard();
@@ -4047,6 +4052,7 @@ useEffect(() => {
   const attachControls =
     canCompose ? (
       <Pressable
+        ref={tipSpot('attach')}
         hitSlop={8}
         style={styles.composerIconBtn}
         onPress={() => openPanel('attach')}
@@ -4807,6 +4813,7 @@ useEffect(() => {
                 <View style={styles.composerCircle}>
                   <Frost color={chrome.inputBg || colors.surface} dark={isDark} />
                   <Pressable
+                    ref={tipSpot('attach')}
                     onPress={() => openPanel('attach')}
                     style={({ pressed }) => [styles.composerCircleHit, pressed && styles.sendBtnPressed]}
                     accessibilityRole="button"
@@ -4983,6 +4990,7 @@ useEffect(() => {
                     {recordPhase === 'recording' ? <LockIndicator dragY={dragY} /> : null}
                     <GestureDetector gesture={recordGesture}>
                       <Animated.View
+                        ref={tipSpot('voice')}
                         accessibilityLabel={t('chat.record_voice')}
                         style={[
                           styles.sendBtn,
@@ -5106,6 +5114,8 @@ useEffect(() => {
           onClose={closeMenu}
         />
       ) : null}
+
+      <Tips screen="chat" busy={!canCompose || recordPhase !== 'idle' || !!menuTarget || searchMode || selectionMode || gamesOut || dock.shown || !!editorAsset || hasDraft} not={messages.length === 0 ? ['react'] : undefined} />
 
       <ViewOnceViewer message={viewOnceOpen} onClose={() => setViewOnceOpen(null)} />
 
