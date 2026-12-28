@@ -1,4 +1,4 @@
-"""Ten people: a face for each, by some of the targets of MakeHuman, and what they wear on their heads."""
+"""Seventeen people: a face for each, by some of the targets of MakeHuman, and what they wear on their heads."""
 import numpy as np
 from mathutils.bvhtree import BVHTree
 from mathutils import Vector
@@ -17,7 +17,17 @@ FACES = {
     'tito': ('m', {'head/head-triangular': 0.4, **both('cheek/*-cheek-volume-decr', 0.5), 'nose/nose-hump-incr': 0.4}, 'buzz'),
     'dito': ('m', {'head/head-round': 0.4, 'mouth/mouth-scale-horiz-decr': 0.3, 'nose/nose-scale-vert-decr': 0.4, **both('eyes/*-eye-scale-incr', 0.25)}, 'band'),
     'manel': ('m', {'head/head-fat-incr': 0.25, 'head/head-square': 0.4, 'chin/chin-prominent-incr': 0.4, 'nose/nose-scale-horiz-incr': 0.4}, 'bald'),
+    # These came later, so that whoever plays finds somebody with the hair of their own character.
+    'ngueve': ('f', {'head/head-round': 0.5, **both('cheek/*-cheek-volume-incr', 0.35), 'nose/nose-scale-horiz-incr': 0.25}, 'afro'),
+    'zola': ('f', {'head/head-invertedtriangular': 0.4, 'nose/nose-scale-vert-incr': 0.25, **both('eyes/*-eye-scale-incr', 0.2)}, 'rows'),
+    'mila': ('f', {'head/head-oval': 0.4, 'mouth/mouth-scale-horiz-incr': 0.3, **both('cheek/*-cheek-bones-incr', 0.3)}, 'puff'),
+    'rosa': ('f', {'head/head-diamond': 0.3, 'chin/chin-bones-incr': 0.3, 'mouth/mouth-scale-vert-incr': 0.2}, 'buzz'),
+    'bela': ('f', {'head/head-oval': 0.5, 'nose/nose-scale-horiz-decr': 0.35, **both('eyes/*-eye-scale-incr', 0.3)}, 'long'),
+    'teta': ('f', {'head/head-round': 0.4, 'chin/chin-width-incr': 0.2, 'nose/nose-scale-horiz-incr': 0.2}, 'wrap'),
+    'rui': ('m', {'head/head-oval': 0.4, 'nose/nose-scale-horiz-decr': 0.35, 'nose/nose-scale-vert-incr': 0.3, 'chin/chin-height-incr': 0.2}, 'short'),
 }
+# Hair that lies in strands, and does not curl.
+SMOOTH = ('long', 'short')
 MOODS = {
     'blink': {'eye-left-closure': 1, 'eye-right-closure': 1},
     'smile': {'mouth-corner-puller': 0.9, 'mouth-part-later': 0.35, 'eye-left-slit': 0.3, 'eye-right-slit': 0.3},
@@ -186,6 +196,61 @@ def hair(s, style):
             g = np.cross(n, e)
             more.append(('band', *tube([at - n * 0.014 * k + (e * np.cos(t) + g * np.sin(t)) * 0.027 * k for t in a], 0.0075 * k, 6)))
         return join([base, *puffs]), more
+    if style == 'puff':
+        # All of it drawn up, and one round puff high at the back.
+        base = shell(s, lambda d, r, w: r + 0.006 + 0.0012 * np.sin(np.arctan2(d[0], d[1] + 0.2) * 26), 60, 30)
+        n = np.array([0, 0.84, -0.54])
+        at = s.c + n * (s.hit(n) - 0.004)
+        e, g = np.array([1.0, 0, 0]), np.array([0, 0.54, 0.84])
+        more.append(('band', *tube([at + n * 0.006 * k + (e * np.cos(t) + g * np.sin(t)) * 0.032 * k for t in np.linspace(0, 2 * np.pi, 17)], 0.008 * k, 6)))
+        return join([base, ball(at + n * 0.056 * k, 0.066 * k, 3)]), more
+    if style == 'short':
+        # Parted at the left, and over to the other side.
+        def over(d, r, w):
+            part = np.arctan2(d[0], max(d[1], 1e-3)) - 0.42
+            up = np.clip(d[1] * 1.4, 0, 1)
+            return r + (0.008 + 0.017 * up * (1 - np.exp(-(part / 0.16) ** 2))) * k + 0.0008 * np.sin(np.arctan2(d[0], d[2]) * 40)
+        return shell(s, over, 64, 34), more
+    if style == 'long':
+        def flat(d, r, w):
+            part = np.arctan2(d[0], max(d[1], 1e-3))
+            return r + (0.010 + 0.006 * (1 - np.exp(-(part / 0.10) ** 2))) * k + 0.0008 * np.sin(np.arctan2(d[0], d[2]) * 40)
+        # What falls: down behind the ears and over the back of the neck, thick enough to be seen from both sides.
+        nu, nv = 44, 16
+        rows = []
+        for side in (1, -1):
+            for t in np.linspace(0, 1, nv):
+                for a in np.linspace(1.42, 2 * np.pi - 1.42, nu):
+                    h = np.sin(a), np.cos(a)
+                    e = 0.34 - 1.15 * min(t / 0.55, 1)
+                    d = np.array([h[0] * np.cos(e), np.sin(e), h[1] * np.cos(e)])
+                    top = s.hit(np.array([h[0] * np.cos(0.1), np.sin(0.1), h[1] * np.cos(0.1)]))
+                    # Out over the skull, and then nearly straight.
+                    far = (np.interp(t, [0, 0.2, 0.5, 1], [0.94, 1.03, 0.97, 0.94]) * top + (0.013 if side > 0 else 0.001) * k * np.interp(t, [0, 0.12, 0.85, 1], [0.2, 1, 1, 0.35]))
+                    far += 0.0016 * np.sin(a * 34 + 2 * np.sin(t * 5)) * (side > 0)
+                    y = np.interp(t, [0, 1], [0.045, -0.205]) * k + 0.010 * k * np.cos(a * 3) * t
+                    rows.append(s.c + [h[0] * far, y, h[1] * far])
+        p = np.array(rows)
+        i = np.arange(nu * nv * 2).reshape(2, nv, nu)
+        q = [np.stack([i[0][:-1, :-1], i[0][1:, :-1], i[0][1:, 1:], i[0][:-1, 1:]], -1).reshape(-1, 4), np.stack([i[1][:-1, :-1], i[1][:-1, 1:], i[1][1:, 1:], i[1][1:, :-1]], -1).reshape(-1, 4)]
+        for x, y in ((i[0][-1], i[1][-1]), (i[0][:, 0], i[1][:, 0]), (i[0][:, -1], i[1][:, -1])):
+            q.append(np.stack([x[:-1], y[:-1], y[1:], x[1:]], -1))
+        return join([shell(s, flat, 64, 34), (p, np.concatenate(q))]), more
+    if style == 'wrap':
+        # A cloth wound round the head, with its knot over the forehead.
+        def wound(d, r, w):
+            up = np.arcsin(d[1])
+            turn = np.sin(up * 17 + 2.2 * np.sin(np.arctan2(d[0], d[2])))
+            return r + (0.016 + 0.020 * np.clip(d[1], 0, 1) + 0.0045 * turn) * k
+        cloth = [shell(s, wound, 64, 40)]
+        n = np.array([0.18, 0.80, 0.57])
+        n /= np.linalg.norm(n)
+        at = s.c + n * (s.hit(n) + 0.030 * k)
+        cloth.append(ball(at, np.array([0.034, 0.026, 0.024]) * k, 1, 18, 12, 0.003))
+        for x in (-1, 1):
+            cloth.append(ball(at + np.array([x * 0.040, 0.018, -0.004]) * k, np.array([0.034, 0.017, 0.013]) * k, x + 5, 16, 10, 0.003))
+        more.append(('band', *join(cloth)))
+        return None, more
     skin = lambda d, o: s.c + d / np.linalg.norm(d) * (s.hit(d) + o)
     if style == 'rows':
         ropes = [shell(s, lambda d, r, w: r + 0.0015, 44, 22)]
