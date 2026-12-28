@@ -10,13 +10,15 @@ import { getSecret, setSecret } from '@/data/db/secrets';
 import { mirrorGroupKey } from '@/data/push-keys';
 
 import { b64urlToBytes, bytesToB64url, utf8Decode, utf8Encode } from './encoding';
-import { firstOpening } from './replay';
+import { envelopeFingerprint, firstOpening } from './replay';
 import { takeRequestSlot } from './key-request-policy';
 import {
   E2EEUnavailable,
   asE2EEUnavailable,
   decryptFromPeer,
   encryptForPeerOrFail,
+  forgetIdentityCheck,
+  keepUpWithAll,
   messageKey,
   nonceFromCounter,
   renewUnprovenSession,
@@ -56,6 +58,10 @@ type GroupKeyRecord = {
    * which are then offered to everyone once.
    */
   sentTo?: string[];
+  /** The end of the envelope a member's key came in, to know when there is another one. */
+  from?: string;
+  /** Keys the same member had before in this epoch, newest first. */
+  old?: string[];
 };
 
 type GroupEnvelopeHeader = {
@@ -122,6 +128,16 @@ export function clearGroupKeyCache(): void {
  */
 export function invalidateGroupEpoch(chatId: string): void {
   epochCache.delete(chatId);
+}
+
+/**
+ * The server says that somebody has other keys: a new phone, or the app installed
+ * again. Their groups are in another epoch, and what is sealed for them has to be
+ * for who they are now.
+ */
+export function onKeysChanged(userId: string): void {
+  forgetIdentityCheck(userId);
+  epochCache.clear();
 }
 
 async function loadKey(
@@ -191,15 +207,19 @@ async function ownKey(
   // ADR 0002: a bot in privacy mode never holds the group key. The server
   // drops such entries too; leaving them out here saves sealing them.
   const excluded = await excludedFromGroupKey(chatId);
+  // Somebody may have another phone since our last session with them, and a key
+  // sealed for the old one opens for nobody.
+  const { lost } = await keepUpWithAll(members.filter((m) => m.user_id !== me && !excluded.has(m.user_id)));
   const entries: { user_id: string; ciphertext: string }[] = [];
   rec.sentTo = [];
   for (const m of members) {
-    if (m.user_id === me || excluded.has(m.user_id)) continue;
+    if (m.user_id === me || excluded.has(m.user_id) || lost.has(m.user_id)) continue;
     try {
       entries.push({
         user_id: m.user_id,
         ciphertext: await encryptForPeerOrFail(m.user_id, rec.key, {
           peerUsername: m.username,
+          checked: true,
         }),
       });
     } catch {
@@ -261,14 +281,15 @@ async function deliverToMissing(
   if (due.length === 0) return;
   try {
     const excluded = await excludedFromGroupKey(chatId);
+    const { lost } = await keepUpWithAll(due.filter((m) => !excluded.has(m.user_id)));
     const entries: { user_id: string; ciphertext: string }[] = [];
     for (const m of due) {
       lastOffer.set(`${chatId}.${m.user_id}`, now);
-      if (excluded.has(m.user_id)) continue;
+      if (excluded.has(m.user_id) || lost.has(m.user_id)) continue;
       try {
         entries.push({
           user_id: m.user_id,
-          ciphertext: await encryptForPeerOrFail(m.user_id, rec.key, { peerUsername: m.username }),
+          ciphertext: await encryptForPeerOrFail(m.user_id, rec.key, { peerUsername: m.username, checked: true }),
         });
       } catch {
         continue;
@@ -295,13 +316,14 @@ export async function answerKeyRequest(chatId: string, requesterId: string): Pro
     const epoch = await groupEpoch(chatId);
     const rec = await loadKey(chatId, me, epoch);
     if (!rec) return;
-    // The key we sealed did not open for them. If they never answered under
-    // our session, sealing it again the same way would not open either.
-    await renewUnprovenSession(requesterId, async () => {
-      const group = await getGroup(chatId);
-      return group.members?.find((m) => m.user_id === requesterId)?.username;
-    }).catch(() => false);
-    await withSendLock(chatId, () => deliverToMissing(chatId, me, rec, [{ user_id: requesterId }], true));
+    const username = (await getGroup(chatId)).members?.find((m) => m.user_id === requesterId)?.username;
+    // The key we sealed did not open for them. They may have other keys now, or
+    // never have answered under our session: sealing it again the same way would
+    // not open either.
+    forgetIdentityCheck(requesterId);
+    const { changed } = await keepUpWithAll([{ user_id: requesterId, username }]);
+    if (!changed.size) await renewUnprovenSession(requesterId, async () => username).catch(() => false);
+    await withSendLock(chatId, () => deliverToMissing(chatId, me, rec, [{ user_id: requesterId, username }], true));
   } catch {
     // Best effort: they ask again, or get it at our next send.
   }
@@ -389,7 +411,19 @@ export async function encryptForGroup(
   if (!me) throw new E2EEUnavailable('local_keys_missing');
 
   return withSendLock(chatId, async () => {
-    const rec = await ownKey(chatId, epoch, members);
+    let at = epoch;
+    let rec: GroupKeyRecord;
+    try {
+      rec = await ownKey(chatId, at, members);
+    } catch (err) {
+      // The group went on to another epoch while this phone was not listening. Asked
+      // again it was the same old one, and the message stayed on its clock (#814).
+      if ((err as { cause?: { code?: unknown } } | null)?.cause?.code !== 'stale_key_epoch') throw err;
+      epochCache.delete(chatId);
+      at = await groupEpoch(chatId);
+      if (at === epoch) throw err;
+      rec = await ownKey(chatId, at, members);
+    }
     const root = b64urlToBytes(rec.key);
     const n = rec.sendN;
     const boxed = nacl.secretbox(utf8Encode(plaintext), nonceFromCounter(n), messageKey(root, n));
@@ -400,7 +434,7 @@ export async function encryptForGroup(
     rec.sendN = n + 1;
     await saveKey(me, rec);
 
-    const header: GroupEnvelopeHeader = { v: 1, s: me, e: epoch, n };
+    const header: GroupEnvelopeHeader = { v: 1, s: me, e: at, n };
     return `${GROUP_PREFIX}${bytesToB64url(utf8Encode(JSON.stringify(header)))}.${bytesToB64url(boxed)}`;
   });
 }
@@ -417,7 +451,11 @@ export async function syncGroupKeys(chatId: string): Promise<number> {
   const res = await fetchSenderKeys(chatId);
   epochCache.set(chatId, res.epoch);
   for (const k of res.keys ?? []) {
-    if (await loadKey(chatId, k.user_id, k.epoch)) continue;
+    const have = await loadKey(chatId, k.user_id, k.epoch);
+    const from = k.ciphertext.slice(-32);
+    // One we have is looked at again only when it came in another envelope, and in
+    // the epoch in use: the same person may have made another key, on another phone.
+    if (have && (k.epoch !== res.epoch || have.from === from || neverOpened.has(from))) continue;
     let key: string;
     try {
       // Sealed with the pairwise session, so opening it is an ordinary
@@ -427,11 +465,20 @@ export async function syncGroupKeys(chatId: string): Promise<number> {
     } catch {
       continue;
     }
-    if (!isRootKey(key)) continue; // never opened
-    await saveKey(k.user_id, { chatId, epoch: k.epoch, key, sendN: 0 });
+    if (!isRootKey(key)) {
+      // Nothing is lost while there is another one, so this one is not tried at every sync.
+      if (have) neverOpened.add(from);
+      continue;
+    }
+    const old = have ? [have.key, ...(have.old ?? [])].filter((o) => o !== key).slice(0, OLD_KEYS) : [];
+    await saveKey(k.user_id, { chatId, epoch: k.epoch, key, sendN: 0, from, ...(old.length ? { old } : {}) });
   }
   return res.epoch;
 }
+
+/** How many keys of one member in one epoch are kept besides the last. */
+const OLD_KEYS = 4;
+const neverOpened = new Set<string>();
 
 /**
  * Decrypt a group envelope.
@@ -463,13 +510,17 @@ export async function decryptFromGroup(
   if (!rec) return null;
 
   const body = b64urlToBytes(rest.slice(dot + 1));
-  const opened = nacl.secretbox.open(
-    body,
-    nonceFromCounter(header.n),
-    messageKey(b64urlToBytes(rec.key), header.n),
-  );
+  let opened: Uint8Array | null = null;
+  let key = rec.key;
+  for (key of [rec.key, ...(rec.old ?? [])]) {
+    opened = nacl.secretbox.open(body, nonceFromCounter(header.n), messageKey(b64urlToBytes(key), header.n));
+    if (opened) break;
+  }
   if (!opened) return null;
-  const fresh = await firstOpening(`group.${chatId}.${header.s}.${header.e}`, header.n, body);
+  // Counters begin again with each key, and so does what was seen of them.
+  const first = rec.old?.at(-1) ?? rec.key;
+  const scope = `group.${chatId}.${header.s}.${header.e}`;
+  const fresh = await firstOpening(key === first ? scope : `${scope}.${envelopeFingerprint(b64urlToBytes(key)).slice(0, 12)}`, header.n, body);
   if (!fresh && !opts?.history) return null;
   // Keys saved before the notification extension existed are copied for it the
   // first time a message under them is read (#477).

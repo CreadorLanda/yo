@@ -52,6 +52,27 @@ Dois formatos, ambos `prefixo.cabeçalho.corpo` em base64url:
 O servidor valida **apenas a forma** — nunca abre o corpo, nunca deriva chave,
 nunca verifica MAC.
 
+### Outro telemóvel, outras chaves
+
+Quem instala a app de novo, ou inicia sessão num telemóvel novo, tem outras
+chaves, a não ser que restaure uma cópia. O que for cifrado para as antigas não
+abre para ninguém (#812).
+
+- **O servidor repara.** Quando um telemóvel publica uma identidade que não tinha,
+  os grupos da pessoa passam a uma época nova, e todos voltam a criar e a
+  distribuir uma chave. As pessoas das suas conversas recebem `keys.changed`.
+- **Quem envia pergunta.** Antes de cifrar para alguém, a app confirma que essa
+  pessoa ainda publica a identidade da sessão, no máximo uma vez a cada cinco
+  minutos, e de novo depois de `keys.changed`. Se não publica, cria uma sessão
+  nova, guarda as raízes antigas para ler o histórico, e a conversa avisa que as
+  chaves mudaram.
+- **Uma segunda chave fica ao lado da primeira.** Um membro pode ter duas chaves
+  na mesma época. Cada uma só é aceite se abrir com a sessão a dois com esse
+  membro.
+
+As mensagens enviadas antes da mudança continuam fechadas no telemóvel novo, se não
+houver cópia.
+
 ### Cópia das chaves com PIN
 
 As chaves nunca saem de um telemóvel exceto de uma forma: uma cópia que a

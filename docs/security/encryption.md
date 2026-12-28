@@ -49,6 +49,25 @@ Two wire formats, both `prefix.header.body` with base64url parts:
 The server validates the **shape only** — it never opens the body, derives a
 key, or checks a MAC.
 
+### Another phone, other keys
+
+Somebody who installs the app again, or signs in on a new phone, has other keys
+unless they restore a backup. What is sealed for the old ones opens for nobody
+(#812).
+
+- **The server notices.** When a phone publishes an identity it did not have
+  before, the person's groups go on to a new epoch, so everybody makes and hands
+  out a key again. The people of their chats hear `keys.changed`.
+- **The sender asks.** Before sealing for somebody, the app checks that they
+  still publish the identity its session is for, at most once in five minutes,
+  and again after `keys.changed`. If not, it makes a new session, keeps the old
+  roots to read history, and the chat says that the keys changed.
+- **A second key is taken beside the first.** One member may have two keys in one
+  epoch. Each is taken only if it opens under the pairwise session with that
+  member.
+
+Messages sent before the change stay sealed on the new phone without a backup.
+
 ### PIN key backup
 
 Keys never leave a phone except in one form: a backup the person makes in

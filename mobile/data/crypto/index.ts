@@ -38,6 +38,7 @@ export {
   invalidateGroupEpoch,
   isGroupEnvelope,
   offerOwnKey,
+  onKeysChanged,
   requestMissingGroupKey,
   syncGroupKeys,
 } from './group-session';

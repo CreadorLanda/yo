@@ -32,6 +32,8 @@ mock.module('@/data/crypto/session', () => ({
   decryptFromPeer: async () => null,
   encryptForPeerOrFail: async () => 'soc1.x.y',
   renewUnprovenSession: async () => false,
+  forgetIdentityCheck: () => {},
+  keepUpWithAll: async () => ({ changed: new Set(), lost: new Set() }),
 }));
 
 const group = await import('@/data/crypto/group-session');

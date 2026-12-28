@@ -60,6 +60,8 @@ mock.module('@/data/db/secrets', () => ({
   },
 }));
 mock.module('@/data/api/keys', () => ({
+  MOST_IDENTITIES: 500,
+  identitiesOf: async () => ({ identities: [] }),
   bundleForUsername: async (username: string) => {
     if (bundleHook) return bundleHook(username);
     const k = keys[username === 'bia' ? bia : ana];

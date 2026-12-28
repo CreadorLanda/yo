@@ -6,7 +6,9 @@ import './prng';
 
 import {
   bundleForUsername,
+  identitiesOf,
   identityForUsername,
+  MOST_IDENTITIES,
   type PreKeyBundle,
 } from '@/data/api/keys';
 import { ApiError } from '@/data/api/client';
@@ -183,6 +185,7 @@ export function clearSessionCache(): void {
   indexed = null;
   sessionCache.clear();
   peerSendLocks.clear();
+  checkedAt.clear();
 }
 
 /**
@@ -766,6 +769,7 @@ export async function ensurePeerIdentityCurrent(
     return false;
   }
 
+  checkedAt.set(sessionKey(peerUserId), Date.now());
   if (!identitiesMatch(current, session.peerIdentityPublic)) {
     await clearSession(peerUserId);
     return true;
@@ -781,6 +785,96 @@ export async function ensurePeerIdentityCurrent(
       assertActive();
       await saveSession(kept);
     }
+    return changed;
+  });
+}
+
+/** When each peer was last seen to publish the identity our session is for. */
+const checkedAt = new Map<string, number>();
+/** A check is good for this long. A `keys.changed` from the server ends it at once. */
+const CHECK_EVERY_MS = 5 * 60_000;
+
+const isChecked = (peerUserId: string) => Date.now() - (checkedAt.get(sessionKey(peerUserId)) ?? -Infinity) < CHECK_EVERY_MS;
+
+/** Somebody has other keys now, as far as the server says: ask before sealing for them again. */
+export function forgetIdentityCheck(peerUserId: string): void {
+  checkedAt.delete(sessionKey(peerUserId));
+}
+
+/**
+ * Seal for who the peer is now.
+ *
+ * `ensurePeerIdentityCurrent` runs when a chat is opened. An answer from a
+ * notification, a share or a message that waited for the network open none, and
+ * were sealed for a phone the peer no longer has: they saw a sealed message, and
+ * the sender saw two ticks (#812).
+ *
+ * Without an answer the session stays as it is, for the reason given there, and
+ * the next message asks again.
+ */
+async function keepUpWith(peerUserId: string, peerUsername: string): Promise<void> {
+  if (isChecked(peerUserId) || !(await loadSession(peerUserId))) return;
+  let current: string;
+  try {
+    current = (await identityForUsername(peerUsername)).identity_key;
+  } catch {
+    return;
+  }
+  await follow(peerUserId, peerUsername, current);
+}
+
+/**
+ * The same for the members of a group, in one request. A server from before
+ * cannot answer it, and then it is as it was: their next message brings the
+ * session up to date. `changed` had other keys, and `lost` has, and no session
+ * could be made with them: what is sealed for those now opens for nobody.
+ */
+export async function keepUpWithAll(peers: { user_id: string; username?: string }[]): Promise<{ changed: Set<string>; lost: Set<string> }> {
+  const due: { user_id: string; username: string }[] = [];
+  for (const p of peers) {
+    if (p.username && !isChecked(p.user_id) && (await loadSession(p.user_id))) due.push({ user_id: p.user_id, username: p.username });
+  }
+  const [changed, lost] = [new Set<string>(), new Set<string>()];
+  for (let i = 0; i < due.length; i += MOST_IDENTITIES) {
+    let found: { user_id: string; identity_key: string }[];
+    try {
+      found = (await identitiesOf(due.slice(i, i + MOST_IDENTITIES).map((p) => p.user_id))).identities;
+    } catch {
+      break;
+    }
+    for (const f of found) {
+      const username = due.find((p) => p.user_id === f.user_id)?.username;
+      if (!username) continue;
+      try {
+        if (await follow(f.user_id, username, f.identity_key)) changed.add(f.user_id);
+      } catch {
+        lost.add(f.user_id);
+      }
+    }
+  }
+  return { changed, lost };
+}
+
+/**
+ * Takes up a session with the identity the peer publishes, if ours is for another
+ * one. The old roots are kept, for what was sealed under them, and the chat says
+ * that the keys changed when it is next opened.
+ */
+async function follow(peerUserId: string, peerUsername: string, current: string): Promise<boolean> {
+  return withPeerSendLock(peerUserId, async (assertActive) => {
+    const old = await loadSession(peerUserId);
+    const changed = !!old && !identitiesMatch(current, old.peerIdentityPublic);
+    if (changed) {
+      const fresh = await newInitiatorSession(peerUserId, peerUsername);
+      assertActive();
+      await saveSession({
+        ...fresh,
+        identityChanged: true,
+        pastRoots: [old.rootKey, ...(old.pastRoots ?? [])].slice(0, PAST_ROOT_RETAIN),
+      });
+    }
+    assertActive();
+    checkedAt.set(sessionKey(peerUserId), Date.now());
     return changed;
   });
 }
@@ -876,9 +970,10 @@ export class E2EEUnavailable extends Error {
 export async function encryptForPeerOrFail(
   peerUserId: string,
   plaintext: string,
-  opts?: { peerUsername?: string },
+  opts?: { peerUsername?: string; /** `keepUpWithAll` has just been asked about them. */ checked?: boolean },
 ): Promise<string> {
-  if (!opts?.peerUsername && getCurrentUser()?.id !== peerUserId) {
+  const toMyself = getCurrentUser()?.id === peerUserId;
+  if (!opts?.peerUsername && !toMyself) {
     // Without a username there is no bundle to fetch, so a first message to
     // this peer can never be encrypted. Worth naming separately: it is a bug
     // in whatever opened the chat, not a problem with the peer.
@@ -886,6 +981,7 @@ export async function encryptForPeerOrFail(
     if (!existing) throw new E2EEUnavailable('peer_unknown');
   }
   try {
+    if (opts?.peerUsername && !opts.checked && !toMyself) await keepUpWith(peerUserId, opts.peerUsername);
     return await encryptForPeer(peerUserId, plaintext, opts);
   } catch (err) {
     throw new E2EEUnavailable(classify(err), err);

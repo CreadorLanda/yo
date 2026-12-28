@@ -69,3 +69,14 @@ export type PeerIdentity = {
  */
 export const identityForUsername = (username: string) =>
   api.get<PeerIdentity>(`/api/users/by-username/${encodeURIComponent(username)}/identity?identity=signed`);
+
+/** How many people `identitiesOf` takes at once. */
+export const MOST_IDENTITIES = 500;
+
+/**
+ * The same for the members of a group, in one request. Whoever has no keys, or
+ * is in no chat with this person, is not in the answer. A server from before
+ * answers 404.
+ */
+export const identitiesOf = (userIds: string[]) =>
+  api.post<{ identities: { user_id: string; identity_key: string }[] }>('/api/users/keys/identities?identity=signed', { user_ids: userIds });

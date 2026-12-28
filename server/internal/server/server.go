@@ -236,6 +236,7 @@ func New(cfg config.Config) (*Server, error) {
 
 	// Realtime hub (WebSocket fan-out for messaging events).
 	hub := realtime.NewHub()
+	keysSvc.WithBroadcaster(hub)
 
 	// Bots hear what they may of the same events (#323). The tee gives the
 	// hub everything, and turns what a bot installed in the chat is allowed
