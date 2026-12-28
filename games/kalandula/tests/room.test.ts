@@ -1,7 +1,7 @@
 import { beforeEach, expect, test } from 'bun:test';
 import type { World } from '@zwosocial/world';
 import { play, type Phone } from '@zwosocial/world/testing';
-import { ledge, STRETCHES } from '../src/ledges';
+import { COSTS, ledge, LASTS, lowest, river, STRETCHES } from '../src/ledges';
 import { runs } from './runs';
 
 /** The same luck each time, or a way that fails could never be seen again. SEED=7 is another one. */
@@ -94,6 +94,69 @@ test('the river takes nobody out: it throws them back to the last torch that bur
   const k = [0, 1, 2, 3, 4, 5, 6].find((n) => near(yara.at, ledge(n)) < 4)!;
   expect(k).toBeGreaterThan(1);
   expect(ledge(k)[1]).toBeGreaterThan(worldOf(yara).water()! - 0.5);
+  close();
+}, 60000);
+
+test('to fall is never the quick way up', () => {
+  // The quickest that anybody can be at the bell by falling: carried to each torch as soon as the river lets go of the one below.
+  for (let to = 1; to < STRETCHES; to++) {
+    let t = 0;
+    while (lowest(river(t)) < to) t += 0.1;
+    // Whoever plays for the first time climbs a stretch in about as long as the river does, and sets off at once.
+    const [falling, climbing] = [t + to * COSTS, ((LASTS - 7) / STRETCHES) * to];
+    expect(falling, `torch ${to}`).toBeGreaterThan(climbing);
+  }
+});
+
+test('whoever falls goes back to the torch that they reached, and pays for each one that the river gives them', async () => {
+  const { phones: [yara], wait, close } = await play(MAIN, ['Yara']);
+  await wait(5);
+  const on = async (k: number) => {
+    const [x, y, z] = ledge(k);
+    yara.me.put([x, y + 0.1, z]);
+    await wait(0.5);
+  };
+  const falls = async () => {
+    yara.me.put([0, 0, 0]);
+    await wait(4);
+  };
+  // Two torches up, and both over the water: nothing to pay.
+  await on(2);
+  expect(yara.get('ledge')).toBe(2);
+  await falls();
+  expect([near(yara.at, ledge(2)) < 4, yara.get('late')]).toEqual([true, 0]);
+  // The river goes over the second one. The third is a gift, and it has its price.
+  while (lowest(worldOf(yara).water()!) < 3) await wait(0.5);
+  await falls();
+  expect([near(yara.at, ledge(3)) < 4, yara.get('ledge'), yara.get('late')]).toEqual([true, 3, COSTS]);
+  expect(yara.read.some((w) => w.includes(`+${COSTS} s`))).toBe(true);
+  // From there again, with the third over the water: back to it, and it costs no more.
+  await falls();
+  expect([near(yara.at, ledge(3)) < 4, yara.get('late')]).toEqual([true, COSTS]);
+  // And it is in the time that they get at the bell.
+  const [x, y, z] = ledge(STRETCHES);
+  const t = LASTS - (roundOf(yara) as unknown as { left: number }).left;
+  yara.me.put([x, y + 0.1, z]);
+  await wait(1);
+  expect(Number(yara.get('ms')) / 1000 - t).toBeGreaterThan(COSTS - 0.5);
+  expect(Number(yara.get('ms')) / 1000 - t).toBeLessThan(COSTS + 1.5);
+  close();
+}, 60000);
+
+test('with friends, who climbed is before who was carried, though they arrive later', async () => {
+  const { phones, wait, until, close } = await play(MAIN, ['Yara', 'Kiala']);
+  await wait(6);
+  const [yara, kiala] = phones;
+  const [x, y, z] = ledge(STRETCHES);
+  const bell: [number, number, number] = [x, y + 0.1, z];
+  // Kiala is there first, but the river gave them two stretches.
+  kiala.me.add('late', 2 * COSTS);
+  kiala.me.put(bell);
+  await wait(3);
+  yara.me.put(bell);
+  await until(() => phones.every((p) => roundOf(p).state === 'over'), 10, 'The end');
+  await wait(0.5);
+  for (const phone of phones) expect((roundOf(phone) as unknown as { places: { name: string }[] }).places.map((p) => p.name)).toEqual(['Yara', 'Kiala']);
   close();
 }, 60000);
 

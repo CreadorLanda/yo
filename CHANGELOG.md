@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- Kalandula: cair à água deixa de ser um atalho. Volta-se à última tocha alcançada. Se o rio já a cobriu, segue-se para a próxima, mas cada troço que não se subiu soma 15 segundos ao tempo, e o jogo avisa (#807)
 - Leba: o volante fica leve. Vira tudo com o que um polegar alcança, e o carro responde mais depressa
 - Jogos: o Leba e o Tombo abrem no iPhone, tal como qualquer jogo de criador que vá buscar ficheiros seus
 - No iPhone, com o bloqueio da app ligado, as capturas de ecrã deixam de sair pretas

@@ -225,6 +225,8 @@ world.on('finish', (who) => race.arrive(who));
 race.on('end', (places) => world.podium(places));
 ```
 
+`race.arrive(who, 15)` puts 15 seconds on their time, and the places go by it.
+
 **Where code runs.** Every phone runs the same script. What a person does (`touch`, `take`,
 `press`, `finish`, `enter`, `exit`…) is heard once, on the phone of that person, and what the
 code changes there (`who.add`, `thing.hide`, `world.set`) is seen by everybody. What nobody does,

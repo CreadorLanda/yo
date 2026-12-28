@@ -25,6 +25,13 @@ export function ledge(k: number): V3 {
 export const LASTS = 100;
 /** And before it sets off. */
 const WAITS = 7;
+/**
+ * Seconds that a stretch costs whoever is thrown over it by the river, on top of the clock. The river itself takes so long to
+ * climb one, and so does whoever plays for the first time: to fall is never the quick way up.
+ */
+export const COSTS = 15;
+/** The lowest torch that the river leaves alight, with a little time to get going from there. */
+export const lowest = (water: number) => Math.min(STRETCHES, Math.max(0, Math.ceil((water + 1.2 - FIRST) / RISE)));
 /** How high the river is so many seconds after the start: it waits a little, and then it comes at one pace. */
 export function river(t: number): number {
   if (t < WAITS) return -1 + (Math.max(0, t) / WAITS) * 1.4;

@@ -124,9 +124,9 @@ export class WorldRounds implements Rounds {
       p.home_();
     }
   }
-  arrive(who: Person) {
+  arrive(who: Person, late = 0) {
     if (this.now.s !== 'playing' || this.list.some((a) => a.id === who.id)) return;
-    this.game.shared.set(`${this.key}.${who.id}`, [this.now.n, Math.round(this.game.time * 1000) / 1000]);
+    this.game.shared.set(`${this.key}.${who.id}`, [this.now.n, Math.round((this.game.time + Math.max(0, Number.isFinite(late) ? late : 0)) * 1000) / 1000]);
   }
   end(places?: readonly Person[]) {
     if (this.now.s !== 'playing') return;
