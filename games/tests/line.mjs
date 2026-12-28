@@ -68,9 +68,10 @@ const standIn = (hello, blind) => {
       return super.resume();
     }
   };
-  // Whatever this computer is, the game believes that a frame takes 25 ms.
+  // However fast this computer is, the game believes that a frame takes 25 ms. On one that takes longer it hears the truth:
+  // a machine with no graphics card draws one a second, and a game told otherwise would wait minutes to find out.
   const next = window.requestAnimationFrame.bind(window);
-  window.requestAnimationFrame = (f) => next(() => f((clock += 25)));
+  window.requestAnimationFrame = (f) => next(() => f((clock = Math.max(clock + 25, performance.now()))));
   // A canvas is emptied when its size is set. If nothing is drawn before the turn ends, that is what is seen.
   const { get, set } = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'width');
   Object.defineProperty(HTMLCanvasElement.prototype, 'width', {
