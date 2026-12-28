@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
-import type { LudoView, PlayTable } from '@/data/api/play';
+import type { IrritesView, LudoView, PlayTable } from '@/data/api/play';
+import { irritesLasts } from '@/data/play-irrites';
 import { ludoLasts } from '@/data/play-ludo';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
 
@@ -17,7 +18,7 @@ export function useLastMove<T extends PlayTable | null | undefined>(table: T): T
   /** A game was seen going on here, and its end has not been shown. */
   const [live, setLive] = useState(false);
   const match = table?.match;
-  const lasts = match?.over && table?.game === 'ludo' && !still ? ludoLasts((match.view as LudoView).event) : 0;
+  const lasts = !match?.over || still ? 0 : table?.game === 'ludo' ? ludoLasts((match.view as LudoView).event) : table?.game === 'irrites' ? irritesLasts((match.view as IrritesView).event) : 0;
   const goes = !!match && (match.over ? live && lasts > 0 : true);
   if (goes !== live) setLive(goes);
   const holds = goes && !!match?.over;
