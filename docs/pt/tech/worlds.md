@@ -282,7 +282,8 @@ escreve isso tal como veio. Sem ele, sai do id da pessoa, para que ninguém seja
 
 Faz-se uma vez, no Zwo (`games/espelho`, que se abre do perfil e de "O que tenho"), e é-se esse em todos os jogos
 3D. O `g` é a primeira coisa que lá se pergunta, uma só vez, e pode mudar-se depois em "Corpo". Escolhe o boneco com que
-começa quem é novo, o que o dado sorteia e o corpo no Trumuno, e nada do que há para vestir. A app dá-o a um jogo que tenha `profile.basic` e o peça, ou um que é só desse jogo quando a pessoa não mostra o seu,
+começa quem é novo, o que o dado sorteia e o corpo no Trumuno, e nada do que há para vestir. A app tira-o do look que
+dá a um jogo de um criador, e só os nossos jogos o têm. A app dá-o a um jogo que tenha `profile.basic` e o peça, ou um que é só desse jogo quando a pessoa não mostra o seu,
 e aos telemóveis dos outros, selado ([creators.md](creators.md),
 5.3). Quem se refaz com um mundo aberto é logo o novo, para todos os que lá estão, a não ser que o jogo o tenha vestido
 de outra maneira (`who.look = …`): isso fica. `who.portrait()` é uma imagem pequena da cara, como endereço para um

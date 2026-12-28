@@ -289,7 +289,9 @@ back as it came. Without one it comes out of their id, so that nobody is the sam
 
 They make it once, in Zwo (`games/espelho`, opened from their profile and from "O que tenho"), and are that one in every 3D
 game. `g` is the first thing that is asked there, once, and can be changed later in "Corpo". It chooses the character that somebody
-new begins with, what the die throws and the body in Trumuno, and nothing of what there is to wear.  The app gives it to a game that has `profile.basic` and asks for it, or one that is only of that game when the person
+new begins with, what the die throws and the body in Trumuno, and nothing of what there is to wear. The app takes it out of the look
+that it gives to a game of a creator, and only our own games have it.
+The app gives a look to a game that has `profile.basic` and asks for it, or one that is only of that game when the person
 does not show theirs, and to the phones of the others, sealed ([creators.md](creators.md),
 5.3). Who makes themselves anew while a world is open is the new one at once, for everybody in it, unless the game has dressed
 them in something else (`who.look = …`): that stays. `who.portrait()` is a small picture of their face as an address for an

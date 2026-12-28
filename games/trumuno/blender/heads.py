@@ -68,6 +68,7 @@ class Skull:
         self.tree = BVHTree.FromPolygons([Vector(p) for p in v], [list(dict.fromkeys(x.tolist())) for x in f])
         # As one goes in from outside: the ears are in the way of the rest.
         self.ear = np.abs(top[:, 0]).max()
+        self.whole = None
 
     def hit(self, d):
         """The skin in a direction from the middle of the skull, without the ears."""
@@ -78,6 +79,18 @@ class Skull:
         # Below the nape there is no skull: what is hit there is the far side of the face, from within.
         o = 0.4 - r[3] if r[0] is not None else 0.09
         return min(o, self.free(d)) if o > 0.05 else self.free(d) * 0.94
+
+    def skin(self, d):
+        """As `hit`, and also where the neck begins, under the skull."""
+        d = d / np.linalg.norm(d)
+        if d[1] > -0.12 or d[2] > 0:
+            return self.hit(d)
+        if self.whole is None:
+            v = self.b.v
+            ok = np.abs(v[:, 0]) < 0.066 * self.b.k / 0.8815
+            self.whole = BVHTree.FromPolygons([Vector(p) for p in v], [list(dict.fromkeys(x.tolist())) for x in self.b.f[np.all(ok[self.b.f], 1)]])
+        r = self.whole.ray_cast(Vector(self.c + d * 0.16), Vector(-d))
+        return min(self.hit(d), 0.16 - r[3]) if r[0] is not None else self.hit(d)
 
     def free(self, d):
         # An egg that is as wide as the head over the ears.
@@ -108,12 +121,13 @@ def grid(nu, nv, low=-0.75):
     return d, np.concatenate([q, np.array([[i[0, k], i[0, (k + 1) % nu], i[0, (k + 2) % nu], i[0, (k + 2) % nu]] for k in []], int).reshape(-1, 4)])
 
 
-def shell(s, how, nu=56, nv=26, soft=0.16, bow=0.6):
+def shell(s, how, nu=56, nv=26, soft=0.16, bow=0.6, down=None):
     """Hair as one mass: `how(d, r, inside)` says how far out from the middle it goes. Its rows go from the crown to the edge.
-    `soft`: how far from its edge it has all its thickness."""
+    `soft`: how far from its edge it has all its thickness. `down`: an edge of its own, that goes lower than the others: `how` is told
+    how far it is from that one, and what it is over may be the neck."""
     a = np.linspace(0, 2 * np.pi, nu, endpoint=False)
     # Rounder than the edge itself, which has corners.
-    edge = np.array([s.edge((x + np.pi) % (2 * np.pi) - np.pi) for x in a])
+    edge = np.array([(down or s.edge)((x + np.pi) % (2 * np.pi) - np.pi) for x in a])
     for _ in range(2):
         edge = (np.roll(edge, 1) + 2 * edge + np.roll(edge, -1)) / 4
     t = np.linspace(0, 1, nv)[:, None] ** 0.85
@@ -122,8 +136,8 @@ def shell(s, how, nu=56, nv=26, soft=0.16, bow=0.6):
     i = np.arange(nu * nv).reshape(nv, nu)
     q = np.stack([i[:-1], i[1:], np.roll(i, -1, 1)[1:], np.roll(i, -1, 1)[:-1]], -1).reshape(-1, 4)
     q = np.concatenate([q, [[0, k, k + 1, k + 1] for k in range(1, nu - 1)]])
-    r = np.array([s.hit(x) for x in d])
-    w = np.array([s.line(x) for x in d])
+    r = np.array([(s.skin if down else s.hit)(x) for x in d])
+    w = np.array([np.arcsin(x[1]) - down(np.arctan2(x[0], x[2])) if down else s.line(x) for x in d])
     out = np.array([how(x, m, n) for x, m, n in zip(d, r, w)])
     k = np.clip(w / soft, 0, 1) ** bow
     return s.c + d * (r - 0.0035 + (out - r + 0.0035) * k)[:, None], q
@@ -289,14 +303,19 @@ def hair(s, style):
                 knots.append(tube(path, 0.0072 * k, 5, 0.75))
         return join(knots), more
     if style == 'short':
-        # Parted at the left, and over to the other side. The parting ends at the crown.
+        # Parted at the left, and over to the other side. The parting ends at the crown. At the sides and behind it is cut shorter and
+        # shorter: before the ear it comes down as far as the middle of it, and it ends on the nape, next to the skin.
+        low = lambda a: np.interp(abs(a), [0, 0.55, 0.95, 1.14, 1.24, 1.40, 1.52, 1.74, 1.92, 2.15, 2.5, np.pi], [0.60, 0.56, 0.40, 0.10, -0.26, -0.30, 0.06, 0.10, -0.42, -0.66, -0.76, -0.78])
         def over(d, r, w):
             part = np.arctan2(d[0], max(d[1], 1e-3)) - 0.42
-            up = np.clip(d[1] * 1.4, 0, 1)
+            up, a = np.arcsin(d[1]), abs(np.arctan2(d[0], d[2]))
             groove = np.exp(-(part / 0.10) ** 2) * np.clip((d[2] + 0.12) / 0.35, 0, 1)
-            sweep = 0.006 * np.clip(-part, 0, 1) * np.clip(d[2] + 0.3, 0, 1)
-            return r + (0.006 + 0.014 * up * (1 - 0.8 * groove) + sweep) * k + 0.0009 * np.sin(d[2] * 60 + 3 * d[0])
-        return shell(s, over, 72, 36), more
+            sweep = 0.005 * np.clip(-part, 0, 1) * np.clip(d[2] + 0.3, 0, 1)
+            # Long on top, from the forehead to the crown, and next to nothing by the ears and the nape.
+            top = np.clip((up - np.interp(a, [0, 0.9, 1.5, np.pi], [0.15, 0.30, 0.42, 0.22])) / 0.62, 0, 1)
+            top = top * top * (3 - 2 * top)
+            return r + (0.0026 + 0.0160 * top * (1 - 0.75 * groove) + sweep * top) * k + 0.0008 * np.sin(d[2] * 60 + 3 * d[0]) * top
+        return shell(s, over, 96, 44, 0.10, 0.8, low), more
     if style in ('long', 'bob'):
         def flat(d, r, w):
             part = np.arctan2(d[0], max(d[1], 1e-3))

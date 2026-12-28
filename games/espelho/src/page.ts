@@ -11,11 +11,11 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const SAY = {
   pt: {
     done: 'Está bom', undo: 'Voltar atrás', die: 'Outro à sorte', body: 'O seu boneco. Arraste para o rodar.', parts: 'O que mudar',
-    of: (list: string, name: string, n: number, all: number) => `${list}: ${name}, ${n} de ${all}`, die_said: 'Outro boneco', ask: 'Quem é o seu boneco?', why: 'É só o ponto de partida: todas as roupas e penteados continuam disponíveis. Pode mudar a resposta em Corpo. Ela vai com o boneco para os jogos que o mostram.', undone: 'Como estava antes', sorry: 'Este telemóvel não consegue desenhar o seu boneco.',
+    of: (list: string, name: string, n: number, all: number) => `${list}: ${name}, ${n} de ${all}`, die_said: 'Outro boneco', ask: 'Quem é o seu boneco?', why: 'É só o ponto de partida: todas as roupas e penteados continuam disponíveis. Pode mudar a resposta em Corpo. Só os jogos do Zwo a recebem, nunca os de outros criadores.', undone: 'Como estava antes', sorry: 'Este telemóvel não consegue desenhar o seu boneco.',
   },
   en: {
     done: 'Looks good', undo: 'Undo', die: 'Surprise me', body: 'Your character. Drag to turn them around.', parts: 'What to change',
-    of: (list: string, name: string, n: number, all: number) => `${list}: ${name}, ${n} of ${all}`, die_said: 'Another one', ask: 'Who is your character?', why: 'It is only where you begin: all clothes and hair stay available. You can change the answer in Body. It goes with your character to the games that show them.', undone: 'As it was', sorry: 'This phone cannot draw your character.',
+    of: (list: string, name: string, n: number, all: number) => `${list}: ${name}, ${n} of ${all}`, die_said: 'Another one', ask: 'Who is your character?', why: 'It is only where you begin: all clothes and hair stay available. You can change the answer in Body. Only the games of Zwo receive it, and never those of other creators.', undone: 'As it was', sorry: 'This phone cannot draw your character.',
   },
 };
 /** After a picture of a choice, the stage has the card to itself for this many times as long, so that the finger is not held back. */

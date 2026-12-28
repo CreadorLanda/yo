@@ -354,6 +354,9 @@ else if(vIs==12){
   vec3 q=vRest-vec3(0.,1.49,-.01);float a=atan(q.x,q.z),near_=smoothstep(12.,2.5,far_);
   float s=grain_(vec3(a*34.,vRest.y*5.,3.))+.6*grain_(vec3(a*90.,vRest.y*9.,7.));
   c=F.rgb*(1.+.34*s*near_);gloss_=.38;
+  // Cut shorter and shorter towards the ears and the nape: more and more of the skin is seen through it.
+  float cut_=many(14).w*smoothstep(1.575,1.450,vRest.y);
+  c=mix(c,A.rgb*.8,cut_*(.55+.14*grain_(vRest*420.)*near_));gloss_*=1.-cut_;
 }else if(vIs==13||vIs==14||vIs==24){
   c=vIs==13?P1.rgb:vIs==14?P2.rgb:vec3(.72,.36,.36);
   c*=(1.-smoothstep(4.,1.2,far_)*.09*(.5+.5*sin(vRest.y*2300.))*(.5+.5*sin(vRest.x*2300.)))*(.97+.07*grain_(vRest*40.));
@@ -622,7 +625,8 @@ export class Cast {
     data.set([...head.size, head.eye[1]], at + 11 * 4);
     data.set([...head.move, 0], at + 12 * 4);
     data.set([0, head.eye[1] - skull.eye[1], head.eye[2] - skull.eye[2], head.eye[0] / skull.eye[0]], at + 13 * 4);
-    data.set([...head.lobe, 0], at + 14 * 4);
+    // Of hair that is cut short at the sides and behind, that it is.
+    data.set([...head.lobe, w.hair === 'short' ? 1 : 0], at + 14 * 4);
     data.set([...((w.hat && GIVES[w.hat]) ?? [0, 0, 0]), 0], at + 15 * 4);
   }
 

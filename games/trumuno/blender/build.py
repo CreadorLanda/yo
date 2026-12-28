@@ -339,7 +339,7 @@ def head(name):
     e = np.linalg.norm((v - mouth) * [0.8, 1, 0.6], axis=1)
     dear = np.clip(np.maximum(1.25 - d / 0.034, 1.15 - e / 0.045), 0, 1)
     # Ears are all folds.
-    dear = np.where(np.abs(v[:, 0]) > 0.066, 0.0, np.maximum(dear, 0.12))
+    dear = np.where(np.abs(v[:, 0]) > 0.066, 0.3 if sex == 'f' else 0.0, np.maximum(dear, 0.12))
     skin = of_body(b, faces, 'face', mood=mood, dear=dear)
     uv = (skin.uv - FACE[:2]) / FACE[2:]
     skin.uv = np.where(np.any(uv[..., [0]] < 0, 1, keepdims=True), 0.004, np.clip(uv, 0.002, 0.998))
@@ -561,10 +561,11 @@ def face(w=768, h=1536):
     fine = np.asarray(Image.fromarray(((noise * 40 + 128).clip(0, 255)).astype(np.uint8)).resize((w // 2, h // 2), 1).resize((w, h), 3), float) / 128 - 1
     big = np.asarray(Image.fromarray(((np.random.default_rng(4).normal(size=(h // 48, w // 48)) * 50 + 128).clip(0, 255)).astype(np.uint8)).resize((w, h), 3), float) / 128 - 1
     front = smooth(e[2] - 0.05, e[2] - 0.01, z)
-    # Brows: a bow over each eye, thick near the nose and thin outwards.
-    u = (x - (e[0] - 0.017)) / 0.048
-    bow = e[1] + 0.0205 + 0.0085 * np.sin(np.clip(u, 0, 1) * 2.35)
-    half = np.interp(u, [-0.1, 0.0, 0.25, 0.7, 1.0], [0, 0.0036, 0.0045, 0.0034, 0.0006])
+    # Brows: a bow over each eye, thick near the nose and thin outwards. They end a little past the corner of the eye, well before
+    # the temple, and come down as they do.
+    u = (x - (e[0] - 0.0150)) / 0.0345
+    bow = e[1] + 0.0190 + 0.0062 * np.sin(np.clip(u, 0, 1) * 2.75)
+    half = np.interp(u, [-0.1, 0.0, 0.25, 0.65, 1.0], [0, 0.0030, 0.0036, 0.0026, 0.0004])
     strands = 0.75 + 0.5 * np.sin((x * 1.0 + y * 0.8) * 5200 + fine * 3)
     brow = smooth(1.35, 0.55, np.abs(y - bow) / np.maximum(half, 1e-5)) * smooth(0.0105, 0.0135, x) * (u > -0.1) * (u < 1.02) * front * np.clip(strands, 0.5, 1)
     # The line of the lashes, and the eye set in some shade.
@@ -643,7 +644,7 @@ if __name__ == '__main__':
             else:
                 h, extra = heads.hair(one, name)
                 ropes = name in ('locks', 'braids', 'rows', 'beads', 'twists', 'knots')
-                near = {'locks': 0.42, 'braids': 0.38, 'beads': 0.40, 'twists': 0.42, 'rows': 0.50, 'knots': 0.52, 'long': 0.36, 'bob': 0.36, 'puffs': 0.42, 'puff': 0.42, 'tail': 0.46}.get(name, 0.40)
+                near = {'locks': 0.42, 'braids': 0.38, 'beads': 0.40, 'twists': 0.42, 'rows': 0.50, 'knots': 0.52, 'long': 0.36, 'bob': 0.36, 'puffs': 0.42, 'puff': 0.42, 'tail': 0.46, 'short': 0.50}.get(name, 0.40)
                 far = 0.09
                 pieces = onhead([('strand' if name in heads.SMOOTH else 'hair', *h)] if h else [], near, far) + onhead(merged(extra), {'wrap': 0.32, 'beads': 0.7}.get(name, 0.6), 0.09)
                 # How far up and to the sides it goes, for what is worn over it.

@@ -4,6 +4,7 @@ import { getCurrentUser } from '@/data/auth-store';
 import { lookFor, writeLook } from '@/data/character/look';
 import { freshenLook, myLook } from '@/data/character/store';
 import { ask, may, shownTo } from '@/data/creations/grants';
+import { isHouse } from '@/data/creations/model';
 import { ensureLocal, mediaIdFromURL } from '@/data/media-cache';
 import { guiseIn, personIn } from '@/data/mods/ids';
 import { NAMELESS, type Card, type Shown } from '@/data/web-games/who';
@@ -62,9 +63,15 @@ export const onDraws = (l: () => void): (() => void) => {
   return () => void hears.delete(l);
 };
 
+/**
+ * What they said that they are (`g`) is for our own games, and for no other: a game of a creator is told what to draw, and not that.
+ * The rest of the text stays as it is, also what this app does not know. The colours have no small letters.
+ */
+const untold = (look: string): string => look.replace(/g\d{1,3}/g, '');
+
 /** The character of this person in one game: theirs, or one that is only of that game when they do not show theirs to it. */
 export const lookTo = (game: string, theirs = shownTo(game).look): string =>
-  theirs ? myLook() : writeLook(lookFor(guiseIn(game, getCurrentUser()?.id ?? '')));
+  theirs ? (isHouse(game) ? myLook() : untold(myLook())) : writeLook(lookFor(guiseIn(game, getCurrentUser()?.id ?? '')));
 
 /** What the others at a table are told of me. */
 export function myCard(game: string): Card {
