@@ -181,7 +181,7 @@ try {
   // The rules of a closed page let WebAssembly run from 97 on. Before it a game that needs it says what to update, and nothing else is wrong.
   const old = Number(/(\d+)\.\d+\.\d+/.exec(web ?? '')?.[1] ?? 999) < 97;
   /** The mirror of somebody who opens it for the first time: it asks who they are, and waits for as long as they think. */
-  const first = { ...hello, start: { data: { fresh: true, look: '1.s4h3k0f1t2b1o1w0n7.5B3DF5.FFB90F' } } };
+  const first = Buffer.from(JSON.stringify({ ...HELLO, hello: { ...HELLO.hello, start: { data: { fresh: true, look: '1.s4h3k0f1t2b1o1w0n7.5B3DF5.FFB90F' } } } })).toString('base64');
   for (const id of [...GAMES, ...PAGES, ...GAMES]) {
     const from = phone.lines.length;
     const words = old && ['kalandula', 'leba', 'tombo'].includes(id);
