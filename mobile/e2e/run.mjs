@@ -70,7 +70,7 @@ function fresh() {
 // What the phone writes, for when something goes wrong.
 const log =
   kind === 'android'
-    ? spawn('sh', ['-c', `adb logcat -v time ReactNative:V ReactNativeJS:V AndroidRuntime:E libc:F DEBUG:F '*:S' > ${out}/phone.log`])
+    ? spawn('sh', ['-c', `adb logcat -v time ReactNative:V ReactNativeJS:V chromium:I AndroidRuntime:E libc:F DEBUG:F '*:S' > ${out}/phone.log`])
     : spawn('sh', ['-c', `xcrun simctl spawn booted log stream --level error --predicate 'process == "ZwoSocial"' > ${out}/phone.log`]);
 
 const shown = new Set();
