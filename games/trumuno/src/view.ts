@@ -154,7 +154,8 @@ export class View {
       this.film.bump(0.7);
       this.fx.puff(V.set(b.x, 0, b.z), 10, 0.8);
     } else if (e.kind === 'tyre') this.film.bump(0.8);
-    else if (e.kind === 'land' && m.keeper) this.fx.puff(m.keeper.at, 16, 1);
+    else if (e.kind === 'land' && m.keeper) this.fx.puff(V.copy(m.keeper.at).setY(0), 16, 1);
+    else if (e.kind === 'hands' && m.keeper) this.fx.puff(V.copy(m.keeper.dive!.hands).setY(0), 10, 0.8);
     else if (e.kind === 'goal') this.film.bump(0.8);
   }
 

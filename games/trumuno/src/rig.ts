@@ -321,6 +321,34 @@ export function dive(p: Pose, e: number, side: number, t: number) {
     side > 0 ? { llp: near.p, llk: near.k, rlp: far.p, rlk: far.k, rlr: 0.12 } : { rlp: near.p, rlk: near.k, llp: far.p, llk: far.k, llr: 0.12 },
   );
 }
+/**
+ * Over on both hands to one side, close to the ground: `u` from the first move to the ball, `after` until it stands again. The
+ * leg that is lower as the feet come round is the one that meets the ball, long and straight, and the other stays open behind it.
+ */
+export function wheel(p: Pose, u: number, after: number, side: number) {
+  p.fill(0);
+  const up = smooth(0, 0.3, u) * (1 - smooth(0.2, 0.9, after)),
+    crouch = smooth(0, 0.2, u) * (1 - smooth(0.24, 0.5, u)) + smooth(0.45, 0.8, after) * (1 - smooth(0.8, 1, after)),
+    kick = smooth(0.55, 0.92, u) * (1 - smooth(0.1, 0.7, after)),
+    open = smooth(0.2, 0.6, u) * (1 - smooth(0.1, 0.9, after));
+  set(p, {
+    hp: 0.05,
+    sp: 0.12 * crouch,
+    // The back bends, so that the hands stay on the ground while the foot gets there.
+    sr: side * 0.4 * kick,
+    np: -0.35 * up,
+    lap: 2.95 * up + 0.2,
+    rap: 2.95 * up + 0.2,
+    lar: 0.3,
+    rar: 0.3,
+    lae: 0.45 + 1.25 * kick,
+    rae: 0.45 + 1.25 * kick,
+  });
+  const low = { p: 0.8 * crouch + 0.05, k: 1.2 * crouch, r: 0.55 * open * (1 - kick), a: -0.35 * kick },
+    high = { p: 0.8 * crouch + 0.1 * open, k: 1.2 * crouch + 0.55 * kick, r: 0.6 * open + 0.4 * kick, a: 0 };
+  const [L, R] = side > 0 ? [high, low] : [low, high];
+  set(p, { llp: L.p, llk: L.k, llr: L.r + 0.04, lla: L.a, rlp: R.p, rlk: R.k, rlr: R.r + 0.04, rla: R.a });
+}
 /** Jumping to block with the body, hands kept in. */
 export function block(p: Pose, e: number) {
   p.fill(0);

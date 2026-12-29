@@ -91,6 +91,14 @@ export class Film {
         break;
       }
       case 'follow': {
+        if (m.wheels) {
+          // Low, and with all of the corner in it: this one is close to the ground.
+          const x = m.wheel!.x;
+          P.set(x * 0.42, 0.95, 6.4);
+          L.set(x * 0.7, 0.74, 0);
+          this.toFov = clamp((Math.atan(2.15 / 6.4 / wide) * 360) / Math.PI, 32, 78);
+          break;
+        }
         if (m.springs) {
           // Both posts are in the picture, for the jump from one to the other.
           P.set(0, 1.7, 9.4);
@@ -204,6 +212,9 @@ export class Film {
   private wish(m: Match, touching: boolean) {
     if (m.phase === 'aim') return touching ? 0.05 : 1;
     if (this.calm) return 1;
+    // Slow from the hands on the ground until the foot has been.
+    const over = m.keeper?.dive?.wheel && m.keeper.dive.t;
+    if (typeof over === 'number' && over < 0.3) return over > -0.42 ? 0.26 : 0.6;
     const post = m.keeper?.dive?.post;
     // From the feet on the post until the hands are there.
     if (post && m.phase === 'fly') return m.keeper!.dive!.t > -post.plant - 0.03 ? 0.24 : 0.7;
