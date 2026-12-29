@@ -122,6 +122,7 @@ export function WebGameStage({ game, opened, door, at, chat, enter, onVersion, o
     onPainted,
   });
   const { trouble } = line;
+  console.warn('[teste] stage', game.id, trouble);
   const broke = useStableCallback(() => trouble && onTrouble?.(trouble));
   useEffect(() => {
     if (trouble) broke();

@@ -50,16 +50,19 @@ export function useMainAction(item: Item, spot: Spotted, test = false): { main: 
   const looks = () => present.current && navigation.isFocused();
 
   const play = async () => {
+    console.warn('[teste] play', item.id, item.house, present.current, navigation.isFocused());
     if (!item.house && !(await have())) return;
     if (!looks()) return;
     openWith(item.id);
     const at = tileOf(spot.place, spot.id);
     const zoom = await openDoorAt(screen, at, { web: true });
+    console.warn('[teste] door', zoom, present.current, navigation.isFocused());
     if (!looks()) return;
     router.push({ pathname: '/games/web/[id]', params: { id: item.id, at, ...(zoom ? { zoom } : {}) } } as Href);
   };
 
   const act = useStableCallback(() => {
+    console.warn('[teste] act', item.id, main);
     void (async () => {
       switch (main) {
         case 'play':

@@ -113,6 +113,7 @@ export default function WebGameScreen() {
     if (now) setGame(now);
   };
 
+  console.warn('[teste] screen', id, !!game, stranded, closes, why);
   if (!game || stranded) return <View style={styles.dark} />;
   return (
     <WebGameStage
@@ -134,6 +135,7 @@ export default function WebGameScreen() {
 const NOWHERE: readonly string[] = [];
 
 function leave() {
+  console.warn('[teste] leave', new Error().stack?.slice(0, 300));
   // Opened from outside the app, there may be nothing under it.
   if (router.canGoBack()) router.back();
   else router.replace('/');

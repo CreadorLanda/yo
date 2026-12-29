@@ -70,7 +70,7 @@ function fresh() {
 // What the phone writes, for when something goes wrong.
 const log =
   kind === 'android'
-    ? spawn('sh', ['-c', `adb logcat -v time ReactNative:V ReactNativeJS:V chromium:I AndroidRuntime:E libc:F DEBUG:F '*:S' > ${out}/phone.log`])
+    ? spawn('sh', ['-c', `adb logcat -v time ReactNative:V ReactNativeJS:V chromium:V cr_AwContents:V ActivityManager:I lowmemorykiller:V AndroidRuntime:E libc:F DEBUG:F '*:S' > ${out}/phone.log`])
     : spawn('sh', ['-c', `xcrun simctl spawn booted log stream --level error --predicate 'process == "ZwoSocial"' > ${out}/phone.log`]);
 
 const shown = new Set();
@@ -255,18 +255,20 @@ let bad = 0;
 try {
   await opens();
   flow('01-sign-in');
-  glides();
-  flow('13-bowling');
-  flow('14-character');
-  reopened();
-  await making();
+  for (const id of ['tombo', 'trumuno', 'leba']) {
+    reopened();
+    try { flow('08-game', { ID: id }); } catch { console.log(`NAO ABRE ${id}`); }
+    for (let i = 0; i < 4; i++) { spawnSync('sleep', ['8']); snap(`x-${id}-${i}`); }
+    show();
+  }
+  throw new Error('fim do teste');
 } catch (e) {
   bad = 1;
   console.log(`FAIL ${e.stack}${e.cause ? `\nbecause: ${e.cause.stack ?? e.cause}` : ''}`);
   falls();
   tapped();
   if (kind === 'android') writeFileSync(path.join(out, 'screen.xml'), spawnSync('adb', ['exec-out', 'uiautomator', 'dump', '/dev/tty']).stdout ?? '');
-  console.log(`::group::the last of the phone\n${readFileSync(path.join(out, 'phone.log'), 'utf8').split('\n').slice(-60).join('\n')}\n::endgroup::`);
+  console.log(`::group::the last of the phone\n${readFileSync(path.join(out, 'phone.log'), 'utf8').split('\n').slice(-400).join('\n')}\n::endgroup::`);
 }
 log.kill();
 process.exit(bad);
