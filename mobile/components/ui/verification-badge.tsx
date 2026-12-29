@@ -111,7 +111,8 @@ function BadgeArt({ kind, size, animated }: { kind: BadgeKind; size: number; ani
     }
     sweep.value = withRepeat(
       withDelay(2600, withTiming(30, { duration: 900, easing: Easing.inOut(Easing.quad) })),
-      -1,
+      // Twice, for whoever has just come. A shine without an end would keep the whole screen awake.
+      2,
       false,
     );
     return () => cancelAnimation(sweep);

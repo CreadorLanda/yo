@@ -2,7 +2,8 @@
 import { zwo, type Player } from '@zwosocial/games';
 import { CanvasTexture, DirectionalLight, EquirectangularReflectionMapping, FogExp2, HalfFloatType, Mesh, OrthographicCamera, type Object3D, PlaneGeometry, PMREMGenerator, PCFShadowMap, Scene, ShaderMaterial, Vector3, WebGLRenderer, WebGLRenderTarget, type Texture } from 'three';
 import { runsPhysics } from '../../../sdk/world/src/too-old';
-import { GRADES, guess, Keeper, MOST } from './grade';
+import { Beat, strengthHere } from '../../../sdk/world/src/strength';
+import { GRADES, Keeper, MOST, OF } from './grade';
 import { setAir, SUN } from './air';
 import { Body } from './car';
 import { MAKES, RALLY, type Make } from './shape';
@@ -224,7 +225,9 @@ async function open() {
     known = zwo.storage.get<{ at: number; most: number; on: number } | null>('bore', null),
     /** After a week it may try again what was too much: it may have been hot, or busy. */
     fresh = !!known && Date.now() - known.on < 7 * 86400e3,
-    keeper = new Keeper(known?.at ?? guess(devicePixelRatio, navigator.hardwareConcurrency || 8, (navigator as { deviceMemory?: number }).deviceMemory), fresh ? known.most : MOST);
+    most = OF[strengthHere()],
+    beat = new Beat(60),
+    keeper = new Keeper(Math.min(known?.at ?? most, most), fresh ? Math.min(known.most, most) : most);
   if (DEV && q.has('still')) keeper.at = 3;
   if (DEV && q.has('grade')) keeper.at = +q.get('grade')!;
   /** What the person chose, or -1 for whatever the phone bears. */
@@ -1045,7 +1048,7 @@ async function open() {
 
   function frame(t: number) {
     requestAnimationFrame(frame);
-    if (paused) return;
+    if (paused || !beat.turn(t)) return;
     const ms = was ? t - was : 16.7;
     was = t;
     const size = `${innerWidth} ${innerHeight}`;

@@ -2,6 +2,7 @@
 import { zwo } from '@zwosocial/games';
 import { wear } from '../../sdk/color';
 import { Sharp } from '../../sdk/sharp';
+import { Beat, strength } from '../../../sdk/world/src/strength';
 import { play } from './bot';
 import { thread } from './cover';
 import { Game } from './game';
@@ -126,7 +127,9 @@ async function open() {
     s.setProperty('--bottom', `${i.bottom}px`);
   };
   dress();
-  const sharp = new Sharp(Math.min(devicePixelRatio || 1, 2.5), 1);
+  const asks = strength(gl);
+  const sharp = new Sharp(Math.min(devicePixelRatio || 1, { weak: 1, middle: 1.5, strong: 2, whole: 2.5 }[asks]), 1, asks === 'weak' ? 30 : 60),
+    beat = new Beat(sharp.fps);
   const fit = () => g.resize(innerWidth, innerHeight, sharp.now);
   fit();
 
@@ -340,6 +343,8 @@ async function open() {
   };
   const frame = (t: number) => {
     live = requestAnimationFrame(frame);
+    beat.fps = sharp.fps;
+    if (!beat.turn(t)) return;
     const dt = last ? (t - last) / 1000 : 1 / 60;
     last = t;
     // Before the drawing: a canvas that changes size is emptied.

@@ -31,6 +31,10 @@ export interface Light {
   color(name: string): V3;
   /** One material for each surface, shared by everything that has it. */
   surface(kind: Surface): Material;
+  /** Whether each point is painted the short way, for a phone that is weak or hot. */
+  short(yes: boolean): void;
+  /** The same for what others made in this light. */
+  shorten(node: Object3D): void;
   /** Any number of them: they are painted into one field of light around the person. */
   lamp(at: V3, color: string, reach: number): Lamp;
   /** A model from somewhere else takes the light, the air and the shadows of this world. */

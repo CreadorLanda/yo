@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
-import { beginsAt, Quality } from '../src/quality';
+import { Quality } from '../src/quality';
+import { ASKED, Beat, strengthOf } from '../src/strength';
 import { stopwatch } from '../src/stopwatch';
 
 /** A phone where a picture takes this long for its points and for its detail. */
@@ -26,14 +27,24 @@ test('one that is slow for everything else keeps its points and gets less detail
   expect(q.detail).toBeLessThan(2);
   expect(q.sharp).toBeGreaterThan(1.3);
 });
-test('one that draws 30 whatever is done keeps its picture whole', () => {
-  const q = run(new Quality(2), () => 33.4, 25);
-  expect(q.sharp).toBeGreaterThan(1.6);
+test('one that is made slower by itself, hot or saving its battery, is asked for less and is left there', () => {
+  const q = run(new Quality(1.5, 2), () => 33.4, 25);
+  expect(q.fps).toBe(30);
+  expect(q.sharp).toBeLessThan(1.5);
+  const low = [q.sharp, q.detail];
+  run(q, () => 33.4, 30);
+  expect([q.sharp, q.detail, q.fps]).toEqual([...low, 30]);
+});
+test('it never asks for more than it began with', () => {
+  const q = run(new Quality(1.5, 2), () => 4, 600);
+  expect([q.sharp, q.detail, q.fps]).toEqual([1.5, 2, 60]);
+  const weak = run(new Quality(1, 0, 30), () => 33.4, 600);
+  expect([weak.sharp, weak.detail, weak.fps]).toEqual([1, 0, 30]);
 });
 test('after a bad moment it comes back', () => {
   const q = run(new Quality(2), (s, d) => 10 + 6 * s + d * 4, 20);
   const low = [q.sharp, q.detail];
-  run(q, () => 8, 200);
+  run(q, () => 8, 600);
   expect(q.sharp > low[0] || q.detail > low[1]).toBe(true);
   expect(q.detail).toBe(3);
 });
@@ -47,10 +58,39 @@ test('one that needs half a second for each picture is helped too', () => {
   expect(q.sharp).toBeLessThan(1.5);
 });
 
-test('a computer with four cores is not a weak phone, and it begins with everything', () => {
-  expect(beginsAt({ hardwareConcurrency: 4, deviceMemory: 8 } as object)).toBe(3);
-  expect(beginsAt({ hardwareConcurrency: 2 } as object)).toBe(3);
-  expect(beginsAt({ hardwareConcurrency: 8, deviceMemory: 2 } as object)).toBe(1);
+test('each phone is asked for what it bears without getting hot', () => {
+  const phone = (gpu: string, memory?: number, tall = 850) => strengthOf({ gpu, memory, touch: true, tall });
+  // The Galaxy J6, and others of its years.
+  expect(phone('Mali-T830', 2)).toBe('weak');
+  expect(phone('ANGLE (ARM, Mali-T830, OpenGL ES 3.2)', 4)).toBe('weak');
+  expect(phone('Adreno (TM) 506', 4)).toBe('weak');
+  expect(phone('PowerVR Rogue GE8320', 4)).toBe('weak');
+  expect(phone('Mali-G52 MC2', 8)).toBe('weak');
+  expect(phone('Adreno (TM) 740', 2)).toBe('weak');
+  expect(phone('Adreno (TM) 619', 8)).toBe('middle');
+  expect(phone('Adreno (TM) 740', 8)).toBe('strong');
+  expect(phone('Mali-G715', 8)).toBe('strong');
+  // The iPhone 7 Plus and the 13 Pro say the same of their card.
+  expect(phone('Apple GPU', undefined, 736)).toBe('middle');
+  expect(phone('Apple GPU', undefined, 844)).toBe('strong');
+  expect(phone('')).toBe('middle');
+  expect(strengthOf({ gpu: 'Apple M1' })).toBe('whole');
+  expect(strengthOf({ gpu: 'whatever', memory: 8 })).toBe('whole');
+  expect(ASKED.strong.sharp).toBeLessThan(2);
+});
+test('no more than sixty a second on a screen of 120, and every one on a screen of 60', () => {
+  const shown = (screen: number, fps: number) => {
+    const beat = new Beat(fps);
+    let n = 0;
+    for (let i = 0; i < screen * 10; i++) if (beat.turn((i * 1000) / screen + (i % 3) * 0.4)) n++;
+    return n / 10;
+  };
+  expect(shown(60, 60)).toBeGreaterThan(59);
+  expect(shown(120, 60)).toBeLessThan(62);
+  expect(shown(120, 60)).toBeGreaterThan(58);
+  expect(shown(90, 60)).toBeLessThan(62);
+  expect(shown(60, 30)).toBeGreaterThan(29);
+  expect(shown(60, 30)).toBeLessThan(31);
 });
 test('a phone that is far too weak for it is not made to stumble for long', () => {
   // Everything takes 90 ms, and with the least it is 30 a second.
