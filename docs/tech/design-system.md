@@ -243,10 +243,18 @@ animation does. Suppressed when the OS asks for reduced motion.
 `liquid` is drawn differently: one SkSL fragment shader in
 [`LiquidBackdrop`](../../mobile/components/ui/liquid-backdrop.tsx) warps the
 plane by itself a few times, so the two hues fold into each other like ink in
-water, with a thin caustic glint along the folds. Uniforms come from Skia's
-clock on the UI thread. It pauses (and resumes where it stopped) when its
-screen is covered and freezes on a still frame under reduced motion. If the
-shader fails to compile, the plain background remains.
+water, with a thin caustic glint along the folds. It is drawn at a third of the
+size, which looks the same because it is soft all over. It is one still picture
+unless it gets `moves`, which only the wallpaper of a chat does: there it flows
+at 20 frames a second while its screen is in front and the app is open, and
+stops (to go on from there) otherwise, under reduced motion, and on a weak phone
+([`phoneStrength()`](../../mobile/data/phone-strength.ts)). Do not drive it with
+Skia's `useClock`: that never stops, and drew every covered screen again on each
+beat of the display (#846). If the shader fails to compile, the plain background
+remains.
+
+**What only decorates must stop.** An animation without an end runs only while
+its screen is focused and the app is open, and not at all on a weak phone.
 
 The browser draws the same shader with WebGL
 ([`liquid-backdrop.web.tsx`](../../mobile/components/ui/liquid-backdrop.web.tsx)),
@@ -265,7 +273,7 @@ With `wallpaperAnimation: 'liquid'` **and** `glassChrome: true`
   is `transparent` under liquid and `background` otherwise. Pushed screens
   keep an opaque `background` (a transparent one would show the screen under
   them) and draw `<ScreenBackdrop />` as their first child: their own liquid,
-  paused while covered, and nothing under other themes. These screens are
+  one still picture, and nothing under other themes. These screens are
   mostly text, so the flow is veiled with the theme's `background` at
   `SCREEN_VEIL` (0.45): on the bare flow even white only reached 4.2:1, under
   the veil white is over 9:1 and `textSecondary` over 4.5:1. The tab shell

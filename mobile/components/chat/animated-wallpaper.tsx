@@ -1,6 +1,8 @@
+import { useIsFocused } from '@react-navigation/native';
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, StyleSheet, View } from 'react-native';
 import Animated, {
+  cancelAnimation,
   Easing,
   useAnimatedStyle,
   useSharedValue,
@@ -9,6 +11,8 @@ import Animated, {
   interpolate,
 } from 'react-native-reanimated';
 
+import { phoneStrength } from '@/data/phone-strength';
+import { useAppActive } from '@/hooks/use-app-active';
 import { LiquidBackdrop } from '@/components/ui/liquid-backdrop';
 import { withAlpha, type WallpaperAnimation } from '@/data/theme-model';
 
@@ -42,6 +46,9 @@ export function AnimatedWallpaper({
   dark?: boolean;
 }) {
   const progress = useSharedValue(0);
+  const focused = useIsFocused();
+  const active = useAppActive();
+  const seen = focused && active && phoneStrength() !== 'weak';
   // Motion behind text is exactly what someone who asked the OS to stop
   // animating things asked it to stop. Honour that: the colours stay, the
   // movement goes.
@@ -68,7 +75,8 @@ export function AnimatedWallpaper({
       progress.value = 0;
       return;
     }
-    progress.value = 0;
+    // Nobody is looking: it stops where it is, and goes on from there.
+    if (!seen) return;
     progress.value = withRepeat(
       withTiming(1, {
         // Slow enough to be noticed only if you look for it. Anything faster
@@ -79,7 +87,8 @@ export function AnimatedWallpaper({
       -1,
       true,
     );
-  }, [animation, reduceMotion, progress]);
+    return () => cancelAnimation(progress);
+  }, [animation, reduceMotion, seen, progress]);
 
   const blobA = useAnimatedStyle(() => ({
     transform: [
@@ -113,7 +122,7 @@ export function AnimatedWallpaper({
 
   // Its own renderer, its own reduced-motion handling.
   if (animation === 'liquid') {
-    return <LiquidBackdrop tint={tint} accent={accent} base={base ?? 'transparent'} dark={dark} />;
+    return <LiquidBackdrop tint={tint} accent={accent} base={base ?? 'transparent'} dark={dark} moves />;
   }
 
   if (animation === 'drift') {

@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### 🐛 Fixed (Corrigido)
 
 - Chamadas: no Android, deixam de travar quando se sai da app ou se apaga o ecrã. No iPhone, os vídeos e os sons da app deixam de cortar a chamada
+- Bateria e calor: o fundo do tema Liquid desenhava-se sem parar atrás de cada ecrã aberto, também por baixo dos jogos. Agora fica parado onde não se nota, e nas conversas só se move enquanto estão à vista. O papel de parede animado e o brilho do selo também param (#846)
 - Boneco: num telemóvel lento, o ecrã já não desiste enquanto desenha as roupas
 - Modo de programador: *Aprender a fazer* abre o portal, em docs.zwosocial.com, na língua da app
 - Jogos a dois numa chamada ou num live: se a pessoa escolhida não vier, já é possível escolher outra
