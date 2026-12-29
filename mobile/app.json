@@ -177,6 +177,7 @@
       ],
       "expo-dev-client",
       "@config-plugins/react-native-webrtc",
+      "./plugins/with-call-window",
       "expo-asset",
       "expo-font",
       [

@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- Chamadas: no Android, deixam de travar quando se sai da app ou se apaga o ecrã. No iPhone, os vídeos e os sons da app deixam de cortar a chamada
 - Boneco: num telemóvel lento, o ecrã já não desiste enquanto desenha as roupas
 - Modo de programador: *Aprender a fazer* abre o portal, em docs.zwosocial.com, na língua da app
 - Jogos a dois numa chamada ou num live: se a pessoa escolhida não vier, já é possível escolher outra
@@ -76,6 +77,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+- Android: ao sair da app numa chamada de vídeo, a outra pessoa fica visível numa janela pequena
 - Tombo: também se joga com o telemóvel na horizontal. Um botão vira o jogo, e a escolha fica guardada
 - *Não te irrites*, pelas regras de Angola: 2 a 4 pessoas, três rolhas e dois dados, num pano com as casas riscadas a carvão
 - iPhone: ao sair da app numa chamada de vídeo, a outra pessoa fica visível numa janela pequena
