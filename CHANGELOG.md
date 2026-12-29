@@ -79,6 +79,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+- Trumuno: um remate rasteiro ao canto, que seria golo, encontra uma vez em cada jogada quem defende a virar-se sobre as mãos e a tirar a bola com o pé. Não conta como tentativa, e nunca acontece num duelo
 - Android: ao sair da app numa chamada de vídeo, a outra pessoa fica visível numa janela pequena
 - Tombo: também se joga com o telemóvel na horizontal. Um botão vira o jogo, e a escolha fica guardada
 - *Não te irrites*, pelas regras de Angola: 2 a 4 pessoas, três rolhas e dois dados, num pano com as casas riscadas a carvão
