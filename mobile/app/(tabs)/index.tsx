@@ -380,7 +380,7 @@ export default function ChatsScreen() {
         }),
       );
       const next = Object.fromEntries(entries.filter(Boolean) as (readonly [string, RowPreview])[]);
-      if (!cancelled) setPreviews(next);
+      if (!cancelled) setPreviews((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next));
     })();
     return () => {
       cancelled = true;
@@ -594,6 +594,9 @@ export default function ChatsScreen() {
       { text: t('chats.filter_delete'), style: 'destructive', onPress: () => void removeCustomFilter(filter.id) },
     ]);
 
+  const manageRow = useCallback((item: ChatPreview) => (item.outside ? setManageInbox(inboxThread(item.id) ?? null) : setManageTarget(item)), []);
+  const renderRow = useCallback(({ item }: { item: ChatPreview }) => <ChatRow chat={item} now={now} onManage={manageRow} />, [now, manageRow]);
+
   const room = useTabRoom();
   return (
     <View style={styles.scene}>
@@ -799,13 +802,10 @@ export default function ChatsScreen() {
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
           }
-          renderItem={({ item }) => (
-            <ChatRow
-              chat={item}
-              now={now}
-              onManage={() => (item.outside ? setManageInbox(inboxThread(item.id) ?? null) : setManageTarget(item))}
-            />
-          )}
+          renderItem={renderRow}
+          initialNumToRender={10}
+          maxToRenderPerBatch={8}
+          windowSize={7}
           ItemSeparatorComponent={ChatSeparator}
           ListEmptyComponent={
             <EmptyState

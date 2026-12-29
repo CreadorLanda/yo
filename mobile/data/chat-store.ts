@@ -53,9 +53,13 @@ let session = 0;
 
 const listeners = new Set<() => void>();
 
+/** The list with who is online now. Apart, for that changes all the time and hardly any screen shows it. */
+let live: ChatDTO[] = chats;
+
 function emit() {
   // Fresh identities so useSyncExternalStore sees a change.
   chats = [...chats];
+  live = chats;
   listeners.forEach((l) => l());
 }
 
@@ -72,8 +76,8 @@ export function hydrateChats(): Promise<void> {
     try {
       const cached = await loadCachedChats();
       if (started !== session) return;
-      if (!fetched.active) chats = cached.active;
-      if (!fetched.archived) archived = cached.archived;
+      if (!fetched.active) [chats, onDisk.active] = [cached.active, [...cached.active]];
+      if (!fetched.archived) [archived, onDisk.archived] = [cached.archived, [...cached.archived]];
       previews = cached.previews;
       if (chats.length > 0) loaded = true;
       emit();
@@ -84,8 +88,34 @@ export function hydrateChats(): Promise<void> {
   return hydration;
 }
 
+/** What was last written, so that only what is new is written again. Null when nobody knows. */
+const onDisk: { active: ChatDTO[] | null; archived: ChatDTO[] | null } = { active: null, archived: null };
+
 function persist(list: ChatDTO[], isArchived: boolean) {
-  saveCachedChats(list, isArchived).catch(() => {});
+  const [mine, other] = isArchived ? (['archived', 'active'] as const) : (['active', 'archived'] as const);
+  const was = onDisk[mine];
+  if (was && was.length === list.length && list.every((c, i) => c === was[i])) return;
+  onDisk[mine] = [...list];
+  // A chat is one row. What this list takes is no longer there for the other one.
+  const ids = new Set(list.map((c) => c.id));
+  if (onDisk[other]?.some((c) => ids.has(c.id))) onDisk[other] = null;
+  saveCachedChats(list, isArchived, was).catch(() => {
+    onDisk[mine] = null;
+  });
+}
+
+/**
+ * The list that came, with the object that was here for each chat in which
+ * nothing changed. Whoever shows it can then tell at once which rows are new.
+ * The same list comes back when all of it is as it was.
+ */
+function kept(list: ChatDTO[], was: ChatDTO[]): ChatDTO[] {
+  const had = new Map(was.map((c) => [c.id, c]));
+  const next = list.map((c) => {
+    const old = had.get(c.id);
+    return old && JSON.stringify(old) === JSON.stringify(c) ? old : c;
+  });
+  return next.length === was.length && next.every((c, i) => c === was[i]) ? was : next;
 }
 
 const PAGE = 200;
@@ -120,12 +150,13 @@ export async function refreshChats(opts: { archived?: boolean } = {}): Promise<v
   const started = session;
   if (opts.archived) {
     try {
-      const list = withReads(await fetchAll(true));
+      const list = kept(withReads(await fetchAll(true)), archived);
       if (started !== session) return;
+      const same = list === archived;
       archived = list;
       fetched.archived = true;
       persist(list, true);
-      emit();
+      if (!same) emit();
     } catch {
       /* offline — keep what we have */
     }
@@ -134,8 +165,9 @@ export async function refreshChats(opts: { archived?: boolean } = {}): Promise<v
   if (inFlight) return inFlight;
   inFlight = (async () => {
     try {
-      const list = withReads(await fetchAll(false));
+      const list = kept(withReads(await fetchAll(false)), chats);
       if (started !== session) return;
+      const same = list === chats && loaded;
       chats = list;
       // What arrived while the app was closed: tell the senders. Only chats
       // with something unread, and the newest message of each.
@@ -147,7 +179,7 @@ export async function refreshChats(opts: { archived?: boolean } = {}): Promise<v
       fetched.active = true;
       loaded = true;
       persist(list, false);
-      emit();
+      if (!same) emit();
       void keepCallKeys(list);
     } catch {
       // Leave the previous list in place; an empty list would look like
@@ -157,11 +189,29 @@ export async function refreshChats(opts: { archived?: boolean } = {}): Promise<v
       inFlight = null;
       if (stale) {
         stale = false;
-        if (started === session) void refreshChats();
+        if (started === session) refreshSoon();
       }
     }
   })();
   return inFlight;
+}
+
+/** In a busy group each message, edit and tick asks for the list. Those that come together ask once. */
+const TOGETHER_MS = 400;
+let soon: ReturnType<typeof setTimeout> | null = null;
+let asked = 0;
+
+function refreshSoon(): void {
+  if (soon) return;
+  const wait = asked + TOGETHER_MS - Date.now();
+  const go = () => {
+    soon = null;
+    asked = Date.now();
+    void refreshChats();
+  };
+  // The first one is not kept waiting.
+  if (wait <= 0 || wait > TOGETHER_MS) go();
+  else soon = setTimeout(go, wait);
 }
 
 /**
@@ -186,7 +236,7 @@ export function applyRealtimeEvent(type: string): void {
       // Sharing a request that left before this happened would leave the new
       // message out of the list until the next one.
       if (inFlight) stale = true;
-      void refreshChats();
+      else refreshSoon();
       break;
     default:
       break;
@@ -208,9 +258,12 @@ export function applyPresence(userId: string, online: boolean, lastSeenAt?: stri
       peer_last_seen_at: online ? undefined : (lastSeenAt ?? c.peer_last_seen_at),
     };
   };
-  chats = chats.map(patch);
-  archived = archived.map(patch);
-  if (changed) emit();
+  // In the same lists: a screen that shows one chat sees that it is another object, and the list itself, where nobody is
+  // told who is online, is not drawn again for it.
+  for (const list of [chats, archived]) list.forEach((c, i) => (list[i] = patch(c)));
+  if (!changed) return;
+  live = [...chats];
+  listeners.forEach((l) => l());
 }
 
 /**
@@ -373,6 +426,15 @@ export function useChats(): { chats: ChatDTO[]; loaded: boolean } {
   return { chats: list, loaded };
 }
 
+/** The same list for a screen that also shows who is online: it is drawn again whenever somebody comes or goes. */
+export function useLiveChats(): ChatDTO[] {
+  return useSyncExternalStore(
+    subscribe,
+    () => live,
+    () => live,
+  );
+}
+
 /**
  * One chat, from either list. Keeps the same object until something in it
  * changes, because a refresh hands back new objects for every chat, and a screen
@@ -408,6 +470,10 @@ export function resetChatStore(): void {
   inFlight = null;
   previews = new Map();
   readTo.clear();
+  if (soon) clearTimeout(soon);
+  soon = null;
+  asked = 0;
+  onDisk.active = onDisk.archived = null;
   hydration = null;
   fetched = { active: false, archived: false };
   session += 1;

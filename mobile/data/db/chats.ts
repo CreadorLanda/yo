@@ -44,9 +44,14 @@ export async function loadCachedChats(): Promise<CachedChats> {
   return out;
 }
 
-/** Replace one of the two lists. Previews survive, keyed by the chat. */
-export async function saveCachedChats(list: ChatDTO[], archived: boolean): Promise<void> {
+/**
+ * Replace one of the two lists. Previews survive, keyed by the chat. `was` is
+ * what is there now, when that is known: a chat that is the same object in the
+ * same place is not written again.
+ */
+export async function saveCachedChats(list: ChatDTO[], archived: boolean, was: ChatDTO[] | null = null): Promise<void> {
   const db = await getDB();
+  const before = new Map(was?.map((c, position) => [c.id, { c, position }]));
   await db.transaction(async (tx) => {
     const scope = archived ? 'archived_at IS NOT NULL' : 'archived_at IS NULL';
     const marks = list.map(() => '?').join(',');
@@ -57,6 +62,11 @@ export async function saveCachedChats(list: ChatDTO[], archived: boolean): Promi
       list.map((c) => c.id),
     );
     for (const [position, c] of list.entries()) {
+      const old = before.get(c.id);
+      if (old?.c === c) {
+        if (old.position !== position) await tx.execute(`UPDATE chats SET position = ? WHERE id = ?`, [position, c.id]);
+        continue;
+      }
       await tx.execute(
         `INSERT INTO chats (id, type, created_at, archived_at, dto, position)
          VALUES (?, ?, ?, ?, ?, ?)
