@@ -30,6 +30,7 @@ import { PlayNoticeHost } from '@/components/play/play-notice';
 import { CreationsHost } from '@/components/creations/creations-host';
 import { AppLockGate } from '@/components/ui/app-lock-gate';
 import { TermsGate } from '@/components/terms/terms-gate';
+import { ExitsEnd } from '@/components/ui/exits-end';
 import { ScreenPrivacy } from '@/components/ui/screen-privacy';
 import { AnimatedSplash } from '@/components/ui/splash';
 import {
@@ -486,6 +487,7 @@ function App() {
           <LiveHost />
           {/* Under the lock, which opens first, and under the splash. */}
           {terms ? <TermsGate /> : null}
+          {Platform.OS === 'web' ? null : <ExitsEnd />}
           {/*
             Covers the app until boot resolves, and says so while it does.
             `booted` starts the exit; `splashGone` removes the cover once the
