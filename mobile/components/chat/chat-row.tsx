@@ -1,7 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
+import { memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { alike } from '@/data/alike';
 import { PreviewLine } from '@/components/chat/preview-line';
 import { AppMark } from '@/components/connections/app-logo';
 import { Avatar } from '@/components/ui/avatar';
@@ -20,7 +22,13 @@ import { t } from '@/i18n';
  * A conversation in a list. One from Instagram or Facebook (#337) is drawn the
  * same, with the app's mark on the picture and the time left to answer it.
  */
-export function ChatRow({ chat, now, onManage }: { chat: ChatPreview; now: number; onManage: () => void }) {
+type Props = { chat: ChatPreview; now: number; onManage: (chat: ChatPreview) => void };
+
+/** The list makes its rows again for anything that happens in it. One that says the same as before is not drawn again; the clock only matters where there is time left to answer. */
+export const sameRow = (a: Props, b: Props): boolean =>
+  a.onManage === b.onManage && (a.now === b.now || !b.chat.outside) && (a.chat === b.chat || alike(a.chat, b.chat));
+
+export const ChatRow = memo(function ChatRow({ chat, now, onManage }: Props) {
   const { colors, layout, canvas, chat: chrome } = useTheme();
   const badge = unreadOf(chrome, colors);
   // The theme creator has always offered this knob; the list never read it.
@@ -35,7 +43,7 @@ export function ChatRow({ chat, now, onManage }: { chat: ChatPreview; now: numbe
   return (
     <Pressable
       onPress={() => (outside ? router.push({ pathname: '/inbox/[id]', params: { id: chat.id } }) : router.push(`/chat/${chat.id}`))}
-      onLongPress={onManage}
+      onLongPress={() => onManage(chat)}
       style={({ pressed }) => [
         styles.row,
         { backgroundColor: canvas },
@@ -153,7 +161,7 @@ export function ChatRow({ chat, now, onManage }: { chat: ChatPreview; now: numbe
       </View>
     </Pressable>
   );
-}
+}, sameRow);
 
 const styles = StyleSheet.create({
   row: {

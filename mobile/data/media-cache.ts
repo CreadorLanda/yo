@@ -74,17 +74,16 @@ AppState.addEventListener('change', (state) => {
 onRealtimeOpen(retryNetworkFailures);
 
 export function cacheState(id: string): CacheState {
-  return states.get(id) ?? { status: 'idle' };
+  return states.get(id) ?? IDLE;
 }
 
-/** Re-renders a bubble as its download progresses. */
+/** Always the same one, so that whoever has not begun is not told of the others. */
+const IDLE: CacheState = { status: 'idle' };
+
+/** Re-renders a bubble as its own download progresses, and not for each photo that arrives somewhere else. */
 export function useCacheState(id: string | undefined): CacheState {
-  const all = useSyncExternalStore(
-    subscribe,
-    () => states,
-    () => states,
-  );
-  return (id ? all.get(id) : undefined) ?? { status: 'idle' };
+  const read = () => (id ? states.get(id) : undefined) ?? IDLE;
+  return useSyncExternalStore(subscribe, read, read);
 }
 
 /**
