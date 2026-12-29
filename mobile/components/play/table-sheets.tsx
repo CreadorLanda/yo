@@ -22,7 +22,7 @@ import {
 } from '@/data/api/play';
 import { createChat } from '@/data/api/messages';
 import { createStory } from '@/data/api/stories';
-import { useChats } from '@/data/chat-store';
+import { useLiveChats } from '@/data/chat-store';
 import { appAlert } from '@/data/dialog-store';
 import { gameNameKey, playersOf, sharing } from '@/data/play-model';
 import type { TableColors } from '@/data/play-theme';
@@ -288,7 +288,7 @@ export function InviteSheet({ table, me, visible, onClose }: { table: PlayTable;
 /** The people one talks to, to be called by name. Who is at the table is not among them. */
 export function Friends({ table, onInvited }: { table: { id: string; people: readonly { user_id: string }[] }; onInvited?: () => void }) {
   const styles = useTableStyles(make);
-  const { chats } = useChats();
+  const chats = useLiveChats();
   const [asked, setAsked] = useState<string[]>([]);
   const here = new Set(table.people.map((p) => p.user_id));
   const friends = chats
