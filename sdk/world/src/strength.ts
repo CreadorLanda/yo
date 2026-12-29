@@ -60,6 +60,15 @@ export function strength(gl: { getExtension(name: string): unknown; getParameter
   });
 }
 
+/** The same before there is a picture, for a game that has to know what to load. */
+export function strengthHere(): Strength {
+  const gl = document.createElement('canvas').getContext('webgl2');
+  const is = strength(gl);
+  // A phone gives out few of these.
+  gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  return is;
+}
+
 /** Lets so many pictures a second through, and no more: a screen of 120 would have twice as many drawn for nothing. */
 export class Beat {
   private due = 0;

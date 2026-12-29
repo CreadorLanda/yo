@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- Jogos: deixam de usar tudo o que o telemóvel dá, que o aquecia e travava o resto. Cada um começa no nível que aguenta, com 60 imagens por segundo no máximo, e 30 certas nos mais fracos. No Tombo e no Kalandula, um telemóvel antigo passa a ter uma pintura mais leve. O nome de um botão comprido, como *Mergulhar*, deixa de aparecer cortado (#846)
 - Boneco: num telemóvel lento, o ecrã já não desiste enquanto desenha as roupas
 - Modo de programador: *Aprender a fazer* abre o portal, em docs.zwosocial.com, na língua da app
 - Jogos a dois numa chamada ou num live: se a pessoa escolhida não vier, já é possível escolher outra

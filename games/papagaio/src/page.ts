@@ -127,7 +127,7 @@ async function open() {
     s.setProperty('--bottom', `${i.bottom}px`);
   };
   dress();
-  const asks = strength(g.gl);
+  const asks = strength(gl);
   const sharp = new Sharp(Math.min(devicePixelRatio || 1, { weak: 1, middle: 1.5, strong: 2, whole: 2.5 }[asks]), 1, asks === 'weak' ? 30 : 60),
     beat = new Beat(sharp.fps);
   const fit = () => g.resize(innerWidth, innerHeight, sharp.now);

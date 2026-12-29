@@ -696,9 +696,11 @@ export class Crowd implements People {
       const s = now.slope;
       const [sx, sz] = s && s.y > 0.3 && !flying ? [-s.x / s.y, -s.z / s.y] : [0, 0];
       if (now.doing === 'swim' || now.floor === null) continue;
-      const big = flying ? size * 0.36 : size * 0.4;
+      // Where nothing that moves has a shadow of its own, this one is all there is.
+      const only = this.how === 0 && this.only === null;
+      const big = flying ? size * 0.36 : size * (only ? 0.62 : 0.4);
       at.setXYZW(n, now.at.x, floor + 0.022, now.at.z, big * (flying ? Math.max(0.55, 1 - up * 0.05) : 1));
-      how.setXYZW(n++, sx, sz, gone * (flying ? 0.62 * Math.max(0.35, 1 - up * 0.06) : 0.42), 0);
+      how.setXYZW(n++, sx, sz, gone * (flying ? 0.62 * Math.max(0.35, 1 - up * 0.06) : only ? 0.66 : 0.42), 0);
       if (flying) continue;
       for (const i of [0, 1]) {
         const f = rig.feetAt(i);

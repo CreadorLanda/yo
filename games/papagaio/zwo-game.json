@@ -2,7 +2,7 @@
   "format": "zwo.game",
   "version": 1,
   "id": "papagaio",
-  "release": "1.1.0",
+  "release": "1.1.1",
   "name": "Papagaio",
   "about": { "pt": "Fique no vento e suba", "en": "Stay in the wind and climb" },
   "entry": "index.html",
