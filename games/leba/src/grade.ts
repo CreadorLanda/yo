@@ -54,7 +54,7 @@ export class Keeper {
   private rest = 0;
   private long = 0;
   /** The phone shows 30 a second by itself, and that is as it should be. */
-  private even = false;
+  private even: boolean;
   private down: { at: number; ms: number; tries: number } | null = null;
   private up: { at: number; ms: number } | null = null;
 
@@ -62,8 +62,11 @@ export class Keeper {
     public at: number,
     /** The highest that this phone is known to bear. */
     public most = MOST,
+    /** Thirty pictures a second is what it is asked for. */
+    even = false,
   ) {
     this.at = Math.min(at, most);
+    this.even = even;
   }
 
   /** What was timed until now says nothing about what comes: another place, or back from a pause. */

@@ -138,6 +138,8 @@ export function dress(name: string, livery: Texture, shared: Shared, near: boole
   // Sheets that were cut and mended do not all look the same way.
   m.side = DoubleSide;
   m.shadowSide = DoubleSide;
+  // Glass that is drawn once for each side costs twice, and nobody sees the other one.
+  m.forceSinglePass = true;
   const lies = /paint|carbon|alloy|rubber|glass|plastic|amber|plate|seal|lens/.test(name),
     wheel = /alloy|rubber/.test(name);
   if (name === 'paint' && near) (m as MeshPhysicalMaterial).clearcoatNormalScale = new Vector2(0.03, 0.03);
