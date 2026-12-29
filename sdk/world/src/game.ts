@@ -1330,8 +1330,8 @@ export class Game implements World {
     return this.rounds_.some((r) => r.holds);
   }
   /** They are out, and a round goes on without them. */
-  get waits(): boolean {
-    return this.me.isOut && this.rounds_.some((r) => r.state === 'playing');
+  get waits(): Both | null {
+    return (this.me.isOut && this.rounds_.find((r) => r.state === 'playing')?.later) || null;
   }
   sayPhrase(n: number) {
     const words = this.allPhrases[n];

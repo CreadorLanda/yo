@@ -3,9 +3,9 @@ import { ARENA, arms, sheetAt, WAY } from './bairro';
 
 /**
  * Those who play by themselves. Each has a skill of their own, 0 to 1: how fast, how well they wait, how near the edge they jump,
- * and how far they look around in the final. They are not told where anybody will be, and they fall as people do.
+ * and how far they look around on the tin. They are not told where anybody will be, and they fall as people do.
  */
-export type Doing = 'race' | 'final' | 'nothing';
+export type Doing = 'race' | 'tin' | 'nothing';
 type Stick = { x: number; z: number; jump?: boolean };
 
 export function plays(bot: Bot, world: World, skill: number, luck: () => number, what: () => Doing) {
@@ -15,7 +15,7 @@ export function plays(bot: Bot, world: World, skill: number, luck: () => number,
     const now = what();
     if (now === 'race') return race(dt);
     race.again();
-    return now === 'final' ? last(dt) : { x: 0, z: 0 };
+    return now === 'tin' ? last(dt) : { x: 0, z: 0 };
   });
 }
 
@@ -96,7 +96,7 @@ function ahead(bot: Bot, world: World): Person | null {
 }
 
 const MIDDLE = (ARENA.side - 1) / 2;
-/** In the final: always on to a sheet that is whole, with others beside it, and over a hole if there is no other way. */
+/** On the tin: always on to a sheet that is whole, with others beside it, and over a hole if there is no other way. */
 function survivor(bot: Bot, world: World, skill: number, luck: () => number) {
   let to: [number, number] | null = null,
     think = 0,

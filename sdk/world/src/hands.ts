@@ -395,6 +395,8 @@ export class Hands {
   turned(may: boolean, lies: boolean) {
     if (!this.turner) return;
     this.turner.hidden = !may;
+    // What is said in the middle keeps away from it.
+    this.root.classList.toggle('turns', may);
     const label = lies ? (this.pt ? 'Jogar na vertical' : 'Play upright') : this.pt ? 'Jogar na horizontal' : 'Play sideways';
     this.turner.setAttribute('aria-label', label);
   }
