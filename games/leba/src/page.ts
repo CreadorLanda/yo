@@ -2,11 +2,12 @@
 import { zwo, type Player } from '@zwosocial/games';
 import { CanvasTexture, DirectionalLight, EquirectangularReflectionMapping, FogExp2, HalfFloatType, Mesh, OrthographicCamera, type Object3D, PlaneGeometry, PMREMGenerator, PCFShadowMap, Scene, ShaderMaterial, Vector3, WebGLRenderer, WebGLRenderTarget, type Texture } from 'three';
 import { runsPhysics } from '../../../sdk/world/src/too-old';
-import { GRADES, guess, Keeper, MOST } from './grade';
+import { Beat, strengthHere } from '../../../sdk/world/src/strength';
+import { GRADES, Keeper, MOST, OF } from './grade';
 import { setAir, SUN } from './air';
 import { Body } from './car';
 import { MAKES, RALLY, type Make } from './shape';
-import { GRID, LOCK, Race, STEP, turned, type Gear, type Heard, type Steer } from './drive';
+import { GRID, LOCK, Race, STEP, turned, type Car, type Gear, type Heard, type Steer } from './drive';
 import { Dust, Marks } from './dust';
 import { Friends, PATIENCE } from './friends';
 import { bring, fetched, halved, WHO, type Files } from './files';
@@ -17,6 +18,7 @@ import { clamp, Way, type Course } from './way';
 
 /** Set by the build: true on a page of one's own, false in what is published. */
 declare const DEV: boolean;
+type Place = Pick<Car, 'x' | 'y' | 'z' | 'yaw' | 'wheel'>;
 const q = new URLSearchParams(location.search);
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const SAY = {
@@ -224,7 +226,11 @@ async function open() {
     known = zwo.storage.get<{ at: number; most: number; on: number } | null>('bore', null),
     /** After a week it may try again what was too much: it may have been hot, or busy. */
     fresh = !!known && Date.now() - known.on < 7 * 86400e3,
-    keeper = new Keeper(known?.at ?? guess(devicePixelRatio, navigator.hardwareConcurrency || 8, (navigator as { deviceMemory?: number }).deviceMemory), fresh ? known.most : MOST);
+    kind = strengthHere(),
+    weak = kind === 'weak',
+    most = OF[kind],
+    beat = new Beat(weak ? 30 : 60),
+    keeper = new Keeper(Math.min(known?.at ?? most, most), fresh ? Math.min(known.most, most) : most, weak);
   if (DEV && q.has('still')) keeper.at = 3;
   if (DEV && q.has('grade')) keeper.at = +q.get('grade')!;
   /** What the person chose, or -1 for whatever the phone bears. */
@@ -247,7 +253,7 @@ async function open() {
     files = await bring((part) => {
       zwo.progress(part);
       $('load').style.setProperty('--part', String(part));
-    });
+    }, kind !== 'whole');
   } catch (e) {
     console.error(e);
     return fail(say.failed);
@@ -265,7 +271,8 @@ async function open() {
   scene.environmentRotation.y = -Math.PI / 2;
   const sun = new DirectionalLight(0xffffff, 5.4);
   sun.color.setRGB(1.0, 0.735, 0.47);
-  sun.castShadow = true;
+  // A weak phone has the shade of the mountain, which is in the land, and the dark under each car.
+  sun.castShadow = !weak;
   sun.shadow.mapSize.setScalar(grade().shadow);
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.035;
@@ -285,7 +292,7 @@ async function open() {
 
   // ---- who races
   const liveries = [...new Set(WHO)],
-    bodies = WHO.slice(0, GRID).map((w, i) => new Body(files.car, RALLY, files.liveries[liveries.indexOf(w)], i === 0));
+    bodies = WHO.slice(0, GRID).map((w, i) => new Body(files.car, RALLY, files.liveries[liveries.indexOf(w)], i === 0 && !weak));
   for (const b of bodies) scene.add(b.root);
   const dust = new Dust(),
     marks = new Marks();
@@ -669,7 +676,7 @@ async function open() {
     try {
       const got = m === RALLY ? null : await fetched(m.id);
       if (turn !== asked) return;
-      const body = got ? new Body(got.parts, m, got.livery, true, true) : own;
+      const body = got ? new Body(got.parts, m, got.livery, !weak, true) : own;
       if (body !== bodies[0]) {
         if (bodies[0] === own) own.root.removeFromParent();
         else bodies[0].drop();
@@ -951,6 +958,23 @@ async function open() {
   };
   let owed = 0,
     was = 0;
+  /** Where each car was one step ago. What is drawn is between the two, or at 30 pictures a second it would tremble. */
+  const before = new Map<Car, Place>();
+  const place = ({ x, y, z, yaw, wheel }: Place): Place => ({ x, y, z, yaw, wheel });
+  /** Puts the cars there for the picture, and says how to put them back for the race. */
+  function between(): () => void {
+    const k = owed / STEP,
+      now: [Car, Place][] = [];
+    for (const [c, a] of before) {
+      const b = place(c);
+      // Another race, or back on the road: it was not driven there.
+      if (Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) > 3 || Math.abs(b.yaw - a.yaw) > 1) continue;
+      now.push([c, b]);
+      const go = (v: 'x' | 'y' | 'z' | 'yaw' | 'wheel') => (c[v] = a[v] + (b[v] - a[v]) * k);
+      (['x', 'y', 'z', 'yaw', 'wheel'] as const).forEach(go);
+    }
+    return () => now.forEach(([c, b]) => Object.assign(c, b));
+  }
 
   function tick(dt: number) {
     const state = root.dataset.at;
@@ -973,6 +997,10 @@ async function open() {
     if (race.started || state === 'count') {
       owed = Math.min(owed + dt, 0.1);
       while (owed >= STEP) {
+        if (owed < STEP * 2) {
+          before.clear();
+          for (const c of race.cars) if (!race.ghosts.includes(c)) before.set(c, place(c));
+        }
         race.step(want);
         owed -= STEP;
       }
@@ -998,7 +1026,8 @@ async function open() {
       } else if (races < 2 && s > 700 && s < 860) tell(say.slow);
       else if ($('tip').classList.contains('on')) hush();
     }
-    const { me } = race;
+    const { me } = race,
+      back = between();
     race.cars.forEach((c, i) => {
       const b = cast[i],
         [u, k] = lightAt(c);
@@ -1040,12 +1069,13 @@ async function open() {
     rail.look(eye.cam.position, Math.max(0.8, reach), 1);
     if (state !== 'menu') hud();
     if (tags.length) named();
+    back();
   }
   const draw = (dt: number, still = false) => film.draw(scene, eye.cam, dt, 0, still);
 
   function frame(t: number) {
     requestAnimationFrame(frame);
-    if (paused) return;
+    if (paused || !beat.turn(t)) return;
     const ms = was ? t - was : 16.7;
     was = t;
     const size = `${innerWidth} ${innerHeight}`;

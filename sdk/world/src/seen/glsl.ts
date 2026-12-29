@@ -3,6 +3,11 @@
  * that a person, a tree and the ground under both are in the same light.
  */
 
+/**
+ * LITE is for a phone that is weak or hot: the same light, by the short way. One look at each shadow in place of four, no
+ * brush on the paint, no worn edges, and nothing that shines but what is polished.
+ */
+
 /** The wind of a place. Whatever bends in it bends together, in gusts that cross the land. */
 export const WIND = /* glsl */ `
 uniform float uTime;
@@ -30,7 +35,11 @@ vec3 sky(vec3 v){
   c=mix(c,uUnder,smoothstep(-.01,-.2,h));
   float s=max(dot(v,uDisc),0.);
   float s2=s*s;float s8=s2*s2;s8*=s8;
+  #ifdef LITE
+  return c+uGlow*(s2*s2*.1+s8*.28);
+  #else
   return c+uGlow*(s2*s2*.1+s8*.24+pow(s,70.)*.4);
+  #endif
 }`;
 
 /** Lets a light that is too strong for a screen down softly, and leaves the others as they are. */
@@ -61,6 +70,9 @@ uniform sampler2D uLampA,uLampB;
 uniform vec3 uLampAt;
 
 float four(highp sampler2DShadow m,vec3 q,float e){
+  #ifdef LITE
+  return texture(m,q);
+  #endif
   return .25*(texture(m,q+vec3(-.62,-.94,0.)*e)+texture(m,q+vec3(.94,-.62,0.)*e)+texture(m,q+vec3(.62,.94,0.)*e)+texture(m,q+vec3(-.94,.62,0.)*e));
 }
 /** How much of the sun gets here: what moves has shadows made in each picture, and what stands still has them made once. */
@@ -105,6 +117,9 @@ vec3 ambient(vec3 n){
 }
 /** Paint is never quite even. */
 float brush(vec3 p,vec3 n){
+  #ifdef LITE
+  return 0.;
+  #endif
   vec3 b=abs(n);
   vec2 g=b.y>b.x&&b.y>b.z?p.xz:(b.x>b.z?p.zy:p.xy);
   vec4 t=texture(uNoise,g*.09);
@@ -140,10 +155,15 @@ vec3 lit(vec3 alb,vec3 n,vec3 v,vec3 p,float ao,float gloss,float rim,out float 
   float back=clamp(.5-dot(v,uSun)*.8,0.,1.);
   c+=uRim*(f3*back*(.3+.7*s)*clamp(n.y*.6+.62,0.,1.)*rim*mix(.4,1.,ao));
   // A soft light on what is only smooth, and the whole sky in what is polished.
-  float e=max(dot(n,normalize(v+uSun)),0.);
   vec3 own=mix(vec3(1.),alb*1.7+.1,metal);
+  #ifndef LITE
+  float e=max(dot(n,normalize(v+uSun)),0.);
   c+=uSunCol*own*(s*clamp(d*3.,0.,1.)*(pow(e,14.)*.035+pow(e,mix(24.,220.,gloss))*gloss*gloss*1.5));
-  if(gloss>.04){
+  if(gloss>.04)
+  #else
+  if(gloss>.3)
+  #endif
+  {
     vec3 r=reflect(-v,n);
     c+=sky(r)*own*((mix(.05,.55,metal)+.9*f3*f*f)*gloss*ao*mix(.6,1.,s));
   }
@@ -153,6 +173,9 @@ vec3 lit(vec3 alb,vec3 n,vec3 v,vec3 p,float ao,float gloss,float rim,out float 
 /** Around the places where something bends sharply, a little lighter: a worn edge, a soft lip. */
 export const EDGES = /* glsl */ `
 float bend(vec3 n,vec3 p){
+  #ifdef LITE
+  return 0.;
+  #endif
   vec3 ax=dFdx(p),ay=dFdy(p);
   float k=dot(dFdx(n),ax)+dot(dFdy(n),ay);
   return k/(dot(ax,ax)+dot(ay,ay)+1e-7);

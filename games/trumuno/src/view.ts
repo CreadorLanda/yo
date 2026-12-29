@@ -52,12 +52,14 @@ export class View {
     theme: Theme,
     people: People,
     street: Street,
+    /** How much this phone is asked for, from 0 to 3. */
+    readonly much: 0 | 1 | 2 | 3 = 3,
   ) {
     const look = (this.look = makeLook(theme)),
       s = this.scene;
     gl.shadowMap.enabled = true;
     gl.shadowMap.type = PCFShadowMap;
-    this.world = new World(look, street);
+    this.world = new World(look, street, much);
     this.goal = new Goal(look);
     this.world.bake(gl, look);
     const first = ourOwn(look);
@@ -84,7 +86,7 @@ export class View {
     this.ball.castShadow = true;
     const sun = (this.sun = new DirectionalLight(paint(look.sun), look.sunPower));
     sun.castShadow = true;
-    sun.shadow.mapSize.set(1536, 1536);
+    sun.shadow.mapSize.setScalar([768, 1024, 1024, 1536][much]);
     Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 13, bottom: -10, near: 1, far: 90 });
     sun.shadow.bias = -0.0007;
     sun.shadow.normalBias = 0.02;
@@ -108,7 +110,7 @@ export class View {
   size(w: number, h: number, sharp: number) {
     this.h = h * sharp;
     // Whoever needs fewer points also gets fewer triangles: only who is right in front has all of them.
-    this.cast.near = sharp >= 1.4 || sharp >= Math.min(devicePixelRatio || 1, 2) ? 8.5 : 4.5;
+    this.cast.near = [3, 4.5, 8.5, 8.5][this.much];
     this.gl.setPixelRatio(sharp);
     this.gl.setSize(w, h, false);
     this.cam.aspect = w / h;
@@ -154,7 +156,8 @@ export class View {
       this.film.bump(0.7);
       this.fx.puff(V.set(b.x, 0, b.z), 10, 0.8);
     } else if (e.kind === 'tyre') this.film.bump(0.8);
-    else if (e.kind === 'land' && m.keeper) this.fx.puff(m.keeper.at, 16, 1);
+    else if (e.kind === 'land' && m.keeper) this.fx.puff(V.copy(m.keeper.at).setY(0), 16, 1);
+    else if (e.kind === 'hands' && m.keeper) this.fx.puff(V.copy(m.keeper.dive!.hands).setY(0), 10, 0.8);
     else if (e.kind === 'goal') this.film.bump(0.8);
   }
 
@@ -176,7 +179,8 @@ export class View {
     this.fx.size(this.h, this.cam.fov);
     this.fx.tick(dt, real, b, m.phase === 'aim' ? 0 : m.ball.v.length(), this.cam.position);
     // The shadows follow the eye, so that they stay fine.
-    const z = Math.min(24, Math.max(2, this.cam.position.z - 9));
+    // By half a metre at a time, or their edges would crawl with it.
+    const z = Math.round(Math.min(24, Math.max(2, this.cam.position.z - 9)) * 2) / 2;
     this.sun.target.position.set(0, 0, z);
     this.sun.position.copy(this.world.light).multiplyScalar(42).add(this.sun.target.position);
   }

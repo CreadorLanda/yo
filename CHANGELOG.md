@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### 🐛 Fixed (Corrigido)
 
 - Bateria e calor: o fundo do tema Liquid desenhava-se sem parar atrás de cada ecrã aberto, também por baixo dos jogos. Agora fica parado onde não se nota, e nas conversas só se move enquanto estão à vista. O papel de parede animado e o brilho do selo também param (#846)
+- Jogos: deixam de usar tudo o que o telemóvel dá, que o aquecia e travava o resto. Cada um começa no nível que aguenta, com 60 imagens por segundo no máximo, e 30 certas nos mais fracos. No Tombo e no Kalandula, um telemóvel antigo passa a ter uma pintura mais leve. O nome de um botão comprido, como *Mergulhar*, deixa de aparecer cortado (#846)
 - Boneco: num telemóvel lento, o ecrã já não desiste enquanto desenha as roupas
 - Modo de programador: *Aprender a fazer* abre o portal, em docs.zwosocial.com, na língua da app
 - Jogos a dois numa chamada ou num live: se a pessoa escolhida não vier, já é possível escolher outra
@@ -77,6 +78,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+- Trumuno: um remate rasteiro ao canto, que seria golo, encontra uma vez em cada jogada quem defende a virar-se sobre as mãos e a tirar a bola com o pé. Não conta como tentativa, e nunca acontece num duelo
+- Android: ao sair da app numa chamada de vídeo, a outra pessoa fica visível numa janela pequena
 - Tombo: também se joga com o telemóvel na horizontal. Um botão vira o jogo, e a escolha fica guardada
 - *Não te irrites*, pelas regras de Angola: 2 a 4 pessoas, três rolhas e dois dados, num pano com as casas riscadas a carvão
 - iPhone: ao sair da app numa chamada de vídeo, a outra pessoa fica visível numa janela pequena
@@ -207,6 +210,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ✏️ Changed (Alterado)
 
+- Leba e Trumuno mais leves nos telemóveis antigos, com metade do desenho no Leba. O carro anda liso também a 30 imagens por segundo, onde antes tremia (#846)
 - Tombo: uma partida passa a ter quatro rondas, de oito a um. Quem é eliminado fica a assistir até haver vencedor
 - A app ganha presença: cada separador abre com o seu nome em grande, que passa para a barra ao rolar; nas conversas, as caras e os nomes são maiores, a última mensagem ocupa duas linhas e a pesquisa está sempre à vista; a barra de baixo flutua sobre a lista e o fundo fica mais calmo, para sobressair o que está escrito. As cores continuam a ser as do tema escolhido
 - Dados de uma pessoa ou de um grupo: há uma só linha *Jogo*, que abre a área de jogos. Saem as linhas *Verdade ou mentira* e *Bowling 3D*; os dois jogos continuam nos jogos de cada conversa

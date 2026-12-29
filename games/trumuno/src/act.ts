@@ -2,7 +2,7 @@
 // calls for the ball, who dives, and how each one celebrates.
 import { Vector3 } from 'three';
 import type { Actor, Cast } from './cast';
-import type { Body, Match } from './match';
+import { STEP, wheelAt, type Body, type Match } from './match';
 import * as rig from './rig';
 import { J } from './rig';
 import { clamp, damp, lerp, smooth } from './shape';
@@ -110,6 +110,25 @@ export class Acting {
 
   private pose(b: Body, a: Actor, p: rig.Pose, m: Match, t: number, pace: number, i: number) {
     if (b.kind === 'keeper') {
+      if (b.dive?.wheel) {
+        const d = b.dive,
+          now = d.t - (1 - m.between) * STEP,
+          { u, after, round } = wheelAt(d.wheel!, now);
+        a.yaw = 0;
+        a.quick = 40;
+        if (after < 1) {
+          rig.wheel(p, u, after, d.side);
+          a.roll = -d.side * round;
+        } else {
+          // On both feet again, and very pleased.
+          a.roll = 0;
+          a.quick = 14;
+          a.at.y = now < 2.4 ? rig.jump(p, now, 0) : 0;
+          if (now >= 2.4) rig.stand(p, t, b.seed);
+        }
+        a.mood = after > 0.5 ? 'happy' : 'shout';
+        return;
+      }
       if (b.dive) {
         const d = b.dive,
           e = smooth(0, 0.8, clamp((d.t + 0.01) / Math.min(d.T, 0.45))),

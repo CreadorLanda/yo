@@ -20,6 +20,13 @@ const HUNT = { pace: 3.7, run: 0.95, takes: 0.9 };
  * comes in by the post it went out by, less than `across` from it, is not for this.
  */
 const SPRING = { bend: 2.25, across: 1.5, run: 0.1, hop: 0.17, plant: 0.14, fly: 0.34, lift: 0.55, low: 1.05, z: 0.22 };
+/**
+ * The low corner is where no keeper gets to in time. Once in a play this one does (`trick`): over to that side on both hands,
+ * close to the ground, and a foot comes round and takes the ball off the line. `takes`: from the first move to the ball, in
+ * seconds, and `least` when there is no more. `after`: until both feet are on the ground again. `leg`: from the hips to the
+ * foot. `hips`: how high they are as the foot meets the ball, and `z` how far in front of the line.
+ */
+const WHEEL = { low: 0.85, away: 1.05, takes: 0.66, least: 0.44, after: 0.36, leg: 0.8, hips: 0.4, z: 0.3 };
 /** From the middle of a keeper to the hands, stretched out. */
 const ARMS = 0.92;
 
@@ -48,7 +55,31 @@ export type Level = {
   aims: [Aim, Aim, Aim];
 };
 
-export type Dive = { from: Vector3; dir: Vector3; far: number; t: number; T: number; side: number; hands: Vector3; /** From the feet on a post: from where on the ground, how long the hop up to it and the wait there. */ post?: { x: number; hop: number; plant: number; lift: number } };
+export type Dive = { from: Vector3; dir: Vector3; far: number; t: number; T: number; side: number; hands: Vector3; /** From the feet on a post: from where on the ground, how long the hop up to it and the wait there. */ post?: { x: number; hop: number; plant: number; lift: number }; /** Over on the hands: from where to where the hips go, how long until the ball, and how far round the body is as it meets it. */ wheel?: Wheel };
+export type Wheel = { from: number; to: number; takes: number; round: number; size: number; z: number };
+
+/** Where the hips are and how far round the body is, `t` seconds before (less than 0) or after the foot meets the ball. */
+export function wheelAt(w: Wheel, t: number) {
+  const u = clamp(t / w.takes + 1),
+    after = clamp(t / WHEEL.after),
+    stands = 0.77 * w.size,
+    meets = WHEEL.hips * w.size;
+  if (after > 0) {
+    const e = 1 - (1 - after) ** 2;
+    return { x: w.to, y: lerp(meets, stands, e * e), round: lerp(w.round, Math.PI * 2, e), u: 1, after };
+  }
+  // Down first, and then up over the hands: as high as the arms are long, a little bent.
+  const down = smooth(0, 0.24, u),
+    over = smooth(0.2, 0.62, u),
+    out = smooth(0.74, 1, u);
+  return {
+    x: lerp(w.from, w.to, smooth(0.1, 0.94, u)),
+    y: lerp(lerp(lerp(stands, 0.52 * w.size, down), 0.84 * w.size, over), meets, out),
+    round: w.round * lerp(clamp((u - 0.12) / 0.88), smooth(0.08, 1.12, u), 0.5),
+    u,
+    after,
+  };
+}
 export type Body = {
   kind: 'me' | 'mate' | 'foe' | 'keeper';
   n: number;
@@ -82,10 +113,12 @@ export type Said =
   | { kind: 'land' }
   /** Both feet on the post. */
   | { kind: 'spring' }
+  /** Both hands on the ground. */
+  | { kind: 'hands' }
   | { kind: 'goat' }
   | { kind: 'tyre' }
   | { kind: 'goal'; caps: boolean[] }
-  | { kind: 'miss'; why: 'saved' | 'blocked' | 'wide' | 'over' | 'post' | 'lost' | 'short' | 'goat' | 'stolen' | 'spring' };
+  | { kind: 'miss'; why: 'saved' | 'blocked' | 'wide' | 'over' | 'post' | 'lost' | 'short' | 'goat' | 'stolen' | 'spring' | 'wheel' };
 
 /** A line to draw at a step, or how to make it from where the ball is by then. */
 export type Cue = { at: number; path: Path | ((from: Vector3) => Path) };
@@ -130,6 +163,11 @@ export class Match {
   /** The jump off the post that is coming: to which side the ball pretends to go, and where and when it is met. */
   spring: { side: number; x: number; y: number; when: number } | null = null;
 
+  /** The keeper still has the one save that nobody expects. Whoever plays alone meets it once in each play; a goal that is seen again never has it. */
+  trick = false;
+  /** That save is coming: where and when the foot meets the ball. */
+  wheel: { x: number; y: number; when: number } | null = null;
+
   constructor(
     public level: Level,
     private tell: (e: Said) => void = () => {},
@@ -145,7 +183,7 @@ export class Match {
     this.drawn.length = 0;
     this.passes = 0;
     this.scored = this.hitPost = false;
-    this.path = this.shot = this.spring = null;
+    this.path = this.shot = this.spring = this.wheel = null;
     this.rnd = random(level.id * 977 + this.seed);
     const b = (kind: Body['kind'], n: number, [x, z]: Spot, to?: Spot): Body => ({
       kind,
@@ -341,8 +379,28 @@ export class Match {
         }
       }
     }
+    this.wheel = null;
     this.spring = this.keeper ? turns(p) : null;
     this.read = { at: this.keeper ? lerp(0.3, 0.13, this.level.keeper!) : 9, done: false };
+    const foot = this.trick && this.keeper ? corner(p, this.keeper.at.x) : null;
+    // Only for one that would have gone in.
+    if (foot && this.scores()) [this.wheel, this.spring] = [foot, null];
+  }
+
+  /** How the shot that has just left ends, seen ahead: this very match goes on by itself, in another copy. */
+  private scores(): boolean {
+    const m = new Match(this.level, () => {}, this.seed),
+      copy = <T extends object>(from: T): T => Object.fromEntries(Object.entries(from).map(([k, v]) => [k, v instanceof Vector3 ? v.clone() : v && typeof v === 'object' ? copy(v) : v])) as T;
+    m.bodies = this.bodies.map(copy);
+    m.me = m.bodies[this.bodies.indexOf(this.me)];
+    m.keeper = m.bodies[this.bodies.indexOf(this.keeper!)];
+    m.goats = this.goats.map(copy);
+    m.tyre = this.tyre && copy(this.tyre);
+    Object.assign(m.ball, copy(this.ball));
+    m.read = { ...this.read };
+    [m.phase, m.t, m.time, m.path, m.shot, m.s, m.passes, m.spring] = ['fly', this.t, this.time, this.path, this.shot, this.s, this.passes, this.spring];
+    for (let i = 0; i < 480 && m.phase === 'fly'; i++) m.tick(STEP);
+    return m.scored;
   }
 
   private fly(dt: number) {
@@ -693,6 +751,10 @@ export class Match {
       this.dive(k, dt);
       return;
     }
+    if (this.wheel && this.phase === 'fly' && b.mode === 'path') {
+      this.over(k);
+      return;
+    }
     if (this.spring && this.phase === 'fly' && b.mode === 'path') {
       this.vault(k, dt);
       return;
@@ -748,6 +810,53 @@ export class Match {
     return !!this.spring && (this.phase === 'after' || (this.phase === 'fly' && this.t > this.spring.when - 0.78));
   }
 
+  /** Whether the keeper is about to go over on the hands, or on the way: for whoever watches. */
+  get wheels() {
+    return !!this.wheel && (!!this.keeper?.dive?.wheel || (this.phase === 'fly' && this.t > this.wheel.when - WHEEL.takes - 0.12));
+  }
+  private over(k: Body) {
+    const w = this.wheel!,
+      takes = Math.min(WHEEL.takes, Math.max(WHEEL.least, w.when - 0.06));
+    if (this.t < w.when - takes) return;
+    const side = Math.sign(w.x - k.at.x) || 1,
+      leg = WHEEL.leg * k.size,
+      // As far round as it takes for the foot to be as high as the ball.
+      c = clamp((WHEEL.hips * k.size - w.y) / leg, -0.7, 0.7),
+      from = k.at.clone();
+    k.yaw = 0;
+    k.dive = {
+      from,
+      dir: new Vector3(side, 0, 0),
+      far: 0,
+      t: this.t - w.when,
+      T: WHEEL.after,
+      side,
+      hands: from.clone(),
+      wheel: { from: k.at.x, to: w.x - side * leg * Math.sqrt(1 - c * c), takes, round: Math.PI * 2 - Math.acos(c), size: k.size, z: k.at.z },
+    };
+    this.set(k, 'dive');
+    this.tell({ kind: 'dive' });
+  }
+  private roll(k: Body, dt: number) {
+    const d = k.dive!,
+      w = d.wheel!,
+      was = d.t,
+      b = this.ball;
+    d.t += dt;
+    const { x, y, u } = wheelAt(w, d.t);
+    k.at.set(x, y - 0.77 * k.size, lerp(w.z, WHEEL.z - 0.06, u));
+    d.hands.set(x, 0.1, k.at.z);
+    const plants = -w.takes * 0.6;
+    if (was < plants && d.t >= plants) this.tell({ kind: 'hands' });
+    if (was < WHEEL.after && d.t >= WHEEL.after) this.tell({ kind: 'land' });
+    if (was < 0 && d.t >= 0 && b.mode === 'path' && this.phase === 'fly') {
+      b.mode = 'free';
+      b.v.set(-d.side * (0.6 + this.rnd()), 3.7 + 0.5 * this.rnd(), 7 + this.rnd());
+      this.tell({ kind: 'save', hold: false });
+      this.lose('wheel');
+    }
+  }
+
   /** Along with the ball to the post, and up on it. */
   private vault(k: Body, dt: number) {
     const s = this.spring!,
@@ -785,6 +894,10 @@ export class Match {
   }
 
   private dive(k: Body, dt: number) {
+    if (k.dive!.wheel) {
+      this.roll(k, dt);
+      return;
+    }
     const d = k.dive!,
       was = d.t,
       lift = d.post?.lift ?? 0;
@@ -819,7 +932,8 @@ export class Match {
   private save(k: Body) {
     const b = this.ball,
       d = k.dive;
-    if (Math.abs(b.p.z - k.at.z) > 0.42) return;
+    // Here it is the foot or nothing.
+    if (d?.wheel || Math.abs(b.p.z - k.at.z) > 0.42) return;
     const hit = d
       ? segment(b.p, W.copy(d.hands), V.copy(d.hands).addScaledVector(d.dir, -0.95 * k.size))
       : segment(b.p, W.set(k.at.x, 0.1, k.at.z), V.set(k.at.x, 1.45 * k.size, k.at.z));
@@ -849,6 +963,14 @@ function turns(p: Path) {
   while (s > 0.5 && at(p, s, W).z < SPRING.z) s -= 0.004;
   const { x, y } = at(p, s, W);
   return Math.abs(side * GOAL.w * 0.5 - x) < SPRING.across ? null : { side, x, y, when: s * p.T };
+}
+/** Where and when the foot takes a shot that goes in low at a corner. Null for any other. */
+function corner(p: Path, x0: number) {
+  if (p.kind === 'pass' || Math.abs(p.b.x) > GOAL.w / 2 - 0.05 || p.b.y > WHEEL.low) return null;
+  let s = 1;
+  while (s > 0.5 && at(p, s, W).z < WHEEL.z) s -= 0.004;
+  const { x, y } = at(p, s, W);
+  return Math.abs(x - x0) < WHEEL.away || Math.abs(x) < WHEEL.away || y > WHEEL.low + 0.1 || s * p.T < WHEEL.least ? null : { x, y: Math.max(y, R), when: s * p.T };
 }
 const turnTo = (a: number, b: number) => {
   const d = b - a;

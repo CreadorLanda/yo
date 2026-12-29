@@ -189,6 +189,7 @@ void main(){
   }
   // Earth shows where it is steep, and stone where it is steeper.
   float steep=1.-n.y+(n3.r-.5)*.12;
+  #ifndef LITE
   // Grass does not hang down a wall: what is far below the ground a step up from it is rock.
   // What is drawn is asked too: on a needle or in a crack both sides are as high, and the slope of the map says that it is flat.
   float drawn=1.-abs(normalize(cross(dFdx(vAt),dFdy(vAt))).y);
@@ -196,9 +197,14 @@ void main(){
     float over=max(max(highAt(p+vec2(.8,0.)),highAt(p-vec2(.8,0.))),max(highAt(p+vec2(0.,.8)),highAt(p-vec2(0.,.8))))-vAt.y;
     steep=max(steep,.4*smoothstep(.45,1.05,over+(n3.g-.5)*.7));
   }
+  #endif
   float rocky=smoothstep(.17,.27,steep);
   vec3 bare=vec3(0.);
   if(rocky>0.){
+    #ifdef LITE
+    // Its beds, and nothing finer.
+    bare=mix(uSoil[12],uSoil[15],smoothstep(.26,.46,steep)*.6)*(.74+.52*smoothstep(.3,.7,texture(uNoise,vec2(p.x*.011+p.y*.013,vAt.y*.085)).r));
+    #else
     // Rock was laid down in beds, one over the other, and cracks go down through them. It is looked at from its two sides.
     vec2 two=n.xz*n.xz;two/=two.x+two.y+1e-4;
     vec4 bed=texture(uNoise,vec2(p.x*.011+p.y*.013,vAt.y*.085+n2.r*.05));
@@ -212,6 +218,7 @@ void main(){
     bare=mix(bare,uSoil[27]*.72,smoothstep(.56,.7,r1.a)*smoothstep(.75,.45,steep)*.7);
     bare*=1.-.32*smoothstep(.6,.74,texture(uNoise,vec2((p.x+p.y)*.05,vAt.y*.008)).r);
     bump+=(r2.g-.5)*1.6*near*rocky;
+    #endif
   }
   alb=mix(alb,bare,rocky);
   // The beach, and what the water has just left.

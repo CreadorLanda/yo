@@ -4,6 +4,7 @@ import { zwo, type Player, type Room } from '@zwosocial/games';
 import { Vector3, WebGLRenderer } from 'three';
 import { mix, wear } from '../../sdk/color';
 import { Sharp } from '../../sdk/sharp';
+import { ASKED, Beat, strength } from '../../../sdk/world/src/strength';
 import { Aim } from './aim';
 import { RUN_UP, SCENE, thread } from './cover';
 import {
@@ -55,6 +56,7 @@ const SAY = {
       goat: 'No cabrito',
       stolen: 'Roubaram a bola',
       spring: 'Voou do poste!',
+      wheel: 'Com o pé!',
       late: 'Passou o tempo',
     },
     aim: { goal: 'Golo', bend: 'Em arco', corner: 'No canto', first: 'À primeira', post: 'No poste', tyre: 'No pneu' },
@@ -110,6 +112,7 @@ const SAY = {
       goat: 'Hit the goat',
       stolen: 'They took it',
       spring: 'Off the post!',
+      wheel: 'With a foot!',
       late: 'Time is up',
     },
     aim: { goal: 'Goal', bend: 'Bent it', corner: 'Top corner', first: 'First try', post: 'Off the post', tyre: 'Through it' },
@@ -246,9 +249,11 @@ async function open() {
   const asksBody = () => !!myLook && !inZwo() && !here;
 
   // ---- the picture
-  let view = new View(gl, zwo.theme, people, street),
+  const asks = ASKED[strength(gl.getContext())];
+  let view = new View(gl, zwo.theme, people, street, asks.detail),
     aim = new Aim(view.cam),
-    sharp = new Sharp(Math.min(devicePixelRatio || 1, 2), 0.9);
+    sharp = new Sharp(Math.min(devicePixelRatio || 1, asks.sharp), 0.8, asks.fps),
+    beat = new Beat(asks.fps);
   view.film.calm = zwo.calm;
   const fit = () => view.size(innerWidth, innerHeight, sharp.now);
   fit();
@@ -271,6 +276,8 @@ async function open() {
     since = 0,
     caps: boolean[] = [],
     missed = 0;
+  /** The plays where the keeper has already gone over on the hands. */
+  const tricked = new Set<number>();
   /** `mine` and `theirs`: a try of a duel, on the phone of whoever draws it and on all the others. */
   let mode: 'play' | 'friend' | 'again' | 'mine' | 'theirs' = brought ? 'friend' : 'play',
     stage = 0;
@@ -330,6 +337,8 @@ async function open() {
     level = l;
     mode = 'play';
     m = shown = new Match(l, (e) => hear(e));
+    // In a duel both have to have the same chance.
+    m.trick = !duel && l.id > 2 && !tricked.has(l.id);
     place(m);
     if (asksBody() && !(duel && shot !== room?.me.id)) body(true);
     view.film.go(how === 'open' ? 'open' : 'aim', how === 'fly' ? 0.9 : 0);
@@ -376,6 +385,7 @@ async function open() {
         sound.slap();
         zwo.haptic('light');
       } else if (e.kind === 'land') sound.fall();
+      else if (e.kind === 'hands') sound.fall();
       else if (e.kind === 'spring') {
         sound.post();
         zwo.haptic('firm');
@@ -416,7 +426,9 @@ async function open() {
       since = 0;
       stage = 0;
       if (!quiet) sound.oh();
-      if (!duel) {
+      // Nobody could have scored that one: it is met once, and does not count as a try.
+      if (e.why === 'wheel') tricked.add(level.id);
+      else if (!duel) {
         tries++;
         missed++;
       }
@@ -1173,7 +1185,7 @@ async function open() {
     drop();
     const { film } = view;
     view.gone();
-    view = new View(gl, zwo.theme, people, street);
+    view = new View(gl, zwo.theme, people, street, asks.detail);
     aim = new Aim(view.cam);
     fit();
     dress();
@@ -1234,17 +1246,21 @@ async function open() {
         replay();
       }
     }
-    if (a === 'miss' && stage === 0 && since > 0.4) {
+    // Whoever saved it with a foot is still on the way down, and pleased. That is worth seeing.
+    const stays = shown.wheel ? 1.35 : 0;
+    if (a === 'miss' && stage === 0 && since > 0.4 + stays) {
       stage = 1;
       view.film.go('sad', 0.55);
     }
-    if (a === 'miss' && since > 1.75) {
+    if (a === 'miss' && since > 1.75 + stays) {
       if (duel && showing >= 0) rest();
       else begin(level, 'cut');
     }
   };
   const frame = (now: number) => {
     live = requestAnimationFrame(frame);
+    beat.fps = sharp.fps;
+    if (!beat.turn(now)) return;
     const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60,
       gap = last ? now - last : 16;
     last = now;

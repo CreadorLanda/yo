@@ -310,12 +310,15 @@ export class Hands {
       this.extras.delete(id);
     } else if (was) {
       was.el.classList.toggle('off', !how.ready);
-      was.el.querySelector('span')!.textContent = how.words;
+      const said = was.el.querySelector('span')!;
+      said.textContent = how.words;
+      said.style.setProperty('--fits', String(Math.min(1, 7.6 / how.words.length)));
       was.el.setAttribute('aria-label', how.words);
     } else if (this.extras.size < 3) {
       const key = how.key ? `Key${how.key.toUpperCase()}` : SPARE[this.extras.size];
       const b = this.round('zw-round zw-pill', how.icon && has(how.icon) ? how.icon : 'dot', how.words, this.thumb);
-      el('span', '', b, how.words);
+      // A long word is written smaller, and not cut.
+      el('span', '', b, how.words).style.setProperty('--fits', String(Math.min(1, 7.6 / how.words.length)));
       if (this.mouse) b.title = `${how.words} (${key.slice(3)})`;
       this.press(b, () => this.asks.button(id));
       this.extras.set(id, { el: b, words: how.words, key, ready: how.ready });

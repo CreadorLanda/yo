@@ -396,3 +396,18 @@ de um lado), `world_pieces`, `world_change` (pôr, mudar e tirar muitas ao mesmo
 (o que está mal, a que é que se chega, e corrigi-lo pelo número). São `sdk/cli/src/world/agent.ts`, sobre as funções do
 editor. O que não tem altura assenta sozinho no que lá estiver. Cada chamada escreve-se logo, por isso quem tem o Studio aberto vê-a
 acontecer, e tem um passo para desfazer por cada uma.
+
+## Quanto se pede a cada telemóvel
+
+Um jogo que desenha tudo o que o telemóvel aguenta aquece-o, trava o resto e gasta a bateria (#846). Por isso, cada tipo de telemóvel tem um teto, em `sdk/world/src/strength.ts`, conforme a placa gráfica e a memória:
+
+| | Pontos por ponto da página | Pormenor | Imagens por segundo | Luz |
+|---|---|---|---|---|
+| `weak` (Galaxy J6) | 1 | 0 | 30 | curta |
+| `middle` (iPhone 7 Plus) | 1,25 | 1 | 60 | curta |
+| `strong` (iPhone 13 Pro) | 1,5 | 2 | 60 | inteira |
+| `whole` (um computador) | 2 | 3 | 60 | inteira |
+
+`Quality` só desce a partir daí, e só volta a subir até lá. Um telemóvel que cai sozinho para metade das imagens está quente ou a poupar bateria: segue certo a 30, com menos, e só se lhe volta a pedir mais passados minutos. A luz curta é `LITE`, em `seen/glsl.ts`. `Beat` impede que um ecrã de 120 desenhe o dobro das imagens. Um mundo em pausa não pede nenhuma.
+
+Os outros jogos usam os mesmos tetos: `games/sdk/sharp.ts`, e `OF` em `games/leba/src/grade.ts`.
