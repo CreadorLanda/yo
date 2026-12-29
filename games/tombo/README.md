@@ -1,6 +1,6 @@
 # Tombo
 
-Eight run over the roofs of a bairro, the fastest go on, and the last one on the loose tin has won. With friends, and with players of the game in the places that are left: run, jump, dive and fall. The people are kandengues, dolls of cloth, and each one is the character that somebody made in Zwo. It stands on `@zwosocial/world`. Work in progress: see [#799](https://github.com/CreadorLanda/yo/issues/799).
+A match goes from eight to one in four rounds. Eight run over the roofs of a bairro and six go on; the last four standing on the loose tin go on; two of them come out of another race; and the last one on the tin has won. Whoever is out watches it to the end. With friends, and with players of the game in the places that are left: run, jump, dive and fall. The people are kandengues, dolls of cloth, and each one is the character that somebody made in Zwo. It stands on `@zwosocial/world`. Work in progress: see [#799](https://github.com/CreadorLanda/yo/issues/799).
 
 | | |
 |---|---|

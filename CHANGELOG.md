@@ -205,6 +205,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ✏️ Changed (Alterado)
 
+- Tombo: uma partida passa a ter quatro rondas, de oito a um. Quem é eliminado fica a assistir até haver vencedor
 - A app ganha presença: cada separador abre com o seu nome em grande, que passa para a barra ao rolar; nas conversas, as caras e os nomes são maiores, a última mensagem ocupa duas linhas e a pesquisa está sempre à vista; a barra de baixo flutua sobre a lista e o fundo fica mais calmo, para sobressair o que está escrito. As cores continuam a ser as do tema escolhido
 - Dados de uma pessoa ou de um grupo: há uma só linha *Jogo*, que abre a área de jogos. Saem as linhas *Verdade ou mentira* e *Bowling 3D*; os dois jogos continuam nos jogos de cada conversa
 - Os registos do servidor deixam de dizer que jogo ou mod cada endereço abriu. Ninguém, nem o criador, sabe quem usa uma criação: vê só um número, e só aparecem os nomes de quem aceitou testar

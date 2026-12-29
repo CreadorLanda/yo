@@ -43,6 +43,7 @@ export const CSS = `
 .zw-fan{position:absolute;right:calc(max(14px,var(--zwo-right,0px) + 12px));top:calc(max(14px,var(--zwo-top,0px) + 10px));width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;transition:transform .2s var(--in)}
 .zw-fan.open{background:var(--zwo-main);color:var(--zwo-on-main)}
 .zw-turn{position:absolute;right:calc(max(14px,var(--zwo-right,0px) + 12px));top:calc(max(14px,var(--zwo-top,0px) + 10px) + 56px);width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;transition:transform .2s var(--in),opacity .16s}
+.zw.turns:not(.wide) .zw-news{padding:0 52px}
 .zw-turn.down{transform:scale(.9)}
 .zw.fan .zw-turn{visibility:hidden}
 .zw-leaf{position:absolute;right:calc(max(14px,var(--zwo-right,0px) + 12px));top:calc(max(14px,var(--zwo-top,0px) + 10px));width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;transform:translate(var(--x),var(--y));animation:zw-leaf .34s var(--in) backwards;animation-delay:var(--d)}

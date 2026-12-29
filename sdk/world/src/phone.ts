@@ -10,7 +10,6 @@ import type { Item } from './item.ts';
 import type { V3 } from './piece.ts';
 import { beginsAt, Quality } from './quality.ts';
 import { boxOf, high, isTurned, lay, stands, wide } from './page.ts';
-import { NEXT } from './rounds.ts';
 import type { Cast } from './seen.ts';
 import type { Somebody } from './somebody.ts';
 import { Sound } from './sound.ts';
@@ -255,7 +254,7 @@ export class Phone implements Face {
     if (!this.after) return me;
     // There is nobody to move, so there is nothing for the thumbs. A touch goes on to the next one.
     this.root.classList.add('outside');
-    this.words.outside(this.zwo.pt ? `A ver ${this.after.name}` : `Watching ${this.after.name}`, game.waits ? game.words(NEXT) : '');
+    this.words.outside(this.zwo.pt ? `A ver ${this.after.name}` : `Watching ${this.after.name}`, game.waits ? game.words(game.waits) : '');
     return this.after;
   }
   private listen(subject: Somebody) {
