@@ -9,6 +9,7 @@ import { el, Hands } from './hands.ts';
 import type { Item } from './item.ts';
 import type { V3 } from './piece.ts';
 import { beginsAt, Quality } from './quality.ts';
+import { boxOf, high, isTurned, lay, stands, wide } from './page.ts';
 import { NEXT } from './rounds.ts';
 import type { Cast } from './seen.ts';
 import type { Somebody } from './somebody.ts';
@@ -19,10 +20,12 @@ import { Written, type Tag } from './words.ts';
 /** A phone around a world: its picture, its words, its hands and its sound, and the pace of all of them. */
 const NAMES = { near: 24, fades: 9 };
 /** What a phone is told by the app, or by whoever stands in for it. */
-export type Around = Pick<Zwo, 'pt' | 'calm' | 'theme' | 'mix' | 'on' | 'haptic' | 'paused'>;
+export type Around = Pick<Zwo, 'pt' | 'calm' | 'theme' | 'mix' | 'on' | 'haptic' | 'paused'> & Partial<Pick<Zwo, 'insets' | 'storage'>>;
 /** The part that decides says it as soon as it happens, and the phone may not have made its picture yet. */
 type Later = (() => void)[];
 const FIRST = 2;
+/** Where a phone keeps how its person holds it, among what the game keeps. */
+const LIES = 'zw.lies';
 
 export class Phone implements Face {
   readonly root: HTMLElement;
@@ -53,6 +56,8 @@ export class Phone implements Face {
   /** Whom somebody without a body looks after. */
   private after: Somebody | null = null;
   private long = 0;
+  /** They play with the phone lying down. */
+  private lain = false;
 
   constructor(
     private readonly zwo: Around,
@@ -61,6 +66,8 @@ export class Phone implements Face {
     /** A picture that is already being drawn, for one that begins in the middle of it and gives it back. */
     private readonly given: { gl: WebGLRenderer; lent: Lent } | null = null,
     cast: Cast | null = null,
+    /** The person may lay the page down. */
+    private readonly turns = false,
   ) {
     if (!document.getElementById('zw-css')) {
       const style = el('style', '', document.head, CSS);
@@ -91,6 +98,7 @@ export class Phone implements Face {
       woke: () => this.sound_.wake(),
     });
     if (bare) this.hands.show(false);
+    if (turns && !canvas) this.hands.turns(() => this.lies(!isTurned()));
   }
   private get canvas() {
     return this.gl.domElement;
@@ -135,6 +143,7 @@ export class Phone implements Face {
       this.ends.push(() => to.removeEventListener(event, hear));
     };
     on(window, 'resize', () => this.fit());
+    if (this.turns) this.ends.push(zwo.on('insets', () => this.fit()), () => lay(false));
     on(this.canvas, 'webglcontextlost', (e) => {
       e.preventDefault();
       this.lost = true;
@@ -153,14 +162,28 @@ export class Phone implements Face {
         this.view?.again(this.zwo.theme);
       }),
     );
+    if (this.turns) this.lain = zwo.storage?.get(LIES, false) === true;
     this.fit();
     this.view.eyes.behind({ ...game.me.seen, size: 1, stands: true });
     if (zwo.paused) this.rest(true);
     this.begun = this.last = performance.now();
     this.asked = requestAnimationFrame(this.frame);
   }
+  /** The page is laid down, or stands again, and the phone remembers it for the next time. */
+  private lies(yes: boolean) {
+    this.lain = yes;
+    this.zwo.storage?.set(LIES, yes);
+    this.hands.rest();
+    this.fit();
+  }
   private fit() {
-    const box = this.canvas.parentElement === document.body ? { width: innerWidth, height: innerHeight } : this.canvas.getBoundingClientRect();
+    if (this.turns) {
+      lay(this.lain, this.zwo.insets);
+      this.hands.turned(stands(), isTurned());
+    }
+    this.root.classList.toggle('wide', wide() > high());
+    this.root.style.setProperty('--zw-w', `${wide()}px`);
+    const box = this.canvas.parentElement === document.body ? { width: wide(), height: high() } : boxOf(this.canvas);
     if (box.width < 2 || box.height < 2) return;
     this.view?.size(box.width, box.height, this.quality.sharp);
     this.hands.resize();
@@ -199,7 +222,7 @@ export class Phone implements Face {
     const subject = this.subject();
     this.faces.step();
     view.draw(much, dt, subject);
-    const { width, height } = this.canvas.getBoundingClientRect();
+    const { width, height } = boxOf(this.canvas);
     this.words.update((at) => view.spot(at), width, height);
     this.listen(subject);
     if (this.pictures === FIRST) this.seen();
@@ -438,7 +461,7 @@ export class Phone implements Face {
       if (!who || !who.length) return;
       const [first, ...rest] = who;
       this.podium_ = eyes.keeps();
-      eyes.follow({ who: first, far: innerWidth < innerHeight ? 7.4 : 5.6, high: 0.7 });
+      eyes.follow({ who: first, far: wide() < high() ? 7.4 : 5.6, high: 0.7 });
       eyes.front(turn);
       if (words) this.words.title(words.big, words.small, 5, true);
       else this.words.title(this.zwo.pt ? `${first.name} ganhou` : `${first.name} won`, rest.length ? rest.map((p, i) => `${i + 2}. ${p.name}`).join('  ·  ') : '', 5, true);

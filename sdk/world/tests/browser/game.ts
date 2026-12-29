@@ -20,7 +20,7 @@ const begin = async () => {
         { id: 'fogo', piece: 'fire.camp', at: [5, 0, 5], does: { sound: { file: 'nota.wav', near: 14 } } },
       ],
     },
-    { together: true },
+    { together: true, turns: true },
   );
   world.on('take', (who) => told.push(['take', who.name]));
   world.on('press', (who) => told.push(['press', who.name]));
