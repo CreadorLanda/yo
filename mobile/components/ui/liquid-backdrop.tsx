@@ -1,8 +1,12 @@
 import { useIsFocused } from '@react-navigation/native';
-import { Canvas, Fill, Shader, Skia, useClock } from '@shopify/react-native-skia';
-import { useEffect, useState } from 'react';
-import { AccessibilityInfo, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { Canvas, Fill, Shader, Skia } from '@shopify/react-native-skia';
+import { useEffect, useRef, useState, type RefObject } from 'react';
+import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { useDerivedValue, useSharedValue } from 'react-native-reanimated';
+
+import { phoneStrength } from '@/data/phone-strength';
+import { useAppActive } from '@/hooks/use-app-active';
+import { useReduceMotion } from '@/hooks/use-reduce-motion';
 
 /**
  * Flowing colour, drawn on the GPU.
@@ -14,11 +18,13 @@ import { useDerivedValue, useSharedValue } from 'react-native-reanimated';
  * water. A thin band of light runs along the folds, the caustic you see on the
  * bottom of a pool, which is what sells it as liquid rather than gradient.
  *
- * One `Fill` with one shader, uniforms driven from the UI thread by Skia's
- * clock, so it never touches React after mount. It stops when the screen it
- * sits on is covered (the tab shell keeps rendering under a pushed chat
- * otherwise) and when the OS asks for reduced motion: the colours stay, the
- * movement goes.
+ * It is drawn once, at a third of the size, and stays: most screens lay a veil
+ * of 80% over it, where nobody sees it move, and there are several of them one
+ * under the other. Only with `moves` does it flow, twenty times a second,
+ * and only while its screen is the one in front, the app is open, the phone is
+ * not weak and nobody asked for less movement. Skia's own `useClock` is not
+ * used: it has no way to stop, and draws on every beat of the screen, 120 times
+ * a second on some, whether or not anything changed (#846).
  */
 
 const SKSL = `
@@ -81,11 +87,63 @@ function rgb(color: string): [number, number, number] {
   return [0, 0, 0];
 }
 
+/** It is soft all over: a third of the points, made larger, looks the same. */
+const LESS = 3;
+/** So many ms between two pictures of the flow. It is slow, and nobody can tell it from sixty a second. */
+const EVERY = 50;
+/** At 0 nothing has folded yet, and the picture would be a plain gradient. */
+const BEGINS = 24000;
+
+type Look = { w: number; h: number; tint: string; accent: string; base: string; dark: boolean };
+
+const uniformsOf = ({ w, h, tint, accent, base, dark }: Look, time: number) => ({
+  u_res: [Math.max(w, 1), Math.max(h, 1)],
+  u_time: time,
+  u_a: rgb(tint),
+  u_b: rgb(accent),
+  u_base: rgb(base),
+  u_mix: dark ? 0.62 : 0.5,
+  u_glow: dark ? 0.12 : 0.22,
+});
+
+/** One picture, drawn when it changes and never again. */
+function Still({ look, time }: { look: Look; time: number }) {
+  return (
+    <Fill>
+      <Shader source={EFFECT!} uniforms={uniformsOf(look, time)} />
+    </Fill>
+  );
+}
+
+function Flowing({ look, clock }: { look: Look; clock: RefObject<number> }) {
+  const time = useSharedValue(BEGINS);
+  useEffect(() => {
+    time.value = clock.current;
+    let was = Date.now();
+    const timer = setInterval(() => {
+      const now = Date.now();
+      // Whatever held it up, it goes on from where it was.
+      clock.current += Math.min(now - was, 250);
+      was = now;
+      time.value = clock.current;
+    }, EVERY);
+    return () => clearInterval(timer);
+  }, [clock, time]);
+  const plain = uniformsOf(look, 0);
+  const uniforms = useDerivedValue(() => ({ ...plain, u_time: time.value }));
+  return (
+    <Fill>
+      <Shader source={EFFECT!} uniforms={uniforms} />
+    </Fill>
+  );
+}
+
 export function LiquidBackdrop({
   tint,
   accent,
   base,
   dark,
+  moves = false,
 }: {
   /** Usually the theme's primary. */
   tint: string;
@@ -95,80 +153,45 @@ export function LiquidBackdrop({
   base: string;
   /** Dark grounds take the colour deeper and the glints softer. */
   dark: boolean;
+  /** It is seen without a veil, and may flow. */
+  moves?: boolean;
 }) {
   const [size, setSize] = useState({ w: 0, h: 0 });
-  const [reduceMotion, setReduceMotion] = useState(false);
+  const calm = useReduceMotion();
   const focused = useIsFocused();
-  const clock = useClock();
-
+  const active = useAppActive();
+  // Where the flow was, so that whoever comes back finds it there.
+  const clock = useRef(BEGINS);
+  const [rests, setRests] = useState(BEGINS);
+  const flows = moves && focused && active && !calm && phoneStrength() !== 'weak';
   useEffect(() => {
-    let alive = true;
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then((on) => {
-        if (alive) setReduceMotion(on);
-      })
-      .catch(() => {});
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
-    return () => {
-      alive = false;
-      sub.remove();
-    };
-  }, []);
-
-  const still = reduceMotion || !focused;
-  const a = rgb(tint);
-  const b = rgb(accent);
-  const g = rgb(base);
-  const w = size.w;
-  const h = size.h;
-
-  // Paused time is subtracted rather than skipped, so coming back to the
-  // screen picks the flow up where it stopped instead of jumping to wherever
-  // it would have drifted in the meantime.
-  const pausedAt = useSharedValue(-1);
-  const pausedFor = useSharedValue(0);
-  useEffect(() => {
-    if (still) {
-      if (pausedAt.value < 0) pausedAt.value = clock.value;
-    } else if (pausedAt.value >= 0) {
-      pausedFor.value += clock.value - pausedAt.value;
-      pausedAt.value = -1;
-    }
-  }, [still, clock, pausedAt, pausedFor]);
-
-  // Offset into the loop: at t = 0 the warp has not had time to fold
-  // anything yet, and the first frame would be a plain gradient.
-  const uniforms = useDerivedValue(() => ({
-    u_res: [Math.max(w, 1), Math.max(h, 1)],
-    u_time:
-      24000 + (pausedAt.value >= 0 ? pausedAt.value : clock.value) - pausedFor.value,
-    u_a: a,
-    u_b: b,
-    u_base: g,
-    u_mix: dark ? 0.62 : 0.5,
-    u_glow: dark ? 0.12 : 0.22,
-  }));
+    if (!flows) setRests(clock.current);
+  }, [flows]);
 
   const onLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
-    setSize({ w: width, h: height });
+    setSize({ w: Math.ceil(width / LESS), h: Math.ceil(height / LESS) });
   };
+  const look: Look = { ...size, tint, accent, base, dark };
 
   return (
     <View
       pointerEvents="none"
-      style={[StyleSheet.absoluteFill, { backgroundColor: base }]}
+      style={[StyleSheet.absoluteFill, styles.ground, { backgroundColor: base }]}
       onLayout={onLayout}
     >
       {/* A shader that failed to compile leaves the plain ground, which is
           still a usable theme. */}
-      {EFFECT && w > 0 ? (
-        <Canvas style={StyleSheet.absoluteFill}>
-          <Fill>
-            <Shader source={EFFECT} uniforms={uniforms} />
-          </Fill>
+      {EFFECT && size.w > 0 ? (
+        <Canvas style={[styles.small, { width: size.w, height: size.h }]}>
+          {flows ? <Flowing look={look} clock={clock} /> : <Still look={look} time={rests} />}
         </Canvas>
       ) : null}
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  ground: { overflow: 'hidden' },
+  small: { position: 'absolute', left: 0, top: 0, transformOrigin: 'top left', transform: [{ scale: LESS }] },
+});

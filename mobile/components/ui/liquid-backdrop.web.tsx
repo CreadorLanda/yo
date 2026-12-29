@@ -128,11 +128,14 @@ export function LiquidBackdrop({
   accent,
   base,
   dark,
+  moves = false,
 }: {
   tint: string;
   accent: string;
   base: string;
   dark: boolean;
+  /** It is seen without a veil, and may flow. */
+  moves?: boolean;
 }) {
   const el = useRef<HTMLCanvasElement>(null);
   // Where the flow was, so a covered screen picks it up instead of jumping.
@@ -166,7 +169,7 @@ export function LiquidBackdrop({
     const go = () => {
       cancelAnimationFrame(frame);
       last = 0;
-      if (focused && !calm.matches) frame = requestAnimationFrame(tick);
+      if (moves && focused && !calm.matches) frame = requestAnimationFrame(tick);
     };
     calm.addEventListener('change', go);
     go();
@@ -175,7 +178,7 @@ export function LiquidBackdrop({
       calm.removeEventListener('change', go);
       sized.disconnect();
     };
-  }, [tint, accent, base, dark, focused]);
+  }, [tint, accent, base, dark, moves, focused]);
 
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: base }]}>
