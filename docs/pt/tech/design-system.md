@@ -14,3 +14,7 @@ Por baixo dos círculos, os posts e reels ficam visíveis durante 1 a 72 horas, 
 horizontal para percorrer as imagens ou os vídeos de um post. Um contador
 indica a posição no carrossel. Os reels apresentam controlos de reprodução
 e comentários. Só um vídeo visível toca de cada vez.
+
+## Animações que só enfeitam
+
+O que se move sem fim corre apenas com o ecrã à vista e a app aberta, e não corre num telemóvel fraco (`phoneStrength()`, em `mobile/data/phone-strength.ts`). O fundo do tema Liquid é uma imagem parada, desenhada a um terço do tamanho. Só no papel de parede de uma conversa se move, 20 vezes por segundo. Não use o `useClock` do Skia para o animar: nunca para, e desenhava também os ecrãs tapados (#846).
