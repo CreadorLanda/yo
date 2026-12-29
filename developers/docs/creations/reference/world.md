@@ -341,6 +341,8 @@ type OpenHow = {
    * somebody takes them off their feet too, as the one who dives sees it. Bots are in the way as people are.
    */
   tumbles?: boolean;
+  /** A button lets whoever plays turn the picture and hold the phone sideways, or stand it up again. The phone remembers it. */
+  turns?: boolean;
   /** People who are drawn by the game, and move as everybody does. */
   cast?: Cast;
 };

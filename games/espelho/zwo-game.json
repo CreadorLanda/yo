@@ -2,7 +2,7 @@
   "format": "zwo.game",
   "version": 1,
   "id": "espelho",
-  "release": "1.1.0",
+  "release": "1.1.1",
   "name": "O seu boneco",
   "about": { "pt": "A sua figura nos jogos em 3D", "en": "Who you are in 3D games" },
   "entry": "index.html",

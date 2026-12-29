@@ -6,8 +6,9 @@ import { opens } from './race';
 const NET = { delay: 110, jitter: 40 };
 type Open = Awaited<ReturnType<typeof opens>>;
 const flat = (at: readonly number[], x: number, z: number) => Math.hypot(at[0] - x, at[2] - z);
-/** Straight to the final: those who play are put at the end of the race, one after the other. */
-async function final({ phones, all, until, wait }: Open) {
+/** Straight to the tin: those who play are put at the end of the race, one after the other. */
+async function toTheTin({ phones, all, until, wait }: Open) {
+  const from = all[0].leg();
   await until(() => all.every((m) => m.race.state === 'playing'), 12, 'The race');
   await wait(1.2);
   for (const p of phones) {
@@ -16,18 +17,22 @@ async function final({ phones, all, until, wait }: Open) {
     p.go([0, all[0].END + 3]);
     await wait(0.8);
   }
-  await until(() => all.every((m) => m.stage() === 'final'), 120, 'The end of the race');
+  await until(() => all.every((m) => m.leg() === from + 1), 120, 'The end of the race');
   phones.forEach((p) => p.stop());
 }
 
 test('whoever was second is on the podium, though they had got far in the race', async () => {
   const it = await opens(['Yara', 'Kiala'], 4, NET);
   const { phones: [yara, kiala], all, until, wait } = it;
-  await final(it);
+  await toTheTin(it);
   await until(() => all.every((m) => m.race.state === 'playing'), 14, 'The final');
   // Those who play by themselves go first, then Kiala.
   await wait(1);
   for (const b of all[0].bots) if (!b.isOut) b.put([ARENA.at[0], LOST - 1, ARENA.at[2]]);
+  // Four go on, and those who fell first are not among them.
+  await until(() => all.every((m) => m.leg() === 2 && m.race.state === 'playing'), 30, 'They run again');
+  await toTheTin(it);
+  await until(() => all.every((m) => m.leg() === 3 && m.race.state === 'playing'), 14, 'The final');
   await wait(0.8);
   kiala.me.put([ARENA.at[0], LOST - 1, ARENA.at[2]]);
   await until(() => all.every((m) => !!m.world.get('won', null)), 10, 'Somebody won');
@@ -64,7 +69,7 @@ test('nobody dives before the count ends', async () => {
 
 test('whoever comes between the race and the final watches it, and did not fall', async () => {
   const it = await opens(['Yara', 'Kiala', 'Weza'], 6, NET);
-  await final(it);
+  await toTheTin(it);
   await it.wait(2);
   const late = await it.joins('Zola');
   await it.until(() => it.all[0].race.state === 'playing', 14, 'The final');
@@ -77,7 +82,7 @@ test('whoever comes between the race and the final watches it, and did not fall'
 
 test('the host leaves as the final counts: the others are up there all the same', async () => {
   const it = await opens(['Yara', 'Kiala', 'Weza'], 8, NET);
-  await final(it);
+  await toTheTin(it);
   await it.until(() => it.all[0].race.state === 'counting', 12, 'The count');
   it.phones[0].leaves();
   const left = it.all.slice(1);

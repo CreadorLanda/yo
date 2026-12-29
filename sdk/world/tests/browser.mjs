@@ -344,6 +344,27 @@ try {
     frame.style.height = '720px';
     frame.parentElement.style.width = '390px';
   });
+
+  // ---- the phone stands, and whoever plays wants to hold it sideways
+  await until(() => on(0, () => Math.abs(world.camera3.aspect - 390 / 720) < 0.01));
+  const press = async (what) => {
+    const [x, y] = await on(0, (what) => { const b = document.querySelector(what).getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }, what);
+    await touch('touchStart', [[7, x, y]]);
+    await touch('touchEnd', []);
+  };
+  await press('.zw-turn');
+  must(await until(() => on(0, () => Math.abs(world.camera3.aspect - 720 / 390) < 0.01 && document.body.style.transform.includes('rotate(90deg)'))), 'the picture lies down when it is asked to');
+  // Lying down, the left of whoever plays is the top of the phone, and up is to its right.
+  const [ahead, before] = await on(0, () => { const e = world.camera3.matrixWorld.elements; return [[-e[8], -e[10]], [...world.me.at]]; });
+  await touch('touchStart', [[8, 110, 160]]);
+  await touch('touchMove', [[8, 175, 160]]);
+  const walked = await until(() => on(0, (a, was) => (world.me.at[0] - was[0]) * a[0] + (world.me.at[2] - was[2]) * a[1] > 0.8, ahead, before), 30000);
+  await touch('touchEnd', []);
+  must(walked, 'and the thumb goes where it seems to go');
+  await shot('lying');
+  must(await until(() => on(0, () => zwo.storage.get('zw.lies', false) === true)), 'the phone remembers it');
+  await press('.zw-turn');
+  must(await until(() => on(0, () => Math.abs(world.camera3.aspect - 390 / 720) < 0.01 && !document.body.style.transform)), 'and it stands up again');
   await sleep(500);
 
   // ---- a graphics card that is lost, and comes back

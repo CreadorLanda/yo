@@ -19,6 +19,10 @@ const OVER = 0.07;
 /** About as long as they are glad of something, in seconds. */
 const MOVES = 1.6;
 
+/** Ms from one picture to the next that are too many, and the fewest points for each one of the screen. */
+const SLOW = 80;
+const LEAST = 0.7;
+
 /** The person on a round stage, who turns with a finger and is glad of what they are given. */
 export class Mirror {
   readonly gl: WebGLRenderer;
@@ -56,7 +60,7 @@ export class Mirror {
     private look: PersonLook,
   ) {
     this.gl = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance', stencil: false });
-    this.gl.setPixelRatio(min(2, globalThis.devicePixelRatio || 1));
+    this.gl.setPixelRatio(this.sharp);
     this.gl.setClearColor(0, 0);
     this.make();
   }
@@ -98,6 +102,18 @@ export class Mirror {
     this.top = min(0.4, top / this.high);
     this.gl.setSize(this.wide, this.high, false);
     this.camera.aspect = this.wide / this.high;
+  }
+
+  private sharp = min(2, globalThis.devicePixelRatio || 1);
+  private slow = 0;
+  /** Another picture came so many ms after the last one. A phone that cannot keep up gets fewer points of it, a step at a time. */
+  paced(ms: number) {
+    this.slow = ms > SLOW ? this.slow + 1 : 0;
+    if (this.slow < 4 || this.sharp <= LEAST) return;
+    this.slow = 0;
+    this.sharp = max(LEAST, this.sharp * 0.65);
+    this.gl.setPixelRatio(this.sharp);
+    this.gl.setSize(this.wide, this.high, false);
   }
 
   /** Something else on them, and what they make of it. */

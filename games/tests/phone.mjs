@@ -7,7 +7,7 @@
  *   - the line to a page that has no origin: what the app is told of who spoke;
  *   - the hostile game (hostile.js), by itself, leaving each way there is;
  *   - the same game without rules, which has to get out, or the rest proves nothing;
- *   - our own games, from the first word to the first picture;
+ *   - our own games and the mirror, from the first word to the first picture;
  *   - a game that hangs, and one whose process dies, and another opened after each.
  *
  *   node tests/phone.mjs [-v] [--shots folder]
@@ -17,7 +17,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { GAMES, pack } from '../build.mjs';
+import { GAMES, PAGES, pack } from '../build.mjs';
 import { guarded, headers } from '../tools/closed.mjs';
 import { outside } from './outside.mjs';
 
@@ -147,7 +147,7 @@ const remove = () => {
 };
 const dir = mkdtempSync(path.join(tmpdir(), 'zwo-phone-'));
 let phone;
-const packs = Object.fromEntries(await Promise.all(GAMES.map(async (id) => [id, (await pack(id)).files])));
+const packs = Object.fromEntries(await Promise.all([...GAMES, ...PAGES].map(async (id) => [id, (await pack(id)).files])));
 const TYPES = { js: 'text/javascript', html: 'text/html; charset=utf-8', json: 'application/json', webp: 'image/webp' };
 const ours = createServer((req, res) => {
   const [, , id, , name] = req.url.split('?')[0].split('/');
@@ -180,16 +180,24 @@ try {
   // Twice: the first one finds the graphics of the phone still asleep.
   // The rules of a closed page let WebAssembly run from 97 on. Before it a game that needs it says what to update, and nothing else is wrong.
   const old = Number(/(\d+)\.\d+\.\d+/.exec(web ?? '')?.[1] ?? 999) < 97;
-  for (const id of [...GAMES, ...GAMES]) {
+  /** The mirror of somebody who opens it for the first time: it asks who they are, and waits for as long as they think. */
+  const first = Buffer.from(JSON.stringify({ ...HELLO, hello: { ...HELLO.hello, start: { data: { fresh: true, look: '1.s4h3k0f1t2b1o1w0n7.5B3DF5.FFB90F' } } } })).toString('base64');
+  for (const id of [...GAMES, ...PAGES, ...GAMES]) {
     const from = phone.lines.length;
     const words = old && ['kalandula', 'leba', 'tombo'].includes(id);
-    tell('open', { url: page(id), hello });
+    const asked = PAGES.includes(id);
+    tell('open', { url: page(id), hello: asked ? first : hello });
     const here = await phone.until(/^said .*"here"/, 30000, from);
     must(here?.includes('origin=null top=true'), `${id} speaks, and has no origin (${here?.slice(0, 40) ?? 'nothing was heard'})`);
     const begun = Date.now();
     const painted = await phone.until(/^said .*"painted"/, PAINTS, from);
     must(painted, `${id} shows its first picture (${((Date.now() - begun) / 1000).toFixed(1)} s)`);
     must(await phone.until(/^said .*"alive"/, 10000, from), `${id} says that it is alive`);
+    if (asked) {
+      // The app gives up on this one after twenty seconds without a word.
+      await wait(12_000);
+      must(await phone.until(/^said .*"alive"/, 18_000, phone.lines.length), `${id} still says so while they think`);
+    }
     // An old web view says of one rule that it does not know it: there, a game has no WebAssembly.
     await wait(3000 * SLOW);
     shot(id);

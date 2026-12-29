@@ -106,6 +106,8 @@ try {
   const seen = () => [document.getElementById('ask').hidden, getComputedStyle(document.getElementById('die')).display !== 'none', document.querySelectorAll('#answers button').length];
   must(JSON.stringify(await asked.run(seen)) === '[false,false,3]', 'what their character is comes first');
   await asked.keep('asked');
+  await sleep(1500);
+  must(await asked.run(() => !document.querySelector('canvas.there')), 'and nothing is drawn behind it');
   await asked.run(() => document.querySelectorAll('#answers button')[1].click());
   must((await asked.run(seen))[0], 'and is not asked again once it is said');
   await asked.run(() => document.getElementById('undo').click());

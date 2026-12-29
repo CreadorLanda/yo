@@ -4,6 +4,7 @@ const line = (...d: string[]) => d.map((p) => `<path d="${p}"/>`).join('');
 const who = (x: number, y: number, ...d: string[]) => `<circle cx="${x}" cy="${y}" r="2.4"/>${line(...d)}`;
 
 const ALL: Record<string, string> = {
+  turn: `<rect x="2.500" y="11.500" width="19" height="9.500" rx="2"/>${line('M18 14.800v3', 'M5 8.500A7.500 7.500 0 0 1 17.500 5.500', 'M17.800 2.200v3.600h-3.600')}`,
   jump: line('M12 18V7', 'M7 11.5 12 6.5l5 5', 'M6.5 21h11'),
   smile: `<circle cx="12" cy="12" r="8.6"/>${line('M8.4 13.8c.8 1.7 2 2.5 3.6 2.5s2.800-.8 3.600-2.500', 'M9.200 9.600v.4', 'M14.800 9.600v.4')}`,
   close: line('M7 7l10 10', 'M17 7 7 17'),

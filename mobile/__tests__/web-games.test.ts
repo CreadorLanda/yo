@@ -245,6 +245,16 @@ test('a game that shouts is not heard any more, and one that speaks is', () => {
   expect(heard.length).toBe(200);
 });
 
+test('a page of the house may be given more time to be silent', () => {
+  let now = 0;
+  const line = gameBridge(() => {}, () => now, { silent: 20_000 });
+  line.hear(said({ type: 'painted' }));
+  now += SILENT_FOR * 2;
+  expect(line.trouble()).toBeNull();
+  now += 20_000;
+  expect(line.trouble()).toBe('stuck');
+});
+
 test('the silence of a game counts from the last word, and not while it is paused', () => {
   let now = 0;
   const line = gameBridge(() => {}, () => now);

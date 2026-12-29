@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### 🐛 Fixed (Corrigido)
 
 - Chamadas: no Android, deixam de travar quando se sai da app ou se apaga o ecrã. No iPhone, os vídeos e os sons da app deixam de cortar a chamada
+- Boneco: num telemóvel lento, o ecrã já não desiste enquanto desenha as roupas
 - Modo de programador: *Aprender a fazer* abre o portal, em docs.zwosocial.com, na língua da app
 - Jogos a dois numa chamada ou num live: se a pessoa escolhida não vier, já é possível escolher outra
 - Bowling: a jogada das outras pessoas vê-se em direto, com a mira e cada bola. Antes, só aparecia no fim da vez
@@ -77,6 +78,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### ❌️ Added (Adicionado)
 
 - Android: ao sair da app numa chamada de vídeo, a outra pessoa fica visível numa janela pequena
+- Tombo: também se joga com o telemóvel na horizontal. Um botão vira o jogo, e a escolha fica guardada
 - *Não te irrites*, pelas regras de Angola: 2 a 4 pessoas, três rolhas e dois dados, num pano com as casas riscadas a carvão
 - iPhone: ao sair da app numa chamada de vídeo, a outra pessoa fica visível numa janela pequena
 - Jogos a dois, nas chamadas, nos lives e nos grupos: quem abre escolhe com quem joga, em vez de ficar com quem chegar primeiro. As outras pessoas veem, e é possível trocar de adversário
@@ -206,6 +208,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ✏️ Changed (Alterado)
 
+- Tombo: uma partida passa a ter quatro rondas, de oito a um. Quem é eliminado fica a assistir até haver vencedor
 - A app ganha presença: cada separador abre com o seu nome em grande, que passa para a barra ao rolar; nas conversas, as caras e os nomes são maiores, a última mensagem ocupa duas linhas e a pesquisa está sempre à vista; a barra de baixo flutua sobre a lista e o fundo fica mais calmo, para sobressair o que está escrito. As cores continuam a ser as do tema escolhido
 - Dados de uma pessoa ou de um grupo: há uma só linha *Jogo*, que abre a área de jogos. Saem as linhas *Verdade ou mentira* e *Bowling 3D*; os dois jogos continuam nos jogos de cada conversa
 - Os registos do servidor deixam de dizer que jogo ou mod cada endereço abriu. Ninguém, nem o criador, sabe quem usa uma criação: vê só um número, e só aparecem os nomes de quem aceitou testar
