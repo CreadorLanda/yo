@@ -34,7 +34,7 @@ export const CSS = `
 .zw-round svg{width:28px;height:28px}
 .zw-round.down{transform:scale(.88)}
 .zw-round.off{opacity:.45}
-.zw-round span{font-size:calc(10.500px * min(1.25,var(--zwo-letters,1)));font-weight:700;line-height:1.1;max-width:58px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:1px}
+.zw-round span{font-size:calc(10.500px * min(1.25,var(--zwo-letters,1)) * var(--fits,1));font-weight:700;line-height:1.1;max-width:58px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:1px}
 .zw-jump{width:84px;height:84px;background:var(--zwo-main);color:var(--zwo-on-main);box-shadow:0 1px 0 rgba(255,255,255,.28) inset,0 8px 22px var(--zw-dusk)}
 .zw-jump svg{width:38px;height:38px}
 .zw-act{position:absolute;right:0;bottom:calc(98px + var(--more,0px));height:calc(26px + 20px * var(--zwo-letters,1));padding:0 18px 0 13px;display:flex;align-items:center;white-space:nowrap;background:var(--zwo-pop);color:var(--zw-on-pop);border-radius:999px;font-weight:700;font-size:calc(16px * var(--zwo-letters,1));box-shadow:0 1px 0 rgba(255,255,255,.35) inset,0 8px 20px var(--zw-dusk);transform-origin:100% 100%;animation:zw-pop .28s var(--in)}

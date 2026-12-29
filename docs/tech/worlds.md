@@ -416,3 +416,18 @@ from a side), `world_pieces`, `world_change` (put, change and take away many at 
 (what is wrong, what is got to, and putting it right by its number). They are `sdk/cli/src/world/agent.ts`, on the functions of the
 editor. What has no height stands by itself on what is there. Each call is written at once, so a person with the Studio open sees
 it happen, and has one step to undo for each.
+
+## How much a phone is asked for
+
+A game that draws all that a phone can makes it hot, slows down everything else on it and empties its battery (#846). So each kind of phone has a ceiling, in `sdk/world/src/strength.ts`, read from its graphics card and memory:
+
+| | Points per page point | Detail | Pictures a second | Light |
+|---|---|---|---|---|
+| `weak` (Galaxy J6) | 1 | 0 | 30 | short |
+| `middle` (iPhone 7 Plus) | 1.25 | 1 | 60 | short |
+| `strong` (iPhone 13 Pro) | 1.5 | 2 | 60 | whole |
+| `whole` (a computer) | 2 | 3 | 60 | whole |
+
+`Quality` only goes down from there, and back up to it. A phone that falls to half the pictures by itself is hot or saves its battery: it goes on evenly at 30, with less, and is asked for more again only after minutes. The short light is `LITE` in `seen/glsl.ts`. `Beat` keeps a screen of 120 from having twice as many pictures drawn. A paused world asks for none.
+
+The other games use the same ceilings: `games/sdk/sharp.ts`, and `OF` in `games/leba/src/grade.ts`.

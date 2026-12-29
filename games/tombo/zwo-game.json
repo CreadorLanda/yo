@@ -2,7 +2,7 @@
   "format": "zwo.game",
   "version": 1,
   "id": "tombo",
-  "release": "1.2.0",
+  "release": "1.2.1",
   "name": "Tombo",
   "about": { "pt": "Corra sobre os telhados e seja o último de pé.", "en": "Run over the roofs and be the last one standing." },
   "category": "action",
