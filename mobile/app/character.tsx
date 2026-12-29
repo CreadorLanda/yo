@@ -52,6 +52,12 @@ export default function CharacterScreen() {
   const [from] = useState(() => ({ look: myLook(), fresh: !madeLook() }));
   /** How many things can be undone, and whether they are another one than when they came. */
   const made = useRef({ steps: 0, changed: false });
+  /** Why it is not there, for whoever reads the log: the person is told only what they can do. */
+  const fail = useStableCallback((why: string) => {
+    if (broke) return;
+    console.warn('[character] the mirror did not open:', why);
+    setBroke(true);
+  });
   const close = useStableCallback(() => {
     if (!made.current.changed || broke) return leave();
     appAlert(t('character.lose_title'), t('character.lose_body'), [
@@ -101,12 +107,15 @@ export default function CharacterScreen() {
   }, [line, page?.page]);
   useEffect(() => {
     if (!page) {
-      const late = setTimeout(() => setBroke(true), FOUND_WITHIN);
+      const late = setTimeout(() => fail('no page'), FOUND_WITHIN);
       return () => clearTimeout(late);
     }
-    const look = setInterval(() => line.trouble() && setBroke(true), LOOK_EVERY);
+    const look = setInterval(() => {
+      const why = line.trouble();
+      if (why) fail(why);
+    }, LOOK_EVERY);
     return () => clearInterval(look);
-  }, [line, page]);
+  }, [line, page, fail]);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
       const away = state !== 'active';
@@ -135,7 +144,7 @@ export default function CharacterScreen() {
             game={page}
             hello={() => ({ ...look, name: '', lang: getLocale(), calm, caps: [], share: false, store: {}, start: { data: from } })}
             onSaid={line.hear}
-            onGone={() => setBroke(true)}
+            onGone={fail}
           />
         </View>
       ) : null}
