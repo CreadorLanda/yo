@@ -1,0 +1,26 @@
+name: Teste WebKit
+on:
+  push:
+    branches: [teste/webkit]
+permissions:
+  contents: read
+jobs:
+  webkit:
+    runs-on: macos-15
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [30b08b8d, 736c630d50b5b2538462a1d17069861871c9b459]
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: |
+          cp teste/wk.mjs /tmp/wk.mjs
+          git checkout -q ${{ matrix.ref }}
+          (cd games && bun install --frozen-lockfile) && (cd sdk/world && bun install --frozen-lockfile)
+          mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1.56 >/dev/null && npx playwright install webkit
+          cp /tmp/wk.mjs /tmp/pw/wk.mjs && cd $GITHUB_WORKSPACE/games && node /tmp/pw/wk.mjs $GITHUB_WORKSPACE
