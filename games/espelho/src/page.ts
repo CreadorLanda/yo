@@ -76,6 +76,8 @@ async function open() {
   let picks: Pick[] = [];
   /** The next one to draw: those on the screen first, in the order in which they are read. */
   const next = (): Pick | undefined => {
+    // Behind the question nobody sees them, and what is answered changes them all.
+    if (document.body.classList.contains('asks')) return undefined;
     const box = choices.getBoundingClientRect();
     let later: Pick | undefined;
     for (const p of picks) {

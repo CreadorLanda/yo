@@ -26,6 +26,9 @@ const LOOK_EVERY = 1000;
 /** The page is asked for at once. A phone that knows of none, and has no network to ask, is told after this. */
 const FOUND_WITHIN = 6000;
 
+/** A slow phone draws all the clothes at once, and says nothing meanwhile. Ours comes back, and the way out is the app's. */
+const SILENT = 20_000;
+
 /** A mirror that opens at once shows no sign of being on its way. */
 const PATIENCE = 350;
 
@@ -92,7 +95,7 @@ export default function CharacterScreen() {
           made.current = { steps: Number(steps) || 0, changed: changed === true };
         }
       } else if (m.type === 'exit') leave();
-    }),
+    }, Date.now, { silent: SILENT }),
   );
   const again = useStableCallback(() => {
     line.open();

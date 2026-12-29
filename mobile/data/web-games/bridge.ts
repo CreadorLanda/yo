@@ -215,8 +215,10 @@ function counter(most: number, more: number, now: () => number) {
   };
 }
 
-export function gameBridge(on: (m: Heard) => void, now: () => number = Date.now, { probed = false, onDropped }: {
+export function gameBridge(on: (m: Heard) => void, now: () => number = Date.now, { probed = false, silent = SILENT_FOR, onDropped }: {
   probed?: boolean;
+  /** How long without a word is too long. */
+  silent?: number;
   /** Something that it did in a room was not heard, so it believes what is not so. */
   onDropped?: () => void;
 } = {}) {
@@ -262,7 +264,7 @@ export function gameBridge(on: (m: Heard) => void, now: () => number = Date.now,
     trouble(): 'late' | 'stuck' | null {
       if (paused !== null) return null;
       if (last === null) return now() - begun > OPENS_WITHIN ? 'late' : null;
-      return now() - last > SILENT_FOR ? 'stuck' : null;
+      return now() - last > silent ? 'stuck' : null;
     },
     /** Nothing is owed while it is paused, and the time to open does not run. */
     pause(yes: boolean) {
