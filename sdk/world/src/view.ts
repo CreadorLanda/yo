@@ -43,6 +43,7 @@ export class View {
   private readonly whose = new Map<Body, Somebody>();
   private readonly trails = new Map<Item, () => void>();
   private detail_: Detail = 3;
+  private lite_ = false;
   private wide = 1;
   private high = 1;
   private t = 0;
@@ -80,7 +81,7 @@ export class View {
     this.air.thunder = (far) => this.thunder(far);
     for (const item of game.items) if (!item.gone) this.add(item);
     for (const who of game.everybody) this.join(who);
-    this.detail(this.detail_);
+    this.detail(this.detail_, this.lite_);
   }
   private unmake() {
     for (const it of this.items.values()) it.drop();
@@ -227,9 +228,13 @@ export class View {
 
   // ---- each picture
 
-  detail(is: Detail) {
+  /** `lite`: every point is painted the short way. With the least detail it always is. */
+  detail(is: Detail, lite = false) {
     this.detail_ = is;
+    this.lite_ = lite;
+    this.light.short(lite || is === 0);
     for (const it of [this.light, this.things, this.people, this.ground, this.air]) it?.detail(is);
+    for (const it of [this.people, this.ground, this.air, this.effects]) if (it) this.light.shorten(it.node);
   }
   size(wide: number, high: number, sharp: number) {
     [this.wide, this.high] = [wide, high];

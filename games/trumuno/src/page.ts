@@ -4,6 +4,7 @@ import { zwo, type Player, type Room } from '@zwosocial/games';
 import { Vector3, WebGLRenderer } from 'three';
 import { mix, wear } from '../../sdk/color';
 import { Sharp } from '../../sdk/sharp';
+import { ASKED, Beat, strength } from '../../../sdk/world/src/strength';
 import { Aim } from './aim';
 import { RUN_UP, SCENE, thread } from './cover';
 import {
@@ -248,7 +249,9 @@ async function open() {
   // ---- the picture
   let view = new View(gl, zwo.theme, people, street),
     aim = new Aim(view.cam),
-    sharp = new Sharp(Math.min(devicePixelRatio || 1, 2), 0.9);
+    asks = ASKED[strength(gl.getContext())],
+    sharp = new Sharp(Math.min(devicePixelRatio || 1, asks.sharp), 0.8, asks.fps),
+    beat = new Beat(asks.fps);
   view.film.calm = zwo.calm;
   const fit = () => view.size(innerWidth, innerHeight, sharp.now);
   fit();
@@ -1245,6 +1248,8 @@ async function open() {
   };
   const frame = (now: number) => {
     live = requestAnimationFrame(frame);
+    beat.fps = sharp.fps;
+    if (!beat.turn(now)) return;
     const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60,
       gap = last ? now - last : 16;
     last = now;

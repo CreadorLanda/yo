@@ -8,7 +8,8 @@ import type { Game } from './game.ts';
 import { el, Hands } from './hands.ts';
 import type { Item } from './item.ts';
 import type { V3 } from './piece.ts';
-import { beginsAt, Quality } from './quality.ts';
+import { Quality } from './quality.ts';
+import { ASKED, Beat, strength } from './strength.ts';
 import { boxOf, high, isTurned, lay, stands, wide } from './page.ts';
 import type { Cast } from './seen.ts';
 import type { Somebody } from './somebody.ts';
@@ -35,6 +36,9 @@ export class Phone implements Face {
   private readonly words: Written;
   private readonly hands: Hands;
   private readonly quality: Quality;
+  private readonly beat: Beat;
+  /** Painted the short way, from the beginning. */
+  private readonly lite: boolean;
   private readonly tags = new Map<Somebody, Tag>();
   private readonly bubbles = new Map<Item, Tag>();
   private readonly loops = new Map<Item, Playing>();
@@ -81,8 +85,10 @@ export class Phone implements Face {
     this.root = el('div', `zw${zwo.calm ? ' calm' : ''}`, it.parentElement ?? document.body);
     if (canvas) this.root.style.position = 'absolute';
     this.gl = given?.gl ?? new WebGLRenderer({ canvas: it, antialias: true, powerPreference: 'high-performance', stencil: false });
-    const ratio = Math.min(globalThis.devicePixelRatio || 1, 2);
-    this.quality = new Quality(ratio, beginsAt(navigator as { deviceMemory?: number }));
+    const asked = ASKED[strength(this.gl.getContext())];
+    this.lite = asked.lite;
+    this.quality = new Quality(Math.min(globalThis.devicePixelRatio || 1, asked.sharp), asked.detail, asked.fps);
+    this.beat = new Beat(asked.fps);
     this.faces = new Faces(this.gl, cast);
     this.wear();
     this.words = new Written(this.root, zwo.pt);
@@ -125,6 +131,7 @@ export class Phone implements Face {
     this.game = game;
     const { zwo } = this;
     this.view = new View(this.gl, game, zwo.theme, zwo.calm, this.given?.lent);
+    this.view.detail(this.quality.detail, this.lite);
     this.view.stepped = (who, at, hard) => {
       this.sound_.step(game.walkedOn({ x: at[0], y: at[1], z: at[2] }), at, hard * (who.isMe ? 1 : 0.6));
       if (game.waterAt({ x: at[0], y: at[1], z: at[2] }) !== null) this.view!.wet(at, 0.4);
@@ -191,17 +198,22 @@ export class Phone implements Face {
     this.paused = yes;
     this.sound_.hush(yes);
     this.hands.rest();
-    if (!yes) this.last = performance.now();
+    if (yes) return;
+    this.last = performance.now();
+    if (!this.asked && this.begun && !this.over) this.asked = requestAnimationFrame(this.frame);
   }
 
   private readonly frame = (now: number) => {
+    this.asked = 0;
     if (this.over) return;
+    // The first ones are drawn whatever happens: the app may put a question over a world that has just opened, and behind it there
+    // is a place and not a hole. After that nobody asks for more while it is paused, and the phone can sleep.
+    if (this.paused && this.pictures >= FIRST) return;
     this.asked = requestAnimationFrame(this.frame);
+    if (!this.beat.turn(now)) return;
     const ms = now - this.last;
     this.last = now;
-    // The first ones are drawn whatever happens: the app may put a question over a world that has just opened, and behind it there
-    // is a place and not a hole.
-    if ((this.paused && this.pictures >= FIRST) || this.lost || !this.view) return;
+    if (this.lost || !this.view) return;
     const dt = Math.min(0.1, Math.max(0.001, ms / 1000));
     this.long += dt;
     const { game, view } = this;
@@ -210,7 +222,8 @@ export class Phone implements Face {
     // empty, so it changes here, right before it is drawn on, or everybody would see it flash. A very slow
     // phone does not wait for all of them.
     if ((this.pictures > 31 || (this.pictures > 8 && now - this.begun > 4000)) && this.quality.frame(ms)) {
-      view.detail(this.quality.detail);
+      this.beat.fps = this.quality.fps;
+      view.detail(this.quality.detail, this.lite);
       this.fit();
     }
     if (!game.begun) game.begin();

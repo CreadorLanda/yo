@@ -1,14 +1,14 @@
 /**
- * How many points a game draws for each one of the screen. A phone that cannot
- * keep up gets fewer. One that is slow for another reason, as when it saves its
- * battery, gets them all back: a blurred picture would buy nothing.
+ * How many points a game draws for each one of the screen, and how many pictures a second. It begins at what this kind of phone
+ * is asked for, and a phone that cannot keep up gets fewer. One that is made slower by itself, because it is hot or saves its
+ * battery, goes on evenly with thirty and with what it has: to give it all its points back would only keep it hot.
  */
 /** A look at how it goes: so many frames, or fewer where they take long to come. */
 const FRAMES = 45;
 const FEW = 9;
 const LONG = 2000;
-/** Of 60 a second, a frame takes 16.7 ms. */
-const SLOW = 20.5;
+/** A frame may be late by this much of its time. */
+const LATE = 1.23;
 /** Fewer points have to be worth this much of the time, or they are not worth it. */
 const WORTH = 0.85;
 /** Windows to wait before it is tried again. */
@@ -26,6 +26,7 @@ export class Sharp {
   constructor(
     public now: number,
     private least: number,
+    public fps = 60,
   ) {}
 
   /** Another frame, and how long after the one before. Says whether `now` has changed. */
@@ -44,6 +45,7 @@ export class Sharp {
   }
 
   private look(ms: number) {
+    const late = (1000 / this.fps) * LATE;
     if (this.rest > 0) {
       this.rest--;
       return;
@@ -51,16 +53,20 @@ export class Sharp {
     if (this.from) {
       if (ms <= this.from.ms * WORTH) this.from = null;
       else if (this.from.tries > 1 || this.now <= this.least) {
-        // Not even twice as few helped.
-        this.now = this.from.now;
         this.from = null;
-        this.rest = REST;
+        if (this.fps > 30) this.fps = 30;
+        else this.rest = REST;
         return;
       }
     }
-    this.slow = ms > SLOW ? this.slow + 1 : 0;
-    if (ms <= SLOW) this.from = null;
-    if (this.now <= this.least || (!this.from && this.slow < 2) || !this.slow) return;
+    this.slow = ms > late ? this.slow + 1 : 0;
+    if (ms <= late) this.from = null;
+    if (!this.slow || (!this.from && this.slow < 2)) return;
+    if (this.now <= this.least) {
+      // There is nothing left to give up but every second picture.
+      this.fps = 30;
+      return;
+    }
     this.from = { now: this.from?.now ?? this.now, ms: this.from?.ms ?? ms, tries: (this.from?.tries ?? 0) + 1 };
     this.now = Math.max(this.least, this.now * 0.8);
   }
