@@ -12,7 +12,7 @@ declare const DEV: boolean;
 const page = typeof document !== 'undefined';
 const cast = page ? await dolls() : undefined;
 const pieces = [...Object.entries(ROOFS).map(([name, [wide, long, wall]]) => roof(name, wide, long, wall)), ...HOUSES, SHOP, TALL, YARD, LOOSE, PASSED, STREET, BRIDGE, BLOCK, PITCH, MASTS, TANK];
-const world = await open({ ...bairro, land: { ...bairro.land, paint: earth(bairro.land.cells, bairro.land.side) }, things: THINGS }, { together: true, tumbles: true, pieces, cast, below: BELOW });
+const world = await open({ ...bairro, land: { ...bairro.land, paint: earth(bairro.land.cells, bairro.land.side) }, things: THINGS }, { together: true, tumbles: true, turns: true, pieces, cast, below: BELOW });
 const { me } = world;
 world.camera.follow({ far: 6.8, high: 2.3 });
 
