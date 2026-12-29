@@ -160,9 +160,12 @@ export class Goal {
     if (near) this.stir = 2.6;
     this.stir -= dt;
     if (this.stir < 0 && !near) return;
-    const h = Math.min(dt, 1 / 40) / 2,
+    // As long for each small step at 30 pictures a second as at 60, or the net would hang otherwise.
+    const all = Math.min(dt, 1 / 20),
+      steps = Math.max(2, Math.ceil(all * 120 - 1e-6)),
+      h = all / steps,
       R = ball ? ball.r * 1.35 : 0;
-    for (let s = 0; s < 2; s++)
+    for (let s = 0; s < steps; s++)
       for (const n of this.panels) {
         const { p, old, pin, rest, out } = n,
           slow = 0.965 ** (h * 120);

@@ -5,7 +5,8 @@ appId: app.yo.messenger
 - extendedWaitUntil: { visible: 'Play', timeout: 40000 }
 - waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: 08-${ID}-page
-- tapOn: 'Play'
+# The bar above can have another one, for when the page goes up.
+- tapOn: { text: 'Play', below: '(Made )?by .*' }
 # The first time it says what it will know, and one that is played with others asks for that when it opens.
 - extendedWaitUntil: { visible: 'About .*|How it will see you|Allow|Play with whom\?', timeout: 60000 }
 - runFlow: { when: { visible: 'How it will see you' }, commands: [tapOn: { text: 'Play', above: 'Not now', index: 0 }] }
