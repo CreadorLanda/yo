@@ -27,7 +27,7 @@ export async function open(file: unknown, how: OpenHow = {}): Promise<World> {
   const [{ Phone }, me] = await Promise.all([import('./phone.ts'), zwo.player({ look: true })]);
   let phone: InstanceType<typeof Phone>;
   try {
-    phone = new Phone(zwo, how.canvas, !!how.bare, null, how.cast);
+    phone = new Phone(zwo, how.canvas, !!how.bare, null, how.cast, !!how.turns);
   } catch {
     return cannot({ pt: 'Este telemóvel não consegue abrir este mundo.', en: 'This phone cannot open this world.' });
   }

@@ -1,5 +1,6 @@
 import { glyph, has } from './glyphs.ts';
 import type { Move } from './seen.ts';
+import { boxOf, high, on, wide } from './page.ts';
 
 /**
  * What the person does: thumbs, keys, a mouse or a controller. The stick is born where the left thumb falls, and any other
@@ -166,9 +167,10 @@ export class Hands {
     this.wake();
     if (e.pointerType !== 'mouse') this.thumbs();
     this.open(false);
+    const { x, y } = on(e);
     const free = ![...this.fingers.values()].some((f) => f.kind === 'stick');
-    const kind = e.pointerType !== 'mouse' && free && e.clientX < innerWidth * 0.46 ? 'stick' : 'look';
-    this.fingers.set(e.pointerId, { kind, x: e.clientX, y: e.clientY, from: [e.clientX, e.clientY], at: performance.now(), far: 0 });
+    const kind = e.pointerType !== 'mouse' && free && x < wide() * 0.46 ? 'stick' : 'look';
+    this.fingers.set(e.pointerId, { kind, x, y, from: [x, y], at: performance.now(), far: 0 });
     if (kind !== 'stick') return;
     // Whoever has used it once needs no finger to show it.
     this.used = true;
@@ -176,7 +178,7 @@ export class Hands {
     this.ring.classList.remove('shows');
     this.ring.classList.remove('rests');
     this.ring.classList.add('on');
-    this.place(e.clientX, e.clientY);
+    this.place(x, y);
     this.knob.style.transform = '';
   }
   private place(x: number, y: number) {
@@ -186,12 +188,13 @@ export class Hands {
   private moved(e: PointerEvent) {
     const f = this.fingers.get(e.pointerId);
     if (!f) return;
-    const [dx, dy] = [e.clientX - f.x, e.clientY - f.y];
-    f.far = Math.max(f.far, Math.hypot(e.clientX - f.from[0], e.clientY - f.from[1]));
+    const { x, y } = on(e);
+    const [dx, dy] = [x - f.x, y - f.y];
+    f.far = Math.max(f.far, Math.hypot(x - f.from[0], y - f.from[1]));
     if (f.kind === 'look') {
-      [f.x, f.y] = [e.clientX, e.clientY];
+      [f.x, f.y] = [x, y];
       // From one side of a phone to the other is half of the way round, and a little of the way up.
-      const much = Math.min(0.42, 175 / Math.min(innerWidth, 560));
+      const much = Math.min(0.42, 175 / Math.min(wide(), 560));
       if (f.far > 3) this.asks.look(-dx * much, dy * much * 0.62);
       return;
     }
@@ -213,7 +216,7 @@ export class Hands {
     const f = this.fingers.get(e.pointerId);
     if (!f) return;
     this.fingers.delete(e.pointerId);
-    if (e.type === 'pointerup' && f.far < TAP.px && performance.now() - f.at < TAP.ms) this.asks.tap(e.clientX, e.clientY);
+    if (e.type === 'pointerup' && f.far < TAP.px && performance.now() - f.at < TAP.ms) this.asks.tap(on(e).x, on(e).y);
     if (f.kind !== 'stick') return;
     this.stick.x = this.stick.y = 0;
     this.ring.classList.remove('on');
@@ -357,7 +360,7 @@ export class Hands {
         this.open(false);
       });
       // On a low screen, or with big letters, the last ones would lie over the jump.
-      const thumb = this.jumper.hidden || innerWidth > innerHeight ? innerHeight : this.jumper.getBoundingClientRect().top;
+      const thumb = this.jumper.hidden || wide() > high() ? high() : boxOf(this.jumper).top;
       if (list.offsetTop + b.offsetTop + b.offsetHeight > thumb - 8) b.remove();
     });
     this.leaves.push(list);
@@ -377,10 +380,23 @@ export class Hands {
       b.el.hidden = !this.shown;
     });
     this.thumb.style.setProperty('--more', this.extras.size > 2 ? '72px' : thumbs ? '0px' : this.extras.size ? '-22px' : '-98px');
-    if (!this.used) this.place(Math.max(84, Math.min(110, innerWidth * 0.24)), innerHeight - 112);
+    if (!this.used) this.place(Math.max(84, Math.min(110, wide() * 0.24)), high() - 112);
   }
   resize() {
     this.settle();
+  }
+  private turner: HTMLButtonElement | null = null;
+  /** A button that lays the page down, for a game that is played both ways. */
+  turns(hear: () => void) {
+    this.turner = this.round('zw-turn zw-pill', 'turn', '', this.root);
+    this.press(this.turner, hear);
+  }
+  /** `may`: there is something to turn. */
+  turned(may: boolean, lies: boolean) {
+    if (!this.turner) return;
+    this.turner.hidden = !may;
+    const label = lies ? (this.pt ? 'Jogar na vertical' : 'Play upright') : this.pt ? 'Jogar na horizontal' : 'Play sideways';
+    this.turner.setAttribute('aria-label', label);
   }
   /** Without hands: whoever watches, or a world that is only looked at. */
   show(yes: boolean) {
