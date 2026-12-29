@@ -89,7 +89,14 @@ const standIn = (hello, blind) => {
     },
   });
   if (blind) HTMLCanvasElement.prototype.getContext = () => null;
-  for (const { prototype: gl } of [WebGLRenderingContext, WebGL2RenderingContext])
+  for (const { prototype: gl } of [WebGLRenderingContext, WebGL2RenderingContext]) {
+    {
+      // A good phone that has become slow. One that is weak begins with the least there is, and has nothing to give up.
+      const says = gl.getParameter;
+      gl.getParameter = function (what) {
+        return what === 0x9246 ? 'Adreno (TM) 640' : says.call(this, what);
+      };
+    }
     for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']) {
       const draw = gl[name];
       if (!draw) continue;
@@ -102,6 +109,7 @@ const standIn = (hello, blind) => {
         requestAnimationFrame(() => (seen = true));
       };
     }
+  }
 };
 /** How many colours there are in a picture of the page. A place with nothing drawn has a handful. */
 const colours = async (page) =>

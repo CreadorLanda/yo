@@ -24,14 +24,13 @@ test('one that cannot draws fewer, until it can', () => {
   expect(run((k) => 60 * k * k).now).toBe(0.9);
 });
 
-test('a phone that is hot or saves its battery goes on evenly, with less to draw', () => {
-  // It shows 30 a second, however little there is to draw, and is not made hotter with everything again.
+test('a phone that is hot or saves its battery goes on evenly, as sharp as it was', () => {
+  // It shows 30 a second, however little there is to draw: fewer points would be lost for nothing.
   const s = new Sharp(2, 0.9);
   const seen = new Set([s.now]);
   for (let i = 0; i < 4000; i++) if (s.frame(33.3)) seen.add(s.now);
   expect(s.fps).toBe(30);
-  expect(s.now).toBeLessThan(2);
-  expect(s.now).toBeGreaterThan(1.2);
+  expect(s.now).toBe(2);
   expect(seen.size).toBeLessThanOrEqual(3);
 });
 

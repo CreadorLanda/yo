@@ -1,7 +1,7 @@
 /**
  * How many points a game draws for each one of the screen, and how many pictures a second. It begins at what this kind of phone
  * is asked for, and a phone that cannot keep up gets fewer. One that is made slower by itself, because it is hot or saves its
- * battery, goes on evenly with thirty and with what it has: to give it all its points back would only keep it hot.
+ * battery, goes on evenly with thirty, and gets back the points that were taken for nothing.
  */
 /** A look at how it goes: so many frames, or fewer where they take long to come. */
 const FRAMES = 45;
@@ -53,6 +53,8 @@ export class Sharp {
     if (this.from) {
       if (ms <= this.from.ms * WORTH) this.from = null;
       else if (this.from.tries > 1 || this.now <= this.least) {
+        // Fewer points did not help, so that is not what it lacks.
+        this.now = this.from.now;
         this.from = null;
         if (this.fps > 30) this.fps = 30;
         else this.rest = REST;

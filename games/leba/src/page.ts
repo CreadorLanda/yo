@@ -223,7 +223,7 @@ async function open() {
 
   // How much is drawn: what the person asked for, or what this phone bore the last time, or a guess.
   const asked_ = zwo.storage.get<number>('graphics', -1),
-    known = zwo.storage.get<{ at: number; most: number; on: number } | null>('bore', null),
+    known = zwo.storage.get<{ at: number; most: number; on: number } | null>('bears', null),
     /** After a week it may try again what was too much: it may have been hot, or busy. */
     fresh = !!known && Date.now() - known.on < 7 * 86400e3,
     kind = strengthHere(),
@@ -1084,23 +1084,33 @@ async function open() {
       fit();
     }
     if (wish < 0 && keeper.frame(ms, /menu|end/.test(root.dataset.at!))) {
-      zwo.storage.set('bore', { at: keeper.at, most: keeper.most, on: Date.now() });
+      zwo.storage.set('bears', { at: keeper.at, most: keeper.most, on: Date.now() });
       fit();
     }
     const dt = Math.min(ms / 1000, 0.05);
     tick(dt);
     draw(dt);
   }
-  // Everything that was only on the graphics is made again, and drawn at once.
-  canvas.addEventListener('webglcontextrestored', () =>
-    setTimeout(() => {
+  /**
+   * Everything that was only on the graphics is made again, and drawn at once. A phone may take the graphics while another app is
+   * in front, and what is painted then comes out black: every side that the sun does not reach. So it waits to be seen.
+   */
+  let making = 0;
+  const relight = () => {
+    cancelAnimationFrame(making);
+    making = requestAnimationFrame(() => {
+      if (gl.getContext().isContextLost()) return;
+      const was = scene.environment;
       scene.environment = around(gl, files.air);
+      was?.dispose();
       sun.shadow.map?.dispose();
       sun.shadow.map = null;
       fit();
       draw(1 / 60, true);
-    }),
-  );
+    });
+  };
+  canvas.addEventListener('webglcontextrestored', relight);
+  document.addEventListener('visibilitychange', () => !document.hidden && relight());
 
   if (DEV) Object.assign(window, { t: { get race() { return race; }, eye, film, gl, scene, bodies, tick, draw, begin, want, way, set, sun, dust, zwo, shift, feet, meet, get friends() { return friends; }, get rivals() { return rivals; }, choose: (id: string) => choose(MAKES.find((m) => m.id === id)!), hands: (v: number) => (angle = v * LOCK) } });
   if (DEV && q.has('cover')) {
