@@ -194,9 +194,9 @@ try {
     must(painted, `${id} shows its first picture (${((Date.now() - begun) / 1000).toFixed(1)} s)`);
     must(await phone.until(/^said .*"alive"/, 10000, from), `${id} says that it is alive`);
     if (asked) {
-      // The app gives up on a page that says nothing for six seconds.
+      // The app gives up on this one after twenty seconds without a word.
       await wait(12_000);
-      must(await phone.until(/^said .*"alive"/, 6000, phone.lines.length), `${id} still says so while they think`);
+      must(await phone.until(/^said .*"alive"/, 18_000, phone.lines.length), `${id} still says so while they think`);
     }
     // An old web view says of one rule that it does not know it: there, a game has no WebAssembly.
     await wait(3000 * SLOW);

@@ -18,6 +18,8 @@ const SAY = {
     of: (list: string, name: string, n: number, all: number) => `${list}: ${name}, ${n} of ${all}`, die_said: 'Another one', ask: 'Who is your character?', why: 'It is only where you begin: all clothes and hair stay available. You can change the answer in Body. Only the games of Zwo receive it, and never those of other creators.', undone: 'As it was', sorry: 'This phone cannot draw your character.',
   },
 };
+/** Ms: a picture that takes this long leaves no time for anything else. */
+const LONG = 250;
 /** After a picture of a choice, the stage has the card to itself for this many times as long, so that the finger is not held back. */
 const BREATHES = 1.5;
 const FACE = 128;
@@ -325,6 +327,9 @@ async function open() {
   let last = performance.now();
   let drawn = 0;
   let free = 0;
+  /** A picture that took long is followed by as long without one, or the page would have no time to hear a finger, nor to say that it is alive. */
+  let rests = 0;
+  let drew = false;
   let lost = false;
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
@@ -337,11 +342,18 @@ async function open() {
   });
   const frame = (now: number) => {
     requestAnimationFrame(frame);
-    const dt = Math.min(0.1, Math.max(0.001, (now - last) / 1000));
+    if (now < rests) return;
+    const ms = now - last;
+    const dt = Math.min(0.1, Math.max(0.001, ms / 1000));
     last = now;
     if (zwo.paused || lost) return;
+    // The first ones make the shaders, and one with clothes in it says nothing of the rest.
+    if (drawn > 3 && !drew && !rests) mirror.paced(ms);
+    rests = !rests && drawn > 1 && ms > LONG ? performance.now() + Math.min(1000, ms) : 0;
+    if (rests) return;
     // The stage is there first, and what goes with it right after.
     const p = drawn > 1 && now >= free ? next() : undefined;
+    drew = !!p;
     if (p) {
       draw(p);
       free = performance.now() + (performance.now() - now) * BREATHES;
