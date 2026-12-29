@@ -194,7 +194,11 @@ export class WorldLight implements Light {
   surface(kind: Surface | 'ghost'): ShaderMaterial {
     // Metal and lamps are the same material as walls: how much something shines and glows is in its points.
     const k = kind === 'metal' || kind === 'glow' ? 'body' : kind;
-    return (this.kinds[k] ??= k === 'leaf' ? leafSurface(this.shared, this.smooth) : (k === 'falls' ? fallsSurface : k === 'glass' ? glassSurface : k === 'ghost' ? ghostSurface : bodySurface)(this.shared));
+    const was = this.kinds[k];
+    if (was) return was;
+    const m = (this.kinds[k] = k === 'leaf' ? leafSurface(this.shared, this.smooth) : (k === 'falls' ? fallsSurface : k === 'glass' ? glassSurface : k === 'ghost' ? ghostSurface : bodySurface)(this.shared));
+    this.shorter(m);
+    return m;
   }
   /** What draws the shadow of a surface. */
   shade(kind: Surface): ShaderMaterial {
@@ -226,6 +230,28 @@ export class WorldLight implements Light {
 
   moved() {
     this.still = true;
+  }
+
+  private lite = false;
+  /** Whether each point is painted the short way: see LITE in glsl.ts. What is made from now on is too. */
+  short(yes: boolean) {
+    if (yes === this.lite) return;
+    this.lite = yes;
+    for (const m of [...Object.values(this.kinds), ...this.dressed]) this.shorter(m);
+  }
+  private shorter(m: Material) {
+    const defines = (m.defines ??= {});
+    if ('LITE' in defines === this.lite) return;
+    if (this.lite) defines.LITE = '';
+    else delete defines.LITE;
+    m.needsUpdate = true;
+  }
+  /** The same for what others made in this light. */
+  shorten(node: Object3D) {
+    node.traverse((o) => {
+      const { material } = o as Mesh;
+      for (const m of Array.isArray(material) ? material : material ? [material] : []) if ((m as ShaderMaterial).isShaderMaterial) this.shorter(m);
+    });
   }
 
   detail(is: Detail) {
