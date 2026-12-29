@@ -1195,7 +1195,8 @@ async function open() {
   };
   zwo.on('theme', remake);
   zwo.on('insets', dress);
-  canvas.addEventListener('webglcontextrestored', () => setTimeout(remake));
+  // Painted while another app is in front, it would come out black: it waits to be seen.
+  canvas.addEventListener('webglcontextrestored', () => requestAnimationFrame(remake));
 
   const tick = (dt: number) => {
     since += dt;
