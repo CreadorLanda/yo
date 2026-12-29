@@ -249,9 +249,9 @@ async function open() {
   const asksBody = () => !!myLook && !inZwo() && !here;
 
   // ---- the picture
-  let view = new View(gl, zwo.theme, people, street),
+  const asks = ASKED[strength(gl.getContext())];
+  let view = new View(gl, zwo.theme, people, street, asks.detail),
     aim = new Aim(view.cam),
-    asks = ASKED[strength(gl.getContext())],
     sharp = new Sharp(Math.min(devicePixelRatio || 1, asks.sharp), 0.8, asks.fps),
     beat = new Beat(asks.fps);
   view.film.calm = zwo.calm;
@@ -1185,7 +1185,7 @@ async function open() {
     drop();
     const { film } = view;
     view.gone();
-    view = new View(gl, zwo.theme, people, street);
+    view = new View(gl, zwo.theme, people, street, asks.detail);
     aim = new Aim(view.cam);
     fit();
     dress();

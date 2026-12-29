@@ -62,6 +62,8 @@ export class World {
   constructor(
     look: Look,
     private street: Street,
+    /** How much this phone is asked for, from 0 to 3. */
+    private much = 3,
   ) {
     // Low and a little to the left, behind the goal: everyone is drawn by the light behind them.
     this.sun.set(...((look.dark ? [0.1, 0.335, -1] : [-0.115, 0.185, -1]) as [number, number, number])).normalize();
@@ -181,7 +183,8 @@ export class World {
       sky = p.target(2048, 512),
       // The light on flat ground, out of what comes with the street.
       tall = this.light.y,
-      earth = p.target(2048, 2048, true);
+      side = this.much < 2 ? 1024 : 2048,
+      earth = p.target(side, side, true);
     sky.texture.wrapS = RepeatWrapping;
     // Clouds are drawn by hand: long, few, lit from below by the low sun.
     p.paint(
@@ -211,6 +214,8 @@ export class World {
     this.earth.value = earth.texture;
     this.kept = [sky, earth];
     p.done(this.kept);
+    // It was only needed for that. For another theme it goes up again by itself.
+    this.street.shade.dispose();
   }
   gone() {
     for (const t of this.kept) t.dispose();
@@ -478,13 +483,15 @@ export class World {
   private bits(look: Look) {
     const r = random(9),
       o = new Object3D(),
-      stone = new InstancedMesh(pebble(), toon({ color: 0xffffff }, { rim: 0.12 }), 240),
+      few = this.much < 2,
+      [stones, tufts] = few ? [150, 230] : [240, 420],
+      stone = new InstancedMesh(pebble(few ? 0 : 1), toon({ color: 0xffffff }, { rim: 0.12 }), stones),
       tuft = new InstancedMesh(
         blades(),
         toon({ color: 0xffffff, vertexColors: true, side: DoubleSide }, { rim: 0.1, vertex: 'transformed.xz+=vec2(sin(uTime*2.+instanceMatrix[3].x*3.),cos(uTime*1.6+instanceMatrix[3].z*2.)*.6)*.16*position.y*position.y;' }),
-        420,
+        tufts,
       );
-    for (let i = 0; i < 240; i++) {
+    for (let i = 0; i < stones; i++) {
       const x = (r() - 0.5) * 26,
         z = -3.5 + r() * 34;
       o.position.set(x, 0.01, z);
@@ -494,7 +501,7 @@ export class World {
       stone.setMatrixAt(i, o.matrix);
       stone.setColorAt(i, paint(mix(look.earth[Math.floor(r() * 3)], look.paper, r() * 0.25)));
     }
-    for (let i = 0; i < 420; i++) {
+    for (let i = 0; i < tufts; i++) {
       const side = i % 3,
         x = side < 2 ? (side ? 1 : -1) * (PITCH.w / 2 + 0.6 + r() * 2.6) : (r() - 0.5) * 24,
         z = side < 2 ? -3 + r() * 30 : WALL.z + 0.3 + r() * 0.5;
@@ -558,8 +565,8 @@ function blades() {
   return g;
 }
 /** A stone that no hammer made: round here, flat there. */
-function pebble() {
-  const g = new IcosahedronGeometry(0.05, 1),
+function pebble(fine: number) {
+  const g = new IcosahedronGeometry(0.05, fine),
     p = g.getAttribute('position');
   for (let i = 0; i < p.count; i++) {
     const [x, y, z] = [p.getX(i) * 20, p.getY(i) * 20, p.getZ(i) * 20],

@@ -43,10 +43,10 @@ void MeshoptDecoder.ready.catch(() => {});
 let half = false;
 export const halved = () => void (half = true);
 /** The road and the plants stay whole: they are what is looked at, and what is cut out. */
-async function picture(name: string): Promise<Texture> {
+async function picture(name: string, small = half): Promise<Texture> {
   const t = await pictures.loadAsync(`${name}.webp`),
     { width, height } = t.image as HTMLImageElement;
-  if (!half || width < 1024 || /^(road|plants|marks)/.test(name)) return t;
+  if (!small || width < 1024 || /^(road|plants|marks)/.test(name)) return t;
   const c = document.createElement('canvas');
   c.width = width / 2;
   c.height = height / 2;
@@ -81,7 +81,8 @@ export async function fetched(id: string): Promise<{ parts: Record<string, Objec
   return { parts: p, livery };
 }
 
-export async function bring(tell: (part: number) => void): Promise<Files> {
+/** `rivals`: the cars of the others are seen from some way off, and theirs are at half the size. */
+export async function bring(tell: (part: number) => void, rivals = false): Promise<Files> {
   let got = 0,
     all = 0;
   const count = <T>(p: Promise<T>, weight = 1): Promise<T> => {
@@ -92,18 +93,18 @@ export async function bring(tell: (part: number) => void): Promise<Files> {
       return v;
     });
   };
-  const pic = (name: string, weight = 1) => count(picture(name), weight);
+  const pic = (name: string, small = half) => count(picture(name, small));
   const skins: Record<string, Skin> = {};
   const [way, land, marks, plants, sky, air, grown, car, ...liveries] = await Promise.all([
     count(raw('way.json').then((r) => r.json() as Promise<WayFile>)),
     count(raw('land.bin').then((r) => r.arrayBuffer()).then(opened), 4),
     pic('marks'),
-    pic('plants', 2),
+    pic('plants'),
     pic('sky'),
     pic('air'),
     count(model('grow.glb'), 3),
     count(parts('car'), 6),
-    ...[...new Set(WHO)].map((w) => pic(`car-${w}`)),
+    ...[...new Set(WHO)].map((w, i) => pic(`car-${w}`, half || (rivals && i > 0))),
     ...SKINS.map(async (s) => {
       const [c, n] = await Promise.all([pic(`${s}-c`), pic(`${s}-n`)]);
       skins[s] = { c, n };
