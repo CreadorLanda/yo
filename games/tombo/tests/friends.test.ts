@@ -18,24 +18,36 @@ test('three friends on a bad network: the same match on every phone, with others
   kiala.me.put([0, HIGH + 5.5, end - 3]);
   await wait(0.3);
   kiala.go([0, end + 3]);
-  await until(() => all.every((m) => m.stage() === 'final' && m.race.state === 'over'), 125, 'The end of the race');
+  await until(() => all.every((m) => m.leg() === 1 && m.race.state === 'over'), 125, 'The end of the race');
   await wait(1);
-  expect(kiala.read).toContain('Passou à final Fica quem não cair');
-  expect(yara.read.some((w) => w.startsWith('Eliminado') || w.startsWith('Passou à final'))).toBe(true);
-  // The same ones are out on every phone, and five are not.
+  expect(kiala.read).toContain('Passou à ronda seguinte Ficam 6');
+  // Yara never ran.
+  expect(yara.read).toContain('Eliminado Assista até ao fim');
+  // The same ones are out on every phone, and six are not.
   const outs = all.map((m) => [...m.world.people, ...m.bots].filter((p) => p.isOut).map((p) => p.name).sort().join());
   expect(new Set(outs).size).toBe(1);
-  expect(outs[0].split(',').length).toBe(3);
-  await until(() => all.every((m) => m.race.state === 'playing'), 14, 'The final');
+  expect(outs[0].split(',').length).toBe(2);
+  expect(yara.me.isOut).toBe(true);
+  await until(() => all.every((m) => m.race.state === 'playing'), 14, 'The tin');
   // Up there, and still in it a moment later.
   await wait(0.8);
   expect(kiala.at[1]).toBeGreaterThan(LOST);
   expect(Math.hypot(kiala.at[0] - ARENA.at[0], kiala.at[2] - ARENA.at[2])).toBeLessThan(14);
-  await until(() => all.every((m) => !!m.world.get('won', null)), 80, 'Somebody won');
+  // Whoever is out stays out, round after round, until there is a winner. Each round has fewer than the one before.
+  const many = [6];
+  await until(() => {
+    const over = !!all[0].world.get('won', null);
+    if (!over) expect(yara.me.isOut).toBe(true);
+    const left = [...all[0].world.people, ...all[0].bots].filter((p) => !p.isOut).length;
+    if (!over && all[0].race.state === 'playing' && left < many[many.length - 1]) many.push(left);
+    return all.every((m) => !!m.world.get('won', null));
+  }, 330, 'Somebody won');
+  expect(many.length).toBeGreaterThan(2);
+  expect(yara.read.filter((w) => w.startsWith('Eliminado')).length).toBe(1);
   const won = all.map((m) => m.world.get<{ name: string } | null>('won', null)!.name);
   expect(new Set(won).size).toBe(1);
   // And it begins again, with everybody.
-  await until(() => all.every((m) => m.stage() === 'race' && m.race.state === 'playing'), 20, 'Another match');
+  await until(() => all.every((m) => m.leg() === 0 && m.race.state === 'playing'), 20, 'Another match');
   await wait(0.6);
   for (const m of all)
     for (const p of [...m.world.people, ...m.bots]) {
@@ -44,7 +56,7 @@ test('three friends on a bad network: the same match on every phone, with others
       expect(p.at[2]).toBeLessThan(FROM + 8);
     }
   close();
-}, 90_000);
+}, 180_000);
 
 test('a dive throws a friend over, on both phones', async () => {
   const { phones, wait, until, all, close } = await opens(['Yara', 'Kiala'], 3, { delay: 110, jitter: 40 });
@@ -89,7 +101,7 @@ test('the one who decides leaves in the middle, and the match goes on for the ot
   const late = await joins('Zola');
   await wait(1.5);
   expect(late.me.isOut).toBe(true);
-  await until(() => left.every((m) => !!m.world.get('won', null)), 210, 'Somebody won');
+  await until(() => left.every((m) => !!m.world.get('won', null)), 420, 'Somebody won');
   await until(() => !late.me.isOut, 20, 'Zola plays');
   close();
-}, 90_000);
+}, 180_000);

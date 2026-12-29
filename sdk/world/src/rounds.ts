@@ -91,6 +91,10 @@ export class WorldRounds implements Rounds {
   get number() {
     return this.now.n;
   }
+  /** When whoever is out plays again. */
+  get later(): Both {
+    return this.how.keeps ? AFTER : NEXT;
+  }
   get left() {
     const { s, end } = this.now;
     return end && (s === 'playing' || s === 'counting') ? Math.max(0, end - this.game.time) : 0;
@@ -543,7 +547,7 @@ export class WorldRounds implements Rounds {
       this.corner();
       if (this.strict && !game.shared.watching && !it.p?.includes(game.me.id)) {
         game.me.out();
-        game.face.message(game.words(NEXT), 4);
+        game.face.message(game.words(this.later), 4);
       } else {
         const goal = this.goal();
         if (goal) game.face.message(game.words(goal), 4);
@@ -560,7 +564,9 @@ export class WorldRounds implements Rounds {
 }
 
 /** For whoever watches until then. */
-export const NEXT: Both = { pt: 'Entra na próxima ronda', en: 'You are in the next round' };
+/** Of several rounds, whoever is out is out of all of them. */
+const AFTER: Both = { pt: 'Entra na próxima partida', en: 'You are in the next match' };
+const NEXT: Both = { pt: 'Entra na próxima ronda', en: 'You are in the next round' };
 
 /** What another phone says of a round, as far as it can be read. */
 function readState(v: unknown): State | null {
