@@ -125,8 +125,9 @@ export class Keeper {
     if (this.down) {
       if (ms <= this.down.ms * WORTH) this.down = null;
       else if (ms < SAVING && (this.down.tries > 1 || !this.at)) {
-        // Less did not help: it is the phone that wants it so. It keeps what it has now, for with everything again it would only stay hot.
-        this.most = this.at;
+        // Less did not help: it is the phone that wants it so, and it gets back what was taken for nothing.
+        // Thirty pictures a second, under the ceiling of its kind, are half of the work already.
+        this.at = this.most = this.down.at;
         this.even = true;
         this.down = null;
         this.rest = REST;

@@ -205,7 +205,7 @@ export function WebGameStage({ game, opened, door, at, chat, enter, onVersion, o
             {line.trouble ? <Broken line={path} w={wide} h={tall} /> : <Thread line={path} w={wide} h={tall} runs={waited} />}
           </Animated.View>
           <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, over]}>
-            <Strip name={game.name} mark={mark} sent={said} side={side} height={strip} edge={Math.max(safe.left, safe.right)} stage={stage} onClose={close} onLeave={() => setLeaving(true)} onAbout={() => setAbout(true)} />
+            <Strip name={game.name} lying={game.landscape} mark={mark} sent={said} side={side} height={strip} edge={Math.max(safe.left, safe.right)} stage={stage} onClose={close} onLeave={() => setLeaving(true)} onAbout={() => setAbout(true)} />
             {/* Somebody at the door, for whoever may open it. One at a time, and all of them in the sheet. */}
             {side.table?.requests.length && !side.covered ? (
               <Animated.View key={side.table.requests[0].user_id} entering={FadeInUp.duration(200)} exiting={FadeOut.duration(120)} style={[styles.asker, { top: strip + Spacing.sm }]} accessibilityLiveRegion="polite">
@@ -252,8 +252,13 @@ function Broken(props: { line: Line; w: number; h: number }) {
   );
 }
 
-function Strip({ name, mark, sent, side, height, edge, stage, onClose, onLeave, onAbout }: {
+/** Asked twice where a thumb gets there by itself, and forgotten after this long. */
+const SURE_MS = 2500;
+
+function Strip({ name, lying, mark, sent, side, height, edge, stage, onClose, onLeave, onAbout }: {
   name: string;
+  /** It is played with the phone on its side. The strip is then under the thumb that drives: it cannot be pulled, and the way out is touched twice. */
+  lying: boolean;
   mark?: 'test' | 'work';
   /** Something was just sent, and the strip says so. */
   sent: boolean;
@@ -269,8 +274,15 @@ function Strip({ name, mark, sent, side, height, edge, stage, onClose, onLeave, 
 }) {
   const { aim, drag, release } = stage;
   const still = useReduceMotion();
-  const says = side.words ?? (sent ? { key: 'sent', text: t('webgames.sent'), icon: 'checkmark' as const } : { key: 'name', text: name, icon: 'chevron-down' as const });
+  const [sure, setSure] = useState(false);
+  useEffect(() => {
+    if (!sure) return;
+    const timer = setTimeout(() => setSure(false), SURE_MS);
+    return () => clearTimeout(timer);
+  }, [sure]);
+  const says = sure ? { key: 'sure', text: t('webgames.close_sure'), icon: 'exit-outline' as const } : side.words ?? (sent ? { key: 'sent', text: t('webgames.sent'), icon: 'checkmark' as const } : { key: 'name', text: name, icon: 'chevron-down' as const });
   const pull = Gesture.Pan()
+    .enabled(!lying)
     .activeOffsetY(10)
     .failOffsetY(-14)
     .onBegin(() => {
@@ -288,7 +300,7 @@ function Strip({ name, mark, sent, side, height, edge, stage, onClose, onLeave, 
     <GestureDetector gesture={pull}>
       <View style={[styles.strip, { height, paddingHorizontal: Spacing.md + edge }]}>
         <View style={styles.names}>
-          <Pressable onPress={onClose} hitSlop={6} style={({ pressed }) => [styles.pill, styles.out, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={t('webgames.close', { name })}>
+          <Pressable onPress={lying && !sure ? () => setSure(true) : onClose} hitSlop={lying ? 0 : 6} style={({ pressed }) => [styles.pill, styles.out, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={t('webgames.close', { name })}>
             <Animated.View key={says.key} entering={FadeInUp.duration(200)} exiting={FadeOut.duration(80)} style={styles.says} accessibilityLiveRegion="polite">
               <Ionicons name={says.icon} size={20} color={PlayColors.onScrim} />
               <Text style={[Typography.label, styles.name]} numberOfLines={1} maxFontSizeMultiplier={1.4}>{says.text}</Text>

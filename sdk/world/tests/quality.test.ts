@@ -27,13 +27,12 @@ test('one that is slow for everything else keeps its points and gets less detail
   expect(q.detail).toBeLessThan(2);
   expect(q.sharp).toBeGreaterThan(1.3);
 });
-test('one that is made slower by itself, hot or saving its battery, is asked for less and is left there', () => {
+test('one that is made slower by itself, hot or saving its battery, is asked for thirty, and is as sharp as it was', () => {
   const q = run(new Quality(1.5, 2), () => 33.4, 25);
   expect(q.fps).toBe(30);
-  expect(q.sharp).toBeLessThan(1.5);
-  const low = [q.sharp, q.detail];
+  expect([q.sharp, q.detail]).toEqual([1.5, 2]);
   run(q, () => 33.4, 30);
-  expect([q.sharp, q.detail, q.fps]).toEqual([...low, 30]);
+  expect([q.sharp, q.detail, q.fps]).toEqual([1.5, 2, 30]);
 });
 test('it never asks for more than it began with', () => {
   const q = run(new Quality(1.5, 2), () => 4, 600);
@@ -42,9 +41,10 @@ test('it never asks for more than it began with', () => {
   expect([weak.sharp, weak.detail, weak.fps]).toEqual([1, 0, 30]);
 });
 test('after a bad moment it comes back', () => {
-  const q = run(new Quality(2), (s, d) => 10 + 6 * s + d * 4, 20);
+  const q = run(new Quality(2), (s, d) => 10 + 14 * s + d * 8, 40);
   const low = [q.sharp, q.detail];
-  run(q, () => 8, 600);
+  expect(low).not.toEqual([2, 3]);
+  run(q, () => 8, 4000);
   expect(q.sharp > low[0] || q.detail > low[1]).toBe(true);
   expect(q.detail).toBe(3);
 });

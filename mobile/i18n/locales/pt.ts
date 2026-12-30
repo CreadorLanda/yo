@@ -2162,6 +2162,7 @@ export default {
     gone: 'Já não está disponível',
     no_network: 'Não foi possível abrir o jogo. Verifique a sua ligação e tente outra vez.',
     close: 'Sair de {{name}}',
+    close_sure: 'Toque outra vez para sair',
     about: 'Sobre {{name}}',
     broke_title: 'A ligação foi interrompida',
     away_body: 'Não foi possível carregar {{name}}. Verifique a sua ligação.',

@@ -3,8 +3,8 @@ import type { Detail } from './seen.ts';
 /**
  * How much is drawn, by how it goes. It begins at what this kind of phone is asked for (strength.ts), which is never all that
  * it can do. One that cannot keep up gets fewer points of the screen first, and then less of everything else, one thing at a
- * time. One that is made slower by itself, because it is hot or saves its battery, is asked for less and is left there: to
- * give it everything back would only keep it hot.
+ * time. One that is made slower by itself, because it is hot or saves its battery, is asked for thirty, and gets back what was
+ * taken for nothing.
  */
 const LOOK = 40;
 const LONG = 1700;
@@ -79,8 +79,12 @@ export class Quality {
     if (from) {
       this.from = null;
       if (ms > from.ms * 0.93 && ms > slow) {
-        // Half as many whatever is drawn: the phone wants it so. It goes on evenly, with what it has now.
-        if (this.fps > 30 && ms > 28 && ms < 40) return this.halve();
+        // Half as many whatever is drawn: the phone wants it so. It goes on evenly, with what it had before that was tried.
+        if (this.fps > 30 && ms > 28 && ms < 40) {
+          this.sharp = from.sharp;
+          this.detail = from.detail;
+          return this.halve();
+        }
         // It bought nothing. Back to how it was, and the next thing is tried instead.
         if (from.detail === this.detail) {
           this.sharp = from.sharp;

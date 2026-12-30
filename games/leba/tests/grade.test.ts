@@ -45,14 +45,15 @@ test('one that takes five seconds for each picture gets less too, and one that w
   expect(j.at).toBe(3);
 });
 
-test('one that is hot or saves its battery is asked for less, and is not given it all back', () => {
-  const k = new Keeper(3);
-  run(k, [4, 6, 8, 10, 14], 30, 30);
-  const low = k.at;
-  expect(low).toBeLessThan(3);
-  expect(low).toBeGreaterThan(0);
-  run(k, [4, 6, 8, 10, 14], 30, 60);
-  expect(k.at).toBe(low);
+test('one that is hot or saves its battery shows thirty, and gets back what was taken for nothing', () => {
+  // It fell to squares here, and stayed there for a week (an iPhone 13 Pro).
+  for (const kind of ['strong', 'middle'] as const) {
+    const k = new Keeper(OF[kind], OF[kind]);
+    run(k, [4, 6, 8, 10, 14], 30, 30);
+    expect([k.at, k.most]).toEqual([OF[kind], OF[kind]]);
+    run(k, [4, 6, 8, 10, 14], 30, 60);
+    expect(k.at).toBe(OF[kind]);
+  }
 });
 
 test('no phone goes over what its kind is asked for', () => {

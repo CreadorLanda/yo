@@ -2162,6 +2162,7 @@ export default {
     gone: 'No longer here',
     no_network: 'The game could not be opened. Check your connection and try again.',
     close: 'Leave {{name}}',
+    close_sure: 'Touch again to leave',
     about: 'About {{name}}',
     broke_title: 'The connection was interrupted',
     away_body: '{{name}} could not be fetched. Check your connection.',
