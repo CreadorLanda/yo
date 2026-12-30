@@ -98,6 +98,10 @@ export default {
       email_label: 'Email (opcional)',
       email_placeholder: 'nome@exemplo.com',
       rate_limited: 'Demasiadas tentativas — tente daqui a um momento.',
+      other_title: 'Este número é diferente',
+      other_body: 'A conta que estava neste telemóvel tem o número {{was}}. Com {{now}} entra noutra conta, ou cria uma nova, e as mensagens guardadas aqui são apagadas.',
+      other_back: 'Usar o número anterior',
+      other_go: 'Continuar com este',
       send_failed: 'Não foi possível enviar o código. Confirme a sua ligação.',
     },
     verify: {
