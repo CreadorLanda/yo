@@ -67,6 +67,8 @@ type Service struct {
 	mover    Mover
 	// meeting is held while someone opens or joins a chat's table.
 	meeting [64]sync.Mutex
+	// matching is held while someone is sat down with strangers at a game that runs in a page.
+	matching sync.Mutex
 	// held: only the games every app knows are offered.
 	held bool
 	now  func() time.Time
@@ -553,6 +555,7 @@ func (s *Service) Kick(ctx context.Context, id, host, user uuid.UUID) error {
 
 func (s *Service) out(ctx context.Context, id, user uuid.UUID, kicked bool) error {
 	var halfway []uuid.UUID
+	apartFor := skipFor
 	tt, err := s.repo.Change(ctx, id, func(tt *TableTx) error {
 		if tt.find(user) == nil {
 			return ErrNotAtTable
@@ -572,6 +575,9 @@ func (s *Service) out(ctx context.Context, id, user uuid.UUID, kicked bool) erro
 			if err := s.settle(ctx, tt); err != nil {
 				return err
 			}
+		}
+		if tt.T.Origin == OriginMatch && tt.T.Web != nil {
+			halfway, apartFor = tt.ids(), parted
 		}
 		if err := tt.remove(ctx, user, kicked); err != nil {
 			return err
@@ -594,7 +600,7 @@ func (s *Service) out(ctx context.Context, id, user uuid.UUID, kicked bool) erro
 	}
 	for _, other := range halfway {
 		if other != user {
-			if err := s.repo.Skip(ctx, user, other, skipFor); err != nil {
+			if err := s.repo.Skip(ctx, user, other, apartFor); err != nil {
 				log.Warn().Err(err).Msg("play: skip not kept")
 			}
 		}
@@ -1051,6 +1057,14 @@ func (s *Service) React(ctx context.Context, id, user uuid.UUID, what string) er
 // Match looks for someone who wants the same game. Called again every few
 // seconds while searching, which is also what keeps the place in the queue.
 func (s *Service) Match(ctx context.Context, user uuid.UUID, game string) (MatchResult, error) {
+	return s.MatchBuild(ctx, user, game, "")
+}
+
+// MatchBuild is the same for one version of a game that runs in a page.
+func (s *Service) MatchBuild(ctx context.Context, user uuid.UUID, game, build string) (MatchResult, error) {
+	if strings.HasPrefix(game, webPrefix) {
+		return s.matchPage(ctx, user, game, build)
+	}
 	if err := s.offers(game); err != nil {
 		return MatchResult{}, err
 	}

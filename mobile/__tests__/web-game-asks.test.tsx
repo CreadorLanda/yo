@@ -5,7 +5,9 @@ import type { WebGame } from '../data/web-games/model';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 (globalThis as { __DEV__?: boolean }).__DEV__ = false;
-let whom: { visible: boolean; onClose: () => void };
+let whom: { visible: boolean; onClose: () => void; onPick: (who: string) => void };
+const looked: unknown[] = [];
+const entered: unknown[] = [];
 mock.module('@react-navigation/native', () => ({ useIsFocused: () => true }));
 mock.module('react-native', () => ({ useWindowDimensions: () => ({ fontScale: 1 }), Platform: { OS: 'android' }, AppState: { addEventListener: () => ({ remove() {} }) } }));
 mock.module('expo-keep-awake', () => ({ activateKeepAwakeAsync: async () => {}, deactivateKeepAwake: async () => {} }));
@@ -13,7 +15,7 @@ mock.module('expo-haptics', () => ({ ImpactFeedbackStyle: {}, NotificationFeedba
 mock.module('../components/play/consent', () => ({ useStrangerRules: () => ({ guard: async (f: () => unknown) => f(), sheet: null }) }));
 mock.module('../components/web-games/table-sheets', () => ({ TableInvite: () => null, TablePeople: () => null, WithWhom: (p: typeof whom) => ((whom = p), null) }));
 mock.module('../data/api/client', () => ({ ApiError: class extends Error {}, getBaseUrl: () => '' }));
-mock.module('../data/api/play', () => ({ inviteToTable: async () => {}, getWebTableCard() {}, meetAtWebGame() {}, openWebTable() {} }));
+mock.module('../data/api/play', () => ({ inviteToTable: async () => {}, getWebTableCard() {}, meetAtWebGame() {}, openWebTable() {}, findWebMatch: async (...of: unknown[]) => (looked.push(of), { table_id: 'mesa' }) }));
 mock.module('../data/auth-store', () => ({ useCurrentUser: () => ({ id: 'me' }), getCurrentUser: () => ({ id: 'me' }) }));
 mock.module('../data/character/store', () => ({ onMyLook: () => () => {}, myLook: () => undefined }));
 mock.module('../data/group-store', () => ({ rivalsOfChat: () => [] }));
@@ -23,7 +25,7 @@ mock.module('../data/play-people', () => ({ whoIs: () => ({}) }));
 mock.module('../data/play-store', () => ({ dismissPlayNotice() {}, usePlay: () => ({}) }));
 mock.module('../data/toast-store', () => ({ showToast() {} }));
 const none = { table: null, ended: null, look: { stage: 'over', here: new Set() } };
-mock.module('../data/web-games/at-table', () => ({ enterWebTable() {}, getWebTableState: () => none, leaveWebTable() {}, startWebTable() {}, useAtWebTable: () => none, gameInRoom: () => ({ sleep() {}, join() {}, part() {}, gone() {}, do() {}, remind() {} }) }));
+mock.module('../data/web-games/at-table', () => ({ enterWebTable: async (id: string) => (entered.push(id), 'in'), getWebTableState: () => (entered.length ? { ...none, table: { id: 'mesa', web: { id: 'ao.mau.jogo' } } } : none), leaveWebTable() {}, startWebTable() {}, useAtWebTable: () => none, gameInRoom: () => ({ sleep() {}, join() {}, part() {}, gone() {}, do() {}, remind() {} }) }));
 mock.module('../data/web-games/table-game', () => ({ buildToOpen: () => undefined, gameOfTable: async () => null, isOfTable: () => true }));
 mock.module('../data/web-games/boards', () => ({ readScores() {}, submitScore() {} }));
 mock.module('../data/web-games/shown', () => ({ lookTo: () => '', whoPlays() {} }));
@@ -69,3 +71,16 @@ test('a game that takes no for no answer does not bring the sheet back at once',
   expect(whom.visible).toBe(false);
   expect(answers).toEqual(Array(9).fill(false));
 }, 10_000);
+
+test('with anyone, it goes to the table that the server found', async () => {
+  await act(async () => void create(<Stage />));
+  const answers: unknown[] = [];
+  line.frame.current = { say: (m: object) => 'id' in m && answers.push((m as { value?: unknown }).value) } as never;
+  await act(async () => line.said(JSON.stringify({ type: 'ask', id: 1, what: 'join' })));
+  await act(async () => whom.onPick('anyone'));
+  await wait(20);
+  expect(looked).toEqual([['ao.mau.jogo', undefined]]);
+  expect(entered).toEqual(['mesa']);
+  expect(answers).toEqual([true]);
+  expect(whom.visible).toBe(false);
+});

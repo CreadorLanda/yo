@@ -125,7 +125,7 @@ func TestATableForAPage(t *testing.T) {
 	host := e.hostOf(board)
 	e.want(e.svc.Patch(bg, board, host, TablePatch{Game: &web}), engine.ErrUnknownGame)
 	e.want(e.svc.SetFavorite(bg, a, duel, true), engine.ErrUnknownGame)
-	_, err = e.svc.Match(bg, a, duel)
+	_, err = e.svc.Match(bg, a, "web:nothing")
 	e.want(err, engine.ErrUnknownGame)
 	_, err = e.svc.Ranking(bg, a, duel, RankFriends)
 	e.want(err, engine.ErrUnknownGame)
@@ -519,4 +519,112 @@ func (e *env) openIn(host uuid.UUID, game string, chat *uuid.UUID) uuid.UUID {
 	v, err := e.svc.Open(bg, host, game, AccessFriends, chat)
 	e.ok(err)
 	return v.ID
+}
+
+// strangerAt looks for somebody to play the page with, and says at which table.
+func (e *env) strangerAt(user uuid.UUID) uuid.UUID {
+	e.t.Helper()
+	m, err := e.svc.Match(bg, user, duel)
+	e.ok(err)
+	if m.TableID == nil {
+		e.t.Fatal("no table")
+	}
+	return *m.TableID
+}
+
+func TestStrangersAtAPage(t *testing.T) {
+	e := setup(t)
+	pages := withPages(e)
+	a, b, c := e.user(), e.user(), e.user()
+	e.exec(`UPDATE play_settings SET strangers_ok_at = NULL WHERE user_id = $1`, a)
+	_, err := e.svc.Match(bg, a, duel)
+	e.want(err, ErrConsent)
+	yes := true
+	_, err = e.svc.PatchSettings(bg, a, SettingsPatch{StrangersOK: &yes})
+	e.ok(err)
+
+	// The first one is at a table alone, asked for once or twice.
+	at := e.strangerAt(a)
+	if again := e.strangerAt(a); again != at {
+		t.Fatal("asked again, and it is another table")
+	}
+	e.wantSeats(at, a, []uuid.UUID{a})
+	// The next one comes to it, and the third finds no seat there.
+	if got := e.strangerAt(b); got != at {
+		t.Fatal("the second did not find the first")
+	}
+	e.wantSeats(at, a, []uuid.UUID{a, b})
+	third := e.strangerAt(c)
+	if third == at {
+		t.Fatal("three at a game for two")
+	}
+
+	// Nobody gets in with the address, calls others to it, or talks.
+	d := e.user()
+	_, err = e.svc.Join(bg, at, d)
+	e.want(err, ErrNoTable)
+	e.want(e.svc.Invite(bg, at, a, []uuid.UUID{d}), ErrForbidden)
+	if g, err := e.svc.Media(bg, at, a); err != nil || g.Publish {
+		t.Fatalf("a stranger may speak: %+v, %v", g, err)
+	}
+
+	// One gets up. For a while they are not put together again, and others are.
+	e.ok(e.svc.Leave(bg, at, b))
+	if got := e.strangerAt(b); got != third {
+		t.Fatal("back with who they had just left, or alone")
+	}
+	e.wantSeats(at, a, []uuid.UUID{a})
+
+	// Another version is another game.
+	pages.mu.Lock()
+	pages.build = "two"
+	pages.mu.Unlock()
+	if got := e.strangerAt(d); got == at {
+		t.Fatal("two versions at one table")
+	}
+}
+
+func TestStrangersWhoAreKeptApart(t *testing.T) {
+	e := setup(t)
+	withPages(e)
+	a, b, c := e.user(), e.user(), e.user()
+	at := e.strangerAt(a)
+	e.exec(`INSERT INTO blocks (blocker_id, blocked_id) VALUES ($1, $2)`, a, b)
+	if e.strangerAt(b) == at {
+		t.Fatal("put with somebody who blocked them")
+	}
+	// Whoever closed the app without a word is not waiting.
+	e.exec(`UPDATE play_people SET last_seen_at = NOW() - INTERVAL '1 minute' WHERE user_id = ANY($1::uuid[])`, []string{a.String(), b.String()})
+	if got := e.strangerAt(c); got == at {
+		t.Fatal("put with somebody who is gone")
+	}
+}
+
+func TestManyPressItTogether(t *testing.T) {
+	e := setup(t)
+	withPages(e)
+	const n = 8
+	who := make([]uuid.UUID, n)
+	for i := range who {
+		who[i] = e.user()
+	}
+	got := make([]uuid.UUID, n)
+	var wg sync.WaitGroup
+	for i, u := range who {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if m, err := e.svc.Match(bg, u, duel); err == nil && m.TableID != nil {
+				got[i] = *m.TableID
+			}
+		}()
+	}
+	wg.Wait()
+	count := map[uuid.UUID]int{}
+	for _, id := range got {
+		count[id]++
+	}
+	if len(count) != n/2 || count[uuid.Nil] != 0 {
+		t.Fatalf("%d people at %v", n, count)
+	}
 }
