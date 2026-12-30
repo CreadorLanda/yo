@@ -258,6 +258,82 @@ func (s *Service) Sit(ctx context.Context, id, user uuid.UUID, c SeatChange) err
 	return nil
 }
 
+// ── strangers ───────────────────────────────────────────────────────────────
+
+// parted keeps two strangers apart for a while after one of them got up from a
+// game that runs in a page. Short, for there may be few people looking.
+const parted = 2 * time.Minute
+
+// seatFresh: with nobody heard from for longer, there is nobody at the table. An
+// app says that it is there every fifteen seconds or so.
+const seatFresh = 35 * time.Second
+
+// matchPage sits somebody down with whoever wants to play the same game. Such a
+// table has no beginning, so nobody waits in a queue: the first one is at a
+// table alone, with the game open, and the next ones come to it while there is a
+// seat. Nobody else can, not with the address of it.
+func (s *Service) matchPage(ctx context.Context, user uuid.UUID, game, build string) (MatchResult, error) {
+	web, err := s.openWeb(ctx, user, game, build)
+	if err != nil {
+		return MatchResult{}, err
+	}
+	// Alone, or under test: there are no strangers to play with.
+	if web.Seats < 2 || web.Channel != "" {
+		return MatchResult{}, ErrInvalid
+	}
+	if err := s.consented(ctx, user); err != nil {
+		return MatchResult{}, err
+	}
+	// Two people who press it together have to find each other.
+	s.matching.Lock()
+	defer s.matching.Unlock()
+	at, err := s.repo.TablesOf(ctx, user)
+	if err != nil {
+		return MatchResult{}, err
+	}
+	for _, id := range at {
+		t, err := s.repo.Get(ctx, id)
+		if err != nil {
+			return MatchResult{}, err
+		}
+		if t.Origin == OriginMatch && t.Web != nil && t.Game == game && t.Web.Build == web.Build {
+			// The answer to the last time got lost.
+			return MatchResult{TableID: &id}, nil
+		}
+	}
+	if err := s.leaveOthers(ctx, user, uuid.Nil); err != nil {
+		return MatchResult{}, err
+	}
+	open, err := s.repo.OpenToStrangers(ctx, user, game, web.Build, web.Seats)
+	if err != nil {
+		return MatchResult{}, err
+	}
+	for _, id := range open {
+		tt, err := s.repo.Change(ctx, id, func(tt *TableTx) error {
+			if len(tt.People) == 0 || len(tt.People) >= tt.T.Web.Seats {
+				return ErrFull
+			}
+			tt.come(user, false, false)
+			return nil
+		})
+		if errors.Is(err, ErrFull) || errors.Is(err, ErrNoTable) {
+			continue
+		}
+		if err != nil {
+			return MatchResult{}, err
+		}
+		s.broadcast(ctx, tt)
+		return MatchResult{TableID: &id}, nil
+	}
+	id, err := s.repo.Create(ctx, Table{
+		HostID: user, Game: game, Web: web, Access: AccessFriends, Origin: OriginMatch, Status: StatusLobby,
+	}, []Person{{UserID: user}})
+	if err != nil {
+		return MatchResult{}, err
+	}
+	return MatchResult{TableID: &id}, nil
+}
+
 // ── the wire ────────────────────────────────────────────────────────────────
 
 // Wire is where the moves of a table go.

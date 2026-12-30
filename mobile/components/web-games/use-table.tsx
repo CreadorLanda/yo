@@ -6,7 +6,7 @@ import { useStrangerRules } from '@/components/play/consent';
 import { TableInvite, TablePeople, WithWhom, type With } from '@/components/web-games/table-sheets';
 import type { Others } from '@/components/web-games/use-game-line';
 import { ApiError } from '@/data/api/client';
-import { getWebTableCard, inviteToTable, meetAtWebGame, openWebTable, type WebOfTable, type WebTable } from '@/data/api/play';
+import { findWebMatch, getWebTableCard, inviteToTable, meetAtWebGame, openWebTable, type WebOfTable, type WebTable } from '@/data/api/play';
 import { getCurrentUser, useCurrentUser } from '@/data/auth-store';
 import { rivalsOfChat } from '@/data/group-store';
 import { askRival, playersWith } from '@/data/opponent';
@@ -26,7 +26,7 @@ import { t } from '@/i18n';
 /** The table that a game is opened to: from its card, from an invitation, from a notification. */
 export type Enter = { id: string; watch?: boolean };
 
-export type TableWords = { key: string; text: string; icon: 'cloud-offline-outline' | 'hourglass-outline' | 'people-outline' };
+export type TableWords = { key: string; text: string; icon: 'cloud-offline-outline' | 'hourglass-outline' | 'people-outline' | 'search-outline' };
 
 export type StageTable = {
   table: WebTable | null;
@@ -46,6 +46,8 @@ export type StageTable = {
 type Sheet = 'whom' | 'people' | 'invite';
 const NEWS_MS = 2600;
 const DOOR_EVERY = 6000;
+/** Alone for this long, looking for somebody: it is said that there may be nobody now. */
+const ALONE_MS = 30_000;
 const NOBODY: Someone[] = [];
 
 /**
@@ -142,6 +144,10 @@ export function useStageTable({ game, chat, send, enter, onVersion }: {
       sayAlone();
       return Promise.resolve(false);
     }
+    if (table?.origin === 'match') {
+      showToast(t('webgames.strangers_come'), 'info');
+      return Promise.resolve(false);
+    }
     if (table) {
       setSheet('invite');
       return ask();
@@ -157,6 +163,10 @@ export function useStageTable({ game, chat, send, enter, onVersion }: {
         const going = go({ id: who.table, watch: who.watch });
         setTimeout(() => waiting.current.door && setSheet(null), 0);
         return going;
+      }
+      if (who === 'anyone') {
+        const { table_id: id } = await findWebMatch(game.id, buildToOpen(game));
+        return !!id && go({ id });
       }
       if (who === 'chat') {
         const rival = chat!.group && game.seats === 2 ? await askRival(rivalsOfChat(chat!.id)) : [];
@@ -259,10 +269,21 @@ export function useStageTable({ game, chat, send, enter, onVersion }: {
     const timer = setTimeout(() => setNews(null), NEWS_MS);
     return () => clearTimeout(timer);
   }, [news]);
+  const looks = table?.origin === 'match' && people.length < 2 ? table.id : null;
+  const [nobody, setNobody] = useState<string | null>(null);
+  useEffect(() => {
+    if (!looks) return;
+    const timer = setTimeout(() => setNobody(looks), ALONE_MS);
+    return () => {
+      clearTimeout(timer);
+      setNobody(null);
+    };
+  }, [looks]);
   const words = ((): TableWords | null => {
     if (door) return { key: 'door', text: t('webgames.at_the_door'), icon: 'hourglass-outline' };
     if (!table) return null;
     if (stage === 'fallen') return { key: 'fallen', text: t('webgames.me_fell'), icon: 'cloud-offline-outline' };
+    if (!news && looks) return { key: nobody === looks ? 'nobody' : 'looks', text: t(nobody === looks ? 'webgames.nobody_now' : 'webgames.looking'), icon: 'search-outline' };
     if (!news) return null;
     const name = firstName(whoIs(news.who, table.people));
     return { key: `news ${news.n}`, text: t(`webgames.news_${news.what}`, { name }), icon: news.what === 'fell' ? 'cloud-offline-outline' : 'people-outline' };

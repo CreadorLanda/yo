@@ -558,4 +558,6 @@ export const tableWire = (id: string) => api.get<{ url?: string; token?: string;
 /** Look for someone, or keep looking. Sent again every few seconds. */
 export const findMatch = (game: GameId) =>
   api.post<{ table_id?: string; waiting: number }>('/api/play/match', { game });
+/** Sat down with whoever wants to play the same version, or alone until somebody comes. */
+export const findWebMatch = (id: string, build?: string) => api.post<{ table_id?: string }>('/api/play/match', { game: page(id), build });
 export const stopMatching = () => api.del<void>('/api/play/match');

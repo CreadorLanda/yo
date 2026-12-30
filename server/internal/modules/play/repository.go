@@ -943,6 +943,22 @@ func (r *Repository) FindMatch(ctx context.Context, user uuid.UUID, game string,
 	return f, tx.Commit(ctx)
 }
 
+// OpenToStrangers are the tables of a game that runs in a page where strangers
+// are put together, with a seat for this person and nobody they are kept apart
+// from. The fullest first, and of those the one that has waited longest.
+func (r *Repository) OpenToStrangers(ctx context.Context, user uuid.UUID, game, build string, seats int) ([]uuid.UUID, error) {
+	return r.uuids(ctx, `
+		SELECT t.id FROM play_tables t
+		JOIN play_people p ON p.table_id = t.id AND p.left_at IS NULL
+		WHERE t.game = $2 AND t.web_build = $3 AND t.origin = 'match' AND t.closed_at IS NULL
+		GROUP BY t.id
+		HAVING COUNT(*) < $4 AND bool_or(p.last_seen_at > NOW() - make_interval(secs => $5))
+		   AND NOT bool_or(EXISTS (SELECT 1 FROM play_skips s WHERE s.until > NOW()
+		             AND ((s.user_id = $1 AND s.other_id = p.user_id) OR (s.user_id = p.user_id AND s.other_id = $1)))
+		        OR `+apart("p.user_id", "$1::uuid")+`)
+		ORDER BY COUNT(*) DESC, t.created_at LIMIT 5`, user, game, build, seats, seatFresh.Seconds())
+}
+
 func (r *Repository) LeaveQueue(ctx context.Context, user uuid.UUID) error {
 	if _, err := r.db.Exec(ctx, `DELETE FROM play_queue WHERE user_id = $1`, user); err != nil {
 		return fmt.Errorf("leave queue: %w", err)
