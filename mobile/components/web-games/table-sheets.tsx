@@ -146,9 +146,9 @@ export function TablePeople({ table, people, me, visible, voice, onClose, onGone
           </View>
         );
       })}
-      {own ? (
+      {own || table.origin === 'match' ? (
         <View style={styles.ways}>
-          <TableButton icon="person-add-outline" label={t('play.invite')} onPress={onInvite} />
+          {own ? <TableButton icon="person-add-outline" label={t('play.invite')} onPress={onInvite} /> : null}
           <TableButton icon="exit-outline" label={t('webgames.leave_table')} onPress={onLeave} />
         </View>
       ) : null}
@@ -171,7 +171,7 @@ export function TableInvite({ table, me, visible, onClose, onGone, onInvited }: 
   );
 }
 
-export type With = 'chat' | 'friends' | { table: string; watch: boolean };
+export type With = 'chat' | 'friends' | 'anyone' | { table: string; watch: boolean };
 
 /**
  * With whom, when a game wants to be played with others. It is the app that asks
@@ -237,6 +237,23 @@ export function WithWhom({ name, test, chat, table, me, busy, visible, onPick, o
         disabled={busy !== null}
         onPress={() => onPick('friends')}
       />
+      {/* Not for a version under test: whoever is not in the test cannot open it. */}
+      {test ? null : (
+        <Way
+          picture={
+            <View style={[styles.round, { backgroundColor: c.quiet }]}>
+              <Ionicons name="shuffle-outline" size={22} color={c.text} />
+            </View>
+          }
+          title={t('webgames.with_anyone')}
+          line={t('webgames.with_anyone_line')}
+          icon="chevron-forward"
+          strong={false}
+          busy={busy === 'anyone'}
+          disabled={busy !== null}
+          onPress={() => onPick('anyone')}
+        />
+      )}
     </PlaySheet>
   );
 }
