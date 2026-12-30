@@ -1,4 +1,5 @@
 // Everything that is brought before the race: the models, the pictures and the road.
+import { bytes } from '../../sdk/load';
 import { TextureLoader, type Mesh, type Object3D, type Texture } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -61,12 +62,13 @@ async function raw(name: string): Promise<Response> {
   if (!r.ok) throw new Error(`${name}: ${r.status}`);
   return r;
 }
-const model = async (name: string) => (await gltf.parseAsync(await (await raw(name)).arrayBuffer(), '')).scene;
+const scene = async (b: ArrayBuffer) => (await gltf.parseAsync(b, '')).scene;
+const model = async (name: string) => scene(await (await raw(name)).arrayBuffer());
 
 /** The parts of a car, by name: whole, light, its wheels, and what turns with a handlebar if it has one. */
-export async function parts(id: string): Promise<Record<string, Object3D>> {
-  const from = await model(`${id}.glb`),
-    out: Record<string, Object3D> = {};
+export const parts = async (id: string) => partsOf(id, await model(`${id}.glb`));
+function partsOf(id: string, from: Object3D): Record<string, Object3D> {
+  const out: Record<string, Object3D> = {};
   from.updateMatrixWorld(true);
   for (const name of ['car', 'far', 'wheel', 'wheel-far', 'fork']) {
     const o = from.getObjectByName(name);
@@ -93,17 +95,30 @@ export async function bring(tell: (part: number) => void, rivals = false): Promi
       return v;
     });
   };
+  /** One that is large, and says how much of it is here. */
+  const large = <T>(name: string, size: number, weight: number, open: (b: ArrayBuffer) => T | Promise<T>): Promise<T> => {
+    let mine = 0;
+    all += weight;
+    const some = (part: number) => {
+      got += part * weight - mine;
+      mine = part * weight;
+      tell(got / all);
+    };
+    return bytes(name, size, some)
+      .then(open)
+      .then((v) => (some(1), v));
+  };
   const pic = (name: string, small = half) => count(picture(name, small));
   const skins: Record<string, Skin> = {};
   const [way, land, marks, plants, sky, air, grown, car, ...liveries] = await Promise.all([
     count(raw('way.json').then((r) => r.json() as Promise<WayFile>)),
-    count(raw('land.bin').then((r) => r.arrayBuffer()).then(opened), 4),
+    large('land.bin', 2_690_000, 4, opened),
     pic('marks'),
     pic('plants'),
     pic('sky'),
     pic('air'),
-    count(model('grow.glb'), 3),
-    count(parts('car'), 6),
+    large('grow.glb', 1_190_000, 3, scene),
+    large('car.glb', 1_500_000, 6, async (b) => partsOf('car', await scene(b))),
     ...[...new Set(WHO)].map((w, i) => pic(`car-${w}`, half || (rivals && i > 0))),
     ...SKINS.map(async (s) => {
       const [c, n] = await Promise.all([pic(`${s}-c`), pic(`${s}-n`)]);

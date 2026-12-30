@@ -84,7 +84,7 @@ export default {
   },
   auth: {
     session_ended_title: 'Your session has ended',
-    session_ended_body: 'Sign in again to continue. The messages on this phone are not deleted.',
+    session_ended_body: 'Sign in with the same number to go back to your account. The messages on this phone are not deleted.',
     step_counter: 'Step {{step}} of {{total}}',
     back: 'Back',
     continue: 'Continue',
@@ -98,6 +98,10 @@ export default {
       email_label: 'Email (optional)',
       email_placeholder: 'you@example.com',
       rate_limited: 'Too many attempts. Please try again in a moment.',
+      other_title: 'This number is different',
+      other_body: 'The account that was on this phone has the number {{was}}. With {{now}} you go into another account, or make a new one, and the messages kept here are deleted.',
+      other_back: 'Use the number from before',
+      other_go: 'Go on with this one',
       send_failed: 'Could not send the code. Check your connection.',
     },
     verify: {

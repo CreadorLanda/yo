@@ -29,6 +29,12 @@ export function toE164({ country, number }: PhoneEntry): string | null {
   return /^\+[1-9]\d{7,14}$/.test(whole) ? whole : null;
 }
 
+/** The end of a number, for whoever knows it: `+244 ··· 789`. */
+export function hintOf(e164: string): string {
+  const it = countryOfDigits(e164.replace(/\D/g, ''), '');
+  return `+${it?.dial ?? ''} ··· ${e164.slice(-3)}`;
+}
+
 /** To be read by the person. */
 export function showPhone({ country, number }: PhoneEntry): string {
   return `+${countryOf(country).dial} ${number.trim()}`;

@@ -1,9 +1,12 @@
 package webgames
 
 import (
+	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"io"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -258,5 +261,49 @@ func TestTheRulesSayHowTheFilesCome(t *testing.T) {
 	home := httptest.NewRequest(http.MethodGet, "http://192.168.1.5:8080"+page+"index.html", nil)
 	if got := connects(home); got != "http://192.168.1.5:8080"+page {
 		t.Errorf("at home: %q", got)
+	}
+}
+
+func TestShapesGoPacked(t *testing.T) {
+	lib, err := Own()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := gin.New()
+	c, err := NewController(lib, Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	RegisterFiles(r, func(g *gin.Context) { g.Next() }, c)
+	at := ""
+	for _, g := range c.lib.Games() {
+		if g.ID == "trumuno" {
+			at = g.Path
+		}
+	}
+	whole := get(r, at+"people.bin")
+	if whole.Code != 200 || whole.Header().Get("Content-Encoding") != "" {
+		t.Fatalf("without gzip: %d %q", whole.Code, whole.Header().Get("Content-Encoding"))
+	}
+	small := get(r, at+"people.bin", "Accept-Encoding", "gzip, br")
+	if small.Header().Get("Content-Encoding") != "gzip" || small.Header().Get("Vary") != "Accept-Encoding" {
+		t.Fatalf("headers: %v", small.Header())
+	}
+	if small.Body.Len()*2 > whole.Body.Len() {
+		t.Errorf("%d bytes of %d", small.Body.Len(), whole.Body.Len())
+	}
+	z, err := gzip.NewReader(small.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if back, err := io.ReadAll(z); err != nil || !bytes.Equal(back, whole.Body.Bytes()) {
+		t.Errorf("it does not come out as it went in: %v", err)
+	}
+	// A picture is packed already, and a piece of a file is a piece of the file itself.
+	if got := get(r, at+"cloth.webp", "Accept-Encoding", "gzip").Header().Get("Content-Encoding"); got != "" {
+		t.Errorf("a picture: %q", got)
+	}
+	if got := get(r, at+"people.bin", "Accept-Encoding", "gzip", "Range", "bytes=0-9"); got.Header().Get("Content-Encoding") != "" || got.Body.Len() != 10 {
+		t.Errorf("a piece: %v, %d bytes", got.Header(), got.Body.Len())
 	}
 }

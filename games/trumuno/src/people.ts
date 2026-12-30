@@ -1,6 +1,7 @@
 // The shapes of everybody: `people.bin`, made in Blender (blender/build.py) from bodies that are free for all. A body in its kit
 // for men and one for women, seventeen faces, and what goes on a head: hair, hats, glasses and earrings. Each in two sizes, one
 // for near and one for far. What goes on a head is made for one skull, and each face says how it goes on theirs.
+import { bytes, counted } from '../../sdk/load';
 import { loose, signed } from './tight';
 import { BufferAttribute, BufferGeometry, LinearMipmapLinearFilter, TextureLoader, type Texture } from 'three';
 
@@ -97,13 +98,11 @@ export function opened(b: ArrayBuffer): Omit<People, 'cloth' | 'face'> {
 /** Everything that they need, brought once. `tell`: how much of it is here, from 0 to 1. */
 export async function bring(tell: (part: number) => void = () => {}): Promise<People> {
   const pictures = new TextureLoader();
-  let got = 0;
-  const count = <T>(p: Promise<T>, weight: number) => p.then((v) => (tell((got += weight)), v));
-  const [bytes, cloth, face] = await Promise.all([
-    count(
-      fetch('people.bin').then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`people.bin: ${r.status}`)))),
-      0.8,
-    ),
+  const next = counted(tell),
+    count = <T>(p: Promise<T>, weight: number, some = next(weight)) => p.then((v) => (some(1), v)),
+    shapes = next(0.8);
+  const [all, cloth, face] = await Promise.all([
+    count(bytes('people.bin', 4_300_000, shapes), 0, shapes),
     count(pictures.loadAsync('cloth.webp'), 0.1),
     count(pictures.loadAsync('face.webp'), 0.1),
   ]);
@@ -111,5 +110,5 @@ export async function bring(tell: (part: number) => void = () => {}): Promise<Pe
     t.minFilter = LinearMipmapLinearFilter;
     t.anisotropy = 4;
   }
-  return { ...opened(bytes), cloth, face };
+  return { ...opened(all), cloth, face };
 }

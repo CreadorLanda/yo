@@ -1,12 +1,17 @@
 import { afterEach, beforeEach, expect, mock, test } from 'bun:test';
 
 const store = new Map<string, string>();
+/** The app is closed by the phone as it writes one of these. */
+const closes = new Set<string>();
 mock.module('expo-secure-store', () => ({
   AFTER_FIRST_UNLOCK: 0,
   AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 1,
   WHEN_UNLOCKED: 5,
   getItemAsync: async (k: string) => store.get(k) ?? null,
-  setItemAsync: async (k: string, v: string) => void store.set(k, v),
+  setItemAsync: async (k: string, v: string) => {
+    if (closes.has(k)) throw new Error('the phone closed the app');
+    store.set(k, v);
+  },
   deleteItemAsync: async (k: string) => void store.delete(k),
 }));
 
@@ -31,6 +36,7 @@ const user = (id: string) => ({ id, username: id }) as never;
 const tokens = (n: string) => ({ access_token: `a${n}`, refresh_token: `r${n}` }) as never;
 
 beforeEach(async () => {
+  closes.clear();
   store.clear();
   ended = 0;
   sessionStarted();
@@ -108,4 +114,22 @@ test('only the session goes, and the history left here is for the same person', 
   await setSession(user('ana'), tokens('3'));
   expect(await leftBehindBySomeoneElse('rui')).toBe(false);
   expect((await bootstrapAuth())?.id).toBe('ana');
+});
+
+test('closed by the phone in the middle of a renewal, it goes on with the new refresh token', async () => {
+  // With the old one the server takes the next renewal for a stolen copy, and ends the session: somebody lost it in a game.
+  refreshAnswer = () => json(200, { tokens: tokens('2') });
+  closes.add('auth.access');
+  await api.get('/api/chats').catch(() => {});
+  expect([store.get('auth.refresh'), store.get('auth.access')]).toEqual(['r2', 'a1']);
+  closes.clear();
+  await new Promise((r) => setTimeout(r, 1));
+  expect(await api.get<unknown>('/api/chats')).toEqual({ ok: true });
+  expect(ended).toBe(0);
+});
+
+test('an ended session leaves its number, for the way back to the same account', async () => {
+  await setSession(user('ana'), tokens('1'), '+244923456789');
+  await dropEndedSession();
+  expect(store.get('auth.phone')).toBe('+244923456789');
 });

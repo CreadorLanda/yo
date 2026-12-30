@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### 🐛 Fixed (Corrigido)
 
 - Chamadas: no Android, deixam de travar quando se sai da app ou se apaga o ecrã. No iPhone, os vídeos e os sons da app deixam de cortar a chamada
+- Entrada: se o número não for o da conta que estava no telemóvel, a app pergunta antes de continuar, em vez de criar outra conta. Um Android com o fuso da África Ocidental e a região de Portugal, Brasil ou EUA começa em +244
+- Sessão: já não termina sozinha quando o telemóvel fecha a app a meio de a renovar, como acontece com um jogo pesado aberto. Se terminar, a app abre a entrada com o número já escrito, para voltar à mesma conta
+- Trumuno: volta a abrir numa rede lenta. Trazia um ficheiro grande sem dizer que estava a caminho, e a app desistia. O Leba também passa a dizer, e os jogos ocupam bastante menos na rede
 - Leba: com o telemóvel deitado, tocar por engano na barra de cima já não fecha o jogo a meio da corrida. Sair pede um segundo toque
 - Jogos: um telemóvel em poupança de energia ou quente já não fica preso na qualidade mínima. No Leba, os carros deixam de poder ficar pretos ao voltar à app
 - Bateria e calor: o fundo do tema Liquid desenhava-se sem parar atrás de cada ecrã aberto, também por baixo dos jogos. Agora fica parado onde não se nota, e nas conversas só se move enquanto estão à vista. O papel de parede animado e o brilho do selo também param (#846)

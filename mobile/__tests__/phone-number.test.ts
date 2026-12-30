@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 
 import { commonCountries, countryName, countryOf, countryOfDigits, flagOf, guessCountry, searchCountries } from '../data/countries';
 import { COUNTRY_TABLE } from '../data/country-table';
-import { readPhone, showPhone, toE164 } from '../data/phone-number';
+import { hintOf, readPhone, showPhone, toE164 } from '../data/phone-number';
 
 /** The country of a phone number: chosen from a list, never typed. */
 const found = (q: string, locale = 'pt') => searchCountries(q, locale).map((c) => c.iso);
@@ -72,6 +72,9 @@ test('countries that share a code: the one chosen stays, and the largest is take
 test('where it starts: the region of the phone, except in Angola, where many are set to another', () => {
   expect(guessCountry('PT', 'Europe/Lisbon')).toBe('PT');
   expect(guessCountry('US', 'Africa/Luanda')).toBe('AO');
+  // The same hour under another name, as many an Android in Angola has it.
+  expect(['US', 'PT', 'BR'].map((r) => guessCountry(r, 'Africa/Lagos'))).toEqual(['AO', 'AO', 'AO']);
+  expect(guessCountry('NG', 'Africa/Lagos')).toBe('NG');
   expect(guessCountry(null, null)).toBe('AO');
   expect(guessCountry('419', 'America/Lima')).toBe('AO');
 });
@@ -111,4 +114,9 @@ test('the most used start with the one chosen and the one of the phone, each onc
 test('the flag, and a country that does not exist', () => {
   expect(flagOf('AO')).toBe('🇦🇴');
   expect(countryOf('??').iso).toBe('AO');
+});
+
+test('the end of a number, for whoever knows it', () => {
+  expect(hintOf('+244923456789')).toBe('+244 ··· 789');
+  expect(hintOf('+1923456789')).toBe('+1 ··· 789');
 });

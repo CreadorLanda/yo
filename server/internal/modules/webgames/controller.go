@@ -116,6 +116,13 @@ func (c *Controller) File(g *gin.Context) {
 	}
 	dir := at + "/g/" + id + "/" + folder + "/"
 	if data, ok := c.lib.find(id, folder, name); ok {
+		if g.GetHeader("Range") == "" && strings.Contains(g.GetHeader("Accept-Encoding"), "gzip") {
+			if small := c.lib.findSmall(id, folder, name); small != nil {
+				g.Header("Vary", "Accept-Encoding")
+				c.send(g, closed.Rules{Apps: c.apps}, dir, name, "gzip", bytes.NewReader(small), int64(len(small)))
+				return
+			}
+		}
 		c.send(g, closed.Rules{Apps: c.apps}, dir, name, "", bytes.NewReader(data), int64(len(data)))
 		return
 	}
