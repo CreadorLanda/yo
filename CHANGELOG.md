@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- Entrada: se o número não for o da conta que estava no telemóvel, a app pergunta antes de continuar, em vez de criar outra conta. Um Android com o fuso da África Ocidental e a região de Portugal, Brasil ou EUA começa em +244
 - Sessão: já não termina sozinha quando o telemóvel fecha a app a meio de a renovar, como acontece com um jogo pesado aberto. Se terminar, a app abre a entrada com o número já escrito, para voltar à mesma conta
 - Trumuno: volta a abrir numa rede lenta. Trazia um ficheiro grande sem dizer que estava a caminho, e a app desistia. O Leba também passa a dizer, e os jogos ocupam bastante menos na rede
 - Leba: com o telemóvel deitado, tocar por engano na barra de cima já não fecha o jogo a meio da corrida. Sair pede um segundo toque
