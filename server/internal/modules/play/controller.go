@@ -64,11 +64,14 @@ func (c *Controller) DeleteFavorite(ctx *gin.Context) {
 }
 
 func (c *Controller) PostMatch(ctx *gin.Context) {
-	var req gameRequest
+	var req struct {
+		gameRequest
+		Build string `json:"build" binding:"max=64"`
+	}
 	if !bind(ctx, &req) {
 		return
 	}
-	m, err := c.svc.Match(ctx.Request.Context(), middleware.UserIDFrom(ctx), req.Game)
+	m, err := c.svc.MatchBuild(ctx.Request.Context(), middleware.UserIDFrom(ctx), req.Game, req.Build)
 	reply(ctx, m, err)
 }
 
