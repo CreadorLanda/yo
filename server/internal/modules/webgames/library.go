@@ -1,6 +1,8 @@
 package webgames
 
 import (
+	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
@@ -12,6 +14,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/webgames/closed"
@@ -49,6 +52,8 @@ var (
 type pack struct {
 	game  Game
 	files map[string][]byte
+	// small are the packed copies, of the files that are smaller for it.
+	small map[string]*packed
 	// sum is of the files as they came.
 	sum []byte
 }
@@ -106,6 +111,42 @@ func (l *Library) those(unlisted bool) []Game {
 	return some
 }
 
+// packed is a file made smaller with gzip, the first time that somebody asks for it.
+type packed struct {
+	once sync.Once
+	data []byte
+}
+
+// Shapes and tables come out at half their size or less. A proxy in front packs text and leaves these alone, and pictures and
+// sound are packed already.
+var packs = []string{".bin", ".glb", ".json", ".js", ".css", ".svg"}
+
+// findSmall is find for whoever can unpack: nil when the file is not smaller packed.
+func (l *Library) findSmall(id, hash, name string) []byte {
+	p := l.byID[id]
+	if p == nil || p.game.Hash != hash {
+		return nil
+	}
+	it := p.small[name]
+	if it == nil {
+		return nil
+	}
+	it.once.Do(func() {
+		var b bytes.Buffer
+		w, err := gzip.NewWriterLevel(&b, gzip.BestCompression)
+		if err != nil {
+			return
+		}
+		if _, err = w.Write(p.files[name]); err != nil || w.Close() != nil {
+			return
+		}
+		if b.Len() < len(p.files[name])*9/10 {
+			it.data = b.Bytes()
+		}
+	})
+	return it.data
+}
+
 // find answers only to the address of the content that is here now.
 func (l *Library) find(id, hash, name string) ([]byte, bool) {
 	p := l.byID[id]
@@ -124,7 +165,7 @@ func read(root fs.FS, dir string) (*pack, error) {
 	if len(entries) > maxFiles {
 		return nil, fmt.Errorf("%d files, and %d is the most", len(entries), maxFiles)
 	}
-	p := &pack{files: make(map[string][]byte, len(entries))}
+	p := &pack{files: make(map[string][]byte, len(entries)), small: map[string]*packed{}}
 	sum := sha256.New()
 	all, covers := 0, 0
 	// ReadDir goes by name, so the same files always give the same hash.
@@ -143,6 +184,9 @@ func read(root fs.FS, dir string) (*pack, error) {
 		fmt.Fprintf(sum, "%s\x00%d\x00", name, len(data))
 		sum.Write(data)
 		p.files[name] = data
+		if slices.Contains(packs, path.Ext(name)) {
+			p.small[name] = &packed{}
+		}
 	}
 	var m Manifest
 	if err := json.Unmarshal(p.files[creations.GameManifest], &m); err != nil {
