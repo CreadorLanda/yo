@@ -152,10 +152,10 @@ export function readHeard(raw: unknown): Heard | null {
 export const saidByGame = (from: string, { url }: { url: string }, android: boolean): boolean =>
   typeof from === 'string' && (from.startsWith(url) || (android && from === 'null'));
 
-/** Over a slow network a game is a few hundred kilobytes. Past this it is not coming. One that says how much it has loaded has this long for each step. */
-export const OPENS_WITHIN = 25_000;
+/** Past this it is not coming. One that says how much it has loaded has this long for each step, and over a slow network a file of a few megabytes is one step. */
+export const OPENS_WITHIN = 75_000;
 /** However many steps it takes. */
-const OPENS_AT_MOST = 5 * 60_000;
+const OPENS_AT_MOST = 15 * 60_000;
 /** A game says it is there every second. After this long without a word it has stopped. */
 export const SILENT_FOR = 6000;
 /** This much at once, and this much a second after that. */

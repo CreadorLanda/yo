@@ -50,10 +50,13 @@ export function countryOfDigits(digits: string, keep: string): Country | null {
 
 /**
  * The country to start from. In Angola many phones are set to Portugal, Brazil
- * or the United States, so there the clock is believed and not the region.
+ * or the United States, so there the clock is believed and not the region. An
+ * Android often has the clock of West Africa, called after Lagos: with one of
+ * those regions it is a phone in Angola, and `+1` there made a second account.
  */
 export function guessCountry(region?: string | null, timeZone?: string | null): string {
   if (timeZone === 'Africa/Luanda') return 'AO';
+  if (timeZone === 'Africa/Lagos' && (region === 'PT' || region === 'BR' || region === 'US')) return 'AO';
   return region && BY_ISO.has(region) ? region : FIRST_COUNTRY;
 }
 

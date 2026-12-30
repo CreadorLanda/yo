@@ -239,6 +239,8 @@ function App() {
         endCall();
         void dropEndedSession().then(() => {
           leaveToOnboarding();
+          // Not at the door, where the large button makes a new account.
+          router.push('/auth/phone');
           appAlert(t('auth.session_ended_title'), t('auth.session_ended_body'));
         });
       }),

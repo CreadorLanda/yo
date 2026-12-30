@@ -215,6 +215,8 @@ async function open() {
     zwo.painted();
     return;
   }
+  // Said at once: a game that says nothing in its first second is taken for one that is ready.
+  zwo.progress(0);
   let people: People, street: Street;
   try {
     // Both at once, and one count for the two.

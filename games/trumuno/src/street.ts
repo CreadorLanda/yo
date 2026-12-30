@@ -2,6 +2,7 @@
 // that falls on them, which was worked out once. The colours are the theme's.
 import { BufferAttribute, BufferGeometry, Color, DataArrayTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, Mesh, NoColorSpace, RepeatWrapping, RGBAFormat, Texture, TextureLoader, UnsignedByteType, Vector3 } from 'three';
 import { mix, lch as pure, type Lab } from '../../sdk/color';
+import { bytes, counted } from '../../sdk/load';
 import { openedGoat, type Goat } from './goat';
 import { hex, paint, type Look } from './look';
 import { loose, signed } from './tight';
@@ -72,17 +73,16 @@ function layers(img: HTMLImageElement) {
 /** Everything of the street, brought once. */
 export async function bringStreet(tell: (part: number) => void = () => {}): Promise<Street> {
   const pictures = new TextureLoader();
-  let got = 0;
-  const count = <T>(p: Promise<T>, weight: number) => p.then((v) => (tell((got += weight)), v));
-  const pic = (name: string, weight: number) => count(pictures.loadAsync(`${name}.webp`), weight);
-  const file = (name: string, weight: number) =>
-    count(
-      fetch(name).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`${name}: ${r.status}`)))),
-      weight,
-    );
-  const [bytes, goat, c, n, light, shade, earth, bumps] = await Promise.all([
-    file('street.bin', 0.35),
-    file('goat.bin', 0.05),
+  const next = counted(tell),
+    count = <T>(p: Promise<T>, some: (part: number) => void) => p.then((v) => (some(1), v));
+  const pic = (name: string, weight: number) => count(pictures.loadAsync(`${name}.webp`), next(weight));
+  const file = (name: string, weight: number, size: number) => {
+    const some = next(weight);
+    return count(bytes(name, size, some), some);
+  };
+  const [all, goat, c, n, light, shade, earth, bumps] = await Promise.all([
+    file('street.bin', 0.35, 2_520_000),
+    file('goat.bin', 0.05, 60_000),
     pic('stuff-c', 0.1),
     pic('stuff-n', 0.1),
     pic('street', 0.1),
@@ -103,7 +103,7 @@ export async function bringStreet(tell: (part: number) => void = () => {}): Prom
     relief = layers(n.image as HTMLImageElement);
   c.dispose();
   n.dispose();
-  return { ...openedStreet(bytes), stuff, relief, light, shade, earth, bumps, goat: openedGoat(goat) };
+  return { ...openedStreet(all), stuff, relief, light, shade, earth, bumps, goat: openedGoat(goat) };
 }
 
 /** What each tone is in a theme. */

@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { KeyboardStickyView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -13,7 +13,9 @@ import { Text } from '@/components/ui/text';
 import { TextField } from '@/components/ui/text-field';
 import { Spacing, Typography } from '@/constants/theme';
 import { authStart } from '@/data/api/auth';
-import { toE164 } from '@/data/phone-number';
+import { getSessionPhone } from '@/data/auth-store';
+import { appAlert } from '@/data/dialog-store';
+import { hintOf, readPhone, toE164 } from '@/data/phone-number';
 import { looksLikeEmail, signupError } from '@/data/signup-errors';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
@@ -28,8 +30,34 @@ export default function PhoneScreen() {
 
   const e164 = toE164(data.phone);
 
+  // A session that ended leaves its number here, and with the same number it is the same account. Whoever signs out takes it along.
+  const now = useRef({ data, set });
+  useEffect(() => {
+    now.current = { data, set };
+  });
+  useEffect(() => {
+    void getSessionPhone().then((was) => {
+      const { data: it, set: put } = now.current;
+      if (was && !it.phone.number) put('phone', readPhone(was, it.phone.country));
+    });
+  }, []);
+
   const handleContinue = async () => {
     if (!e164) return;
+    // Another number is another account, and what the last one left on this phone goes with it. The country alone is enough
+    // for that, and is easy to miss.
+    const was = await getSessionPhone();
+    if (was && was !== e164) {
+      appAlert(t('auth.phone.other_title'), t('auth.phone.other_body', { was: hintOf(was), now: hintOf(e164) }), [
+        { text: t('auth.phone.other_back'), onPress: () => set('phone', readPhone(was, data.phone.country)) },
+        { text: t('auth.phone.other_go'), style: 'destructive', onPress: () => void send(e164) },
+      ]);
+      return;
+    }
+    await send(e164);
+  };
+
+  const send = async (e164: string) => {
     if (data.email && !looksLikeEmail(data.email)) {
       setError(t('auth.errors.email_invalid'));
       return;

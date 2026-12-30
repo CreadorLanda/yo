@@ -248,6 +248,8 @@ async function open() {
   } catch {
     return fail(say.none);
   }
+  // Said at once: a game that says nothing in its first second is taken for one that is ready.
+  zwo.progress(0);
   let files: Files;
   try {
     files = await bring((part) => {
