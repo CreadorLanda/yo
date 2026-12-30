@@ -84,7 +84,7 @@ export default {
   },
   auth: {
     session_ended_title: 'A sua sessão terminou',
-    session_ended_body: 'Entre de novo para continuar. As mensagens que tem neste telemóvel não são apagadas.',
+    session_ended_body: 'Entre com o mesmo número para voltar à sua conta. As mensagens que tem neste telemóvel não são apagadas.',
     step_counter: 'Passo {{step}} de {{total}}',
     back: 'Voltar',
     continue: 'Continuar',

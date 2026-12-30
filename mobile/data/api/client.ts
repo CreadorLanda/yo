@@ -106,8 +106,11 @@ async function tryRefresh(): Promise<boolean> {
     if (!res.ok) return false;
     const body = (await res.json()) as { tokens?: { access_token: string; refresh_token: string } };
     if (!body.tokens) return false;
-    await SecureStore.setItemAsync(ACCESS_KEY, body.tokens.access_token, SESSION_STORAGE);
+    // This one first. The phone may close the app between the two, and does while a heavy game is open. With the new access and
+    // the old refresh token the session goes on, and the next renewal looks to the server like a stolen copy: it ended the session.
+    // The other way round the next request is refused once, and renewed.
     await SecureStore.setItemAsync(REFRESH_KEY, body.tokens.refresh_token, SESSION_STORAGE);
+    await SecureStore.setItemAsync(ACCESS_KEY, body.tokens.access_token, SESSION_STORAGE);
     return true;
   } catch {
     return false;
