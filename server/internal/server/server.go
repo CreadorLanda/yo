@@ -536,7 +536,12 @@ func New(cfg config.Config) (*Server, error) {
 	}
 	// Checked here: a nil engine in the interface would not be nil there.
 	if chess := stockfish.Find(cfg.StockfishPath); chess != nil {
-		playSvc.WithFounder(chess)
+		openings, err := play.HelioOpenings()
+		if err != nil {
+			pg.Close()
+			return nil, err
+		}
+		playSvc.WithFounder(chess).WithOpenings(openings)
 	}
 	play.Register(authed, play.NewController(playSvc))
 	gifs.Register(authed, gifs.NewController(cfg.KlipyKey))

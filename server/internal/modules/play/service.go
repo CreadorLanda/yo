@@ -65,6 +65,7 @@ type Service struct {
 	places   Places
 	web      WebGames
 	mover    Mover
+	openings *Openings
 	// meeting is held while someone opens or joins a chat's table.
 	meeting [64]sync.Mutex
 	// matching is held while someone is sat down with strangers at a game that runs in a page.

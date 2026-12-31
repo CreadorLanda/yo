@@ -566,6 +566,17 @@ func ChessFrom(players [2]string, moves []string, now time.Time) (json.RawMessag
 	return json.Marshal(s)
 }
 
+// ChessKey names the position of a game, however it was reached: the pieces, whose
+// turn it is, and what may still be castled or taken on the way.
+func ChessKey(raw json.RawMessage) (string, error) {
+	s, err := decode[chessState](raw)
+	if err != nil {
+		return "", err
+	}
+	p := s.pos()
+	return p.key(), nil
+}
+
 // readUCI is a move as chess programs write it.
 func readUCI(m string) (chessMove, bool) {
 	square := func(s string) int {
