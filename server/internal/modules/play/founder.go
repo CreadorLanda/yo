@@ -35,6 +35,9 @@ type Mover interface {
 // WithFounder lets people play against Helio. Without it he is not offered.
 func (s *Service) WithFounder(m Mover) *Service { s.mover = m; return s }
 
+// WithOpenings gives him a way of his own to begin. Without it the engine plays from the first move.
+func (s *Service) WithOpenings(o *Openings) *Service { s.openings = o; return s }
+
 func (s *Service) founders() []string {
 	if s.mover == nil {
 		return nil
@@ -84,7 +87,10 @@ func (s *Service) PlayFounder(ctx context.Context, user uuid.UUID, name string, 
 		began := time.Now()
 		wait, cancel := context.WithTimeout(ctx, founderWaits)
 		defer cancel()
-		move, err := s.mover.Best(wait, moves)
+		move, err := s.openings.next(state, s.rnd), error(nil)
+		if move == "" {
+			move, err = s.mover.Best(wait, moves)
+		}
 		if err != nil {
 			// Somebody who closed the game is no news.
 			if !errors.Is(err, context.Canceled) {
