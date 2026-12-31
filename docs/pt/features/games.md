@@ -150,6 +150,7 @@ Duas a seis pessoas, cada uma com o seu carro, da infância ao fim da estrada (#
 Um dos fundadores do Zwo, jogado pelo Stockfish. Entra-se por *Jogar com um dos fundadores*, no topo de *Jogar* e ao escolher xadrez. O elo dele é "???", joga pela bandeira do Zwo e responde em cerca de um décimo de segundo.
 
 - **O servidor** confirma a partida desde o início com as nossas regras e pede a jogada ao Stockfish, que é um programa à parte (GPL-3). Instala-se com `apt install stockfish`; a imagem Docker já o traz. Sem ele, o Hélio não aparece. `STOCKFISH_PATH` diz onde está, se não for no sítio do costume.
+- **As aberturas** são as dele. `helio.book` tem cerca de 4800 posições, feitas a partir das partidas que jogou e das aberturas com nome, e escolhe entre os lances bons o que ele costuma preferir. Cada lance foi revisto pelo Stockfish e nenhum perde mais de 0,45 de peão. Fora do livro joga o Stockfish. Refaz-se com `server/tools/openings`.
 - **O telemóvel** guarda a partida: quem sai a meio volta a ela. Não há relógio, não conta para o ranking e o Hélio não é uma conta.
 - **O que ele diz** está em `play.helio_…` e escolhe-se em `data/helio.ts`: fala do que aconteceu (uma peça, um xeque, o fim) e, sem nada disso, de três em três jogadas. É a única voz da app que trata por tu, porque é uma personagem.
 
