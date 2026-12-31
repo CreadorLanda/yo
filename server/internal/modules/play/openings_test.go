@@ -53,7 +53,7 @@ func TestHeKnowsHowToBegin(t *testing.T) {
 }
 
 func TestTheBookComesBeforeTheEngine(t *testing.T) {
-	him, me := &scripted{moves: []string{"a7a6"}}, uuid.New()
+	him, me := &scripted{moves: []string{"b7b6"}}, uuid.New()
 	s := founderOf(him).WithOpenings(bookOf(t))
 	g, err := s.PlayFounder(bg, me, Helio, true, []string{"e2e4"})
 	if err != nil || len(g.Moves) != 2 || len(him.saw) != 0 {
@@ -61,7 +61,7 @@ func TestTheBookComesBeforeTheEngine(t *testing.T) {
 	}
 	// A beginning that is in no book is for the engine.
 	odd := []string{"h2h4", "a7a5", "h1h3", "a8a6", "h3a3"}
-	if g, err = s.PlayFounder(bg, me, Helio, true, odd); err != nil || !slices.Equal(g.Moves, append(odd, "a7a6")) && len(him.saw) != 1 {
+	if g, err = s.PlayFounder(bg, me, Helio, true, odd); err != nil || !slices.Equal(g.Moves, append(odd, "b7b6")) || len(him.saw) != 1 {
 		t.Fatalf("got %+v, asked %v, %v", g.Moves, him.saw, err)
 	}
 }
