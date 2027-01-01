@@ -22,10 +22,19 @@ import ExpoModulesCore
  */
 public final class CallKeepAliveModule: Module {
   private var active = false
+  /// Read by the video and the sound of the rest of the app (patches/expo-video and
+  /// patches/expo-audio): while it is on they leave the audio session alone. They
+  /// took it for playback, or turned it off as a sound ended, in the middle of a call.
+  private static let onKey = "zwo.call.on"
   private var interruptionObserver: NSObjectProtocol?
 
   public func definition() -> ModuleDefinition {
     Name("CallKeepAlive")
+
+    // Whatever the app was doing when it was last closed, no call is on now.
+    OnCreate {
+      UserDefaults.standard.set(false, forKey: Self.onKey)
+    }
 
     Function("isSupported") { () -> Bool in true }
 
@@ -47,6 +56,7 @@ public final class CallKeepAliveModule: Module {
 
   @discardableResult
   private func activate() -> Bool {
+    UserDefaults.standard.set(true, forKey: Self.onKey)
     let session = AVAudioSession.sharedInstance()
     do {
       try session.setCategory(
@@ -72,6 +82,7 @@ public final class CallKeepAliveModule: Module {
       NotificationCenter.default.removeObserver(observer)
       interruptionObserver = nil
     }
+    UserDefaults.standard.set(false, forKey: Self.onKey)
     guard active else { return }
     active = false
 

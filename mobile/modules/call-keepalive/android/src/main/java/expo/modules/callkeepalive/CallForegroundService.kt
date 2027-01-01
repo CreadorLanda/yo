@@ -8,8 +8,10 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 
 /**
@@ -38,6 +40,9 @@ class CallForegroundService : Service() {
     private const val NOTIFICATION_ID = 0x0CA11
   }
 
+  private var processor: PowerManager.WakeLock? = null
+  private var wifi: WifiManager.WifiLock? = null
+
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -65,13 +70,45 @@ class CallForegroundService : Service() {
       startForeground(NOTIFICATION_ID, notification)
     }
 
+    holdAwake()
+
     // START_NOT_STICKY: if the system kills us, the call is already over.
     // Restarting the service without a call to keep alive would leave a
     // notification for something that is not happening.
     return START_NOT_STICKY
   }
 
+  /**
+   * With the screen off, or another app in front, the processor naps and the Wi-Fi
+   * wakes only now and then: sound arrives in bursts. Both stay awake for as long
+   * as the call does. A phone that refuses either goes on as before.
+   */
+  @Suppress("DEPRECATION")
+  private fun holdAwake() {
+    try {
+      if (processor == null) {
+        val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+        processor = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "zwo:call").apply {
+          setReferenceCounted(false)
+          // For a call that nobody ever ends.
+          acquire(4 * 60 * 60 * 1000L)
+        }
+      }
+      if (wifi == null) {
+        val manager = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        wifi = manager.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "zwo:call").apply {
+          setReferenceCounted(false)
+          acquire()
+        }
+      }
+    } catch (e: Exception) {
+      // Not worth the call.
+    }
+  }
+
   override fun onDestroy() {
+    processor?.let { if (it.isHeld) it.release() }
+    wifi?.let { if (it.isHeld) it.release() }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
       stopForeground(STOP_FOREGROUND_REMOVE)
     } else {

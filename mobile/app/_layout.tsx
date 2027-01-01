@@ -8,6 +8,7 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import 'react-native-reanimated';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { CallWindowHost } from '@/components/call/call-window-host';
 import { CallHost } from '@/components/call/call-host';
 import { LiveHost } from '@/components/live/live-host';
 import { OngoingCallBar } from '@/components/call/ongoing-call-bar';
@@ -537,6 +538,7 @@ function App() {
               <ModsHost />
             </>
           )}
+          <CallWindowHost />
         </View>
         <StatusBar style={isDark ? 'light' : 'dark'} />
       </ThemeProvider>
