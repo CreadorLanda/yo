@@ -66,6 +66,7 @@ A call outlives its screen. `data/active-call.ts` is the call, `components/call/
 - On an outgoing video call the camera starts by itself while it rings (`data/ringing-preview.ts`), once, so the caller can get ready; the call screen draws it full size until the other person joins, then as the small picture. A refusal is explained and the call goes on as audio only. Leaving the room stops the track.
 - WebRTC is only loaded once there is a call. Web keeps its own call screen.
 - A call with three or more people, and any group call, uses `components/call/group-stage.tsx`: one tile each, a ring on whoever is speaking, and tap to focus. How tiles share the stage is in `data/call-grid.ts`. One-to-one calls keep their own layout.
+- A video call can share the screen, from Android only (an iPhone needs a broadcast extension). While somebody else shares, `components/call/shared-screen.tsx` draws that screen alone, one-to-one or group, and no camera (`data/screen-share.ts`). Whoever shares keeps the usual view with the way to stop, and gets no small window on leaving the app, which the others would see over the screen.
 
 ### Call encryption
 

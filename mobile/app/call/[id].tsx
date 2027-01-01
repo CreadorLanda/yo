@@ -25,6 +25,7 @@ import {
   type Corner,
 } from '@/components/call/call-ui';
 import { GroupStage } from '@/components/call/group-stage';
+import { SharedScreen, ShareScreenButton } from '@/components/call/shared-screen';
 import { LiveBackdrop, LiveGround, Shade, useLiveLook } from '@/components/live/live-parts';
 import { playError } from '@/components/play/consent';
 import { GamesButton, GamesFromBelow } from '@/components/play/games-button';
@@ -48,6 +49,7 @@ import { useChat } from '@/data/chat-store';
 import { useGroup } from '@/data/group-store';
 import { cancelRing, dismissIncoming, endCallEverywhere } from '@/data/incoming-call';
 import { getCallSecurityState } from '@/data/call-security';
+import { canShareScreen, screenToShow } from '@/data/screen-share';
 import { iosWindow } from '@/data/call-window';
 import { callKeyFingerprint } from '@/data/crypto/call-key';
 import { appAlert } from '@/data/dialog-store';
@@ -209,7 +211,7 @@ function CallStage({
   const profile = useProfile();
   const chat = useChat(chatId);
   const group = useGroup(isGroup ? chatId : undefined);
-  const { localParticipant, isMicrophoneEnabled, isCameraEnabled } = useLocalParticipant();
+  const { localParticipant, isMicrophoneEnabled, isCameraEnabled, isScreenShareEnabled } = useLocalParticipant();
 
   const tracks = useTracks(
     [
@@ -291,6 +293,7 @@ function CallStage({
   const localTile = cameraTiles.find((tr) => tr.participant.isLocal);
   const remoteTiles = cameraTiles.filter((tr) => !tr.participant.isLocal);
   const localVideoOn = !!localTile && hasVideo(localTile);
+  const shared = screenToShow(tracks.filter((tr) => tr.source === Track.Source.ScreenShare).filter(isTrackReference));
 
   const callSecurity = getCallSecurityState(isGroup, e2eeKey, securing);
   useEffect(() => {
@@ -354,6 +357,14 @@ function CallStage({
       setFacing(next);
     } catch {
       appAlert(t('call.camera_failed_title'), t('call.camera_failed_body'));
+    }
+  };
+
+  const toggleScreen = async () => {
+    try {
+      await localParticipant.setScreenShareEnabled(!isScreenShareEnabled);
+    } catch {
+      appAlert(t('live.screen_failed_title'), t('live.screen_failed_body'));
     }
   };
 
@@ -466,19 +477,26 @@ function CallStage({
   // A group's notice sits on the theme's ground, over the tiles.
   const plain = useLiveLook(false);
   const noticeInk = isGroup || others.length > 1 ? plain : look;
-  const securityNotice =
+  const noticeIn = (ink: { text: string; soft: string }) =>
     warnUnencrypted ? (
       <View style={styles.e2eeWarning} accessibilityRole="alert" accessibilityLiveRegion="polite">
         <Ionicons name="warning-outline" size={16} color={Palette.semantic.warning} />
         <View style={styles.e2eeWarningCopy}>
-          <Text style={[styles.e2eeWarningTitle, { color: noticeInk.text }]}>
+          <Text style={[styles.e2eeWarningTitle, { color: ink.text }]}>
             {callSecurity === 'group-unencrypted'
               ? t('call.group_not_e2ee_title')
               : t('call.not_e2ee_title')}
           </Text>
-          <Text style={[styles.e2eeWarningBody, { color: noticeInk.soft }]}>{t('call.not_e2ee_body')}</Text>
+          <Text style={[styles.e2eeWarningBody, { color: ink.soft }]}>{t('call.not_e2ee_body')}</Text>
         </View>
       </View>
+    ) : null;
+  const securityNotice = noticeIn(noticeInk);
+
+  // Who shares keeps the way to stop in sight, whatever the controls are doing.
+  const shareButton =
+    canShareScreen({ os: Platform.OS, mode, connected }) && (showChrome || isScreenShareEnabled) ? (
+      <ShareScreenButton sharing={isScreenShareEnabled} onPress={() => void toggleScreen()} />
     ) : null;
 
   const sheets = (
@@ -566,8 +584,28 @@ function CallStage({
           </Pressable>
         </View>
         <PlaceTable place={place} me={localParticipant.identity} media={faces} room={room} onMyFace={() => void toggleCamera()} />
+        {/* A game may open while the screen is shared: the way to stop stays. */}
+        {isScreenShareEnabled ? shareButton : null}
         <ControlDock style={styles.gamePanel}>{controls}</ControlDock>
       </SafeAreaView>
+      </Under>
+    );
+  }
+
+  // A shared screen is all there is of the call, one to one or in a group.
+  if (shared) {
+    return (
+      <Under sheets={sheets} covered={choosing}>
+        <SharedScreen
+          screen={shared}
+          status={status}
+          chrome={showChrome}
+          notice={noticeIn({ text: CameraColors.onStage, soft: CameraColors.onStageMuted })}
+          panel={wearing ? <OnAirPanel onClose={filters.close} /> : null}
+          controls={controls}
+          onTap={() => setChrome((v) => !v)}
+          onMinimize={leaveCallScreen}
+        />
       </Under>
     );
   }
@@ -584,7 +622,12 @@ function CallStage({
               : status
           }
           tiles={cameraTiles}
-          notice={securityNotice}
+          notice={
+            <>
+              {securityNotice}
+              {shareButton}
+            </>
+          }
           controls={controls}
           photoOf={photoOf}
           onMinimize={leaveCallScreen}
@@ -739,6 +782,8 @@ function CallStage({
         {showChrome ? securityNotice : null}
 
         <View style={{ flex: 1 }} pointerEvents="none" />
+
+        {shareButton}
 
         {showChrome ? (
           <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(180)}>

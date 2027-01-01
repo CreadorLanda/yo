@@ -7,10 +7,11 @@ import {
   useParticipants,
   useRoomContext,
 } from '@livekit/react-native';
-import { ConnectionState, DisconnectReason, RemoteParticipant, Room, Track } from 'livekit-client';
+import { ConnectionState, DisconnectReason, RemoteParticipant, Room } from 'livekit-client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useCameraPermission, useMicrophonePermission } from 'react-native-vision-camera';
 
+import { useScreenRelease } from '@/components/call/use-screen-release';
 import { TrackLens } from '@/components/lens/track-lens';
 import { MiniLive } from '@/components/live/mini-live';
 import { closeLive, patchLive, type ActiveLive } from '@/data/active-live';
@@ -379,27 +380,7 @@ function LiveWatcher({
   // not cost anyone their seat.
   usePlaceKeeper('live', liveId, true, playingElsewhere);
 
-  // Stopping a screen track ends the capture but leaves the native projection
-  // service (and its "ongoing" notification) up until the track is released,
-  // which LiveKit never does. Release it once sharing stops or the live closes;
-  // on unmount, a beat later so the room has unpublished it first.
-  const screenTrack = useRef<{ release?: () => void } | null>(null);
-  useEffect(() => {
-    if (isScreenShareEnabled) {
-      const mst = localParticipant.getTrackPublication(Track.Source.ScreenShare)?.track?.mediaStreamTrack;
-      screenTrack.current = (mst as { release?: () => void } | undefined) ?? null;
-    } else {
-      screenTrack.current?.release?.();
-      screenTrack.current = null;
-    }
-  }, [isScreenShareEnabled, localParticipant]);
-  useEffect(
-    () => () => {
-      const mst = screenTrack.current;
-      if (mst) setTimeout(() => mst.release?.(), 1000);
-    },
-    [],
-  );
+  useScreenRelease(localParticipant, isScreenShareEnabled);
 
   // Whoever speaks in a voice room keeps doing so with the screen off: the same
   // foreground service a call uses. Listeners have no microphone to keep, and

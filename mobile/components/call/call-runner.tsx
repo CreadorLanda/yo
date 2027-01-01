@@ -17,6 +17,7 @@ import { Track } from 'livekit-client';
 import { TrackLens } from '@/components/lens/track-lens';
 import { cameraStep, dropCall, endCall, getActiveCall, patchCall, type ActiveCall } from '@/data/active-call';
 import { createCallRoom } from '@/components/call/call-room';
+import { useScreenRelease } from '@/components/call/use-screen-release';
 import { callToken, type CallGrant } from '@/data/api/calls';
 import { watchAlone } from '@/data/call-alone';
 import { ApiError } from '@/data/api/client';
@@ -230,7 +231,7 @@ function CallWatcher({ call, cameraAvailable, tellsLeft }: { call: ActiveCall; c
   const { chatId, connectedAt, isGroup, onScreen, mode, incoming } = call;
   const room = useRoomContext();
   const participants = useParticipants();
-  const { localParticipant, isCameraEnabled } = useLocalParticipant();
+  const { localParticipant, isCameraEnabled, isScreenShareEnabled } = useLocalParticipant();
   const others = participants.filter((p) => p.identity !== localParticipant.identity);
   const someoneElseHere = others.length > 0;
   const firstName = others[0]?.name || others[0]?.identity || '';
@@ -320,7 +321,9 @@ function CallWatcher({ call, cameraAvailable, tellsLeft }: { call: ActiveCall; c
   // call with no picture has its notification.
   const seen = others.find((p) => p.isCameraEnabled);
   const { width: seenW, height: seenH } = seen?.getTrackPublication(Track.Source.Camera)?.dimensions ?? { width: 0, height: 0 };
-  const windowed = !!connectedAt && !!seen;
+  // Not while sharing: the window would be over the screen the others are seeing.
+  const windowed = !!connectedAt && !!seen && !isScreenShareEnabled;
+  useScreenRelease(localParticipant, isScreenShareEnabled);
   useEffect(() => {
     const { width, height } = shapeOf({ width: seenW, height: seenH });
     setCallWindow(windowed, { width, height });
