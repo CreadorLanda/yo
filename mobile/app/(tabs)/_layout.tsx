@@ -11,6 +11,7 @@ import Reanimated, { useAnimatedStyle, useDerivedValue, withTiming } from 'react
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/ui/avatar';
+import { badgeKind, VerificationBadge } from '@/components/ui/verification-badge';
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppleGlass, appleGlass } from '@/components/ui/apple-glass';
 import { GlassSurface } from '@/components/ui/glass-surface';
@@ -145,6 +146,8 @@ export default function TabLayout() {
               ]}
             />
           </Pressable>
+          {/* Everybody sees it beside their name, and here it is for them. */}
+          <VerificationBadge kind={badgeKind(profile)} name={profile.name} size={20} style={styles.ownBadge} />
           <SmallTitle tab={tab} color={headerFg} />
         </View>
         <View style={styles.headerActions}>
@@ -577,6 +580,8 @@ const styles = StyleSheet.create({
     borderRadius: Radii.pill,
     borderWidth: StyleSheet.hairlineWidth,
   },
+  // It goes with the picture, closer than the title does.
+  ownBadge: { marginLeft: -Spacing.xs },
   small: { flexShrink: 1 },
   smallText: { ...Typography.name },
   headerActions: {
