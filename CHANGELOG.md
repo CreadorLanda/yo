@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Não lançado]
 
+### ✏️ Changed (Alterado)
+
+- Xadrez: o bot do Hélio pensa meio segundo por jogada, em vez de um décimo, para ser mais difícil de vencer
+
 ### 🗑️ Removed (Removido)
 
 - *Verdade ou mentira* deixa de ser oferecido nas conversas, nas chamadas e nos canais. Os jogos que já estão numa conversa continuam a poder ser lidos

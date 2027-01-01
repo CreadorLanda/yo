@@ -147,7 +147,7 @@ Two to six people, each with their own car, from childhood to the end of the roa
 
 ## Hélio, at chess
 
-One of the founders of Zwo, played by Stockfish. The way in is *Play one of the founders*, at the top of *Play* and when chess is chosen. He is rated "???", plays under the flag of Zwo, and answers in about a tenth of a second.
+One of the founders of Zwo, played by Stockfish. The way in is *Play one of the founders*, at the top of *Play* and when chess is chosen. He is rated "???", plays under the flag of Zwo, and answers in about half a second.
 
 - **The server** checks the game from its start with our own rules and asks Stockfish, a program of its own (GPL-3), for the move. Install it with `apt install stockfish`; the Docker image has it. Without it Hélio is not offered. `STOCKFISH_PATH` says where it is when it is not in the usual place.
 - **The openings** are his own. `helio.book` has about 4800 positions, made from the games that he played and from the named openings, and among the good moves it takes the one that he tends to prefer. Each move was looked at again by Stockfish, and none loses more than 0.45 of a pawn. Outside the book Stockfish plays. It is made again with `server/tools/openings`.
