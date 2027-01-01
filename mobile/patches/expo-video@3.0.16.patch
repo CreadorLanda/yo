@@ -36,3 +36,19 @@ index 9ac55d6a8a24c53c5f1a8e1c2aaba06639464bad..1539cc6b9bb7e2580d929a999734bc67
    public boolean shouldContinuePreloading(
      Timeline timeline, MediaPeriodId mediaPeriodId, long bufferedDurationUs) {
      for (PlayerLoadingState playerLoadingState : loadingStates.values()) {
+diff --git a/ios/VideoManager.swift b/ios/VideoManager.swift
+index 8ef093e7a0a7ca502e11c9cc36e41a1df500f1f1..beb74c0b61f3217f42fde328eca8f6b1324fb194 100644
+--- a/ios/VideoManager.swift
++++ b/ios/VideoManager.swift
+@@ -72,6 +72,11 @@ class VideoManager {
+ 
+   private func setAudioSession() {
+     let audioSession = AVAudioSession.sharedInstance()
++    // A call is on (modules/call-keepalive): the session is its own, with the microphone in it.
++    // Playback would take the microphone out and move the sound to another place.
++    if UserDefaults.standard.bool(forKey: "zwo.call.on") {
++      return
++    }
+     let audioMixingMode = findAudioMixingMode()
+     var audioSessionCategoryOptions: AVAudioSession.CategoryOptions = audioSession.categoryOptions
+ 

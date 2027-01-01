@@ -1,4 +1,5 @@
-import { requireNativeModule } from 'expo-modules-core';
+import { requireNativeModule, type EventSubscription } from 'expo-modules-core';
+import { AppRegistry, Platform } from 'react-native';
 
 /**
  * Keeping a call alive while the app is not on screen.
@@ -26,6 +27,10 @@ type CallKeepAliveModule = {
   /** Returns false when the platform refused. The call still works on screen. */
   start(video: boolean, title: string | null, body: string | null): boolean;
   stop(): void;
+  /** Android, and only in a build from after it was made. */
+  canWindow?(): boolean;
+  setWindow?(on: boolean, width: number, height: number): void;
+  addListener?(event: 'onWindow', heard: (e: { on: boolean }) => void): EventSubscription;
 };
 
 let native: CallKeepAliveModule | null = null;
@@ -36,6 +41,29 @@ try {
   // below degrades to what the app did previously — a call that works while
   // it is on screen — rather than throwing into a call screen.
   native = null;
+}
+
+// On Android the timers of the app stop when it is not in front, and a task that is
+// on keeps them. This is that task: it does nothing, and the native side ends it.
+if (Platform.OS === 'android') AppRegistry.registerHeadlessTask('ZwoCall', () => () => new Promise<void>(() => {}));
+
+/**
+ * Whether leaving the app leaves a small window of the call over the others, and
+ * the shape of what is in it. Android: on an iPhone it is the view of the video
+ * that does it.
+ */
+export function setCallWindow(on: boolean, shape: { width: number; height: number } = { width: 9, height: 16 }): void {
+  try {
+    native?.setWindow?.(on, Math.round(shape.width), Math.round(shape.height));
+  } catch {
+    // The notification of the call is there all the same.
+  }
+}
+
+/** Told when the app becomes that window, and when it is whole again. */
+export function onCallWindow(heard: (on: boolean) => void): () => void {
+  const sub = native?.setWindow ? native.addListener?.('onWindow', (e) => heard(e.on)) : undefined;
+  return () => sub?.remove();
 }
 
 export function isCallKeepAliveSupported(): boolean {
