@@ -125,6 +125,7 @@ Para anunciar algo, ver `mobile/data/intro-cards.ts` e [design-system.md, 5.8](.
 ### Seções
 - Conta
 - Privacidade
+  - Quem me pode adicionar a grupos: todos, os meus contactos ou só por convite
 - Notificações
   - Notificações específicas: em cada categoria, todas, apenas das pessoas, grupos, canais ou jogos escolhidos, ou nenhuma
 - Tema

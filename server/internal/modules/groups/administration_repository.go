@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/contacts"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -159,21 +160,35 @@ func (r *Repository) ApplyMemberChanges(ctx context.Context, chatID, actor uuid.
 // AddMembersWithHistoryAndRotate makes membership, key invalidation and the
 // timeline notice one commit. A failed notice must not leave a new member in
 // the group with the old sender-key epoch.
-func (r *Repository) AddMembersWithHistoryAndRotate(ctx context.Context, chatID, actor uuid.UUID, userIDs []uuid.UUID, shareHistory bool) ([]uuid.UUID, error) {
+// The second list is who was left out by their own group_add_policy.
+func (r *Repository) AddMembersWithHistoryAndRotate(ctx context.Context, chatID, actor uuid.UUID, userIDs []uuid.UUID, shareHistory bool) ([]uuid.UUID, []uuid.UUID, error) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 	if err := lockGroupAdmin(ctx, tx, chatID, actor); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var from any
 	if !shareHistory {
 		from = time.Now()
 	}
 	added := make([]uuid.UUID, 0, len(userIDs))
+	var notAdded []uuid.UUID
 	for _, userID := range uniqueUUIDs(userIDs) {
+		// Someone already in the group is not "left out" whatever they chose.
+		var refused bool
+		if err := tx.QueryRow(ctx, `
+			SELECT EXISTS (SELECT 1 FROM users u WHERE u.id = $2 AND NOT `+contacts.CanAddToGroup("u", "$3")+`)
+			   AND NOT EXISTS (SELECT 1 FROM chat_participants WHERE chat_id = $1 AND user_id = $2)
+		`, chatID, userID, actor).Scan(&refused); err != nil {
+			return nil, nil, err
+		}
+		if refused {
+			notAdded = append(notAdded, userID)
+			continue
+		}
 		var joined uuid.UUID
 		err := tx.QueryRow(ctx, `
 			INSERT INTO chat_participants (chat_id, user_id, role, history_from)
@@ -185,24 +200,24 @@ func (r *Repository) AddMembersWithHistoryAndRotate(ctx context.Context, chatID,
 			continue
 		}
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		added = append(added, joined)
 	}
 	if len(added) == 0 {
-		return nil, tx.Commit(ctx)
+		return nil, notAdded, tx.Commit(ctx)
 	}
 	if _, err := tx.Exec(ctx, `UPDATE chats SET key_epoch = key_epoch + 1 WHERE id = $1`, chatID); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	ids := make([]string, len(added))
 	for i, id := range added {
 		ids[i] = id.String()
 	}
 	if err := insertSystemTx(ctx, tx, chatID, actor, "group:members_added:"+actor.String()+":"+strings.Join(ids, ",")); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return added, tx.Commit(ctx)
+	return added, notAdded, tx.Commit(ctx)
 }
 
 func insertSystemTx(ctx context.Context, tx pgx.Tx, chatID, actor uuid.UUID, content string) error {

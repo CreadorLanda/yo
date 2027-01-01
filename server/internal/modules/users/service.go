@@ -13,14 +13,15 @@ import (
 )
 
 var (
-	ErrNotFound           = errors.New("user_not_found")
-	ErrInvalidVisibility  = errors.New("invalid_visibility")
-	ErrInvalidLook        = errors.New("invalid_look")
-	ErrUsernameInvalid    = errors.New("username_invalid")
-	ErrUsernameTaken      = errors.New("username_taken")
-	ErrGhostAlreadyActive = errors.New("ghost_mode_already_active")
-	ErrGhostDailyLimit    = errors.New("ghost_mode_daily_limit")
-	ErrMixedGhostPatch    = errors.New("ghost_mode_must_be_updated_alone")
+	ErrNotFound              = errors.New("user_not_found")
+	ErrInvalidVisibility     = errors.New("invalid_visibility")
+	ErrInvalidGroupAddPolicy = errors.New("invalid_group_add_policy")
+	ErrInvalidLook           = errors.New("invalid_look")
+	ErrUsernameInvalid       = errors.New("username_invalid")
+	ErrUsernameTaken         = errors.New("username_taken")
+	ErrGhostAlreadyActive    = errors.New("ghost_mode_already_active")
+	ErrGhostDailyLimit       = errors.New("ghost_mode_daily_limit")
+	ErrMixedGhostPatch       = errors.New("ghost_mode_must_be_updated_alone")
 	// ErrInvalidAvatar is an avatar that is neither a photo the caller
 	// uploaded nor an http(s) URL.
 	ErrInvalidAvatar = errors.New("invalid_avatar")
@@ -244,6 +245,10 @@ func (s *Service) Patch(ctx context.Context, userID uuid.UUID, p PatchRequest) (
 		}
 	}
 
+	if p.GroupAddPolicy != nil && !p.GroupAddPolicy.valid() {
+		return nil, ErrInvalidGroupAddPolicy
+	}
+
 	if p.Look != nil && *p.Look != "" && !validLook(*p.Look) || p.LookTurn != nil && (p.Look == nil || *p.LookTurn < 1 || *p.LookTurn > maxLookTurn) {
 		return nil, ErrInvalidLook
 	}
@@ -302,7 +307,7 @@ func (s *Service) DeactivateGhostMode(ctx context.Context, userID uuid.UUID) (*U
 func hasPatchFields(p PatchRequest) bool {
 	return p.Username != nil || p.DisplayName != nil || p.Bio != nil || p.AvatarURI != nil ||
 		p.UsernamePublic != nil || p.LastSeenVisibility != nil || p.PhotoVisibility != nil ||
-		p.ReadReceipts != nil || p.StoryMentionReshare != nil || p.Look != nil
+		p.ReadReceipts != nil || p.GroupAddPolicy != nil || p.StoryMentionReshare != nil || p.Look != nil
 }
 
 // Delete removes the account for good.

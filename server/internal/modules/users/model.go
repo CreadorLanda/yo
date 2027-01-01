@@ -33,6 +33,8 @@ type User struct {
 	// else's. A setting that only hides your own is a way to take without
 	// giving.
 	ReadReceipts bool `json:"read_receipts"`
+	// Who may put this person in a group.
+	GroupAddPolicy GroupAddPolicy `json:"group_add_policy"`
 	// The wider switch: no read receipts, no typing, no recording indicator.
 	// Reciprocal on the same terms — see migration 0042.
 	GhostMode                 bool       `json:"ghost_mode"`
@@ -85,6 +87,20 @@ func (v Visibility) valid() bool {
 	return v == VisEveryone || v == VisContacts || v == VisNobody
 }
 
+// GroupAddPolicy is who may put a person in a group. With "invite" nobody adds
+// them: they join through an invite link.
+type GroupAddPolicy string
+
+const (
+	GroupAddEveryone GroupAddPolicy = "everyone"
+	GroupAddContacts GroupAddPolicy = "contacts"
+	GroupAddInvite   GroupAddPolicy = "invite"
+)
+
+func (p GroupAddPolicy) valid() bool {
+	return p == GroupAddEveryone || p == GroupAddContacts || p == GroupAddInvite
+}
+
 // PatchRequest is the body of PATCH /users/me. Pointer fields mean "only
 // touch the columns the client actually sent".
 type PatchRequest struct {
@@ -96,10 +112,11 @@ type PatchRequest struct {
 	AvatarURI      *string `json:"avatar_uri,omitempty"      binding:"omitempty,max=2048"`
 	UsernamePublic *bool   `json:"username_public,omitempty"`
 
-	LastSeenVisibility *Visibility `json:"last_seen_visibility,omitempty"`
-	PhotoVisibility    *Visibility `json:"photo_visibility,omitempty"`
-	ReadReceipts       *bool       `json:"read_receipts,omitempty"`
-	GhostMode          *bool       `json:"ghost_mode,omitempty"`
+	LastSeenVisibility *Visibility     `json:"last_seen_visibility,omitempty"`
+	PhotoVisibility    *Visibility     `json:"photo_visibility,omitempty"`
+	ReadReceipts       *bool           `json:"read_receipts,omitempty"`
+	GroupAddPolicy     *GroupAddPolicy `json:"group_add_policy,omitempty"`
+	GhostMode          *bool           `json:"ghost_mode,omitempty"`
 	// StoryMentionReshare changes the default for new stories only.
 	StoryMentionReshare *bool `json:"story_mention_reshare,omitempty"`
 	// Look is their character. Empty takes it away, and they are again the one

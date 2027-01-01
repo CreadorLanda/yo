@@ -152,7 +152,7 @@ func TestAdminMutationRechecksRoleAfterConcurrentDemotion(t *testing.T) {
 		t.Fatalf("mutation after demotion = %v, want ErrNotAdmin", err)
 	}
 
-	if _, err := repo.AddMembersWithHistoryAndRotate(ctx, group.ID, alice, []uuid.UUID{uuid.New()}, true); !errors.Is(err, ErrNotAdmin) {
+	if _, _, err := repo.AddMembersWithHistoryAndRotate(ctx, group.ID, alice, []uuid.UUID{uuid.New()}, true); !errors.Is(err, ErrNotAdmin) {
 		t.Fatalf("add after demotion = %v, want ErrNotAdmin", err)
 	}
 	newTitle := "after demotion"

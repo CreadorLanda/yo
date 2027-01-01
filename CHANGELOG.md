@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Não lançado]
 
+### ✨ Added (Adicionado)
+
+- Privacidade: *Quem me pode adicionar a grupos*, nas definições, com *Todos*, *Os meus contactos* ou *Só por convite*. Quem cria ou altera um grupo é avisado de quem ficou de fora, e o link de convite continua a funcionar
+
 ### 🗑️ Removed (Removido)
 
 - *Verdade ou mentira* deixa de ser oferecido nas conversas, nas chamadas e nos canais. Os jogos que já estão numa conversa continuam a poder ser lidos

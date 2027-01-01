@@ -193,6 +193,7 @@ To announce something, see `mobile/data/intro-cards.ts` and [design-system.md, 5
   - Last seen
   - Profile photo
   - Read receipts
+  - Who can add me to groups: everyone, contacts, or invite link only
 - Notifications
   - Message notifications
   - Group notifications

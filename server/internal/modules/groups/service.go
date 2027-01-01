@@ -158,13 +158,15 @@ func (s *Service) Create(ctx context.Context, creator uuid.UUID, req CreateGroup
 	if len(title) < 1 || len(title) > 80 {
 		return Group{}, ErrInvalidTitle
 	}
-	id, err := s.repo.Create(ctx, creator, title, strings.TrimSpace(req.Description), req.AvatarURL, req.MemberIDs)
+	id, notAdded, err := s.repo.Create(ctx, creator, title, strings.TrimSpace(req.Description), req.AvatarURL, req.MemberIDs)
 	if err != nil {
 		return Group{}, err
 	}
 	// Everyone added has the group on their list at once, before anyone writes.
 	s.announceMemberChange(ctx, id)
-	return s.load(ctx, id, creator)
+	group, err := s.load(ctx, id, creator)
+	group.NotAdded = notAdded
+	return group, err
 }
 
 func (s *Service) Get(ctx context.Context, groupID, userID uuid.UUID) (Group, error) {
@@ -332,7 +334,7 @@ func (s *Service) AddMembers(ctx context.Context, groupID, actor uuid.UUID, user
 	} else if banned {
 		return Group{}, ErrMemberBanned
 	}
-	addedIDs, err := s.repo.AddMembersWithHistoryAndRotate(ctx, groupID, actor, userIDs, shareHistory)
+	addedIDs, notAdded, err := s.repo.AddMembersWithHistoryAndRotate(ctx, groupID, actor, userIDs, shareHistory)
 	if err != nil {
 		return Group{}, err
 	}
@@ -343,13 +345,11 @@ func (s *Service) AddMembers(ctx context.Context, groupID, actor uuid.UUID, user
 	// the group, or sending an empty list, still put "members added" in the
 	// thread and still retired everyone's sender key. A group notice should
 	// describe something that occurred.
-	if len(addedIDs) == 0 {
-		return s.load(ctx, groupID, actor)
-	}
-	group, err := s.load(ctx, groupID, actor)
-	if err == nil {
+	if len(addedIDs) > 0 {
 		s.announceMemberChange(ctx, groupID)
 	}
+	group, err := s.load(ctx, groupID, actor)
+	group.NotAdded = notAdded
 	return group, err
 }
 

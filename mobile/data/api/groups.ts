@@ -39,6 +39,8 @@ export interface GroupDTO {
   member_count: number;
   members?: GroupMemberDTO[];
   permissions: GroupPermissionsDTO;
+  /** Only after creating or adding: who was left out by their own privacy choice. */
+  not_added?: string[];
 }
 
 export function listGroups() {

@@ -757,7 +757,7 @@ func TestAdvancedPrivacyPersistsAndEnforces(t *testing.T) {
 		t.Fatalf("forward origin was not retained: %+v", forwarded)
 	}
 
-	groupID, err := groups.NewRepository(pool).Create(ctx, alice, "privacy group", "", "", []uuid.UUID{bob, carol})
+	groupID, _, err := groups.NewRepository(pool).Create(ctx, alice, "privacy group", "", "", []uuid.UUID{bob, carol})
 	if err != nil {
 		t.Fatalf("create privacy group: %v", err)
 	}
@@ -801,7 +801,7 @@ func TestGroupMessageRejectsEpochRotatedAfterAuthorization(t *testing.T) {
 	svc := newTestService(pool)
 	alice := createTestUser(t, pool, "alice_epoch_"+uuid.NewString()[:8])
 	bob := createTestUser(t, pool, "bob_epoch_"+uuid.NewString()[:8])
-	groupID, err := groups.NewRepository(pool).Create(ctx, alice, "epoch", "", "", []uuid.UUID{bob})
+	groupID, _, err := groups.NewRepository(pool).Create(ctx, alice, "epoch", "", "", []uuid.UUID{bob})
 	if err != nil {
 		t.Fatalf("create group: %v", err)
 	}

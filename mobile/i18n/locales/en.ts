@@ -1404,6 +1404,10 @@ export default {
     following: 'Following',
     verified: 'Verified channel',
   },
+  group_not_added: {
+    title: 'Not everyone was added',
+    body: '{{names}}: the privacy settings of these accounts do not allow you to add them. Send them the group invite link.',
+  },
   group_create: {
     title: 'New group',
     create: 'Create',
@@ -5303,6 +5307,9 @@ export default {
     visibility_everyone: 'Everyone',
     visibility_contacts: 'My contacts',
     visibility_nobody: 'No one',
+    group_add: 'Who can add me to groups',
+    group_add_hint: 'Anyone who cannot add you can still send you a group invite link.',
+    group_add_invite: 'Invite link only',
     cancel: 'Cancel',
     delete: 'Delete',
     clear: 'Clear',

@@ -1404,6 +1404,10 @@ export default {
     following: 'A seguir',
     verified: 'Canal verificado',
   },
+  group_not_added: {
+    title: 'Há quem não tenha entrado no grupo',
+    body: '{{names}}: a privacidade destas contas não permite que as adicione. Envie o link de convite do grupo.',
+  },
   group_create: {
     title: 'Novo grupo',
     create: 'Criar',
@@ -5303,6 +5307,9 @@ export default {
     visibility_everyone: 'Todos',
     visibility_contacts: 'Os meus contactos',
     visibility_nobody: 'Ninguém',
+    group_add: 'Quem me pode adicionar a grupos',
+    group_add_hint: 'Quem não puder adicionar a sua conta continua a poder enviar um link de convite do grupo.',
+    group_add_invite: 'Só por convite',
     cancel: 'Cancelar',
     delete: 'Eliminar',
     clear: 'Limpar',
