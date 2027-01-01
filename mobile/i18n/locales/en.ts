@@ -4520,6 +4520,9 @@ export default {
     monospace: 'Monospace',
   },
   call: {
+    screen_share: 'Share screen',
+    screen_sharing: 'Sharing your screen · Stop',
+    screen_of: '{{name}}’s screen',
     you: 'You',
     speaking: 'speaking',
     return_to_call: 'Tap to return to the call',

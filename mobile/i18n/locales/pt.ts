@@ -4521,6 +4521,9 @@ export default {
   },
   call: {
     you: 'Você',
+    screen_share: 'Partilhar ecrã',
+    screen_sharing: 'A partilhar o ecrã · Parar',
+    screen_of: 'Ecrã de {{name}}',
     speaking: 'a falar',
     return_to_call: 'Toque para voltar à chamada',
     minimize: 'Minimizar chamada',

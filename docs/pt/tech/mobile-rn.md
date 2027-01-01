@@ -45,6 +45,7 @@ Uma chamada sobrevive ao seu ecrã. `data/active-call.ts` é a chamada, `compone
 - Numa chamada de vídeo feita por mim, a câmara arranca sozinha enquanto toca (`data/ringing-preview.ts`), uma só vez, para me preparar; o ecrã mostra-a grande até a outra pessoa entrar e depois como imagem pequena. Se falhar, explica-se e a chamada segue só com áudio. Sair da sala pára a pista.
 - O WebRTC só é carregado quando há uma chamada. A web mantém o seu próprio ecrã de chamada.
 - Uma chamada com três ou mais pessoas, e qualquer chamada de grupo, usa `components/call/group-stage.tsx`: um cartão por pessoa, um anel em quem está a falar e toque para focar. A divisão do palco está em `data/call-grid.ts`. As chamadas a dois mantêm o seu layout.
+- Uma chamada de vídeo pode partilhar o ecrã, apenas a partir de Android (o iPhone precisa de uma extensão de transmissão). Enquanto outra pessoa partilha, `components/call/shared-screen.tsx` mostra só esse ecrã, numa chamada a dois ou de grupo, sem câmaras (`data/screen-share.ts`). Quem partilha mantém a vista habitual, com a forma de parar, e não fica com a janela pequena ao sair da app, que as outras pessoas veriam por cima do ecrã.
 
 ### Encriptação das chamadas
 

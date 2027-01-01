@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Não lançado]
 
+### ✨ Added (Adicionado)
+
+- Chamadas de vídeo: partilha de ecrã a partir de um Android. Quem assiste vê só o ecrã, sem as câmaras por baixo, e quando a partilha termina a chamada volta ao normal (#873)
+
 ### 🗑️ Removed (Removido)
 
 - *Verdade ou mentira* deixa de ser oferecido nas conversas, nas chamadas e nos canais. Os jogos que já estão numa conversa continuam a poder ser lidos
