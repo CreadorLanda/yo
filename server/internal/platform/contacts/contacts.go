@@ -36,6 +36,14 @@ func CanSeePhoto(alias, viewer string) string {
 		OR (` + alias + `.photo_visibility = 'contacts' AND ` + SharesActiveChat(alias+`.id`, viewer) + `))`
 }
 
+// CanAddToGroup is a boolean SQL expression: actor may put the user in alias
+// in a group, by that user's group_add_policy. Joining by an invite link is the
+// person's own act and does not go through here.
+func CanAddToGroup(alias, actor string) string {
+	return `(` + alias + `.group_add_policy = 'everyone'
+		OR (` + alias + `.group_add_policy = 'contacts' AND ` + SharesActiveChat(alias+`.id`, actor) + `))`
+}
+
 // Avatar is the SQL for the avatar column of the user in alias, empty when the
 // viewer may not see it.
 func Avatar(alias, viewer string) string {

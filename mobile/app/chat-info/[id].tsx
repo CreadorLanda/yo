@@ -52,6 +52,7 @@ import { sendContactCard, sendTextToChat } from '@/data/send-contact';
 import { InviteLinkSheet } from '@/components/groups/invite-link-sheet';
 import { E2EEUnavailable } from '@/data/crypto/session';
 import { reportE2EEBlocked } from '@/data/e2ee-blocked';
+import { tellNotAdded } from '@/data/group-not-added';
 import { groupsInCommon, groupsToAddTo } from '@/data/contact-groups';
 import { showToast } from '@/data/toast-store';
 import { getCurrentUser } from '@/data/auth-store';
@@ -699,12 +700,13 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
    * sender keys, so the keys the new member receives only open messages from
    * now on — the encryption and the visibility rule agree.
    */
-  const addMembersWith = async (userIds: string[], shareHistory: boolean) => {
-    if (!id || userIds.length === 0) return;
+  const addMembersWith = async (people: { id: string; name: string }[], shareHistory: boolean) => {
+    if (!id || people.length === 0) return;
     try {
-      await addGroupMembers(id, userIds, shareHistory);
+      const added = await addGroupMembers(id, people.map((p) => p.id), shareHistory);
       invalidateGroupEpoch(id);
       await refreshGroup(id);
+      tellNotAdded(added.not_added, people);
     } catch {
       appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
     }
@@ -812,7 +814,8 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
     if (!peerId) return;
     setPickingGroup(false);
     addGroupMembers(target.id, [peerId], shareHistory)
-      .then(() => {
+      .then((group) => {
+        if (tellNotAdded(group.not_added, [{ id: peerId, name: chat?.name ?? '' }])) return;
         showToast(t('chat_info.added_to_group', { group: target.title }), 'success');
         void loadMyGroups();
         void refreshGroup(target.id);
@@ -1542,11 +1545,11 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
               appAlert(t('chat_info.share_history_title'), t('chat_info.share_history_body'), [
                 {
                   text: t('chat_info.share_history_no'),
-                  onPress: () => void addMembersWith(people.map((p) => p.id), false),
+                  onPress: () => void addMembersWith(people, false),
                 },
                 {
                   text: t('chat_info.share_history_yes'),
-                  onPress: () => void addMembersWith(people.map((p) => p.id), true),
+                  onPress: () => void addMembersWith(people, true),
                 },
               ]);
             }}

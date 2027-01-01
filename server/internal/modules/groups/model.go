@@ -68,6 +68,9 @@ type Group struct {
 	MemberCount  int              `json:"member_count"`
 	Members      []Member         `json:"members,omitempty"`
 	Permissions  GroupPermissions `json:"permissions"`
+	// NotAdded is who the request asked for and was left out, because they do
+	// not let the caller add them. Only in the answer to creating or adding.
+	NotAdded []uuid.UUID `json:"not_added,omitempty"`
 }
 
 type CreateGroupRequest struct {

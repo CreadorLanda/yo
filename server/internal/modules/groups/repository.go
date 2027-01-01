@@ -25,10 +25,10 @@ func (r *Repository) Create(
 	creator uuid.UUID,
 	title, description, avatar string,
 	memberIDs []uuid.UUID,
-) (uuid.UUID, error) {
+) (uuid.UUID, []uuid.UUID, error) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
-		return uuid.Nil, err
+		return uuid.Nil, nil, err
 	}
 	defer tx.Rollback(ctx)
 
@@ -39,11 +39,11 @@ func (r *Repository) Create(
 		RETURNING id
 	`, title, description, avatar, creator).Scan(&id)
 	if err != nil {
-		return uuid.Nil, err
+		return uuid.Nil, nil, err
 	}
 	// The photo stays as long as it is the group's, not for thirty days.
 	if err := mediakeep.Keep(ctx, tx, creator, avatar); err != nil {
-		return uuid.Nil, err
+		return uuid.Nil, nil, err
 	}
 
 	// Creator as admin
@@ -51,21 +51,27 @@ func (r *Repository) Create(
 		INSERT INTO chat_participants (chat_id, user_id, role)
 		VALUES ($1, $2, 'admin')
 	`, id, creator); err != nil {
-		return uuid.Nil, err
+		return uuid.Nil, nil, err
 	}
 
+	var notAdded []uuid.UUID
 	seen := map[uuid.UUID]struct{}{creator: {}}
 	for _, mid := range memberIDs {
 		if _, ok := seen[mid]; ok {
 			continue
 		}
 		seen[mid] = struct{}{}
-		if _, err := tx.Exec(ctx, `
+		tag, err := tx.Exec(ctx, `
 			INSERT INTO chat_participants (chat_id, user_id, role)
-			VALUES ($1, $2, 'member')
+			SELECT $1, u.id, 'member' FROM users u
+			WHERE u.id = $2 AND `+contacts.CanAddToGroup("u", "$3")+`
 			ON CONFLICT DO NOTHING
-		`, id, mid); err != nil {
-			return uuid.Nil, err
+		`, id, mid, creator)
+		if err != nil {
+			return uuid.Nil, nil, err
+		}
+		if tag.RowsAffected() == 0 {
+			notAdded = append(notAdded, mid)
 		}
 	}
 
@@ -74,10 +80,10 @@ func (r *Repository) Create(
 		INSERT INTO messages (chat_id, sender_id, content, message_type)
 		VALUES ($1, $2, $3, 'system')
 	`, id, creator, "group:created:"+creator.String()); err != nil {
-		return uuid.Nil, err
+		return uuid.Nil, nil, err
 	}
 
-	return id, tx.Commit(ctx)
+	return id, notAdded, tx.Commit(ctx)
 }
 
 type groupRow struct {

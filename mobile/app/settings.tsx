@@ -32,6 +32,7 @@ import {
   deactivateGhostMode,
   me,
   patchMe,
+  type GroupAddPolicy,
   type UserPatch,
 } from '@/data/api/users';
 import {
@@ -101,6 +102,7 @@ export default function SettingsScreen() {
   const [profilePhoto, setProfilePhoto] = useState<Visibility>('everyone');
   const [isPublic, setIsPublic] = useState(true);
   const [readReceipts, setReadReceipts] = useState(true);
+  const [groupAdd, setGroupAdd] = useState<GroupAddPolicy>('everyone');
   const [ghostMode, setGhostMode] = useState(false);
   const [ghostModeBusy, setGhostModeBusy] = useState(false);
   const [ghostModeExpiresAt, setGhostModeExpiresAt] = useState<string | undefined>();
@@ -128,6 +130,7 @@ export default function SettingsScreen() {
           setLastSeen(u.last_seen_visibility ?? 'everyone');
           setProfilePhoto(u.photo_visibility ?? 'everyone');
           setReadReceipts(u.read_receipts !== false);
+          setGroupAdd(u.group_add_policy ?? 'everyone');
           setIsPublic(u.username_public !== false);
           noteStoryReshareDefault(u.story_mention_reshare !== false);
           setGhostMode(u.ghost_mode === true);
@@ -647,6 +650,26 @@ export default function SettingsScreen() {
     ]);
   };
 
+  const groupAddLabel = (v: GroupAddPolicy) =>
+    v === 'invite' ? t('settings.group_add_invite') : visibilityLabel(v);
+
+  const pickGroupAdd = () => {
+    const opt = (v: GroupAddPolicy) => ({
+      text: groupAddLabel(v),
+      selected: v === groupAdd,
+      onPress: () => {
+        setGroupAdd(v);
+        savePrivacy({ group_add_policy: v }, () => setGroupAdd(groupAdd));
+      },
+    });
+    appAlert(t('settings.group_add'), t('settings.group_add_hint'), [
+      opt('everyone'),
+      opt('contacts'),
+      opt('invite'),
+      { text: t('settings.cancel'), style: 'cancel' },
+    ]);
+  };
+
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
       <ScreenBackdrop />
@@ -721,6 +744,12 @@ export default function SettingsScreen() {
             label={t('settings.profile_photo')}
             value={visibilityLabel(profilePhoto)}
             onPress={() => pickVisibility(t('settings.profile_photo'), profilePhoto, setProfilePhoto, 'photo_visibility')}
+          />
+          <Row
+            icon="person-add-outline"
+            label={t('settings.group_add')}
+            value={groupAddLabel(groupAdd)}
+            onPress={pickGroupAdd}
           />
           {/* Chosen while signing up, and for good until it was also here (#813). */}
           <Row

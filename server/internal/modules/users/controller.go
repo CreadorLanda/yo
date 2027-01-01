@@ -142,7 +142,7 @@ func writeErr(ctx *gin.Context, err error) {
 		ctx.JSON(http.StatusConflict, gin.H{"error": older.Error(), "look": older.Look, "look_turn": older.Turn})
 	case errors.Is(err, ErrNotFound):
 		ctx.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-	case errors.Is(err, ErrUsernameInvalid), errors.Is(err, ErrInvalidVisibility), errors.Is(err, ErrInvalidLook), errors.Is(err, ErrMixedGhostPatch),
+	case errors.Is(err, ErrUsernameInvalid), errors.Is(err, ErrInvalidVisibility), errors.Is(err, ErrInvalidGroupAddPolicy), errors.Is(err, ErrInvalidLook), errors.Is(err, ErrMixedGhostPatch),
 		errors.Is(err, ErrInvalidAvatar):
 		ctx.JSON(http.StatusUnprocessableEntity, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrUsernameTaken):

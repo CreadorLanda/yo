@@ -22,6 +22,7 @@ import { createGroup } from '@/data/api/groups';
 import { uploadMedia } from '@/data/api/media';
 import { refreshChats } from '@/data/chat-store';
 import { appAlert } from '@/data/dialog-store';
+import { tellNotAdded } from '@/data/group-not-added';
 import { useTheme } from '@/hooks/use-theme';
 import { Tips } from '@/components/guide/tips';
 import { t } from '@/i18n';
@@ -99,6 +100,7 @@ export default function CreateGroupScreen() {
       });
       await refreshChats();
       router.replace(`/chat/${group.id}`);
+      tellNotAdded(group.not_added, members);
     } catch {
       appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
     } finally {

@@ -938,6 +938,10 @@ A bot whose installation has `members.manage` can moderate. Admins grant it with
 
 Every action is recorded in the group's bot activity (`mod.*`). `GET /api/bot/v1/chats/:id` also returns a group's `title` and the bot's `scopes` there, so a bot can say what it has not been allowed to do.
 
+#### Who may add a person to a group
+
+Each person sets `group_add_policy` with `PATCH /users/me`: `everyone` (the default), `contacts` (people they share an active conversation or group with, no block either way) or `invite` (nobody adds them). Another value is `422 invalid_group_add_policy`. It is only in the answers about oneself. `POST /groups` and `POST /groups/:id/members` leave out whoever does not let the caller add them, do the rest, and name them in `not_added: [uuid]`. Joining through an invite link is not affected.
+
 #### Group invite links (#565)
 
 The code is 16 random URL-safe characters, never the group's name. A link works while it is not revoked, not expired, and its maker is still an admin; unknown, expired and revoked links all answer `404 invite_not_found`. Joining is as a plain member who reads from the moment they join, advances the key epoch and posts `group:joined_via_link:<uid>`. A banned user gets `409 member_banned`.

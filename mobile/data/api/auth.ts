@@ -31,6 +31,7 @@ export type ApiUser = {
   last_seen_visibility?: 'everyone' | 'contacts' | 'nobody';
   photo_visibility?: 'everyone' | 'contacts' | 'nobody';
   read_receipts?: boolean;
+  group_add_policy?: 'everyone' | 'contacts' | 'invite';
   /** Default for "let the people I mention add my story to theirs" (#655). */
   story_mention_reshare?: boolean;
   /** Their character in the 3D games, once they made one. Served on /users/me. */

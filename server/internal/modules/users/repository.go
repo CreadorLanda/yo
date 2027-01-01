@@ -34,7 +34,7 @@ const userColumns = `id, username, display_name,
 	COALESCE(bio, '') AS bio,
 	COALESCE(avatar_uri, '') AS avatar_uri,
 	username_public, created_at, username_pending, email, (email_verified_at IS NOT NULL) AS email_verified,
-	last_seen_visibility, photo_visibility, read_receipts,
+	last_seen_visibility, photo_visibility, read_receipts, group_add_policy,
 	ghost_mode, ghost_mode_started_at, ghost_mode_expires_at,
 	ghost_mode_last_activated_at, story_mention_reshare, COALESCE(look, '') AS look, look_turn,
 	-- A bot's badge is kept on its bots row; a person's here.
@@ -51,7 +51,7 @@ func scanUserAt(row pgx.Row, now time.Time) (*User, error) {
 		&u.Bio, &u.AvatarURI,
 		&u.UsernamePublic, &u.CreatedAt, &u.UsernamePending,
 		&u.Email, &u.EmailVerified,
-		&u.LastSeenVisibility, &u.PhotoVisibility, &u.ReadReceipts,
+		&u.LastSeenVisibility, &u.PhotoVisibility, &u.ReadReceipts, &u.GroupAddPolicy,
 		&u.GhostMode, &u.GhostModeStartedAt, &u.GhostModeExpiresAt,
 		&u.GhostModeLastActivatedAt, &u.StoryMentionReshare, &u.Look, &u.LookTurn, &u.Verification,
 	); err != nil {
@@ -123,6 +123,9 @@ func (r *Repository) Patch(ctx context.Context, id uuid.UUID, p PatchRequest) (*
 	}
 	if p.ReadReceipts != nil {
 		add("read_receipts", *p.ReadReceipts)
+	}
+	if p.GroupAddPolicy != nil {
+		add("group_add_policy", string(*p.GroupAddPolicy))
 	}
 	if p.GhostMode != nil {
 		add("ghost_mode", *p.GhostMode)

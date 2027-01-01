@@ -8,6 +8,9 @@ export type Availability = {
 
 export type Visibility = 'everyone' | 'contacts' | 'nobody';
 
+/** Who may put a person in a group. With `invite`, nobody: they join by a link. */
+export type GroupAddPolicy = 'everyone' | 'contacts' | 'invite';
+
 export type UserPatch = Partial<{
   username: string;
   display_name: string;
@@ -18,6 +21,7 @@ export type UserPatch = Partial<{
   photo_visibility: Visibility;
   /** Reciprocal: off means you neither send nor see read receipts. */
   read_receipts: boolean;
+  group_add_policy: GroupAddPolicy;
   /**
    * The wider switch: no read receipts, no typing, no recording indicator.
    * Reciprocal on the same terms, and enforced on the server — a client that
