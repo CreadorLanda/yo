@@ -259,6 +259,8 @@ On reconnect, the client calls `GET /messages/since?cursor=<last_known>` to drai
 ## Cache budget & cleanup
 
 - Media files are cached under `Library/Caches/yo/`. The user can clear cache from Settings → Storage.
+- Settings → Storage shows what the cached files of each chat take up, worked out on the device from the messages kept there. A file used by more than one chat, or by none of the kept messages, is listed under other files.
+- Before deleting, the app separates files of messages under 29 days old, which the server should still hold (`MEDIA_TTL`, 30 days by default), from older ones, which may be lost.
 - Message text rows are never auto-deleted; only attachments are pruned.
 - Optional retention policy per chat (e.g. delete after 30 days) — implemented as a periodic local sweep.
 

@@ -200,26 +200,33 @@ export function mediaIdFromURL(url: string): string | null {
 }
 
 /** Drop everything cached — used on logout so nothing survives the session. */
-/**
- * Bytes currently held in the media cache.
- *
- * Measured, not estimated. The chat details screen used to derive a figure
- * from the message count, which bore no relation to what was actually on
- * disk — a thread of a thousand texts reported megabytes it never used, and
- * one video reported almost nothing.
- */
-export async function mediaCacheSize(): Promise<number> {
+/** The size on disk of each file in the media cache, by media id. */
+export function cachedMediaFiles(): Map<string, number> {
+  const files = new Map<string, number>();
   try {
     const dir = new Directory(Paths.cache, 'media');
-    if (!dir.exists) return 0;
-    let total = 0;
+    if (!dir.exists) return files;
     for (const entry of dir.list()) {
-      if (entry instanceof File) total += entry.size ?? 0;
+      if (entry instanceof File) files.set(entry.name.replace(/\.[^.]*$/, ''), entry.size ?? 0);
     }
-    return total;
   } catch {
-    return 0;
+    /* nothing can be measured */
   }
+  return files;
+}
+
+/** Delete the local copies of these media objects, and forget them. */
+export function removeCachedMedia(ids: readonly string[]): void {
+  const gone = new Set(ids);
+  try {
+    for (const entry of new Directory(Paths.cache, 'media').list()) {
+      if (entry instanceof File && gone.has(entry.name.replace(/\.[^.]*$/, ''))) entry.delete();
+    }
+  } catch {
+    /* best effort: what is still there is counted again */
+  }
+  states = new Map([...states].filter(([id]) => !gone.has(id)));
+  emit();
 }
 
 export function formatBytes(bytes: number): string {

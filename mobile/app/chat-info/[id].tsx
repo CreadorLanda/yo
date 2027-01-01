@@ -7,7 +7,7 @@ import { Image } from 'expo-image';
 import { Avatar } from '@/components/ui/avatar';
 import { FoundGif } from '@/components/ui/cached-image';
 import * as ImagePicker from 'expo-image-picker';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
@@ -89,7 +89,9 @@ import { getNote } from '@/data/db/notes';
 import { useCustomFilters } from '@/data/filter-store';
 import { isGifLink } from '@/data/gif/link';
 import { refreshGroup, useGroup } from '@/data/group-store';
-import { clearMediaCache, formatBytes, mediaCacheSize } from '@/data/media-cache';
+import { formatBytes } from '@/data/media-cache';
+import { askToClearChat, measureStorage } from '@/data/storage-store';
+import type { Usage } from '@/data/storage-usage';
 import { mapApiMessage } from '@/data/message-map';
 import { type ChatPreview, type Message } from '@/data/mock';
 import { displayChatName } from '@/data/chat-identity';
@@ -386,32 +388,18 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
     };
   }, [apiChat?.peer_user_id, apiChat?.peer_username]);
 
-  // Measured from disk rather than guessed from the message count, which
-  // bore no relation to what media was actually cached.
-  const [cacheBytes, setCacheBytes] = useState(0);
-  useEffect(() => {
-    let cancelled = false;
-    mediaCacheSize().then((n) => {
-      if (!cancelled) setCacheBytes(n);
-    });
-    return () => {
-      cancelled = true;
-    };
+  // What this chat's files take up on this phone. Read again on coming back,
+  // since they can be cleared from the storage screen.
+  const [usage, setUsage] = useState<Usage | null>(null);
+  const measure = useCallback(() => {
+    void measureStorage().then((all) => setUsage(all.chats.get(id) ?? null));
   }, [id]);
+  useFocusEffect(measure);
 
-  const confirmClearCache = () =>
-    appAlert(t('chat_info.manage_storage'), t('chat_info.clear_cache_confirm'), [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t('chat_info.clear_cache'),
-        style: 'destructive',
-        onPress: () => {
-          // Only the local copies. The originals stay on the server until
-          // its retention sweep collects them, so nothing is lost for good.
-          void clearMediaCache().then(() => setCacheBytes(0));
-        },
-      },
-    ]);
+  const manageStorage = () => {
+    if (usage) askToClearChat(t('chat_info.manage_storage'), usage, measure);
+    else router.push('/storage' as Href);
+  };
 
   /**
    * Locking requires a passcode; unlocking requires proving you know it.
@@ -1032,9 +1020,9 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
           <Row
             icon="folder-outline"
             label={t('chat_info.manage_storage')}
-            subtitle={formatBytes(cacheBytes)}
+            subtitle={formatBytes(usage?.bytes ?? 0)}
             colors={colors}
-            onPress={confirmClearCache}
+            onPress={manageStorage}
           />
           <Divider colors={colors} />
           <RowToggle
@@ -1787,8 +1775,6 @@ function MediaTile({ msg, colors }: { msg: Message; colors: Colors }) {
     </View>
   );
 }
-
-// Rough storage estimate from message count — for the demo only.
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },

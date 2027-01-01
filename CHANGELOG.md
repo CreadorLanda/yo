@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Não lançado]
 
+### ✨ Added (Adicionado)
+
+- Armazenamento: nas Definições, um ecrã novo mostra quanto ocupam os ficheiros de cada conversa neste telemóvel e permite apagá-los. Antes de apagar, diz quanto se pode voltar a transferir e quanto se pode perder. As mensagens ficam
+- Informação da conversa: *Gerir armazenamento* passa a mostrar e a apagar apenas os ficheiros dessa conversa, em vez dos de todas
+
 ### 🗑️ Removed (Removido)
 
 - *Verdade ou mentira* deixa de ser oferecido nas conversas, nas chamadas e nos canais. Os jogos que já estão numa conversa continuam a poder ser lidos

@@ -591,3 +591,11 @@ export async function wipeLocalHistory(): Promise<void> {
   }
   await destroyDB();
 }
+
+/** The messages kept here that name a file, for the count of what each chat takes up. */
+export async function listMediaRefs(): Promise<{ chatId: string; body: string; createdAt: string }[]> {
+  const db = await getDB();
+  const res = await db.execute(`SELECT chat_id, body, created_at FROM messages WHERE body LIKE '%/file%'`);
+  const rows = (res.rows ?? []) as unknown as { chat_id: string; body: string; created_at: string }[];
+  return rows.map((r) => ({ chatId: r.chat_id, body: r.body, createdAt: r.created_at }));
+}
