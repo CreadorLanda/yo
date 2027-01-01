@@ -5291,7 +5291,7 @@ export default {
     help_faq: 'Perguntas frequentes',
     help_welcome: 'Conhecer o Zwo',
     help_news: 'Novidades',
-    help_contact: 'Contactar o suporte',
+    help_contact: 'Falar com a equipa',
     about_version: 'Versão',
     about_terms: 'Termos de Utilização',
     about_privacy: 'Política de Privacidade',
@@ -5719,6 +5719,12 @@ export default {
         go: 'Criar uma cópia',
       },
     },
+  },
+  team_contact: {
+    subject: 'ZwoSocial: contacto com a equipa',
+    no_mail_app: 'Não foi possível abrir uma aplicação de email neste telemóvel. Escreva para {{email}}.',
+    copy: 'Copiar endereço',
+    copied: 'Endereço copiado',
   },
   badges: {
     how: 'Cada selo é atribuído pela equipa Zwo depois de confirmar quem está por trás da conta.',

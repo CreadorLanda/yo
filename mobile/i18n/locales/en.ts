@@ -5291,7 +5291,7 @@ export default {
     help_faq: 'FAQ',
     help_welcome: 'Discover Zwo',
     help_news: 'What is new',
-    help_contact: 'Contact support',
+    help_contact: 'Contact the team',
     about_version: 'Version',
     about_terms: 'Terms of Use',
     about_privacy: 'Privacy Policy',
@@ -5718,6 +5718,12 @@ export default {
         go: 'Create a copy',
       },
     },
+  },
+  team_contact: {
+    subject: 'ZwoSocial: contacting the team',
+    no_mail_app: 'This phone could not open an email app. Write to {{email}}.',
+    copy: 'Copy address',
+    copied: 'Address copied',
   },
   badges: {
     how: 'Each badge is given by the Zwo team after confirming who is behind the account.',

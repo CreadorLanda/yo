@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Não lançado]
 
+### ✨ Added (Adicionado)
+
+- *Falar com a equipa*: um botão em Definições › Ajuda, e também nos ecrãs do número e do código, para quem não consegue entrar. Abre um email para a equipa; sem aplicação de email, mostra o endereço para copiar
+
 ### 🗑️ Removed (Removido)
 
 - *Verdade ou mentira* deixa de ser oferecido nas conversas, nas chamadas e nos canais. Os jogos que já estão numa conversa continuam a poder ser lidos

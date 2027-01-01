@@ -9,6 +9,7 @@ import { DRAG_AWAY } from '@/components/ui/keyboard-away';
 import { PhoneField } from '@/components/ui/phone-field';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { StepHeader } from '@/components/ui/step-header';
+import { TeamContactLink } from '@/components/ui/team-contact-link';
 import { Text } from '@/components/ui/text';
 import { TextField } from '@/components/ui/text-field';
 import { Spacing, Typography } from '@/constants/theme';
@@ -119,6 +120,7 @@ export default function PhoneScreen() {
             onPress={handleContinue}
             disabled={!e164 || busy}
           />
+          <TeamContactLink />
         </View>
       </KeyboardStickyView>
     </SafeAreaView>
