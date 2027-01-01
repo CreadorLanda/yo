@@ -17,6 +17,7 @@ import { DRAG_AWAY } from '@/components/ui/keyboard-away';
 import { PinPad } from '@/components/ui/pin-pad';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { StepHeader } from '@/components/ui/step-header';
+import { TeamContactLink } from '@/components/ui/team-contact-link';
 import { Text, TextInput, type TextInputHandle } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import {
@@ -367,6 +368,7 @@ export default function VerifyScreen() {
             onPress={() => void handleContinue()}
             disabled={!isValid || busy}
           />
+          <TeamContactLink />
         </View>
       </KeyboardStickyView>
     </SafeAreaView>

@@ -16,3 +16,6 @@ remains subject to cryptographic audit.
 
 **How to contribute?**
 See [Contribution Guide](../CONTRIBUTING.md).
+
+**How can I contact the team?**
+In the app, under *Settings › Help › Contact the team*, or with the same button on the sign-in screens. You can also write to creadorlanda@gmail.com.

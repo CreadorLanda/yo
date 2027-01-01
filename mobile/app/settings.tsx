@@ -66,6 +66,7 @@ import { noteStoryReshareDefault, setStoryReshareDefault, useStoryReshareDefault
 import { openInApp } from '@/data/browser';
 import { askToDeleteAccount, askToSignOut } from '@/data/leave-account';
 import { privacyPolicyUrl } from '@/data/terms/text';
+import { contactTeam } from '@/data/team-contact';
 import { askForGifs } from '@/data/gif/ask';
 import { setGifConsent, useGifConsent } from '@/data/gif/consent';
 import { bootstrapWinkPrefs, setWinkAutoplay, useWinkAutoplay } from '@/data/wink-prefs';
@@ -1186,8 +1187,8 @@ export default function SettingsScreen() {
                 appAlert(t('chats.action_failed_title'), t('chats.action_failed_body')),
               );
             }}
-            last
           />
+          <Row icon="mail-outline" label={t('settings.help_contact')} onPress={() => void contactTeam()} last />
         </Group>
 
         <Group title={t('settings.section_about')}>
