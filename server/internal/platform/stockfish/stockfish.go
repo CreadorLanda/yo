@@ -18,11 +18,11 @@ import (
 )
 
 const (
-	// Thinks is how long it looks at a position. It is far beyond any person
-	// already, and the answer is there before the hand leaves the piece.
-	Thinks = 100 * time.Millisecond
+	// Thinks is how long it looks at a position. Half a second is short to wait
+	// for, and with five times the positions it no longer loses to itself at 100 ms.
+	Thinks = 500 * time.Millisecond
 	// atOnce is how many games it answers at the same moment. The others wait
-	// their turn, which is a tenth of a second long.
+	// their turn, which is half a second long.
 	atOnce = 2
 	// startsIn is the most a program takes to be ready.
 	startsIn = 10 * time.Second
