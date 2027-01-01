@@ -232,6 +232,8 @@ Na reconexão, o cliente chama `GET /messages/since?cursor=<last_known>` para dr
 ## Orçamento de cache & limpeza
 
 - Ficheiros de média são cacheados em `Library/Caches/yo/`. Utilizador pode limpar em Definições → Armazenamento.
+- Definições → Armazenamento mostra o que ocupam os ficheiros em cache de cada conversa, calculado no dispositivo a partir das mensagens guardadas. Um ficheiro usado por mais de uma conversa, ou por nenhuma das mensagens guardadas, aparece em outros ficheiros.
+- Antes de apagar, a aplicação separa os ficheiros de mensagens com menos de 29 dias, que o servidor ainda deve ter (`MEDIA_TTL`, 30 dias por defeito), dos mais antigos, que se podem perder.
 - Linhas de texto nunca são apagadas automaticamente; só anexos são podados.
 - Política opcional de retenção por chat (e.g. apagar após 30 dias) — varrimento periódico local.
 

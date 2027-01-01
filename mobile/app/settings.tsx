@@ -1174,6 +1174,10 @@ export default function SettingsScreen() {
           ) : null}
         </Group>
 
+        <Group title={t('settings.section_storage')}>
+          <Row icon="folder-outline" label={t('storage.title')} onPress={() => router.push('/storage' as Href)} last />
+        </Group>
+
         <Group title={t('settings.section_help')}>
           <Row icon="bulb-outline" label={t('guide.title')} onPress={() => router.push('/guide')} />
           <Row icon="sparkles-outline" label={t('settings.help_welcome')} onPress={() => openIntro('welcome')} />
